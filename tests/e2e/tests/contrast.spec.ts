@@ -3,9 +3,10 @@
 //
 // Accessibility, including contrast, of every page built from the
 // components and of the design catalog, checked with axe. Contrast is what
-// the color theme changes, so this runs in every cell, the dark ones too,
-// where the behavior tests don't run. Pages go in groups of eight, so one
-// sign-in serves several pages.
+// the color theme changes, so this runs in the dark cells too, where the
+// behavior tests don't run, but only in Chromium: the resolved colors don't
+// depend on the engine (playwright.config.ts). Pages go in groups of eight,
+// so one sign-in serves several pages.
 import { expectAccessible, test } from "../fixtures";
 import { CATALOG, MIGRATED, type Account, openPage } from "./pages";
 

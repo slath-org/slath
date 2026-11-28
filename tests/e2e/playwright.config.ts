@@ -10,8 +10,12 @@
 // - layout (the Weave rules, the design catalog, themes): every engine
 //   and both sizes, in the light theme, since spacing and layout don't
 //   change with the colors;
-// - what the theme changes (contrast on every page, generated avatars):
-//   all twelve cells.
+// - what the theme changes: all twelve cells for the generated avatars,
+//   and the four Chromium cells for the page sweep (axe with contrast on
+//   every page). The tokens' contrast is checked without a browser
+//   (scripts/check_contrast.py), the colors a page resolves to don't depend
+//   on the engine, and the behavior specs run axe in every engine. In
+//   all three engines the sweep was the longest spec of the run.
 import { defineConfig, devices, type Project } from "@playwright/test";
 
 const browsers = [
@@ -29,7 +33,7 @@ const cells = [
 
 const spec = (name: string) => new RegExp(`/${name}\\.spec\\.ts$`);
 
-/** Specs about what the color theme changes: every cell. */
+/** Specs about what the color theme changes: every cell (the page sweep only in Chromium). */
 const THEMED = [spec("contrast"), spec("design-people")];
 
 /** Specs about layout: every engine and size, light theme. */
@@ -49,10 +53,22 @@ function testMatch(browser: string, cell: string): RegExp[] | undefined {
 const CATALOG = process.env.SLATH_E2E_CATALOG !== "0";
 const CATALOG_SPECS = [spec("design(-[a-z]+)?"), spec("htmx")];
 
+/** The page sweep, which runs only in Chromium (see the top). */
+const CHROMIUM_ONLY = [spec("contrast")];
+
+/**
+ * The specs a project leaves out. A project's testIgnore replaces the
+ * config's, so the catalog specs are listed here too.
+ */
+function testIgnore(browser: string): RegExp[] {
+  return [...(CATALOG ? [] : CATALOG_SPECS), ...(browser === "chromium" ? [] : CHROMIUM_ONLY)];
+}
+
 const projects: Project[] = browsers.flatMap((b) =>
   cells.map((c) => ({
     name: `${b.name}-${c.name}`,
     ...(testMatch(b.name, c.name) ? { testMatch: testMatch(b.name, c.name) } : {}),
+    testIgnore: testIgnore(b.name),
     use: {
       ...b.device,
       colorScheme: c.colorScheme,
@@ -74,7 +90,7 @@ export default defineConfig({
     ["junit", { outputFile: "../../target/e2e/junit.xml" }],
   ],
   outputDir: "../../target/e2e/results",
-  ...(CATALOG ? {} : { testIgnore: CATALOG_SPECS, grepInvert: /@catalog/ }),
+  ...(CATALOG ? {} : { grepInvert: /@catalog/ }),
   use: {
     trace: "retain-on-failure",
     serviceWorkers: "block",

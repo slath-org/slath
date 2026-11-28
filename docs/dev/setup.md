@@ -176,16 +176,20 @@ dark, on a desktop and on a phone, but each test only where what it checks
 can differ (`tests/e2e/playwright.config.ts`). Behavior tests run in every
 engine on the desktop and in Chromium and WebKit on the phone, in the
 light theme. The layout specs (`weave`, `appearance`, `design*`) run in
-every engine and size. What the color theme changes runs in all twelve
-cells: `contrast.spec.ts` checks every page in `tests/e2e/tests/pages.ts`
-with axe, and `design-people.spec.ts` the generated avatars. A new page
+every engine and size. What the color theme changes runs in both themes:
+`design-people.spec.ts` checks the generated avatars in all twelve cells,
+and `contrast.spec.ts` every page in `tests/e2e/tests/pages.ts` with axe
+in the four Chromium cells. The colors a page resolves to don't depend on
+the engine, `just check` verifies the contrast of the declared token pairs
+(`web/src/contrast-pairs.json`) without a browser, and the behavior specs
+run axe in every engine. A new page
 goes into `pages.ts`; a test about appearance goes into one of those
 specs, so it runs where it matters. Tests find elements by role and name
 and check what happens, not the wording of a page.
 
 ### Running part of the browser tests
 
-The whole matrix is about 1,700 test runs and takes over half an hour on a
+The whole matrix is about 1,600 test runs and takes about half an hour on a
 desktop machine; CI runs it in three shards on every push. While working
 on a change, run only what the change can break, and the whole matrix
 before handing UI work over for review:
