@@ -32,6 +32,12 @@ export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"
  * not listed in a11y-exceptions.json.
  */
 export async function expectAccessible(page: Page, include?: string): Promise<void> {
+  // A step of its own, so reports show how long the checks take; boxed, so
+  // a failure points at the caller.
+  await base.step(include ? `axe ${include}` : "axe", () => checkAccessible(page, include), { box: true });
+}
+
+async function checkAccessible(page: Page, include?: string): Promise<void> {
   let axe = new AxeBuilder({ page }).withTags(WCAG_TAGS);
   if (include) {
     axe = axe.include(include);

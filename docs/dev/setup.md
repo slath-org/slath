@@ -104,6 +104,7 @@ To use Podman instead of Docker when both are installed, set
 | `just fmt` | Format all code |
 | `just web` | Rebuild the UI bundle after changing `web/src` |
 | `just test-e2e -g name` | Run matching browser tests; `E2E_LOCAL=1` runs Playwright without its container |
+| `just test-e2e-quick <specs>` | Run browser tests in Chromium only; see [Running part of the browser tests](#running-part-of-the-browser-tests) |
 | `just css-lint` | Check CSS against the design-token rules |
 | `just hooks` | Use the optional pre-commit hook: audits the workflows with zizmor when a commit changes `.github/` |
 | `just test-backup-restore` | Run the backup and restore drill |
@@ -181,3 +182,29 @@ with axe, and `design-people.spec.ts` the generated avatars. A new page
 goes into `pages.ts`; a test about appearance goes into one of those
 specs, so it runs where it matters. Tests find elements by role and name
 and check what happens, not the wording of a page.
+
+### Running part of the browser tests
+
+The whole matrix is about 1,700 test runs and takes over half an hour on a
+desktop machine; CI runs it in three shards on every push. While working
+on a change, run only what the change can break, and the whole matrix
+before handing UI work over for review:
+
+| When | Run |
+|---|---|
+| Working on a spec or the page it covers | `just test-e2e-quick tests/mr/stack.spec.ts`: Chromium on the desktop and the phone. Add `-g name` for one test, `-x` to stop at the first failure |
+| Before a commit | `just test-e2e` with the specs of the pages the change touches, in every cell they run in |
+| The change touches templates, CSS, or a component | Add the layout and theme specs: `tests/contrast.spec.ts tests/weave.spec.ts tests/appearance.spec.ts tests/design` |
+| After a run with failures | `just test-e2e --last-failed` runs only the tests that failed |
+| Before a review, and after changing `tests/e2e/fixtures.ts`, `tests/e2e/tests/pages.ts`, `tests/e2e/playwright.config.ts`, or `tests/bin/e2e_server.rs` | `just test-e2e --workers 4`: the whole matrix |
+
+Spec files are named after the area they cover (`issues`, `mr/stack`,
+`settings`, …). `grep -rl '/settings/keys' tests/e2e/tests` finds the
+specs that open a page. Each run starts a fresh server and seeds it, which
+takes about half a minute, so several specs in one run are faster than one
+run per spec. Tests never depend on each other, so any subset runs on its
+own.
+
+Judge a full run with `--workers 4`, as CI does: more workers finish
+sooner but slow every browser down, and the timing tests (the render
+budget, layout shift while fonts load) then fail although nothing is wrong.

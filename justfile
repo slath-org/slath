@@ -40,6 +40,13 @@ test-e2e *ARGS: web
     cargo build --locked -p slath -p slath-tests --bins
     scripts/e2e.sh {{ARGS}}
 
+# The quick browser test run while working on a change: Chromium only, on
+# the desktop and the phone, light theme. Pass spec files or `-g name`;
+# `just test-e2e` runs every engine and cell.
+test-e2e-quick *ARGS: web
+    cargo build --locked -p slath -p slath-tests --bins
+    scripts/e2e.sh --project='chromium-light-*' {{ARGS}}
+
 # Restore drill: back up a populated instance during pushes, restore it to an
 # empty database and data directory, and compare; plus hostile backups.
 test-backup-restore:
