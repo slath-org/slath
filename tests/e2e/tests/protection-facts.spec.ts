@@ -3,7 +3,7 @@
 //
 // Protection rules on facts: the branch protection form offers, folded
 // under a disclosure, the facts that need an approval by a person and
-// "every changed file viewed", by tap or click and with the keyboard, and
+// "every changed file viewed", and path classes with their approvers, by tap or click and with the keyboard, and
 // the rules table says what was chosen in words. What the rules require is tested through the API
 // (compat suite). Each browser cell saves a rule for a pattern of its own
 // that matches no branch, and removes it again.
@@ -25,11 +25,14 @@ test("conf_agent_14_protection_rules_on_facts_are_chosen_in_the_form", async ({ 
   await question.getByRole("checkbox", { name: "Deletes tests" }).focus();
   await page.keyboard.press("Space");
   await tapOrClick(page, page.getByRole("checkbox", { name: "Every changed file viewed by an approver" }));
+  // A path class with its approvers, in the syntax of required checks.
+  await page.getByLabel("Path classes that need certain approvers").fill("migration by alice");
   await tapOrClick(page, page.getByRole("button", { name: "Save rule" }));
   await expectConfirmed(page);
   const row = page.getByRole("row", { name: new RegExp(pattern) });
   await expect(row).toContainText("a person approves when it changes dependencies, deletes tests");
   await expect(row).toContainText("every changed file viewed by an approver");
+  await expect(row).toContainText("path classes: migration by alice");
   await expectAccessible(page);
   await tapOrClick(page, row.getByRole("button", { name: `Remove rule ${pattern}` }));
   await expect(page.getByRole("row", { name: new RegExp(pattern) })).toHaveCount(0);
