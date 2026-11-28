@@ -74,13 +74,17 @@ fn seed_expand(git: &GitClient, w: &Path, url: &str) {
 /// "Review fixture" from `review` with two revisions, and `pushed`, which
 /// no test opens a merge request from (the "Recently pushed" banner).
 fn seed_merge_requests(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
-    for p in PROJECTS {
-        git.ok(w, &["switch", "-q", "-c", &format!("e2e/{p}"), "main"]);
+    // One push for all of them (every push runs the server's hooks).
+    let branches: Vec<String> = PROJECTS.iter().map(|p| format!("e2e/{p}")).collect();
+    for (p, branch) in PROJECTS.iter().zip(&branches) {
+        git.ok(w, &["switch", "-q", "-c", branch, "main"]);
         std::fs::write(w.join(format!("{p}.md")), format!("# Notes for {p}\n")).unwrap();
         git.ok(w, &["add", "-A"]);
         git.ok(w, &["commit", "-q", "-m", &format!("Add notes for {p}")]);
-        git.ok(w, &["push", "-q", url, &format!("e2e/{p}")]);
     }
+    let mut push = vec!["push", "-q", url];
+    push.extend(branches.iter().map(String::as_str));
+    git.ok(w, &push);
     git.ok(w, &["switch", "-q", "-c", "review", "main"]);
     std::fs::write(w.join("review.md"), "First draft.\n").unwrap();
     git.ok(w, &["add", "-A"]);
@@ -413,15 +417,18 @@ impl Jj {
 /// (`stack/<project>`) and one of three (`land/<project>`), with no merge
 /// request yet; and
 /// `ux/<project>/conflict`, which conflicts with `main`.
+///
+/// The commits are made first and pushed together: one Git push for all
+/// branches and `main`, then one jj push. Every push runs the server's
+/// hooks, so a push per branch took most of the seeding time.
 fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
-    let jj = Jj::new();
-    let j = jj.home.path().join("repo");
-    jj.ok(jj.home.path(), &["git", "clone", url, j.to_str().unwrap()]);
     let files =
         |p: &str, kind: &str| (format!("ux-{p}-{kind}-a.md"), format!("ux-{p}-{kind}-b.md"));
+    let mut branches = Vec::new();
     for p in PROJECTS {
         // With Git.
         let (a, b) = files(p, "git");
+        branches.push(format!("ux/{p}/git"));
         git.ok(w, &["switch", "-q", "-c", &format!("ux/{p}/git"), "main"]);
         std::fs::write(w.join(&a), "Alpha\n").unwrap();
         git.ok(w, &["add", "-A"]);
@@ -429,30 +436,14 @@ fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
         std::fs::write(w.join(&b), "Beta\n").unwrap();
         git.ok(w, &["add", "-A"]);
         git.ok(w, &["commit", "-q", "-m", "Add beta"]);
-        git.ok(w, &["push", "-q", url, &format!("ux/{p}/git")]);
-        // With jj.
-        let (a, b) = files(p, "jj");
-        let branch = format!("ux/{p}/jj");
-        jj.ok(&j, &["new", "main@origin", "-m", "Add alpha"]);
-        std::fs::write(j.join(&a), "Alpha\n").unwrap();
-        jj.ok(&j, &["new", "-m", "Add beta"]);
-        std::fs::write(j.join(&b), "Beta\n").unwrap();
-        jj.ok(&j, &["bookmark", "create", &branch, "-r", "@"]);
-        jj.ok(&j, &["git", "push", "--bookmark", &branch]);
-        // Mixed: alpha with Git, beta with jj on top.
-        let (a, b) = files(p, "mixed");
+        // Mixed: alpha with Git here, beta with jj on top (below).
+        let (a, _) = files(p, "mixed");
         let branch = format!("ux/{p}/mixed");
         git.ok(w, &["switch", "-q", "-c", &branch, "main"]);
         std::fs::write(w.join(&a), "Alpha\n").unwrap();
         git.ok(w, &["add", "-A"]);
         git.ok(w, &["commit", "-q", "-m", "Add alpha"]);
-        git.ok(w, &["push", "-q", url, &branch]);
-        jj.ok(&j, &["git", "fetch"]);
-        jj.ok(&j, &["bookmark", "track", &format!("{branch}@origin")]);
-        jj.ok(&j, &["new", &branch, "-m", "Add beta"]);
-        std::fs::write(j.join(&b), "Beta\n").unwrap();
-        jj.ok(&j, &["bookmark", "set", &branch, "-r", "@"]);
-        jj.ok(&j, &["git", "push", "--bookmark", &branch]);
+        branches.push(branch);
         // A stack of five changes, for moving through a stack.
         git.ok(w, &["switch", "-q", "-c", &format!("stack/{p}"), "main"]);
         for i in 1..=5 {
@@ -460,7 +451,7 @@ fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
             git.ok(w, &["add", "-A"]);
             git.ok(w, &["commit", "-q", "-m", &format!("Step {i}")]);
         }
-        git.ok(w, &["push", "-q", url, &format!("stack/{p}")]);
+        branches.push(format!("stack/{p}"));
         // A stack of three changes, for landing part of it.
         git.ok(w, &["switch", "-q", "-c", &format!("land/{p}"), "main"]);
         for i in 1..=3 {
@@ -468,19 +459,19 @@ fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
             git.ok(w, &["add", "-A"]);
             git.ok(w, &["commit", "-q", "-m", &format!("Part {i}")]);
         }
-        git.ok(w, &["push", "-q", url, &format!("land/{p}")]);
+        branches.push(format!("land/{p}"));
         // A target and a branch for merging alone under the one-maintainer
         // policy, which protects only that target.
         git.ok(
             w,
             &["switch", "-q", "-c", &format!("solo/{p}/main"), "main"],
         );
-        git.ok(w, &["push", "-q", url, &format!("solo/{p}/main")]);
+        branches.push(format!("solo/{p}/main"));
         git.ok(w, &["switch", "-q", "-c", &format!("solo/{p}/topic")]);
         std::fs::write(w.join(format!("solo-{p}.md")), "alone\n").unwrap();
         git.ok(w, &["add", "-A"]);
         git.ok(w, &["commit", "-q", "-m", "Change it alone"]);
-        git.ok(w, &["push", "-q", url, &format!("solo/{p}/topic")]);
+        branches.push(format!("solo/{p}/topic"));
         // Two branches for merge requests that are linked to land together.
         for part in ["lib", "app", "keys-lib", "keys-app"] {
             let branch = format!("linked/{p}/{part}");
@@ -488,7 +479,7 @@ fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
             std::fs::write(w.join(format!("linked-{p}-{part}.md")), format!("{part}\n")).unwrap();
             git.ok(w, &["add", "-A"]);
             git.ok(w, &["commit", "-q", "-m", &format!("Change the {part}")]);
-            git.ok(w, &["push", "-q", url, &branch]);
+            branches.push(branch);
         }
         // A branch whose file main changes too.
         let shared = format!("ux-{p}-shared.md");
@@ -496,16 +487,46 @@ fn seed_stacks(git: &GitClient, w: &Path, url: &str) {
         std::fs::write(w.join(&shared), "Base\n").unwrap();
         git.ok(w, &["add", "-A"]);
         git.ok(w, &["commit", "-q", "-m", &format!("Add {shared}")]);
-        git.ok(w, &["push", "-q", url, "main"]);
         git.ok(w, &["switch", "-q", "-c", &format!("ux/{p}/conflict")]);
         std::fs::write(w.join(&shared), "From the branch\n").unwrap();
         git.ok(w, &["commit", "-qam", "Change it on the branch"]);
-        git.ok(w, &["push", "-q", url, &format!("ux/{p}/conflict")]);
+        branches.push(format!("ux/{p}/conflict"));
         git.ok(w, &["switch", "-q", "main"]);
         std::fs::write(w.join(&shared), "From main\n").unwrap();
         git.ok(w, &["commit", "-qam", "Change it on main"]);
-        git.ok(w, &["push", "-q", url, "main"]);
     }
+    branches.push("main".to_owned());
+    let mut push = vec!["push", "-q", url];
+    push.extend(branches.iter().map(String::as_str));
+    git.ok(w, &push);
+
+    // With jj: a stack of its own, and beta on the mixed stacks' Git alpha.
+    let jj = Jj::new();
+    let j = jj.home.path().join("repo");
+    jj.ok(jj.home.path(), &["git", "clone", url, j.to_str().unwrap()]);
+    let mut bookmarks = Vec::new();
+    for p in PROJECTS {
+        let (a, b) = files(p, "jj");
+        let branch = format!("ux/{p}/jj");
+        jj.ok(&j, &["new", "main@origin", "-m", "Add alpha"]);
+        std::fs::write(j.join(&a), "Alpha\n").unwrap();
+        jj.ok(&j, &["new", "-m", "Add beta"]);
+        std::fs::write(j.join(&b), "Beta\n").unwrap();
+        jj.ok(&j, &["bookmark", "create", &branch, "-r", "@"]);
+        bookmarks.push(branch);
+        let (_, b) = files(p, "mixed");
+        let branch = format!("ux/{p}/mixed");
+        jj.ok(&j, &["bookmark", "track", &format!("{branch}@origin")]);
+        jj.ok(&j, &["new", &branch, "-m", "Add beta"]);
+        std::fs::write(j.join(&b), "Beta\n").unwrap();
+        jj.ok(&j, &["bookmark", "set", &branch, "-r", "@"]);
+        bookmarks.push(branch);
+    }
+    let mut push = vec!["git", "push"];
+    for b in &bookmarks {
+        push.extend(["--bookmark", b.as_str()]);
+    }
+    jj.ok(&j, &push);
 }
 
 /// "Outcomes fixture": a merge request whose third revision has a change
@@ -859,13 +880,26 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     }
 }
 
+/// Runs one seeding step and reports its time on stderr, so a slow start
+/// of the browser tests shows which step to look at.
+fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
+    let start = std::time::Instant::now();
+    let r = f();
+    eprintln!(
+        "e2e seed: {step} took {:.1} s",
+        start.elapsed().as_secs_f64()
+    );
+    r
+}
+
 fn main() {
     // alice/demo (private) with content; accounts as in tests/e2e/fixtures.ts.
     // A host name, not an IP address: passkeys (WebAuthn) need one.
     // Webhooks may reach a local receiver (nothing listens there).
     let inst = Instance::new("[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n");
     let origin = inst.use_localhost();
-    let mut server = inst.start(&[]);
+    let started = std::time::Instant::now();
+    let mut server = timed("start the server", || inst.start(&[]));
     server.seed_repos(&[DEMO]);
     server.create_user("sysadmin", "e2e admin password", true);
     let git = GitClient::new();
@@ -894,24 +928,34 @@ fn main() {
     let url = server.url(&DEMO);
     git.ok(w, &["push", "-q", &url, "main"]);
     // The stacks first: the "Recently pushed" banner shows the last push.
-    seed_stacks(&git, w, &url);
-    seed_brief_branches(&git, w, &url);
-    seed_performance(&server, &git, w, &url);
-    seed_merge_requests(&server, &git, w, &url);
-    seed_diffs(&git, w, &url);
-    seed_expand(&git, w, &url);
+    timed("stacks", || seed_stacks(&git, w, &url));
+    timed("brief branches", || seed_brief_branches(&git, w, &url));
+    timed("performance", || seed_performance(&server, &git, w, &url));
+    timed("merge requests", || {
+        seed_merge_requests(&server, &git, w, &url)
+    });
+    timed("diffs", || seed_diffs(&git, w, &url));
+    timed("expand", || seed_expand(&git, w, &url));
     // After the others, so their merge request numbers stay; the jj-made
     // one before the Git pushes of outcomes, as the viewer's tool follows
     // their latest push.
-    seed_jj_conflict(&server, &git, &url);
-    seed_outcomes(&server, &git, w, &url);
-    seed_description(&server, &git, w, &url);
-    seed_change_source(&server, &git, w, &url);
+    timed("jj conflict", || seed_jj_conflict(&server, &git, &url));
+    timed("outcomes", || seed_outcomes(&server, &git, w, &url));
+    timed("description", || seed_description(&server, &git, w, &url));
+    timed("change source", || {
+        seed_change_source(&server, &git, w, &url)
+    });
     // Needs e2e-agent from the merge requests.
-    seed_outside_contribution(&server, &git);
-    seed_facts(&server, &git, w, &url);
+    timed("outside contribution", || {
+        seed_outside_contribution(&server, &git)
+    });
+    timed("facts", || seed_facts(&server, &git, w, &url));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
+    eprintln!(
+        "e2e seed: ready after {:.1} s",
+        started.elapsed().as_secs_f64()
+    );
     println!("SLATH_E2E_URL={origin}");
     std::io::stdout().flush().unwrap();
     let mut sink = Vec::new();
