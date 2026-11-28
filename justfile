@@ -12,7 +12,7 @@ engine := env("SLATH_CONTAINER_ENGINE", if `command -v docker || true` != "" { "
 default: check
 
 # fmt, clippy, tests, and the planning-doc check.
-check: tokens-check web bundle-size fmt-check clippy api-check test sqlx-check deny license-deps py-test asset-licenses upgrade-notes guards workflows css-lint
+check: tools-check tokens-check web bundle-size fmt-check clippy api-check test sqlx-check deny license-deps py-test asset-licenses upgrade-notes guards workflows css-lint
 
 # Regenerate web/src/tokens.css from web/src/tokens.json.
 tokens:
@@ -143,6 +143,19 @@ conformance-report CASES *ARGS:
     python3 scripts/conformance_report.py --cases {{CASES}} --junit target/nextest/ci/junit.xml \
         --junit target/scripts/junit.xml \
         $(for f in target/e2e/junit.xml target/compose/junit.xml target/upgrade-matrix-report/junit.xml; do [ -f "$f" ] && printf -- '--junit %s ' "$f"; done) {{ARGS}}
+
+# Fails at once, not after the long steps, when a tool `check` needs
+# isn't on PATH.
+tools-check:
+    #!/usr/bin/env bash
+    missing=()
+    for t in cargo-nextest cargo-deny cargo-sqlx zizmor npm python3; do
+        command -v "$t" >/dev/null || missing+=("$t")
+    done
+    if [ ${#missing[@]} -gt 0 ]; then
+        echo "not on PATH: ${missing[*]}. Run 'just setup' and put ~/.cargo/bin on PATH (Node 24 for npm; see docs/dev/setup.md)." >&2
+        exit 1
+    fi
 
 # Audit the GitHub workflows with zizmor (pedantic: every finding fails).
 # Offline unless GH_TOKEN is set; CI also runs the online audits.
