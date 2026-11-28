@@ -1,0 +1,70 @@
+{% extends "repo/layout.html" %}
+{% block title %}Path classes · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+<div class="stack">
+{% include "repo/header.html" %}
+{% let section = "path-classes" %}
+{% include "repo/settings_nav.html" %}
+</div>
+<header class="page-head">
+  <div class="page-head-row"><h1>Path classes</h1></div>
+  <p class="page-head-intro">Path classes name groups of files, such as database migrations, for a merge request's facts and for <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a>. Five are built in; {% if let Some(href) = file_href %}<a href="{{ href }}"><code>.slath/paths.toml</code></a>{% else %}<code>.slath/paths.toml</code>{% endif %} on <code>{{ default_branch }}</code> adds more. Changing that file takes a merge request a maintainer approves.</p>
+</header>
+{%- if !errors.is_empty() %}
+{%- call msg::notice("warning") %}
+<p>These entries of <code>.slath/paths.toml</code> don't apply:</p>
+<ul>
+  {%- for e in errors %}
+  <li>{% if let Some(c) = e.class %}<code>{{ c }}</code>: {% endif %}{{ e.message }}</li>
+  {%- endfor %}
+</ul>
+{%- endcall %}
+{%- endif %}
+<section class="section" aria-labelledby="classes-heading">
+<h2 id="classes-heading">Classes in effect</h2>
+{%- if files_cut %}
+<p class="hint">Files are counted among the first {{ max_files }} of the tree.</p>
+{%- endif %}
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="classes-caption">
+<table class="table table-records">
+  <caption id="classes-caption" class="visually-hidden">Path classes in effect</caption>
+  <thead><tr><th scope="col">Class</th><th scope="col">Paths</th><th scope="col">Files on {{ default_branch }}</th></tr></thead>
+  <tbody>
+  {%- for c in classes %}
+    <tr>
+      <td data-label="Class"><code>{{ c.name }}</code>{% if c.fold %} <span class="text-secondary">folded in review</span>{% endif %}</td>
+      <td data-label="Paths">
+        {%- if !c.file_globs.is_empty() %}
+        <ul class="plain-list">
+        {%- for g in c.file_globs %}
+          <li><code>{{ g }}</code></li>
+        {%- endfor %}
+        </ul>
+        {%- endif %}
+        {%- if !c.built_in_globs.is_empty() %}
+        {%- call d::disclosure(ctx, c.built_in_label()) %}
+        <ul class="plain-list">
+        {%- for g in c.built_in_globs %}
+          <li><code>{{ g }}</code></li>
+        {%- endfor %}
+        </ul>
+        {%- endcall %}
+        {%- endif %}
+      </td>
+      <td data-label="Files on {{ default_branch }}" class="numeric">{{ c.files }}</td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{%- if !proposals.is_empty() %}
+<section class="section" aria-labelledby="proposals-heading">
+<h2 id="proposals-heading">Suggested classes</h2>
+<p>Names in the tree suggest these classes. Slath doesn't apply them: add the ones you want to <code>.slath/paths.toml</code> in a merge request.</p>
+<div class="code-wrap" tabindex="0" role="region" aria-label="Suggested classes for .slath/paths.toml"><pre><code>{{ snippet }}</code></pre></div>
+</section>
+{%- endif %}
+</div>
+{% endblock %}

@@ -1040,15 +1040,16 @@ it is still checked against the classes the default branch has, so a
 change can't reclassify itself; the file is under `.slath/`, so changing
 it needs a maintainer's approval like any [sensitive path](bots.md#sensitive-paths).
 
-Mistakes in the file are reported, not ignored: `GET
-/api/v1/repos/{ns}/{repo}/path-classes` lists the classes in effect, how
-many files of the default branch each one has, and each error with its
-class. A class with an error doesn't apply; the others still do, and a
+Mistakes in the file are reported, not ignored. The repository's
+**Settings → Path classes** page (and, for anyone who can read the
+repository, `GET /api/v1/repos/{ns}/{repo}/path-classes`) lists the
+classes in effect, how many files of the default branch each one has,
+and each error with its class. A class with an error doesn't apply; the others still do, and a
 file that isn't valid TOML leaves only the built-in classes. The same
 answer proposes classes that names in the tree only suggest, `migration`
 (folders named `migrations`, `migrate`, or `alembic`) and `auth` (names
 with `auth`, `login`, `oauth`, `oidc`, `session`, or `password`), with
-the paths to put in the file. Slath never applies a proposal by itself:
+the lines to paste into the file. Slath never applies a proposal by itself:
 it takes a merge request that adds it to `.slath/paths.toml`.
 
 A branch protection rule can make changes to a class need particular

@@ -1126,6 +1126,94 @@ async fn deploy_keys_page(
     Ok(res)
 }
 
+#[derive(Template)]
+#[template(path = "repo/settings_path_classes.html")]
+struct PathClassesSettings {
+    ctx: PageCtx,
+    header: RepoHeader,
+    default_branch: String,
+    /// The file on the default branch, if it's there.
+    file_href: Option<String>,
+    classes: Vec<ClassRow>,
+    errors: Vec<slath_core::path_classes::ClassError>,
+    proposals: Vec<slath_core::path_classes::Proposal>,
+    /// The proposals as lines for `.slath/paths.toml`.
+    snippet: String,
+    files_cut: bool,
+    max_files: usize,
+}
+
+struct ClassRow {
+    name: String,
+    fold: bool,
+    built_in_globs: Vec<String>,
+    file_globs: Vec<String>,
+    files: usize,
+}
+
+impl ClassRow {
+    fn built_in_label(&self) -> String {
+        format!("Built-in paths ({})", self.built_in_globs.len())
+    }
+}
+
+/// Proposals as TOML tables, ready to paste.
+fn proposal_snippet(proposals: &[slath_core::path_classes::Proposal]) -> String {
+    proposals
+        .iter()
+        .map(|p| {
+            let globs: Vec<String> = p.globs.iter().map(|g| format!("  {g:?},")).collect();
+            format!("[{}]\npaths = [\n{}\n]\n", p.name, globs.join("\n"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+async fn settings_path_classes_page(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let a = settings_access(&state, &subject, &ns, &repo).await?;
+    let v = state
+        .services
+        .repo_path_classes(&subject, &a.repo.namespace, &a.repo.name)
+        .await?;
+    let file_href = v.has_file.then(|| {
+        format!(
+            "/{}/{}/blob/{}/{}",
+            a.repo.namespace,
+            a.repo.name,
+            a.repo.default_branch,
+            slath_core::path_classes::FILE
+        )
+    });
+    Ok(render(&PathClassesSettings {
+        header: RepoHeader::load(&state, &a, &subject, "settings").await,
+        ctx,
+        default_branch: a.repo.default_branch.clone(),
+        file_href,
+        classes: v
+            .classes
+            .into_iter()
+            .map(|c| ClassRow {
+                name: c.class.name,
+                fold: c.class.fold,
+                built_in_globs: c.class.built_in_globs,
+                file_globs: c.class.file_globs,
+                files: c.files,
+            })
+            .collect(),
+        errors: v.errors,
+        snippet: proposal_snippet(&v.proposals),
+        proposals: v.proposals,
+        files_cut: v.files_cut,
+        max_files: state.config.limits.path_classes_tree_max_files,
+    }))
+}
+
 async fn settings_keys_page(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -1853,6 +1941,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/protections",
             Access::Resource,
             get(settings_protections_page).post(save_protection),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/path-classes",
+            Access::Resource,
+            get(settings_path_classes_page),
         )
         .route_as(
             "/{ns}/{repo}/settings/sensitive-paths",

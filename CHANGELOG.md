@@ -42,6 +42,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Facts and the Facts panel list the path classes a diff touches; the path classes API reports mistakes in `.slath/paths.toml` and proposes classes from the tree.
 - Branch protection can make changes to a path class need an approval from named people or teams, such as `migration by alice, acme/ops`.
 - A path class with `fold = true` folds its files in merge request diffs and leaves them out of approval coverage, for files such as generated API documents.
+- Repository settings have a Path classes page: the classes in effect and their files, mistakes in `.slath/paths.toml`, and suggested classes to paste.
 - Branch protection can require a person's approval when a merge request changes dependencies, deletes tests, adds binaries or possible secrets, changes modes, or leaves a work order's scope.
 - Branch protection can require every changed file to have been viewed by an approver when they approved.
 - A branch protection rule opens in its form to be changed, and a rule that fails to save keeps what was entered.

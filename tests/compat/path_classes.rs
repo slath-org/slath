@@ -212,6 +212,25 @@ fn conf_review_15_an_unreadable_file_leaves_the_built_in_classes() {
     );
     // A class the file can't define is still proposed from the tree.
     assert_eq!(v["proposals"][0]["name"], "migration", "{v}");
+
+    // The settings page shows the error and the proposal to paste.
+    let mut ui = s.login("alice", slath_tests::server::PASSWORD);
+    let page = ui.get("/alice/demo/settings/path-classes");
+    assert_eq!(page.status, 200);
+    let body = &page.body;
+    assert!(
+        body.contains("valid TOML; only the built-in classes apply"),
+        "{body}"
+    );
+    assert!(
+        body.contains("<pre><code>[migration]\npaths = [\n"),
+        "{body}"
+    );
+    assert!(body.contains("&#34;db/migrations/**&#34;,"), "{body}");
+    // Only those who can open settings; readers use the API.
+    s.create_user("bob", slath_tests::server::PASSWORD, false);
+    let mut bob = s.login("bob", slath_tests::server::PASSWORD);
+    assert_eq!(bob.get("/alice/demo/settings/path-classes").status, 404);
 }
 
 /// The state and reason of each `path_classes` requirement.
