@@ -1206,6 +1206,8 @@ struct ProtectionsSettings<'a> {
     bot_mergers: Vec<String>,
     /// Per rule: what needs an approval by a person ("deletes tests").
     fact_rules: Vec<String>,
+    /// Per rule: its class rules as text ("migration by alice, acme/ops").
+    class_rules: Vec<String>,
     message: Option<&'a str>,
     errors: Vec<FieldError>,
     /// What the rule form shows.
@@ -1248,6 +1250,8 @@ struct RuleValues {
     bots_count_as_approvers: bool,
     fact_rules: Vec<String>,
     require_viewed_files: bool,
+    /// One per line, `class by name, name`, as typed.
+    class_rules: String,
     single_maintainer: bool,
     bot_merge_allowlist: String,
     /// One per line, as typed.
@@ -1273,6 +1277,7 @@ impl Default for RuleValues {
             bots_count_as_approvers: false,
             fact_rules: Vec::new(),
             require_viewed_files: false,
+            class_rules: String::new(),
             single_maintainer: false,
             bot_merge_allowlist: String::new(),
             required_checks: String::new(),
@@ -1285,7 +1290,12 @@ impl Default for RuleValues {
 impl RuleValues {
     /// A saved rule, with its checks (`ci/build by bob`) and bots as the
     /// form writes them.
-    fn of(r: &slath_db::protections::Protection, checks: &[String], bots: &str) -> Self {
+    fn of(
+        r: &slath_db::protections::Protection,
+        checks: &[String],
+        bots: &str,
+        classes: &[String],
+    ) -> Self {
         Self {
             editing: Some(r.pattern.clone()),
             pattern: r.pattern.clone(),
@@ -1301,6 +1311,7 @@ impl RuleValues {
             bots_count_as_approvers: r.bots_count_as_approvers,
             fact_rules: r.fact_rules.clone(),
             require_viewed_files: r.require_viewed_files,
+            class_rules: classes.join("\n"),
             single_maintainer: r.single_maintainer,
             bot_merge_allowlist: bots.to_owned(),
             required_checks: checks.join("\n"),
@@ -1326,6 +1337,7 @@ impl RuleValues {
             bots_count_as_approvers: f.bots_count_as_approvers.is_some(),
             fact_rules: facts,
             require_viewed_files: f.require_viewed_files.is_some(),
+            class_rules: f.class_rules.clone(),
             single_maintainer: f.single_maintainer.is_some(),
             bot_merge_allowlist: f.bot_merge_allowlist.clone(),
             required_checks: f.required_checks.clone(),
@@ -1340,7 +1352,7 @@ impl RuleValues {
 
     /// Whether the stricter review it asks for is shown unfolded.
     fn stricter(&self) -> bool {
-        !self.fact_rules.is_empty() || self.require_viewed_files
+        !self.fact_rules.is_empty() || self.require_viewed_files || !self.class_rules.is_empty()
     }
 }
 
@@ -1387,7 +1399,17 @@ async fn protections_page(
                 .join(", ")
         })
         .collect();
+    let mut class_lines: Vec<Vec<String>> = Vec::new();
     for r in &rules {
+        class_lines.push(
+            state
+                .services
+                .class_rule_names(r)
+                .await?
+                .into_iter()
+                .map(|(class, who)| format!("{class} by {}", who.join(", ")))
+                .collect(),
+        );
         bot_mergers.push(state.services.bot_merger_names(r).await?.join(", "));
         let names = state.services.reporter_names(r).await?;
         check_lines.push(
@@ -1405,7 +1427,7 @@ async fn protections_page(
         RuleState::Sent(v) => v,
         RuleState::Edit(id) => id
             .and_then(|id| rules.iter().position(|r| r.id.to_string() == id))
-            .map(|i| RuleValues::of(&rules[i], &check_lines[i], &bot_mergers[i]))
+            .map(|i| RuleValues::of(&rules[i], &check_lines[i], &bot_mergers[i], &class_lines[i]))
             .unwrap_or_default(),
     };
     let (alone, dead_ends) = state.services.protection_dead_ends(a, &rules).await?;
@@ -1417,6 +1439,7 @@ async fn protections_page(
         checks,
         bot_mergers,
         fact_rules,
+        class_rules: class_lines.iter().map(|l| l.join("; ")).collect(),
         rules,
         message,
         errors,
@@ -1488,13 +1511,16 @@ struct RuleForm {
     fact_mode_changes: Option<String>,
     fact_secrets: Option<String>,
     require_viewed_files: Option<String>,
+    /// One per line: `class by name, name`.
+    #[serde(default)]
+    class_rules: String,
     /// Bot names, separated by commas or spaces.
     #[serde(default)]
     bot_merge_allowlist: String,
 }
 
-/// Parses the required checks field: one per line, `context` or
-/// `context by name, name`.
+/// Parses the required checks and path class fields: one per line,
+/// `context` or `context by name, name`.
 fn parse_checks(text: &str) -> Vec<(String, Vec<String>)> {
     text.lines()
         .map(str::trim)
@@ -1561,6 +1587,7 @@ async fn save_protection(
                 single_maintainer: f.single_maintainer.is_some(),
                 fact_rules: facts.clone(),
                 require_viewed_files: f.require_viewed_files.is_some(),
+                class_rules: parse_checks(&f.class_rules),
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())

@@ -98,7 +98,8 @@ pub struct ChangeVerdicts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requirement {
     /// `open`, `draft`, `iterating`, `approvals`, `changes_requested`, `up_to_date`,
-    /// `sensitive_paths`, `statuses` (one per required check), `threads`,
+    /// `sensitive_paths`, `facts`, `viewed_files`, `path_classes` (one per
+    /// class rule), `statuses` (one per required check), `threads`,
     /// `conflicts`, or `identity`.
     pub key: &'static str,
     /// `met`, `unmet`, or `pending`.
@@ -188,7 +189,13 @@ pub(crate) fn unmet(key: &'static str, reason: impl Into<String>, fix: &str) -> 
         state: "unmet",
         tone: if matches!(
             key,
-            "draft" | "iterating" | "approvals" | "sensitive_paths" | "facts" | "viewed_files"
+            "draft"
+                | "iterating"
+                | "approvals"
+                | "sensitive_paths"
+                | "facts"
+                | "viewed_files"
+                | "path_classes"
         ) {
             "waiting"
         } else {
@@ -229,6 +236,8 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "approvals" => "Approval required".to_owned(),
         "sensitive_paths" => "Maintainer approval required".to_owned(),
         "facts" => "Approval by a person required".to_owned(),
+        "path_classes" if r.tone == "blocking" => "Path class not defined".to_owned(),
+        "path_classes" => "Path class approval required".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
         "statuses" if r.tone == "waiting" => "Checks running".to_owned(),
@@ -898,7 +907,12 @@ impl Services {
     /// repository's organization). The author or triagers; on the
     /// timeline.
     /// The team `org/team` of the repository's organization.
-    async fn repo_team(&self, a: &RepoAccess, field: &str, name: &str) -> Result<uuid::Uuid> {
+    pub(crate) async fn repo_team(
+        &self,
+        a: &RepoAccess,
+        field: &str,
+        name: &str,
+    ) -> Result<uuid::Uuid> {
         let found = match name.split_once('/') {
             Some((org, team)) if org.eq_ignore_ascii_case(&a.repo.namespace) => {
                 match slath_db::orgs::resolve_namespace(&self.pool, org).await? {
@@ -1299,6 +1313,26 @@ impl Services {
                 by_policy.push("facts");
             }
             reqs.push(r);
+        }
+        if eff.protected
+            && !eff.class_rules.is_empty()
+            && let Some(f) = &facts
+        {
+            for (r, policy) in self
+                .class_requirements(
+                    &a.repo,
+                    &eff.class_rules,
+                    f,
+                    &review.people,
+                    review.policy.as_ref(),
+                )
+                .await?
+            {
+                if policy && !by_policy.contains(&"path_classes") {
+                    by_policy.push("path_classes");
+                }
+                reqs.push(r);
+            }
         }
         if eff.protected && eff.require_viewed_files {
             let (r, policy) =

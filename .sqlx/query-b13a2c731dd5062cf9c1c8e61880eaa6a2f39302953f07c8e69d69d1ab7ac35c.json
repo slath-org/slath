@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
+  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
   "describe": {
     "columns": [
       {
@@ -225,6 +225,17 @@
       },
       {
         "ordinal": 20,
+        "name": "class_rules",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "class_rules"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -261,8 +272,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "20ec0184c76177ca271065eae96aef0a35db4ed3cfdd029d177855f87b1b3cc7"
+  "hash": "b13a2c731dd5062cf9c1c8e61880eaa6a2f39302953f07c8e69d69d1ab7ac35c"
 }

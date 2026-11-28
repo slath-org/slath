@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Protection rules on facts: facts of what would land that need an
 //! approval by a person, and every changed file viewed by a counting
-//! approver. Under the one-maintainer policy, the maintainer's review of
-//! the exact head meets both once it viewed every file.
+//! approver, and path classes whose changes need an approval by named
+//! people or teams. Under the one-maintainer policy, the maintainer's
+//! review of the exact head meets them once it viewed every file.
 
 use crate::facts::Facts;
 use crate::mr_reviews::{Coverage, Requirement, met, unmet};
@@ -160,6 +161,199 @@ pub(crate) fn viewed_requirement(
     }
 }
 
+/// Whether a class rule's class is in effect on the default branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClassState {
+    Defined,
+    /// `.slath/paths.toml` defines it with an error.
+    Broken,
+    Undefined,
+}
+
+/// Unmet, and nothing but a change of the rule or the file helps.
+fn blocking(key: &'static str, reason: String, fix: &str) -> Requirement {
+    Requirement {
+        tone: "blocking",
+        ..unmet(key, reason, fix)
+    }
+}
+
+/// "a, b or c".
+fn either(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
+/// One class rule to check: its class, whether the class is in effect,
+/// the changed paths in it, the approvers as named in the rule, and the
+/// people they stand for (users, and members of teams).
+pub(crate) struct ClassCheck<'a> {
+    pub class: &'a str,
+    pub state: ClassState,
+    pub paths: &'a [String],
+    pub approvers: &'a [String],
+    pub eligible: &'a [String],
+}
+
+/// The `path_classes` requirement of one class rule: `None` when the class
+/// is in effect and nothing of it changes. A class that isn't in effect
+/// fails closed. `people` approve every change being merged; the flag
+/// says the one-maintainer policy met it.
+pub(crate) fn class_requirement(
+    c: &ClassCheck<'_>,
+    people: &[String],
+    policy: Option<&PolicyReview>,
+) -> Option<(Requirement, bool)> {
+    let fix_rule = "Define it in .slath/paths.toml, or remove the rule in branch protection";
+    match c.state {
+        ClassState::Undefined => {
+            return Some((
+                blocking(
+                    "path_classes",
+                    format!(
+                        "Path class {} isn't defined on the default branch.",
+                        c.class
+                    ),
+                    fix_rule,
+                ),
+                false,
+            ));
+        }
+        ClassState::Broken => {
+            return Some((
+                blocking(
+                    "path_classes",
+                    format!(
+                        "Path class {} has errors in .slath/paths.toml on the default branch.",
+                        c.class
+                    ),
+                    "Fix it in .slath/paths.toml, or remove the rule in branch protection",
+                ),
+                false,
+            ));
+        }
+        ClassState::Defined if c.paths.is_empty() => return None,
+        ClassState::Defined => {}
+    }
+    let approved: Vec<&str> = people
+        .iter()
+        .filter(|p| c.eligible.contains(p))
+        .map(String::as_str)
+        .collect();
+    if !approved.is_empty() {
+        return Some((
+            met(
+                "path_classes",
+                format!("Changes {}; approved by {}.", c.class, approved.join(", ")),
+            ),
+            false,
+        ));
+    }
+    let mut list: Vec<&str> = c.paths.iter().take(3).map(String::as_str).collect();
+    list.sort_unstable();
+    let more = c.paths.len().saturating_sub(3);
+    let tail = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    let what = format!("Changes {} ({}{tail})", c.class, list.join(", "));
+    let who = either(c.approvers);
+    Some(match policy.filter(|p| c.eligible.contains(&p.name)) {
+        Some(p) if p.complete() => (
+            met(
+                "path_classes",
+                format!(
+                    "Changes {}; reviewed by {} under the one-maintainer policy with every file viewed.",
+                    c.class, p.name
+                ),
+            ),
+            true,
+        ),
+        Some(p) => (
+            unmet(
+                "path_classes",
+                format!(
+                    "{what}. Under the one-maintainer policy, {}'s review of this revision with every file viewed counts.",
+                    p.name
+                ),
+                "Review every file",
+            ),
+            false,
+        ),
+        None => (
+            unmet(
+                "path_classes",
+                format!("{what}. Needs an approval by {who}."),
+                &format!("Ask {who} to review"),
+            ),
+            false,
+        ),
+    })
+}
+
+impl crate::Services {
+    /// The `path_classes` requirements of `rules` for what would land, with
+    /// the classes as the default branch defines them; the flag says the
+    /// one-maintainer policy met one.
+    pub(crate) async fn class_requirements(
+        &self,
+        repo: &slath_db::repos::Repo,
+        rules: &[crate::protections::ClassRule],
+        facts: &Facts,
+        people: &[String],
+        policy: Option<&PolicyReview>,
+    ) -> crate::error::Result<Vec<(Requirement, bool)>> {
+        let classes = self.path_classes(repo.id, &repo.default_branch).await;
+        let mut out = Vec::new();
+        for rule in rules {
+            let state = if classes.is_broken(&rule.class) {
+                ClassState::Broken
+            } else if classes.get(&rule.class).is_some() {
+                ClassState::Defined
+            } else {
+                ClassState::Undefined
+            };
+            let paths = facts
+                .classes
+                .iter()
+                .find(|c| c.class == rule.class)
+                .map_or(&[][..], |c| c.paths.as_slice());
+            if state == ClassState::Defined && paths.is_empty() {
+                continue;
+            }
+            let mut approvers = Vec::new();
+            let mut eligible = Vec::new();
+            for u in &rule.users {
+                if let Some(user) = slath_db::users::get(&self.pool, *u).await? {
+                    approvers.push(user.name.clone());
+                    eligible.push(user.name);
+                }
+            }
+            for t in &rule.teams {
+                if let Some(name) = slath_db::teams::full_name(&self.pool, *t).await? {
+                    approvers.push(name);
+                    for (_, member) in slath_db::teams::members(&self.pool, *t).await? {
+                        eligible.push(member);
+                    }
+                }
+            }
+            let check = ClassCheck {
+                class: &rule.class,
+                state,
+                paths,
+                approvers: &approvers,
+                eligible: &eligible,
+            };
+            out.extend(class_requirement(&check, people, policy));
+        }
+        Ok(out)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +399,61 @@ mod tests {
             (r.state, r.reason.as_str()),
             ("met", "Changes dependencies; approved by bob.")
         );
+    }
+
+    #[test]
+    fn a_class_needs_one_of_its_approvers() {
+        let paths = vec!["db/m/2.sql".to_owned()];
+        let approvers = vec!["alice".to_owned(), "acme/ops".to_owned()];
+        let eligible = vec!["alice".to_owned(), "carol".to_owned()];
+        fn check<'a>(
+            state: ClassState,
+            paths: &'a [String],
+            approvers: &'a [String],
+            eligible: &'a [String],
+        ) -> ClassCheck<'a> {
+            ClassCheck {
+                class: "migration",
+                state,
+                paths,
+                approvers,
+                eligible,
+            }
+        }
+        let c = check(ClassState::Defined, &paths, &approvers, &eligible);
+        // Nothing of the class changes: nothing needed.
+        assert!(
+            class_requirement(
+                &check(ClassState::Defined, &[], &approvers, &eligible),
+                &[],
+                None
+            )
+            .is_none()
+        );
+        let (r, _) = class_requirement(&c, &["bob".into()], None).unwrap();
+        assert_eq!(
+            (r.state, r.reason.as_str()),
+            (
+                "unmet",
+                "Changes migration (db/m/2.sql). Needs an approval by alice or acme/ops."
+            )
+        );
+        assert_eq!(r.fix.as_deref(), Some("Ask alice or acme/ops to review"));
+        let (r, _) = class_requirement(&c, &["bob".into(), "carol".into()], None).unwrap();
+        assert_eq!(
+            (r.state, r.reason.as_str()),
+            ("met", "Changes migration; approved by carol.")
+        );
+        // A class that isn't in effect fails closed, changed or not.
+        for state in [ClassState::Undefined, ClassState::Broken] {
+            let (r, _) = class_requirement(
+                &check(state, &[], &approvers, &eligible),
+                &["alice".into()],
+                None,
+            )
+            .unwrap();
+            assert_eq!((r.state, r.tone), ("unmet", "blocking"), "{state:?}");
+        }
     }
 
     #[test]

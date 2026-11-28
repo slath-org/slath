@@ -935,6 +935,17 @@ pub struct ProtectionRule {
     pub fact_rules: Vec<String>,
     /// Every changed file must have been viewed by a counting approver.
     pub require_viewed_files: bool,
+    /// Path classes whose changes need an approval by one of the listed
+    /// users or members of the listed teams (`org/team`).
+    pub class_rules: Vec<ClassRuleBody>,
+}
+
+/// A path class and who must approve changes to it: one of these users,
+/// or a member of one of these teams (`org/team`).
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct ClassRuleBody {
+    pub class: String,
+    pub approvers: Vec<String>,
 }
 
 impl ProtectionRule {
@@ -944,9 +955,17 @@ impl ProtectionRule {
     ) -> Result<Self, AppError> {
         let status_reporters = state.services.reporter_names(&p).await?;
         let bot_merge_allowlist = state.services.bot_merger_names(&p).await?;
+        let class_rules = state
+            .services
+            .class_rule_names(&p)
+            .await?
+            .into_iter()
+            .map(|(class, approvers)| ClassRuleBody { class, approvers })
+            .collect();
         Ok(Self {
             status_reporters,
             bot_merge_allowlist,
+            class_rules,
             ..p.into()
         })
     }
@@ -964,6 +983,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             single_maintainer: p.single_maintainer,
             fact_rules: p.fact_rules.clone(),
             require_viewed_files: p.require_viewed_files,
+            class_rules: Vec::new(),
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1310,6 +1330,13 @@ pub struct PostProtection {
     /// Every changed file must have been viewed by a counting approver.
     #[serde(default)]
     pub require_viewed_files: bool,
+    /// Path classes whose changes need an approval by one of their
+    /// approvers: people (not bots) or teams (`org/team`) of the
+    /// repository's organization; at most 20 classes of 10 approvers.
+    /// Unknown names are 422 `class_rules`; a class that the default branch
+    /// doesn't define yet is accepted, and blocks merging until it does.
+    #[serde(default)]
+    pub class_rules: Vec<ClassRuleBody>,
 }
 
 const fn one() -> i32 {
@@ -1368,6 +1395,11 @@ pub async fn post_protection(
                 single_maintainer: p.single_maintainer,
                 fact_rules: p.fact_rules,
                 require_viewed_files: p.require_viewed_files,
+                class_rules: p
+                    .class_rules
+                    .into_iter()
+                    .map(|c| (c.class, c.approvers))
+                    .collect(),
             },
         )
         .await?;

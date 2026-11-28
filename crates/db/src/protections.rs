@@ -43,6 +43,9 @@ pub struct Protection {
     pub fact_rules: Vec<String>,
     /// Every changed file viewed by a counting approver.
     pub require_viewed_files: bool,
+    /// Path classes whose changes need an approval by one of the listed
+    /// users or members of the listed teams: `[{class, users, teams}]`.
+    pub class_rules: serde_json::Value,
     pub created_at: OffsetDateTime,
 }
 
@@ -66,6 +69,7 @@ pub struct NewProtection<'a> {
     pub single_maintainer: bool,
     pub fact_rules: &'a [String],
     pub require_viewed_files: bool,
+    pub class_rules: &'a serde_json::Value,
 }
 
 pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protection>, DbError> {
@@ -76,7 +80,7 @@ pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protect
                 require_up_to_date, bots_count_as_approvers, required_status_contexts,
                 statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,
                 ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,
-                created_at
+                class_rules, created_at
          FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
         repo.as_uuid()
     )
@@ -96,9 +100,9 @@ pub async fn upsert(
              required_approvals, dismiss_stale_approvals, require_resolved_threads, require_up_to_date,
              bots_count_as_approvers, required_status_contexts, statuses_on_head_ok, status_reporters,
              dismiss_approvals_on_new_revision, bot_merge_allowlist, ready_waits_for_checks, single_maintainer,
-             fact_rules, require_viewed_files)
+             fact_rules, require_viewed_files, class_rules)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21)
+             $20, $21, $22)
          ON CONFLICT (repo_id, pattern) DO UPDATE SET block_force_push = EXCLUDED.block_force_push,
              block_deletion = EXCLUDED.block_deletion, require_mr = EXCLUDED.require_mr,
              push_role = EXCLUDED.push_role, required_approvals = EXCLUDED.required_approvals,
@@ -114,7 +118,8 @@ pub async fn upsert(
              ready_waits_for_checks = EXCLUDED.ready_waits_for_checks,
              single_maintainer = EXCLUDED.single_maintainer,
              fact_rules = EXCLUDED.fact_rules,
-             require_viewed_files = EXCLUDED.require_viewed_files
+             require_viewed_files = EXCLUDED.require_viewed_files,
+             class_rules = EXCLUDED.class_rules
          RETURNING id",
         uuid::Uuid::now_v7(),
         repo.as_uuid(),
@@ -136,7 +141,8 @@ pub async fn upsert(
         p.ready_waits_for_checks,
         p.single_maintainer,
         p.fact_rules,
-        p.require_viewed_files
+        p.require_viewed_files,
+        p.class_rules
     )
     .fetch_one(exec)
     .await?;

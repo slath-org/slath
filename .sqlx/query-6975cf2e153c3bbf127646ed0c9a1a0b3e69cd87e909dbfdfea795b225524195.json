@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (o.name::text || '/' || t.name::text) AS \"name!\"\n           FROM teams t JOIN organizations g ON g.id = t.org_id\n           JOIN namespaces o ON o.id = g.namespace_id WHERE t.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6975cf2e153c3bbf127646ed0c9a1a0b3e69cd87e909dbfdfea795b225524195"
+}

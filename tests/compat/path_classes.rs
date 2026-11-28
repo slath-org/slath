@@ -213,3 +213,145 @@ fn conf_review_15_an_unreadable_file_leaves_the_built_in_classes() {
     // A class the file can't define is still proposed from the tree.
     assert_eq!(v["proposals"][0]["name"], "migration", "{v}");
 }
+
+/// The state and reason of each `path_classes` requirement.
+fn class_reqs(s: &TestServer, token: &str, path: &str) -> Vec<(String, String)> {
+    let m = api(s, token, "GET", &format!("{path}/mergeability"), None).json();
+    m["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["key"] == "path_classes")
+        .map(|r| {
+            (
+                r["state"].as_str().unwrap().to_owned(),
+                r["reason"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn writer(s: &TestServer, alice: &str, name: &str) -> String {
+    s.create_user(name, slath_tests::server::PASSWORD, false);
+    let r = api(
+        s,
+        alice,
+        "PUT",
+        &format!("/alice/demo/collaborators/{name}"),
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let mut c = s.login(name, slath_tests::server::PASSWORD);
+    slath_tests::http::create_token(&mut c, name, &["repo:write", "mrs:write"])
+}
+
+#[test]
+fn conf_review_15_class_rules_need_their_approvers_for_every_tool() {
+    let s = TestServer::start();
+    let alice = token(&s, "alice");
+    let bob = writer(&s, &alice, "bob");
+    let carol = writer(&s, &alice, "carol");
+
+    // Names that aren't people are refused; a class that isn't defined yet
+    // is accepted.
+    let rule = |classes: Value| {
+        api(
+            &s,
+            &alice,
+            "POST",
+            "/alice/demo/protections",
+            Some(json!({"pattern": "main", "required_approvals": 0, "class_rules": classes})),
+        )
+    };
+    let r = rule(json!([{"class": "migration", "approvers": ["nobody-here"]}]));
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("class_rules"), "{}", r.body);
+    let r = rule(json!([{"class": "Migration", "approvers": ["carol"]}]));
+    assert_eq!(r.status, 422, "{}", r.body);
+    let r = rule(json!([{"class": "migration", "approvers": []}]));
+    assert_eq!(r.status, 422, "{}", r.body);
+    let r = rule(json!([{"class": "migration", "approvers": ["carol"]}]));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(
+        r.json()["class_rules"],
+        json!([{"class": "migration", "approvers": ["carol"]}])
+    );
+
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    let url = s.url(&DEMO);
+    git.ok(&w, &["init", "-q", "-b", "main"]);
+    write(&w, "README", b"demo\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "init"]);
+    git.ok(&w, &["push", "-q", &url, "main"]);
+    git.ok(&w, &["switch", "-q", "-c", "git-stack"]);
+    write(&w, "db/migrations/0001.sql", b"create table a ();\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "First"]);
+    write(&w, "src/lib.rs", b"fn a() {}\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Second"]);
+    git.ok(&w, &["push", "-q", &url, "git-stack"]);
+    let path = open(&s, &bob, "git-stack");
+
+    // Until the default branch defines the class, nothing can merge.
+    let undefined = class_reqs(&s, &alice, &path);
+    assert_eq!(
+        undefined,
+        [(
+            "unmet".to_owned(),
+            "Path class migration isn't defined on the default branch.".to_owned()
+        )]
+    );
+
+    // Define it on main; the stacks keep their trees.
+    git.ok(&w, &["switch", "-q", "main"]);
+    write(
+        &w,
+        ".slath/paths.toml",
+        b"[migration]\npaths = [\"db/migrations/**\"]\n",
+    );
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Classes"]);
+    git.ok(&w, &["push", "-q", &url, "main"]);
+
+    let mut paths = vec![path];
+    for b in with_jj_and_mixed(d.path(), &url, "git-stack")
+        .iter()
+        .skip(1)
+    {
+        paths.push(open(&s, &bob, b));
+    }
+    for path in &paths {
+        let needs = (
+            "unmet".to_owned(),
+            "Changes migration (db/migrations/0001.sql). Needs an approval by carol.".to_owned(),
+        );
+        assert_eq!(class_reqs(&s, &alice, path), std::slice::from_ref(&needs), "{path}");
+        // Someone else's approval doesn't meet it.
+        let review = |t: &str| {
+            let r = api(
+                &s,
+                t,
+                "POST",
+                &format!("{path}/reviews"),
+                Some(json!({"verdict": "approve"})),
+            );
+            assert!(r.status < 300, "{}", r.body);
+        };
+        review(&alice);
+        assert_eq!(class_reqs(&s, &alice, path), [needs], "{path}");
+        review(&carol);
+        assert_eq!(
+            class_reqs(&s, &alice, path),
+            [(
+                "met".to_owned(),
+                "Changes migration; approved by carol.".to_owned()
+            )],
+            "{path}"
+        );
+    }
+}

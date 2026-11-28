@@ -141,7 +141,8 @@ impl Default for PathClasses {
 }
 
 /// Why a class name is refused, if it is.
-fn invalid_name(name: &str) -> Option<&'static str> {
+#[must_use]
+pub fn invalid_name(name: &str) -> Option<&'static str> {
     if name.is_empty() || name.len() > MAX_NAME {
         return Some("needs 1 to 40 characters");
     }

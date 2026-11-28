@@ -1040,6 +1040,22 @@ with `auth`, `login`, `oauth`, `oidc`, `session`, or `password`), with
 the paths to put in the file. Slath never applies a proposal by itself:
 it takes a merge request that adds it to `.slath/paths.toml`.
 
+A branch protection rule can make changes to a class need particular
+approvers. Open **Stricter review for some changes** in the rule's form
+and, under **Path classes that need certain approvers**, write one class
+per line with the people or teams (`org/team`) one of whom must approve:
+`migration by alice, acme/ops`. A merge request into a protected branch
+that changes a file of the class then needs an approval that counts, for
+every change being merged, from one of them, a person other than the
+author. Bots can't be named and their approvals never count. Under the
+one-maintainer policy, the maintainer's own review counts when they're
+one of the approvers and have viewed every file.
+
+A rule for a class the default branch doesn't define, or defines with an
+error, blocks every merge request into the branch until the class is
+fixed or the rule removed: Slath doesn't guess which files were meant.
+In the API, a rule's `class_rules` lists `{class, approvers}`.
+
 ## Reading diffs
 
 Diffs look the same on commits, the compare page, and merge requests:

@@ -13261,6 +13261,25 @@
           }
         }
       },
+      "ClassRuleBody": {
+        "type": "object",
+        "description": "A path class and who must approve changes to it: one of these users,\nor a member of one of these teams (`org/team`).",
+        "required": [
+          "class",
+          "approvers"
+        ],
+        "properties": {
+          "approvers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "class": {
+            "type": "string"
+          }
+        }
+      },
       "CloneUrls": {
         "type": "object",
         "required": [
@@ -16806,6 +16825,13 @@
           "bots_count_as_approvers": {
             "type": "boolean"
           },
+          "class_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassRuleBody"
+            },
+            "description": "Path classes whose changes need an approval by one of their\napprovers: people (not bots) or teams (`org/team`) of the\nrepository's organization; at most 20 classes of 10 approvers.\nUnknown names are 422 `class_rules`; a class that the default branch\ndoesn't define yet is accepted, and blocks merging until it does."
+          },
           "dismiss_approvals_on_new_revision": {
             "type": "boolean"
           },
@@ -16965,7 +16991,8 @@
           "ready_waits_for_checks",
           "single_maintainer",
           "fact_rules",
-          "require_viewed_files"
+          "require_viewed_files",
+          "class_rules"
         ],
         "properties": {
           "block_deletion": {
@@ -16983,6 +17010,13 @@
           },
           "bots_count_as_approvers": {
             "type": "boolean"
+          },
+          "class_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassRuleBody"
+            },
+            "description": "Path classes whose changes need an approval by one of the listed\nusers or members of the listed teams (`org/team`)."
           },
           "dismiss_approvals_on_new_revision": {
             "type": "boolean",

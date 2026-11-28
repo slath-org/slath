@@ -91,6 +91,21 @@ pub async fn find(
     }))
 }
 
+/// A team's name as `org/team`, if the team still exists.
+pub async fn full_name(
+    exec: impl PgExecutor<'_>,
+    team: uuid::Uuid,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT (o.name::text || '/' || t.name::text) AS "name!"
+           FROM teams t JOIN organizations g ON g.id = t.org_id
+           JOIN namespaces o ON o.id = g.namespace_id WHERE t.id = $1"#,
+        team
+    )
+    .fetch_optional(exec)
+    .await?)
+}
+
 pub async fn delete(exec: impl PgExecutor<'_>, team: uuid::Uuid) -> Result<bool, DbError> {
     let done = sqlx::query!("DELETE FROM teams WHERE id = $1", team)
         .execute(exec)

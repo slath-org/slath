@@ -23,6 +23,28 @@ pub struct RequiredCheck {
     pub reporters: Option<Vec<UserId>>,
 }
 
+/// A path class whose changes need an approval by one of `users` or a
+/// member of one of `teams`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ClassRule {
+    pub class: String,
+    #[serde(default)]
+    pub users: Vec<UserId>,
+    #[serde(default)]
+    pub teams: Vec<uuid::Uuid>,
+}
+
+/// Most class rules per protection rule, and approvers per class rule.
+pub const MAX_CLASS_RULES: usize = 20;
+pub const MAX_CLASS_APPROVERS: usize = 10;
+
+/// A rule's class rules; entries that don't parse are left out (the
+/// service writes them, so there are none).
+#[must_use]
+pub fn class_rules_of(p: &Protection) -> Vec<ClassRule> {
+    serde_json::from_value(p.class_rules.clone()).unwrap_or_default()
+}
+
 /// The settings that apply to one branch (all matching rules combined).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {
@@ -60,6 +82,8 @@ pub struct Effective {
     pub fact_rules: Vec<String>,
     /// Any rule's: every changed file viewed by a counting approver.
     pub require_viewed_files: bool,
+    /// Every rule's class rules; each must be met on its own.
+    pub class_rules: Vec<ClassRule>,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -196,6 +220,11 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         e.ready_waits_for_checks |= r.ready_waits_for_checks;
         e.single_maintainer &= r.single_maintainer;
         e.require_viewed_files |= r.require_viewed_files;
+        for c in class_rules_of(r) {
+            if !e.class_rules.contains(&c) {
+                e.class_rules.push(c);
+            }
+        }
         for f in &r.fact_rules {
             if !e.fact_rules.contains(f) {
                 e.fact_rules.push(f.clone());
@@ -282,6 +311,9 @@ pub struct RuleInput {
     /// Facts that need an approval by a person (names of [`FACT_RULES`]).
     pub fact_rules: Vec<String>,
     pub require_viewed_files: bool,
+    /// Path classes, each with the names of the users or `org/team`s
+    /// one of whom must approve changes to it.
+    pub class_rules: Vec<(String, Vec<String>)>,
 }
 
 /// Whether `s` is a valid status context.
@@ -430,6 +462,9 @@ impl Services {
                 bot_mergers.push(*bot.id.as_uuid());
             }
         }
+        let class_rules = self.check_class_rules(&a, &r.class_rules).await?;
+        let class_rules_json =
+            serde_json::to_value(&class_rules).map_err(ServiceError::internal)?;
         slath_db::protections::upsert(
             &self.pool,
             a.repo.id,
@@ -453,6 +488,7 @@ impl Services {
                 single_maintainer: r.single_maintainer,
                 fact_rules: &fact_rules,
                 require_viewed_files: r.require_viewed_files,
+                class_rules: &class_rules_json,
             },
         )
         .await?;
@@ -480,6 +516,7 @@ impl Services {
                 "single_maintainer": r.single_maintainer,
                 "fact_rules": fact_rules,
                 "require_viewed_files": r.require_viewed_files,
+                "class_rules": class_rules_json,
             }),
         )
         .await;
@@ -500,6 +537,104 @@ impl Services {
                 }
             }
             out.insert(ctx, names);
+        }
+        Ok(out)
+    }
+
+    /// Checks the class rules a form or the API sent: class names, and
+    /// approvers who are people or teams of the repository's organization.
+    /// Blank rows are dropped. The class needn't exist yet: it may come
+    /// with a merge request.
+    async fn check_class_rules(
+        &self,
+        a: &crate::repos::RepoAccess,
+        input: &[(String, Vec<String>)],
+    ) -> Result<Vec<ClassRule>> {
+        let invalid = |m: String| ServiceError::invalid("class_rules", "invalid", m);
+        let mut out: Vec<ClassRule> = Vec::new();
+        for (class, names) in input {
+            let class = class.trim();
+            let names: Vec<&str> = names
+                .iter()
+                .map(|n| n.trim().trim_start_matches('@'))
+                .filter(|n| !n.is_empty())
+                .collect();
+            if class.is_empty() && names.is_empty() {
+                continue;
+            }
+            if let Some(why) = slath_core::path_classes::invalid_name(class) {
+                return Err(invalid(format!("The path class “{class}” {why}.")));
+            }
+            if names.is_empty() {
+                return Err(invalid(format!(
+                    "Name who must approve changes in {class}."
+                )));
+            }
+            if names.len() > MAX_CLASS_APPROVERS {
+                return Err(invalid(format!(
+                    "Name at most {MAX_CLASS_APPROVERS} approvers for {class}."
+                )));
+            }
+            let rule = match out.iter().position(|c| c.class == class) {
+                Some(i) => &mut out[i],
+                None => {
+                    out.push(ClassRule {
+                        class: class.to_owned(),
+                        users: Vec::new(),
+                        teams: Vec::new(),
+                    });
+                    out.last_mut()
+                        .ok_or_else(|| ServiceError::internal("pushed"))?
+                }
+            };
+            for n in names {
+                if n.contains('/') {
+                    let t = self.repo_team(a, "class_rules", n).await?;
+                    if !rule.teams.contains(&t) {
+                        rule.teams.push(t);
+                    }
+                    continue;
+                }
+                match slath_db::users::get_by_name(&self.pool, n).await? {
+                    Some(u) if u.kind != slath_core::authz::UserKind::Bot => {
+                        if !rule.users.contains(&u.id) {
+                            rule.users.push(u.id);
+                        }
+                    }
+                    Some(_) => {
+                        return Err(invalid(format!(
+                            "{n} is a bot; only people's approvals count for a path class."
+                        )));
+                    }
+                    None => return Err(invalid(format!("{n} isn't a user."))),
+                }
+            }
+        }
+        if out.len() > MAX_CLASS_RULES {
+            return Err(invalid(format!(
+                "Use at most {MAX_CLASS_RULES} path classes per rule."
+            )));
+        }
+        Ok(out)
+    }
+
+    /// A rule's class rules with the names of their users and teams
+    /// (`org/team`), users first.
+    pub async fn class_rule_names(&self, p: &Protection) -> Result<Vec<(String, Vec<String>)>> {
+        let mut out = Vec::new();
+        for c in class_rules_of(p) {
+            let mut names = Vec::new();
+            for u in &c.users {
+                if let Some(user) = slath_db::users::get(&self.pool, *u).await? {
+                    names.push(user.name);
+                }
+            }
+            for t in &c.teams {
+                if let Some(name) = slath_db::teams::full_name(&self.pool, *t).await? {
+                    names.push(name);
+                }
+            }
+            out.push((c.class, names));
         }
         Ok(out)
     }
@@ -587,6 +722,7 @@ mod tests {
             single_maintainer: false,
             fact_rules: Vec::new(),
             require_viewed_files: false,
+            class_rules: serde_json::json!([]),
             created_at: time::OffsetDateTime::UNIX_EPOCH,
         }
     }
