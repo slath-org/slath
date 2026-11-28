@@ -154,6 +154,9 @@ pub struct Coverage {
     pub approvals: Vec<ApprovalCoverage>,
     /// Files of the current revision's diff no counting approver viewed.
     pub unviewed: Vec<String>,
+    /// Files a folding path class leaves out of review, with the class;
+    /// they're in neither list above (never shown as viewed).
+    pub excluded_by_rule: Vec<(String, String)>,
 }
 
 impl ApprovalCoverage {
@@ -808,13 +811,20 @@ impl Services {
                 }),
             });
         }
-        out.unviewed = self
+        let files: Vec<String> = self
             .revision_files(m, m.revisions)
             .await?
             .into_iter()
             .map(|(p, _)| p)
-            .filter(|p| !seen.contains(p))
             .collect();
+        let folds = self.folds_by_class(m.repo_id).await?;
+        for p in files {
+            if let Some(class) = folds.class_of(&p) {
+                out.excluded_by_rule.push((p, class.to_owned()));
+            } else if !seen.contains(&p) {
+                out.unviewed.push(p);
+            }
+        }
         Ok(Some(out))
     }
 

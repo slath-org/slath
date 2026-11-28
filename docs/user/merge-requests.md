@@ -1016,7 +1016,18 @@ paths = ["db/migrations/**", "db/schema.sql"]
 
 [ci]
 paths = ["build/pipeline.yml"]   # adds to the built-in class
+
+[api-docs]
+paths = ["docs/api/*.json"]
+fold = true                      # fold these files in review
 ```
+
+With `fold = true`, a merge request's diffs fold the class's files
+("Folded: in path class api-docs.") like generated files; **Load diff**
+still shows them. They're left out of review on purpose: approval
+coverage lists them as excluded by rule instead of viewed or not viewed,
+and **Every changed file viewed by an approver** doesn't ask for them. A
+sensitive path is never folded.
 
 Class names use lowercase letters, digits, and `-`, and start with a
 letter. Paths are globs from the repository root: `**` matches any path,

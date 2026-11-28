@@ -2977,6 +2977,7 @@ async fn files(
         None => mr_url(&ns, &repo, m.number, "/files"),
     };
     let mut diff = super::diff::view(&raw, limits, &generated, &highlights, &dq, &ctx, href);
+    diff.fold_by_class(&state.services.repo_folds(&a).await?, dq.file);
     if q.since.is_none() {
         // The merge request's brief claims what its items cover; the
         // other changed hunks say so.
@@ -3329,6 +3330,7 @@ async fn change(
             let highlights =
                 super::diff::highlights(&state.runner, &dir, &raw, limits, &dq, &ctx).await;
             let mut d = super::diff::view(&raw, limits, &generated, &highlights, &dq, &ctx, href);
+            d.fold_by_class(&state.services.repo_folds(&a).await?, dq.file);
             if from.is_none() && m.state == "open" && shown.revision == m.revisions {
                 attach_review(
                     &state,

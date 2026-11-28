@@ -469,6 +469,7 @@ mod tests {
                 hunks: None,
             }],
             unviewed: vec!["b.rs".into()],
+            excluded_by_rule: Vec::new(),
         };
         let (r, _) = viewed_requirement(Some(&c), None);
         assert_eq!(

@@ -330,7 +330,11 @@ fn conf_review_15_class_rules_need_their_approvers_for_every_tool() {
             "unmet".to_owned(),
             "Changes migration (db/migrations/0001.sql). Needs an approval by carol.".to_owned(),
         );
-        assert_eq!(class_reqs(&s, &alice, path), std::slice::from_ref(&needs), "{path}");
+        assert_eq!(
+            class_reqs(&s, &alice, path),
+            std::slice::from_ref(&needs),
+            "{path}"
+        );
         // Someone else's approval doesn't meet it.
         let review = |t: &str| {
             let r = api(
@@ -354,4 +358,108 @@ fn conf_review_15_class_rules_need_their_approvers_for_every_tool() {
             "{path}"
         );
     }
+}
+
+#[test]
+fn conf_review_15_folding_classes_leave_files_out_of_review() {
+    let s = TestServer::start();
+    let alice = token(&s, "alice");
+    let bob = writer(&s, &alice, "bob");
+    let r = api(
+        &s,
+        &alice,
+        "POST",
+        "/alice/demo/protections",
+        Some(json!({"pattern": "main", "required_approvals": 1, "require_viewed_files": true})),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path();
+    let url = s.url(&DEMO);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    // A folding class, which can't fold a sensitive path.
+    write(
+        w,
+        ".slath/paths.toml",
+        b"[api-docs]\npaths = [\"docs/api/*.json\", \"AGENTS.md\"]\nfold = true\n",
+    );
+    write(w, "README", b"demo\n");
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "init"]);
+    git.ok(w, &["push", "-q", &url, "main"]);
+    git.ok(w, &["switch", "-q", "-c", "topic"]);
+    write(w, "docs/api/openapi.json", b"{\"openapi\": \"3.1.0\"}\n");
+    write(w, "AGENTS.md", b"Be nice.\n");
+    write(w, "src/lib.rs", b"fn a() {}\n");
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Topic"]);
+    git.ok(w, &["push", "-q", &url, "topic"]);
+    let path = open(&s, &alice, "topic");
+
+    // The inventory names the rule.
+    let inv = api(&s, &alice, "GET", &format!("{path}/inventory"), None).json();
+    let class: Vec<(&str, &str, &str)> = inv["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap(),
+                f["class"].as_str().unwrap(),
+                f["reason"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        class,
+        [
+            ("AGENTS.md", "content", "changed"),
+            ("docs/api/openapi.json", "by_rule", "in path class api-docs"),
+            ("src/lib.rs", "content", "changed"),
+        ]
+    );
+
+    // Coverage leaves the folded file out; viewing the others is enough.
+    let mut ui = s.login("bob", slath_tests::server::PASSWORD);
+    let n = path.rsplit('/').next().unwrap();
+    let page = format!("/alice/demo/merge-requests/{n}/files");
+    for p in ["AGENTS.md", "src/lib.rs"] {
+        let r = slath_tests::http::submit(
+            &mut ui,
+            &page,
+            &format!("/alice/demo/merge-requests/{n}/viewed"),
+            &[("path", p), ("viewed", "true"), ("back", &page)],
+        );
+        assert_eq!(r.status, 303, "{}", r.body);
+    }
+    let r = api(
+        &s,
+        &bob,
+        "POST",
+        &format!("{path}/reviews"),
+        Some(json!({"verdict": "approve"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let mb = api(&s, &alice, "GET", &format!("{path}/mergeability"), None).json();
+    assert_eq!(mb["coverage"]["unviewed_files"], json!([]), "{mb}");
+    assert_eq!(
+        mb["coverage"]["excluded_by_rule"],
+        json!([{"path": "docs/api/openapi.json", "class": "api-docs"}])
+    );
+    let viewed = mb["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == "viewed_files")
+        .unwrap();
+    assert_eq!(viewed["state"], "met", "{mb}");
+
+    // The diff page folds it with the reason.
+    let html = ui.get(&page);
+    assert!(
+        html.body.contains("Folded: in path class api-docs."),
+        "{}",
+        html.body
+    );
 }

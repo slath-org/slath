@@ -132,6 +132,30 @@ pub struct FileView {
     pub plain_note: Option<String>,
 }
 
+impl DiffView {
+    /// Folds the files of a merge request's diff that a folding path class
+    /// leaves out of review, unless one is the file shown alone (`shown`).
+    pub fn fold_by_class(
+        &mut self,
+        folds: &slath_service::path_classes::Folds,
+        shown: Option<usize>,
+    ) {
+        for f in &mut self.files {
+            if f.folded || shown == Some(f.index) {
+                continue;
+            }
+            if let Some(reason) = folds.reason(f.path.as_bytes()) {
+                f.class = "by_rule";
+                f.reason = reason;
+                f.folded = true;
+                f.load = "click";
+                f.hunks.clear();
+                f.expand_end.clear();
+            }
+        }
+    }
+}
+
 /// An entry of the file tree: a directory or a file, indented by depth.
 pub struct TreeEntry {
     pub depth: usize,

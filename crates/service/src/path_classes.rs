@@ -13,6 +13,31 @@ use slath_git::args::RefName;
 use crate::Services;
 use crate::error::{Result, ServiceError};
 
+/// Which files folding path classes leave out of review: those of a class
+/// with `fold = true`, but never a sensitive path.
+pub struct Folds {
+    classes: PathClasses,
+    sensitive: slath_core::sensitive_paths::SensitivePaths,
+}
+
+impl Folds {
+    /// The folding class of `path`, if it's folded.
+    #[must_use]
+    pub fn class_of(&self, path: &str) -> Option<&str> {
+        if self.sensitive.matches(path.as_bytes()) {
+            return None;
+        }
+        self.classes.folding(path.as_bytes())
+    }
+
+    /// Why `path` is folded, in words ("in path class api-docs").
+    #[must_use]
+    pub fn reason(&self, path: &[u8]) -> Option<String> {
+        self.class_of(&String::from_utf8_lossy(path))
+            .map(|c| format!("in path class {c}"))
+    }
+}
+
 /// One class in effect and how many files of the default branch it has.
 #[derive(Debug, Clone)]
 pub struct ClassView {
@@ -43,6 +68,23 @@ impl Services {
             .await;
         let text = blob.as_deref().map(String::from_utf8_lossy);
         PathClasses::parse(text.as_deref())
+    }
+
+    /// What the folding path classes of a repository the caller may read
+    /// fold, for its merge requests' diffs.
+    pub async fn repo_folds(&self, a: &crate::repos::RepoAccess) -> Result<Folds> {
+        self.folds_by_class(a.repo.id).await
+    }
+
+    /// What the folding path classes of `repo`'s default branch fold.
+    pub(crate) async fn folds_by_class(&self, repo: RepoId) -> Result<Folds> {
+        let r = slath_db::repos::get(&self.pool, repo)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        Ok(Folds {
+            classes: self.path_classes(repo, &r.default_branch).await,
+            sensitive: self.sensitive_paths(repo).await?,
+        })
     }
 
     /// The path classes page of a repository, for whoever can read it.

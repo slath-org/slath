@@ -13687,7 +13687,8 @@
         "description": "Approval coverage, an observed fact.",
         "required": [
           "approvals",
-          "unviewed_files"
+          "unviewed_files",
+          "excluded_by_rule"
         ],
         "properties": {
           "approvals": {
@@ -13695,6 +13696,13 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalCoverageBody"
             }
+          },
+          "excluded_by_rule": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExcludedFile"
+            },
+            "description": "Files a path class with `fold = true` leaves out of review: never\ncounted as viewed, and not needed for every file to be viewed."
           },
           "unviewed_files": {
             "type": "array",
@@ -13928,6 +13936,22 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ExcludedFile": {
+        "type": "object",
+        "description": "A file a folding path class leaves out of review.",
+        "required": [
+          "path",
+          "class"
+        ],
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
@@ -14667,7 +14691,7 @@
         "properties": {
           "class": {
             "type": "string",
-            "description": "`content`, `rename`, `copy`, `mode_only`, `whitespace_only`,\n`generated`, `binary`, `symlink`, `submodule`, or `not_shown`."
+            "description": "`content`, `rename`, `copy`, `mode_only`, `whitespace_only`,\n`generated`, `binary`, `symlink`, `submodule`, `not_shown`, or\n`by_rule` (a path class with `fold = true`)."
           },
           "folded": {
             "type": "boolean",

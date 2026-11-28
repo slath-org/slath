@@ -93,7 +93,11 @@ impl Services {
     ) -> Result<Inventory> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         let (base, head) = self.mr_diff_range(&m, revision, commit).await?;
-        self.diff_inventory(a.repo.id, base.as_ref(), &head).await
+        let mut inv = self.diff_inventory(a.repo.id, base.as_ref(), &head).await?;
+        // A merge request's review leaves out what folding classes fold.
+        let folds = self.folds_by_class(a.repo.id).await?;
+        inv.fold_by_rule(|p| folds.reason(p));
+        Ok(inv)
     }
 
     /// The range of revision `revision` of `m` (default: the current one):

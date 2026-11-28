@@ -33,6 +33,9 @@ pub enum FileClass {
     Submodule,
     /// Dropped at a limit (named in the inventory).
     NotShown,
+    /// Content a repository's rule folds for review (a path class with
+    /// folding); never decided from the diff itself.
+    ByRule,
 }
 
 impl FileClass {
@@ -50,6 +53,7 @@ impl FileClass {
             Self::Symlink => "symlink",
             Self::Submodule => "submodule",
             Self::NotShown => "not_shown",
+            Self::ByRule => "by_rule",
         }
     }
 
@@ -73,6 +77,22 @@ impl HunkClass {
         match self {
             Self::Content => "content",
             Self::WhitespaceOnly => "whitespace_only",
+        }
+    }
+}
+
+impl Inventory {
+    /// Classes content files that `fold` names a reason for as folded by
+    /// rule, with that reason; other classes keep theirs.
+    pub fn fold_by_rule(&mut self, fold: impl Fn(&[u8]) -> Option<String>) {
+        for f in &mut self.files {
+            if matches!(f.class, FileClass::Content | FileClass::WhitespaceOnly)
+                && let Some(reason) = fold(&f.path)
+            {
+                f.class = FileClass::ByRule;
+                f.hunks.clear();
+                f.reason = reason;
+            }
         }
     }
 }

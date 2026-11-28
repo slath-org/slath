@@ -874,6 +874,16 @@ pub struct CoverageBody {
     pub approvals: Vec<ApprovalCoverageBody>,
     /// Files of the current revision's diff no counting approver viewed.
     pub unviewed_files: Vec<String>,
+    /// Files a path class with `fold = true` leaves out of review: never
+    /// counted as viewed, and not needed for every file to be viewed.
+    pub excluded_by_rule: Vec<ExcludedFile>,
+}
+
+/// A file a folding path class leaves out of review.
+#[derive(Serialize, ToSchema)]
+pub struct ExcludedFile {
+    pub path: String,
+    pub class: String,
 }
 
 /// Which part of the stack the mergeability is for.
@@ -930,6 +940,11 @@ impl From<slath_service::mr_reviews::Mergeability> for MergeabilityBody {
                     })
                     .collect(),
                 unviewed_files: c.unviewed,
+                excluded_by_rule: c
+                    .excluded_by_rule
+                    .into_iter()
+                    .map(|(path, class)| ExcludedFile { path, class })
+                    .collect(),
             }),
             requirements: mb
                 .requirements
@@ -1003,7 +1018,8 @@ pub struct InventoryFile {
     /// For renames and copies.
     pub old_path: Option<String>,
     /// `content`, `rename`, `copy`, `mode_only`, `whitespace_only`,
-    /// `generated`, `binary`, `symlink`, `submodule`, or `not_shown`.
+    /// `generated`, `binary`, `symlink`, `submodule`, `not_shown`, or
+    /// `by_rule` (a path class with `fold = true`).
     pub class: String,
     /// Why it's in its class (for `not_shown`, the limit by name).
     pub reason: String,

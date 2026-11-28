@@ -859,6 +859,7 @@ fn conf_review_14_approval_coverage_is_a_snapshot() {
         "approvals": [{"reviewer": "bob", "revision": 2, "files_viewed": 3, "files_total": 4,
                        "hunks_viewed": 3, "hunks_total": 4}],
         "unviewed_files": ["c.txt"],
+        "excluded_by_rule": [],
     });
     assert_eq!(coverage(&u.alice), expected);
     assert_eq!(
