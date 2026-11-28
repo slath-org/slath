@@ -17,7 +17,9 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   const p = panel(page);
   await expect(p).toContainText("2 files, +35 −0");
   await expect(p).toContainText("Observed");
-  await expect(p.getByRole("term")).toHaveText(["Dependencies", "Mode changes"]);
+  await expect(p.getByRole("term")).toHaveText(["Path classes", "Dependencies", "Mode changes"]);
+  // Cargo.lock is in the built-in class of manifests and lockfiles.
+  await expect(p).toContainText("dependencies (Cargo.lock)");
   await expect(p).toContainText("Cargo.lock: added alpha 1.0.0");
   await expect(p).toContainText("run.sh: new executable file");
   // Five packages show; the other three fold in place, as the list's last
@@ -25,7 +27,7 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   await expect(p.getByText("added foxtrot 1.0.0")).toBeHidden();
   await tapOrClick(page, p.getByText("and 3 more"));
   await expect(p.getByText("added foxtrot 1.0.0")).toBeVisible();
-  const deps = p.getByRole("definition").first();
+  const deps = p.getByRole("definition").filter({ hasText: "added alpha 1.0.0" });
   await expect(deps.getByText("added hotel 1.0.0")).toBeVisible();
   // One run of text: no space between a file name and its colon.
   await expect(deps.getByRole("listitem").first()).toHaveText("Cargo.lock: added alpha 1.0.0");
