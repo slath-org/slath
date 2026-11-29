@@ -8,7 +8,7 @@
 {% include "repo/header.html" %}
 <header class="page-head">
   <div class="page-head-row">
-    <h1>Work order {{ number }} <span class="state-label">{{ state }}</span></h1>
+    <h1>Work order {{ number }}</h1>
     {%- if let Some(action) = stop %}
     <div class="page-head-actions">
       <form method="post" action="{{ action }}" class="inline-form">
@@ -18,7 +18,7 @@
     </div>
     {%- endif %}
   </div>
-  <p class="page-head-meta">For <a href="{{ target.0 }}">{{ target.1 }}</a>, delegated to {% call p::who(ctx, bot, false) %}{% endcall %} by {% call p::who(ctx, creator, false) %}{% endcall %} {% call c::time(created) %}{% endcall %}</p>
+  <p class="page-head-meta"><span class="state-label state-{{ state_look.0 }}">{% call m::icon(ctx, state_look.1) %}{% endcall %}{{ state }}</span> For <a href="{{ target.0 }}">{{ target.1 }}</a>, delegated to {% call p::who(ctx, bot, false) %}{% endcall %} by {% call p::who(ctx, creator, false) %}{% endcall %} {% call c::time(created) %}{% endcall %}</p>
 </header>
 <dl class="facts">
   <dt>Branches</dt><dd><code>{{ prefix }}…</code></dd>

@@ -1312,7 +1312,8 @@ fn conf_agent_13_writers_delegate_from_the_issue_page() {
     assert_eq!(r.header("location"), Some("/alice/demo/work-orders/1"));
     let page = carol.get("/alice/demo/work-orders/1").body;
     for text in [
-        "Work order 1 <span class=\"state-label\">Open</span>",
+        "<h1>Work order 1</h1>",
+        "<span class=\"state-label state-open\">",
         "issue #1: Fix the parser",
         "<code>wo/1/…</code>",
         "Keep the API.",
@@ -1339,7 +1340,7 @@ fn conf_agent_13_writers_delegate_from_the_issue_page() {
     assert!(
         bob.get(order)
             .body
-            .contains("<span class=\"state-label\">Stopped</span>")
+            .contains("<span class=\"state-label state-closed\">")
     );
     // Ended, so the issue offers to delegate again.
     assert!(bob.get(issue).body.contains(&format!("href=\"{form}\"")));

@@ -38,6 +38,18 @@ fn state_text(o: &slath_db::work_orders::WorkOrder) -> &'static str {
     }
 }
 
+/// The state label's class and icon for an order, as on other pages:
+/// open, merged, or (for every other end) closed.
+fn state_look(o: &slath_db::work_orders::WorkOrder) -> (&'static str, &'static str) {
+    match o.end_reason.as_deref() {
+        None => ("open", "circle-dot"),
+        Some("merged") => ("merged", "git-merge"),
+        Some("expired") => ("closed", "clock"),
+        Some("stopped") => ("closed", "circle-x"),
+        Some(_) => ("closed", "circle-check"),
+    }
+}
+
 /// The details column's work order section of an issue or merge request:
 /// its newest order, or the link to delegate it.
 pub struct Side {
@@ -277,6 +289,8 @@ struct OrderPage {
     header: RepoHeader,
     number: i32,
     state: &'static str,
+    /// The state label's class (`open`, `merged`, `closed`) and icon.
+    state_look: (&'static str, &'static str),
     /// The target's link and words ("issue #3: Fix the parser").
     target: (String, String),
     bot: Who,
@@ -405,6 +419,7 @@ async fn order_page(
         header: RepoHeader::load(state, &a, &subject, "issues").await,
         number: o.number,
         state: state_text(o),
+        state_look: state_look(o),
         target,
         bot: Who::account(Some(v.bot.clone())),
         creator: Who::account(v.creator.clone()),

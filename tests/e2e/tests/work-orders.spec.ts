@@ -34,7 +34,8 @@ test("conf_agent_13_an_issue_is_delegated_to_a_bot_from_its_page", async ({ page
   await tapOrClick(page, page.getByRole("button", { name: "Delegate" }));
 
   // The order's page.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+ Open$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+$/);
+  await expect(page.locator(".page-head-meta .state-label")).toHaveText("Open");
   await expect(page.getByText("0 of 5")).toBeVisible();
   await expect(page.getByRole("region", { name: "Goal" })).toContainText(title);
   await expect(page.getByRole("region", { name: "Events" })).toContainText("work_order.create");
@@ -42,7 +43,8 @@ test("conf_agent_13_an_issue_is_delegated_to_a_bot_from_its_page", async ({ page
 
   // Stopping it.
   await tapOrClick(page, page.getByRole("button", { name: "Stop order" }));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+ Stopped$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+$/);
+  await expect(page.locator(".page-head-meta .state-label")).toHaveText("Stopped");
   await expect(page.getByRole("button", { name: "Stop order" })).toHaveCount(0);
   await expectAccessible(page);
 
@@ -95,7 +97,8 @@ test("conf_agent_18_a_plan_is_written_and_approved_on_the_orders_page", async ({
   await tapOrClick(page, page.getByRole("button", { name: "Delegate" }));
 
   // Until a plan is approved, the order says the bot waits.
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+ Open$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+$/);
+  await expect(page.locator(".page-head-meta .state-label")).toHaveText("Open");
   const plan = page.getByRole("region", { name: "Plan" });
   await expect(plan).toContainText("The bot can't push until a plan is approved.");
   await expect(plan).toContainText("No plan yet.");
