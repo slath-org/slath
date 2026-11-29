@@ -112,30 +112,15 @@ pub async fn api_context(State(state): State<AppState>, req: Request, next: Next
         set_limits(res.headers_mut());
         return res;
     }
-    // Every write a task token tries becomes an event of its order.
-    let task_write = matches!(
-        &subject,
-        Subject::User {
-            credential: slath_core::authz::Credential::Task { .. },
-            ..
-        }
-    ) && !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
-    let action = task_write.then(|| {
-        let route = parts
-            .extensions
-            .get::<axum::extract::MatchedPath>()
-            .map_or_else(|| parts.uri.path().to_owned(), |m| m.as_str().to_owned());
-        let route = route
-            .strip_prefix("/api/v1/repos/{ns}/{repo}")
-            .unwrap_or(&route)
-            .to_owned();
-        (
-            format!("{} {route}", parts.method),
-            parts.uri.path().to_owned(),
-        )
-    });
+    let route = parts
+        .extensions
+        .get::<axum::extract::MatchedPath>()
+        .map_or_else(|| parts.uri.path().to_owned(), |m| m.as_str().to_owned());
+    // `/api/mcp` runs other operations, which become events themselves.
+    let action = (route != "/api/mcp")
+        .then(|| task_action(&subject, &parts.method, &route, parts.uri.path()))
+        .flatten();
     let req = Request::from_parts(parts, body);
-    let policy = std::sync::Arc::new(std::sync::Mutex::new(None));
     let run = async {
         match idempotency_key(req.headers()) {
             Ok(None) => next.run(req).await,
@@ -143,7 +128,45 @@ pub async fn api_context(State(state): State<AppState>, req: Request, next: Next
             Err(e) => e.into_response(),
         }
     };
-    let mut res = slath_service::work_orders::ORDER_POLICY
+    let mut res = with_order_event(&state, &subject, action, run).await;
+    set_limits(res.headers_mut());
+    res
+}
+
+/// What a task token's write records as its order's event: the method
+/// and route below the repository (`POST /issues/{number}/comments`) and
+/// the path it named. `None` for reads and for other subjects.
+pub(crate) fn task_action(
+    subject: &Subject,
+    method: &Method,
+    route: &str,
+    path: &str,
+) -> Option<(String, String)> {
+    let task = matches!(
+        subject,
+        Subject::User {
+            credential: slath_core::authz::Credential::Task { .. },
+            ..
+        }
+    );
+    if !task || matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return None;
+    }
+    let route = route.strip_prefix("/api/v1/repos/{ns}/{repo}").unwrap_or(route);
+    Some((format!("{method} {route}"), path.to_owned()))
+}
+
+/// Runs an operation in the scope where the service notes which order
+/// policy decided it, then records `action` (from [`task_action`]) as an
+/// event of the task token's order, allowed or denied.
+pub(crate) async fn with_order_event(
+    state: &AppState,
+    subject: &Subject,
+    action: Option<(String, String)>,
+    run: impl Future<Output = Response>,
+) -> Response {
+    let policy = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let res = slath_service::work_orders::ORDER_POLICY
         .scope(policy.clone(), run)
         .await;
     if let Some((action, target)) = action {
@@ -152,10 +175,9 @@ pub async fn api_context(State(state): State<AppState>, req: Request, next: Next
         let policy = noted.or((status == StatusCode::FORBIDDEN).then_some("role"));
         state
             .services
-            .record_task_request(&subject, &action, status.as_u16() < 400, policy, &target)
+            .record_task_request(subject, &action, status.as_u16() < 400, policy, &target)
             .await;
     }
-    set_limits(res.headers_mut());
     res
 }
 

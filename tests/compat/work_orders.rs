@@ -1090,6 +1090,12 @@ fn conf_agent_13_orders_reach_agents_by_webhook_mcp_and_iteration() {
     let r = call(&task, "get_repo", json!({"ns": "alice", "repo": "open"}));
     assert!(r.body.contains("\"isError\":true"), "{}", r.body);
     assert!(r.body.contains("404"), "{}", r.body);
+    // Reading through MCP is no event of the order, as reading the API isn't.
+    let actions = events(&w, 1);
+    assert!(
+        !actions.iter().any(|(a, _, _)| a.contains("mcp")),
+        "{actions:?}"
+    );
 
     // Iteration: the order's merge request names its order.
     let r = w.api(
