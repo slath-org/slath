@@ -9,6 +9,7 @@
 
 use serde::Serialize;
 use slath_core::authz::{Action, Credential, Subject};
+use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::object::{Blob, ObjectReader};
 
@@ -94,9 +95,49 @@ impl Services {
         a: &RepoAccess,
         m: &slath_db::merge_requests::MergeRequest,
     ) -> Result<Instructions> {
-        let i = self.instructions_on(a, &m.target_branch).await?;
+        let mut i = self.instructions_on(a, &m.target_branch).await?;
+        if let Some(commit) = &i.commit {
+            let paths = self.mr_changed_instructions(a, m).await?;
+            if !paths.is_empty() {
+                i.restore = Some(restore(commit, paths));
+            }
+        }
         self.record_delivery(subject, &i).await?;
         Ok(i)
+    }
+
+    /// The instruction files a merge request's current revision changes
+    /// (a rename: both paths), against its merge base.
+    pub async fn mr_changed_instructions(
+        &self,
+        a: &RepoAccess,
+        m: &slath_db::merge_requests::MergeRequest,
+    ) -> Result<Vec<String>> {
+        let Some(rev) = self.mr_revisions(m).await?.pop() else {
+            return Ok(Vec::new());
+        };
+        let (Some(base), Ok(head)) = (
+            rev.merge_base_oid
+                .as_deref()
+                .and_then(|b| ObjectId::parse(b).ok()),
+            ObjectId::parse(&rev.head_oid),
+        ) else {
+            return Ok(Vec::new());
+        };
+        let classes = self.path_classes(a.repo.id, &a.repo.default_branch).await;
+        let Some(class) = classes.get("instructions") else {
+            return Ok(Vec::new());
+        };
+        let dir = self.repo_path(a.repo.id);
+        Ok(
+            slath_git::browse::changed_paths(&self.runner, &dir, Some(&base), &head)
+                .await
+                .map_err(ServiceError::internal)?
+                .into_iter()
+                .filter(|p| class.matches(p))
+                .map(|p| String::from_utf8_lossy(&p).into_owned())
+                .collect(),
+        )
     }
 
     /// The instruction files on `branch`'s head, with the `instructions`
@@ -197,5 +238,64 @@ impl Services {
             slath_db::work_orders::insert_delivery(&self.pool, *order_id, commit, &detail).await?;
         }
         Ok(())
+    }
+}
+
+/// `s` quoted for a POSIX shell.
+fn shell_quote(s: &str) -> String {
+    if !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_./=+:@%,".contains(&b))
+    {
+        return s.to_owned();
+    }
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// Commands that bring back `commit`'s versions of `paths` in a working
+/// copy, deleting those `commit` doesn't have. jj takes each path as an
+/// exact file from the workspace root.
+fn restore(commit: &str, paths: Vec<String>) -> Restore {
+    let git: Vec<String> = paths.iter().map(|p| shell_quote(p)).collect();
+    let jj: Vec<String> = paths
+        .iter()
+        .map(|p| {
+            let escaped = p.replace('\\', "\\\\").replace('"', "\\\"");
+            shell_quote(&format!("root-file:\"{escaped}\""))
+        })
+        .collect();
+    Restore {
+        git: format!(
+            "git restore --source={commit} --worktree -- {}",
+            git.join(" ")
+        ),
+        jj: format!("jj restore --from {commit} {}", jj.join(" ")),
+        paths,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_commands_quote_paths_for_the_shell_and_jj() {
+        let r = restore(
+            "abc123",
+            vec![
+                "AGENTS.md".into(),
+                ".cursor/rules/it's here.mdc".into(),
+                "a\"b.md".into(),
+            ],
+        );
+        assert_eq!(
+            r.git,
+            "git restore --source=abc123 --worktree -- AGENTS.md '.cursor/rules/it'\\''s here.mdc' 'a\"b.md'"
+        );
+        assert_eq!(
+            r.jj,
+            "jj restore --from abc123 'root-file:\"AGENTS.md\"' 'root-file:\".cursor/rules/it'\\''s here.mdc\"' 'root-file:\"a\\\"b.md\"'"
+        );
+        assert_eq!(r.paths.len(), 3);
     }
 }

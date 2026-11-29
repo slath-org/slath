@@ -600,6 +600,8 @@ struct DelegatePage {
     /// Why content trust would withhold the target merge request, if it
     /// would: the form then asks to let the bot read everything.
     withheld: Option<String>,
+    /// That the target merge request changes agent instruction files.
+    instructions: Option<String>,
     trust_choices: &'static [(&'static str, &'static str, &'static str)],
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
     errors: Vec<FieldError>,
@@ -728,14 +730,14 @@ async fn delegate_page(
     (ns, repo, kind, target): (&str, &str, &str, TargetRef),
     form: Option<(DelegateForm, Vec<FieldError>)>,
 ) -> Result<Response, AppError> {
-    let (a, label, title) = match target {
+    let (a, label, title, mr) = match target {
         TargetRef::Issue(n) => {
             let (a, i) = state.services.issue(subject, ns, repo, n).await?;
-            (a, format!("issue #{n}"), i.title)
+            (a, format!("issue #{n}"), i.title, None)
         }
         TargetRef::MergeRequest(n) => {
             let (a, m) = state.services.mr(subject, ns, repo, n).await?;
-            (a, format!("merge request !{n}"), m.title)
+            (a, format!("merge request !{n}"), m.title.clone(), Some(m))
         }
     };
     if !state.services.may_delegate(subject, &a).await? {
@@ -771,6 +773,22 @@ async fn delegate_page(
             }),
         TargetRef::Issue(_) => None,
     };
+    // Agents get instruction files from the target branch, but their own
+    // tools read the checkout, which has the merge request's.
+    let instructions = match &mr {
+        Some(m) => {
+            let paths = state.services.mr_changed_instructions(&a, m).await?;
+            (!paths.is_empty()).then(|| {
+                format!(
+                    "This merge request changes agent instructions ({}). The bot gets them as \
+                     they stand on {}, and commands that restore them in its checkout.",
+                    paths.join(", "),
+                    m.target_branch
+                )
+            })
+        }
+        None => None,
+    };
     let limits_open = withheld.is_none()
         && errors
             .iter()
@@ -800,6 +818,7 @@ async fn delegate_page(
         f,
         limits_open,
         withheld,
+        instructions,
         trust_choices: &TRUST_CHOICES,
         plan_choices: &PLAN_CHOICES,
         errors,

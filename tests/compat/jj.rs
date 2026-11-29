@@ -117,6 +117,38 @@ impl Jj {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
+    /// Runs `script` with `sh -c` as this machine, with `jj` on the PATH
+    /// being this version: for commands Slath hands out as text.
+    pub(crate) fn sh(&self, cwd: &Path, script: &str) -> String {
+        let bin_dir = self.home.path().join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let link = bin_dir.join("jj");
+        if !link.exists() {
+            std::os::unix::fs::symlink(&self.bin, &link).unwrap();
+        }
+        let mut path = std::ffi::OsString::from(&bin_dir);
+        path.push(":");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
+        let out = Command::new("sh")
+            .args(["-c", script])
+            .current_dir(cwd)
+            .env_clear()
+            .env("PATH", path)
+            .env("HOME", self.home.path())
+            .env("JJ_CONFIG", self.home.path().join("jj.toml"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{} {script} failed:\n{}",
+            self.version,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
     /// `jj log` of one revision with a template.
     pub(crate) fn show(&self, repo: &Path, rev: &str, template: &str) -> String {
         self.ok(repo, &["log", "--no-graph", "-r", rev, "-T", template])

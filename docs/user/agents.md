@@ -363,6 +363,25 @@ delivered from main at 3f2a1c9: AGENTS.md", and its events carry them as
 `instructions.deliver` with `detail`. That records what Slath delivered,
 not what the agent did with it.
 
+What Slath sends is one thing; an agent's own tool also reads the files
+in its checkout. When the merge request changes instruction files,
+`restore` holds commands that bring back the target branch's versions in
+a checkout of it, and delete the ones the target doesn't have. Have
+whatever starts your agent run one first:
+
+```json
+"restore": {"paths": ["AGENTS.md"],
+            "git": "git restore --source=3f2a1c9… --worktree -- AGENTS.md",
+            "jj": "jj restore --from 3f2a1c9… 'root-file:\"AGENTS.md\"'"}
+```
+
+They change only the working copy. Before the agent commits, put the
+merge request's versions back (`git restore --source=HEAD --worktree --
+AGENTS.md`, or `jj restore --from @- AGENTS.md` in the change on top),
+so its work doesn't undo them. The commands name the target's commit, so
+fetch first. The Delegate form says when a merge request changes
+instruction files.
+
 A merge request that changes instruction files shows **Agent
 instructions, used after merge** in its facts, since agents get the new
 versions only once it's merged.

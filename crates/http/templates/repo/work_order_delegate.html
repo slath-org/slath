@@ -28,6 +28,11 @@
   {%- call f::field("instructions", "Instructions", "How to go about it, what to avoid.", error, true) %}
   <textarea id="instructions" name="instructions" rows="5"{% call f::described("instructions", "x", error) %}{% endcall %}>{{ f.instructions }}</textarea>
   {%- endcall %}
+  {%- if let Some(note) = instructions %}
+  {%- call msg::notice("info") %}
+  <p>{{ note }}</p>
+  {%- endcall %}
+  {%- endif %}
   {%- if let Some(why) = withheld %}
   {%- let error = self.error("content_trust").unwrap_or_default() %}
   {%- call msg::notice("warning") %}

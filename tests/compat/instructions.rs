@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient};
 
 use crate::facts::write;
+use crate::jj::{Jj, jj_binaries};
 use crate::work_orders::{World, bot};
 
 /// What `GET …` of the repository returns, as `token`.
@@ -211,4 +212,115 @@ fn conf_agent_19_instruction_limits_cut_and_say_so() {
         ]
     );
     assert_eq!(i["files_cut"], true);
+}
+
+#[test]
+fn conf_agent_19_restore_commands_bring_back_the_target_files_for_git_and_jj() {
+    let w = World::start();
+    let git = GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let n = fixture(&w, &git, p);
+    let task = delegate_mr(&w, n);
+    let main = rev_parse(&git, p, "main");
+    let i = get(&w, &task, &format!("/merge-requests/{n}/instructions"));
+    assert_eq!(
+        i["restore"],
+        json!({
+            "paths": [".cursor/rules/merge.mdc", "AGENTS.md"],
+            "git": format!("git restore --source={main} --worktree -- .cursor/rules/merge.mdc AGENTS.md"),
+            "jj": format!("jj restore --from {main} 'root-file:\".cursor/rules/merge.mdc\"' 'root-file:\"AGENTS.md\"'"),
+        })
+    );
+    // The order's state hands out the same, from the target's endpoint.
+    let state = get(&w, &task, "/work-orders/1/state");
+    let item = state["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "instructions")
+        .unwrap()
+        .clone();
+    assert_eq!(item["value"]["restore"], i["restore"]);
+    // A merge request that leaves instruction files alone has none.
+    let url = w.s.url(&DEMO);
+    git.ok(p, &["switch", "-q", "-c", "docs", "main"]);
+    write(p, "README", b"more\n");
+    git.ok(p, &["commit", "-q", "-am", "README"]);
+    git.ok(p, &["push", "-q", &url, "docs"]);
+    let r = w.api(
+        &w.bob,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "docs", "title": "Docs"})),
+    );
+    let other = r.json()["number"].as_i64().unwrap();
+    crate::work_orders::wait_revisions(&w, other, 1);
+    let none = get(&w, &task, &format!("/merge-requests/{other}/instructions"));
+    assert_eq!(none["restore"], Value::Null);
+
+    // The Delegate form says so for the merge request that changes them.
+    let mut bob = w.s.login("bob", slath_tests::server::PASSWORD);
+    let f = bob
+        .get(&format!("/alice/demo/merge-requests/{n}/delegate"))
+        .body;
+    assert!(
+        f.contains(
+            "This merge request changes agent instructions (.cursor/rules/merge.mdc, AGENTS.md). \
+             The bot gets them as they stand on main, and commands that restore them in its checkout."
+        ),
+        "{f}"
+    );
+    let f = bob
+        .get(&format!("/alice/demo/merge-requests/{other}/delegate"))
+        .body;
+    assert!(!f.contains("changes agent instructions"), "{f}");
+
+    // Git: a checkout of the merge request gets main's files back, and
+    // the rule file main doesn't have is gone.
+    let git_restore = i["restore"]["git"].as_str().unwrap();
+    let c = dir.path().join("git-checkout");
+    git.ok(
+        p,
+        &[
+            "clone",
+            "-q",
+            "-b",
+            "edit-agents",
+            &url,
+            c.to_str().unwrap(),
+        ],
+    );
+    let out = std::process::Command::new("sh")
+        .args(["-c", git_restore])
+        .current_dir(&c)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(c.join("AGENTS.md")).unwrap(),
+        "Be careful.\n"
+    );
+    assert!(!c.join(".cursor/rules/merge.mdc").exists());
+
+    // jj, every pinned version: the same in a working-copy commit on top.
+    let jj_restore = i["restore"]["jj"].as_str().unwrap();
+    for (version, bin) in jj_binaries() {
+        let jj = Jj::new(&version, &bin);
+        let j = dir.path().join(format!("jj-{version}"));
+        jj.ok(dir.path(), &["git", "clone", &url, j.to_str().unwrap()]);
+        jj.ok(&j, &["new", "edit-agents@origin"]);
+        jj.sh(&j, jj_restore);
+        assert_eq!(
+            std::fs::read_to_string(j.join("AGENTS.md")).unwrap(),
+            "Be careful.\n",
+            "{version}"
+        );
+        assert!(!j.join(".cursor/rules/merge.mdc").exists(), "{version}");
+    }
 }

@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- When a merge request changes agent instruction files, its instructions come with Git and jj commands that restore the target's versions in a checkout, and the Delegate form says so.
 - Agents get instruction files such as AGENTS.md as they stand on the target branch, through the API, the iteration endpoint, and the state reads, never a merge request's own versions.
 - A work order records which instruction files and blobs its task token got, and its page lists each delivery.
 - Issues, comments, and other user text with hidden characters carry `hidden_characters: true` in the API, MCP, and webhooks, so agents can tell text that hides words.
