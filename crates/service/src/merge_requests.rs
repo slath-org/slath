@@ -1053,6 +1053,12 @@ impl Services {
         if !self.mr_perms(subject, &a, &m).edit || m.state != "open" {
             return Err(ServiceError::Forbidden);
         }
+        // Nobody answers for it yet: it waits as it is.
+        if !draft && m.held() && self.accountable(&m).await?.person.is_none() {
+            return Err(ServiceError::Conflict(
+                "Someone with write access has to take responsibility first.".into(),
+            ));
+        }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let was_held = m.held();
         let mut changed = slath_db::merge_requests::set_draft(&mut *tx, m.id, draft).await?;

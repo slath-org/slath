@@ -4,6 +4,7 @@
 //! Needs the `slath` binary built and a Git client (`$SLATH_TEST_GIT`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod accountable;
 mod auto_merge;
 mod change_briefs;
 mod change_identity;

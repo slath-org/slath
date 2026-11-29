@@ -12833,6 +12833,38 @@
   },
   "components": {
     "schemas": {
+      "AccountableBody": {
+        "type": "object",
+        "description": "The accountable person of a merge request. Their approval never counts\nfor it.",
+        "required": [
+          "name",
+          "how"
+        ],
+        "properties": {
+          "how": {
+            "type": "string",
+            "description": "`author`, `work_order` (who delegated its work order), `bot_owner`\n(who owns its bot), `taken` (took responsibility), or `accepted`\n(accepted a handover)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "offered_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person a pending handover waits for."
+          },
+          "work_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The work order's number, for `work_order`."
+          }
+        }
+      },
       "AddressedCheck": {
         "type": "object",
         "description": "Whether a thread marked addressed had its lines changed.",
@@ -15842,6 +15874,17 @@
           "updated_at"
         ],
         "properties": {
+          "accountable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountableBody",
+                "description": "The person who answers for it; null while nobody does, which keeps\nit from being marked ready or merged."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "allow_maintainer_edits": {
             "type": "boolean",
             "description": "Fork merge requests: writers of this repository may push to the\nsource branch while the merge request is open."
@@ -15971,6 +16014,17 @@
           "up_to_date"
         ],
         "properties": {
+          "accountable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountableBody",
+                "description": "The person who answers for the merge request; null while nobody\ndoes (the requirement `accountable` is then unmet)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "coverage": {
             "oneOf": [
               {
@@ -18177,7 +18231,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`open`, `draft`, `iterating`, `approvals`, `changes_requested`, `up_to_date`,\n`threads`, or `identity`."
+            "description": "`open`, `draft`, `iterating`, `accountable`, `approvals`,\n`changes_requested`, `up_to_date`, `threads`, or `identity`."
           },
           "reason": {
             "type": "string"

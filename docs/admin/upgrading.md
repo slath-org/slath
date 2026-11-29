@@ -185,6 +185,16 @@ same way, but you have to rename those yourself.
   protection rule and name the bot as the check's reporter (`ci by
   acme-ci`), or give the organization a second owner. `slath upgrade
   --check` lists this step.
+- **Approvals by the person who answers for a bot's work stop counting.**
+  Every merge request now has an accountable person: its author, the
+  person who delegated its work order, or its bot's owner. Their approval
+  no longer counts for it, as the author's never did. Where someone
+  approved their own bot's merge requests to meet required approvals, ask
+  someone else to approve them, or, if only one person has write access,
+  turn on **Only one maintainer: their own review counts**. Open merge
+  requests of an organization's bot have nobody accountable and can't be
+  marked as ready or merged until someone answers for them.
+  `slath upgrade --check` lists this step.
 - **Bots have a push limit.** A bot may push at most 600 times per hour,
   over HTTP and SSH together; a push over that is refused and says when
   to try again. People's pushes aren't limited. If one of your bots

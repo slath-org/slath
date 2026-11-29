@@ -338,13 +338,16 @@ impl Services {
             return Ok(None);
         }
         let needed = usize::try_from(eff.required_approvals).unwrap_or(0);
-        let writers = self.writers(&a.repo, needed + 1).await?;
-        let author_writes = m.author_id.is_some_and(|u| writers.contains(&u));
-        let possible = writers.len() - usize::from(author_writes);
+        // Neither the author's nor the accountable person's approval counts.
+        let accountable = self.accountable(m).await?.id();
+        let writers = self.writers(&a.repo, needed + 2).await?;
+        let own = |u: &UserId| m.author_id == Some(*u) || accountable == Some(*u);
+        let excluded = writers.iter().filter(|u| own(u)).count();
+        let possible = writers.len() - excluded;
         if possible >= needed {
             return Ok(None);
         }
-        let policy_helps = policy.is_none() && author_writes && writers.len() == 1;
+        let policy_helps = policy.is_none() && excluded == 1 && writers.len() == 1;
         approvals.reason.push_str(&match possible {
             0 => " Nobody else with write access can approve it.".to_owned(),
             1 => " Only 1 other person with write access can approve it.".to_owned(),

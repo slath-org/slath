@@ -97,7 +97,7 @@ pub struct ChangeVerdicts {
 /// One requirement of the merge box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requirement {
-    /// `open`, `draft`, `iterating`, `approvals`, `changes_requested`, `up_to_date`,
+    /// `open`, `draft`, `iterating`, `accountable`, `approvals`, `changes_requested`, `up_to_date`,
     /// `sensitive_paths`, `facts`, `viewed_files`, `path_classes` (one per
     /// class rule), `statuses` (one per required check), `threads`,
     /// `conflicts`, or `identity`.
@@ -134,6 +134,8 @@ pub struct Mergeability {
     /// The facts of what would land (merge base to the head, or to the
     /// prefix's top commit); `None` without a revision.
     pub facts: Option<crate::facts::Facts>,
+    /// Who answers for the merge request.
+    pub accountable: crate::accountable::Accountable,
 }
 
 /// One counting approval's coverage snapshot.
@@ -236,6 +238,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
     let headline = match r.key {
         "draft" => "Draft".to_owned(),
         "iterating" => "Iterating".to_owned(),
+        "accountable" => "Nobody accountable".to_owned(),
         "approvals" => "Approval required".to_owned(),
         "sensitive_paths" => "Maintainer approval required".to_owned(),
         "facts" => "Approval by a person required".to_owned(),
@@ -1283,6 +1286,10 @@ impl Services {
                 "Mark it as ready",
             ));
         }
+        let accountable = self.accountable(m).await?;
+        if let Some(r) = crate::accountable::requirement(&accountable) {
+            reqs.push(r);
+        }
         let one_maintainer = self.one_maintainer(&a.repo, &eff).await?;
         let review = self
             .review_requirements(a, m, &eff, prefix.map(|p| p.len))
@@ -1417,6 +1424,7 @@ impl Services {
             by_policy,
             approvals_stuck,
             facts,
+            accountable,
         })
     }
 

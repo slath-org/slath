@@ -74,6 +74,36 @@ pub struct MergeRequest {
     pub merged_at: Option<String>,
     /// Merge when ready, if set.
     pub auto_merge: Option<AutoMergeJson>,
+    /// The person who answers for it; null while nobody does, which keeps
+    /// it from being marked ready or merged.
+    pub accountable: Option<AccountableBody>,
+}
+
+/// The accountable person of a merge request. Their approval never counts
+/// for it.
+#[derive(Serialize, ToSchema)]
+pub struct AccountableBody {
+    pub name: String,
+    /// `author`, `work_order` (who delegated its work order), `bot_owner`
+    /// (who owns its bot), `taken` (took responsibility), or `accepted`
+    /// (accepted a handover).
+    pub how: String,
+    /// The work order's number, for `work_order`.
+    pub work_order: Option<i32>,
+    /// The person a pending handover waits for.
+    pub offered_to: Option<String>,
+}
+
+pub(crate) fn accountable_json(
+    a: slath_service::accountable::Accountable,
+) -> Option<AccountableBody> {
+    let offered_to = a.offered_to.map(|(_, n)| n);
+    a.person.map(|p| AccountableBody {
+        name: p.name,
+        how: p.how.to_owned(),
+        work_order: p.order,
+        offered_to,
+    })
 }
 
 /// Merge when ready: it merges as `set_by` with `strategy` once every
@@ -136,8 +166,10 @@ fn mr_json(
     html: String,
     (source_repo, change_source): (Option<String>, bool),
     auto_merge: Option<slath_db::merge_requests::AutoMerge>,
+    accountable: slath_service::accountable::Accountable,
 ) -> MergeRequest {
     MergeRequest {
+        accountable: accountable_json(accountable),
         change_source,
         untrusted_content: true,
         origin: m.origin.into(),
@@ -187,7 +219,14 @@ async fn render(
     let source = state.services.mr_source_name(&m).await?;
     let change_source = state.services.is_change_source(&m).await?;
     let auto_merge = state.services.mr_auto_merge(&m).await?;
-    Ok(mr_json(m, html, (source, change_source), auto_merge))
+    let accountable = state.services.accountable(&m).await?;
+    Ok(mr_json(
+        m,
+        html,
+        (source, change_source),
+        auto_merge,
+        accountable,
+    ))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -810,8 +849,8 @@ pub async fn put_reviewers(
 /// One requirement of the merge box.
 #[derive(Serialize, ToSchema)]
 pub struct Requirement {
-    /// `open`, `draft`, `iterating`, `approvals`, `changes_requested`, `up_to_date`,
-    /// `threads`, or `identity`.
+    /// `open`, `draft`, `iterating`, `accountable`, `approvals`,
+    /// `changes_requested`, `up_to_date`, `threads`, or `identity`.
     pub key: String,
     /// `met`, `unmet`, or `pending`.
     pub state: String,
@@ -838,6 +877,9 @@ pub struct MergeabilityBody {
     /// The facts of what would land: the current revision's whole diff,
     /// or the diff up to `upto_change`; null without a revision.
     pub facts: Option<FactsBody>,
+    /// The person who answers for the merge request; null while nobody
+    /// does (the requirement `accountable` is then unmet).
+    pub accountable: Option<AccountableBody>,
 }
 
 /// The one-maintainer policy: while exactly one person has write access,
@@ -922,6 +964,7 @@ impl From<slath_service::mr_reviews::Mergeability> for MergeabilityBody {
             mergeable: mb.mergeable,
             up_to_date: mb.up_to_date,
             facts: mb.facts.map(Into::into),
+            accountable: accountable_json(mb.accountable),
             one_maintainer: mb.one_maintainer.map(|o| OneMaintainerBody {
                 maintainer: o.maintainer.map(|(_, n)| n),
                 applies: o.applies,

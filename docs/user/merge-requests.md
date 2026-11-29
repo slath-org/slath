@@ -444,6 +444,28 @@ or higher, other than the author. Approvals by bots never count for this,
 even where bot approvals count otherwise. The readiness card says
 "Maintainer approval required" and lists the files.
 
+### Who answers for a merge request
+
+Every merge request has one **accountable person**, who answers for it:
+
+- for a merge request a person opened, its author;
+- for one a bot opened under a [work order](agents.md), the person who
+  delegated the order;
+- for any other bot's, the person who owns the bot. A bot of an
+  organization has nobody, and until someone answers for it, it can't be
+  marked as ready or merged.
+
+Like the author's, the accountable person's approval never counts for
+that merge request, whatever branch protection says, so a bot's work
+always needs someone else's approval where approvals are required. Their
+request for changes blocks as anyone's does. When their approval is why
+approvals are missing, the merge box says so.
+
+Your own merge requests read as before: the merge box names the
+accountable person only when it isn't the author. The API returns it as
+`accountable` on the merge request and its mergeability (`{name, how,
+work_order, offered_to}`, null with nobody).
+
 ### Working alone
 
 On your own repository you can push to `main` directly, and merge

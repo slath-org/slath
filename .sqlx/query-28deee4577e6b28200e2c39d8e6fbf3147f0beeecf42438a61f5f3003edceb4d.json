@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET accountable_offer_id = $2\n          WHERE id = $1 AND state = 'open'\n            AND ($3::uuid IS NULL OR accountable_offer_id = $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28deee4577e6b28200e2c39d8e6fbf3147f0beeecf42438a61f5f3003edceb4d"
+}

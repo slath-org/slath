@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,\n                  m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,\n                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,\n                  m.created_at, m.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id\n                     AND c.deleted_at IS NULL) AS \"comments!\",\n                  (SELECT v.head_oid FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS head_oid,\n                  (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS \"revisions!\"\n           FROM merge_requests m LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE m.id = $1",
+  "query": "SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,\n                  m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,\n                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,\n                  m.accountable_id, m.accountable_how, m.accountable_offer_id,\n                  m.created_at, m.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id\n                     AND c.deleted_at IS NULL) AS \"comments!\",\n                  (SELECT v.head_oid FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS head_oid,\n                  (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS \"revisions!\"\n           FROM merge_requests m LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN mr_readiness r ON r.mr_id = m.id\n             AND r.built_generation = r.generation AND r.built_format = $11\n           WHERE m.repo_id = $1\n             AND ($2::uuid IS NULL OR m.author_id = $2)\n             AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM mr_assignees a WHERE a.mr_id = m.id AND a.user_id = $3))\n             AND (SELECT count(*) FROM mr_labels l WHERE l.mr_id = m.id AND l.label_id = ANY($4)) = cardinality($4)\n             AND ($5::uuid IS NULL OR m.milestone_id = $5)\n             AND ($6::uuid IS NULL OR (m.state = 'open' AND NOT m.draft AND m.attention = 'ready'\n                  AND m.author_id IS DISTINCT FROM $6\n                  AND EXISTS (SELECT 1 FROM mr_reviewers rv WHERE rv.mr_id = m.id AND rv.state = 'requested'\n                      AND (rv.user_id = $6 OR rv.team_id IN (SELECT team_id FROM team_members WHERE user_id = $6)))))\n             AND ($7::uuid IS NULL OR m.author_id = $7)\n             AND ($8::timestamptz IS NULL OR (m.state = 'open' AND m.updated_at < $8))\n             AND (NOT $9 OR (m.state = 'open' AND EXISTS (SELECT 1 FROM mr_readiness rr WHERE rr.mr_id = m.id\n                  AND rr.built_generation = rr.generation AND rr.built_format = $11\n                  AND rr.tone = 'done' AND rr.headline = $10)))\n             AND ($12::text IS NULL OR m.state = $12)\n           ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2\n                         WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,\n                    CASE WHEN $16 THEN r.headline END,\n                    CASE WHEN $13 THEN m.updated_at ELSE m.created_at END DESC, m.number DESC\n           OFFSET $14 LIMIT $15",
   "describe": {
     "columns": [
       {
@@ -220,6 +220,39 @@
       },
       {
         "ordinal": 20,
+        "name": "accountable_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "accountable_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "accountable_how",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "accountable_how"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "accountable_offer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "accountable_offer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -230,7 +263,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 24,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -241,19 +274,19 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 25,
         "name": "comments!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 23,
+        "ordinal": 26,
         "name": "head_oid",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 24,
+        "ordinal": 27,
         "name": "revisions!",
         "type_info": "Int4",
         "origin": "Expression"
@@ -261,7 +294,22 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "UuidArray",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "Int2",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -285,6 +333,9 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
       false,
       false,
       null,
@@ -292,5 +343,5 @@
       null
     ]
   },
-  "hash": "a7e467e537213194f333622969d9ce5c84827a2f0b135173ad540cbe263ba365"
+  "hash": "a2d866b1aa4f2f4d99297d5ff94889aef39b281ad9c4b975ae6b7e384f04ed3d"
 }

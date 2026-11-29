@@ -96,6 +96,13 @@ pub struct MergeRequest {
     /// Fork MRs: what push protection found in a source head that wasn't
     /// fetched (see `service::push_protection::BlockedSource`).
     pub source_findings: Option<serde_json::Value>,
+    /// The person who took responsibility or accepted a handover; `None`
+    /// leaves the default (see `service::accountable`).
+    pub accountable_id: Option<slath_core::ids::UserId>,
+    /// `taken` or `accepted`, how `accountable_id` got there.
+    pub accountable_how: Option<String>,
+    /// The person a pending handover waits for.
+    pub accountable_offer_id: Option<slath_core::ids::UserId>,
 }
 
 impl MergeRequest {
@@ -142,6 +149,11 @@ macro_rules! to_mr {
             head_oid: $r.head_oid,
             revisions: $r.revisions,
             source_findings: $r.source_findings,
+            accountable_id: $r.accountable_id.map(slath_core::ids::UserId::from_uuid),
+            accountable_how: $r.accountable_how,
+            accountable_offer_id: $r
+                .accountable_offer_id
+                .map(slath_core::ids::UserId::from_uuid),
         }
     };
 }
@@ -216,6 +228,7 @@ pub async fn get(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -241,6 +254,7 @@ pub async fn get_by_id(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -288,6 +302,7 @@ pub async fn list(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -1185,4 +1200,49 @@ pub async fn content_sources(
                 .collect(),
         })
         .collect())
+}
+
+/// Makes `user` the accountable person (`how`: `taken` or `accepted`) and
+/// ends any pending handover. With `offered`, only while the pending
+/// handover still waits for `user`. Whether it changed.
+pub async fn set_accountable(
+    exec: impl PgExecutor<'_>,
+    id: MergeRequestId,
+    user: slath_core::ids::UserId,
+    how: &str,
+    offered: bool,
+) -> Result<bool, DbError> {
+    let r = sqlx::query!(
+        "UPDATE merge_requests
+            SET accountable_id = $2, accountable_how = $3, accountable_offer_id = NULL
+          WHERE id = $1 AND state = 'open' AND (NOT $4 OR accountable_offer_id = $2)",
+        id.as_uuid(),
+        user.as_uuid(),
+        how,
+        offered
+    )
+    .execute(exec)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Sets or clears the person a handover waits for. With `expected`, only
+/// while the pending handover is that one. Whether it changed.
+pub async fn set_accountable_offer(
+    exec: impl PgExecutor<'_>,
+    id: MergeRequestId,
+    to: Option<slath_core::ids::UserId>,
+    expected: Option<slath_core::ids::UserId>,
+) -> Result<bool, DbError> {
+    let r = sqlx::query!(
+        "UPDATE merge_requests SET accountable_offer_id = $2
+          WHERE id = $1 AND state = 'open'
+            AND ($3::uuid IS NULL OR accountable_offer_id = $3)",
+        id.as_uuid(),
+        to.map(|u| *u.as_uuid()),
+        expected.map(|u| *u.as_uuid())
+    )
+    .execute(exec)
+    .await?;
+    Ok(r.rows_affected() == 1)
 }

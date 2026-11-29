@@ -188,12 +188,15 @@ pub(crate) struct ReviewRequirements {
     pub stuck: Option<crate::one_maintainer::Stuck>,
 }
 
-/// Each standing among the people whose verdicts count, by name.
+/// Each standing among the people whose verdicts count, by name. The
+/// accountable person's approval never counts; their request for changes
+/// does.
 fn judge(
     all: &[Standing],
     labels: &HashMap<uuid::Uuid, String>,
     eligible: &HashMap<UserId, bool>,
     names: &HashMap<UserId, String>,
+    accountable: Option<UserId>,
 ) -> Vec<Judged> {
     let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false);
     let name = |u: &UserId| names.get(u).cloned().unwrap_or_default();
@@ -203,7 +206,7 @@ fn judge(
             approvers: s
                 .approvals
                 .iter()
-                .filter(|(u, _)| ok(u))
+                .filter(|(u, _)| ok(u) && Some(*u) != accountable)
                 .map(|(u, _)| name(u))
                 .collect(),
             blockers: s.blockers.iter().filter(|u| ok(u)).map(name).collect(),
@@ -266,7 +269,8 @@ impl Services {
             .map(|c| (c.id, c.display_id))
             .collect();
         let (eligible, names) = self.eligible_reviewers(a, m, &eff, &reviews).await?;
-        Ok(judge(&all, &labels, &eligible, &names)
+        let accountable = self.accountable(m).await?.id();
+        Ok(judge(&all, &labels, &eligible, &names, accountable)
             .into_iter()
             .map(|j| ChangeVerdicts {
                 display_id: j.label.unwrap_or_default(),
@@ -316,9 +320,11 @@ impl Services {
             .map(|c| (c.id, c.display_id.chars().take(8).collect()))
             .collect();
         let (eligible, names) = self.eligible_reviewers(a, m, eff, &reviews).await?;
-        let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false);
+        let accountable = self.accountable(m).await?.id();
+        // Whose approvals count: never the accountable person's.
+        let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false) && Some(*u) != accountable;
         let name = |u: &UserId| names.get(u).cloned().unwrap_or_default();
-        let judged = judge(&all, &labels, &eligible, &names);
+        let judged = judge(&all, &labels, &eligible, &names, accountable);
         // Each counting approval once, for coverage.
         let mut seen = HashSet::new();
         let approvals: Vec<(&Review, String)> = all
@@ -331,7 +337,7 @@ impl Services {
         let stale = crate::mr_reviews::counting(&reviews, &h)
             .iter()
             .filter(|v| v.stale && v.review.verdict == "approve")
-            .filter(|v| v.review.reviewer_id.as_ref().is_some_and(ok))
+            .filter(|v| v.review.reviewer_id.as_ref().is_some_and(&ok))
             .count();
         let stale_note = if stale > 0 {
             format!(
@@ -388,6 +394,16 @@ impl Services {
             for d in deferrals(&reviews) {
                 approvals.reason.push(' ');
                 approvals.reason.push_str(&d);
+            }
+            // Say why the accountable person's approval is missing.
+            if let Some(u) = accountable
+                && eligible.get(&u).copied().unwrap_or(false)
+                && all.iter().any(|s| s.approvals.iter().any(|(v, _)| *v == u))
+            {
+                let n = name(&u);
+                approvals.reason.push_str(&format!(
+                    " {n} approved, but {n} is accountable for it, so it doesn't count."
+                ));
             }
         }
         // Under the one-maintainer policy, the maintainer's own review of
