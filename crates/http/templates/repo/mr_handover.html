@@ -1,0 +1,22 @@
+{% extends "repo/layout.html" %}
+{% block title %}Hand over !{{ number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<div class="page page-form">
+<header class="page-head">
+  <div class="page-head-row"><h1>Hand over !{{ number }}</h1></div>
+  <p class="text-secondary">The person you name answers for this merge request once they accept; until then you do. Like an author's, the accountable person's approval doesn't count for it.</p>
+</header>
+<form method="post" action="{{ action }}" class="form-layout" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="step" value="handover">
+  {%- call f::field("to", "Who takes over", "A person with write access to this repository.", self.error("to").unwrap_or_default()) %}
+  <input id="to" name="to" type="text" value="{{ to }}" required autocapitalize="none" spellcheck="false" autocomplete="off" data-suggest-users="{{ header.namespace }}/{{ header.name }}"{% call f::described("to", "x", self.error("to").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Offer</button><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+</div>
+</div>
+{% endblock %}

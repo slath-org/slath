@@ -219,7 +219,10 @@ impl Services {
             ServiceError::invalid(
                 "to",
                 "invalid",
-                "Hand it over to a person with write access to this repository.",
+                format!(
+                    "{} isn't a person with write access to this repository.",
+                    to.trim()
+                ),
             )
         };
         let target = slath_db::users::get_by_name(&self.pool, to.trim())

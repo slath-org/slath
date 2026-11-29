@@ -32,7 +32,7 @@
           {%- endif %}
         </div>
       </details>
-      {%- if h.mr.state != "merged" && (h.perms.edit || h.perms.close || h.can_set_edits) %}
+      {%- if h.mr.state != "merged" && (h.perms.edit || h.perms.close || h.can_set_edits || h.can_hand_over) %}
       {%- call d::menu(ctx, "More actions") %}
         {%- if h.perms.edit && h.mr.state == "open" %}
         {%- if h.mr.draft || h.mr.attention == "iterating" %}
@@ -56,6 +56,9 @@
           <input type="hidden" name="allow" value="{% if h.mr.allow_maintainer_edits %}false{% else %}true{% endif %}">
           <button type="submit" class="button button-quiet menu-item">{% if h.mr.allow_maintainer_edits %}Stop allowing edits by maintainers{% else %}Allow edits by maintainers{% endif %}</button>
         </form>
+        {%- endif %}
+        {%- if h.can_hand_over %}
+        <a class="menu-item" href="{{ mr_base }}/accountable">Hand over responsibility</a>
         {%- endif %}
         {%- if h.perms.close %}
         {%- if h.mr.state == "open" %}

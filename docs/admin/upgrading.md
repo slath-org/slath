@@ -193,7 +193,7 @@ same way, but you have to rename those yourself.
   someone else to approve them, or, if only one person has write access,
   turn on **Only one maintainer: their own review counts**. Open merge
   requests of an organization's bot need someone with write access to
-  take responsibility for them before they can be marked as ready or
+  choose **Take responsibility** before they can be marked as ready or
   merged. `slath upgrade --check` lists this step.
 - **Bots have a push limit.** A bot may push at most 600 times per hour,
   over HTTP and SSH together; a push over that is refused and says when

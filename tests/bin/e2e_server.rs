@@ -890,6 +890,80 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     }
 }
 
+/// "Org bot fixture": a merge request of `e2e-org-bot`, a bot of the
+/// organization `e2e-org`, so nobody is accountable for it. Browser tests
+/// only look at it: taking responsibility is left to the API tests, since
+/// every project shares it.
+fn seed_org_bot(server: &TestServer, git: &GitClient, w: &Path) {
+    let mut alice = server.login("alice", PASSWORD);
+    let token = slath_tests::http::create_token(
+        &mut alice,
+        "org-bot",
+        &["repo:write", "mrs:write", "user:write"],
+    );
+    let mut api = server.client();
+    let r = api.api(
+        "POST",
+        "/api/v1/orgs",
+        Some(&token),
+        Some(&serde_json::json!({"name": "e2e-org"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let (ok, out, err) = server.slath(
+        &[
+            "admin",
+            "create-bot",
+            "--owner",
+            "e2e-org",
+            "--name",
+            "e2e-org-bot",
+            "--token-scopes",
+            "repo:write,mrs:write",
+            "--repo",
+            "alice/demo",
+            "--output",
+            "json",
+        ],
+        None,
+    );
+    assert!(ok, "{out}{err}");
+    let bot: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let bot_token = bot["token"].as_str().unwrap().to_owned();
+    let r = api.api(
+        "PUT",
+        "/api/v1/repos/alice/demo/collaborators/e2e-org-bot",
+        Some(&token),
+        Some(&serde_json::json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    // The facts fixture sets run.sh executable only in the index.
+    git.ok(
+        w,
+        &["switch", "-q", "--discard-changes", "-c", "org-bot", "main"],
+    );
+    std::fs::write(w.join("org-notes.txt"), "From the organization's bot.\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Add the organization's notes"]);
+    let bot_url = format!("http://git:{bot_token}@{}/alice/demo.git", server.addr);
+    git.ok(w, &["push", "-q", &bot_url, "org-bot"]);
+    let r = api.api(
+        "POST",
+        "/api/v1/repos/alice/demo/merge-requests",
+        Some(&bot_token),
+        Some(&serde_json::json!({"source_branch": "org-bot", "title": "Org bot fixture"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let path = format!(
+        "/api/v1/repos/alice/demo/merge-requests/{}",
+        r.json()["number"]
+    );
+    let start = std::time::Instant::now();
+    while api.api("GET", &path, Some(&token), None).json()["revisions"] != 1 {
+        assert!(start.elapsed().as_secs() < 30, "no first revision");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Runs one seeding step and reports its time on stderr, so a slow start
 /// of the browser tests shows which step to look at.
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
@@ -960,6 +1034,7 @@ fn main() {
         seed_outside_contribution(&server, &git)
     });
     timed("facts", || seed_facts(&server, &git, w, &url));
+    timed("org bot", || seed_org_bot(&server, &git, w));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

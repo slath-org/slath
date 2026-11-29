@@ -1401,6 +1401,29 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                 str_of("to")
             ),
         ),
+        "accountable_taken" => (
+            "user",
+            "took responsibility for this merge request".to_owned(),
+        ),
+        "accountable_offered" => (
+            "user",
+            format!(
+                "offered responsibility for this merge request to {}",
+                str_of("user")
+            ),
+        ),
+        "accountable_accepted" => (
+            "user",
+            format!(
+                "accepted responsibility for this merge request from {}",
+                str_of("user")
+            ),
+        ),
+        "accountable_declined" => (
+            "user",
+            "declined responsibility for this merge request".to_owned(),
+        ),
+        "accountable_withdrawn" => ("user", format!("withdrew the offer to {}", str_of("user"))),
         "labeled" => ("tag", format!("added the label {}", str_of("label"))),
         "unlabeled" => ("tag", format!("removed the label {}", str_of("label"))),
         "assigned" => ("user", format!("assigned {}", str_of("user"))),
@@ -1478,6 +1501,8 @@ struct MrHeading {
     source_repo: Option<String>,
     /// The viewer may turn edits by maintainers on or off.
     can_set_edits: bool,
+    /// The viewer is accountable and may hand it over.
+    can_hand_over: bool,
     /// Copy-paste commands that check the merge request out.
     git_checkout: String,
     jj_checkout: String,
@@ -1605,6 +1630,8 @@ struct Viewer {
     /// one-maintainer policy that would let the author's review count:
     /// the protection settings page.
     enable_policy: Option<String>,
+    /// Nobody is accountable, and the viewer may take responsibility.
+    take: bool,
 }
 
 fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, base: &str) -> Card {
@@ -1688,6 +1715,12 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
     };
     let (tone, headline) = slath_service::mr_reviews::readiness_summary(m, &mb);
     let action = match r.key {
+        "accountable" if v.take => Some(NextAction {
+            label: "Take responsibility",
+            icon: "user",
+            href: None,
+            form: Some((format!("{base}/accountable"), "step", "take")),
+        }),
         "draft" | "iterating" if v.edit => Some(NextAction {
             label: "Mark as ready",
             icon: "git-pull-request",
@@ -1766,6 +1799,11 @@ async fn heading(
             .one_maintainer
             .as_ref()
             .is_some_and(|o| o.applies && o.maintainer.as_ref().map(|(u, _)| *u) == me);
+    let acts = state
+        .services
+        .accountable_actions(subject, a, &m, &mb.accountable)
+        .await?;
+    let can_hand_over = acts.hand_over && mb.accountable.offered_to.is_none();
     let viewer = Viewer {
         author: me.is_some() && m.author_id == me,
         edit: perms.edit,
@@ -1782,6 +1820,7 @@ async fn heading(
                 a.repo.namespace, a.repo.name
             )
         }),
+        take: acts.take,
     };
     let since = state
         .services
@@ -1903,6 +1942,7 @@ async fn heading(
         jj_checkout,
         source_repo,
         can_set_edits,
+        can_hand_over,
         held,
         card,
         perms,
@@ -1927,6 +1967,8 @@ struct MrPage {
     work_order: Option<super::work_orders::Side>,
     /// The approved plan of the work order this merge request belongs to.
     plan: Option<super::work_orders::PlanPanel>,
+    /// Who answers for it, when that's worth a line of its own.
+    accountable: Option<AccountableSide>,
     ctx: PageCtx,
     header: RepoHeader,
     h: MrHeading,
@@ -1975,6 +2017,48 @@ struct MrPage {
     apply_suggestions: Option<String>,
     /// Commands for Git and jj that resolve conflicts with the target.
     conflict_commands: Option<(String, String)>,
+}
+
+/// The details column's Accountable section: shown when nobody is
+/// accountable, when it isn't the author, or while a handover waits.
+struct AccountableSide {
+    /// The name, and how they came to be accountable, in words.
+    person: Option<(String, String)>,
+    offered_to: Option<String>,
+    actions: slath_service::accountable::AccountableActions,
+}
+
+async fn accountable_side(
+    state: &AppState,
+    subject: &Subject,
+    a: &RepoAccess,
+    m: &MergeRequest,
+) -> Result<(Option<AccountableSide>, bool), AppError> {
+    let acc = state.services.accountable(m).await?;
+    let actions = state
+        .services
+        .accountable_actions(subject, a, m, &acc)
+        .await?;
+    // Handing over waits for no pending offer.
+    let hand_over = actions.hand_over && acc.offered_to.is_none();
+    let offered_to = acc.offered_to.map(|(_, n)| n);
+    let person = acc.person.map(|p| {
+        let how = match (p.how, p.order) {
+            ("work_order", Some(n)) => format!("delegated work order {n}"),
+            ("bot_owner", _) => "owns the bot".to_owned(),
+            ("taken", _) => "took responsibility".to_owned(),
+            ("accepted", _) => "accepted a handover".to_owned(),
+            _ => "author".to_owned(),
+        };
+        (p.name, how)
+    });
+    let own = person.as_ref().is_some_and(|(_, how)| how == "author");
+    let side = (!own || offered_to.is_some()).then_some(AccountableSide {
+        person,
+        offered_to,
+        actions,
+    });
+    Ok((side, hand_over))
 }
 
 struct MergeForm {
@@ -2567,10 +2651,12 @@ async fn mr_page_showing(
         m.state == "open",
     )
     .await?;
+    let (accountable, _) = accountable_side(state, subject, &a, &m).await?;
     let mut res = render(&MrPage {
         brief,
         work_order,
         plan,
+        accountable,
         header: RepoHeader::load(state, &a, subject, TAB).await,
         can_request: open && state.services.mr_perms(subject, &a, &m).edit,
         h,
@@ -2635,6 +2721,11 @@ async fn view(
     }
     let message = match q.status.as_deref() {
         Some("saved") => Some("Merge request saved."),
+        Some("taken") => Some("You're accountable for it now."),
+        Some("offered") => Some("Offered. Nothing changes until they accept."),
+        Some("accepted") => Some("You're accountable for it now."),
+        Some("declined") => Some("Declined."),
+        Some("withdrawn") => Some("Offer withdrawn."),
         Some("restored") => Some("Branch restored."),
         Some("reviewers") => Some("Reviewers saved."),
         Some("merged") => Some("Merged."),
@@ -4170,6 +4261,115 @@ async fn edit(
     }
 }
 
+#[derive(Template)]
+#[template(path = "repo/mr_handover.html")]
+struct HandoverPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    number: i32,
+    action: String,
+    back: String,
+    to: String,
+    errors: Vec<FieldError>,
+}
+
+impl HandoverPage {
+    fn error(&self, field: &str) -> Option<&str> {
+        error_for(&self.errors, field)
+    }
+}
+
+async fn handover_page(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, String)>,
+) -> Result<Response, AppError> {
+    let (a, m) = state
+        .services
+        .mr(&s.subject, &ns, &repo, number(&n)?)
+        .await?;
+    let (_, hand_over) = accountable_side(&state, &s.subject, &a, &m).await?;
+    if !hand_over {
+        return Err(AppError::forbidden());
+    }
+    Ok(render(&HandoverPage {
+        header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+        number: m.number,
+        action: mr_url(&ns, &repo, m.number, "/accountable"),
+        back: mr_url(&ns, &repo, m.number, ""),
+        to: String::new(),
+        errors: Vec::new(),
+        ctx,
+    }))
+}
+
+#[derive(Deserialize)]
+struct AccountableForm {
+    step: String,
+    #[serde(default)]
+    to: String,
+}
+
+/// Takes responsibility, offers a handover, or answers one.
+async fn accountable_step(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, String)>,
+    Form(f): Form<AccountableForm>,
+) -> Result<Response, AppError> {
+    let n = number(&n)?;
+    let (r, done) = match f.step.as_str() {
+        "take" => (
+            state
+                .services
+                .take_responsibility(&s.subject, &ns, &repo, n)
+                .await,
+            "taken",
+        ),
+        "handover" => (
+            state
+                .services
+                .hand_over(&s.subject, &ns, &repo, n, &f.to)
+                .await,
+            "offered",
+        ),
+        "accept" | "decline" | "withdraw" => (
+            state
+                .services
+                .answer_handover(&s.subject, &ns, &repo, n, &f.step)
+                .await,
+            match f.step.as_str() {
+                "accept" => "accepted",
+                "decline" => "declined",
+                _ => "withdrawn",
+            },
+        ),
+        _ => return Err(AppError::not_found()),
+    };
+    match r {
+        Ok(()) => {
+            Ok(Redirect::to(&mr_url(&ns, &repo, n, &format!("?status={done}"))).into_response())
+        }
+        Err(ServiceError::Invalid(errors)) if f.step == "handover" => {
+            let (a, _) = state.services.mr(&s.subject, &ns, &repo, n).await?;
+            let mut res = render(&HandoverPage {
+                header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+                number: n,
+                action: mr_url(&ns, &repo, n, "/accountable"),
+                back: mr_url(&ns, &repo, n, ""),
+                to: f.to,
+                errors,
+                ctx,
+            });
+            *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+            Ok(res)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 #[derive(Deserialize)]
 struct StateForm {
     #[serde(default)]
@@ -4888,6 +5088,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/merge-requests/{n}/edit",
             Access::Resource,
             get(edit_page).post(edit),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/accountable",
+            Access::Resource,
+            get(handover_page).post(accountable_step),
         )
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/state",

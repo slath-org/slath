@@ -528,6 +528,32 @@
     </ul>
   </section>
   {%- endif %}
+  {%- if let Some(acc) = accountable %}
+  <section class="details-section" aria-labelledby="side-accountable" id="accountable">
+    <h2 id="side-accountable" class="details-heading">Accountable</h2>
+    {%- if let Some((name, how)) = acc.person %}
+    <p>{% call p::account(ctx, name) %}{% endcall %} <span class="text-secondary">({{ how }})</span></p>
+    {%- else %}
+    <p>Nobody yet.</p>
+    {%- endif %}
+    {%- if acc.actions.answer %}
+    <p>Offered to you. If you accept, you answer for it, and your approval no longer counts for it.</p>
+    {%- else if let Some(to) = acc.offered_to %}
+    <p>Offered to {% call p::account(ctx, to) %}{% endcall %}, who hasn't accepted yet.</p>
+    {%- endif %}
+    {%- if acc.actions.answer || acc.actions.withdraw %}
+    <div class="button-row">
+      {%- if acc.actions.answer %}
+      <form method="post" action="{{ here }}/accountable"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="step" value="accept"><button type="submit" class="button">Accept</button></form>
+      <form method="post" action="{{ here }}/accountable"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="step" value="decline"><button type="submit" class="button button-quiet">Decline</button></form>
+      {%- endif %}
+      {%- if acc.actions.withdraw %}
+      <form method="post" action="{{ here }}/accountable"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="step" value="withdraw"><button type="submit" class="button button-quiet">Withdraw the offer</button></form>
+      {%- endif %}
+    </div>
+    {%- endif %}
+  </section>
+  {%- endif %}
   <section class="details-section" aria-labelledby="side-reviewers">
     <h2 id="side-reviewers" class="details-heading">Reviewers</h2>
     {%- if h.mr.attention == "iterating" %}

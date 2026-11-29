@@ -301,4 +301,17 @@ fn conf_review_21_handovers_need_acceptance_and_are_audited() {
         timeline,
         "accountable_offered,accountable_declined,accountable_offered,accountable_withdrawn,accountable_offered,accountable_accepted"
     );
+    // The conversation tells it in words.
+    let page =
+        w.s.login("carol", slath_tests::server::PASSWORD)
+            .get(&format!("/alice/demo/merge-requests/{n}"))
+            .body;
+    for said in [
+        "offered responsibility for this merge request to bob",
+        "declined responsibility for this merge request",
+        "withdrew the offer to bob",
+        "accepted responsibility for this merge request from alice",
+    ] {
+        assert!(page.contains(said), "{said}");
+    }
 }
