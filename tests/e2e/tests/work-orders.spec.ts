@@ -137,3 +137,14 @@ test("conf_agent_18_a_plan_is_written_and_approved_on_the_orders_page", async ({
   await page.goBack();
   await tapOrClick(page, page.getByRole("button", { name: "Stop order" }));
 });
+
+test("conf_agent_19_the_delegate_form_says_when_instructions_change", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/merge-requests");
+  // The facts fixture's merge request adds AGENTS.md.
+  await tapOrClick(page, page.getByRole("link", { name: "Facts fixture" }));
+  await tapOrClick(page, page.getByRole("region", { name: "Work order" }).getByRole("link", { name: "Delegate to a bot" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Delegate merge request !\d+ to a bot$/);
+  await expect(page.getByText("This merge request changes agent instructions (AGENTS.md).")).toBeVisible();
+  await expectAccessible(page);
+});

@@ -15,9 +15,19 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.getByRole("link", { name: "Facts fixture" }));
   const p = panel(page);
-  await expect(p).toContainText("2 files, +35 −0");
+  await expect(p).toContainText("3 files, +36 −0");
   await expect(p).toContainText("Observed");
-  await expect(p.getByRole("term")).toHaveText(["Path classes", "Dependencies", "Mode changes"]);
+  await expect(p.getByRole("term")).toHaveText([
+    "Agent instructions, used after merge",
+    "Path classes",
+    "Dependencies",
+    "Mode changes",
+    "Hidden characters",
+  ]);
+  // The instruction file has its own line, not also a sensitive path or
+  // a class.
+  await expect(p.getByRole("definition").first()).toHaveText("AGENTS.md");
+  await expect(p).toContainText("AGENTS.md: line 1: U+202E, in agent instructions");
   // Cargo.lock is in the built-in class of manifests and lockfiles.
   await expect(p).toContainText("dependencies (Cargo.lock)");
   await expect(p).toContainText("Cargo.lock: added alpha 1.0.0");

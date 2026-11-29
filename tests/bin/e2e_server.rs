@@ -843,7 +843,8 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
 }
 
 /// "Facts fixture": a merge request whose one change adds a lockfile with
-/// eight packages and an executable script, for the Facts panel. It runs
+/// eight packages, an executable script, and an agent instruction file
+/// with a hidden text-direction override, for the Facts panel. It runs
 /// last, so it leaves the work tree on its branch.
 fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     git.ok(w, &["switch", "-q", "-c", "facts", "main"]);
@@ -855,9 +856,10 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     .collect();
     std::fs::write(w.join("Cargo.lock"), format!("version = 4\n\n{lock}")).unwrap();
     std::fs::write(w.join("run.sh"), "#!/bin/sh\n").unwrap();
+    std::fs::write(w.join("AGENTS.md"), "Run the tests\u{202e} first.\n").unwrap();
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["update-index", "--chmod=+x", "run.sh"]);
-    git.ok(w, &["commit", "-q", "-m", "Add the lockfile and a script"]);
+    git.ok(w, &["commit", "-q", "-m", "Add the lockfile, a script, and instructions"]);
     git.ok(w, &["push", "-q", url, "facts"]);
     let mut alice = server.login("alice", PASSWORD);
     let token = slath_tests::http::create_token(&mut alice, "facts", &["repo:write", "mrs:write"]);
