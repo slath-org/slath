@@ -68,7 +68,9 @@ downloads, [docs/admin/backup.md](docs/admin/backup.md) for backups, and
 [docs/admin/upgrading.md](docs/admin/upgrading.md) for updates. See
 [CHANGELOG.md](CHANGELOG.md) for everything in this release. Every
 installation serves its own version's documentation at `/-/docs/`
-(**Help** in the footer), also without internet access.
+(**Help** in the footer), also without internet access. Those pages ask
+search engines not to index them, so searches lead to the published
+documentation on slath.org.
 
 ## Development
 

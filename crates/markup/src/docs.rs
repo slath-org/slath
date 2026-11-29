@@ -28,7 +28,9 @@ pub struct Source {
 /// The template's placeholders: `{{lang}}`, `{{title}}`, `{{root}}` (the
 /// relative path to the site's root, `""` or `../`), `{{nav}}`,
 /// `{{content}}`, `{{pager}}`, `{{version}}`, `{{switcher}}`, and
-/// `{{scripts}}` (the switcher's script, published pages only).
+/// `{{scripts}}` (in `<head>`: the switcher's script on published pages,
+/// and on an instance's own pages a `noindex` robots directive, so search
+/// engines index only the published documentation).
 #[derive(Debug, Clone)]
 pub struct Theme {
     pub page: String,
@@ -40,7 +42,8 @@ pub struct Theme {
 pub struct Options {
     /// The documented version, such as `0.3.0`.
     pub version: String,
-    /// For slath.org: pages get the version switcher.
+    /// For slath.org: pages get the version switcher and may be indexed.
+    /// An instance's own copy (`false`) asks search engines not to.
     pub published: bool,
 }
 
@@ -517,7 +520,7 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
                 &if opts.published {
                     format!("<script src=\"{root}_theme/docs.js\" defer></script>")
                 } else {
-                    String::new()
+                    "<meta name=\"robots\" content=\"noindex\">".to_owned()
                 },
             )
             .replace("{{nav}}", &render_nav(out))
@@ -603,7 +606,7 @@ mod tests {
 
     fn theme() -> Theme {
         Theme {
-            page: "<title>{{title}}</title><link href=\"{{root}}_theme/docs.css\">{{switcher}}{{nav}}<main>{{content}}</main>{{pager}}".to_owned(),
+            page: "<title>{{title}}</title><link href=\"{{root}}_theme/docs.css\">{{scripts}}{{switcher}}{{nav}}<main>{{content}}</main>{{pager}}".to_owned(),
             files: vec![("docs.css".to_owned(), b"body{}".to_vec())],
         }
     }
@@ -704,5 +707,18 @@ mod tests {
         let a = String::from_utf8(one.files["user/a.html"].clone()).unwrap();
         assert!(a.contains(r#"href="../../versions.html""#), "{a}");
         assert!(a.contains("Version 0.3.0: other versions"), "{a}");
+        assert!(!a.contains("noindex"), "published pages may be indexed: {a}");
+    }
+
+    #[test]
+    fn an_instances_own_pages_ask_not_to_be_indexed() {
+        let site = build(&[src("user/a.md", "# A\n")], &theme(), &opts()).unwrap();
+        for page in ["index.html", "user/a.html"] {
+            let html = String::from_utf8(site.files[page].clone()).unwrap();
+            assert!(
+                html.contains(r#"<meta name="robots" content="noindex">"#),
+                "{page}: {html}"
+            );
+        }
     }
 }

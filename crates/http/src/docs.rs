@@ -118,6 +118,15 @@ fn content_type(path: &str) -> &'static str {
     }
 }
 
+/// Every response under `/-/docs/` asks search engines not to index it:
+/// each instance serves the same pages, and only the published copy on
+/// slath.org should show up in searches. The header covers the JSON and
+/// other files the pages' `<meta>` tag can't.
+const ROBOTS: (header::HeaderName, HeaderValue) = (
+    header::HeaderName::from_static("x-robots-tag"),
+    HeaderValue::from_static("noindex"),
+);
+
 fn serve(path: &str) -> Response {
     let path = if path.is_empty() || path.ends_with('/') {
         format!("{path}index.html")
@@ -125,10 +134,11 @@ fn serve(path: &str) -> Response {
         path.to_owned()
     };
     let Some(bytes) = site().files.get(&path) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return ([ROBOTS], StatusCode::NOT_FOUND).into_response();
     };
     let mut res = bytes.clone().into_response();
     let h = res.headers_mut();
+    h.insert(ROBOTS.0, ROBOTS.1);
     h.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(&path)),
@@ -154,7 +164,7 @@ pub fn router() -> Router<AppState> {
         .route_as(
             "/-/docs",
             Access::Public,
-            get(|| async { Redirect::permanent("/-/docs/") }),
+            get(|| async { ([ROBOTS], Redirect::permanent("/-/docs/")) }),
         )
         .route_as("/-/docs/", Access::Public, get(index))
         .route_as("/-/docs/{*path}", Access::Public, get(page))
@@ -199,6 +209,20 @@ mod tests {
             }
         }
         assert!(build("0.0.0-test", true).is_ok());
+    }
+
+    /// Search engines are asked not to index an instance's documentation:
+    /// pages, other files, and misses alike.
+    #[test]
+    fn every_docs_response_says_noindex() {
+        for path in ["", "user/merge-requests.html", "api/openapi.json", "nope.html"] {
+            let res = serve(path);
+            assert_eq!(
+                res.headers().get("x-robots-tag").map(HeaderValue::as_bytes),
+                Some(&b"noindex"[..]),
+                "{path}"
+            );
+        }
     }
 
     /// Every help link in the templates and handlers goes to a page of

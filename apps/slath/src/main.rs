@@ -47,7 +47,8 @@ enum DocsCommand {
     Build {
         #[arg(long)]
         out: PathBuf,
-        /// For slath.org/docs/<version>/: with the version switcher.
+        /// For slath.org/docs/<version>/: with the version switcher, and
+        /// without the noindex directive every other copy carries.
         #[arg(long)]
         published: bool,
     },
@@ -66,7 +67,8 @@ enum Command {
     /// Upgrade the database and data directory to this version: preflight,
     /// automatic backup, migrations, verification. `--check` only reports.
     /// Write this version's documentation as static HTML, as `/-/docs/`
-    /// serves it. `--published` adds the version switcher (slath.org).
+    /// serves it, with a noindex directive. `--published` builds slath.org's
+    /// copy instead: indexable, with the version switcher.
     Docs {
         #[command(subcommand)]
         command: DocsCommand,
