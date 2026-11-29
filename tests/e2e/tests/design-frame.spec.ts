@@ -16,6 +16,18 @@ test("conf_design_03_global_bar_is_one_row", async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("conf_design_03_global_bar_is_one_row_signed_out", async ({ page }) => {
+  await page.goto("/-/design/frame");
+  // The command palette's button shows once the script runs; the bar
+  // must not wrap then, or the page jumps down.
+  await expect(page.getByRole("button", { name: "Actions on this page" })).toBeVisible();
+  const bar = page.locator(".site-nav");
+  const h = await bar.evaluate((el) => el.getBoundingClientRect().height);
+  const row = await page.locator(".site-name").evaluate((el) => el.getBoundingClientRect().height);
+  expect(h).toBeLessThan(row * 2);
+  await expect(page.getByRole("link", { name: "Slath", exact: true })).toBeVisible();
+});
+
 test("conf_design_03_account_menu_on_narrow_screens", async ({ page }) => {
   await signIn(page, USERS.admin);
   await page.goto("/-/design/frame");

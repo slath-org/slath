@@ -47,6 +47,17 @@
   .nav-wide-user {
     display: none;
   }
+  /* The logo alone names the product; the word stays the link's name for
+     screen readers. Signed out, the bar would otherwise wrap onto a second
+     row once the script shows the command palette's button. */
+  .site-wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
   .account-menu {
     display: inline-block;
   }

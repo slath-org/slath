@@ -13,7 +13,7 @@
 
 {%- call cat::entry("global-bar", "Global bar", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>At the top of every page: the side menu toggle, the product, search, and the person's own places (review requests, notifications, profile, settings, administration, appearance, sign out). One row at every width: below 40 rem the person's own places move into the account menu behind the avatar.</dd>
+  <dt>Purpose</dt><dd>At the top of every page: the side menu toggle, the product, search, and the person's own places (review requests, notifications, profile, settings, administration, appearance, sign out). One row at every width, also once scripts have shown their buttons: below 40 rem the person's own places move into the account menu behind the avatar, and the product shows as its logo alone (the word stays its name for screen readers).</dd>
   <dt>Markup</dt><dd><code>base.html</code>; nothing else draws it. Its icon-only links and buttons have their names for screen readers and in tooltips.</dd>
   <dt>Variants</dt><dd>Signed out (search, appearance, sign in); signed in, wide; signed in, narrow (account menu); administrator (one more place).</dd>
   <dt>Accessibility</dt><dd>A navigation region named "Main"; the account menu's button is named "Account" with the person's name; Escape closes it.</dd>
