@@ -102,6 +102,7 @@ impl Services {
     ) -> Result<MergeRequest> {
         let head = oid(&input.expected_head_oid)?;
         let top = oid(&p.head)?;
+        let accountable = self.accountable(m).await?;
         let rewrites = matches!(strategy, "rebase" | "squash");
         let w = if rewrites {
             Some(self.rest_write(subject, a, m, &head).await?)
@@ -183,6 +184,16 @@ impl Services {
             )
             .await?;
         }
+        let mut detail = crate::merge::policy_detail(
+            serde_json::json!({
+                "changes": p.changes,
+                "oid": result.as_str(),
+                "target": m.target_branch,
+                "strategy": strategy,
+            }),
+            by_policy,
+        );
+        crate::merge::record_accountable(&mut tx, m, Some(user), &accountable, &mut detail).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
@@ -190,15 +201,7 @@ impl Services {
             *m.id.as_uuid(),
             Some(user),
             "changes_landed",
-            &crate::merge::policy_detail(
-                serde_json::json!({
-                    "changes": p.changes,
-                    "oid": result.as_str(),
-                    "target": m.target_branch,
-                    "strategy": strategy,
-                }),
-                by_policy,
-            ),
+            &detail,
         )
         .await?;
         Self::record_policy(&mut tx, m, user, by_policy).await?;

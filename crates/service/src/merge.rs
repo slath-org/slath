@@ -55,6 +55,37 @@ pub(crate) fn policy_detail(
     detail
 }
 
+/// Records who answered for `m` in its merge's transaction: the ledger
+/// entry `accountable` (`null` person when nobody did, as after a direct
+/// push), and the same in the merged event's `detail`.
+pub(crate) async fn record_accountable(
+    tx: &mut sqlx::PgConnection,
+    m: &MergeRequest,
+    actor: Option<slath_core::ids::UserId>,
+    acc: &crate::accountable::Accountable,
+    detail: &mut serde_json::Value,
+) -> Result<()> {
+    let who = acc.json();
+    slath_db::mr_ledger::append(
+        &mut *tx,
+        m.id,
+        &slath_db::mr_ledger::NewEntry {
+            revision_seq: Some(m.revisions),
+            kind: "accountable",
+            reason: acc.person.as_ref().map(|p| p.how),
+            detail: serde_json::json!({
+                "user": acc.id().map(|u| *u.as_uuid()),
+                "accountable": who,
+            }),
+            actor,
+            ..Default::default()
+        },
+    )
+    .await?;
+    detail["accountable"] = who;
+    Ok(())
+}
+
 fn oid(s: &str) -> Result<ObjectId> {
     ObjectId::parse(s).map_err(internal)
 }
@@ -367,6 +398,11 @@ impl Services {
             )
             .await?;
         }
+        let mut detail = policy_detail(
+            serde_json::json!({"strategy": strategy, "oid": result.as_str(), "target": m.target_branch}),
+            &mb.by_policy,
+        );
+        record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
@@ -374,10 +410,7 @@ impl Services {
             *m.id.as_uuid(),
             Some(user),
             "merged",
-            &policy_detail(
-                serde_json::json!({"strategy": strategy, "oid": result.as_str(), "target": m.target_branch}),
-                &mb.by_policy,
-            ),
+            &detail,
         )
         .await?;
         tx.commit().await.map_err(internal)?;

@@ -111,6 +111,7 @@ impl Services {
         pusher: Option<UserId>,
         target_head: &ObjectId,
     ) -> Result<()> {
+        let accountable = self.accountable(m).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         // A merge in Slath may be finishing meanwhile; whichever comes
         // second finds the merge request no longer open.
@@ -127,6 +128,12 @@ impl Services {
             return Ok(());
         }
         slath_db::mr_changes::set_merged(&mut *tx, m.id, m.revisions).await?;
+        let mut detail = serde_json::json!({
+            "strategy": "external",
+            "oid": target_head.as_str(),
+            "target": m.target_branch,
+        });
+        crate::merge::record_accountable(&mut tx, m, pusher, &accountable, &mut detail).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             m.repo_id,
@@ -134,11 +141,7 @@ impl Services {
             *m.id.as_uuid(),
             pusher,
             "merged",
-            &serde_json::json!({
-                "strategy": "external",
-                "oid": target_head.as_str(),
-                "target": m.target_branch,
-            }),
+            &detail,
         )
         .await?;
         tx.commit().await.map_err(ServiceError::internal)?;

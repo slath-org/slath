@@ -15865,7 +15865,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, or `signature_removed`."
+            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, `signature_removed`, `one_maintainer_policy`, or\n`accountable` (who answered for it at merge, with `reason` saying\nhow: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`)."
           },
           "reason": {
             "type": [

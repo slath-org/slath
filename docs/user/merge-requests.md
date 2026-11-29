@@ -428,7 +428,8 @@ your last review.
 Slath keeps a **ledger** of every such decision: how each commit was
 matched to a change, which approvals were kept or went stale and why,
 which statuses stopped counting because the head moved, when the target
-moved, and which signatures a rebase merge removed. It's append-only;
+moved, which signatures a rebase merge removed, and who answered for the
+merge request when it merged (also when it merged by a push). It's append-only;
 `GET …/merge-requests/{n}/ledger` returns it.
 
 What a new revision does to approvals depends on the branch protection of

@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod accountable;
+mod accountable_ledger;
 mod auto_merge;
 mod change_briefs;
 mod change_identity;
