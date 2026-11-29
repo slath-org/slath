@@ -86,6 +86,8 @@ pub enum MrActivity {
         setter: UserId,
         outcome: String,
     },
+    /// The accountable person offered the merge request to this person.
+    Handover(UserId),
 }
 
 impl MrActivity {
@@ -102,6 +104,7 @@ impl MrActivity {
             Self::ReviewRequested(_) => "review_requested",
             Self::Revision(_) => "revision",
             Self::AutoMerge { .. } => "auto_merge",
+            Self::Handover(_) => "handover",
         }
     }
 }
@@ -282,6 +285,7 @@ impl Services {
             }
             MrActivity::Revision(seq) => (None, Vec::new(), Some(*seq)),
             MrActivity::AutoMerge { setter, .. } => (None, vec![setter.to_string()], None),
+            MrActivity::Handover(u) => (None, vec![u.to_string()], None),
             _ => (None, Vec::new(), None),
         };
         self.webhook_mr(actor, m, &what).await;
@@ -518,6 +522,10 @@ impl Services {
                 format!("{actor_name} asked you to review this merge request."),
                 String::new(),
             ),
+            "handover" => (
+                format!("{actor_name} asked you to take responsibility for this merge request."),
+                String::new(),
+            ),
             "auto_merge" => (
                 job.payload
                     .get("outcome")
@@ -597,6 +605,13 @@ impl Services {
             // Only whoever set it.
             for u in payload_users(&job.payload, "users") {
                 who.add(u, "auto_merge_result");
+            }
+        } else if activity == "handover" {
+            // Only the person it's offered to, aimed at them.
+            if m.state == "open" && m.accountable_offer_id.is_some() {
+                for u in payload_users(&job.payload, "users") {
+                    who.add(u, "assigned");
+                }
             }
         } else if activity == "review_requested" {
             // Only the people asked; never while it's held (a draft, or a

@@ -8,12 +8,14 @@
 //! their approval never counts for it, so a bot's work always needs
 //! someone else's review.
 
-use slath_core::authz::{UserKind, UserState};
+use slath_core::authz::{Action, Subject, UserKind, UserState};
 use slath_core::ids::UserId;
 use slath_db::merge_requests::MergeRequest;
 
 use crate::Services;
-use crate::error::Result;
+use crate::audit::Target;
+use crate::error::{Result, ServiceError};
+use crate::repos::RepoAccess;
 
 /// Who is accountable, and how they came to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +56,21 @@ impl Accountable {
             }),
             None => serde_json::Value::Null,
         }
+    }
+}
+
+/// The subject's ID when it's an active person; bots and others can't be
+/// accountable.
+fn person(subject: &Subject) -> Result<UserId> {
+    match subject {
+        Subject::User {
+            id,
+            kind: UserKind::Human,
+            state: UserState::Active,
+            ..
+        } => Ok(*id),
+        Subject::User { .. } => Err(ServiceError::Forbidden),
+        _ => Err(ServiceError::Unauthenticated),
     }
 }
 
@@ -128,6 +145,242 @@ impl Services {
             offered_to,
         })
     }
+
+    /// Whether `user` may be accountable for merge requests of `a`'s
+    /// repository: an active person with write access.
+    async fn may_be_accountable(&self, a: &RepoAccess, user: UserId) -> Result<bool> {
+        let Some(u) = slath_db::users::get(&self.pool, user).await? else {
+            return Ok(false);
+        };
+        if u.kind != UserKind::Human || u.state != UserState::Active {
+            return Ok(false);
+        }
+        let s = crate::notifications::user_subject(user, &u);
+        Ok(self
+            .repo_access_by_id(&s, a.repo.id, Action::MrApprove)
+            .await
+            .is_ok_and(|x| x.can(&s, Action::MrApprove)))
+    }
+
+    /// Takes responsibility for a merge request nobody is accountable for.
+    pub async fn take_responsibility(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+    ) -> Result<()> {
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        if !a.can(subject, Action::MrApprove) {
+            return Err(ServiceError::Forbidden);
+        }
+        let me = person(subject)?;
+        if m.state != "open" {
+            return Err(ServiceError::Conflict(
+                "Only an open merge request needs someone to take responsibility.".into(),
+            ));
+        }
+        if let Some(p) = self.accountable(&m).await?.person {
+            return Err(ServiceError::Conflict(format!(
+                "{} is accountable for it already; they can hand it over to you.",
+                p.name
+            )));
+        }
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        if !slath_db::merge_requests::set_accountable(&mut *tx, m.id, me, "taken", false).await? {
+            return Err(ServiceError::Conflict(
+                "Only an open merge request needs someone to take responsibility.".into(),
+            ));
+        }
+        self.accountable_event(&mut tx, &m, me, "accountable_taken", None)
+            .await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.audit_accountable(subject, &a, &m, "mr.accountable_take", None)
+            .await;
+        Ok(())
+    }
+
+    /// Offers the merge request to `to`, a person with write access, who
+    /// has to accept. Only the accountable person may.
+    pub async fn hand_over(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+        to: &str,
+    ) -> Result<()> {
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        let me = person(subject)?;
+        if self.accountable(&m).await?.id() != Some(me) || !a.can(subject, Action::MrApprove) {
+            return Err(ServiceError::Forbidden);
+        }
+        let not = || {
+            ServiceError::invalid(
+                "to",
+                "invalid",
+                "Hand it over to a person with write access to this repository.",
+            )
+        };
+        let target = slath_db::users::get_by_name(&self.pool, to.trim())
+            .await?
+            .ok_or_else(not)?;
+        if target.id == me {
+            return Err(ServiceError::invalid(
+                "to",
+                "invalid",
+                "You're accountable for it already.",
+            ));
+        }
+        if !self.may_be_accountable(&a, target.id).await? {
+            return Err(not());
+        }
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        if !slath_db::merge_requests::set_accountable_offer(&mut *tx, m.id, Some(target.id), None)
+            .await?
+        {
+            return Err(closed());
+        }
+        self.accountable_event(&mut tx, &m, me, "accountable_offered", Some(&target.name))
+            .await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.audit_accountable(
+            subject,
+            &a,
+            &m,
+            "mr.accountable_handover",
+            Some(&target.name),
+        )
+        .await;
+        self.notify_mr(
+            Some(me),
+            &m,
+            crate::notifications::MrActivity::Handover(target.id),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// Ends a pending handover: `accept` (the offered person becomes
+    /// accountable), `decline` (by the offered person), or `withdraw` (by
+    /// the accountable person).
+    pub async fn answer_handover(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+        answer: &str,
+    ) -> Result<()> {
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        let me = person(subject)?;
+        let acc = self.accountable(&m).await?;
+        let Some((to, to_name)) = acc.offered_to.clone() else {
+            return Err(ServiceError::Conflict(
+                "No handover of this merge request is waiting.".into(),
+            ));
+        };
+        let allowed = match answer {
+            "accept" | "decline" => to == me,
+            "withdraw" => acc.id() == Some(me),
+            _ => return Err(ServiceError::NotFound),
+        };
+        if !allowed {
+            return Err(ServiceError::Forbidden);
+        }
+        if answer == "accept" && !self.may_be_accountable(&a, me).await? {
+            return Err(ServiceError::Forbidden);
+        }
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let done = if answer == "accept" {
+            slath_db::merge_requests::set_accountable(&mut *tx, m.id, me, "accepted", true).await?
+        } else {
+            slath_db::merge_requests::set_accountable_offer(&mut *tx, m.id, None, Some(to)).await?
+        };
+        if !done {
+            return Err(ServiceError::Conflict(
+                "That handover is no longer waiting.".into(),
+            ));
+        }
+        let (kind, action) = match answer {
+            "accept" => ("accountable_accepted", "mr.accountable_accept"),
+            "decline" => ("accountable_declined", "mr.accountable_decline"),
+            _ => ("accountable_withdrawn", "mr.accountable_withdraw"),
+        };
+        let from = acc.person.as_ref().map(|p| p.name.as_str());
+        let other = if answer == "withdraw" {
+            Some(to_name.as_str())
+        } else {
+            from
+        };
+        self.accountable_event(&mut tx, &m, me, kind, other).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.audit_accountable(subject, &a, &m, action, other).await;
+        Ok(())
+    }
+
+    async fn accountable_event(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        m: &MergeRequest,
+        actor: UserId,
+        kind: &str,
+        other: Option<&str>,
+    ) -> Result<()> {
+        slath_db::issues::insert_event(
+            &mut *tx,
+            m.repo_id,
+            "merge_request",
+            *m.id.as_uuid(),
+            Some(actor),
+            kind,
+            &serde_json::json!({"user": other}),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn audit_accountable(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        m: &MergeRequest,
+        action: &str,
+        other: Option<&str>,
+    ) {
+        self.audit(
+            subject,
+            action,
+            Target::new("merge_request", Some(*m.id.as_uuid())).in_repo(*a.repo.id.as_uuid()),
+            serde_json::json!({"number": m.number, "user": other}),
+        )
+        .await;
+    }
+
+    /// What the viewer may do about accountability on `m`: take it, hand
+    /// it over, accept or decline an offer, or withdraw one.
+    pub async fn accountable_actions(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        m: &MergeRequest,
+        acc: &Accountable,
+    ) -> Result<AccountableActions> {
+        let Ok(me) = person(subject) else {
+            return Ok(AccountableActions::default());
+        };
+        if m.state != "open" || !a.can(subject, Action::MrApprove) {
+            return Ok(AccountableActions::default());
+        }
+        let offered_to_me = acc.offered_to.as_ref().is_some_and(|(u, _)| *u == me);
+        let mine = acc.id() == Some(me);
+        Ok(AccountableActions {
+            take: acc.person.is_none(),
+            hand_over: mine,
+            withdraw: mine && acc.offered_to.is_some(),
+            answer: offered_to_me,
+        })
+    }
 }
 
 /// The merge box's row: unmet while nobody is accountable, and met with
@@ -158,4 +411,18 @@ pub fn requirement(a: &Accountable) -> Option<crate::mr_reviews::Requirement> {
         reason.push_str(&format!(" Offered to {to}, who hasn't accepted yet."));
     }
     Some(crate::mr_reviews::met("accountable", reason))
+}
+
+fn closed() -> ServiceError {
+    ServiceError::Conflict("The merge request isn't open.".into())
+}
+
+/// What the viewer may do about a merge request's accountability.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AccountableActions {
+    pub take: bool,
+    pub hand_over: bool,
+    pub withdraw: bool,
+    /// Accept or decline the handover offered to them.
+    pub answer: bool,
 }

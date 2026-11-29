@@ -21,4 +21,4 @@ text = "Bots may now push at most 600 times per hour, over HTTP and SSH together
 [[action]]
 id = "accountable-approvals"
 severity = "recommended"
-text = "The person who answers for a merge request (its author, the person who delegated its work order, or its bot's owner) no longer has their approval counted for it. Where people approved their own bots' merge requests to meet required approvals, ask someone else to approve, or, with one person with write access, turn on the one-maintainer policy. Open merge requests of an organization's bot have nobody accountable and can't be marked ready or merged until someone answers for them."
+text = "The person who answers for a merge request (its author, the person who delegated its work order, or its bot's owner) no longer has their approval counted for it. Where people approved their own bots' merge requests to meet required approvals, ask someone else to approve, or, with one person with write access, turn on the one-maintainer policy. Open merge requests of an organization's bot need someone to take responsibility before they can be marked ready or merged."

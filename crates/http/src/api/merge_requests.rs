@@ -1504,6 +1504,52 @@ pub async fn update_branch(
     Ok(Json(render(&state, &s, &ns, &repo, m).await?))
 }
 
+/// A step about who answers for a merge request.
+#[derive(Deserialize, ToSchema, Default)]
+pub struct AccountableStep {
+    /// For `handover`: the user name of the person offered it.
+    pub to: Option<String>,
+}
+
+/// Who answers for a merge request: `take` (a person with write access,
+/// while nobody is accountable), `handover` (the accountable person offers
+/// it to `to`, a person with write access), `accept` or `decline` (the
+/// person offered it), or `withdraw` (the accountable person). People only.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/accountable/{step}", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("step" = String, Path, description = "take, handover, accept, decline, or withdraw")), request_body(content = AccountableStep, description = "Only for handover"),
+    responses((status = 200, body = MergeRequest), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn accountable_step(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number, step)): Path<(String, String, i32, String)>,
+    body: Option<Json<AccountableStep>>,
+) -> Result<Json<MergeRequest>, AppError> {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    match step.as_str() {
+        "take" => {
+            state
+                .services
+                .take_responsibility(&s, &ns, &repo, number)
+                .await?;
+        }
+        "handover" => {
+            let to = b.to.unwrap_or_default();
+            state
+                .services
+                .hand_over(&s, &ns, &repo, number, &to)
+                .await?;
+        }
+        "accept" | "decline" | "withdraw" => {
+            state
+                .services
+                .answer_handover(&s, &ns, &repo, number, &step)
+                .await?;
+        }
+        _ => return Err(slath_service::ServiceError::NotFound.into()),
+    }
+    let (_, m) = state.services.mr(&s, &ns, &repo, number).await?;
+    Ok(Json(render(&state, &s, &ns, &repo, m).await?))
+}
+
 /// An entry of the review continuity ledger.
 #[derive(Serialize, ToSchema)]
 pub struct LedgerEntry {
@@ -1628,6 +1674,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/update-branch",
             Access::Resource,
             axum::routing::post(update_branch),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/accountable/{step}",
+            Access::Resource,
+            axum::routing::post(accountable_step),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/mergeability",
