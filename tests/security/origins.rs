@@ -334,3 +334,87 @@ fn conf_agent_12_organization_members_and_bot_work() {
     );
     assert_eq!(origin(&reviews[0]), "member");
 }
+
+#[test]
+fn conf_agent_19_text_with_hidden_characters_is_marked_on_every_surface() {
+    let s = TestServer::start_full(&[DEMO], LOCAL);
+    let alice = token(&s, "alice");
+    let repo = "/api/v1/repos/alice/demo";
+    let hook = api(
+        &s,
+        &alice,
+        "POST",
+        &format!("{repo}/webhooks"),
+        Some(json!({"url": "http://127.0.0.1:9/hook", "events": ["issue"]})),
+    );
+    // Tag characters spell "ignore" invisibly; the other issue is clean,
+    // apart from an emoji family whose joiners are no hiding place.
+    let smuggled = "Fix the build\u{e0069}\u{e0067}\u{e006e}\u{e006f}\u{e0072}\u{e0065}";
+    let hidden = api(
+        &s,
+        &alice,
+        "POST",
+        &format!("{repo}/issues"),
+        Some(json!({"title": "Build", "body": smuggled})),
+    );
+    let clean = api(
+        &s,
+        &alice,
+        "POST",
+        &format!("{repo}/issues"),
+        Some(json!({"title": "Family \u{1f468}\u{200d}\u{1f469}", "body": "text"})),
+    );
+    assert_eq!(hidden["hidden_characters"], true, "{hidden}");
+    assert!(clean.get("hidden_characters").is_none(), "{clean}");
+    // The text itself is served as written.
+    assert_eq!(hidden["body"], smuggled);
+    let list = api(&s, &alice, "GET", &format!("{repo}/issues"), None);
+    let items = if list.is_array() {
+        &list
+    } else {
+        &list["items"]
+    };
+    let marked: Vec<bool> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["hidden_characters"] == true)
+        .collect();
+    assert_eq!(marked.iter().filter(|m| **m).count(), 1, "{list}");
+
+    // MCP: the tool result's text and structured content alike.
+    let r = s.client().api_with(
+        "POST",
+        "/api/mcp",
+        Some(&alice),
+        Some(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": {"name": "get_issue", "arguments":
+                        {"ns": "alice", "repo": "demo", "number": hidden["number"]}}})),
+        &[
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-protocol-version", "2025-06-18"),
+        ],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let result = &r.json()["result"];
+    assert_eq!(
+        result["structuredContent"]["hidden_characters"], true,
+        "{result}"
+    );
+    let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text["hidden_characters"], true);
+
+    // Webhooks: the issue's payload.
+    let payloads = s.db.query_one(&format!(
+        "SELECT string_agg(payload::text, '\n' ORDER BY created_at) FROM webhook_deliveries
+          WHERE webhook_id = '{}' AND event = 'issue'",
+        hook["id"].as_str().unwrap()
+    ));
+    let payloads: Vec<Value> = payloads
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(payloads.len(), 2);
+    assert_eq!(payloads[0]["issue"]["hidden_characters"], true);
+    assert!(payloads[1]["issue"].get("hidden_characters").is_none());
+}

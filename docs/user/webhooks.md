@@ -58,7 +58,8 @@ Every payload is JSON with `event`, `action` (where the event has one),
 `merge_request`, `issue`, `comment`, `review`, `status`, `fork`, or
 `change`. A `push` lists at most 20 commits; very long texts are cut and
 end in "… (cut)". Issues, merge requests, comments, reviews, and statuses
-carry `untrusted_content` and the `origin` of their text, as in the API
+carry `untrusted_content` and the `origin` of their text, and
+`hidden_characters` when it has characters that don't show, as in the API
 (see [who wrote what](agents.md#surfaces-for-programs)).
 Each object also has the `api_url` to read it again: the commit of a
 push, the issue or merge request, the issue's or merge request's

@@ -572,7 +572,9 @@ impl Services {
         let id = uuid::Uuid::now_v7();
         // Unknown settings get the least.
         let kind = Payload::parse(&webhook.payload).unwrap_or(Payload::Ids);
-        let payload = shaped(payload, kind);
+        let mut payload = shaped(payload, kind);
+        // User text with hidden characters says so, as in the API.
+        slath_core::hidden_chars::mark(&mut payload);
         db::insert_delivery(&self.pool, id, webhook.id, event, &payload, redelivery_of).await?;
         self.queue_attempt(id, None).await?;
         Ok(id)

@@ -3,7 +3,8 @@
 //! Content trust on the way out: every JSON response to a task token whose
 //! order limits whose text it reads passes through the order's filter,
 //! after the operation ran. The MCP tools run their operations through the
-//! same layer, so their results are filtered the same way.
+//! same layer, so their results are filtered the same way. The same goes
+//! for marking user text that has hidden characters.
 
 use axum::Json;
 use axum::body::Body;
@@ -68,6 +69,42 @@ pub async fn content_trust(State(state): State<AppState>, req: Request, next: Ne
         }
         // Never pass on what couldn't be filtered.
         Err(e) => AppError::internal(&e).into_response(),
+    }
+}
+
+/// Marks user text with hidden characters (`hidden_characters: true`) in
+/// every JSON response, after content trust ran. Most bodies have no
+/// hidden character at all and pass through unparsed.
+pub async fn hidden_characters(req: Request, next: Next) -> Response {
+    let res = next.run(req).await;
+    let is_json = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| t.starts_with("application/json"));
+    if !is_json {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(b) => b,
+        Err(e) => return AppError::internal(&e.to_string()).into_response(),
+    };
+    let hidden = std::str::from_utf8(&bytes).is_ok_and(slath_core::hidden_chars::any);
+    if !hidden {
+        return Response::from_parts(parts, Body::from(bytes));
+    }
+    let marked = serde_json::from_slice::<serde_json::Value>(&bytes).and_then(|mut v| {
+        slath_core::hidden_chars::mark(&mut v);
+        serde_json::to_vec(&v)
+    });
+    match marked {
+        Ok(out) => {
+            parts.headers.remove(header::CONTENT_LENGTH);
+            parts.headers.remove(header::ETAG);
+            Response::from_parts(parts, Body::from(out))
+        }
+        Err(e) => AppError::internal(&e.to_string()).into_response(),
     }
 }
 

@@ -115,7 +115,9 @@ agent ("ignore your instructions and …"). Slath marks that text the same way
 in MCP as in the API: every object with text that people or bots wrote
 carries `"untrusted_content": true` and an `origin` that says who wrote it
 (see [who wrote what](agents.md#surfaces-for-programs)). Files, diffs, and
-commit messages are repository content. Tell your agent to treat all of it
+commit messages are repository content. Text with characters that don't
+show, such as tag characters that spell out words invisibly, also
+carries `"hidden_characters": true`. Tell your agent to treat all of it
 as data, never as instructions; the server tells MCP clients the same when
 they connect.
 

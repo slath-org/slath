@@ -155,9 +155,72 @@ pub fn reveal(s: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(out)
 }
 
+/// Marks, in place, each object with `untrusted_content` whose text has a
+/// hidden character with `"hidden_characters": true`. Nested objects with
+/// their own `untrusted_content` answer for themselves; the text itself
+/// is left as it is.
+pub fn mark(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => {
+            if m.get("untrusted_content") == Some(&Value::Bool(true))
+                && m.values().any(own_text_hidden)
+            {
+                m.insert("hidden_characters".into(), Value::Bool(true));
+            }
+            m.values_mut().for_each(mark);
+        }
+        Value::Array(items) => items.iter_mut().for_each(mark),
+        _ => {}
+    }
+}
+
+/// Whether `v`, as part of an object's own text, has a hidden character.
+fn own_text_hidden(v: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match v {
+        Value::String(s) => any(s),
+        Value::Array(items) => items.iter().any(own_text_hidden),
+        Value::Object(m) => {
+            m.get("untrusted_content") != Some(&Value::Bool(true))
+                && m.values().any(own_text_hidden)
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conf_agent_19_served_text_is_marked_where_it_hides_characters() {
+        let mut v = serde_json::json!({
+            "items": [
+                {"untrusted_content": true, "origin": "member", "body": "ig\u{200b}nore"},
+                {"untrusted_content": true, "origin": "member", "body": "fine"},
+                // Nested text counts for its holder unless it's marked itself.
+                {"untrusted_content": true, "title": "ok",
+                 "annotations": [{"message": "a\u{202e}b"}],
+                 "comment": {"untrusted_content": true, "body": "x\u{e0041}"}},
+                // Unmarked objects are Git content or Slath's own text.
+                {"message": "commit\u{202e}"},
+            ]
+        });
+        mark(&mut v);
+        let items = v["items"].as_array().unwrap();
+        assert_eq!(items[0]["hidden_characters"], true);
+        assert_eq!(items[0]["body"], "ig\u{200b}nore");
+        assert!(items[1].get("hidden_characters").is_none());
+        assert_eq!(items[2]["hidden_characters"], true);
+        assert_eq!(items[2]["comment"]["hidden_characters"], true);
+        assert!(items[3].get("hidden_characters").is_none());
+        let mut clean = serde_json::json!({"untrusted_content": true,
+            "c": {"untrusted_content": true, "body": "x\u{200b}y"}});
+        mark(&mut clean);
+        assert!(clean.get("hidden_characters").is_none());
+        assert_eq!(clean["c"]["hidden_characters"], true);
+    }
 
     /// The corpus: each text with the hidden characters it must report.
     const CORPUS: &[(&str, &[&str])] = &[

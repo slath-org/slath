@@ -543,6 +543,9 @@ async fn send(
             state.clone(),
             super::content_trust::content_trust,
         ))
+        .layer(axum::middleware::from_fn(
+            super::content_trust::hidden_characters,
+        ))
         .layer(from_fn_with_state(
             state.clone(),
             crate::middleware::render_errors,

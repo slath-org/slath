@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Issues, comments, and other user text with hidden characters carry `hidden_characters: true` in the API, MCP, and webhooks, so agents can tell text that hides words.
 - The Facts panel and API report added lines with hidden characters (text-direction controls, zero-width and tag characters), and protection can require a person's approval for them.
 - The Facts panel says when a merge request changes agent instruction files such as AGENTS.md, which apply to agents only after merge.
 - Work orders can ask the bot for a plan first: approach, paths, tests, and acceptance criteria, versioned and approved by a person; with "required", the bot can't push before the approval.
