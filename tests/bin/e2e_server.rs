@@ -890,11 +890,11 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     }
 }
 
-/// "Org bot fixture": a merge request of `e2e-org-bot`, a bot of the
-/// organization `e2e-org`, so nobody is accountable for it. Browser tests
-/// only look at it: taking responsibility is left to the API tests, since
-/// every project shares it.
-fn seed_org_bot(server: &TestServer, git: &GitClient, w: &Path) {
+/// `e2e-org-bot`, a bot of the organization `e2e-org` with write access to
+/// alice/demo; its token. Made first: the server learns of bots made by
+/// `slath admin` within seconds, so its name shows as a bot's by the
+/// time the browser tests run.
+fn seed_org_bot(server: &TestServer) -> String {
     let mut alice = server.login("alice", PASSWORD);
     let token = slath_tests::http::create_token(
         &mut alice,
@@ -936,6 +936,18 @@ fn seed_org_bot(server: &TestServer, git: &GitClient, w: &Path) {
         Some(&serde_json::json!({"role": "write"})),
     );
     assert!(r.status < 300, "{}", r.body);
+    bot_token
+}
+
+/// "Org bot fixture": a merge request of `e2e-org-bot`, so nobody is
+/// accountable for it. Browser tests only look at it: taking
+/// responsibility is left to the API tests, since every project shares
+/// it.
+fn seed_org_bot_mr(server: &TestServer, git: &GitClient, w: &Path, bot_token: &str) {
+    let mut alice = server.login("alice", PASSWORD);
+    let token =
+        slath_tests::http::create_token(&mut alice, "org-bot-mr", &["repo:write", "mrs:write"]);
+    let mut api = server.client();
     // The facts fixture sets run.sh executable only in the index.
     git.ok(
         w,
@@ -949,7 +961,7 @@ fn seed_org_bot(server: &TestServer, git: &GitClient, w: &Path) {
     let r = api.api(
         "POST",
         "/api/v1/repos/alice/demo/merge-requests",
-        Some(&bot_token),
+        Some(bot_token),
         Some(&serde_json::json!({"source_branch": "org-bot", "title": "Org bot fixture"})),
     );
     assert_eq!(r.status, 201, "{}", r.body);
@@ -1012,6 +1024,7 @@ fn main() {
     let url = server.url(&DEMO);
     git.ok(w, &["push", "-q", &url, "main"]);
     // The stacks first: the "Recently pushed" banner shows the last push.
+    let org_bot = timed("org bot", || seed_org_bot(&server));
     timed("stacks", || seed_stacks(&git, w, &url));
     timed("brief branches", || seed_brief_branches(&git, w, &url));
     timed("performance", || seed_performance(&server, &git, w, &url));
@@ -1034,7 +1047,9 @@ fn main() {
         seed_outside_contribution(&server, &git)
     });
     timed("facts", || seed_facts(&server, &git, w, &url));
-    timed("org bot", || seed_org_bot(&server, &git, w));
+    timed("org bot fixture", || {
+        seed_org_bot_mr(&server, &git, w, &org_bot)
+    });
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

@@ -11,6 +11,9 @@ import { expect, expectAccessible, signIn, tapOrClick, test, USERS } from "../..
 test("conf_review_21_nobody_answers_for_an_org_bots_merge_request_yet", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/merge-requests");
+  // An organization's bot is marked as a bot, as a person's is.
+  const row = page.locator(".item-row").filter({ hasText: "Org bot fixture" });
+  await expect(row.locator(".item-meta .badge", { hasText: "Bot" })).toBeVisible();
   await tapOrClick(page, page.getByRole("link", { name: "Org bot fixture" }));
   const card = page.locator(".readiness").first();
   await expect(card.getByRole("heading", { name: "Nobody accountable" })).toBeVisible();
