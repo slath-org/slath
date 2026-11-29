@@ -97,6 +97,14 @@ async fn mr_items(
         evidence: "observed",
         value: mr.clone(),
     });
+    // Who answers for it: a decision when someone took it or accepted a
+    // handover, and the rule's outcome otherwise; null while nobody does.
+    out.push(StateItem {
+        kind: "accountable_person",
+        record: base.clone(),
+        evidence: "decided",
+        value: mr.get("accountable").cloned().unwrap_or(Value::Null),
+    });
     let stack = format!("{base}/stack");
     let s = get(state, parts, &stack).await?;
     for e in s
@@ -172,7 +180,8 @@ async fn mr_items(
 
 /// A merge request's state in one read: the merge request, its change
 /// versions, the statuses on its exact head, approvals and other verdicts
-/// (with `stale`), open threads, and what blocks merging. Each item is
+/// (with `stale`), open threads, the accountable person, and what blocks
+/// merging. Each item is
 /// what its `record` returns for it, with the same authorization.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/state", tag = "merge requests", security((), ("token" = ["repo:read"])),
     params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),

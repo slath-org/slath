@@ -8644,7 +8644,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, approvals and other verdicts\n(with `stale`), open threads, and what blocks merging. Each item is\nwhat its `record` returns for it, with the same authorization.",
+        "summary": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, approvals and other verdicts\n(with `stale`), open threads, the accountable person, and what blocks\nmerging. Each item is\nwhat its `record` returns for it, with the same authorization.",
         "operationId": "get_mr_state",
         "parameters": [
           {

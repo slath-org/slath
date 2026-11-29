@@ -98,6 +98,23 @@ fn conf_review_21_every_merge_request_has_one_accountable_person() {
         "bob is accountable for it, having delegated work order 1."
     );
     // Any other bot's: its owning user.
+    // The state read names them too.
+    let r = w.api(
+        &w.alice,
+        "GET",
+        &format!("/merge-requests/{order}/state"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let item = r.json()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["kind"] == "accountable_person")
+        .cloned()
+        .unwrap();
+    assert_eq!(item["evidence"], "decided");
+    assert_eq!(item["value"]["name"], "bob");
     let theirs = open(&w, &w.agent, "wo/1/other");
     let acc = &mr(&w, &w.alice, theirs)["accountable"];
     assert_eq!(

@@ -1126,9 +1126,9 @@ fn conf_agent_13_orders_reach_agents_by_webhook_mcp_and_iteration() {
 }
 
 /// Whether `value` is what `record` returns for it: the whole body, one
-/// of its items, or one of its requirements.
-fn found_in(body: &Value, value: &Value) -> bool {
-    if body == value {
+/// of its items, one of its requirements, or the field `field` of it.
+fn found_in(body: &Value, value: &Value, field: Option<&str>) -> bool {
+    if body == value || field.is_some_and(|f| body.get(f) == Some(value)) {
         return true;
     }
     let lists = [
@@ -1196,6 +1196,7 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
             "status",
             "approval",
             "open_thread",
+            "accountable_person",
         ] {
             assert!(kinds.contains(&want), "{path}: no {want} in {kinds:?}");
         }
@@ -1210,10 +1211,15 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
                 rel.to_owned()
             };
             let body = w.api(&w.carol, "GET", &rel, None).json();
-            assert!(found_in(&body, &i["value"]), "{path}: {i} not in {record}");
+            // The accountable person is the merge request's `accountable`.
+            let field = (i["kind"] == "accountable_person").then_some("accountable");
+            assert!(
+                found_in(&body, &i["value"], field),
+                "{path}: {i} not in {record}"
+            );
             let evidence = match i["kind"].as_str().unwrap() {
                 "status" => "reported",
-                "approval" | "verdict" => "decided",
+                "approval" | "verdict" | "accountable_person" => "decided",
                 "goal" | "open_thread" => "claimed",
                 _ => "observed",
             };

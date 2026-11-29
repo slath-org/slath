@@ -174,7 +174,8 @@ curl -H "Authorization: Bearer $SLATH_TOKEN" -H 'Content-Type: application/json'
 `GET …/merge-requests/<n>/state` (MCP: `get_work_order_state`,
 `get_merge_request_state`) list the order's goal, then for each merge
 request its change versions, the statuses on its exact head, approvals and
-other verdicts (with `stale`), open threads, and what blocks merging. Each
+other verdicts (with `stale`), open threads, the person accountable for
+it (`accountable_person`), and what blocks merging. Each
 item names its `record` (the endpoint it comes from, which returns the
 same thing) and its `evidence`: `observed`, `reported`, `claimed`, or
 `decided`. It's composed when you ask; nothing is stored or summarized by
