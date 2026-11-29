@@ -146,6 +146,11 @@ fn globs(field: &str, list: &[String], errors: &mut Vec<FieldError>) -> Vec<Stri
 }
 
 impl Services {
+    /// The newest approved plan of `order`, if any.
+    pub(crate) async fn approved_plan(&self, order: &WorkOrder) -> Result<Option<Plan>> {
+        Ok(slath_db::work_orders::approved_plan(&self.pool, order.id).await?)
+    }
+
     /// Where `order`'s plans stand.
     pub(crate) async fn plan_state(&self, order: uuid::Uuid) -> Result<PlanState> {
         let plans = slath_db::work_orders::plans(&self.pool, order).await?;

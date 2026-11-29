@@ -77,6 +77,9 @@ pub struct Facts {
     /// Changed paths no glob of the work order's scope matches; `None`
     /// without a work order or a scope.
     pub outside_scope: Option<Vec<String>>,
+    /// Where the scope comes from: `order` (its own scope) or `plan` (its
+    /// approved plan's paths); `None` without one.
+    pub scope_source: Option<&'static str>,
     pub sensitive_paths: Vec<String>,
     /// The path classes with a changed path, by class name.
     pub classes: Vec<ClassFact>,
@@ -493,18 +496,17 @@ impl Services {
         base: Option<&ObjectId>,
         head: &ObjectId,
     ) -> Result<Facts> {
-        let scope = self
-            .order_of_mr(m)
-            .await?
-            .map(|o| o.scope)
-            .filter(|s| !s.is_empty());
-        self.diff_facts(
-            (repo.id, &repo.default_branch),
-            base,
-            head,
-            scope.as_deref(),
-        )
-        .await
+        let scope = self.order_scope(m).await?;
+        let mut facts = self
+            .diff_facts(
+                (repo.id, &repo.default_branch),
+                base,
+                head,
+                scope.as_ref().map(|(globs, _)| globs.as_slice()),
+            )
+            .await?;
+        facts.scope_source = scope.map(|(_, source)| source);
+        Ok(facts)
     }
 }
 

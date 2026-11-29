@@ -120,6 +120,7 @@ fn whole() -> Value {
     json!({
         "size": {"files": 10, "additions": 9, "deletions": 8},
         "outside_scope": null,
+        "scope_source": null,
         "sensitive_paths": ["AGENTS.md"],
         "classes": [
             {"class": "dependencies",

@@ -14499,7 +14499,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Changed paths (a rename: both) that no glob of the work order's\nscope matches; null without a work order or a scope."
+            "description": "Changed paths (a rename: both) that no glob of the work order's\nscope matches; null without a work order or a scope. The scope is\nthe order's approved plan's paths when it names some."
+          },
+          "scope_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where that scope comes from: `order` or `plan`; null without one."
           },
           "secrets": {
             "type": "array",

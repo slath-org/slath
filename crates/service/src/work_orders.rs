@@ -1156,6 +1156,16 @@ impl Services {
                 "slath: push rejected: work order {n} may push only to wo/{n}/… (not {bad})"
             )));
         }
+        if order.plan == crate::plans::PlanMode::Required.as_str()
+            && self.approved_plan(&order).await?.is_none()
+        {
+            event("denied", Some("order.plan")).await?;
+            return Ok(TaskPush::Denied(format!(
+                "slath: push rejected: work order {n} needs an approved plan before it pushes; \
+                 submit one (POST …/work-orders/{n}/plans) and ask a person with write access \
+                 to approve it"
+            )));
+        }
         let (_, used) =
             slath_db::work_orders::order_mr_usage(&self.pool, order.repo_id, prefix.as_bytes())
                 .await?;
@@ -1292,13 +1302,41 @@ impl Services {
         }
     }
 
-    /// The status contexts `m`'s work order adds to its required checks.
+    /// The status contexts `m`'s work order adds to its required checks:
+    /// the order's own, and those its approved plan's criteria name.
     pub(crate) async fn order_required_checks(&self, m: &MergeRequest) -> Result<Vec<String>> {
-        Ok(self
-            .order_of_mr(m)
-            .await?
-            .map(|o| o.required_checks)
-            .unwrap_or_default())
+        let Some(o) = self.order_of_mr(m).await? else {
+            return Ok(Vec::new());
+        };
+        let mut checks = o.required_checks.clone();
+        if let Some(plan) = self.approved_plan(&o).await? {
+            for c in crate::plans::criteria_of(&plan) {
+                if let Some(ctx) = c.context
+                    && !checks.contains(&ctx)
+                {
+                    checks.push(ctx);
+                }
+            }
+        }
+        Ok(checks)
+    }
+
+    /// The path scope of `m`'s work order and where it comes from: the
+    /// approved plan's paths when it names some (`plan`), else the order's
+    /// own scope (`order`); `None` without an order or a scope.
+    pub(crate) async fn order_scope(
+        &self,
+        m: &MergeRequest,
+    ) -> Result<Option<(Vec<String>, &'static str)>> {
+        let Some(o) = self.order_of_mr(m).await? else {
+            return Ok(None);
+        };
+        if let Some(plan) = self.approved_plan(&o).await?
+            && !plan.paths.is_empty()
+        {
+            return Ok(Some((plan.paths, "plan")));
+        }
+        Ok((!o.scope.is_empty()).then_some((o.scope, "order")))
     }
 
     /// Requests the reviewers of `m`'s work order on it, in the name of the

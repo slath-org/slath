@@ -1160,8 +1160,11 @@ pub struct FactClass {
 pub struct FactsBody {
     pub size: FactSize,
     /// Changed paths (a rename: both) that no glob of the work order's
-    /// scope matches; null without a work order or a scope.
+    /// scope matches; null without a work order or a scope. The scope is
+    /// the order's approved plan's paths when it names some.
     pub outside_scope: Option<Vec<String>>,
+    /// Where that scope comes from: `order` or `plan`; null without one.
+    pub scope_source: Option<String>,
     /// Changed paths (a rename: both) on the sensitive path list.
     pub sensitive_paths: Vec<String>,
     /// The path classes the diff touches, by class name.
@@ -1193,6 +1196,7 @@ impl From<slath_service::facts::Facts> for FactsBody {
                 deletions: f.size.deletions,
             },
             outside_scope: f.outside_scope,
+            scope_source: f.scope_source.map(str::to_owned),
             sensitive_paths: f.sensitive_paths,
             classes: f
                 .classes

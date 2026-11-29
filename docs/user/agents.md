@@ -235,7 +235,7 @@ setting decides:
 |---|---|
 | `none` (default) | The bot starts at once. Plans are refused. |
 | `optional` | The bot can submit a plan; nothing waits for it. |
-| `required` | The bot is expected to submit a plan for a person to approve. |
+| `required` | Every push of the task token is refused until a person approves a plan. |
 
 New orders get the repository's default, which admins set with
 `PATCH …/repos/<ns>/<repo>` and `work_order_plan`; an order's `plan`
@@ -264,6 +264,12 @@ curl -H "Authorization: Bearer $TASK_TOKEN" -H 'Content-Type: application/json' 
   access can approve, you included when you wrote the plan; bots never
   can. Only the newest version can be approved. A newer version waits for
   its own approval; until then the last approved one applies.
+- **What an approved plan changes:** its `paths` become the order's scope,
+  so the merge request's facts list files "Outside the approved plan" (a
+  protection rule on that fact can ask for a person's approval). Criteria
+  with a `context` join the required checks of the order's merge
+  requests, on top of branch protection's. Criteria without one show as
+  the author's claim.
 - **Limits:** `paths` must lie inside the order's own `scope`, if it has
   one; a plan can't widen it. Text is refused if it contains a secret.
 - **Reading:** `GET …/work-orders/<n>/plans` lists every version (MCP:

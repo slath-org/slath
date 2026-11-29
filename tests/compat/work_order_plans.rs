@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Plans before code: a work order's bot (or a person with write access)
-//! submits plan versions, and a person approves one.
+//! submits plan versions, and a person approves one. With `required`,
+//! the task token can't push before that, with Git or jj alike. The
+//! approved plan's paths become the scope of the facts, and its criteria
+//! with a status context join the merge requests' required checks.
 
 use serde_json::{Value, json};
 
-use crate::work_orders::{World, claimed_with, events};
+use crate::work_orders::{World, claimed_with, events, url_with, wait_revisions};
 
 fn plan(paths: &[&str], context: &str) -> Value {
     json!({
@@ -178,4 +181,162 @@ fn conf_agent_18_orders_without_a_plan_refuse_one_and_follow_the_repository() {
     // Optional: a plan is welcome, but nothing waits for it.
     let r = w.api(&w.bob, "POST", "/work-orders/2/plans", Some(plan(&[], "x")));
     assert_eq!(r.status, 201, "{}", r.body);
+}
+
+/// Pushes `branch` of `dir` with Git as the task token; the output.
+fn git_push(
+    git: &slath_tests::server::GitClient,
+    dir: &std::path::Path,
+    url: &str,
+    branch: &str,
+) -> std::process::Output {
+    git.cmd(dir)
+        .args(["push", url, &format!("HEAD:refs/heads/{branch}")])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn conf_agent_18_git_and_jj_agents_push_only_after_approval() {
+    let w = World::start();
+    let (_, task, git, dir) = claimed_with(&w, json!({"plan": "required"}));
+    let url = url_with(&w, &task);
+    let p = dir.path();
+    git.ok(p, &["switch", "-q", "wo/1/fix"]);
+    std::fs::write(p.join("parser"), "fixed\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "Fix the parser"]);
+
+    let jj_push = |branch_suffix: &str| {
+        let mut out = Vec::new();
+        for (version, bin) in crate::jj::jj_binaries() {
+            let jj = crate::jj::Jj::new(&version, &bin);
+            let d = tempfile::tempdir().unwrap();
+            let j = d.path().join("j");
+            jj.ok(d.path(), &["git", "clone", &url, j.to_str().unwrap()]);
+            jj.ok(&j, &["new", "main", "-m", "Parser tests"]);
+            std::fs::write(j.join("tests"), "ok\n").unwrap();
+            let mine = format!("wo/1/jj-{}-{branch_suffix}", version.replace(' ', "-"));
+            jj.ok(&j, &["bookmark", "create", &mine, "-r", "@"]);
+            let r = jj.run(&j, &["git", "push", "--allow-new", "--bookmark", &mine]);
+            let r = if String::from_utf8_lossy(&r.stderr).contains("--allow-new") {
+                jj.run(&j, &["git", "push", "--bookmark", &mine])
+            } else {
+                r
+            };
+            out.push((version, r));
+        }
+        out
+    };
+
+    // Before an approval, every push is refused with what to do.
+    let out = git_push(&git, p, &url, "wo/1/fix");
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("work order 1 needs an approved plan before it pushes"),
+        "{err}"
+    );
+    assert!(err.contains("/work-orders/1/plans"), "{err}");
+    for (version, r) in jj_push("before") {
+        assert!(!r.status.success(), "{version}: pushed before approval");
+        assert!(
+            String::from_utf8_lossy(&r.stderr).contains("needs an approved plan"),
+            "{version}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+    }
+    // A plan that waits for approval doesn't open the gate.
+    assert_eq!(submit(&w, &task, plan(&[], "x")).status, 201);
+    assert!(!git_push(&git, p, &url, "wo/1/fix").status.success());
+
+    // Approved: Git and jj push as before.
+    assert_eq!(approve(&w, &w.bob, 1).status, 200);
+    let out = git_push(&git, p, &url, "wo/1/fix");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for (version, r) in jj_push("after") {
+        assert!(
+            r.status.success(),
+            "{version}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+    }
+    let ev = events(&w, 1);
+    assert!(
+        ev.iter()
+            .any(|(a, d, p)| a == "git.push" && d == "denied" && p == "order.plan"),
+        "{ev:?}"
+    );
+    assert!(
+        ev.iter()
+            .any(|(a, d, p)| a == "git.push" && d == "allowed" && p.is_empty()),
+        "{ev:?}"
+    );
+}
+
+#[test]
+fn conf_agent_18_the_approved_plan_sets_scope_facts_and_required_checks() {
+    let w = World::start();
+    let (_, task, _git, _dir) = claimed_with(&w, json!({"plan": "optional"}));
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/fix", "title": "Fix the parser"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    wait_revisions(&w, n, 1);
+    let facts = || {
+        w.api(&w.alice, "GET", &format!("/merge-requests/{n}/facts"), None)
+            .json()
+    };
+    let required = || {
+        w.api(
+            &w.alice,
+            "GET",
+            &format!("/merge-requests/{n}/mergeability"),
+            None,
+        )
+        .json()["requirements"]
+            .to_string()
+    };
+    // No scope, no plan: nothing to compare with.
+    let f = facts();
+    assert_eq!(f["outside_scope"], Value::Null, "{f}");
+    assert_eq!(f["scope_source"], Value::Null, "{f}");
+
+    // A plan is a claim until approved: it changes nothing.
+    assert_eq!(
+        submit(&w, &task, plan(&["src/**"], "agent/parser")).status,
+        201
+    );
+    assert_eq!(facts()["outside_scope"], Value::Null);
+    assert!(!required().contains("agent/parser"));
+
+    // Approved, its paths are the scope and its criterion a required check.
+    assert_eq!(approve(&w, &w.bob, 1).status, 200);
+    let f = facts();
+    assert_eq!(f["outside_scope"], json!(["wo-1-fix"]), "{f}");
+    assert_eq!(f["scope_source"], "plan", "{f}");
+    assert!(required().contains("agent/parser"), "{}", required());
+
+    // A newer version waits; the approved one still applies.
+    assert_eq!(
+        submit(&w, &task, plan(&["wo-1-fix"], "agent/other")).status,
+        201
+    );
+    assert_eq!(facts()["outside_scope"], json!(["wo-1-fix"]));
+    let req = required();
+    assert!(
+        req.contains("agent/parser") && !req.contains("agent/other"),
+        "{req}"
+    );
+    assert_eq!(approve(&w, &w.alice, 2).status, 200);
+    assert_eq!(facts()["outside_scope"], json!([]));
+    assert!(required().contains("agent/other"));
 }
