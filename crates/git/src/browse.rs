@@ -1033,3 +1033,83 @@ mod raw_tests {
         );
     }
 }
+
+/// A file of a tree listed recursively: its full path, mode, and blob.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeFile {
+    pub path: Vec<u8>,
+    /// Octal mode as Git writes it (`100644`, `100755`, `120000`).
+    pub mode: String,
+    pub oid: ObjectId,
+}
+
+/// Every blob (files and symbolic links, not submodules) of `commit`'s
+/// tree, in Git's path order.
+pub async fn tree_files(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+) -> Result<Vec<TreeFile>, GitError> {
+    let out = runner
+        .repo(git_dir)
+        .args([
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-tree",
+            "--end-of-options",
+            commit.as_str(),
+        ])
+        .run()
+        .await?;
+    parse_tree_files(&out.stdout)
+}
+
+fn parse_tree_files(out: &[u8]) -> Result<Vec<TreeFile>, GitError> {
+    let mut files = Vec::new();
+    for rec in out.split(|&b| b == 0).filter(|r| !r.is_empty()) {
+        let tab = rec
+            .iter()
+            .position(|&b| b == b'\t')
+            .ok_or(GitError::Protocol("ls-tree output"))?;
+        let meta = String::from_utf8_lossy(&rec[..tab]);
+        let mut parts = meta.split(' ');
+        let (Some(mode), Some(kind), Some(oid)) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(GitError::Protocol("ls-tree output"));
+        };
+        if kind != "blob" {
+            continue;
+        }
+        files.push(TreeFile {
+            path: rec[tab + 1..].to_vec(),
+            mode: mode.to_owned(),
+            oid: ObjectId::parse(oid).map_err(GitError::Protocol)?,
+        });
+    }
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tree_file_tests {
+    #[test]
+    fn blobs_are_listed_and_submodules_skipped() {
+        let a = "a".repeat(40);
+        let out = format!(
+            "100644 blob {a}\tAGENTS.md\0120000 blob {a}\tCLAUDE.md\0160000 commit {a}\tvendor/x\0100644 blob {a}\tdocs/a b.md\0"
+        );
+        let files = super::parse_tree_files(out.as_bytes()).unwrap();
+        let paths: Vec<_> = files
+            .iter()
+            .map(|f| (f.path.as_slice(), f.mode.as_str()))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                (&b"AGENTS.md"[..], "100644"),
+                (b"CLAUDE.md", "120000"),
+                (b"docs/a b.md", "100644"),
+            ]
+        );
+        assert!(super::parse_tree_files(b"garbage\0").is_err());
+    }
+}

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! One call per iteration of an author or agent: the current revision,
 //! what changed since an earlier one, failing required checks, unresolved
-//! threads, and mergeability. Composed from the calls behind the
+//! threads, mergeability, and the agent instructions of the target
+//! branch. Composed from the calls behind the
 //! individual endpoints, so it never says more than they do.
 
 use slath_core::authz::Subject;
@@ -39,6 +40,8 @@ pub struct Iteration {
     pub mergeability: Mergeability,
     /// The work order the merge request belongs to, if any.
     pub work_order: Option<crate::work_orders::OrderView>,
+    /// The agent instruction files on the target branch.
+    pub instructions: crate::instructions::Instructions,
 }
 
 impl Services {
@@ -100,7 +103,9 @@ impl Services {
             Some(o) => Some(self.order_view(&a, self.expire_if_due(o).await?).await?),
             None => None,
         };
+        let instructions = self.delivered_for_mr(&a, &m).await?;
         Ok(Iteration {
+            instructions,
             revision,
             interdiff,
             failing_checks,

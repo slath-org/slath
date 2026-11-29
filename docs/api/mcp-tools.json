@@ -657,7 +657,7 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, and mergeability, in one call. 422 when\n`since` isn't a revision of the merge request.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration`; the result is its response.",
+      "description": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1204,7 +1204,7 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "A work order's state in one read: its goal (the order itself), then\nthe items of each of its merge requests as `…/merge-requests/{n}/state`\nreturns them.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/work-orders/{number}/state`; the result is its response.",
+      "description": "A work order's state in one read: its goal (the order itself), its\nplans, the agent instructions of its target's branch, then the items\nof each of its merge requests as `…/merge-requests/{n}/state` returns\nthem (instructions already listed aren't repeated).\n\nRuns `GET /api/v1/repos/{ns}/{repo}/work-orders/{number}/state`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

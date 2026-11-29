@@ -4329,6 +4329,70 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/instructions": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "The agent instruction files on a branch's head (the default branch's\nwhen `branch` is left out). A work order's task token reading them is\nrecorded in the order's events.",
+        "operationId": "get_instructions",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "description": "A branch; the default branch when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstructionsBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/issues": {
       "get": {
         "tags": [
@@ -7288,6 +7352,70 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/instructions": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "The agent instruction files on a merge request's target branch, never\nits own versions, with commands that restore them in a checkout when\nthe merge request changes them.",
+        "operationId": "get_mr_instructions",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstructionsBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/interdiff": {
       "get": {
         "tags": [
@@ -7469,7 +7597,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, and mergeability, in one call. 422 when\n`since` isn't a revision of the merge request.",
+        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.",
         "operationId": "get_iteration",
         "parameters": [
           {
@@ -11858,7 +11986,7 @@
         "tags": [
           "work orders"
         ],
-        "summary": "A work order's state in one read: its goal (the order itself), then\nthe items of each of its merge requests as `…/merge-requests/{n}/state`\nreturns them.",
+        "summary": "A work order's state in one read: its goal (the order itself), its\nplans, the agent instructions of its target's branch, then the items\nof each of its merge requests as `…/merge-requests/{n}/state` returns\nthem (instructions already listed aren't repeated).",
         "operationId": "get_order_state",
         "parameters": [
           {
@@ -14999,6 +15127,84 @@
           }
         }
       },
+      "InstructionFileBody": {
+        "type": "object",
+        "description": "One instruction file.",
+        "required": [
+          "path",
+          "mode",
+          "blob"
+        ],
+        "properties": {
+          "blob": {
+            "type": "string"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's text; `null` when `omitted` says why."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`100644`, `100755`, or `120000` (a symbolic link, whose content is\nits target)."
+          },
+          "omitted": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`too_large` (past `limits.instructions_max_bytes` for all files\ntogether, in path order) or `not_text` (not UTF-8)."
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "InstructionsBody": {
+        "type": "object",
+        "description": "The files of the `instructions` path class on a branch's head.",
+        "required": [
+          "branch",
+          "files",
+          "files_cut"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The head they were read from; `null` while the branch has none."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstructionFileBody"
+            },
+            "description": "Sorted by path."
+          },
+          "files_cut": {
+            "type": "boolean",
+            "description": "Whether there were more than `limits.instructions_max_files`."
+          },
+          "restore": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoreBody",
+                "description": "For a merge request that changes instruction files; else `null`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "InventoryBody": {
         "type": "object",
         "description": "A diff's inventory: every file in exactly one class.",
@@ -15306,7 +15512,8 @@
         "required": [
           "failing_checks",
           "threads",
-          "mergeability"
+          "mergeability",
+          "instructions"
         ],
         "properties": {
           "failing_checks": {
@@ -15315,6 +15522,10 @@
               "$ref": "#/components/schemas/CommitStatus"
             },
             "description": "The latest status of each required context on the head, as\n`…/commits/{oid}/statuses` returns it, when it's `failure` or\n`error`. Its description, target URL, and annotations say what\nfailed."
+          },
+          "instructions": {
+            "$ref": "#/components/schemas/InstructionsBody",
+            "description": "The agent instruction files on the target branch, as\n`…/merge-requests/{n}/instructions` returns them."
           },
           "interdiff": {
             "oneOf": [
@@ -17970,6 +18181,32 @@
           }
         }
       },
+      "RestoreBody": {
+        "type": "object",
+        "description": "Commands that bring back the target branch's instruction files in a\ncheckout of the merge request.",
+        "required": [
+          "paths",
+          "git",
+          "jj"
+        ],
+        "properties": {
+          "git": {
+            "type": "string",
+            "description": "`git restore --source=<commit> --worktree -- <paths>`."
+          },
+          "jj": {
+            "type": "string",
+            "description": "`jj restore --from <commit> <paths>`."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The instruction files the merge request changes (a rename: both)."
+          }
+        }
+      },
       "Reviewers": {
         "type": "object",
         "properties": {
@@ -18243,7 +18480,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`goal`, `plan`, `plan_approval`, `merge_request`, `change_version`,\n`status`, `approval`, `verdict`, `open_thread`, or `merge_blocker`."
+            "description": "`goal`, `plan`, `plan_approval`, `instructions`, `merge_request`,\n`change_version`, `status`, `approval`, `verdict`, `open_thread`, or\n`merge_blocker`."
           },
           "record": {
             "type": "string",

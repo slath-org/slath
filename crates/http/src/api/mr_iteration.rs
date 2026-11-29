@@ -50,6 +50,9 @@ pub struct IterationBody {
     /// The work order the merge request belongs to (its source is a branch
     /// under `wo/<n>/`), as `…/work-orders/{n}` returns it; else `null`.
     pub work_order: Option<super::work_orders::OrderBody>,
+    /// The agent instruction files on the target branch, as
+    /// `…/merge-requests/{n}/instructions` returns them.
+    pub instructions: super::instructions::InstructionsBody,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -60,7 +63,8 @@ pub struct IterationQuery {
 }
 
 /// The current revision, the interdiff since `since`, failing required
-/// checks, unresolved threads, and mergeability, in one call. 422 when
+/// checks, unresolved threads, mergeability, and the target branch's agent
+/// instructions, in one call. 422 when
 /// `since` isn't a revision of the merge request.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), IterationQuery),
     responses((status = 200, body = IterationBody), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
@@ -86,6 +90,7 @@ pub async fn get_iteration(
         threads: it.threads.into_iter().map(Into::into).collect(),
         mergeability: it.mergeability.into(),
         work_order: it.work_order.map(Into::into),
+        instructions: it.instructions.into(),
     }))
 }
 

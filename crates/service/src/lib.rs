@@ -35,6 +35,7 @@ pub mod findings;
 pub mod forks;
 pub mod git_identities;
 pub mod imports;
+pub mod instructions;
 pub mod inventory;
 pub mod issues;
 pub mod iteration;

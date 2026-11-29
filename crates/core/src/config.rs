@@ -459,6 +459,12 @@ pub struct Limits {
     /// Files of the default branch's tree the path classes page counts
     /// and proposes classes from; past it, counts are cut and say so.
     pub path_classes_tree_max_files: usize,
+    /// Text of agent instruction files delivered at once, in path order;
+    /// files past it come without their text.
+    pub instructions_max_bytes: Bytes,
+    /// Agent instruction files delivered at once; past it, the list is cut
+    /// and says so.
+    pub instructions_max_files: usize,
     /// Most revisions a work order may make, over all its merge requests.
     pub work_order_max_revisions: u32,
     /// Longest a work order may run, in days.
@@ -525,6 +531,8 @@ impl Default for Limits {
             facts_file_max_bytes: Bytes(8 * 1024 * 1024),
             facts_cache_entries: 512,
             path_classes_tree_max_files: 100_000,
+            instructions_max_bytes: Bytes(256 * 1024),
+            instructions_max_files: 100,
             work_order_max_revisions: 200,
             work_order_max_days: 30,
             task_token_minutes: 60,

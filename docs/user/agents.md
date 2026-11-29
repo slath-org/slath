@@ -327,6 +327,40 @@ and messages. The Delegate form says so in place of the choice and asks
 you to check **Let the bot read all content**. With a lower level,
 delegating it is refused with that reason.
 
+### Instructions come from the target branch
+
+Agent tools follow instruction files such as `AGENTS.md`, `CLAUDE.md`,
+or `.cursor/rules/`. A merge request that edits them could tell its own
+agent what to do, so Slath hands agents these files as they stand on the
+branch the work lands on: the target branch of the merge request, or the
+default branch for an issue. Which files count is the path class
+`instructions` (see [path classes](merge-requests.md#path-classes)).
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" \
+  https://slath.example/api/v1/repos/alice/demo/merge-requests/7/instructions
+```
+
+```json
+{"branch": "main", "commit": "3f2a1c9…",
+ "files": [{"path": "AGENTS.md", "mode": "100644", "blob": "8e1b…",
+            "content": "Run the tests before pushing.\n", "omitted": null}],
+ "files_cut": false, "restore": null}
+```
+
+The same object is part of the merge request's iteration endpoint
+(`instructions`) and of the state reads of the merge request and the
+work order. `GET …/repos/{ns}/{repo}/instructions?branch=<name>` reads
+them for a branch (the default branch without `branch`). Files whose
+text would pass `[limits] instructions_max_bytes` (256 KiB for all of
+them together) come with `"content": null, "omitted": "too_large"`; more
+than `instructions_max_files` (100) files are cut, and `files_cut` says
+so.
+
+A merge request that changes instruction files shows **Agent
+instructions, used after merge** in its facts, since agents get the new
+versions only once it's merged.
+
 ## Surfaces for programs
 
 - **The API** (`/api/v1`, described in `GET /api/v1/openapi.json`)
@@ -346,9 +380,11 @@ delegating it is refused with that reason.
   returns the current revision, what changed since the revision you last
   worked on (the same text as `…/interdiff?from=<revision>`), the required
   checks that failed on the head with their descriptions and annotations,
-  the unresolved threads, and the mergeability. Each part is exactly what
-  its own endpoint (`…/revisions`, `…/commits/<oid>/statuses`,
-  `…/threads?resolved=false`, `…/mergeability`) returns, with the same
+  the unresolved threads, the mergeability, and the target branch's
+  [agent instructions](#instructions-come-from-the-target-branch). Each
+  part is exactly what its own endpoint (`…/revisions`,
+  `…/commits/<oid>/statuses`, `…/threads?resolved=false`,
+  `…/mergeability`, `…/instructions`) returns, with the same
   permissions. An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
   is left out (`too_large`); fetch it from `…/interdiff` instead. Check
   `revision.head_oid`: if someone pushed meanwhile, call again.

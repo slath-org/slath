@@ -23,8 +23,9 @@ use crate::routes::{Access, RouteExt};
 /// One item of a state read.
 #[derive(Serialize, ToSchema)]
 pub struct StateItem {
-    /// `goal`, `plan`, `plan_approval`, `merge_request`, `change_version`,
-    /// `status`, `approval`, `verdict`, `open_thread`, or `merge_blocker`.
+    /// `goal`, `plan`, `plan_approval`, `instructions`, `merge_request`,
+    /// `change_version`, `status`, `approval`, `verdict`, `open_thread`, or
+    /// `merge_blocker`.
     pub kind: &'static str,
     /// The API path of the record it comes from.
     pub record: String,
@@ -141,6 +142,14 @@ async fn mr_items(
             value: t,
         });
     }
+    let instructions = format!("{base}/instructions");
+    let i = get(state, parts, &instructions).await?;
+    out.push(StateItem {
+        kind: "instructions",
+        record: instructions,
+        evidence: "observed",
+        value: i,
+    });
     let mergeability = format!("{base}/mergeability");
     let mb = get(state, parts, &mergeability).await?;
     for r in mb
@@ -180,9 +189,10 @@ pub async fn get_mr_state(
     }
 }
 
-/// A work order's state in one read: its goal (the order itself), then
-/// the items of each of its merge requests as `…/merge-requests/{n}/state`
-/// returns them.
+/// A work order's state in one read: its goal (the order itself), its
+/// plans, the agent instructions of its target's branch, then the items
+/// of each of its merge requests as `…/merge-requests/{n}/state` returns
+/// them (instructions already listed aren't repeated).
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/state", tag = "work orders", security((), ("token" = ["repo:read"])),
     params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
     responses((status = 200, body = StateBody), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
@@ -233,9 +243,37 @@ pub async fn get_order_state(
             value: approved.clone(),
         });
     }
+    // The instructions of the target's branch: a merge request's target
+    // branch for a follow-up, the default branch for an issue.
+    let target_mr = items[0].value["target"]["merge_request"].as_i64();
+    let instructions = match target_mr {
+        Some(n) => format!("/api/v1/repos/{ns}/{repo}/merge-requests/{n}/instructions"),
+        None => format!("/api/v1/repos/{ns}/{repo}/instructions"),
+    };
+    match get(&state, &parts, &instructions).await {
+        Ok(i) => items.push(StateItem {
+            kind: "instructions",
+            record: instructions,
+            evidence: "observed",
+            value: i,
+        }),
+        Err(r) => return *r,
+    }
     for n in mrs {
         match mr_items(&state, &parts, (&ns, &repo), n).await {
-            Ok(i) => items.extend(i),
+            // The same instructions once, however many merge requests
+            // share a target branch.
+            Ok(i) => {
+                for item in i {
+                    let repeated = item.kind == "instructions"
+                        && items
+                            .iter()
+                            .any(|x| x.kind == "instructions" && x.value == item.value);
+                    if !repeated {
+                        items.push(item);
+                    }
+                }
+            }
             Err(r) => return *r,
         }
     }

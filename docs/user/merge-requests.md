@@ -940,7 +940,7 @@ apply; a long list shows five items and folds the rest.
 - **Agent instructions, used after merge:** changed agent instruction
   files (the path class `instructions`, such as `AGENTS.md` or
   `CLAUDE.md`). Agents get these files as they stand on the target branch
-  (see [work orders](agents.md#work-orders-delegating-one-task)), so a
+  (see [agents](agents.md#instructions-come-from-the-target-branch)), so a
   change to them applies only once it's merged. They're sensitive paths
   too, and listed only here.
 - **Sensitive paths:** changed files on the repository's
