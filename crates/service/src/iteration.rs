@@ -103,7 +103,7 @@ impl Services {
             Some(o) => Some(self.order_view(&a, self.expire_if_due(o).await?).await?),
             None => None,
         };
-        let instructions = self.delivered_for_mr(&a, &m).await?;
+        let instructions = self.delivered_for_mr(subject, &a, &m).await?;
         Ok(Iteration {
             instructions,
             revision,

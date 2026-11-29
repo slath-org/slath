@@ -3,10 +3,12 @@
 //! Agent instructions from the trusted branch: the files of the
 //! `instructions` path class as they stand on the branch the work lands
 //! on, never a merge request's own versions, so a merge request can't
-//! rewrite what its agent is told.
+//! rewrite what its agent is told. When a work order's task token reads
+//! them, the order records which blobs it got (that they were delivered,
+//! not that the agent followed them).
 
 use serde::Serialize;
-use slath_core::authz::{Action, Subject};
+use slath_core::authz::{Action, Credential, Subject};
 use slath_git::args::RefName;
 use slath_git::object::{Blob, ObjectReader};
 
@@ -70,6 +72,7 @@ impl Services {
             // A branch that isn't there, unlike an empty default branch.
             return Err(ServiceError::NotFound);
         }
+        self.record_delivery(subject, &i).await?;
         Ok(i)
     }
 
@@ -81,16 +84,19 @@ impl Services {
         (ns, repo, number): (&str, &str, i32),
     ) -> Result<Instructions> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        self.delivered_for_mr(&a, &m).await
+        self.delivered_for_mr(subject, &a, &m).await
     }
 
     /// [`Self::mr_instructions`] for a merge request already read.
     pub(crate) async fn delivered_for_mr(
         &self,
+        subject: &Subject,
         a: &RepoAccess,
         m: &slath_db::merge_requests::MergeRequest,
     ) -> Result<Instructions> {
-        self.instructions_on(a, &m.target_branch).await
+        let i = self.instructions_on(a, &m.target_branch).await?;
+        self.record_delivery(subject, &i).await?;
+        Ok(i)
     }
 
     /// The instruction files on `branch`'s head, with the `instructions`
@@ -161,5 +167,35 @@ impl Services {
             });
         }
         Ok(out)
+    }
+
+    /// Records, for a task token, which instruction blobs its order got,
+    /// unless the order's last delivery from that branch had the same
+    /// files.
+    async fn record_delivery(&self, subject: &Subject, i: &Instructions) -> Result<()> {
+        let Subject::User {
+            credential: Credential::Task { order_id, .. },
+            ..
+        } = subject
+        else {
+            return Ok(());
+        };
+        let Some(commit) = &i.commit else {
+            return Ok(());
+        };
+        let files: Vec<_> = i
+            .files
+            .iter()
+            .map(|f| serde_json::json!({"path": f.path, "blob": f.blob}))
+            .collect();
+        let detail = serde_json::json!({"branch": i.branch, "commit": commit, "files": files});
+        let last = slath_db::work_orders::last_delivery(&self.pool, *order_id, &i.branch).await?;
+        let same = last
+            .as_ref()
+            .is_some_and(|l| l.get("files") == detail.get("files"));
+        if !same {
+            slath_db::work_orders::insert_delivery(&self.pool, *order_id, commit, &detail).await?;
+        }
+        Ok(())
     }
 }

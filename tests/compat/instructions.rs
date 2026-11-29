@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Agent instructions from the trusted branch: work orders and the
 //! iteration endpoint deliver the instruction files as they stand on the
-//! target branch, never a merge request's own versions.
+//! target branch, never a merge request's own versions, and each order
+//! records which blobs its task token got.
 
 use std::path::Path;
 
@@ -77,6 +78,17 @@ fn rev_parse(git: &GitClient, p: &Path, rev: &str) -> String {
     git.ok(p, &["rev-parse", rev]).trim().to_owned()
 }
 
+/// The instruction deliveries an order recorded.
+fn deliveries(w: &World) -> Vec<Value> {
+    get(w, &w.alice, "/work-orders/1/events?limit=100")["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["action"] == "instructions.deliver")
+        .map(|e| e["detail"].clone())
+        .collect()
+}
+
 #[test]
 fn conf_agent_19_instructions_come_from_the_target_branch() {
     let w = World::start();
@@ -127,14 +139,42 @@ fn conf_agent_19_instructions_come_from_the_target_branch() {
         format!("/api/v1/repos/alice/demo{mr}/instructions")
     );
 
-    // A new commit on main that changes them delivers the new text.
+    // However often it reads them, one delivery per set of blobs; people's
+    // reads aren't deliveries.
+    get(&w, &w.alice, &format!("{mr}/instructions"));
+    let files = |e: &Value| {
+        e["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| json!({"path": f["path"], "blob": f["blob"]}))
+            .collect::<Vec<_>>()
+    };
+    let d = deliveries(&w);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0]["branch"], "main");
+    assert_eq!(d[0]["commit"], main);
+    assert_eq!(files(&d[0]), files(&expected));
+
+    // A new commit on main that leaves the files as they are delivers
+    // nothing new; one that changes them does.
     let url = w.s.url(&DEMO);
+    write(p, "README", b"demo, again\n");
+    git.ok(p, &["commit", "-q", "-am", "README"]);
+    git.ok(p, &["push", "-q", &url, "main"]);
+    get(&w, &task, &format!("{mr}/iteration"));
+    assert_eq!(deliveries(&w).len(), 1);
     write(p, "AGENTS.md", b"Be careful, and test.\n");
     git.ok(p, &["commit", "-q", "-am", "Ask for tests"]);
     git.ok(p, &["push", "-q", &url, "main"]);
     let i = get(&w, &task, &format!("{mr}/iteration"))["instructions"].clone();
     assert_eq!(i["files"][0]["content"], "Be careful, and test.\n");
-    assert_eq!(i["files"][0]["blob"], rev_parse(&git, p, "main:AGENTS.md"));
+    let d = deliveries(&w);
+    assert_eq!(d.len(), 2, "{d:?}");
+    assert_eq!(
+        d[1]["files"][0]["blob"],
+        rev_parse(&git, p, "main:AGENTS.md")
+    );
 
     // A branch that isn't there is not found.
     let r = w.api(&task, "GET", "/instructions?branch=nope", None);

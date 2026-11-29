@@ -357,6 +357,12 @@ them together) come with `"content": null, "omitted": "too_large"`; more
 than `instructions_max_files` (100) files are cut, and `files_cut` says
 so.
 
+When the order's task token reads them, the order records which files
+and blobs it got, once for each new set: its page shows "Instructions
+delivered from main at 3f2a1c9: AGENTS.md", and its events carry them as
+`instructions.deliver` with `detail`. That records what Slath delivered,
+not what the agent did with it.
+
 A merge request that changes instruction files shows **Agent
 instructions, used after merge** in its facts, since agents get the new
 versions only once it's merged.

@@ -14331,6 +14331,13 @@
             "type": "string",
             "description": "`allowed` or `denied`."
           },
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "For `instructions.deliver`: `{branch, commit, files: [{path,\nblob}]}`, the agent instruction files the task token got; else\n`null`."
+          },
           "id": {
             "type": "string"
           },

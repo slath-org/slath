@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO work_order_events (id, order_id, action, decision, target, detail)\n         VALUES ($1, $2, 'instructions.deliver', 'allowed', $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e98e4b99a7d0a4760a9372b77e974fe612607703c52bc045f74975e51f029f08"
+}

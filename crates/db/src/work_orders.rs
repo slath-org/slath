@@ -75,6 +75,8 @@ pub struct Event {
     pub policy: Option<String>,
     pub target: Option<String>,
     pub actor_id: Option<UserId>,
+    /// What an `instructions.deliver` event delivered; `None` otherwise.
+    pub detail: Option<serde_json::Value>,
     pub created_at: OffsetDateTime,
 }
 
@@ -323,7 +325,7 @@ pub async fn events(
     limit: i64,
 ) -> Result<Vec<Event>, DbError> {
     Ok(sqlx::query!(
-        "SELECT id, action, decision, policy, target, actor_id, created_at
+        "SELECT id, action, decision, policy, target, actor_id, detail, created_at
            FROM work_order_events WHERE order_id = $1
           ORDER BY created_at, id OFFSET $2 LIMIT $3",
         order,
@@ -340,9 +342,48 @@ pub async fn events(
         policy: r.policy,
         target: r.target,
         actor_id: r.actor_id.map(UserId::from_uuid),
+        detail: r.detail,
         created_at: r.created_at,
     })
     .collect())
+}
+
+/// Records that the order's task token got the instruction files in
+/// `detail` (`{branch, commit, files}`) from `commit`.
+pub async fn insert_delivery(
+    exec: impl PgExecutor<'_>,
+    order: uuid::Uuid,
+    commit: &str,
+    detail: &serde_json::Value,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO work_order_events (id, order_id, action, decision, target, detail)
+         VALUES ($1, $2, 'instructions.deliver', 'allowed', $3, $4)",
+        uuid::Uuid::now_v7(),
+        order,
+        commit,
+        detail
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// The detail of the order's last delivery of instructions from `branch`.
+pub async fn last_delivery(
+    exec: impl PgExecutor<'_>,
+    order: uuid::Uuid,
+    branch: &str,
+) -> Result<Option<serde_json::Value>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT detail AS \"detail!\" FROM work_order_events
+          WHERE order_id = $1 AND action = 'instructions.deliver' AND detail->>'branch' = $2
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+        order,
+        branch
+    )
+    .fetch_optional(exec)
+    .await?)
 }
 
 /// A task token that may still be used, with its order.

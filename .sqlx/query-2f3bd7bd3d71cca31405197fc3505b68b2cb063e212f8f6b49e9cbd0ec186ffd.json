@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, action, decision, policy, target, actor_id, created_at\n           FROM work_order_events WHERE order_id = $1\n          ORDER BY created_at, id OFFSET $2 LIMIT $3",
+  "query": "SELECT id, action, decision, policy, target, actor_id, detail, created_at\n           FROM work_order_events WHERE order_id = $1\n          ORDER BY created_at, id OFFSET $2 LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "detail",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "work_order_events",
+            "name": "detail"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -95,8 +106,9 @@
       true,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "5e58694e428929b196410623ec613febbf9cf82d9c4b855ab8f6cfb32050019a"
+  "hash": "2f3bd7bd3d71cca31405197fc3505b68b2cb063e212f8f6b49e9cbd0ec186ffd"
 }

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT detail AS \"detail!\" FROM work_order_events\n          WHERE order_id = $1 AND action = 'instructions.deliver' AND detail->>'branch' = $2\n          ORDER BY created_at DESC, id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "detail!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "work_order_events",
+            "name": "detail"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "d67289817f6ed3af9a9ea617ad77f5a832e59c8e2a76c4ef04a92ac48bf3f284"
+}

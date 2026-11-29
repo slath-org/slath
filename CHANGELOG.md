@@ -11,6 +11,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Added
 
 - Agents get instruction files such as AGENTS.md as they stand on the target branch, through the API, the iteration endpoint, and the state reads, never a merge request's own versions.
+- A work order records which instruction files and blobs its task token got, and its page lists each delivery.
 - Issues, comments, and other user text with hidden characters carry `hidden_characters: true` in the API, MCP, and webhooks, so agents can tell text that hides words.
 - The Facts panel and API report added lines with hidden characters (text-direction controls, zero-width and tag characters), and protection can require a person's approval for them.
 - The Facts panel says when a merge request changes agent instruction files such as AGENTS.md, which apply to agents only after merge.

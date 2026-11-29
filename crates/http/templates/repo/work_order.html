@@ -133,11 +133,16 @@
   <h2 id="events-heading">Events</h2>
   <p class="text-secondary">What was decided under this order, oldest first. Kept as long as the repository.</p>
   <ol class="item-list">
-    {%- for (at, action, decision, rule, target, who) in events %}
+    {%- for e in events %}
     <li class="item-row">
       <div class="item-main">
-        <p class="item-title"><code>{{ action }}</code></p>
-        <p class="item-meta text-secondary">{{ decision }}{% if !rule.is_empty() %} by <code>{{ rule }}</code>{% endif %}{% if !target.is_empty() %} · <bdi>{{ target }}</bdi>{% endif %} · {% call p::who(ctx, who, false) %}{% endcall %} · {% call c::time(at) %}{% endcall %}</p>
+        {%- if let Some(d) = e.delivered %}
+        <p class="item-title"><bdi>{{ d }}</bdi></p>
+        <p class="item-meta text-secondary">To the bot's task token · {% call c::time(e.at) %}{% endcall %}</p>
+        {%- else %}
+        <p class="item-title"><code>{{ e.action }}</code></p>
+        <p class="item-meta text-secondary">{{ e.decision }}{% if !e.rule.is_empty() %} by <code>{{ e.rule }}</code>{% endif %}{% if !e.target.is_empty() %} · <bdi>{{ e.target }}</bdi>{% endif %} · {% call p::who(ctx, e.who, false) %}{% endcall %} · {% call c::time(e.at) %}{% endcall %}</p>
+        {%- endif %}
       </div>
     </li>
     {%- endfor %}

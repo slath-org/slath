@@ -319,6 +319,11 @@ pub struct EventBody {
     /// The ref, merge request, issue, or commit it was about.
     pub target: Option<String>,
     pub actor: Option<String>,
+    /// For `instructions.deliver`: `{branch, commit, files: [{path,
+    /// blob}]}`, the agent instruction files the task token got; else
+    /// `null`.
+    #[schema(value_type = Option<Object>)]
+    pub detail: Option<serde_json::Value>,
     pub created_at: String,
 }
 
@@ -438,6 +443,7 @@ pub async fn list_events(
             policy: e.policy,
             target: e.target,
             actor,
+            detail: e.detail,
             created_at: ts(e.created_at),
         })
         .collect();

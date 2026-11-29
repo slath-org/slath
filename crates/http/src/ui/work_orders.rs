@@ -312,7 +312,7 @@ struct OrderPage {
     /// Each merge request's link, number, title, and state.
     mrs: Vec<(String, i32, String, String)>,
     /// Each event's time, action, decision, rule, target, and actor.
-    events: Vec<(Time, String, String, String, String, Who)>,
+    events: Vec<EventRow>,
     /// Where Stop posts, for those who may stop it.
     stop: Option<String>,
     /// Whether the order asks for a plan or has one: the Plan section.
@@ -459,19 +459,18 @@ async fn order_page(
             .collect(),
         events: events
             .into_iter()
-            .map(|(e, actor)| {
-                (
-                    e.created_at.into(),
-                    e.action,
-                    if e.decision == "allowed" {
-                        "Allowed".to_owned()
-                    } else {
-                        "Denied".to_owned()
-                    },
-                    e.policy.unwrap_or_default(),
-                    e.target.unwrap_or_default(),
-                    Who::account(actor),
-                )
+            .map(|(e, actor)| EventRow {
+                delivered: e.detail.as_ref().and_then(delivered),
+                at: e.created_at.into(),
+                action: e.action,
+                decision: if e.decision == "allowed" {
+                    "Allowed"
+                } else {
+                    "Denied"
+                },
+                rule: e.policy.unwrap_or_default(),
+                target: e.target.unwrap_or_default(),
+                who: Who::account(actor),
             })
             .collect(),
         stop: may_stop.then(|| format!("/{ns}/{repo}/work-orders/{n}/stop")),
@@ -482,6 +481,39 @@ async fn order_page(
         *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
     }
     Ok(res)
+}
+
+/// One event of the order.
+struct EventRow {
+    at: Time,
+    action: String,
+    decision: &'static str,
+    rule: String,
+    target: String,
+    who: Who,
+    /// For a delivery of instructions, what was delivered, in words.
+    delivered: Option<String>,
+}
+
+/// "Instructions delivered from main at 3f2a1c9: AGENTS.md, CLAUDE.md".
+fn delivered(detail: &serde_json::Value) -> Option<String> {
+    let branch = detail.get("branch")?.as_str()?;
+    let commit = detail.get("commit")?.as_str()?;
+    let files: Vec<&str> = detail
+        .get("files")?
+        .as_array()?
+        .iter()
+        .filter_map(|f| f.get("path")?.as_str())
+        .collect();
+    let short = commit.get(..7).unwrap_or(commit);
+    Some(if files.is_empty() {
+        format!("No instruction files on {branch} at {short}")
+    } else {
+        format!(
+            "Instructions delivered from {branch} at {short}: {}",
+            files.join(", ")
+        )
+    })
 }
 
 async fn write_plan(
@@ -934,4 +966,23 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             axum::routing::post(approve_plan),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn deliveries_say_where_from_and_what() {
+        let d = serde_json::json!({"branch": "main", "commit": "3f2a1c9e0d",
+            "files": [{"path": "AGENTS.md", "blob": "a"}, {"path": "CLAUDE.md", "blob": "b"}]});
+        assert_eq!(
+            super::delivered(&d).unwrap(),
+            "Instructions delivered from main at 3f2a1c9: AGENTS.md, CLAUDE.md"
+        );
+        let none = serde_json::json!({"branch": "dev", "commit": "abc", "files": []});
+        assert_eq!(
+            super::delivered(&none).unwrap(),
+            "No instruction files on dev at abc"
+        );
+        assert!(super::delivered(&serde_json::json!({})).is_none());
+    }
 }
