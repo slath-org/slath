@@ -80,7 +80,7 @@
 <h2 id="profile-heading">Profile</h2>
 <div class="stack-groups">
 <div class="profile-avatar">
-  <img src="{{ avatar_url }}" alt="" width="64" height="64">
+  {% call p::picture(ctx, bot.name, avatar_url, "profile-avatar-image", 64) %}{% endcall %}
   <form method="post" action="/-/bots/{{ bot.name }}/avatar" enctype="multipart/form-data" class="form-layout" novalidate>
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
     {%- let avatar_hint %}PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata.{% if !has_avatar %} Without one, an avatar is generated from the bot's name.{% endif %}{% endlet %}

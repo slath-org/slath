@@ -862,7 +862,7 @@ fn conf_auth_06_bot_profiles_are_changed_by_their_managers_only() {
         s.client()
             .get("/alice-ci")
             .body
-            .contains("/-/avatars/alice-ci.svg")
+            .contains("page-head-avatar avatar-generated")
     );
 
     // Alice can.
@@ -876,7 +876,7 @@ fn conf_auth_06_bot_profiles_are_changed_by_their_managers_only() {
     );
     assert_eq!(r.status, 303, "{}", r.body);
     let profile = s.client().get("/alice-ci").body;
-    assert!(!profile.contains("/-/avatars/alice-ci.svg"), "{profile}");
+    assert!(!profile.contains("page-head-avatar avatar-generated"), "{profile}");
     assert!(profile.contains("Alice&#39;s CI"), "{profile}");
     assert!(!profile.contains("Hijacked"));
 }

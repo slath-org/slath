@@ -411,6 +411,9 @@ body:not(:has(#app-sidebar)) .sidebar-toggle {
   gap: var(--space-4);
   margin: 0 0 var(--space-4);
 }
+.profile-avatar-image {
+  flex: none;
+}
 /* The form may shrink below its content (a browser's file picker can be
    wide) and moves under the image on narrow screens. */
 .profile-avatar > .form {
@@ -2063,7 +2066,7 @@ input[type="file"] {
   min-inline-size: var(--target-min);
   min-block-size: var(--target-min);
 }
-.nav-avatar img {
+.nav-avatar-image {
   display: block;
   inline-size: 1.5rem;
   block-size: 1.5rem;

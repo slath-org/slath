@@ -152,5 +152,5 @@ test("repository_watch_toggle", async ({ page }) => {
   // screens in the account menu, whose button is the avatar).
   const me = await navLink(page, "alice");
   await expect(me).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" }).locator(".nav-avatar img, .nav-account img").filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Main" }).locator(".nav-avatar-image, .nav-account .avatar").filter({ visible: true })).toHaveCount(1);
 });

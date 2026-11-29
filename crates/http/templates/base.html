@@ -46,7 +46,7 @@
     {%- if let Some(user) = ctx.user %}
       <a class="nav-icon" href="/-/review-requests" data-tip="Review requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span></a>
       <a class="nav-icon" href="/-/notifications" data-tip="Notifications">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span></a>
-      <a class="nav-icon nav-avatar" href="/{{ user.name }}" data-tip="{{ user.name }}"><img src="{{ user.avatar_url }}" alt="" width="24" height="24"><span class="visually-hidden">{{ user.name }}</span></a>
+      <a class="nav-icon nav-avatar" href="/{{ user.name }}" data-tip="{{ user.name }}">{% call p::picture(ctx, user.name, user.avatar_url, "nav-avatar-image", 24) %}{% endcall %}<span class="visually-hidden">{{ user.name }}</span></a>
       <a class="nav-icon" href="/-/settings" data-tip="Settings">{% call m::icon(ctx, "settings") %}{% endcall %}<span class="visually-hidden">Settings</span></a>
       {%- if user.is_admin %}
       <a class="nav-icon" href="/-/admin" data-tip="Admin">{% call m::icon(ctx, "wrench") %}{% endcall %}<span class="visually-hidden">Admin</span></a>
@@ -62,7 +62,7 @@
     {%- if let Some(user) = ctx.user %}
       {#- Below 40 rem the person's own places move into one menu. #}
       <details class="menu account-menu">
-        <summary class="button button-quiet nav-account"><img class="avatar" src="{{ user.avatar_url }}" alt="" width="24" height="24"><span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
+        <summary class="button button-quiet nav-account">{% call p::picture(ctx, user.name, user.avatar_url, "avatar", 24) %}{% endcall %}<span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
         <div class="menu-panel">
           <a class="menu-item" href="/{{ user.name }}">{% call m::icon(ctx, "user") %}{% endcall %}{{ user.name }}</a>
           <a class="menu-item" href="/-/review-requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Review requests</a>

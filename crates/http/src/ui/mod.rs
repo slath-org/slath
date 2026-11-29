@@ -287,6 +287,18 @@ impl PageCtx {
         }
     }
 
+    /// The Weave avatar tone of `name`'s generated avatar.
+    #[must_use]
+    pub fn avatar_tone(&self, name: &str) -> usize {
+        identicon::pattern(name).0
+    }
+
+    /// The SVG path of `name`'s generated avatar.
+    #[must_use]
+    pub fn avatar_path(&self, name: &str) -> String {
+        identicon::pattern(name).1
+    }
+
     /// Whether `name` is a bot's (templates mark it as one).
     #[must_use]
     pub fn is_bot(&self, name: &str) -> bool {

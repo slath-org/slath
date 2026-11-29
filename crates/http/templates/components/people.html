@@ -13,6 +13,18 @@
 {%- endmatch -%}
 {%- endmacro -%}
 
+{#- An account's avatar at `size` pixels with `class`: the uploaded image
+    at `url`, or the generated pattern drawn in the page, so it takes the
+    theme's avatar tones as the small one does (a served SVG image can't
+    follow the page's theme). -#}
+{%- macro picture(ctx, name, url, class, size) -%}
+{%- if url.ends_with(".png") -%}
+<img class="{{ class }}" src="{{ url }}" alt="" width="{{ size }}" height="{{ size }}">
+{%- else -%}
+<svg class="{{ class }} avatar-generated avatar-tone-{{ ctx.avatar_tone(name) }}" viewBox="0 0 7 7" width="{{ size }}" height="{{ size }}" aria-hidden="true" focusable="false"><path d="{{ ctx.avatar_path(name) }}"/></svg>
+{%- endif -%}
+{%- endmacro -%}
+
 {#- An account's name: its avatar and name, one link to the account
     unless `link` is false, and the Bot badge after a bot's name. -#}
 {%- macro account(ctx, name, link = true) -%}

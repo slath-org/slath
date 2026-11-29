@@ -207,7 +207,8 @@ fn conf_sec_07_avatars_are_reencoded_without_metadata() {
     tagged.extend_from_slice(&jpeg[2..]);
 
     let page = a.get("/-/settings/profile");
-    assert!(page.body.contains("/-/avatars/alice.svg"));
+    // The generated avatar, drawn in the page.
+    assert!(page.body.contains("profile-avatar-image avatar-generated"));
     let csrf = csrf_token(&page.body).unwrap();
     let (ct, body) = multipart(&[
         ("_csrf", None, csrf.as_bytes()),
@@ -262,6 +263,6 @@ fn conf_sec_07_avatars_are_reencoded_without_metadata() {
         s.client()
             .get("/alice")
             .body
-            .contains("/-/avatars/alice.svg")
+            .contains("page-head-avatar avatar-generated")
     );
 }

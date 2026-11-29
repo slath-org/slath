@@ -10,7 +10,7 @@
 <section class="section" aria-labelledby="avatar-heading">
   <h2 id="avatar-heading">Avatar</h2>
   <div class="profile-avatar">
-    <img src="{{ avatar_url }}" alt="" width="64" height="64">
+    {% call p::picture(ctx, org, avatar_url, "profile-avatar-image", 64) %}{% endcall %}
     <form method="post" action="/{{ org }}/-/settings/avatar" enctype="multipart/form-data" class="form-layout" novalidate>
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
       {%- call f::field("avatar", "Image", "PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata.", self.error("avatar").unwrap_or_default()) %}

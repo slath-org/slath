@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page">
 <header class="page-head page-head-profile">
-  <img class="page-head-avatar" src="{{ avatar_url }}" alt="" width="64" height="64">
+  {% call p::picture(ctx, name, avatar_url, "page-head-avatar", 64) %}{% endcall %}
   <div class="page-head-text">
     <div class="page-head-row"><h1>{% if let Some(d) = display_name %}{{ d }}{% else %}{{ name }}{% endif %}{% if bot_owner.is_some() %} <span class="badge">Bot</span>{% endif %}</h1></div>
     <p class="page-head-meta">{% if display_name.is_some() %}<bdi>{{ name }}</bdi> · {% endif %}{% if let Some(o) = bot_owner %}A bot of {% call p::account(ctx, o) %}{% endcall %}, created{% else %}Joined{% endif %} {% call c::time(joined) %}{% endcall %}</p>

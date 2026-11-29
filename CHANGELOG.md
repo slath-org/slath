@@ -127,6 +127,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Generated avatars in the top bar, on profile and settings pages, and on bot pages follow the dark theme like the small ones next to names.
 - The approval of a merge request's accountable person no longer counts for it, so a bot's work always needs someone else's approval where approvals are required.
 - Zero-width and tag characters show as `[U+200B]` wherever text is shown, as text-direction controls already did; emoji and scripts that use joiners stay as they are.
 - An instance's built-in documentation at /-/docs/ asks search engines not to index it, so searches find the published documentation on slath.org.
