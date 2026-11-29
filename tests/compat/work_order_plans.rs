@@ -168,6 +168,7 @@ fn conf_agent_18_orders_without_a_plan_refuse_one_and_follow_the_repository() {
         Some(&json!({"work_order_plan": "optional"})),
     );
     assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["work_order_plan"], "optional", "{}", r.body);
     let r = w.s.client().api(
         "PATCH",
         "/api/v1/repos/alice/demo",

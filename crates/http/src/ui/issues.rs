@@ -385,6 +385,12 @@ fn event_view(
             None,
             String::new(),
         ),
+        "plan_submitted" | "plan_approved" => (
+            "list-todo",
+            plan_event_text(&e.kind, &e.data),
+            None,
+            String::new(),
+        ),
         "referenced" => {
             let s = source?;
             (
@@ -950,4 +956,20 @@ pub fn router() -> Router<AppState> {
             post(comment_op),
         )
         .route_as("/{ns}/{repo}/{n}", Access::Resource, get(by_number))
+}
+
+/// A work order's plan event, in words: "submitted plan v2 of work order
+/// 3" or "approved plan v2 of work order 3".
+pub(crate) fn plan_event_text(kind: &str, data: &serde_json::Value) -> String {
+    let n = |k: &str| data.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0);
+    format!(
+        "{} plan v{} of work order {}",
+        if kind == "plan_approved" {
+            "approved"
+        } else {
+            "submitted"
+        },
+        n("version"),
+        n("order")
+    )
 }

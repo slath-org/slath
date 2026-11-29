@@ -517,6 +517,17 @@
   </section>
   {%- endif %}
   {%- include "repo/work_order_side.html" %}
+  {%- if let Some(pp) = plan %}
+  <section class="details-section" aria-labelledby="side-plan">
+    <h2 id="side-plan" class="details-heading">Plan</h2>
+    <p><a href="{{ pp.href }}">Plan v{{ pp.version }}</a> of work order {{ pp.order }}, approved</p>
+    <ul class="plain-list">
+      {%- for (text, chip, note) in pp.criteria %}
+      <li>{{ text }}{% if let Some(kind) = chip %} {% call m::evidence(kind) %}{% endcall %}{% endif %}{% if !note.is_empty() %} · {{ note }}{% endif %}</li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
   <section class="details-section" aria-labelledby="side-reviewers">
     <h2 id="side-reviewers" class="details-heading">Reviewers</h2>
     {%- if h.mr.attention == "iterating" %}

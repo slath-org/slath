@@ -480,7 +480,7 @@ impl Services {
 
         let plan = match o.plan {
             Some(p) => p.as_str().to_owned(),
-            None => slath_db::work_orders::plan_default(&self.pool, a.repo.id).await?,
+            None => a.repo.work_order_plan.clone(),
         };
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

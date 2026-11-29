@@ -17732,6 +17732,7 @@
           "context_detail",
           "context_entire_import",
           "context_visibility",
+          "work_order_plan",
           "clone_urls",
           "created_at",
           "updated_at"
@@ -17817,6 +17818,10 @@
           "visibility": {
             "type": "string",
             "description": "`public`, `internal` (signed-in users), or `private`."
+          },
+          "work_order_plan": {
+            "type": "string",
+            "description": "What new work orders ask for: `none`, `optional`, or `required`."
           }
         }
       },

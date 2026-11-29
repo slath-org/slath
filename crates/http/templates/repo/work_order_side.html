@@ -3,7 +3,7 @@
 <section class="details-section" aria-labelledby="side-work-order">
   <h2 id="side-work-order" class="details-heading">Work order</h2>
   {%- if let Some((href, n, bot, st)) = wo.order %}
-  <p><a href="{{ href }}">Work order {{ n }}</a> for {% call p::who(ctx, bot, false) %}{% endcall %} · {{ st }}</p>
+  <p><a href="{{ href }}">Work order {{ n }}</a> for {% call p::who(ctx, bot, false) %}{% endcall %} · {{ st }}{% if let Some(plan) = wo.plan %} · {{ plan }}{% endif %}</p>
   {%- endif %}
   {%- if let Some(href) = wo.delegate %}
   <p><a href="{{ href }}">Delegate to a bot</a></p>

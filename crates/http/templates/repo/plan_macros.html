@@ -1,0 +1,19 @@
+{#- A work order's plan version: approach, paths, tests, criteria, and
+    open questions. -#}
+{%- macro body(p) -%}
+<pre class="commit-body">{{ p.approach }}</pre>
+<dl class="facts">
+  {%- if !p.paths.is_empty() %}
+  <dt>Paths</dt><dd>{% for g in p.paths %}{% if !loop.first %}, {% endif %}<code>{{ g }}</code>{% endfor %}</dd>
+  {%- endif %}
+  {%- if !p.tests.is_empty() %}
+  <dt>Tests</dt><dd>{% for g in p.tests %}{% if !loop.first %}, {% endif %}<code>{{ g }}</code>{% endfor %}</dd>
+  {%- endif %}
+  {%- if !p.criteria.is_empty() %}
+  <dt>Acceptance criteria</dt><dd>{% for (text, context) in p.criteria %}{% if !loop.first %}<br>{% endif %}{{ text }}{% if let Some(ctx_name) = context %} · check <code>{{ ctx_name }}</code>{% endif %}{% endfor %}</dd>
+  {%- endif %}
+  {%- if let Some(q) = p.questions %}
+  <dt>Open questions</dt><dd class="commit-body">{{ q }}</dd>
+  {%- endif %}
+</dl>
+{%- endmacro -%}

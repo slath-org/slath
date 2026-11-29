@@ -1239,6 +1239,10 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                 },
             )
         }
+        "plan_submitted" | "plan_approved" => (
+            "list-todo",
+            super::issues::plan_event_text(&e.kind, &e.data),
+        ),
         "rest_not_rebased" => (
             "triangle-alert",
             format!(
@@ -1921,6 +1925,8 @@ struct MrPage {
     brief: super::change_briefs::BriefParts,
     /// Its work order, or the link to delegate a follow-up.
     work_order: Option<super::work_orders::Side>,
+    /// The approved plan of the work order this merge request belongs to.
+    plan: Option<super::work_orders::PlanPanel>,
     ctx: PageCtx,
     header: RepoHeader,
     h: MrHeading,
@@ -2540,13 +2546,14 @@ async fn mr_page_showing(
             .then(|| UpdateForm {
                 head: m.head_oid.clone().unwrap_or_default(),
             });
-    let statuses = state
+    let statuses: Vec<super::StatusRow> = state
         .services
         .mr_statuses(&m)
         .await?
         .into_iter()
         .map(Into::into)
         .collect();
+    let plan = super::work_orders::plan_panel(state, &a, &m, &statuses).await?;
     let status = if errors.is_empty() {
         StatusCode::OK
     } else {
@@ -2563,6 +2570,7 @@ async fn mr_page_showing(
     let mut res = render(&MrPage {
         brief,
         work_order,
+        plan,
         header: RepoHeader::load(state, &a, subject, TAB).await,
         can_request: open && state.services.mr_perms(subject, &a, &m).edit,
         h,

@@ -237,9 +237,10 @@ setting decides:
 | `optional` | The bot can submit a plan; nothing waits for it. |
 | `required` | Every push of the task token is refused until a person approves a plan. |
 
-New orders get the repository's default, which admins set with
-`PATCH …/repos/<ns>/<repo>` and `work_order_plan`; an order's `plan`
-field changes it for one order.
+New orders get the repository's default, which admins set under
+**Settings → General → Agents** (or `PATCH …/repos/<ns>/<repo>` with
+`work_order_plan`); **Limits and review** on the delegate form changes it
+for one order.
 
 The bot submits a plan with its task token (MCP:
 `submit_work_order_plan`):
@@ -259,8 +260,10 @@ curl -H "Authorization: Bearer $TASK_TOKEN" -H 'Content-Type: application/json' 
 ```
 
 - **Versions:** each submission is a new version (1, 2, …); none is ever
-  changed. People with write access can write one too.
-- **Approving:** `POST …/work-orders/<n>/plans/<version>/approve`. Anyone with write
+  changed. People with write access can write one too: **Write a plan**
+  on the order's page starts from the newest version.
+- **Approving:** **Approve plan v2** on the order's page, or
+  `POST …/work-orders/<n>/plans/<version>/approve`. Anyone with write
   access can approve, you included when you wrote the plan; bots never
   can. Only the newest version can be approved. A newer version waits for
   its own approval; until then the last approved one applies.
@@ -272,6 +275,8 @@ curl -H "Authorization: Bearer $TASK_TOKEN" -H 'Content-Type: application/json' 
   the author's claim.
 - **Limits:** `paths` must lie inside the order's own `scope`, if it has
   one; a plan can't widen it. Text is refused if it contains a secret.
+- **Discussing it:** plan versions and approvals appear in the issue's (or
+  merge request's) conversation, so you reply there.
 - **Reading:** `GET …/work-orders/<n>/plans` lists every version (MCP:
   `list_work_order_plans`), the order shows `plan` and `approved_plan`,
   and the order's state read adds the newest plan and the approval.
@@ -580,7 +585,7 @@ under `refs/entire/…` (older versions on the branch
 upload the checkpoints instead:
 
 1. A repository admin turns on the Entire import under **Settings →
-   General → Agent context**, or with `"context_entire_import": true` in
+   General → Agents**, or with `"context_entire_import": true` in
    `PATCH /api/v1/repos/<ns>/<repo>`.
 2. In your clone, upload each session of the newest checkpoint with Git,
    [jq](https://jqlang.org), and `curl`, for merge request !12 and a token

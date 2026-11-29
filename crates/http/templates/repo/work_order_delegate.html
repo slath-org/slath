@@ -45,6 +45,12 @@
   {%- endfor %}
   {%- endcall %}
   {%- endif %}
+  {%- let error = self.error("plan").unwrap_or_default() %}
+  {%- call f::question("plan", "Before code", "", error) %}
+  {%- for (value, label, hint) in plan_choices %}
+  {%- call f::option("radio", "plan-" ~ value, "plan", value, label, f.plan == *value, hint) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
   {%- let error = self.error("max_revisions").unwrap_or_default() %}
   {%- call f::field("max_revisions", "Revisions", "Pushes to its merge requests, in all. Default 20.", error, true) %}
   <input id="max_revisions" name="max_revisions" type="number" min="1" inputmode="numeric" value="{{ f.max_revisions }}" placeholder="20"{% call f::described("max_revisions", "x", error) %}{% endcall %}>

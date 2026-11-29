@@ -476,6 +476,9 @@ struct GeneralSettings<'a> {
     context_detail: String,
     context_retention_days: Option<i32>,
     context_entire_import: bool,
+    /// The plan setting of new work orders, and its choices.
+    work_order_plan: String,
+    plan_choices: &'static [(&'static str, &'static str, &'static str)],
     message: Option<&'a str>,
     errors: Vec<FieldError>,
 }
@@ -506,7 +509,7 @@ fn status_message(s: Option<&str>) -> Option<&'static str> {
         "renamed" => "Repository renamed. The old name redirects here.",
         "push-protection" => "Push protection changed.",
         "merge-requests" => "Merge request settings saved.",
-        "context" => "Agent context settings saved.",
+        "context" => "Agent settings saved.",
         "archived" => "Repository archived. It's read-only now.",
         "unarchived" => "Repository unarchived.",
         "collaborator-saved" => "Collaborator saved.",
@@ -569,6 +572,8 @@ fn general_page<'a>(
         context_detail: a.repo.context_detail.clone(),
         context_retention_days: a.repo.context_retention_days,
         context_entire_import: a.repo.context_entire_import,
+        work_order_plan: a.repo.work_order_plan.clone(),
+        plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
         description: a.repo.description.clone().unwrap_or_default(),
         default_branch: a.repo.default_branch.clone(),
@@ -708,6 +713,8 @@ struct ContextSettingsForm {
     /// Checkbox: accept Entire checkpoints.
     #[serde(default)]
     entire_import: Option<String>,
+    #[serde(default)]
+    work_order_plan: String,
 }
 
 async fn save_context_settings(
@@ -730,7 +737,7 @@ async fn save_context_settings(
         detail: Some(f.detail.as_str()),
         retention_days: Some(retention),
         entire_import: Some(f.entire_import.is_some()),
-        work_order_plan: None,
+        work_order_plan: Some(f.work_order_plan.as_str()).filter(|p| !p.is_empty()),
     };
     match state
         .services

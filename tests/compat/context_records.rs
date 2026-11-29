@@ -1359,7 +1359,7 @@ fn conf_agent_16_settings_and_deletion_in_the_ui() {
     let action = "/alice/demo/settings/context";
     let mut alice = w.s.login("alice", PASSWORD);
     let page = alice.get(general);
-    assert!(page.body.contains("Agent context"), "{}", page.body);
+    assert!(page.body.contains(">Agents</h2>"), "{}", page.body);
     assert!(
         page.body.contains(r#"value="writers" checked"#),
         "{}",
@@ -1392,7 +1392,7 @@ fn conf_agent_16_settings_and_deletion_in_the_ui() {
         alice
             .get(&format!("{general}?status=context"))
             .body
-            .contains("Agent context settings saved.")
+            .contains("Agent settings saved.")
     );
     // A retention out of range is explained in place; empty keeps records.
     let r = submit(

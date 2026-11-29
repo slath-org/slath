@@ -75,14 +75,20 @@
 </section>
 <section class="section" aria-labelledby="context-heading">
 <div class="section-head">
-  <h2 id="context-heading">Agent context</h2>
-  {%- call c::popover(ctx, "About agent context") %}
+  <h2 id="context-heading">Agents</h2>
+  {%- call c::popover(ctx, "About agents") %}
+  <p>A work order can ask its bot for a plan before code: how it means to do the work, which a person approves.</p>
   <p>Agents can upload an account of how they made a change: a summary and, if kept, the transcript. It shows next to the change on its merge request.</p>
   <p>Records are encrypted, never part of the repository's Git data, and never copied to forks.</p>
   {%- endcall %}
 </div>
 <form method="post" action="{{ base }}/context" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::question("work_order_plan", "New work orders ask for", "The person who delegates can change it per order.", self.error("work_order_plan").unwrap_or_default()) %}
+  {%- for (value, label, hint) in plan_choices %}
+  {%- call f::option("radio", "wop-" ~ value, "work_order_plan", value, label, work_order_plan == *value, hint) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
   {%- call f::question("context_visibility", "Who sees agent context", "", self.error("context_visibility").unwrap_or_default()) %}
   {%- call f::option("radio", "cv-writers", "visibility", "writers", "Writers (recommended)", context_visibility == "writers", "People who can push, the person who asked for the work, and the bot's owner.") %}{% endcall %}
   {%- let readers_hint %}Everyone who can read the code{% if visibility == "public" %}, so anyone: this repository is public{% endif %}.{% endlet %}
@@ -98,7 +104,7 @@
   <input id="context_retention_days" name="retention_days" type="number" inputmode="numeric" min="1" max="3650" value="{% if let Some(d) = context_retention_days %}{{ d }}{% endif %}"{% call f::described("context_retention_days", "x", retention_error) %}{% endcall %}>
   {%- endcall %}
   {%- call f::option("checkbox", "cv-entire", "entire_import", "1", "Accept Entire checkpoints (experimental)", context_entire_import, "Agents that record sessions with the Entire CLI can upload them; Entire's format may change without notice.") %}{% endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save agent context settings</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save agent settings</button>{% endcall %}
 </form>
 </section>
 <section class="section" aria-labelledby="rename-heading">

@@ -66,6 +66,8 @@ pub struct Repo {
     pub context_entire_import: bool,
     /// Who sees agent context records: `writers`, `readers`, or `off`.
     pub context_visibility: String,
+    /// What new work orders ask for: `none`, `optional`, or `required`.
+    pub work_order_plan: String,
     /// Days agent context records are kept; `null` keeps them.
     pub context_retention_days: Option<i32>,
     pub clone_urls: CloneUrls,
@@ -92,6 +94,7 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         context_detail: r.context_detail.clone(),
         context_entire_import: r.context_entire_import,
         context_visibility: r.context_visibility.clone(),
+        work_order_plan: r.work_order_plan.clone(),
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
         created_at: ts(r.created_at),

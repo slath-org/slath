@@ -151,6 +151,21 @@ impl Services {
         Ok(slath_db::work_orders::approved_plan(&self.pool, order.id).await?)
     }
 
+    /// The approved plan of the work order merge request `m` belongs to,
+    /// with the order's number, for the merge request's readers.
+    pub async fn mr_approved_plan(
+        &self,
+        m: &slath_db::merge_requests::MergeRequest,
+    ) -> Result<Option<(i32, PlanView)>> {
+        let Some(o) = self.order_of_mr(m).await? else {
+            return Ok(None);
+        };
+        match self.approved_plan(&o).await? {
+            Some(p) => Ok(Some((o.number, self.plan_view(p).await?))),
+            None => Ok(None),
+        }
+    }
+
     /// Where `order`'s plans stand.
     pub(crate) async fn plan_state(&self, order: uuid::Uuid) -> Result<PlanState> {
         let plans = slath_db::work_orders::plans(&self.pool, order).await?;
@@ -467,6 +482,22 @@ impl Services {
         self.webhook_work_order(Some(me), order.id, "plan_approved")
             .await;
         self.plan_view(plan).await
+    }
+
+    /// Whether the subject may write a plan for `order` in the UI, or
+    /// approve one: a person with write access while the order is open
+    /// and asks for a plan.
+    pub fn may_plan(subject: &Subject, a: &crate::repos::RepoAccess, order: &WorkOrder) -> bool {
+        matches!(
+            subject,
+            Subject::User {
+                kind: UserKind::Human,
+                state: UserState::Active,
+                ..
+            }
+        ) && a.can(subject, Action::WorkOrderPlan)
+            && order.state == "open"
+            && order.plan != PlanMode::None.as_str()
     }
 
     /// Records a plan event in the order's target's timeline.

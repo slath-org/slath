@@ -13,6 +13,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::Subject;
 use slath_core::origin::ContentTrust;
+use slath_service::plans::{Criterion, NewPlanInput, PlanMode, PlanView};
 use slath_service::work_orders::{NewOrder, TargetRef};
 use slath_service::{FieldError, ServiceError};
 
@@ -45,6 +46,8 @@ pub struct Side {
     /// Opens the delegate form, for those who may (no open order, the
     /// target open, and a bot that could take it).
     pub delegate: Option<String>,
+    /// Where the order's plan stands, in words, when it asks for one.
+    pub plan: Option<String>,
 }
 
 /// The section for issue or merge request `target` (`kind` is `issues` or
@@ -66,6 +69,7 @@ pub async fn side(
     let busy = latest.as_ref().is_some_and(|o| o.order.state == "open");
     let delegate = (open && !busy && state.services.may_delegate(subject, a).await?)
         .then(|| format!("/{ns}/{repo}/{kind}/{number}/delegate"));
+    let plan = latest.as_ref().and_then(|v| plan_words(&v.order, v.plans));
     let order = latest.map(|v| {
         (
             format!("/{ns}/{repo}/work-orders/{}", v.order.number),
@@ -74,7 +78,196 @@ pub async fn side(
             state_text(&v.order),
         )
     });
-    Ok((order.is_some() || delegate.is_some()).then_some(Side { order, delegate }))
+    Ok((order.is_some() || delegate.is_some()).then_some(Side {
+        order,
+        delegate,
+        plan,
+    }))
+}
+
+/// The details column's Plan panel of a merge request of a work order:
+/// the approved plan's criteria, each with its evidence.
+pub struct PlanPanel {
+    /// The order's page, its number, and the plan's version.
+    pub href: String,
+    pub order: i32,
+    pub version: i32,
+    /// Each criterion's text, evidence chip, and what its check says.
+    pub criteria: Vec<(String, Option<&'static str>, String)>,
+}
+
+/// The Plan panel of `m`, given its head's `statuses`; `None` unless its
+/// order has an approved plan with criteria.
+pub async fn plan_panel(
+    state: &AppState,
+    a: &RepoAccess,
+    m: &slath_db::merge_requests::MergeRequest,
+    statuses: &[super::StatusRow],
+) -> Result<Option<PlanPanel>, AppError> {
+    let Some((order, v)) = state.services.mr_approved_plan(m).await? else {
+        return Ok(None);
+    };
+    if v.criteria.is_empty() {
+        return Ok(None);
+    }
+    let criteria = v
+        .criteria
+        .iter()
+        .map(|c| {
+            let text = slath_markup::reveal_bidi(&c.text).into_owned();
+            match &c.context {
+                None => (text, Some("Claimed"), String::new()),
+                Some(ctx) => match statuses.iter().find(|s| &s.context == ctx) {
+                    Some(s) => (
+                        text,
+                        Some("Reported"),
+                        format!(
+                            "{ctx}: {}",
+                            match s.state.as_str() {
+                                "success" => "passed",
+                                "failure" => "failed",
+                                "error" => "error",
+                                _ => "pending",
+                            }
+                        ),
+                    ),
+                    None => (text, None, format!("{ctx}: no status yet")),
+                },
+            }
+        })
+        .collect();
+    Ok(Some(PlanPanel {
+        href: format!(
+            "/{}/{}/work-orders/{order}#plan-v{}",
+            a.repo.namespace, a.repo.name, v.plan.version
+        ),
+        order,
+        version: v.plan.version,
+        criteria,
+    }))
+}
+
+/// Where an order's plan stands, in words; `None` when it asks for none.
+fn plan_words(
+    o: &slath_db::work_orders::WorkOrder,
+    plans: slath_service::plans::PlanState,
+) -> Option<String> {
+    if o.plan == PlanMode::None.as_str() && plans.newest.is_none() {
+        return None;
+    }
+    Some(match (plans.waiting(), plans.approved) {
+        (Some(v), _) => format!("plan v{v} waiting for approval"),
+        (None, Some(v)) => format!("plan v{v} approved"),
+        (None, None) if o.plan == PlanMode::Required.as_str() => "waiting for a plan".to_owned(),
+        (None, None) => "no plan yet".to_owned(),
+    })
+}
+
+/// A plan version as the order's page shows it.
+struct PlanShown {
+    version: i32,
+    author: Who,
+    created: Time,
+    approach: String,
+    paths: Vec<String>,
+    tests: Vec<String>,
+    /// Each criterion's text and status context.
+    criteria: Vec<(String, Option<String>)>,
+    questions: Option<String>,
+    approved: Option<(Who, Time)>,
+}
+
+impl From<&PlanView> for PlanShown {
+    fn from(v: &PlanView) -> Self {
+        let p = &v.plan;
+        let reveal = |t: &str| slath_markup::reveal_bidi(t).into_owned();
+        Self {
+            version: p.version,
+            author: Who::account(v.author.clone()),
+            created: p.created_at.into(),
+            approach: reveal(&p.approach),
+            paths: p.paths.clone(),
+            tests: p.tests.clone(),
+            criteria: v
+                .criteria
+                .iter()
+                .map(|c| (reveal(&c.text), c.context.clone()))
+                .collect(),
+            questions: p.questions.as_deref().map(reveal),
+            approved: p
+                .approved_at
+                .map(|t| (Who::account(v.approver.clone()), t.into())),
+        }
+    }
+}
+
+/// The plan form, every field as typed.
+#[derive(Deserialize, Default, Clone)]
+struct PlanForm {
+    #[serde(default)]
+    approach: String,
+    /// One glob per line.
+    #[serde(default)]
+    paths: String,
+    #[serde(default)]
+    tests: String,
+    /// One criterion per line; `[context] text` names its status context.
+    #[serde(default)]
+    criteria: String,
+    #[serde(default)]
+    questions: String,
+}
+
+impl PlanForm {
+    /// The form filled with `v`, to start the next version from it.
+    fn from_view(v: &PlanView) -> Self {
+        let p = &v.plan;
+        Self {
+            approach: p.approach.clone(),
+            paths: p.paths.join("\n"),
+            tests: p.tests.join("\n"),
+            criteria: v
+                .criteria
+                .iter()
+                .map(|c| match &c.context {
+                    Some(ctx) => format!("[{ctx}] {}", c.text),
+                    None => c.text.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            questions: p.questions.clone().unwrap_or_default(),
+        }
+    }
+
+    fn input(&self) -> NewPlanInput {
+        NewPlanInput {
+            approach: self.approach.clone(),
+            paths: lines(&self.paths),
+            tests: lines(&self.tests),
+            criteria: lines(&self.criteria)
+                .into_iter()
+                .map(|l| criterion(&l))
+                .collect(),
+            questions: Some(self.questions.clone()),
+        }
+    }
+}
+
+/// A criterion line: `[context] text`, or just the text.
+fn criterion(line: &str) -> Criterion {
+    if let Some(rest) = line.strip_prefix('[')
+        && let Some((ctx, text)) = rest.split_once(']')
+        && !ctx.trim().is_empty()
+    {
+        return Criterion {
+            text: text.trim().to_owned(),
+            context: Some(ctx.trim().to_owned()),
+        };
+    }
+    Criterion {
+        text: line.to_owned(),
+        context: None,
+    }
 }
 
 #[derive(Template)]
@@ -108,6 +301,28 @@ struct OrderPage {
     events: Vec<(Time, String, String, String, String, Who)>,
     /// Where Stop posts, for those who may stop it.
     stop: Option<String>,
+    /// Whether the order asks for a plan or has one: the Plan section.
+    plans_shown: bool,
+    /// `required` without an approved version: pushes wait.
+    pushes_wait: bool,
+    /// The newest version, and the older ones, newest first.
+    plan: Option<PlanShown>,
+    earlier: Vec<PlanShown>,
+    /// The approved version that applies while the newest waits.
+    applies: Option<i32>,
+    /// Where Approve posts, with the version, for those who may.
+    approve: Option<(String, i32)>,
+    /// Where the plan form posts, for those who may write one; its fields
+    /// and errors, and whether it starts open.
+    write: Option<String>,
+    plan_form: PlanForm,
+    errors: Vec<FieldError>,
+}
+
+impl OrderPage {
+    fn error(&self, field: &str) -> Option<&str> {
+        error_for(&self.errors, field)
+    }
 }
 
 async fn page(
@@ -117,7 +332,18 @@ async fn page(
     Path((ns, repo, n)): Path<(String, String, String)>,
 ) -> Result<Response, AppError> {
     let n: i32 = n.parse().map_err(|_| AppError::not_found())?;
-    let subject = session.subject();
+    order_page(&state, ctx, &session.subject(), (&ns, &repo, n), None).await
+}
+
+async fn order_page(
+    state: &AppState,
+    ctx: PageCtx,
+    subject: &Subject,
+    (ns, repo, n): (&str, &str, i32),
+    form: Option<(PlanForm, Vec<FieldError>)>,
+) -> Result<Response, AppError> {
+    let subject = subject.clone();
+    let (ns, repo) = (ns.to_owned(), repo.to_owned());
     let (a, v, mrs, revisions) = state
         .services
         .work_order_page(&subject, (&ns, &repo), n)
@@ -142,8 +368,41 @@ async fn page(
     let may_stop = open
         && matches!(&subject, Subject::User { .. })
         && state.services.may_stop_work_order(&subject, &a, &v).await;
+    let plans = state
+        .services
+        .work_order_plans(&subject, (&ns, &repo), n)
+        .await?;
+    let may_plan = slath_service::Services::may_plan(&subject, &a, o);
+    let newest = plans.last();
+    let approve = newest
+        .filter(|p| may_plan && p.plan.approved_at.is_none())
+        .map(|p| {
+            (
+                format!(
+                    "/{ns}/{repo}/work-orders/{n}/plans/{}/approve",
+                    p.plan.version
+                ),
+                p.plan.version,
+            )
+        });
+    let failed = form.is_some();
+    let (plan_form, errors) = form.unwrap_or_else(|| {
+        (
+            newest.map(PlanForm::from_view).unwrap_or_default(),
+            Vec::new(),
+        )
+    });
     let page = OrderPage {
-        header: RepoHeader::load(&state, &a, &subject, "issues").await,
+        plans_shown: o.plan != PlanMode::None.as_str() || !plans.is_empty(),
+        pushes_wait: open && o.plan == PlanMode::Required.as_str() && v.plans.approved.is_none(),
+        plan: newest.map(PlanShown::from),
+        earlier: plans.iter().rev().skip(1).map(PlanShown::from).collect(),
+        applies: v.plans.waiting().and(v.plans.approved),
+        approve,
+        write: may_plan.then(|| format!("/{ns}/{repo}/work-orders/{n}/plans")),
+        plan_form,
+        errors,
+        header: RepoHeader::load(state, &a, &subject, "issues").await,
         number: o.number,
         state: state_text(o),
         target,
@@ -203,7 +462,65 @@ async fn page(
         stop: may_stop.then(|| format!("/{ns}/{repo}/work-orders/{n}/stop")),
         ctx,
     };
-    Ok(render(&page))
+    let mut res = render(&page);
+    if failed {
+        *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    Ok(res)
+}
+
+async fn write_plan(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, String)>,
+    Form(f): Form<PlanForm>,
+) -> Result<Response, AppError> {
+    let n: i32 = n.parse().map_err(|_| AppError::not_found())?;
+    match state
+        .services
+        .submit_work_order_plan(&s.subject, (&ns, &repo), n, &f.input())
+        .await
+    {
+        Ok(p) => Ok(Redirect::to(&format!(
+            "/{ns}/{repo}/work-orders/{n}#plan-v{}",
+            p.plan.version
+        ))
+        .into_response()),
+        Err(ServiceError::Invalid(errors)) => {
+            // The service names fields by JSON pointer; the form by name,
+            // so each list's errors go to its field.
+            let errors = errors
+                .into_iter()
+                .map(|e| {
+                    let field = e
+                        .field
+                        .trim_start_matches('/')
+                        .split('/')
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned();
+                    FieldError { field, ..e }
+                })
+                .collect();
+            order_page(&state, ctx, &s.subject, (&ns, &repo, n), Some((f, errors))).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn approve_plan(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n, version)): Path<(String, String, String, String)>,
+) -> Result<Response, AppError> {
+    let n: i32 = n.parse().map_err(|_| AppError::not_found())?;
+    let version: i32 = version.parse().map_err(|_| AppError::not_found())?;
+    state
+        .services
+        .approve_work_order_plan(&s.subject, (&ns, &repo), n, version)
+        .await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/work-orders/{n}#plan-v{version}")).into_response())
 }
 
 async fn stop(
@@ -237,6 +554,7 @@ struct DelegatePage {
     /// would: the form then asks to let the bot read everything.
     withheld: Option<String>,
     trust_choices: &'static [(&'static str, &'static str, &'static str)],
+    plan_choices: &'static [(&'static str, &'static str, &'static str)],
     errors: Vec<FieldError>,
 }
 
@@ -277,6 +595,9 @@ struct DelegateForm {
     /// withhold.
     #[serde(default)]
     read_all: Option<String>,
+    /// `none`, `optional`, or `required`; the repository's default to start.
+    #[serde(default)]
+    plan: String,
 }
 
 /// The content trust choices, as the form says them.
@@ -294,8 +615,24 @@ const TRUST_CHOICES: [(&str, &str, &str); 3] = [
     ),
 ];
 
+/// The plan choices, as the forms say them.
+pub const PLAN_CHOICES: [(&str, &str, &str); 3] = [
+    ("none", "No plan", "The bot starts at once."),
+    (
+        "optional",
+        "Plan welcome",
+        "The bot can submit a plan for you to read; nothing waits for it.",
+    ),
+    (
+        "required",
+        "Approved plan first",
+        "The bot can't push until a person with write access approves its plan.",
+    ),
+];
+
 const LIMIT_FIELDS: &[&str] = &[
     "content_trust",
+    "plan",
     "scope",
     "max_revisions",
     "max_open_mrs",
@@ -367,6 +704,7 @@ async fn delegate_page(
             DelegateForm {
                 bot: bots.first().cloned().unwrap_or_default(),
                 goal: title.clone(),
+                plan: a.repo.work_order_plan.clone(),
                 ..DelegateForm::default()
             },
             Vec::new(),
@@ -416,6 +754,7 @@ async fn delegate_page(
         limits_open,
         withheld,
         trust_choices: &TRUST_CHOICES,
+        plan_choices: &PLAN_CHOICES,
         errors,
         ctx,
     });
@@ -501,7 +840,7 @@ async fn delegate(
         } else {
             ContentTrust::parse(&f.content_trust).unwrap_or_default()
         },
-        plan: None,
+        plan: PlanMode::parse(&f.plan),
     };
     let result = if errors.is_empty() {
         state
@@ -569,5 +908,15 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/work-orders/{n}/stop",
             Access::Resource,
             axum::routing::post(stop),
+        )
+        .route_as(
+            "/{ns}/{repo}/work-orders/{n}/plans",
+            Access::Resource,
+            axum::routing::post(write_plan),
+        )
+        .route_as(
+            "/{ns}/{repo}/work-orders/{n}/plans/{version}/approve",
+            Access::Resource,
+            axum::routing::post(approve_plan),
         )
 }

@@ -1,6 +1,7 @@
 {#- One work order: what was delegated, to which bot, its limits, its
     merge requests, and every decision made under it. -#}
 {% extends "repo/layout.html" %}
+{%- import "repo/plan_macros.html" as plans -%}
 {% block title %}Work order {{ number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
 {% block content %}
 <div class="page">
@@ -47,6 +48,69 @@
   <pre class="commit-body">{{ i }}</pre>
   {%- endif %}
 </section>
+{%- if plans_shown %}
+<section class="section" aria-labelledby="plan-heading">
+  <h2 id="plan-heading">Plan</h2>
+  {%- if pushes_wait %}
+  {%- call msg::notice("info") %}<p>The bot can't push until a plan is approved.</p>{% endcall %}
+  {%- endif %}
+  {%- if let Some(cur) = plan %}
+  <article class="stack" id="plan-v{{ cur.version }}" aria-labelledby="plan-v{{ cur.version }}-title">
+    <h3 id="plan-v{{ cur.version }}-title">Version {{ cur.version }}</h3>
+    <p class="text-secondary">{% call p::who(ctx, cur.author, false) %}{% endcall %} {% call m::evidence("Claimed") %}{% endcall %} · {% call c::time(cur.created) %}{% endcall %} · {% if let Some((by, at)) = cur.approved %}Approved by {% call p::who(ctx, by, false) %}{% endcall %} {% call c::time(at) %}{% endcall %}{% else %}Waiting for approval{% if let Some(v) = applies %}; version {{ v }} applies until then{% endif %}{% endif %}</p>
+    {%- call plans::body(cur) %}{% endcall %}
+    {%- if let Some((action, version)) = approve %}
+    <form method="post" action="{{ action }}" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <button type="submit" class="button button-primary">Approve plan v{{ version }}</button>
+    </form>
+    {%- endif %}
+  </article>
+  {%- else %}
+  {%- call msg::empty("No plan yet. The bot submits one with its task token.") %}{% endcall %}
+  {%- endif %}
+  {%- if !earlier.is_empty() %}
+  {%- call d::disclosure(ctx, "Earlier versions") %}
+  {%- for e in earlier %}
+  <article class="stack" id="plan-v{{ e.version }}" aria-labelledby="plan-v{{ e.version }}-title">
+    <h3 id="plan-v{{ e.version }}-title">Version {{ e.version }}</h3>
+    <p class="text-secondary">{% call p::who(ctx, e.author, false) %}{% endcall %} · {% call c::time(e.created) %}{% endcall %}{% if let Some((by, _)) = e.approved %} · Approved by {% call p::who(ctx, by, false) %}{% endcall %}{% endif %}</p>
+    {%- call plans::body(e) %}{% endcall %}
+  </article>
+  {%- endfor %}
+  {%- endcall %}
+  {%- endif %}
+  {%- if let Some(action) = write %}
+  {%- call d::disclosure(ctx, "Write a plan", !errors.is_empty()) %}
+  <form method="post" action="{{ action }}" class="form-layout-wide" novalidate>
+    {% include "settings/errors.html" %}
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    {%- let error = self.error("approach").unwrap_or_default() %}
+    {%- call f::field("approach", "Approach", "How the work will be done.", error) %}
+    <textarea id="approach" name="approach" rows="4" required{% call f::described("approach", "x", error) %}{% endcall %}>{{ plan_form.approach }}</textarea>
+    {%- endcall %}
+    {%- let error = self.error("paths").unwrap_or_default() %}
+    {%- call f::field("paths", "Paths", "Where the changes will be, one glob per line. Once approved, files elsewhere are listed among the facts.", error, true) %}
+    <textarea id="paths" name="paths" rows="2" autocapitalize="none" spellcheck="false"{% call f::described("paths", "x", error) %}{% endcall %}>{{ plan_form.paths }}</textarea>
+    {%- endcall %}
+    {%- let error = self.error("tests").unwrap_or_default() %}
+    {%- call f::field("tests", "Tests", "Tests to add or change, one glob per line.", error, true) %}
+    <textarea id="tests" name="tests" rows="2" autocapitalize="none" spellcheck="false"{% call f::described("tests", "x", error) %}{% endcall %}>{{ plan_form.tests }}</textarea>
+    {%- endcall %}
+    {%- let error = self.error("criteria").unwrap_or_default() %}
+    {%- call f::field("criteria", "Acceptance criteria", "One per line. Start a line with a status context in brackets, such as [ci/test], to require that check once the plan is approved.", error, true) %}
+    <textarea id="criteria" name="criteria" rows="3"{% call f::described("criteria", "x", error) %}{% endcall %}>{{ plan_form.criteria }}</textarea>
+    {%- endcall %}
+    {%- let error = self.error("questions").unwrap_or_default() %}
+    {%- call f::field("questions", "Open questions", "", error, true) %}
+    <textarea id="questions" name="questions" rows="2"{% call f::described("questions", "x", error) %}{% endcall %}>{{ plan_form.questions }}</textarea>
+    {%- endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Submit as a new version</button>{% endcall %}
+  </form>
+  {%- endcall %}
+  {%- endif %}
+</section>
+{%- endif %}
 <section class="section" aria-labelledby="mrs-heading">
   <h2 id="mrs-heading">Merge requests</h2>
   {%- if mrs.is_empty() %}

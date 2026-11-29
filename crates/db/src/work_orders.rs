@@ -661,14 +661,3 @@ pub async fn approve_plan(
     .await?
     .map(|r| plan!(r)))
 }
-
-/// The plan setting new orders of a repository get: `none`, `optional`,
-/// or `required`.
-pub async fn plan_default(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<String, DbError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT work_order_plan FROM repositories WHERE id = $1",
-        repo.as_uuid()
-    )
-    .fetch_one(exec)
-    .await?)
-}

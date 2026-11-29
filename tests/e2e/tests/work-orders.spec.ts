@@ -76,3 +76,59 @@ test("conf_agent_19_delegating_an_outsiders_merge_request_asks_first", async ({ 
   await tapOrClick(page, page.getByLabel(/^Let the bot read all content/));
   await expect(page.getByLabel(/^Let the bot read all content/)).toBeChecked();
 });
+
+test("conf_agent_18_a_plan_is_written_and_approved_on_the_orders_page", async ({ page }, testInfo) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/issues/new");
+  const title = `Plan me in ${testInfo.project.name}`;
+  await page.getByLabel("Title").fill(title);
+  await tapOrClick(page, page.getByRole("button", { name: "Open issue" }));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
+  const side = page.getByRole("region", { name: "Work order" });
+  await tapOrClick(page, side.getByRole("link", { name: "Delegate to a bot" }));
+
+  // The plan setting sits with the limits, at the repository's default.
+  await tapOrClick(page, page.getByText("Limits and review"));
+  await expect(page.getByRole("radio", { name: /^No plan/ })).toBeChecked();
+  await tapOrClick(page, page.getByRole("radio", { name: /^Approved plan first/ }));
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("button", { name: "Delegate" }));
+
+  // Until a plan is approved, the order says the bot waits.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+ Open$/);
+  const plan = page.getByRole("region", { name: "Plan" });
+  await expect(plan).toContainText("The bot can't push until a plan is approved.");
+  await expect(plan).toContainText("No plan yet.");
+  await expectAccessible(page);
+
+  // A person writes one; a bad path is named at its field.
+  await tapOrClick(page, plan.getByText("Write a plan"));
+  await page.getByLabel("Approach").fill("Rewrite the tokenizer first.");
+  await page.getByLabel(/^Paths/).fill("/src");
+  await page.getByLabel(/^Acceptance criteria/).fill("[ci/parser] Every example parses\nNo new warnings");
+  await tapOrClick(page, page.getByRole("button", { name: "Submit as a new version" }));
+  await expect(page.getByRole("alert")).toContainText("must not start or end with /");
+  await expect(page.getByLabel(/^Acceptance criteria/)).toHaveValue("[ci/parser] Every example parses\nNo new warnings");
+  await expectAccessible(page);
+  await page.getByLabel(/^Paths/).fill("src/**");
+  await tapOrClick(page, page.getByRole("button", { name: "Submit as a new version" }));
+
+  const v1 = page.getByRole("article", { name: "Version 1" });
+  await expect(v1).toContainText("Waiting for approval");
+  await expect(v1).toContainText("Every example parses · check ci/parser");
+  await expect(v1).toContainText("Claimed");
+  await expectAccessible(page);
+
+  // Approving it lets the bot push; the issue says so.
+  await tapOrClick(page, page.getByRole("button", { name: "Approve plan v1" }));
+  await expect(v1).toContainText("Approved by");
+  await expect(plan).not.toContainText("The bot can't push");
+  await expect(page.getByRole("button", { name: "Approve plan v1" })).toHaveCount(0);
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("link", { name: /^issue #\d+:/ }));
+  await expect(side).toContainText("plan v1 approved");
+  await expect(page.getByText(/approved plan v1/)).toBeVisible();
+
+  await page.goBack();
+  await tapOrClick(page, page.getByRole("button", { name: "Stop order" }));
+});

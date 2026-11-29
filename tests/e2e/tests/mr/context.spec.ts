@@ -73,16 +73,16 @@ test("conf_agent_16_the_record_page_offers_deletion_to_who_may_delete", async ({
 test("conf_agent_16_agent_context_settings_save_as_they_are", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/settings/general");
-  const section = page.getByRole("region", { name: "Agent context" });
+  const section = page.getByRole("region", { name: "Agents" });
   const who = section.getByRole("group", { name: "Who sees agent context" });
   await expect(who.getByRole("radio", { name: /^Writers/ })).toBeChecked();
   await expect(section.getByRole("group", { name: "What records keep" }).getByRole("radio", { name: /^Summary and transcript/ })).toBeChecked();
   await expect(section.getByRole("spinbutton", { name: "Delete records after (days)" })).toHaveValue("");
   await expectAccessible(page);
   // Saving the fixture's own values changes nothing other tests rely on.
-  await tapOrClick(page, section.getByRole("button", { name: "Save agent context settings" }));
-  await expect(page.getByText("Agent context settings saved.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Agent context" }).getByRole("radio", { name: /^Writers/ })).toBeChecked();
+  await tapOrClick(page, section.getByRole("button", { name: "Save agent settings" }));
+  await expect(page.getByText("Agent settings saved.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agents" }).getByRole("radio", { name: /^Writers/ })).toBeChecked();
 });
 
 test("conf_agent_21_a_deleted_record_leaves_one_line_and_its_tombstone", async ({ page }) => {
