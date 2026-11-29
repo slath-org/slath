@@ -707,7 +707,10 @@ mod tests {
         let a = String::from_utf8(one.files["user/a.html"].clone()).unwrap();
         assert!(a.contains(r#"href="../../versions.html""#), "{a}");
         assert!(a.contains("Version 0.3.0: other versions"), "{a}");
-        assert!(!a.contains("noindex"), "published pages may be indexed: {a}");
+        assert!(
+            !a.contains("noindex"),
+            "published pages may be indexed: {a}"
+        );
     }
 
     #[test]

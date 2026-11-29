@@ -215,7 +215,12 @@ mod tests {
     /// pages, other files, and misses alike.
     #[test]
     fn every_docs_response_says_noindex() {
-        for path in ["", "user/merge-requests.html", "api/openapi.json", "nope.html"] {
+        for path in [
+            "",
+            "user/merge-requests.html",
+            "api/openapi.json",
+            "nope.html",
+        ] {
             let res = serve(path);
             assert_eq!(
                 res.headers().get("x-robots-tag").map(HeaderValue::as_bytes),
