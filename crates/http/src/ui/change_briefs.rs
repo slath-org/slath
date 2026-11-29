@@ -486,7 +486,7 @@ fn item_views(
         .filter(|i| keep(*i))
         .map(|i| {
             let it = &items[i];
-            let reveal = |s: &str| slath_markup::reveal_bidi(s).into_owned();
+            let reveal = |s: &str| slath_markup::reveal_hidden(s).into_owned();
             ItemView {
                 index: i,
                 name: names[i].1.clone(),

@@ -51,8 +51,9 @@
 .syn-markup.syn-bold {
   font-weight: var(--weight-semibold);
 }
-/* Text-direction control characters are shown, never applied. */
-.bidi-control {
+/* Hidden characters (text-direction controls, zero-width and tag
+   characters) are shown, never applied. */
+.hidden-char {
   color: var(--warning-fg);
   background: var(--warning-bg);
   border: var(--border-width) solid var(--warning);

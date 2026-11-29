@@ -117,6 +117,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Zero-width and tag characters show as `[U+200B]` wherever text is shown, as text-direction controls already did; emoji and scripts that use joiners stay as they are.
 - An instance's built-in documentation at /-/docs/ asks search engines not to index it, so searches find the published documentation on slath.org.
 - Forms and pages leave out what doesn't apply (Freeze bots without bots, who may allow findings unless pushes are blocked, a commit message for strategies that write none) and say shared hints once.
 - A bot of an organization whose only owner is a merge request's author counts as the author's bot: its statuses no longer satisfy that merge request's required checks.

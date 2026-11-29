@@ -102,7 +102,7 @@ async fn commit_rows(
         .map(|(c, p)| CommitRow {
             oid: c.oid.as_str().to_owned(),
             short: c.oid.as_str()[..12].to_owned(),
-            subject: slath_markup::reveal_bidi(&c.subject).into_owned(),
+            subject: slath_markup::reveal_hidden(&c.subject).into_owned(),
             author: c.author_name.clone(),
             author_account: p.author,
             time: time(c.author_time),
@@ -2068,7 +2068,7 @@ fn snippet(anchor: &slath_db::mr_threads::Anchor) -> Vec<SnippetLine> {
         .enumerate()
         .map(|(i, (text, anchored))| SnippetLine {
             no: (first + i64::try_from(i).unwrap_or(0)).to_string(),
-            text: slath_markup::reveal_bidi(&text).into_owned(),
+            text: slath_markup::reveal_hidden(&text).into_owned(),
             anchored,
         })
         .collect()
@@ -2209,7 +2209,7 @@ async fn thread_item(
         brief_quote: t
             .brief
             .as_ref()
-            .map(|_| slath_markup::reveal_bidi(&anchored.join("\n")).into_owned()),
+            .map(|_| slath_markup::reveal_hidden(&anchored.join("\n")).into_owned()),
         location,
         resolved: t.thread.resolved_at.is_some(),
         resolved_by: t.thread.resolved_by.clone(),
@@ -3099,7 +3099,7 @@ pub(super) fn description_diff(old: &str, new: &str) -> Option<Result<Vec<Descri
                             LineChange::Removed => "removed",
                             LineChange::Added => "added",
                         },
-                        text: slath_markup::reveal_bidi(text).into_owned(),
+                        text: slath_markup::reveal_hidden(text).into_owned(),
                     })
                     .collect()
             })
@@ -3295,7 +3295,7 @@ async fn change(
                 Interdiff::Patches(out, cut) => (
                     "patches",
                     None,
-                    Some(slath_markup::reveal_bidi(&String::from_utf8_lossy(&out)).into_owned()),
+                    Some(slath_markup::reveal_hidden(&String::from_utf8_lossy(&out)).into_owned()),
                     cut,
                     Some(format!("{pair}&tree=1")),
                 ),
@@ -3624,7 +3624,7 @@ async fn stack_rows(
         .map(|c| {
             (
                 c.oid.as_str().to_owned(),
-                slath_markup::reveal_bidi(&c.subject).into_owned(),
+                slath_markup::reveal_hidden(&c.subject).into_owned(),
             )
         })
         .collect();
@@ -3807,7 +3807,7 @@ async fn interdiff(
         h: heading(&state, &subject, &a, m).await?,
         from: q.from,
         to,
-        text: slath_markup::reveal_bidi(&String::from_utf8_lossy(&out)).into_owned(),
+        text: slath_markup::reveal_hidden(&String::from_utf8_lossy(&out)).into_owned(),
         too_big,
         ctx,
     }))

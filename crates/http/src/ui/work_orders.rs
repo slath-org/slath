@@ -126,7 +126,7 @@ pub async fn plan_panel(
         .criteria
         .iter()
         .map(|c| {
-            let text = slath_markup::reveal_bidi(&c.text).into_owned();
+            let text = slath_markup::reveal_hidden(&c.text).into_owned();
             match &c.context {
                 None => (text, Some("Claimed"), String::new()),
                 Some(ctx) => match statuses.iter().find(|s| &s.context == ctx) {
@@ -192,7 +192,7 @@ struct PlanShown {
 impl From<&PlanView> for PlanShown {
     fn from(v: &PlanView) -> Self {
         let p = &v.plan;
-        let reveal = |t: &str| slath_markup::reveal_bidi(t).into_owned();
+        let reveal = |t: &str| slath_markup::reveal_hidden(t).into_owned();
         Self {
             version: p.version,
             author: Who::account(v.author.clone()),
@@ -425,11 +425,11 @@ async fn order_page(
         creator: Who::account(v.creator.clone()),
         created: o.created_at.into(),
         prefix: v.branch_prefix(),
-        goal: slath_markup::reveal_bidi(&o.goal).into_owned(),
+        goal: slath_markup::reveal_hidden(&o.goal).into_owned(),
         instructions: o
             .instructions
             .as_deref()
-            .map(|i| slath_markup::reveal_bidi(i).into_owned()),
+            .map(|i| slath_markup::reveal_hidden(i).into_owned()),
         scope: o.scope.clone(),
         required_checks: o.required_checks.clone(),
         reviewers: v.reviewers.clone(),

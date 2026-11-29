@@ -153,10 +153,10 @@ fn corpus_matches_snapshots_and_is_safe() {
 }
 
 #[test]
-fn bidi_controls_never_survive() {
+fn hidden_characters_never_survive() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/xss/07-bidi-and-confusables.md");
     let src = std::fs::read_to_string(path).unwrap();
     let html = render_markdown(&src, MarkdownOptions::default());
-    assert!(!html.chars().any(slath_markup::is_bidi_control), "{html}");
+    assert!(!slath_core::hidden_chars::any(&html), "{html}");
     assert!(html.contains("[U+202E]"));
 }

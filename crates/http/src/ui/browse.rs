@@ -44,7 +44,7 @@ pub fn pct(bytes: &[u8]) -> String {
 }
 
 pub(super) fn lossy(b: &[u8]) -> String {
-    slath_markup::reveal_bidi(&String::from_utf8_lossy(b)).into_owned()
+    slath_markup::reveal_hidden(&String::from_utf8_lossy(b)).into_owned()
 }
 
 pub(super) fn time(unix: i64) -> Time {
@@ -926,7 +926,7 @@ async fn commits_for(
             .map(|e| CommitRow {
                 short: e.oid.as_str()[..12].to_owned(),
                 oid: e.oid.as_str().to_owned(),
-                subject: slath_markup::reveal_bidi(&e.subject).into_owned(),
+                subject: slath_markup::reveal_hidden(&e.subject).into_owned(),
                 author_account: people.next().unwrap_or_default().author,
                 author: e.author_name,
                 time: time(e.author_time),
@@ -1114,8 +1114,8 @@ async fn commit(
         statuses,
         header: RepoHeader::load(&state, &a, &subject, "commits").await,
         short: oid.as_str()[..12].to_owned(),
-        subject: slath_markup::reveal_bidi(subject_line).into_owned(),
-        body: slath_markup::reveal_bidi(body.trim()).into_owned(),
+        subject: slath_markup::reveal_hidden(subject_line).into_owned(),
+        body: slath_markup::reveal_hidden(body.trim()).into_owned(),
         author_account: people.author,
         committer_account: people.committer,
         author,
@@ -1200,7 +1200,7 @@ async fn refs(
                 ),
                 name: lossy(&r.name),
                 commit: r.commit.as_str().to_owned(),
-                subject: slath_markup::reveal_bidi(&r.subject).into_owned(),
+                subject: slath_markup::reveal_hidden(&r.subject).into_owned(),
                 time: time(r.time),
             })
             .collect(),

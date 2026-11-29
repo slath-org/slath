@@ -37,19 +37,31 @@ fn syntax_for(path: &str, first_line: &str) -> &'static SyntaxReference {
 }
 
 fn escape(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            c if crate::is_bidi_control(c) => {
-                out.push_str(&format!("<span class=\"bidi-control\" title=\"Text direction control U+{0:04X}\">[U+{0:04X}]</span>", u32::from(c)));
+    use slath_core::hidden_chars::Piece;
+    slath_core::hidden_chars::split(s, |p| match p {
+        Piece::Text(t) => {
+            for c in t.chars() {
+                match c {
+                    '&' => out.push_str("&amp;"),
+                    '<' => out.push_str("&lt;"),
+                    '>' => out.push_str("&gt;"),
+                    '"' => out.push_str("&quot;"),
+                    '\'' => out.push_str("&#39;"),
+                    c => out.push(c),
+                }
             }
-            c => out.push(c),
         }
-    }
+        Piece::Hidden(c) => out.push_str(&revealed(c)),
+    });
+}
+
+/// The marker that shows a hidden character in highlighted HTML.
+const HIDDEN: &str = "<span class=\"hidden-char\"";
+
+/// A hidden character, shown and never applied.
+fn revealed(c: char) -> String {
+    let name = slath_core::hidden_chars::name(c);
+    format!("{HIDDEN} title=\"Hidden character {name}\">[{name}]</span>")
 }
 
 /// Plain (escaped, unhighlighted) lines, e.g. after a highlighting timeout.
@@ -84,7 +96,7 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
         let Ok(ops) = state.parse_line(line, set) else {
             return plain(text);
         };
-        // Escape the text pieces ourselves (also revealing bidi controls),
+        // Escape the text pieces ourselves (also revealing hidden characters),
         // then let syntect wrap them in classed spans.
         let Ok((html, _)) = line_tokens_to_classed_spans(
             line,
@@ -96,7 +108,7 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
         ) else {
             return plain(text);
         };
-        let html = reveal_bidi_html(&html);
+        let html = reveal_hidden_html(&html);
         lines.push(html.trim_end_matches(['\n', '\r']).to_owned());
     }
     // Close spans left open at the end of a line on the next line's start:
@@ -108,19 +120,17 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
     }
 }
 
-/// syntect escapes `&<>"'`; this additionally makes bidi controls visible.
-fn reveal_bidi_html(html: &str) -> String {
-    if !html.chars().any(crate::is_bidi_control) {
+/// syntect escapes `&<>"'`; this additionally makes hidden characters
+/// visible.
+fn reveal_hidden_html(html: &str) -> String {
+    if !slath_core::hidden_chars::any(html) {
         return html.to_owned();
     }
-    let mut out = String::new();
-    for c in html.chars() {
-        if crate::is_bidi_control(c) {
-            out.push_str(&format!("<span class=\"bidi-control\" title=\"Text direction control U+{0:04X}\">[U+{0:04X}]</span>", u32::from(c)));
-        } else {
-            out.push(c);
-        }
-    }
+    let mut out = String::with_capacity(html.len() + 64);
+    slath_core::hidden_chars::split(html, |p| match p {
+        slath_core::hidden_chars::Piece::Text(t) => out.push_str(t),
+        slath_core::hidden_chars::Piece::Hidden(c) => out.push_str(&revealed(c)),
+    });
     out
 }
 
@@ -140,7 +150,7 @@ fn balance(lines: Vec<String>) -> Vec<String> {
                 let tag = &rest[..end];
                 if tag.starts_with("</span") {
                     open.pop();
-                } else if tag.starts_with("<span") && !tag.contains("bidi-control") {
+                } else if tag.starts_with("<span") && !tag.starts_with(HIDDEN) {
                     open.push(tag.to_owned());
                 }
                 out.push_str(tag);
@@ -160,7 +170,7 @@ fn balance(lines: Vec<String>) -> Vec<String> {
 /// escaping), sorted and apart. Each range is wrapped in `open` …
 /// `close`; where a range crosses a highlighting span, it's closed before
 /// the span's tag and opened again after it with `reopen`, so the HTML
-/// stays well-formed. A revealed bidi control counts as one character.
+/// stays well-formed. A revealed hidden character counts as one character.
 #[must_use]
 pub fn emphasize(
     html: &str,
@@ -169,7 +179,6 @@ pub fn emphasize(
     reopen: &str,
     close: &str,
 ) -> String {
-    const BIDI: &str = "<span class=\"bidi-control\"";
     let mut out = String::with_capacity(html.len() + ranges.len() * 32);
     let mut pos = 0usize;
     let mut next = 0usize;
@@ -177,8 +186,8 @@ pub fn emphasize(
     let mut started = false;
     let mut rest = html;
     while !rest.is_empty() {
-        // One unit: a tag, a revealed bidi control, an entity, or a char.
-        let (unit, is_text) = if rest.starts_with(BIDI) {
+        // One unit: a tag, a revealed hidden character, an entity, or a char.
+        let (unit, is_text) = if rest.starts_with(HIDDEN) {
             let end = rest
                 .find("</span>")
                 .map_or(rest.len(), |e| e + "</span>".len());
@@ -262,6 +271,21 @@ mod tests {
     }
 
     #[test]
+    fn zero_width_and_tag_characters_are_visible() {
+        let h = highlight("a.rs", "let ig\u{200b}nore = \"say\u{e0068}\";\n");
+        assert!(h.lines[0].contains("[U+200B]"), "{:?}", h.lines);
+        assert!(h.lines[0].contains("[U+E0068]"), "{:?}", h.lines);
+        assert!(
+            h.lines[0].contains("Hidden character U+200B"),
+            "{:?}",
+            h.lines
+        );
+        // Emoji that use joiners stay as they are.
+        let e = highlight("a.txt", "\u{1f468}\u{200d}\u{1f469}\n");
+        assert!(!e.lines[0].contains("[U+"), "{:?}", e.lines);
+    }
+
+    #[test]
     fn emphasis_wraps_text_and_splits_at_spans() {
         use super::emphasize;
         let m = |h: &str, r: &[(usize, usize)]| emphasize(h, r, "<ins>", "<ins>", "</ins>");
@@ -282,7 +306,7 @@ mod tests {
             emphasize("a<b>c</b>", &[(0, 2)], "<ins>P:", "<ins>", "</ins>"),
             "<ins>P:a</ins><b><ins>c</ins></b>"
         );
-        // A revealed bidi control is one character.
+        // A revealed hidden character is one character.
         let h = super::highlight("x.txt", "a\u{202E}b").lines[0].clone();
         let e = m(&h, &[(2, 3)]);
         assert!(e.ends_with("<ins>b</ins>"), "{e}");

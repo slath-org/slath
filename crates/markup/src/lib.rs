@@ -36,28 +36,9 @@ pub fn is_binary(data: &[u8]) -> bool {
     data[..data.len().min(BINARY_SNIFF)].contains(&0)
 }
 
-/// Unicode characters that change text direction (Trojan Source).
-#[must_use]
-pub const fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}' | '\u{061c}')
-}
-
-/// Replaces text-direction control characters with a visible `[U+XXXX]`.
-#[must_use]
-pub fn reveal_bidi(s: &str) -> std::borrow::Cow<'_, str> {
-    if !s.chars().any(is_bidi_control) {
-        return std::borrow::Cow::Borrowed(s);
-    }
-    let mut out = String::with_capacity(s.len() + 16);
-    for c in s.chars() {
-        if is_bidi_control(c) {
-            out.push_str(&format!("[U+{:04X}]", u32::from(c)));
-        } else {
-            out.push(c);
-        }
-    }
-    std::borrow::Cow::Owned(out)
-}
+/// Text with each hidden character (bidi controls, zero-width and tag
+/// characters) written as a visible `[U+XXXX]`.
+pub use slath_core::hidden_chars::reveal as reveal_hidden;
 
 /// Options for [`render_markdown`].
 #[derive(Debug, Clone, Copy)]
@@ -243,7 +224,7 @@ pub fn render_with_refs(
 }
 
 fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> String {
-    let src = reveal_bidi(src);
+    let src = reveal_hidden(src);
     let options = comrak_options();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
@@ -269,7 +250,7 @@ fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> S
 /// Renders untrusted Markdown to sanitized HTML.
 #[must_use]
 pub fn render_markdown(src: &str, opts: MarkdownOptions) -> String {
-    let src = reveal_bidi(src);
+    let src = reveal_hidden(src);
     let options = comrak_options();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
@@ -328,9 +309,10 @@ mod tests {
     }
 
     #[test]
-    fn bidi_controls_are_revealed() {
-        assert_eq!(reveal_bidi("a\u{202e}b"), "a[U+202E]b");
-        assert_eq!(reveal_bidi("plain"), "plain");
+    fn hidden_characters_are_revealed() {
+        assert_eq!(reveal_hidden("a\u{202e}b"), "a[U+202E]b");
+        assert_eq!(reveal_hidden("plain"), "plain");
+        assert_eq!(reveal_hidden("a\u{200b}b"), "a[U+200B]b");
     }
 
     #[test]
