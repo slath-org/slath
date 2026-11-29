@@ -859,7 +859,15 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     std::fs::write(w.join("AGENTS.md"), "Run the tests\u{202e} first.\n").unwrap();
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["update-index", "--chmod=+x", "run.sh"]);
-    git.ok(w, &["commit", "-q", "-m", "Add the lockfile, a script, and instructions"]);
+    git.ok(
+        w,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Add the lockfile, a script, and instructions",
+        ],
+    );
     git.ok(w, &["push", "-q", url, "facts"]);
     let mut alice = server.login("alice", PASSWORD);
     let token = slath_tests::http::create_token(&mut alice, "facts", &["repo:write", "mrs:write"]);
