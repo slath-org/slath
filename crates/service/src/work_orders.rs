@@ -494,6 +494,7 @@ impl Services {
                 required_checks: &checks,
                 reviewer_ids: &reviewer_ids,
                 content_trust: o.content_trust.as_str(),
+                plan: "none",
             },
         )
         .await

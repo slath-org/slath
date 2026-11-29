@@ -32,6 +32,8 @@ pub struct WorkOrder {
     pub reviewer_ids: Vec<uuid::Uuid>,
     /// `all`, `members`, or `writers`.
     pub content_trust: String,
+    /// `none`, `optional`, or `required`.
+    pub plan: String,
     /// `open` or `ended`.
     pub state: String,
     pub end_reason: Option<String>,
@@ -60,6 +62,7 @@ pub struct NewWorkOrder<'a> {
     pub required_checks: &'a [String],
     pub reviewer_ids: &'a [uuid::Uuid],
     pub content_trust: &'a str,
+    pub plan: &'a str,
 }
 
 /// One decision under an order.
@@ -97,6 +100,7 @@ macro_rules! order {
             required_checks: r.required_checks,
             reviewer_ids: r.reviewer_ids,
             content_trust: r.content_trust,
+            plan: r.plan,
             state: r.state,
             end_reason: r.end_reason,
             ended_by: r.ended_by.map(UserId::from_uuid),
@@ -124,8 +128,9 @@ pub async fn insert(
     let r = sqlx::query!(
         "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,
              creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,
-             required_checks, reviewer_ids, content_trust)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+             required_checks, reviewer_ids, content_trust, plan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+             $19)
          RETURNING *",
         uuid::Uuid::now_v7(),
         o.repo_id.as_uuid(),
@@ -144,7 +149,8 @@ pub async fn insert(
         o.expires_at,
         o.required_checks,
         o.reviewer_ids,
-        o.content_trust
+        o.content_trust,
+        o.plan
     )
     .fetch_one(&mut *tx)
     .await;
@@ -520,5 +526,149 @@ pub async fn order_mr_numbers(
         prefix
     )
     .fetch_all(exec)
+    .await?)
+}
+
+/// One version of an order's plan.
+#[derive(Debug, Clone)]
+pub struct Plan {
+    pub id: uuid::Uuid,
+    pub order_id: uuid::Uuid,
+    pub version: i32,
+    pub author_id: Option<UserId>,
+    pub origin: String,
+    pub approach: String,
+    pub paths: Vec<String>,
+    pub tests: Vec<String>,
+    /// `[{text, context}]`.
+    pub criteria: serde_json::Value,
+    pub questions: Option<String>,
+    pub approved_by: Option<UserId>,
+    pub approved_at: Option<OffsetDateTime>,
+    pub created_at: OffsetDateTime,
+}
+
+/// A new plan version; the caller has checked every field.
+#[derive(Debug, Clone)]
+pub struct NewPlan<'a> {
+    pub order_id: uuid::Uuid,
+    pub author_id: UserId,
+    pub origin: &'a str,
+    pub approach: &'a str,
+    pub paths: &'a [String],
+    pub tests: &'a [String],
+    pub criteria: &'a serde_json::Value,
+    pub questions: Option<&'a str>,
+}
+
+macro_rules! plan {
+    ($r:expr) => {{
+        let r = $r;
+        Plan {
+            id: r.id,
+            order_id: r.order_id,
+            version: r.version,
+            author_id: r.author_id.map(UserId::from_uuid),
+            origin: r.origin,
+            approach: r.approach,
+            paths: r.paths,
+            tests: r.tests,
+            criteria: r.criteria,
+            questions: r.questions,
+            approved_by: r.approved_by.map(UserId::from_uuid),
+            approved_at: r.approved_at,
+            created_at: r.created_at,
+        }
+    }};
+}
+
+/// Adds the order's next plan version. Locks the order's row, so two
+/// submissions get distinct versions.
+pub async fn insert_plan(tx: &mut sqlx::PgConnection, p: &NewPlan<'_>) -> Result<Plan, DbError> {
+    sqlx::query!(
+        "SELECT id FROM work_orders WHERE id = $1 FOR UPDATE",
+        p.order_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let r = sqlx::query!(
+        "INSERT INTO work_order_plans (id, order_id, version, author_id, origin, approach, paths,
+             tests, criteria, questions)
+         VALUES ($1, $2, (SELECT coalesce(max(version), 0) + 1 FROM work_order_plans
+                           WHERE order_id = $2), $3, $4, $5, $6, $7, $8, $9)
+         RETURNING *",
+        uuid::Uuid::now_v7(),
+        p.order_id,
+        p.author_id.as_uuid(),
+        p.origin,
+        p.approach,
+        p.paths,
+        p.tests,
+        p.criteria,
+        p.questions
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(plan!(r))
+}
+
+/// An order's plan versions, oldest first.
+pub async fn plans(exec: impl PgExecutor<'_>, order: uuid::Uuid) -> Result<Vec<Plan>, DbError> {
+    Ok(sqlx::query!(
+        "SELECT * FROM work_order_plans WHERE order_id = $1 ORDER BY version",
+        order
+    )
+    .fetch_all(exec)
+    .await?
+    .into_iter()
+    .map(|r| plan!(r))
+    .collect())
+}
+
+/// The newest approved plan version of an order, if any.
+pub async fn approved_plan(
+    exec: impl PgExecutor<'_>,
+    order: uuid::Uuid,
+) -> Result<Option<Plan>, DbError> {
+    Ok(sqlx::query!(
+        "SELECT * FROM work_order_plans WHERE order_id = $1 AND approved_at IS NOT NULL
+         ORDER BY version DESC LIMIT 1",
+        order
+    )
+    .fetch_optional(exec)
+    .await?
+    .map(|r| plan!(r)))
+}
+
+/// Approves plan version `version` of an order if it's the newest and
+/// not approved yet; the approved version, or `None` if it wasn't.
+pub async fn approve_plan(
+    exec: impl PgExecutor<'_>,
+    order: uuid::Uuid,
+    version: i32,
+    by: UserId,
+) -> Result<Option<Plan>, DbError> {
+    Ok(sqlx::query!(
+        "UPDATE work_order_plans SET approved_by = $3, approved_at = now()
+          WHERE order_id = $1 AND version = $2 AND approved_at IS NULL
+            AND version = (SELECT max(version) FROM work_order_plans WHERE order_id = $1)
+          RETURNING *",
+        order,
+        version,
+        by.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?
+    .map(|r| plan!(r)))
+}
+
+/// The plan setting new orders of a repository get: `none`, `optional`,
+/// or `required`.
+pub async fn plan_default(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<String, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT work_order_plan FROM repositories WHERE id = $1",
+        repo.as_uuid()
+    )
+    .fetch_one(exec)
     .await?)
 }

@@ -98,6 +98,24 @@ pub fn invalid_glob(glob: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether every path `glob` can match lies inside `scope`'s globs, as
+/// far as can be told without guessing: `glob` equals a scope glob, a
+/// scope glob `d/**` (or `**`) covers its part before the first wildcard,
+/// or it has no wildcard and a scope glob matches it. Anything else is
+/// outside, even when it might fit.
+#[must_use]
+pub fn glob_within(glob: &str, scope: &[String]) -> bool {
+    let wild = |g: &str| g.find(['*', '?', '[']);
+    let literal = &glob[..wild(glob).unwrap_or(glob.len())];
+    scope.iter().any(|s| {
+        s == glob
+            || s == "**"
+            || s.strip_suffix("/**")
+                .is_some_and(|dir| wild(dir).is_none() && literal.starts_with(&format!("{dir}/")))
+            || (wild(glob).is_none() && glob_match(s.as_bytes(), glob.as_bytes()))
+    })
+}
+
 /// The defaults, the instance's globs, and a repository's own.
 #[derive(Debug, Clone, Default)]
 pub struct SensitivePaths {
@@ -143,6 +161,33 @@ impl SensitivePaths {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn globs_within_a_scope_are_only_those_that_surely_fit() {
+        let scope = vec!["src/**".to_owned(), "docs/*.md".to_owned()];
+        for inside in [
+            "src/**",
+            "src/a/**",
+            "src/a*.rs",
+            "src/x.rs",
+            "docs/*.md",
+            "docs/a.md",
+        ] {
+            assert!(glob_within(inside, &scope), "{inside}");
+        }
+        for outside in [
+            "**",
+            "src*",
+            "srcx/a.rs",
+            "docs/**",
+            "docs/a/*.md",
+            "README.md",
+        ] {
+            assert!(!glob_within(outside, &scope), "{outside}");
+        }
+        assert!(glob_within("anything/**", &["**".to_owned()]));
+        assert!(!glob_within("a.rs", &[]));
+    }
 
     #[test]
     fn defaults_cover_each_kind() {

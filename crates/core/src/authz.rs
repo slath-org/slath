@@ -201,7 +201,11 @@ pub const TASK_ACTIONS: &[Action] = &[
     Action::CommentCreate,
     Action::CommentEditOwn,
     Action::StatusWrite,
+    Action::WorkOrderPlan,
 ];
+
+/// What a task token may do on its own order: submit plans.
+pub const TASK_ON_ORDER: &[Action] = &[Action::WorkOrderPlan];
 
 /// What a task token may do on its order's target issue or merge request
 /// (a follow-up's original): talk.
@@ -342,6 +346,9 @@ pub enum Action {
     WorkOrderStop,
     /// A bot exchanging its claim credential for an order's task token.
     WorkOrderClaim,
+    /// Submitting or approving a work order's plan (approving: people
+    /// only, checked by the service).
+    WorkOrderPlan,
 }
 
 impl Action {
@@ -390,6 +397,7 @@ impl Action {
         Self::WorkOrderCreate,
         Self::WorkOrderStop,
         Self::WorkOrderClaim,
+        Self::WorkOrderPlan,
     ];
 
     #[must_use]
@@ -439,6 +447,7 @@ impl Action {
             Self::WorkOrderCreate => "work_order.create",
             Self::WorkOrderStop => "work_order.stop",
             Self::WorkOrderClaim => "work_order.claim",
+            Self::WorkOrderPlan => "work_order.plan",
         }
     }
 }
@@ -569,7 +578,8 @@ impl Action {
             | A::CiRerun
             | A::CiCancel
             | A::WorkOrderCreate
-            | A::WorkOrderStop => Needs::Role(Role::Write),
+            | A::WorkOrderStop
+            | A::WorkOrderPlan => Needs::Role(Role::Write),
             A::TagMoveOrDelete | A::CommentModerate | A::LabelsManage | A::MilestonesManage => {
                 Needs::Role(Role::Maintain)
             }

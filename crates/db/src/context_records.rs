@@ -261,6 +261,8 @@ pub struct Settings<'a> {
     pub visibility: Option<&'a str>,
     /// `Some(None)` clears the retention.
     pub retention_days: Option<Option<i32>>,
+    /// The plan setting of new work orders.
+    pub work_order_plan: Option<&'a str>,
 }
 
 pub async fn set_settings(
@@ -272,14 +274,16 @@ pub async fn set_settings(
         "UPDATE repositories SET context_detail = COALESCE($2, context_detail),
              context_entire_import = COALESCE($3, context_entire_import),
              context_visibility = COALESCE($4, context_visibility),
-             context_retention_days = CASE WHEN $5 THEN $6 ELSE context_retention_days END
+             context_retention_days = CASE WHEN $5 THEN $6 ELSE context_retention_days END,
+             work_order_plan = COALESCE($7, work_order_plan)
           WHERE id = $1",
         repo.as_uuid(),
         s.detail,
         s.entire_import,
         s.visibility,
         s.retention_days.is_some(),
-        s.retention_days.flatten()
+        s.retention_days.flatten(),
+        s.work_order_plan
     )
     .execute(exec)
     .await?;

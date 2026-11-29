@@ -1,0 +1,180 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO work_order_plans (id, order_id, version, author_id, origin, approach, paths,\n             tests, criteria, questions)\n         VALUES ($1, $2, (SELECT coalesce(max(version), 0) + 1 FROM work_order_plans\n                           WHERE order_id = $2), $3, $4, $5, $6, $7, $8, $9)\n         RETURNING *",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "order_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "approach",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "approach"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "paths",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "paths"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "tests",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "tests"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "criteria",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "criteria"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "questions",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "questions"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "approved_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "approved_by"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "work_order_plans",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "1505c09ffd178d7adb9e396af879a067a052cca1a9da7695c1cdcf6069fdcbe7"
+}

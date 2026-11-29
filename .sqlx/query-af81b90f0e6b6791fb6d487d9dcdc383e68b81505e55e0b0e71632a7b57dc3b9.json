@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,\n             creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,\n             required_checks, reviewer_ids, content_trust)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)\n         RETURNING *",
+  "query": "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,\n             creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,\n             required_checks, reviewer_ids, content_trust, plan)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,\n             $19)\n         RETURNING *",
   "describe": {
     "columns": [
       {
@@ -266,6 +266,17 @@
             "name": "content_trust"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "plan",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "plan"
+          }
+        }
       }
     ],
     "parameters": {
@@ -287,6 +298,7 @@
         "Timestamptz",
         "TextArray",
         "UuidArray",
+        "Text",
         "Text"
       ]
     },
@@ -314,8 +326,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "d0536d16e1aa486d01b40aa6db040c55418a8263b0f3175386582c693a7e7046"
+  "hash": "af81b90f0e6b6791fb6d487d9dcdc383e68b81505e55e0b0e71632a7b57dc3b9"
 }

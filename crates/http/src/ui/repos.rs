@@ -730,6 +730,7 @@ async fn save_context_settings(
         detail: Some(f.detail.as_str()),
         retention_days: Some(retention),
         entire_import: Some(f.entire_import.is_some()),
+        work_order_plan: None,
     };
     match state
         .services

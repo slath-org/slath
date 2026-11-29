@@ -266,6 +266,17 @@
             "name": "content_trust"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "plan",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "plan"
+          }
+        }
       }
     ],
     "parameters": {
@@ -296,6 +307,7 @@
       true,
       true,
       true,
+      false,
       false,
       false
     ]

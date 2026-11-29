@@ -64,6 +64,10 @@ TABLE = {
     # Delegating to a bot, and ending a delegation early: writers.
     "work_order.create": (N, N, Y, Y, Y),
     "work_order.stop": (N, N, Y, Y, Y),
+    # Submitting and approving an order's plan: writers, and the order's own
+    # task token for submitting (approving is people only: the service's
+    # check, since bots hold roles too).
+    "work_order.plan": (N, N, Y, Y, Y),
     # A bot claiming an order assigned to it (which order is the service's
     # check): any signed-in reader, with the claim scope.
     "work_order.claim": (N, Y, Y, Y, Y),
@@ -87,7 +91,7 @@ SCOPES = ["repo:read", "repo:write", "issues:write", "mrs:write", "statuses:writ
 # A work order's task token: the bot's own role, but only these actions,
 # and only in the order's repository.
 TASK_ACTIONS = {"repo.read", "repo.push", "mr.create", "mr.create_by_push", "mr.edit_own", "mr.comment",
-                "comment.create", "comment.edit_own", "status.write"}
+                "comment.create", "comment.edit_own", "status.write", "work_order.plan"}
 IMPLIES = {("repo:write", "repo:read"), ("user:write", "user:read")}
 
 # Actions still allowed on archived repositories.

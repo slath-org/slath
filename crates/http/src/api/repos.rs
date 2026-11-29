@@ -280,6 +280,7 @@ pub async fn update_repo(
         entire_import: u.context_entire_import,
         visibility: u.context_visibility.as_deref(),
         retention_days: u.context_retention_days,
+        work_order_plan: None,
     };
     if context.detail.is_some()
         || context.entire_import.is_some()
