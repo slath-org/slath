@@ -63,7 +63,7 @@ header instead. If a client insists on OAuth, it gets `401` and stops.
 | `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)) |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, and an order's or merge request's state in one read ([work orders](agents.md#work-orders-delegating-one-task)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read, and an order's plan versions ([work orders](agents.md#work-orders-delegating-one-task)) |
 
 The arguments are the operation's path and query parameters, such as
 `ns`, `repo`, `number`, `ref`, and `path`. Lists come in pages: pass a
@@ -80,6 +80,7 @@ existing ones keep their names and parameters.
 | `write_change_brief` | Writes a version's [brief](agents.md#briefs-what-a-change-is-for) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
 | `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
 | `claim_work_order` | Claims a [work order](agents.md#work-orders-delegating-one-task) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
+| `submit_work_order_plan` | Submits a version of a work order's [plan](agents.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
 
 Besides the path arguments (`ns`, `repo`, `number`, `change`), the tools
 that send something take it as `body`, exactly the JSON the API operation

@@ -501,6 +501,7 @@ async fn delegate(
         } else {
             ContentTrust::parse(&f.content_trust).unwrap_or_default()
         },
+        plan: None,
     };
     let result = if errors.is_empty() {
         state

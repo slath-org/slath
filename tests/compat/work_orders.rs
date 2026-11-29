@@ -453,7 +453,7 @@ pub fn claimed_with(w: &World, extra: Value) -> Claimed {
     (claimer, task, git, dir)
 }
 
-fn events(w: &World, n: i32) -> Vec<(String, String, String)> {
+pub fn events(w: &World, n: i32) -> Vec<(String, String, String)> {
     w.api(
         &w.alice,
         "GET",
@@ -668,7 +668,7 @@ pub fn url_with(w: &World, token: &str) -> String {
 }
 
 /// Waits until merge request `n` has `k` revisions.
-fn wait_revisions(w: &World, n: i64, k: i64) {
+pub fn wait_revisions(w: &World, n: i64, k: i64) {
     let start = std::time::Instant::now();
     while w
         .api(&w.alice, "GET", &format!("/merge-requests/{n}"), None)

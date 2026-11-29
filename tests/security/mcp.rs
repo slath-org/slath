@@ -142,7 +142,10 @@ fn setup(s: &TestServer, token: &str, dir: &Path) -> Fixture {
         "POST",
         "/api/v1/repos/alice/proj/work-orders",
         Some(token),
-        Some(&json!({"target": {"issue": issue}, "bot": "proj-agent", "goal": "Fix the crash"})),
+        Some(
+            &json!({"target": {"issue": issue}, "bot": "proj-agent", "goal": "Fix the crash",
+                     "plan": "optional"}),
+        ),
     );
     assert_eq!(r.status, 201, "{}", r.body);
     Fixture { head, issue }
@@ -342,6 +345,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             format!("{r}/work-orders/1/state"),
         ),
         (
+            "list_work_order_plans",
+            repo(json!({"number": 1})),
+            format!("{r}/work-orders/1/plans"),
+        ),
+        (
             "get_merge_request_state",
             mr(json!({})),
             format!("{r}/merge-requests/1/state"),
@@ -537,6 +545,8 @@ fn write_outcome((status, body): (u16, String)) -> (u16, Value) {
                             | "expires_at"
                             | "request_id"
                             | "payload_sha256"
+                            // Each plan submitted is the next version.
+                            | "version"
                     ) {
                         *v = Value::Null;
                     } else {
@@ -580,6 +590,7 @@ fn replay_writes(visibility: &str) {
                         "summary": {"intent": "Fix the crash"}});
     let brief = json!({"schema": "slath-brief/2",
                        "items": [{"kind": "motivation", "text": "Starts again"}]});
+    let plan = json!({"approach": "Guard the parser", "paths": ["src/**"]});
     let h = &f.head;
     let writes: Vec<(&str, Value, String, Option<Value>)> = vec![
         (
@@ -605,6 +616,12 @@ fn replay_writes(visibility: &str) {
             with(json!({"number": 1, "body": brief})),
             format!("{r}/merge-requests/1/briefs"),
             Some(brief.clone()),
+        ),
+        (
+            "submit_work_order_plan",
+            with(json!({"number": 1, "body": plan})),
+            format!("{r}/work-orders/1/plans"),
+            Some(plan.clone()),
         ),
     ];
     assert_eq!(

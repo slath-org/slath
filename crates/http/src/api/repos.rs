@@ -228,6 +228,9 @@ pub struct UpdateRepo {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<i32>, nullable)]
     pub context_retention_days: Option<Option<i32>>,
+    /// Whether new work orders ask their bot for a plan first: `none`
+    /// (the default), `optional`, or `required`.
+    pub work_order_plan: Option<String>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
@@ -280,12 +283,13 @@ pub async fn update_repo(
         entire_import: u.context_entire_import,
         visibility: u.context_visibility.as_deref(),
         retention_days: u.context_retention_days,
-        work_order_plan: None,
+        work_order_plan: u.work_order_plan.as_deref(),
     };
     if context.detail.is_some()
         || context.entire_import.is_some()
         || context.visibility.is_some()
         || context.retention_days.is_some()
+        || context.work_order_plan.is_some()
     {
         svc.set_context_settings(&subject, &a, &context).await?;
     }

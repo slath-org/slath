@@ -814,6 +814,15 @@ impl Services {
                 "Choose writers, readers, or off.",
             ));
         }
+        if let Some(p) = settings.work_order_plan
+            && crate::plans::PlanMode::parse(p).is_none()
+        {
+            return Err(ServiceError::invalid(
+                "work_order_plan",
+                "invalid",
+                "Choose none, optional, or required.",
+            ));
+        }
         if let Some(Some(days)) = settings.retention_days
             && !(1..=RETENTION_MAX_DAYS).contains(&days)
         {
@@ -838,6 +847,9 @@ impl Services {
         }
         if let Some(r) = settings.retention_days {
             data.insert("context_retention_days".into(), r.into());
+        }
+        if let Some(p) = settings.work_order_plan {
+            data.insert("work_order_plan".into(), p.into());
         }
         self.audit(
             subject,

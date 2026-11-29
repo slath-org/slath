@@ -23,8 +23,8 @@ use crate::routes::{Access, RouteExt};
 /// One item of a state read.
 #[derive(Serialize, ToSchema)]
 pub struct StateItem {
-    /// `goal`, `merge_request`, `change_version`, `status`, `approval`,
-    /// `verdict`, `open_thread`, or `merge_blocker`.
+    /// `goal`, `plan`, `plan_approval`, `merge_request`, `change_version`,
+    /// `status`, `approval`, `verdict`, `open_thread`, or `merge_blocker`.
     pub kind: &'static str,
     /// The API path of the record it comes from.
     pub record: String,
@@ -205,12 +205,34 @@ pub async fn get_order_state(
         Ok(m) => m,
         Err(e) => return AppError::from(e).into_response(),
     };
+    let plans_path = format!("{path}/plans");
+    let plans = match get(&state, &parts, &plans_path).await {
+        Ok(p) => items_of(&p),
+        Err(r) => return *r,
+    };
     let mut items = vec![StateItem {
         kind: "goal",
         record: path,
         evidence: "claimed",
         value: order,
     }];
+    // The newest plan is its author's claim; the approved one a decision.
+    if let Some(newest) = plans.last() {
+        items.push(StateItem {
+            kind: "plan",
+            record: plans_path.clone(),
+            evidence: "claimed",
+            value: newest.clone(),
+        });
+    }
+    if let Some(approved) = plans.iter().rev().find(|p| !p["approved_at"].is_null()) {
+        items.push(StateItem {
+            kind: "plan_approval",
+            record: plans_path,
+            evidence: "decided",
+            value: approved.clone(),
+        });
+    }
     for n in mrs {
         match mr_items(&state, &parts, (&ns, &repo), n).await {
             Ok(i) => items.extend(i),

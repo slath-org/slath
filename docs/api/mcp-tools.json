@@ -1232,6 +1232,34 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "A work order's plan versions, oldest first.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/work-orders/{number}/plans`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
+      "name": "list_work_order_plans"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, approvals and other verdicts\n(with `stale`), open threads, and what blocks merging. Each item is\nwhat its `record` returns for it, with the same authorization.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/state`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,
@@ -1576,6 +1604,41 @@
         "type": "object"
       },
       "name": "write_merge_request_brief"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Adds a plan version: the order's task token, or a person with write\naccess. Refused for ended orders and orders with `plan: none` (409),\nand for secrets and paths outside the order's scope (422).\n\nRuns `POST /api/v1/repos/{ns}/{repo}/work-orders/{number}/plans` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "submit_work_order_plan"
     }
   ]
 }

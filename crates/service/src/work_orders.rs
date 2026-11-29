@@ -81,6 +81,10 @@ pub struct NewOrder {
     /// Whose text and merge requests the task token reads.
     #[serde(default)]
     pub content_trust: ContentTrust,
+    /// Whether the bot submits a plan first; the repository's default
+    /// when left out.
+    #[serde(default)]
+    pub plan: Option<crate::plans::PlanMode>,
 }
 
 /// An order as its readers see it.
@@ -98,6 +102,8 @@ pub struct OrderView {
     pub creator: Option<String>,
     pub reviewers: Vec<String>,
     pub ended_by: Option<String>,
+    /// Where the order's plans stand.
+    pub plans: crate::plans::PlanState,
 }
 
 impl OrderView {
@@ -121,6 +127,8 @@ pub enum TaskItem<'a> {
     },
     /// Reporting a status on a commit.
     Commit(&'a str),
+    /// The order itself (its plans), by ID.
+    Order(uuid::Uuid),
 }
 
 tokio::task_local! {
@@ -205,7 +213,7 @@ pub fn withheld_reason(origin: Origin) -> String {
     )
 }
 
-fn text_field(
+pub(crate) fn text_field(
     field: &str,
     text: Option<&str>,
     max: usize,
@@ -470,6 +478,10 @@ impl Services {
         }
         self.refuse_secrets(texts)?;
 
+        let plan = match o.plan {
+            Some(p) => p.as_str().to_owned(),
+            None => slath_db::work_orders::plan_default(&self.pool, a.repo.id).await?,
+        };
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let order = slath_db::work_orders::insert(
@@ -494,7 +506,7 @@ impl Services {
                 required_checks: &checks,
                 reviewer_ids: &reviewer_ids,
                 content_trust: o.content_trust.as_str(),
-                plan: "none",
+                plan: &plan,
             },
         )
         .await
@@ -721,6 +733,7 @@ impl Services {
             bot: name(Some(order.bot_id)).await?.unwrap_or_default(),
             creator: name(order.creator_id).await?,
             ended_by: name(order.ended_by).await?,
+            plans: self.plan_state(order.id).await?,
             reviewers,
             order,
         })
@@ -1034,6 +1047,8 @@ impl Services {
                     Ok(authz::TASK_NEW_MR)
                 }
             }
+            TaskItem::Order(id) if id == order.id => Ok(authz::TASK_ON_ORDER),
+            TaskItem::Order(_) => Err("order.target"),
             TaskItem::Commit(oid) => {
                 if slath_db::work_orders::is_order_head(
                     &self.pool,
@@ -1393,6 +1408,8 @@ impl Services {
             "expires_at": o.expires_at.format(&time::format_description::well_known::Rfc3339).ok(),
             "required_checks": o.required_checks,
             "content_trust": o.content_trust,
+            "plan": o.plan,
+            "approved_plan": self.plan_state(o.id).await.ok().and_then(|p| p.approved),
             "state": o.state,
             "end_reason": o.end_reason,
             "untrusted_content": true,

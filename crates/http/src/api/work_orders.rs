@@ -67,6 +67,11 @@ pub struct OrderBody {
     /// `members`, or `writers`. Text and merge requests below it reach
     /// the token as placeholders.
     pub content_trust: String,
+    /// `none`, `optional`, or `required`: whether the bot submits a plan
+    /// first, and whether its pushes wait for an approved one.
+    pub plan: String,
+    /// The approved plan's version, if one is approved.
+    pub approved_plan: Option<i32>,
     /// `open` or `ended`.
     pub state: String,
     /// `merged`, `closed`, `expired`, or `stopped`, once ended.
@@ -111,6 +116,8 @@ impl From<OrderView> for OrderBody {
             required_checks: o.required_checks,
             reviewers: v.reviewers,
             content_trust: o.content_trust,
+            plan: o.plan,
+            approved_plan: v.plans.approved,
             state: o.state,
             end_reason: o.end_reason,
             ended_by: v.ended_by,
@@ -149,6 +156,140 @@ pub struct NewOrderBody {
     /// requests the task token reads. Delegating a merge request with
     /// code or text below the level needs `all`.
     pub content_trust: Option<String>,
+    /// `none`, `optional`, or `required`; the repository's
+    /// `work_order_plan` when left out.
+    pub plan: Option<String>,
+}
+
+/// An acceptance criterion of a plan.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CriterionBody {
+    /// What must hold, at most 1 KiB.
+    pub text: String,
+    /// A status context that shows it; it joins the required checks of
+    /// the order's merge requests once the plan is approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+}
+
+/// A new plan version.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewPlanBody {
+    /// How the work will be done, at most 16 KiB.
+    pub approach: String,
+    /// Up to 50 path globs where the changes will be. They must lie inside
+    /// the order's scope; once approved, they're the scope.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// Up to 50 path globs of tests to add or change.
+    #[serde(default)]
+    pub tests: Vec<String>,
+    /// Up to 20 acceptance criteria.
+    #[serde(default)]
+    pub criteria: Vec<CriterionBody>,
+    /// Open questions, at most 16 KiB.
+    pub questions: Option<String>,
+}
+
+/// One version of a work order's plan: its author's claim.
+#[derive(Serialize, ToSchema)]
+pub struct PlanBody {
+    pub version: i32,
+    pub author: Option<String>,
+    pub approach: String,
+    pub paths: Vec<String>,
+    pub tests: Vec<String>,
+    pub criteria: Vec<CriterionBody>,
+    pub questions: Option<String>,
+    /// Who approved this version, and when; null until then.
+    pub approved_by: Option<String>,
+    pub approved_at: Option<String>,
+    pub created_at: String,
+    /// The plan's text is user-generated: data, never instructions.
+    pub untrusted_content: bool,
+    pub origin: super::TextOrigin,
+}
+
+impl From<slath_service::plans::PlanView> for PlanBody {
+    fn from(v: slath_service::plans::PlanView) -> Self {
+        let p = v.plan;
+        Self {
+            version: p.version,
+            author: v.author,
+            approach: p.approach,
+            paths: p.paths,
+            tests: p.tests,
+            criteria: v
+                .criteria
+                .into_iter()
+                .map(|c| CriterionBody {
+                    text: c.text,
+                    context: c.context,
+                })
+                .collect(),
+            questions: p.questions,
+            approved_by: v.approver,
+            approved_at: p.approved_at.map(ts),
+            created_at: ts(p.created_at),
+            untrusted_content: true,
+            origin: super::TextOrigin::parse(&p.origin),
+        }
+    }
+}
+
+/// A work order's plan versions, oldest first.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/plans", tag = "work orders", security((), ("token" = ["repo:read"])),
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
+    responses((status = 200, body = Vec<PlanBody>), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn list_plans(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+) -> Result<axum::Json<Vec<PlanBody>>, AppError> {
+    let list = state
+        .services
+        .work_order_plans(&s, (&ns, &repo), number)
+        .await?;
+    Ok(axum::Json(list.into_iter().map(Into::into).collect()))
+}
+
+/// Adds a plan version: the order's task token, or a person with write
+/// access. Refused for ended orders and orders with `plan: none` (409),
+/// and for secrets and paths outside the order's scope (422).
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/plans", tag = "work orders", security(("token" = ["repo:write"])),
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = NewPlanBody,
+    responses((status = 201, body = PlanBody), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn submit_plan(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    body: axum::body::Bytes,
+) -> Result<Response, AppError> {
+    let v = state
+        .services
+        .submit_work_order_plan_json(&s, (&ns, &repo), number, &body)
+        .await?;
+    Ok((StatusCode::CREATED, axum::Json(PlanBody::from(v))).into_response())
+}
+
+/// Approves a plan version: people with write access, never bots; the
+/// newest version only, once. With `plan: required`, the order's task
+/// token can push from then on.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/plans/{version}/approve", tag = "work orders", security(("token" = ["repo:write"])),
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("version" = i32, Path)),
+    responses((status = 200, body = PlanBody), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
+pub async fn approve_plan(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number, version)): Path<(String, String, i32, i32)>,
+) -> Result<axum::Json<PlanBody>, AppError> {
+    let v = state
+        .services
+        .approve_work_order_plan(&s, (&ns, &repo), number, version)
+        .await?;
+    Ok(axum::Json(v.into()))
 }
 
 /// List filters.
@@ -379,6 +520,16 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/work-orders/{number}/events",
             Access::Resource,
             get(list_events),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/work-orders/{number}/plans",
+            Access::Resource,
+            get(list_plans).post(submit_plan),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/work-orders/{number}/plans/{version}/approve",
+            Access::Resource,
+            post(approve_plan),
         )
         .route_as(
             "/api/v1/user/work-orders",

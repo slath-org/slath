@@ -116,6 +116,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "nested in BriefBody, which carries the markers",
     ),
     (
+        "CriterionBody",
+        "text",
+        "nested in PlanBody, which carries the markers",
+    ),
+    (
         "HeldFinding",
         "description",
         "Slath's own text: a push protection rule's description",

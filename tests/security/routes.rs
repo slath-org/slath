@@ -60,6 +60,7 @@ fn concrete(template: &str, missing: bool, head: &str) -> String {
             "{team}" => "devs".to_owned(),
             "{n}" | "{number}" => "1".to_owned(),
             "{position}" | "{pos}" => "0".to_owned(),
+            "{version}" => "1".to_owned(),
             "{op}" if template.contains("/settings/state/") => "archive".to_owned(),
             "{op}" => "suspend".to_owned(),
             "{id}" | "{delivery}" => "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6".to_owned(),

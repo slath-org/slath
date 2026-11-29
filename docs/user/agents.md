@@ -181,7 +181,8 @@ same thing) and its `evidence`: `observed`, `reported`, `claimed`, or
 a model, so an agent can bring a person up to speed from it.
 
 Agents learn about orders in three ways: a repository webhook for the
-`work_order` event (`created`, `claimed`, `ended`), polling
+`work_order` event (`created`, `claimed`, `planned`, `plan_approved`,
+`ended`), polling
 `GET /api/v1/user/work-orders`, or the MCP tools
 `list_assigned_work_orders` and `get_work_order`. The iteration endpoint
 of an order's merge request includes the order as `work_order`.
@@ -223,6 +224,51 @@ A task token acts with the bot's own role, but only for the order:
   that refused it.
 - It stops working when the order ends, when it's renewed, and while a
   freeze covers the bot.
+
+### Plans before code
+
+An order can ask the bot to say how it means to do the work before it
+writes code, so you can correct course while that's cheap. Its `plan`
+setting decides:
+
+| `plan` | What happens |
+|---|---|
+| `none` (default) | The bot starts at once. Plans are refused. |
+| `optional` | The bot can submit a plan; nothing waits for it. |
+| `required` | The bot is expected to submit a plan for a person to approve. |
+
+New orders get the repository's default, which admins set with
+`PATCH …/repos/<ns>/<repo>` and `work_order_plan`; an order's `plan`
+field changes it for one order.
+
+The bot submits a plan with its task token (MCP:
+`submit_work_order_plan`):
+
+```sh
+curl -H "Authorization: Bearer $TASK_TOKEN" -H 'Content-Type: application/json' \
+  https://slath.example.org/api/v1/repos/acme/app/work-orders/3/plans -d '{
+  "approach": "Teach the tokenizer trailing commas, then the parser.",
+  "paths": ["src/parser/**"],
+  "tests": ["tests/parser/**"],
+  "criteria": [
+    {"text": "Every example in the grammar parses", "context": "ci/parser"},
+    {"text": "Error messages stay the same"}
+  ],
+  "questions": "Should a trailing comma in a call be an error?"
+}'
+```
+
+- **Versions:** each submission is a new version (1, 2, …); none is ever
+  changed. People with write access can write one too.
+- **Approving:** `POST …/work-orders/<n>/plans/<version>/approve`. Anyone with write
+  access can approve, you included when you wrote the plan; bots never
+  can. Only the newest version can be approved. A newer version waits for
+  its own approval; until then the last approved one applies.
+- **Limits:** `paths` must lie inside the order's own `scope`, if it has
+  one; a plan can't widen it. Text is refused if it contains a secret.
+- **Reading:** `GET …/work-orders/<n>/plans` lists every version (MCP:
+  `list_work_order_plans`), the order shows `plan` and `approved_plan`,
+  and the order's state read adds the newest plan and the approval.
 
 ### What the bot reads: content trust
 
