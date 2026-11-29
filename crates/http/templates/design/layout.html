@@ -50,7 +50,7 @@
 {%- call cat::entry("page", "Page and page heading", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The page: its heading, then its sections, 32 px apart (24 px in compact). The heading holds the one <code>h1</code>, an optional state line under it, the page's actions on the title's row, and an optional one-sentence introduction.</dd>
-  <dt>Markup</dt><dd><code>div.page</code> &gt; <code>header.page-head</code> (<code>div.page-head-row</code> with the <code>h1</code> and <code>div.page-head-actions</code>; optional <code>p.page-head-meta</code> and <code>p.page-head-intro</code>), then the sections.</dd>
+  <dt>Markup</dt><dd><code>div.page</code> &gt; <code>header.page-head</code> (<code>div.page-head-row</code> with the <code>h1</code> and <code>div.page-head-actions</code>; optional <code>p.page-head-meta</code> and <code>p.page-head-intro</code>), then the sections. The state line is a row of items with gaps between them, so its state label comes first and the sentence after it is one <code>span</code>; a link or name directly in the line would get gaps around it, also before a comma.</dd>
   <dt>Variants</dt><dd>With or without actions, state line, introduction. On narrow screens the actions wrap below the title. A page that is one form is <code>div.page.page-form</code>, the narrow column (36 rem): its heading with one sentence on what the form does, then the form; with a context it sits in the page after the context header. A form with long text or the Markdown editor (new issue, editing a comment) is <code>page-form-wide</code> (48 rem). A profile (a user, a bot, an organization) is <code>header.page-head.page-head-profile</code>: its 64 px avatar <code>img.page-head-avatar</code>, then <code>div.page-head-text</code> with the row, the state line, and the introduction; the title is the display name, the state line starts with the account name. An error page (not found, sign-in required, something went wrong) is a form page without a form: the <code>h1</code> says what went wrong in the person's words, the introduction what to do, then the ways on as buttons (Sign in first when that may help) and the reference an administrator needs, the status and the request ID, in secondary text. Not found and not allowed look the same.</dd>
   <dt>Accessibility</dt><dd>Exactly one <code>h1</code>. The actions follow the title in reading order. At most one primary action.</dd>
   <dt>Not for</dt><dd>The code pages, whose <code>h1</code> is for screen readers and whose place shows in the breadcrumb.</dd>
@@ -61,7 +61,7 @@
     <p class="type-title">Add the stack component <span class="text-secondary">!12</span></p>
     <div class="page-head-actions"><a class="button" href="#page">Check out{% call m::icon(ctx, "chevron-down") %}{% endcall %}</a><a class="button button-primary" href="#page">Merge</a></div>
   </div>
-  <p class="page-head-meta"><span class="state-label state-open">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Open</span> alice wants to merge 2 revisions of <code>stack</code> into <code>main</code></p>
+  <p class="page-head-meta"><span class="state-label state-open">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Open</span> <span>alice wants to merge 2 revisions of <code>stack</code> into <code>main</code></span></p>
 </header>
 {%- endcall %}
 {%- call cat::example("A form page: the narrow column, its heading, then the form.") %}

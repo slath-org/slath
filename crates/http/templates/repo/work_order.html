@@ -18,7 +18,8 @@
     </div>
     {%- endif %}
   </div>
-  <p class="page-head-meta"><span class="state-label state-{{ state_look.0 }}">{% call m::icon(ctx, state_look.1) %}{% endcall %}{{ state }}</span> For <a href="{{ target.0 }}">{{ target.1 }}</a>, delegated to {% call p::who(ctx, bot, false) %}{% endcall %} by {% call p::who(ctx, creator, false) %}{% endcall %} {% call c::time(created) %}{% endcall %}</p>
+  <p class="page-head-meta"><span class="state-label state-{{ state_look.0 }}">{% call m::icon(ctx, state_look.1) %}{% endcall %}{{ state }}</span>
+    <span>For <a href="{{ target.0 }}">{{ target.1 }}</a>, delegated to {% call p::who(ctx, bot, false) %}{% endcall %} by {% call p::who(ctx, creator, false) %}{% endcall %} {% call c::time(created) %}{% endcall %}</span></p>
 </header>
 <dl class="facts">
   <dt>Branches</dt><dd><code>{{ prefix }}…</code></dd>

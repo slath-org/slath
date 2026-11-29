@@ -36,6 +36,8 @@ test("conf_agent_13_an_issue_is_delegated_to_a_bot_from_its_page", async ({ page
   // The order's page.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Work order \d+$/);
   await expect(page.locator(".page-head-meta .state-label")).toHaveText("Open");
+  // The sentence after the state is one item, so no gap opens before its comma.
+  await expect(page.locator(".page-head-meta > *")).toHaveCount(2);
   await expect(page.getByText("0 of 5")).toBeVisible();
   await expect(page.getByRole("region", { name: "Goal" })).toContainText(title);
   await expect(page.getByRole("region", { name: "Events" })).toContainText("work_order.create");
