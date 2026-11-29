@@ -1,28 +1,37 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The MCP tool list: every tool is a `GET` operation of the API, and the
-//! committed `docs/api/mcp-tools.json` matches the code. Regenerate with
+//! The MCP tool list: every read tool is a `GET` operation of the API,
+//! every write tool a `POST` one, and the committed
+//! `docs/api/mcp-tools.json` matches the code. Regenerate with
 //! `SLATH_UPDATE_SNAPSHOTS=1 just api-check`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use slath_http::api::mcp::{TOOL_DEFS, TOOLS};
+use slath_http::api::mcp::{TOOL_DEFS, TOOLS, WRITE_TOOLS};
 
 #[test]
 fn conf_agent_04_every_tool_is_an_api_read() {
     let built: Vec<_> = TOOL_DEFS.iter().map(|t| t.name).collect();
-    let wanted: Vec<_> = TOOLS.iter().map(|(n, _)| *n).collect();
-    assert_eq!(built, wanted, "a tool's operation is missing or not a GET");
+    let wanted: Vec<_> = TOOLS.iter().chain(WRITE_TOOLS).map(|(n, _)| *n).collect();
+    assert_eq!(
+        built, wanted,
+        "a tool's operation is missing or has another method"
+    );
     for t in TOOL_DEFS.iter() {
         let d = &t.definition;
+        let write = WRITE_TOOLS.iter().any(|(n, _)| *n == t.name);
         assert!(
             !d["description"].as_str().unwrap().starts_with('\n'),
             "{}: its operation has no summary",
             t.name
         );
-        assert_eq!(d["annotations"]["readOnlyHint"], true, "{}", t.name);
+        assert_eq!(d["annotations"]["readOnlyHint"], !write, "{}", t.name);
         assert_eq!(d["inputSchema"]["additionalProperties"], false);
         for (name, schema) in d["inputSchema"]["properties"].as_object().unwrap() {
             let ty = schema["type"].as_str();
+            if write && name == "body" {
+                assert_eq!(ty, Some("object"), "{}.body", t.name);
+                continue;
+            }
             assert!(
                 matches!(ty, Some("string" | "integer" | "boolean")),
                 "{}.{name}: unexpected schema {schema}",
@@ -30,6 +39,49 @@ fn conf_agent_04_every_tool_is_an_api_read() {
             );
         }
     }
+}
+
+#[test]
+fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
+    for t in TOOL_DEFS
+        .iter()
+        .filter(|t| WRITE_TOOLS.iter().any(|(n, _)| *n == t.name))
+    {
+        let d = &t.definition;
+        let required: Vec<_> = d["inputSchema"]["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let has_body = d["inputSchema"]["properties"].get("body").is_some();
+        assert_eq!(has_body, t.name != "claim_work_order", "{}", t.name);
+        assert_eq!(required.contains(&"body"), has_body, "{}", t.name);
+        assert_eq!(d["annotations"]["openWorldHint"], false, "{}", t.name);
+        assert_eq!(d["annotations"]["idempotentHint"], false, "{}", t.name);
+        assert_eq!(
+            d["annotations"]["destructiveHint"],
+            t.name == "claim_work_order",
+            "{}",
+            t.name
+        );
+        assert!(
+            d["description"]
+                .as_str()
+                .unwrap()
+                .contains("Runs `POST /api/v1/"),
+            "{}",
+            t.name
+        );
+    }
+    // The record's body is the published schema, so agents can build one.
+    let upload = TOOL_DEFS
+        .iter()
+        .find(|t| t.name == "upload_context_record")
+        .unwrap();
+    let body = &upload.definition["inputSchema"]["properties"]["body"];
+    assert_eq!(body["properties"]["schema"]["const"], "slath-context/1");
+    assert!(body.get("$id").is_none() && body.get("$schema").is_none());
 }
 
 #[test]

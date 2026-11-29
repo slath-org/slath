@@ -817,6 +817,44 @@ fn conf_agent_17_anchors_outside_the_diff_are_refused_with_their_location() {
     assert!(errors.iter().all(|e| e["code"] == "anchor"), "{errors:?}");
     assert!(w.list(&w.alice, &id, "").is_empty(), "nothing is kept");
 
+    // MCP's write tools refuse the same places with the same pointers.
+    let wrong = pointing(json!([{"path": "nope.txt"}]));
+    let mcp = |name: &str, mut arguments: Value| {
+        arguments["ns"] = json!("alice");
+        arguments["repo"] = json!("demo");
+        arguments["number"] = json!(w.n);
+        let r = w.s.client().api_with(
+            "POST",
+            "/api/mcp",
+            Some(&w.alice),
+            Some(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                         "params": {"name": name, "arguments": arguments}})),
+            &[
+                ("accept", "application/json, text/event-stream"),
+                ("mcp-protocol-version", "2025-11-25"),
+            ],
+        );
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()["result"].clone()
+    };
+    for result in [
+        mcp(
+            "write_change_brief",
+            json!({"change": id, "body": wrong.clone()}),
+        ),
+        mcp("write_merge_request_brief", json!({"body": wrong})),
+    ] {
+        assert_eq!(result["isError"], true, "{result}");
+        let problem = &result["structuredContent"];
+        assert_eq!(problem["status"], 422, "{result}");
+        assert_eq!(problem["errors"][0]["field"], "/items/1/anchors/0");
+        assert_eq!(
+            problem["errors"][0]["message"],
+            "nope.txt isn't in this diff."
+        );
+    }
+    assert!(w.list(&w.alice, &id, "").is_empty(), "nothing is kept");
+
     // Valid places: lines of a hunk on either side, and whole files (also
     // one without hunks on that side). Slath keeps each line anchor's
     // hash, and the API leaves it out, so a read brief can be sent again.

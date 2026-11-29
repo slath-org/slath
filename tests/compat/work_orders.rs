@@ -1395,3 +1395,124 @@ fn conf_agent_13_the_bot_page_sets_work_orders_only() {
         "false"
     );
 }
+
+/// One MCP tool call as `token`: the JSON-RPC result.
+fn mcp_call(w: &World, token: &str, name: &str, arguments: Value) -> Value {
+    let r = w.s.client().api_with(
+        "POST",
+        "/api/mcp",
+        Some(token),
+        Some(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": {"name": name, "arguments": arguments}})),
+        &[
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-protocol-version", "2025-11-25"),
+        ],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    r.json()["result"].clone()
+}
+
+#[test]
+fn conf_agent_26_bots_claim_and_write_through_mcp() {
+    let w = World::start();
+    let (claimer, first, git, dir) = claimed(&w);
+    let demo = json!({"ns": "alice", "repo": "demo"});
+    let args = |extra: Value| {
+        let mut v = demo.clone();
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        v
+    };
+
+    // Claiming through MCP renews the task token, as the API does.
+    let claim = mcp_call(&w, &claimer, "claim_work_order", args(json!({"number": 1})));
+    assert_eq!(claim["isError"], false, "{claim}");
+    let task = claim["structuredContent"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(task.starts_with("slath_tsk_"), "{claim}");
+    assert_eq!(w.api(&first, "GET", "", None).status, 401);
+    assert_eq!(w.api(&task, "GET", "", None).status, 200);
+
+    // The claim token writes nothing else through MCP either.
+    let record = json!({"schema": "slath-context/1", "agent": {"name": "coder"},
+                        "summary": {"intent": "Fix the parser"}});
+    let brief = json!({"schema": "slath-brief/2",
+                       "items": [{"kind": "motivation", "text": "Parses again"}]});
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/fix", "title": "Fix the parser"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    let head = git
+        .ok(dir.path(), &["rev-parse", "wo/1/fix"])
+        .trim()
+        .to_owned();
+    let writes = [
+        (
+            "upload_context_record",
+            args(json!({"body": record})),
+            "/context-records".to_owned(),
+            Some(record.clone()),
+        ),
+        (
+            "write_change_brief",
+            args(json!({"number": n, "change": head, "body": brief})),
+            format!("/merge-requests/{n}/changes/{head}/briefs"),
+            Some(brief.clone()),
+        ),
+        (
+            "write_merge_request_brief",
+            args(json!({"number": n, "body": brief})),
+            format!("/merge-requests/{n}/briefs"),
+            Some(brief.clone()),
+        ),
+    ];
+    for (tool, a, path, body) in &writes {
+        let api = w.api(&claimer, "POST", path, body.clone());
+        assert!(api.status >= 400, "{tool}: {}", api.body);
+        let mcp = mcp_call(&w, &claimer, tool, a.clone());
+        assert_eq!(mcp["isError"], true, "{tool}: {mcp}");
+        assert_eq!(
+            mcp["structuredContent"]["status"], api.status,
+            "{tool}: {mcp}"
+        );
+    }
+
+    // The task token writes through MCP as through the API, and each
+    // write is an event of its order under the operation it ran.
+    let before = events(&w, 1).len();
+    for (tool, a, path, body) in &writes {
+        let api = w.api(&task, "POST", path, body.clone());
+        let mcp = mcp_call(&w, &task, tool, a.clone());
+        assert_eq!(
+            mcp["isError"],
+            api.status >= 400,
+            "{tool}: {mcp} vs {}",
+            api.body
+        );
+        if tool.contains("brief") {
+            assert_eq!(api.status, 201, "{tool}: {}", api.body);
+        }
+    }
+    let after = events(&w, 1);
+    assert_eq!(after.len(), before + 2 * writes.len(), "{after:?}");
+    for route in [
+        "POST /context-records",
+        "POST /merge-requests/{number}/changes/{change}/briefs",
+        "POST /merge-requests/{number}/briefs",
+    ] {
+        let seen = after.iter().filter(|(a, _, _)| a == route).count();
+        assert_eq!(seen, 2, "{route}: {after:?}");
+    }
+    assert!(
+        !after.iter().any(|(a, _, _)| a.contains("mcp")),
+        "{after:?}"
+    );
+}

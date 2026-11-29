@@ -455,15 +455,18 @@ fn conf_agent_06_the_secret_corpus_is_refused_on_every_ingest_path() {
         "/summary/open_items/0",
         "/transcript/0/text",
     ];
-    let refused = |r: &slath_tests::http::Resp, rule: &str, at: &str, text: &str| {
-        assert_eq!(r.status, 422, "{rule} in {at}: {}", r.body);
-        assert!(r.body.contains("\"secret\""), "{rule}: {}", r.body);
-        assert!(r.body.contains(at), "{rule} in {at}: {}", r.body);
-        assert!(r.body.contains(&format!("({rule})")), "{rule}: {}", r.body);
+    let refused_as = |status: u64, body: &str, rule: &str, at: &str, text: &str| {
+        assert_eq!(status, 422, "{rule} in {at}: {body}");
+        assert!(body.contains("\"secret\""), "{rule}: {body}");
+        assert!(body.contains(at), "{rule} in {at}: {body}");
+        assert!(body.contains(&format!("({rule})")), "{rule}: {body}");
         // The excerpt is redacted: no line of the sample comes back whole.
         for line in text.lines().filter(|l| l.len() > 24) {
-            assert!(!r.body.contains(line), "{rule}: {}", r.body);
+            assert!(!body.contains(line), "{rule}: {body}");
         }
+    };
+    let refused = |r: &slath_tests::http::Resp, rule: &str, at: &str, text: &str| {
+        refused_as(u64::from(r.status), &r.body, rule, at, text);
     };
     for (i, (rule, text)) in block.iter().enumerate() {
         // Through the API, in a different field each time.
@@ -485,6 +488,18 @@ fn conf_agent_06_the_secret_corpus_is_refused_on_every_ingest_path() {
             );
             refused(&r, rule, at, text);
         }
+        // Through MCP, with the API's problem document.
+        let reply: Value = serde_json::from_str(&w.mcp_call(
+            &w.bot,
+            "upload_context_record",
+            json!({"body": rec}),
+        ))
+        .unwrap();
+        let result = &reply["result"];
+        assert_eq!(result["isError"], true, "{rule}: {result}");
+        let text_of = result["content"][0]["text"].as_str().unwrap();
+        let status = result["structuredContent"]["status"].as_u64().unwrap();
+        refused_as(status, text_of, rule, at, text);
 
         // Through the Entire import: in the prompt, which the record leaves
         // out, and in the transcript, at the checkpoint's own places.

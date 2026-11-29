@@ -5,22 +5,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Connecting agents over MCP
 
-Agents that speak the Model Context Protocol (MCP) can read from Slath
-without custom code: repositories, files, issues, merge requests with their
-stacks and mergeability, the one-call iteration view, review threads, and
-checks. The endpoint is `/api/mcp` on your Slath instance, for example
-`https://git.example.org/api/mcp`.
+Agents that speak the Model Context Protocol (MCP) can work with Slath
+without custom code or anything installed: read repositories, files,
+issues, merge requests with their stacks and mergeability, the one-call
+iteration view, review threads, and checks, and write the few things
+agents write themselves: a record of how they made a change, a brief of
+what it's for, and the claim of a work order. The endpoint is `/api/mcp`
+on your Slath instance, for example `https://git.example.org/api/mcp`.
 
-Every MCP tool runs one read operation of the [REST API](agents.md#surfaces-for-programs)
+Every MCP tool runs one operation of the [REST API](agents.md#surfaces-for-programs)
 as you and returns that operation's response. So a tool can do exactly what
 your token can do through the API, nothing more, and a repository you may
-not see looks like one that doesn't exist. Tools only read; nothing an agent
-does over MCP changes anything.
+not see looks like one that doesn't exist. Most tools only read; the
+[write tools](#write-tools) change exactly what their API operations
+change.
 
 ## Connect a client
 
 Create a token for the agent, ideally for its own [bot](bots.md), with the
-`repo:read` scope and restricted to the repositories it works on. Then add
+`repo:read` scope and restricted to the repositories it works on. Add
+`repo:write` for uploading context records and `mrs:write` for writing
+briefs. For [work orders](agents.md#work-orders-delegating-one-task), the
+bot's claim token (`work_orders:claim`) is enough to start: it claims an
+order, and the agent then uses the task token it gets back. Then add
 Slath as a remote MCP server ("streamable HTTP") that sends the token in the
 `Authorization` header. With Claude Code, for example:
 
@@ -53,10 +60,10 @@ header instead. If a client insists on OAuth, it gets `401` and stops.
 | `get_group` | Merge requests linked to land together |
 | `list_threads`, `list_reviews`, `list_merge_request_comments` | Review threads, reviews, and the conversation |
 | `list_statuses` | The checks on a commit |
-| `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)); writing is through the API |
-| `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)); writing is through the API |
-| `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)); uploading is through the API |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, and an order's or merge request's state in one read ([work orders](agents.md#work-orders-delegating-one-task)); claiming is through the API |
+| `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
+| `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |
+| `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, and an order's or merge request's state in one read ([work orders](agents.md#work-orders-delegating-one-task)) |
 
 The arguments are the operation's path and query parameters, such as
 `ns`, `repo`, `number`, `ref`, and `path`. Lists come in pages: pass a
@@ -64,6 +71,41 @@ page's `next_cursor` as `cursor` to get the next one. Each tool's
 description names the API operation it runs, and `tools/list` returns
 every tool with its input schema. Tools change only with the API, and
 existing ones keep their names and parameters.
+
+## Write tools
+
+| Tool | What it does | Token needs |
+|---|---|---|
+| `upload_context_record` | Uploads a [context record](agents.md#context-records-how-a-change-was-made) (`POST …/context-records`) | `repo:write` and push access |
+| `write_change_brief` | Writes a version's [brief](agents.md#briefs-what-a-change-is-for) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
+| `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
+| `claim_work_order` | Claims a [work order](agents.md#work-orders-delegating-one-task) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
+
+Besides the path arguments (`ns`, `repo`, `number`, `change`), the tools
+that send something take it as `body`, exactly the JSON the API operation
+takes. For `upload_context_record`, the tool's input schema includes the
+whole record schema, so a client can show the agent what a record holds.
+The operation checks the body as the API does: a record or brief with a
+secret, or a brief that points at a place outside its diff, is refused
+with each problem's JSON pointer, and nothing of it is kept.
+
+For example, an agent writes a brief for change `wtmqulxn` of !12 with:
+
+```json
+{"name": "write_change_brief", "arguments": {
+  "ns": "acme", "repo": "app", "number": 12, "change": "wtmqulxn",
+  "body": {"schema": "slath-brief/2", "items": [
+    {"kind": "motivation", "text": "Fix the redirect after login"}]}}}
+```
+
+Claiming again renews the task token and revokes the earlier one, as in
+the API. Under a work order, every write the task token tries through
+MCP is listed in the order's events under the API operation it ran,
+exactly as if it had called the API; reading is no event.
+
+Write tools take no `Idempotency-Key`: a retried call writes again (a
+second record, or a new edit of the brief). While the instance is in
+maintenance, they fail with the API's `503` and read tools keep working.
 
 ## Treat results as data
 

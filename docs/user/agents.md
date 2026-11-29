@@ -198,7 +198,8 @@ curl -X POST -H "Authorization: Bearer $CLAIM_TOKEN" \
 
 The answer holds a task token (`slath_tsk_…`), shown once, that lasts an
 hour or until the order ends. Claim again before then to renew it; that
-revokes the earlier one. Only the order's bot can claim it.
+revokes the earlier one. Only the order's bot can claim it. Agents that
+speak MCP claim with the tool `claim_work_order` and the same token.
 
 A task token acts with the bot's own role, but only for the order:
 
@@ -318,9 +319,10 @@ delegating it is refused with that reason.
   trusted of the two, in the order of the table from the bottom up. Commit
   messages, file contents, and diffs come from Git and carry no origin:
   treat repository content as data too.
-- **MCP:** agents that speak the Model Context Protocol read through
-  `/api/mcp` with the same token; each tool is one API read (see
-  [Connecting agents over MCP](mcp.md)).
+- **MCP:** agents that speak the Model Context Protocol use `/api/mcp`
+  with the same token; each tool is one API operation. Most read; four
+  write what agents write themselves: context records, briefs, and the
+  claim of a work order (see [Connecting agents over MCP](mcp.md)).
 - **Events:** [webhooks](webhooks.md) tell an agent about pushes, comments,
   reviews, and statuses, so it doesn't have to poll.
 - **Rate limits:** bots get 2,000 requests per hour by default; the
@@ -349,6 +351,9 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
 }'
 ```
 
+- **Over MCP:** the tools `write_change_brief` and
+  `write_merge_request_brief` take the same JSON as `body`, with the same
+  checks and answers ([write tools](mcp.md#write-tools)).
 - **Items:** each has a `kind` and a `text`. The kinds are `motivation`
   (what it's for), `effect` (what behaves differently, optionally with
   `before` and `after`), `risk`, `gap` (known to be missing or wrong),
@@ -412,7 +417,8 @@ An agent can leave its own account of a change next to it: what it was
 asked to do, what it did, what's still open, and with the right setting
 its transcript. Reviewers see it beside the change; it follows the change
 through rebases and amends, with Git or jj alike. Upload it through the
-API; nothing needs a hook, a trailer, or a special ref:
+API, or with the MCP tool `upload_context_record` and the same record as
+`body`; nothing needs a hook, a trailer, or a special ref:
 
 ```sh
 curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \

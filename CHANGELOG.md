@@ -28,6 +28,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A work order's merge requests need the order's required checks on top of branch protection's and ask its reviewers when they open.
 - A bot can be set to work only through work orders: its own tokens and SSH keys then only read and claim orders, set on its page, by API, or in a bootstrap file.
 - Work orders reach agents by the `work_order` webhook event, the pull API, and MCP read tools; an order's merge requests show their order in the iteration endpoint.
+- Agents that speak MCP upload context records, write briefs, and claim work orders with four write tools, checked and answered exactly like the API's operations.
 - A work order's or merge request's state comes in one read (API and MCP): goal, change versions, checks, verdicts, open threads, and blockers, each linked to its record.
 - Issues and merge requests have Delegate to a bot for writers; a work order's page shows its limits, merge requests, and events, and can stop it.
 - A work order's task token reads only text from members (or, if chosen, writers or everyone); other text reaches it as a placeholder, on the API and MCP.

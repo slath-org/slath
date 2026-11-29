@@ -1255,6 +1255,327 @@
         "type": "object"
       },
       "name": "get_merge_request_state"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Uploads a record in the `slath-context/1` schema (push permission).\nSecrets are refused with each finding's JSON pointer and line, and\nnothing of the request is kept.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/context-records` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "additionalProperties": false,
+            "description": "What an agent uploads with POST /api/v1/repos/{ns}/{repo}/context-records. Every value is the uploader's claim and is shown as untrusted text. The server also enforces the limits [limits] context_record_max_bytes (whole body) and context_transcript_entries.",
+            "properties": {
+              "agent": {
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "tool": {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "artifacts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "sha256"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "binding": {
+                "description": "A merge request (and optionally one of its changes by display ID), or a commit of an open merge request.",
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "change": {
+                        "pattern": "^[k-z]{32}$",
+                        "type": "string"
+                      },
+                      "merge_request": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "merge_request"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "commit": {
+                        "pattern": "^[0-9a-f]{40}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "commit"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "initiated_by": {
+                "description": "Username of the person who asked for the work; they must be able to read the repository.",
+                "type": "string"
+              },
+              "redactions": {
+                "description": "How often each redaction rule matched; never the values.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "rule": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "rule",
+                    "count"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "schema": {
+                "const": "slath-context/1"
+              },
+              "summary": {
+                "additionalProperties": false,
+                "properties": {
+                  "intent": {
+                    "maxLength": 16384,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "open_items": {
+                    "items": {
+                      "maxLength": 16384,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
+                  "outcome": {
+                    "maxLength": 16384,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "intent"
+                ],
+                "type": "object"
+              },
+              "transcript": {
+                "description": "Accepted only when the repository's context_detail is full.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "description": "When it happened (RFC 3339), as the agent says.",
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "prompt",
+                        "response",
+                        "tool_call",
+                        "tool_result"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "maxLength": 200,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "schema",
+              "agent",
+              "summary"
+            ],
+            "title": "Agent context record (slath-context/1)",
+            "type": "object"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "upload_context_record"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Exchanges the calling bot's `work_orders:claim` credential for a task\ntoken of an order assigned to it. Claiming again renews the token and\nrevokes the order's earlier ones. Never stored for idempotent replay.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/work-orders/{number}/claim`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
+      "name": "claim_work_order"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Writes a brief in the `slath-brief/2` schema for a version of a change\n(its latest without `commit`): the merge request's author or someone\nwho may push its source branch, while it's open. Writing again adds an\nedit. Secrets are refused with each finding's JSON pointer and line.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/merge-requests/{number}/changes/{change}/briefs` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "The request's JSON body: {schema: \"slath-brief/2\", items: [{kind, text, before?, after?, anchors?: [{path, side?, start?, end?}]}], commit?}; kind is motivation, effect, risk, gap, rollout, or verification, only effects have before and after, and anchors must be in the version's diff",
+            "type": "object"
+          },
+          "change": {
+            "description": "The change's display ID, its first 8 characters, or a version's commit",
+            "type": "string"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "change",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "write_change_brief"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Writes the merge request's own brief for a revision (its current one\nwithout `revision`), in the `slath-brief/2` schema: the behavioral view\nacross its changes, whose anchors point into the revision's diff (merge\nbase to head). The same people may write it as a change's brief, while\nit's open; writing again adds an edit.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/merge-requests/{number}/briefs` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "The request's JSON body: {schema: \"slath-brief/2\", items: [...], revision?}: the items as for a change's brief, with anchors into the revision's diff",
+            "type": "object"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "write_merge_request_brief"
     }
   ]
 }

@@ -152,7 +152,9 @@ pub(crate) fn task_action(
     if !task || matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return None;
     }
-    let route = route.strip_prefix("/api/v1/repos/{ns}/{repo}").unwrap_or(route);
+    let route = route
+        .strip_prefix("/api/v1/repos/{ns}/{repo}")
+        .unwrap_or(route);
     Some((format!("{method} {route}"), path.to_owned()))
 }
 

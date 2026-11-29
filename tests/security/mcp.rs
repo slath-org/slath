@@ -423,10 +423,6 @@ fn conf_agent_04_private_read_rows_of_the_matrix_agree_with_the_api() {
 /// tool and its REST operation (one test per visibility, so they run in
 /// parallel).
 fn replay(visibility: &str) {
-    let matrix = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/matrix.csv"),
-    )
-    .unwrap();
     let s = TestServer::start_full(&[PROJ, OTHER], LIMITS);
     let dir = tempfile::tempdir().unwrap();
     let mut alice = s.login("alice", PASSWORD);
@@ -442,67 +438,11 @@ fn replay(visibility: &str) {
         slath_http::api::mcp::TOOLS.len(),
         "every tool is replayed"
     );
-
-    // (role, credential) -> token; `session` cells use an unrestricted token.
-    let mut tokens: Vec<(&str, String, String)> = Vec::new();
-    for (name, role) in PEOPLE {
-        s.create_user(name, PASSWORD, false);
-        if *role != "none" {
-            let r = submit(
-                &mut alice,
-                "/alice/proj/settings/access",
-                "/alice/proj/settings/access",
-                &[("username", name), ("role", role)],
-            );
-            assert_eq!(r.status, 303, "{name}: {}", r.body);
-        }
-        let mut web = s.login(name, PASSWORD);
-        tokens.push((
-            role,
-            "session".to_owned(),
-            create_token(&mut web, "all", &["repo:write", "user:read"]),
-        ));
-        if *role == "admin" {
-            for scope in [
-                "repo:read",
-                "repo:write",
-                "issues:write",
-                "mrs:write",
-                "statuses:write",
-                "user:read",
-                "user:write",
-            ] {
-                tokens.push((
-                    role,
-                    format!("token:{scope}"),
-                    create_token(&mut web, scope, &[scope]),
-                ));
-            }
-            // Only site administrators can create `admin` tokens in the UI.
-            let admin = create_token(&mut web, "admin", &["user:read"]);
-            s.db.execute(&format!(
-                "UPDATE access_tokens SET scopes = ARRAY['admin'] WHERE token_prefix = '{}'",
-                &admin["slath_pat_".len().."slath_pat_".len() + 8]
-            ));
-            tokens.push((role, "token:admin".to_owned(), admin));
-            // Nobody creates a person's claim token; the matrix still has
-            // the cell, so make one the same way.
-            let claim = create_token(&mut web, "claim", &["user:read"]);
-            s.db.execute(&format!(
-                "UPDATE access_tokens SET scopes = ARRAY['work_orders:claim'] WHERE token_prefix = '{}'",
-                &claim["slath_pat_".len().."slath_pat_".len() + 8]
-            ));
-            tokens.push((role, "token:work_orders:claim".to_owned(), claim));
-            let other = create_token(&mut web, "other", &["repo:write"]);
-            s.db.execute(&format!(
-                "UPDATE access_tokens SET repo_ids = ARRAY[(SELECT id FROM repositories WHERE name = 'other')] \
-                 WHERE token_prefix = '{}'",
-                &other["slath_pat_".len().."slath_pat_".len() + 8]
-            ));
-            tokens.push((role, "token-other:repo:write".to_owned(), other));
-        }
-    }
-
+    let tokens = principals(&s, &mut alice);
+    let matrix = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/matrix.csv"),
+    )
+    .unwrap();
     let mut c = s.client();
     let mut failures = Vec::new();
     let mut rows = 0;
@@ -570,6 +510,244 @@ fn replay(visibility: &str) {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn conf_agent_26_public_write_rows_of_the_matrix_agree_with_the_api() {
+    replay_writes("public");
+}
+
+#[test]
+fn conf_agent_26_private_write_rows_of_the_matrix_agree_with_the_api() {
+    replay_writes("private");
+}
+
+/// A write's outcome without what differs between two equal writes: IDs,
+/// times, tokens, payload hashes (each upload has its own), and request
+/// IDs. Any success is 200, as a tool result carries no status.
+fn write_outcome((status, body): (u16, String)) -> (u16, Value) {
+    fn blank(v: &mut Value) {
+        match v {
+            Value::Object(m) => {
+                for (k, v) in m.iter_mut() {
+                    if matches!(
+                        k.as_str(),
+                        "id" | "created_at"
+                            | "token"
+                            | "expires_at"
+                            | "request_id"
+                            | "payload_sha256"
+                    ) {
+                        *v = Value::Null;
+                    } else {
+                        blank(v);
+                    }
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(blank),
+            _ => {}
+        }
+    }
+    let mut v = serde_json::from_str(&body).unwrap_or(Value::String(body));
+    blank(&mut v);
+    (if status < 300 { 200 } else { status }, v)
+}
+
+/// Replays the matrix's `repo.push` rows for one visibility through each
+/// write tool and its REST operation: the same status and body (IDs and
+/// times aside). Uploading a record follows the row's push policy.
+fn replay_writes(visibility: &str) {
+    let s = TestServer::start_full(&[PROJ, OTHER], LIMITS);
+    let dir = tempfile::tempdir().unwrap();
+    let mut alice = s.login("alice", PASSWORD);
+    let alice_token = create_token(
+        &mut alice,
+        "setup",
+        &["repo:write", "mrs:write", "issues:write"],
+    );
+    let f = setup(&s, &alice_token, dir.path());
+    let tokens = principals(&s, &mut alice);
+    let r = "/api/v1/repos/alice/proj";
+    let repo = json!({"ns": "alice", "repo": "proj"});
+    let with = |extra: Value| {
+        let mut v = repo.clone();
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        v
+    };
+    let record = json!({"schema": "slath-context/1", "agent": {"name": "coder"},
+                        "summary": {"intent": "Fix the crash"}});
+    let brief = json!({"schema": "slath-brief/2",
+                       "items": [{"kind": "motivation", "text": "Starts again"}]});
+    let h = &f.head;
+    let writes: Vec<(&str, Value, String, Option<Value>)> = vec![
+        (
+            "upload_context_record",
+            with(json!({"body": record})),
+            format!("{r}/context-records"),
+            Some(record.clone()),
+        ),
+        (
+            "claim_work_order",
+            with(json!({"number": 1})),
+            format!("{r}/work-orders/1/claim"),
+            None,
+        ),
+        (
+            "write_change_brief",
+            with(json!({"number": 1, "change": h, "body": brief})),
+            format!("{r}/merge-requests/1/changes/{h}/briefs"),
+            Some(brief.clone()),
+        ),
+        (
+            "write_merge_request_brief",
+            with(json!({"number": 1, "body": brief})),
+            format!("{r}/merge-requests/1/briefs"),
+            Some(brief.clone()),
+        ),
+    ];
+    assert_eq!(
+        writes.len(),
+        slath_http::api::mcp::WRITE_TOOLS.len(),
+        "every write tool is replayed"
+    );
+    let matrix = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/matrix.csv"),
+    )
+    .unwrap();
+    let mut c = s.client();
+    let mut failures = Vec::new();
+    let mut allowed = std::collections::BTreeMap::<&str, usize>::new();
+    let mut denied = std::collections::BTreeMap::<&str, usize>::new();
+    for line in matrix.lines().filter(|l| l.starts_with("repo.push,")) {
+        let cols: Vec<&str> = line.split(',').collect();
+        let (vis, state, subject, role, credential, expect) =
+            (cols[1], cols[2], cols[3], cols[4], cols[5], cols[6]);
+        if vis != visibility
+            || !matches!(state, "active" | "archived")
+            || subject == "suspended"
+            || subject == "bot"
+        {
+            continue;
+        }
+        s.db.execute(&format!(
+            "UPDATE repositories SET visibility = '{vis}', state = '{state}' WHERE name = 'proj'"
+        ));
+        let token = match subject {
+            "anon" => None,
+            _ => Some(
+                tokens
+                    .iter()
+                    .find(|(r, cr, _)| *r == role && cr == credential)
+                    .map(|(_, _, t)| t.as_str())
+                    .unwrap_or_else(|| panic!("no token for {line}")),
+            ),
+        };
+        for (tool, args, rest, body) in &writes {
+            let r = c.api("POST", rest, token, body.as_ref());
+            let api = write_outcome(outcome(r.status, &r.body));
+            let mcp = write_outcome(tool_outcome(&mut c, token, tool, args));
+            if api != mcp {
+                failures.push(format!("{line} {tool}: API {api:?}, MCP {mcp:?}"));
+            }
+            *if mcp.0 < 300 {
+                &mut allowed
+            } else {
+                &mut denied
+            }
+            .entry(tool)
+            .or_default() += 1;
+            if *tool == "upload_context_record" && (mcp.0 == 200) != (expect == "allow") {
+                failures.push(format!("{line} {tool}: got {}, policy {expect}", mcp.0));
+            }
+        }
+    }
+    for (tool, ..) in &writes {
+        // People never claim orders; bots do (the work order tests).
+        if *tool != "claim_work_order" {
+            assert!(
+                allowed.get(tool).is_some_and(|n| *n > 0),
+                "{tool}: nothing allowed"
+            );
+        }
+        assert!(
+            denied.get(tool).is_some_and(|n| *n > 0),
+            "{tool}: nothing denied"
+        );
+    }
+    assert!(
+        failures.is_empty(),
+        "{} disagreements:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// The people of [`PEOPLE`] as collaborators of `alice/proj`, and a token
+/// for each credential the matrix names: (role, credential, token);
+/// `session` cells use an unrestricted token.
+fn principals(s: &TestServer, alice: &mut Client) -> Vec<(&'static str, String, String)> {
+    let mut tokens: Vec<(&'static str, String, String)> = Vec::new();
+    for (name, role) in PEOPLE {
+        s.create_user(name, PASSWORD, false);
+        if *role != "none" {
+            let r = submit(
+                alice,
+                "/alice/proj/settings/access",
+                "/alice/proj/settings/access",
+                &[("username", name), ("role", role)],
+            );
+            assert_eq!(r.status, 303, "{name}: {}", r.body);
+        }
+        let mut web = s.login(name, PASSWORD);
+        tokens.push((
+            role,
+            "session".to_owned(),
+            create_token(&mut web, "all", &["repo:write", "user:read"]),
+        ));
+        if *role == "admin" {
+            for scope in [
+                "repo:read",
+                "repo:write",
+                "issues:write",
+                "mrs:write",
+                "statuses:write",
+                "user:read",
+                "user:write",
+            ] {
+                tokens.push((
+                    role,
+                    format!("token:{scope}"),
+                    create_token(&mut web, scope, &[scope]),
+                ));
+            }
+            // Only site administrators can create `admin` tokens in the UI.
+            let admin = create_token(&mut web, "admin", &["user:read"]);
+            s.db.execute(&format!(
+                "UPDATE access_tokens SET scopes = ARRAY['admin'] WHERE token_prefix = '{}'",
+                &admin["slath_pat_".len().."slath_pat_".len() + 8]
+            ));
+            tokens.push((role, "token:admin".to_owned(), admin));
+            // Nobody creates a person's claim token; the matrix still has
+            // the cell, so make one the same way.
+            let claim = create_token(&mut web, "claim", &["user:read"]);
+            s.db.execute(&format!(
+                "UPDATE access_tokens SET scopes = ARRAY['work_orders:claim'] WHERE token_prefix = '{}'",
+                &claim["slath_pat_".len().."slath_pat_".len() + 8]
+            ));
+            tokens.push((role, "token:work_orders:claim".to_owned(), claim));
+            let other = create_token(&mut web, "other", &["repo:write"]);
+            s.db.execute(&format!(
+                "UPDATE access_tokens SET repo_ids = ARRAY[(SELECT id FROM repositories WHERE name = 'other')] \
+                 WHERE token_prefix = '{}'",
+                &other["slath_pat_".len().."slath_pat_".len() + 8]
+            ));
+            tokens.push((role, "token-other:repo:write".to_owned(), other));
+        }
+    }
+
+    tokens
 }
 
 #[test]
@@ -750,6 +928,14 @@ fn conf_agent_04_transport_follows_the_protocol() {
             "list_threads",
             json!({"ns": "alice", "repo": "proj", "number": 1, "resolved": "no"}),
         ),
+        (
+            "upload_context_record",
+            json!({"ns": "alice", "repo": "proj"}),
+        ),
+        (
+            "upload_context_record",
+            json!({"ns": "alice", "repo": "proj", "body": "{}"}),
+        ),
     ] {
         let v = rpc(&mut c, None, "tools/call", &call(name, args.clone()));
         assert_eq!(code(v), Some(-32602), "{name} {args}");
@@ -790,5 +976,17 @@ fn conf_agent_04_transport_follows_the_protocol() {
         &call("get_repo", json!({"ns": "alice", "repo": "proj"})),
     );
     assert_eq!(v["result"]["isError"], false, "{v}");
+    // Write tools are refused as their operations are.
+    let v = rpc(
+        &mut c,
+        None,
+        "tools/call",
+        &call(
+            "upload_context_record",
+            json!({"ns": "alice", "repo": "proj", "body": {}}),
+        ),
+    );
+    assert_eq!(v["result"]["isError"], true, "{v}");
+    assert_eq!(v["result"]["structuredContent"]["status"], 503, "{v}");
     s.db.execute("DELETE FROM instance_settings WHERE key = 'maintenance'");
 }

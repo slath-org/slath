@@ -310,7 +310,8 @@ pub async fn maintenance_guard(
 ) -> Response {
     use axum::http::Method;
     let maint = state.services.maintenance();
-    // MCP requests are all POSTs; its tools run reads only.
+    // MCP requests are all POSTs; the operations its tools run pass this
+    // guard themselves: its write tools are refused there, its reads go on.
     let read = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
         || req.uri().path() == "/api/mcp";
     if maint.is_on() && !read {
