@@ -116,11 +116,28 @@ pub fn panel(f: &Facts) -> Panel {
         },
         paths(f.outside_scope.as_deref().unwrap_or_default()),
     );
-    row("Sensitive paths", paths(&f.sensitive_paths));
+    // Agents get instruction files from the target branch, so changes to
+    // them apply once merged. They're sensitive paths too; their own line
+    // says so once, and the sensitive and class lines leave them out.
+    let instructions = f.classes.iter().find(|c| c.class == "instructions");
+    let is_instructions = |p: &String| instructions.is_some_and(|c| c.paths.contains(p));
+    row(
+        "Sensitive paths",
+        f.sensitive_paths
+            .iter()
+            .filter(|p| !is_instructions(p))
+            .map(|p| path(p))
+            .collect(),
+    );
+    row(
+        "Agent instructions, used after merge",
+        instructions.map(|c| paths(&c.paths)).unwrap_or_default(),
+    );
     row(
         "Path classes",
         f.classes
             .iter()
+            .filter(|c| c.class != "instructions")
             .map(|c| Item {
                 path: None,
                 note: Some(match c.paths.as_slice() {
@@ -165,6 +182,19 @@ pub fn panel(f: &Facts) -> Panel {
         f.mode_changes
             .iter()
             .map(|m| about(&m.path, mode_note(m.old_mode.as_deref(), &m.new_mode)))
+            .collect(),
+    );
+    row(
+        "Hidden characters",
+        f.hidden_characters
+            .iter()
+            .map(|h| {
+                let mut note = format!("line {}: {}", h.line, h.code_points.join(", "));
+                if h.instructions {
+                    note.push_str(", in agent instructions");
+                }
+                about(&h.path, note)
+            })
             .collect(),
     );
     row(
@@ -249,6 +279,91 @@ mod tests {
         assert_eq!(
             notes,
             ["ci (.github/workflows/a.yml)", "migration (2 files)"]
+        );
+    }
+
+    #[test]
+    fn agent_instructions_have_their_own_line() {
+        let f = Facts {
+            sensitive_paths: vec!["AGENTS.md".into(), ".slath/paths.toml".into()],
+            classes: vec![
+                slath_service::facts::ClassFact {
+                    class: "instructions".into(),
+                    paths: vec!["AGENTS.md".into()],
+                },
+                slath_service::facts::ClassFact {
+                    class: "ci".into(),
+                    paths: vec![".github/workflows/a.yml".into()],
+                },
+            ],
+            ..Facts::default()
+        };
+        let p = panel(&f);
+        let rows: Vec<_> = p
+            .rows
+            .iter()
+            .map(|r| {
+                let items: Vec<_> = r
+                    .items
+                    .iter()
+                    .map(|i| {
+                        i.path
+                            .clone()
+                            .or_else(|| i.note.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect();
+                (r.label, items)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Sensitive paths", vec![".slath/paths.toml".to_owned()]),
+                (
+                    "Agent instructions, used after merge",
+                    vec!["AGENTS.md".to_owned()]
+                ),
+                (
+                    "Path classes",
+                    vec!["ci (.github/workflows/a.yml)".to_owned()]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn hidden_characters_name_line_and_code_points() {
+        let f = Facts {
+            hidden_characters: vec![
+                slath_service::facts::HiddenFact {
+                    path: "AGENTS.md".into(),
+                    line: 3,
+                    code_points: vec!["U+202E".into(), "U+200B".into()],
+                    instructions: true,
+                },
+                slath_service::facts::HiddenFact {
+                    path: "src/a.rs".into(),
+                    line: 9,
+                    code_points: vec!["U+E0068".into()],
+                    instructions: false,
+                },
+            ],
+            ..Facts::default()
+        };
+        let p = panel(&f);
+        assert_eq!(p.rows[0].label, "Hidden characters");
+        let notes: Vec<_> = p.rows[0]
+            .items
+            .iter()
+            .filter_map(|i| i.note.as_deref())
+            .collect();
+        assert_eq!(
+            notes,
+            [
+                "line 3: U+202E, U+200B, in agent instructions",
+                "line 9: U+E0068"
+            ]
         );
     }
 

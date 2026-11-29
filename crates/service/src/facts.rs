@@ -63,6 +63,21 @@ pub struct SecretFact {
     pub tier: &'static str,
 }
 
+/// An added line with hidden characters (bidi controls, zero-width or tag
+/// characters).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct HiddenFact {
+    pub path: String,
+    pub line: u32,
+    /// Its distinct hidden characters in order, as `U+XXXX`.
+    pub code_points: Vec<String>,
+    /// Whether the file is an agent instruction file.
+    pub instructions: bool,
+}
+
+/// The most hidden-character lines one diff's facts list.
+pub const HIDDEN_MAX: usize = 200;
+
 /// A path class the diff touches, with its changed paths.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ClassFact {
@@ -87,6 +102,9 @@ pub struct Facts {
     pub deleted_tests: Vec<String>,
     pub added_binaries: Vec<String>,
     pub mode_changes: Vec<ModeChange>,
+    /// Added lines with hidden characters, those in agent instruction
+    /// files first.
+    pub hidden_characters: Vec<HiddenFact>,
     pub secrets: Vec<SecretFact>,
     /// What couldn't be computed exactly, in words.
     pub incomplete: Vec<String>,
@@ -145,6 +163,8 @@ struct GitFile {
     dependency: Option<DependencyFact>,
     /// The scanner's findings on its added lines, with fingerprints.
     secrets: Vec<(SecretFact, String)>,
+    /// Its added lines with hidden characters: line and code points.
+    hidden: Vec<(u32, Vec<String>)>,
 }
 
 /// What Git alone says about a diff. It depends only on the two object
@@ -227,7 +247,18 @@ impl Services {
             ..Facts::default()
         };
         let mut outside = Vec::new();
+        let instructions = classes.get("instructions");
         for f in &git.files {
+            let path = f.touched.last().cloned().unwrap_or_default();
+            let is_instructions = instructions.is_some_and(|c| c.matches(path.as_bytes()));
+            facts
+                .hidden_characters
+                .extend(f.hidden.iter().map(|(line, code_points)| HiddenFact {
+                    path: path.clone(),
+                    line: *line,
+                    code_points: code_points.clone(),
+                    instructions: is_instructions,
+                }));
             for p in &f.touched {
                 if sensitive.matches(p.as_bytes()) && !facts.sensitive_paths.contains(p) {
                     facts.sensitive_paths.push(p.clone());
@@ -254,6 +285,14 @@ impl Services {
         }
         facts.outside_scope = scope.map(|_| outside);
         facts.classes.sort_by(|a, b| a.class.cmp(&b.class));
+        // Instruction files first; otherwise in diff order.
+        facts.hidden_characters.sort_by_key(|h| !h.instructions);
+        if facts.hidden_characters.len() > HIDDEN_MAX {
+            facts.hidden_characters.truncate(HIDDEN_MAX);
+            facts.incomplete.push(format!(
+                "More than {HIDDEN_MAX} added lines have hidden characters; the first {HIDDEN_MAX} are listed."
+            ));
+        }
         Ok(facts)
     }
 
@@ -322,6 +361,7 @@ impl Services {
                     mode_change: None,
                     dependency: None,
                     secrets: Vec::new(),
+                    hidden: Vec::new(),
                 })
                 .collect();
             git.incomplete.push(format!(
@@ -370,6 +410,7 @@ impl Services {
                 mode_change,
                 dependency,
                 secrets: Vec::new(),
+                hidden: if f.binary { Vec::new() } else { hidden_in(f) },
             };
             let (added, numbers) = added_text(f);
             if !f.binary && !added.is_empty() {
@@ -508,6 +549,21 @@ impl Services {
         facts.scope_source = scope.map(|(_, source)| source);
         Ok(facts)
     }
+}
+
+/// The added lines of `f` with hidden characters, each with its line
+/// number and distinct code points.
+fn hidden_in(f: &FileDiff) -> Vec<(u32, Vec<String>)> {
+    f.hunks
+        .iter()
+        .flat_map(|h| &h.lines)
+        .filter(|l| l.kind == LineKind::Added)
+        .filter_map(|l| {
+            let text = String::from_utf8_lossy(&l.text);
+            let found = slath_core::hidden_chars::code_points(&text);
+            (!found.is_empty()).then(|| (l.new_no.unwrap_or(0), found))
+        })
+        .collect()
 }
 
 /// The scanner's findings on `f`'s added lines, each with its fingerprint

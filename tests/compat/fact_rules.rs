@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Protection rules on facts: facts a protection names need an approval by
 //! a person, bots' approvals never meet them, and a protection can require
-//! every changed file to be viewed by a counting approver.
+//! every changed file to be viewed by a counting approver. Hidden
+//! characters are one of those facts.
 
 use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
@@ -50,8 +51,8 @@ fn bob_bot(s: &TestServer, alice: &str) -> String {
 }
 
 /// alice's repository with bob a writer, `protection` on main, and an MR
-/// whose one change adds a lockfile and deletes a test.
-fn start(protection: Value) -> (TestServer, String, String, i64) {
+/// whose one change adds a lockfile, deletes a test, and adds `extra` files.
+fn start_with(protection: Value, extra: &[(&str, &str)]) -> (TestServer, String, String, i64) {
     let s = TestServer::start();
     s.create_user("bob", PASSWORD, false);
     let (alice, bob) = (token(&s, "alice"), token(&s, "bob"));
@@ -89,6 +90,9 @@ fn start(protection: Value) -> (TestServer, String, String, i64) {
     )
     .unwrap();
     git.ok(w, &["rm", "-q", "tests/old_test.rs"]);
+    for (file, text) in extra {
+        std::fs::write(w.join(file), text).unwrap();
+    }
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["commit", "-q", "-m", "Add rand, drop a test"]);
     git.ok(w, &["push", "-q", &url, "topic"]);
@@ -113,6 +117,10 @@ fn start(protection: Value) -> (TestServer, String, String, i64) {
             == 1
     });
     (s, alice, bob, n)
+}
+
+fn start(protection: Value) -> (TestServer, String, String, i64) {
+    start_with(protection, &[])
 }
 
 /// The state and reason of requirement `key`, if the merge box has it.
@@ -194,6 +202,46 @@ fn conf_agent_14_facts_a_protection_names_need_a_persons_approval() {
         reason,
         "Changes dependencies and deletes tests; approved by bob."
     );
+}
+
+#[test]
+fn conf_agent_19_hidden_characters_need_a_persons_approval() {
+    // A tag character smuggled into a note.
+    let (s, alice, bob, n) = start_with(
+        json!({
+            "pattern": "main",
+            "required_approvals": 0,
+            "bots_count_as_approvers": true,
+            "fact_rules": ["hidden_characters"],
+        }),
+        &[("NOTES", "say\u{e0068}\u{e0069}\n")],
+    );
+    let f = api(
+        &s,
+        &alice,
+        "GET",
+        &format!("/alice/demo/merge-requests/{n}/facts"),
+        None,
+    )
+    .json();
+    assert_eq!(
+        f["hidden_characters"],
+        json!([{"path": "NOTES", "line": 1, "code_points": ["U+E0068", "U+E0069"],
+                "instructions": false}])
+    );
+    let (state, reason) = requirement(&s, &alice, n, "facts").unwrap();
+    assert_eq!(state, "unmet");
+    assert_eq!(
+        reason,
+        "Adds hidden characters. Needs an approval by a person."
+    );
+    let bot = bob_bot(&s, &alice);
+    approve(&s, &bot, n);
+    assert_eq!(requirement(&s, &alice, n, "facts").unwrap().0, "unmet");
+    approve(&s, &bob, n);
+    let (state, reason) = requirement(&s, &alice, n, "facts").unwrap();
+    assert_eq!(state, "met", "{reason}");
+    assert_eq!(reason, "Adds hidden characters; approved by bob.");
 }
 
 #[test]

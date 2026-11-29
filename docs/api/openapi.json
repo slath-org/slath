@@ -14321,6 +14321,37 @@
           }
         }
       },
+      "FactHidden": {
+        "type": "object",
+        "description": "An added line with hidden characters: text-direction controls,\nzero-width or tag characters.",
+        "required": [
+          "path",
+          "line",
+          "code_points",
+          "instructions"
+        ],
+        "properties": {
+          "code_points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its distinct hidden characters in order, as `U+XXXX`."
+          },
+          "instructions": {
+            "type": "boolean",
+            "description": "Whether the file is an agent instruction file (path class\n`instructions`); those lines come first."
+          },
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "FactModeChange": {
         "type": "object",
         "description": "A file whose mode changed, or an added executable or symbolic link.",
@@ -14447,6 +14478,7 @@
           "deleted_tests",
           "added_binaries",
           "mode_changes",
+          "hidden_characters",
           "secrets",
           "incomplete"
         ],
@@ -14477,6 +14509,13 @@
             "items": {
               "$ref": "#/components/schemas/FactDependency"
             }
+          },
+          "hidden_characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactHidden"
+            },
+            "description": "Added lines with hidden characters, at most 200."
           },
           "incomplete": {
             "type": "array",
@@ -17315,7 +17354,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`secrets`; others are 422 `fact_rules`."
+            "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`; others are 422 `fact_rules`."
           },
           "pattern": {
             "type": "string"
@@ -17503,7 +17542,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Facts of a merge request's diff that need an approval by a person:\n`outside_scope`, `dependencies`, `deleted_tests`, `added_binaries`,\n`mode_changes`, `secrets`."
+            "description": "Facts of a merge request's diff that need an approval by a person:\n`outside_scope`, `dependencies`, `deleted_tests`, `added_binaries`,\n`mode_changes`, `hidden_characters`, `secrets`."
           },
           "id": {
             "type": "string"

@@ -98,6 +98,7 @@
     {%- call f::option("checkbox", "fact_deleted_tests", "fact_deleted_tests", "1", "Deletes tests", form.has_fact("deleted_tests")) %}{% endcall %}
     {%- call f::option("checkbox", "fact_added_binaries", "fact_added_binaries", "1", "Adds binaries", form.has_fact("added_binaries")) %}{% endcall %}
     {%- call f::option("checkbox", "fact_mode_changes", "fact_mode_changes", "1", "Changes file modes", form.has_fact("mode_changes"), "Executables and symbolic links.") %}{% endcall %}
+    {%- call f::option("checkbox", "fact_hidden_characters", "fact_hidden_characters", "1", "Adds hidden characters", form.has_fact("hidden_characters"), "Text-direction controls, zero-width and tag characters, which can hide instructions.") %}{% endcall %}
     {%- call f::option("checkbox", "fact_secrets", "fact_secrets", "1", "Adds possible secrets", form.has_fact("secrets"), "What push protection warns about on added lines.") %}{% endcall %}
     {%- endcall %}
     {%- call f::option("checkbox", "require_viewed_files", "require_viewed_files", "1", "Every changed file viewed by an approver", form.require_viewed_files, "An approval records which files its approver had viewed; together they must cover every file.") %}{% endcall %}

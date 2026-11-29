@@ -69,7 +69,9 @@ fn fixture(git: &GitClient, w: &Path, url: &str) {
     git.ok(w, &["commit", "-q", "-m", "First"]);
     // Second: a sensitive path and a possible secret, built here so the
     // repository's own secret check doesn't see one.
-    write(w, "AGENTS.md", b"Be very nice.\n");
+    // Hidden characters in an instruction file: a bidi override and a
+    // zero-width space.
+    write(w, "AGENTS.md", "Be very\u{202e} ni\u{200b}ce.\n".as_bytes());
     let assignment = format!("{}word = \"{}\"\n", "pass", "Zq7rT2mW9xLp4vNs");
     write(
         w,
@@ -144,6 +146,9 @@ fn whole() -> Value {
             {"path": "run", "old_mode": null, "new_mode": "120000"},
             {"path": "run.sh", "old_mode": "100644", "new_mode": "100755"},
         ],
+        "hidden_characters": [{"path": "AGENTS.md", "line": 1,
+                               "code_points": ["U+202E", "U+200B"],
+                               "instructions": true}],
         "secrets": [{"path": "src/config.py", "line": 2, "rule": "generic-assignment",
                      "description": "Possible password or key in an assignment",
                      "tier": "warn"}],
@@ -203,6 +208,7 @@ fn conf_agent_14_facts_are_exact_for_git_jj_and_mixed_stacks() {
         .json();
         assert_eq!(first["sensitive_paths"], json!([]), "{branch}");
         assert_eq!(first["secrets"], json!([]), "{branch}");
+        assert_eq!(first["hidden_characters"], json!([]), "{branch}");
         assert_eq!(first["dependencies"].as_array().unwrap().len(), 2);
         assert_eq!(first["deleted_tests"], whole()["deleted_tests"]);
         assert_eq!(first["added_binaries"], json!(["logo.bin"]));
@@ -217,6 +223,7 @@ fn conf_agent_14_facts_are_exact_for_git_jj_and_mixed_stacks() {
         .json();
         assert_eq!(second["sensitive_paths"], json!(["AGENTS.md"]));
         assert_eq!(second["secrets"], whole()["secrets"]);
+        assert_eq!(second["hidden_characters"], whole()["hidden_characters"]);
         assert_eq!(second["deleted_tests"], json!([]));
         assert_eq!(second["added_binaries"], json!([]));
         assert_eq!(second["mode_changes"], json!([]));

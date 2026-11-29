@@ -1133,6 +1133,19 @@ pub struct FactModeChange {
     pub new_mode: String,
 }
 
+/// An added line with hidden characters: text-direction controls,
+/// zero-width or tag characters.
+#[derive(Serialize, ToSchema)]
+pub struct FactHidden {
+    pub path: String,
+    pub line: u32,
+    /// Its distinct hidden characters in order, as `U+XXXX`.
+    pub code_points: Vec<String>,
+    /// Whether the file is an agent instruction file (path class
+    /// `instructions`); those lines come first.
+    pub instructions: bool,
+}
+
 /// A possible secret on an added line. Its text is never included.
 #[derive(Serialize, ToSchema)]
 pub struct FactSecret {
@@ -1176,6 +1189,8 @@ pub struct FactsBody {
     /// Added or copied files Git treats as binary.
     pub added_binaries: Vec<String>,
     pub mode_changes: Vec<FactModeChange>,
+    /// Added lines with hidden characters, at most 200.
+    pub hidden_characters: Vec<FactHidden>,
     /// Push protection's scanner over the added lines, without what the
     /// default branch's allowlist allows.
     pub secrets: Vec<FactSecret>,
@@ -1236,6 +1251,16 @@ impl From<slath_service::facts::Facts> for FactsBody {
                     path: m.path,
                     old_mode: m.old_mode,
                     new_mode: m.new_mode,
+                })
+                .collect(),
+            hidden_characters: f
+                .hidden_characters
+                .into_iter()
+                .map(|h| FactHidden {
+                    path: h.path,
+                    line: h.line,
+                    code_points: h.code_points,
+                    instructions: h.instructions,
                 })
                 .collect(),
             secrets: f

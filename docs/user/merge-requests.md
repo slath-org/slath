@@ -937,6 +937,12 @@ apply; a long list shows five items and folds the rest.
 - **Outside the work order's scope:** for a merge request a bot opened
   under a [work order](agents.md) with a path scope, the changed files the
   scope doesn't cover.
+- **Agent instructions, used after merge:** changed agent instruction
+  files (the path class `instructions`, such as `AGENTS.md` or
+  `CLAUDE.md`). Agents get these files as they stand on the target branch
+  (see [work orders](agents.md#work-orders-delegating-one-task)), so a
+  change to them applies only once it's merged. They're sensitive paths
+  too, and listed only here.
 - **Sensitive paths:** changed files on the repository's
   [sensitive path list](bots.md#sensitive-paths).
 - **Path classes:** the [path classes](#path-classes) with changed files,
@@ -957,6 +963,13 @@ apply; a long list shows five items and folds the rest.
 - **Added binaries:** new files Git treats as binary.
 - **Mode changes:** files that became executable or stopped being so, and
   new executables and symbolic links.
+- **Hidden characters:** added lines with characters that change how
+  text reads without showing: text-direction controls, zero-width
+  characters, and tag characters, which can hide instructions from a
+  reviewer. Each line names its characters (`U+202E`), and lines in agent
+  instruction files come first. Diffs and other text show the characters
+  as `[U+202E]`. Joiners inside words of scripts that need them and in
+  emoji, and flag emoji, aren't reported.
 - **Possible secrets:** what push protection's scanner finds on added
   lines, including warnings that never block a push, without what the
   repository's allowlist allows. Only the place and the rule are shown,
@@ -975,7 +988,8 @@ A branch protection rule can make some facts need a person's review. Open
 **Stricter review for some changes** in the rule's form and, under
 **Needs an approval by a person when it**, tick what should: changes files
 outside its work order's scope, changes dependencies, deletes tests, adds
-binaries, changes file modes, or adds possible secrets. A merge request
+binaries, changes file modes, adds hidden characters, or adds possible
+secrets. A merge request
 into a protected branch with one of those facts then needs an approval
 that counts, by a person other than its author, for every change being
 merged. Bots' approvals never count for this, even where they count
@@ -989,7 +1003,7 @@ viewed when they approved. An approver who views more files later
 approves again, since an approval records what was viewed at that moment.
 In the API, a rule's `fact_rules` lists the facts (`outside_scope`,
 `dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,
-`secrets`) and `require_viewed_files` the other setting.
+`hidden_characters`, `secrets`) and `require_viewed_files` the other setting.
 
 ### Path classes
 

@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The Facts panel and API report added lines with hidden characters (text-direction controls, zero-width and tag characters), and protection can require a person's approval for them.
+- The Facts panel says when a merge request changes agent instruction files such as AGENTS.md, which apply to agents only after merge.
 - Work orders can ask the bot for a plan first: approach, paths, tests, and acceptance criteria, versioned and approved by a person; with "required", the bot can't push before the approval.
 - An approved plan's paths become the order's scope for the merge request's facts, and its criteria that name a status context become required checks.
 - Repositories can import Entire CLI checkpoint sessions as context records (experimental); pushes of agent context refs say to upload instead and link the guide's upload script.

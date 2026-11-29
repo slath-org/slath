@@ -1605,6 +1605,7 @@ struct RuleForm {
     fact_deleted_tests: Option<String>,
     fact_added_binaries: Option<String>,
     fact_mode_changes: Option<String>,
+    fact_hidden_characters: Option<String>,
     fact_secrets: Option<String>,
     require_viewed_files: Option<String>,
     /// One per line: `class by name, name`.
@@ -1648,6 +1649,7 @@ async fn save_protection(
         ("deleted_tests", &f.fact_deleted_tests),
         ("added_binaries", &f.fact_added_binaries),
         ("mode_changes", &f.fact_mode_changes),
+        ("hidden_characters", &f.fact_hidden_characters),
         ("secrets", &f.fact_secrets),
     ]
     .into_iter()

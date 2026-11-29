@@ -939,7 +939,7 @@ pub struct ProtectionRule {
     pub single_maintainer: bool,
     /// Facts of a merge request's diff that need an approval by a person:
     /// `outside_scope`, `dependencies`, `deleted_tests`, `added_binaries`,
-    /// `mode_changes`, `secrets`.
+    /// `mode_changes`, `hidden_characters`, `secrets`.
     pub fact_rules: Vec<String>,
     /// Every changed file must have been viewed by a counting approver.
     pub require_viewed_files: bool,
@@ -1332,7 +1332,7 @@ pub struct PostProtection {
     pub single_maintainer: bool,
     /// Facts that need an approval by a person: `outside_scope`,
     /// `dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,
-    /// `secrets`; others are 422 `fact_rules`.
+    /// `hidden_characters`, `secrets`; others are 422 `fact_rules`.
     #[serde(default)]
     pub fact_rules: Vec<String>,
     /// Every changed file must have been viewed by a counting approver.

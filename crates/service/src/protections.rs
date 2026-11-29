@@ -87,12 +87,13 @@ pub struct Effective {
 }
 
 /// The facts a protection rule can make need an approval by a person.
-pub const FACT_RULES: [&str; 6] = [
+pub const FACT_RULES: [&str; 7] = [
     "outside_scope",
     "dependencies",
     "deleted_tests",
     "added_binaries",
     "mode_changes",
+    "hidden_characters",
     "secrets",
 ];
 
@@ -106,6 +107,7 @@ pub fn fact_rule_phrase(rule: &str) -> &'static str {
         "deleted_tests" => "deletes tests",
         "added_binaries" => "adds binaries",
         "mode_changes" => "changes file modes",
+        "hidden_characters" => "adds hidden characters",
         "secrets" => "adds possible secrets",
         _ => "has a fact a rule names",
     }

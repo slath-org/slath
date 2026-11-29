@@ -157,7 +157,7 @@ For merging merge requests into a protected branch:
     of the merge request's diff that need an approval by a person other
     than the author, whatever bots' approvals count for otherwise: files
     outside its work order's scope, dependency changes, deleted tests,
-    added binaries, mode changes, or possible secrets (see
+    added binaries, mode changes, hidden characters, or possible secrets (see
     [facts](../user/merge-requests.md#facts)). In the API: `fact_rules`.
   - **Every changed file viewed by an approver** (off by default): every
     file of the diff must have been viewed by a counting approver when

@@ -19,6 +19,7 @@ fn has(f: &Facts, rule: &str) -> bool {
         "deleted_tests" => !f.deleted_tests.is_empty(),
         "added_binaries" => !f.added_binaries.is_empty(),
         "mode_changes" => !f.mode_changes.is_empty(),
+        "hidden_characters" => !f.hidden_characters.is_empty(),
         "secrets" => !f.secrets.is_empty(),
         _ => false,
     }
