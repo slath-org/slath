@@ -107,8 +107,13 @@ pub fn panel(f: &Facts) -> Panel {
         }
     };
     let paths = |v: &[String]| v.iter().map(|p| path(p)).collect::<Vec<_>>();
+    // An approved plan's paths are the order's scope from then on.
     row(
-        "Outside the work order's scope",
+        if f.scope_source == Some("plan") {
+            "Outside the approved plan"
+        } else {
+            "Outside the work order's scope"
+        },
         paths(f.outside_scope.as_deref().unwrap_or_default()),
     );
     row("Sensitive paths", paths(&f.sensitive_paths));
@@ -205,6 +210,18 @@ mod tests {
         f.deleted_tests.truncate(6);
         let p = panel(&f);
         assert_eq!((p.rows[0].shown().len(), p.rows[0].rest().len()), (6, 0));
+    }
+
+    #[test]
+    fn files_outside_an_approved_plan_say_so() {
+        let mut f = Facts {
+            outside_scope: Some(vec!["README.md".into()]),
+            scope_source: Some("order"),
+            ..Facts::default()
+        };
+        assert_eq!(panel(&f).rows[0].label, "Outside the work order's scope");
+        f.scope_source = Some("plan");
+        assert_eq!(panel(&f).rows[0].label, "Outside the approved plan");
     }
 
     #[test]
