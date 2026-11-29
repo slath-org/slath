@@ -156,11 +156,11 @@ conformance-report CASES *ARGS:
 tools-check:
     #!/usr/bin/env bash
     missing=()
-    for t in cargo-nextest cargo-deny cargo-sqlx zizmor npm python3; do
+    for t in cargo-nextest cargo-deny cargo-sqlx zizmor npm python3 curl jq; do
         command -v "$t" >/dev/null || missing+=("$t")
     done
     if [ ${#missing[@]} -gt 0 ]; then
-        echo "not on PATH: ${missing[*]}. Run 'just setup' and put ~/.cargo/bin on PATH (Node 24 for npm; see docs/dev/setup.md)." >&2
+        echo "not on PATH: ${missing[*]}. Run 'just setup' and put ~/.cargo/bin on PATH (Node 24 for npm; curl and jq from your system packages; see docs/dev/setup.md)." >&2
         exit 1
     fi
 

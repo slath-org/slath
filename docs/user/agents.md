@@ -512,23 +512,60 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
   `GET …/context-records/<id>` returns one with its summary and transcript.
 - **Storage:** records are encrypted on the server and never written into
   the repository, so clones and forks never contain them.
-- **From Entire (experimental):** if your agents record sessions with the
-  Entire CLI, a repository admin can turn on
-  `"context_entire_import": true` (in `PATCH /api/v1/repos/<ns>/<repo>`).
-  Then `POST …/context-records/import/entire` takes one session of a
-  checkpoint: its `metadata.json` as `session`, and optionally its
-  `transcript.jsonl` and `prompt.txt` as text in `transcript` and
-  `prompt`, with `binding` and `initiated_by` as above. Slath turns it into
-  a record (the agent, model, summary, Entire's redaction counts, and, at
-  the full detail level, the transcript) and checks it like an upload.
-  Every text of the session is checked for secrets, also the parts the
-  record leaves out, such as `prompt`. It was written against Entire CLI
-  0.13; Entire's format has no version and may change without notice. Entire's checkpoint refs (`refs/entire/…`,
-  and with the import on its `entire/checkpoints/v1` branch) can't be
-  pushed here: upload instead.
+- **From Entire (experimental):** sessions recorded with the Entire CLI
+  can be uploaded as records; see
+  [Uploading Entire checkpoints](#uploading-entire-checkpoints).
 - **Limits:** a record is at most 1 MiB with at most 2,000 transcript
   entries (site settings `[limits] context_record_max_bytes` and
   `context_transcript_entries`).
+
+### Uploading Entire checkpoints
+
+If your agents record sessions with the Entire CLI, Slath takes them as
+context records. Entire keeps its checkpoints in your local repository
+under `refs/entire/…` (older versions on the branch
+`entire/checkpoints/v1`). Slath doesn't accept those refs in a push, so
+upload the checkpoints instead:
+
+1. A repository admin turns on the Entire import under **Settings →
+   General → Agent context**, or with `"context_entire_import": true` in
+   `PATCH /api/v1/repos/<ns>/<repo>`.
+2. In your clone, upload each session of the newest checkpoint with Git,
+   [jq](https://jqlang.org), and `curl`, for merge request !12 and a token
+   with `repo:write` in `SLATH_TOKEN`:
+
+```sh entire-upload
+ref=$(git for-each-ref --sort=-creatordate --count=1 \
+  --format='%(refname)' refs/entire/checkpoints/)
+tree="$ref:"
+for n in $(git ls-tree --name-only "$tree" | grep -E '^[0-9]+$'); do
+  git show "$tree$n/metadata.json" > session.json
+  git show "$tree$n/transcript.jsonl" > transcript.jsonl
+  git show "$tree$n/prompt.txt" > prompt.txt
+  jq -n --slurpfile session session.json \
+    --rawfile transcript transcript.jsonl --rawfile prompt prompt.txt \
+    '{session: $session[0], transcript: $transcript, prompt: $prompt,
+      binding: {merge_request: 12}}' |
+    curl -sS --fail-with-body -X POST \
+      -H "Authorization: Bearer $SLATH_TOKEN" \
+      -H "Content-Type: application/json" --data-binary @- \
+      https://slath.example.org/api/v1/repos/acme/app/context-records/import/entire
+done
+```
+
+With the older branch, set `tree` to the checkpoint's directory on it
+instead: `tree=entire/checkpoints/v1:a1/b2c3d4e5f6/` for the checkpoint
+`a1b2c3d4e5f6`.
+
+Each upload takes one session: its `metadata.json` as `session`, and
+optionally its `transcript.jsonl` and `prompt.txt` as text in
+`transcript` and `prompt`, with `binding` and `initiated_by` as for any
+record. Slath turns it into a record (the agent, model, summary,
+Entire's redaction counts, and, at the full detail level, the
+transcript) and checks it like an upload. Every text of the session is
+checked for secrets, also the parts the record leaves out, such as
+`prompt`. The import is experimental: it was written against Entire CLI
+0.13, and Entire's format has no version and may change without notice.
 
 ## What Slath doesn't do for you
 

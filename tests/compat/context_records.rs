@@ -800,6 +800,141 @@ fn conf_agent_16_context_refs_are_refused_with_a_hint() {
     let (no, err) = refused("+HEAD~1:refs/heads/entire/checkpoints/v1");
     assert!(no);
     assert!(err.contains("import/entire"), "{err}");
+    // It names this instance's guide, and the guide has that section.
+    let guide = "/-/docs/user/agents.html#uploading-entire-checkpoints";
+    assert!(err.contains(&format!("{}{guide}", w.s.base())), "{err}");
+    let page = w.s.client().get("/-/docs/user/agents.html");
+    assert_eq!(page.status, 200);
+    assert!(
+        page.body.contains("id=\"uploading-entire-checkpoints\""),
+        "no such section"
+    );
+}
+
+/// The agents guide's Entire upload runs as written, with Git, jq, and
+/// curl, and uploads every session of the newest checkpoint.
+#[test]
+fn conf_agent_26_the_guides_entire_upload_works() {
+    let (w, n) = World::start();
+    let r = w.s.client().api(
+        "PATCH",
+        "/api/v1/repos/alice/demo",
+        Some(&w.alice),
+        Some(&json!({"context_entire_import": true})),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let guide = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/user/agents.md"),
+    )
+    .unwrap();
+    let block: String = guide
+        .split("```sh entire-upload\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n```").next())
+        .expect("the guide has an `sh entire-upload` block")
+        .to_owned();
+
+    // A checkpoint ref with two sessions, as Entire writes it.
+    let wd = w.w.path();
+    let blob = |text: &str| {
+        let f = wd.join(".blob");
+        std::fs::write(&f, text).unwrap();
+        let oid = w
+            .git
+            .ok(wd, &["hash-object", "-w", ".blob"])
+            .trim()
+            .to_owned();
+        std::fs::remove_file(f).unwrap();
+        oid
+    };
+    let mktree = |entries: &str| {
+        let out = w
+            .git
+            .cmd(wd)
+            .arg("mktree")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut c| {
+                use std::io::Write;
+                c.stdin.take().unwrap().write_all(entries.as_bytes())?;
+                c.wait_with_output()
+            })
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let mut root = String::new();
+    for i in 0..2 {
+        let mut session = entire_session(n);
+        session["session"]["summary"]["intent"] = json!(format!("Session {i}"));
+        let dir = mktree(&format!(
+            "100644 blob {}\tmetadata.json\n100644 blob {}\ttranscript.jsonl\n100644 blob {}\tprompt.txt\n",
+            blob(&session["session"].to_string()),
+            blob(session["transcript"].as_str().unwrap()),
+            blob(session["prompt"].as_str().unwrap()),
+        ));
+        root.push_str(&format!("040000 tree {dir}\t{i}\n"));
+    }
+    root.push_str(&format!("100644 blob {}\tmetadata.json\n", blob("{}")));
+    let tree = mktree(&root);
+    let commit = w
+        .git
+        .ok(wd, &["commit-tree", &tree, "-m", "Checkpoint"])
+        .trim()
+        .to_owned();
+    w.git.ok(
+        wd,
+        &[
+            "update-ref",
+            "refs/entire/checkpoints/ab/01jd0000000000000000000ab",
+            &commit,
+        ],
+    );
+
+    let script = block
+        .replace("https://slath.example.org", &w.s.base())
+        .replace("acme/app", "alice/demo")
+        .replace("merge_request: 12", &format!("merge_request: {n}"));
+    let git_dir = slath_tests::server::git_bin()
+        .parent()
+        .unwrap()
+        .display()
+        .to_string();
+    let out = std::process::Command::new("bash")
+        .args(["-e", "-o", "pipefail", "-c", &script])
+        .current_dir(wd)
+        .env(
+            "PATH",
+            format!("{git_dir}:{}", std::env::var("PATH").unwrap_or_default()),
+        )
+        .env("SLATH_TOKEN", &w.bot)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{script}\n{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let r = w.api(
+        &w.alice,
+        "GET",
+        &format!("/context-records?merge_request={n}"),
+        None,
+    );
+    let items = r.json()["items"].as_array().unwrap().clone();
+    // Lists leave summaries out; each record has its session's.
+    let mut intents: Vec<_> = items
+        .iter()
+        .map(|i| {
+            let id = i["id"].as_str().unwrap();
+            let r = w.api(&w.alice, "GET", &format!("/context-records/{id}"), None);
+            r.json()["summary"]["intent"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    intents.sort();
+    assert_eq!(intents, ["Session 0", "Session 1"], "{}", r.body);
+    assert!(items.iter().all(|i| i["agent"]["tool"] == "entire 0.13.4"));
 }
 
 #[test]

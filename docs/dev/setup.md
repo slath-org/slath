@@ -14,6 +14,8 @@ This gets a clean Linux machine from zero to a green `just check`.
 - Python ≥ 3.11 (helper scripts and their tests).
 - Node.js ≥ 22 (`web/.nvmrc` names the version CI uses) to build the UI
   bundle that the server embeds. It's needed at build time only.
+- curl and jq: a test runs the agents guide's upload script, which uses
+  them.
 - Docker (with the compose plugin) or Podman (with `podman compose`) for the
   development database.
 

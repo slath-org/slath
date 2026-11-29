@@ -105,9 +105,16 @@ pub struct Verdict {
 /// The branch where older Entire CLIs keep their checkpoints.
 const ENTIRE_BRANCH: &[u8] = b"refs/heads/entire/checkpoints/v1";
 
-const CONTEXT_HINT: &str = "agent context isn't kept in Git here; upload it with \
-     POST /api/v1/repos/<ns>/<repo>/context-records (Entire checkpoints: \
-     …/context-records/import/entire)";
+/// Where a push of agent context refs is pointed instead: the API, and
+/// this instance's guide for uploading Entire checkpoints.
+fn context_hint(public_url: &slath_core::config::PublicUrl) -> String {
+    let guide = public_url.join("/-/docs/user/agents.html#uploading-entire-checkpoints");
+    format!(
+        "agent context isn't kept in Git here; upload it with \
+         POST /api/v1/repos/<ns>/<repo>/context-records (Entire checkpoints: \
+         …/context-records/import/entire, see {guide})"
+    )
+}
 
 fn is_zero(oid: &str) -> bool {
     oid.bytes().all(|b| b == b'0')
@@ -447,7 +454,10 @@ impl Services {
                 || bytes.starts_with(b"refs/entire/")
                 || entire_branch
             {
-                deny(DenyReason::ReservedRef, CONTEXT_HINT);
+                deny(
+                    DenyReason::ReservedRef,
+                    &context_hint(&self.config.server.public_url),
+                );
                 continue;
             }
             if !bytes.starts_with(b"refs/heads/") && !is_tag {
