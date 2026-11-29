@@ -87,7 +87,7 @@ pub struct Effective {
 }
 
 /// The facts a protection rule can make need an approval by a person.
-pub const FACT_RULES: [&str; 7] = [
+pub const FACT_RULES: [&str; 8] = [
     "outside_scope",
     "dependencies",
     "deleted_tests",
@@ -95,6 +95,7 @@ pub const FACT_RULES: [&str; 7] = [
     "mode_changes",
     "hidden_characters",
     "secrets",
+    "bot_sign_offs",
 ];
 
 /// What a merge request with the fact `rule` does, in words ("deletes
@@ -109,6 +110,7 @@ pub fn fact_rule_phrase(rule: &str) -> &'static str {
         "mode_changes" => "changes file modes",
         "hidden_characters" => "adds hidden characters",
         "secrets" => "adds possible secrets",
+        "bot_sign_offs" => "is signed off by a bot",
         _ => "has a fact a rule names",
     }
 }

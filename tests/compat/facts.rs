@@ -142,6 +142,7 @@ fn whole() -> Value {
         ],
         "deleted_tests": ["src/a_test.go", "tests/old_test.rs"],
         "added_binaries": ["logo.bin"],
+        "bot_sign_offs": [],
         "mode_changes": [
             {"path": "run", "old_mode": null, "new_mode": "120000"},
             {"path": "run.sh", "old_mode": "100644", "new_mode": "100755"},

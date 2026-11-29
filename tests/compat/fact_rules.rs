@@ -315,3 +315,68 @@ fn conf_agent_14_every_changed_file_viewed_by_an_approver() {
     let (state, reason) = requirement(&s, &alice, n, "viewed_files").unwrap();
     assert_eq!(state, "met", "{reason}");
 }
+
+#[test]
+fn conf_review_21_a_bots_sign_off_is_a_fact_a_protection_can_require_approval_for() {
+    let (s, alice, bob, n) = start(json!({
+        "pattern": "main",
+        "required_approvals": 0,
+        "fact_rules": ["bot_sign_offs"],
+    }));
+    let bot = bob_bot(&s, &alice);
+    // Nothing until a commit names the bot in a sign-off; a person's
+    // sign-off is no fact.
+    assert_eq!(requirement(&s, &alice, n, "facts"), None);
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path();
+    let url = s.url(&DEMO);
+    git.ok(w, &["clone", "-q", "--branch", "topic", &url, "."]);
+    std::fs::write(w.join("NOTES"), "by the bot\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(
+        w,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Add notes\n\nSigned-off-by: alice <alice@users.noreply.127.0.0.1>\nSigned-off-by: Bob's bot <BOB-BOT@users.noreply.127.0.0.1>",
+        ],
+    );
+    let head = git.ok(w, &["rev-parse", "HEAD"]).trim().to_owned();
+    git.ok(w, &["push", "-q", &url, "topic"]);
+    eventually(&s, "no second revision", || {
+        api(
+            &s,
+            &alice,
+            "GET",
+            &format!("/alice/demo/merge-requests/{n}"),
+            None,
+        )
+        .json()["revisions"]
+            == 2
+    });
+    let f = api(
+        &s,
+        &alice,
+        "GET",
+        &format!("/alice/demo/merge-requests/{n}/facts"),
+        None,
+    )
+    .json();
+    assert_eq!(
+        f["bot_sign_offs"],
+        json!([{"commit": head, "bot": "bob-bot"}])
+    );
+    let (state, reason) = requirement(&s, &alice, n, "facts").unwrap();
+    assert_eq!(state, "unmet");
+    assert_eq!(
+        reason,
+        "Is signed off by a bot. Needs an approval by a person."
+    );
+    // The bot's own approval never meets it; a person's does.
+    approve(&s, &bot, n);
+    assert_eq!(requirement(&s, &alice, n, "facts").unwrap().0, "unmet");
+    approve(&s, &bob, n);
+    assert_eq!(requirement(&s, &alice, n, "facts").unwrap().0, "met");
+}

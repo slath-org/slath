@@ -1237,8 +1237,20 @@ pub struct FactsBody {
     /// Push protection's scanner over the added lines, without what the
     /// default branch's allowlist allows.
     pub secrets: Vec<FactSecret>,
+    /// Commits whose `Signed-off-by:` names a bot, by its confirmed or
+    /// no-reply address: agents can't certify the Developer Certificate of
+    /// Origin.
+    pub bot_sign_offs: Vec<FactSignOff>,
     /// What couldn't be computed exactly, in words.
     pub incomplete: Vec<String>,
+}
+
+/// A commit signed off by a bot.
+#[derive(Serialize, ToSchema)]
+pub struct FactSignOff {
+    pub commit: String,
+    /// The bot's user name.
+    pub bot: String,
 }
 
 impl From<slath_service::facts::Facts> for FactsBody {
@@ -1315,6 +1327,14 @@ impl From<slath_service::facts::Facts> for FactsBody {
                     rule: x.rule,
                     description: x.description,
                     tier: x.tier.to_owned(),
+                })
+                .collect(),
+            bot_sign_offs: f
+                .bot_sign_offs
+                .into_iter()
+                .map(|x| FactSignOff {
+                    commit: x.commit,
+                    bot: x.bot,
                 })
                 .collect(),
             incomplete: f.incomplete,

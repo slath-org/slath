@@ -12,6 +12,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 - Every merge request has one person who answers for it: its author, the person who delegated its work order, or the bot's owner; the API, the merge box, and the details column show who.
 - The ledger records who answered for a merge request when it merged, in Slath or by a push to the target.
+- The Facts panel and API report commits signed off by a bot, which can't certify the DCO, and protection can require a person's approval for them.
 - A writer can take responsibility for an organization bot's merge request, which can't be marked ready or merged before that; the accountable person can hand it over, and the other person accepts.
 - When a merge request changes agent instruction files, its instructions come with Git and jj commands that restore the target's versions in a checkout, and the Delegate form says so.
 - Agents get instruction files such as AGENTS.md as they stand on the target branch, through the API, the iteration endpoint, and the state reads, never a merge request's own versions.

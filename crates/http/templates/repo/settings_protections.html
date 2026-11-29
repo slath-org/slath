@@ -100,6 +100,7 @@
     {%- call f::option("checkbox", "fact_mode_changes", "fact_mode_changes", "1", "Changes file modes", form.has_fact("mode_changes"), "Executables and symbolic links.") %}{% endcall %}
     {%- call f::option("checkbox", "fact_hidden_characters", "fact_hidden_characters", "1", "Adds hidden characters", form.has_fact("hidden_characters"), "Text-direction controls, zero-width and tag characters, which can hide instructions.") %}{% endcall %}
     {%- call f::option("checkbox", "fact_secrets", "fact_secrets", "1", "Adds possible secrets", form.has_fact("secrets"), "What push protection warns about on added lines.") %}{% endcall %}
+    {%- call f::option("checkbox", "fact_bot_sign_offs", "fact_bot_sign_offs", "1", "Is signed off by a bot", form.has_fact("bot_sign_offs"), "A Signed-off-by with a bot's address: agents can't certify the Developer Certificate of Origin.") %}{% endcall %}
     {%- endcall %}
     {%- call f::option("checkbox", "require_viewed_files", "require_viewed_files", "1", "Every changed file viewed by an approver", form.require_viewed_files, "An approval records which files its approver had viewed; together they must cover every file.") %}{% endcall %}
     <div class="field">

@@ -75,6 +75,42 @@ pub struct HiddenFact {
     pub instructions: bool,
 }
 
+/// A commit whose message has a `Signed-off-by:` trailer with a bot's
+/// address: agents can't certify the Developer Certificate of Origin.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SignOffFact {
+    pub commit: String,
+    pub bot: String,
+}
+
+/// The addresses in the `Signed-off-by:` trailers of a commit message's
+/// last paragraph, in lower case.
+#[must_use]
+pub fn sign_off_addresses(message: &str) -> Vec<String> {
+    let trimmed = message.trim_end();
+    let last = trimmed.rsplit("\n\n").next().unwrap_or(trimmed);
+    let mut out: Vec<String> = Vec::new();
+    for line in last.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if !key.trim().eq_ignore_ascii_case("signed-off-by") {
+            continue;
+        }
+        let Some(start) = value.rfind('<') else {
+            continue;
+        };
+        let Some(len) = value[start + 1..].find('>') else {
+            continue;
+        };
+        let email = value[start + 1..start + 1 + len].trim().to_lowercase();
+        if !email.is_empty() && !out.contains(&email) {
+            out.push(email);
+        }
+    }
+    out
+}
+
 /// The most hidden-character lines one diff's facts list.
 pub const HIDDEN_MAX: usize = 200;
 
@@ -106,6 +142,8 @@ pub struct Facts {
     /// files first.
     pub hidden_characters: Vec<HiddenFact>,
     pub secrets: Vec<SecretFact>,
+    /// Commits signed off by a bot, one entry per commit and bot.
+    pub bot_sign_offs: Vec<SignOffFact>,
     /// What couldn't be computed exactly, in words.
     pub incomplete: Vec<String>,
 }
@@ -173,6 +211,8 @@ struct GitFile {
 pub(crate) struct GitFacts {
     size: Size,
     files: Vec<GitFile>,
+    /// Each commit of the range with the addresses of its sign-offs.
+    sign_offs: Vec<(String, Vec<String>)>,
     incomplete: Vec<String>,
 }
 
@@ -287,6 +327,28 @@ impl Services {
         facts.classes.sort_by(|a, b| a.class.cmp(&b.class));
         // Instruction files first; otherwise in diff order.
         facts.hidden_characters.sort_by_key(|h| !h.instructions);
+        let owners = self
+            .owners_of(
+                git.sign_offs
+                    .iter()
+                    .flat_map(|(_, e)| e.iter().map(String::as_str)),
+            )
+            .await?;
+        for (commit, emails) in &git.sign_offs {
+            for e in emails {
+                if let Some(o) = owners.get(e).filter(|o| o.bot)
+                    && !facts
+                        .bot_sign_offs
+                        .iter()
+                        .any(|x| x.commit == *commit && x.bot == o.name)
+                {
+                    facts.bot_sign_offs.push(SignOffFact {
+                        commit: commit.clone(),
+                        bot: o.name.clone(),
+                    });
+                }
+            }
+        }
         if facts.hidden_characters.len() > HIDDEN_MAX {
             facts.hidden_characters.truncate(HIDDEN_MAX);
             facts.incomplete.push(format!(
@@ -338,6 +400,23 @@ impl Services {
         .await
         .map_err(ServiceError::internal)?;
         let mut git = GitFacts::default();
+        let max = self.config.limits.review_max_commits;
+        let mut messages =
+            slath_git::browse::messages_range(&self.runner, &dir, base, head, max + 1)
+                .await
+                .map_err(ServiceError::internal)?;
+        if messages.len() > max {
+            // Oldest first: keep the newest `max`.
+            messages.drain(..messages.len() - max);
+            git.incomplete.push(format!(
+                "More than {max} commits: only the newest {max} were checked for sign-offs."
+            ));
+        }
+        git.sign_offs = messages
+            .into_iter()
+            .map(|(oid, msg)| (oid.as_str().to_owned(), sign_off_addresses(&msg)))
+            .filter(|(_, e)| !e.is_empty())
+            .collect();
         if cut {
             // Too big to read: only the paths and the size are known.
             let (files, additions, deletions) =
@@ -608,6 +687,13 @@ mod tests {
             None,
             format!("{n:040}"),
         )
+    }
+
+    #[test]
+    fn sign_offs_come_from_the_last_paragraphs_trailers() {
+        let m = "Fix it\n\nSigned-off-by: in the body <body@example.com>\n\nSigned-off-by: Ci Bot <CI@Example.com>\nsigned-off-by:a <a@x>\nCo-authored-by: b <b@x>\nSigned-off-by: no address\nSigned-off-by: Ci Bot <ci@example.com>\n";
+        assert_eq!(sign_off_addresses(m), ["ci@example.com", "a@x"]);
+        assert!(sign_off_addresses("Just a title").is_empty());
     }
 
     #[test]

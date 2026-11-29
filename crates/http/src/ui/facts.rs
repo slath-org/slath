@@ -205,6 +205,20 @@ pub fn panel(f: &Facts) -> Panel {
             .collect(),
     );
     row(
+        "Signed off by a bot",
+        f.bot_sign_offs
+            .iter()
+            .map(|x| Item {
+                path: None,
+                note: Some(format!(
+                    "{}: {}",
+                    x.commit.get(..8).unwrap_or(&x.commit),
+                    x.bot
+                )),
+            })
+            .collect(),
+    );
+    row(
         "Not computed exactly",
         f.incomplete
             .iter()

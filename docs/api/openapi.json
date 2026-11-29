@@ -14742,6 +14742,23 @@
           }
         }
       },
+      "FactSignOff": {
+        "type": "object",
+        "description": "A commit signed off by a bot.",
+        "required": [
+          "commit",
+          "bot"
+        ],
+        "properties": {
+          "bot": {
+            "type": "string",
+            "description": "The bot's user name."
+          },
+          "commit": {
+            "type": "string"
+          }
+        }
+      },
       "FactSize": {
         "type": "object",
         "description": "The size of a diff.",
@@ -14779,6 +14796,7 @@
           "mode_changes",
           "hidden_characters",
           "secrets",
+          "bot_sign_offs",
           "incomplete"
         ],
         "properties": {
@@ -14788,6 +14806,13 @@
               "type": "string"
             },
             "description": "Added or copied files Git treats as binary."
+          },
+          "bot_sign_offs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactSignOff"
+            },
+            "description": "Commits whose `Signed-off-by:` names a bot, by its confirmed or\nno-reply address: agents can't certify the Developer Certificate of\nOrigin."
           },
           "classes": {
             "type": "array",
@@ -17758,7 +17783,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`; others are 422 `fact_rules`."
+            "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`, `bot_sign_offs`; others are 422\n`fact_rules`."
           },
           "pattern": {
             "type": "string"
@@ -17946,7 +17971,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Facts of a merge request's diff that need an approval by a person:\n`outside_scope`, `dependencies`, `deleted_tests`, `added_binaries`,\n`mode_changes`, `hidden_characters`, `secrets`."
+            "description": "Facts of a merge request's diff that need an approval by a person:\n`outside_scope`, `dependencies`, `deleted_tests`, `added_binaries`,\n`mode_changes`, `hidden_characters`, `secrets`, `bot_sign_offs`."
           },
           "id": {
             "type": "string"

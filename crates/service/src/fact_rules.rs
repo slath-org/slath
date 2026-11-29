@@ -21,6 +21,7 @@ fn has(f: &Facts, rule: &str) -> bool {
         "mode_changes" => !f.mode_changes.is_empty(),
         "hidden_characters" => !f.hidden_characters.is_empty(),
         "secrets" => !f.secrets.is_empty(),
+        "bot_sign_offs" => !f.bot_sign_offs.is_empty(),
         _ => false,
     }
 }

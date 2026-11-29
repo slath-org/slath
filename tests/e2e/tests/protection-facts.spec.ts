@@ -17,7 +17,7 @@ test("conf_agent_14_protection_rules_on_facts_are_chosen_in_the_form", async ({ 
   const question = page.getByRole("group", { name: "Needs an approval by a person when it" });
   await expect(question).toBeHidden();
   await tapOrClick(page, page.getByText("Stricter review for some changes"));
-  await expect(question.getByRole("checkbox")).toHaveCount(7);
+  await expect(question.getByRole("checkbox")).toHaveCount(8);
   await expectAccessible(page);
   await page.getByLabel("Branch name or pattern").fill(pattern);
   await tapOrClick(page, question.getByRole("checkbox", { name: "Changes dependencies" }));

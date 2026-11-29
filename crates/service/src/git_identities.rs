@@ -35,9 +35,9 @@ pub struct CommitPeople {
 
 /// An account an address belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Owner {
-    name: String,
-    bot: bool,
+pub(crate) struct Owner {
+    pub name: String,
+    pub bot: bool,
 }
 
 impl Services {
@@ -105,7 +105,7 @@ impl Services {
 
     /// The account each of `emails` belongs to, keyed by the address in
     /// lower case. Addresses without an account are left out.
-    async fn owners_of<'a>(
+    pub(crate) async fn owners_of<'a>(
         &self,
         emails: impl IntoIterator<Item = &'a str>,
     ) -> Result<HashMap<String, Owner>> {

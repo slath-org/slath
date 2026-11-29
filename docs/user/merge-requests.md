@@ -1009,6 +1009,11 @@ apply; a long list shows five items and folds the rest.
   lines, including warnings that never block a push, without what the
   repository's allowlist allows. Only the place and the rule are shown,
   never the text.
+- **Signed off by a bot:** commits whose message ends with a
+  `Signed-off-by:` naming a bot, by an address the bot confirmed or its
+  no-reply address. A sign-off certifies the Developer Certificate of
+  Origin, which a bot or agent can't do, so a person should sign off
+  instead.
 
 When something can't be worked out exactly, for example a lockfile larger
 than the site's limit (`[limits] facts_file_max_bytes`, 8 MiB by default)
@@ -1023,8 +1028,8 @@ A branch protection rule can make some facts need a person's review. Open
 **Stricter review for some changes** in the rule's form and, under
 **Needs an approval by a person when it**, tick what should: changes files
 outside its work order's scope, changes dependencies, deletes tests, adds
-binaries, changes file modes, adds hidden characters, or adds possible
-secrets. A merge request
+binaries, changes file modes, adds hidden characters, adds possible
+secrets, or is signed off by a bot. A merge request
 into a protected branch with one of those facts then needs an approval
 that counts, by a person other than its author, for every change being
 merged. Bots' approvals never count for this, even where they count

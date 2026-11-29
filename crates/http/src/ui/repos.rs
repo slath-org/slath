@@ -1607,6 +1607,7 @@ struct RuleForm {
     fact_mode_changes: Option<String>,
     fact_hidden_characters: Option<String>,
     fact_secrets: Option<String>,
+    fact_bot_sign_offs: Option<String>,
     require_viewed_files: Option<String>,
     /// One per line: `class by name, name`.
     #[serde(default)]
@@ -1651,6 +1652,7 @@ async fn save_protection(
         ("mode_changes", &f.fact_mode_changes),
         ("hidden_characters", &f.fact_hidden_characters),
         ("secrets", &f.fact_secrets),
+        ("bot_sign_offs", &f.fact_bot_sign_offs),
     ]
     .into_iter()
     .filter(|(_, v)| v.is_some())
