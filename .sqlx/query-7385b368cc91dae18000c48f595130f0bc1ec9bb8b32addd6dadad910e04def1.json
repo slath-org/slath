@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state <> 'deleting' AND (\n                r.visibility = 'public' OR $2\n                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $1::uuid))\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $3 LIMIT $4",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.visibility = 'public' AND r.state <> 'deleting'\n             ORDER BY COALESCE(r.pushed_at, r.created_at) DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -256,13 +256,21 @@
             "name": "work_order_plan"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "ai_disclosure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "ai_disclosure"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bool",
-        "Int8",
         "Int8"
       ]
     },
@@ -290,8 +298,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "4581960e661939cf5fea38e94aa03ab0661d9a004d2f16beb813eac06ff18c87"
+  "hash": "7385b368cc91dae18000c48f595130f0bc1ec9bb8b32addd6dadad910e04def1"
 }

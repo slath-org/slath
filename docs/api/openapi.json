@@ -7046,6 +7046,106 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/disclosure": {
+      "post": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Gives or replaces a merge request's disclosure of AI involvement, for\nthose who may edit its description (a bot's task token on its order's\nmerge request too). \"none\" everywhere is a disclosure too. It's a\nclaim: it never satisfies a requirement other than a required\ndisclosure.",
+        "operationId": "disclose_ai",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscloseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisclosureBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/facts": {
       "get": {
         "tags": [
@@ -13915,6 +14015,17 @@
           "trailers"
         ],
         "properties": {
+          "disclosure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DisclosureBody",
+                "description": "`null` until someone gives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "trailers": {
             "type": "array",
             "items": {
@@ -14552,6 +14663,87 @@
             ]
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscloseRequest": {
+        "type": "object",
+        "description": "A disclosure as given: each area `none`, `assisted`, or `generated`.",
+        "required": [
+          "code",
+          "tests",
+          "docs",
+          "review"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "review": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "string"
+          },
+          "tools": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tools, at most 200 characters."
+          }
+        }
+      },
+      "DisclosureBody": {
+        "type": "object",
+        "description": "A merge request's disclosure of AI involvement: its author's claim.\nEach level is `none`, `assisted`, or `generated`.",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "code",
+          "tests",
+          "docs",
+          "review",
+          "updated_at"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "The standing of who gave it, then."
+          },
+          "review": {
+            "type": "string"
+          },
+          "tests": {
+            "type": "string"
+          },
+          "tools": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tools, as free text."
+          },
+          "untrusted_content": {
+            "type": "boolean"
+          },
+          "updated_at": {
             "type": "string"
           }
         }
@@ -15565,11 +15757,16 @@
         "required": [
           "observed",
           "claimed",
+          "disclosure_required",
           "incomplete"
         ],
         "properties": {
           "claimed": {
             "$ref": "#/components/schemas/ClaimedBody"
+          },
+          "disclosure_required": {
+            "type": "boolean",
+            "description": "Whether the repository requires a disclosure of this merge request\nbefore it merges."
           },
           "incomplete": {
             "type": "array",
@@ -18364,11 +18561,16 @@
           "context_entire_import",
           "context_visibility",
           "work_order_plan",
+          "ai_disclosure",
           "clone_urls",
           "created_at",
           "updated_at"
         ],
         "properties": {
+          "ai_disclosure": {
+            "type": "string",
+            "description": "Which merge requests need a disclosure of AI involvement before\nthey merge: `optional` (none), `outside` (outside contributors'),\nor `everyone`."
+          },
           "archived": {
             "type": "boolean"
           },
@@ -19558,6 +19760,13 @@
       "UpdateRepo": {
         "type": "object",
         "properties": {
+          "ai_disclosure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which merge requests need a disclosure of AI involvement:\n`optional`, `outside` (outside contributors'), or `everyone`."
+          },
           "archived": {
             "type": [
               "boolean",

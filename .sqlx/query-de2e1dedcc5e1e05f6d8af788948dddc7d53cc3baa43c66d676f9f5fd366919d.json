@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.visibility = 'public' AND r.state <> 'deleting'\n             ORDER BY COALESCE(r.pushed_at, r.created_at) DESC LIMIT $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.state = 'deleting' ORDER BY r.deleted_at DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -256,6 +256,17 @@
             "name": "work_order_plan"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "ai_disclosure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "ai_disclosure"
+          }
+        }
       }
     ],
     "parameters": {
@@ -287,8 +298,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "be8e8a3106797ce4be479104d38208f82db9c419a3cfce0d13cce27b98572e19"
+  "hash": "de2e1dedcc5e1e05f6d8af788948dddc7d53cc3baa43c66d676f9f5fd366919d"
 }

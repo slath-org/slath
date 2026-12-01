@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -256,6 +256,17 @@
             "name": "work_order_plan"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "ai_disclosure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "ai_disclosure"
+          }
+        }
       }
     ],
     "parameters": {
@@ -287,8 +298,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "d023e182d6484df1143c8dcbe562a2b752abbec2f5a01a310bde13aa93f7aa01"
+  "hash": "03ec53ffa5d2fac4b3c2dd892fc819a9993e9c74f4093f5ddeeec6e516fe4f8a"
 }

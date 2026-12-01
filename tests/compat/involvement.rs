@@ -303,3 +303,125 @@ fn conf_agent_20_trailer_links_are_shown_and_never_fetched() {
         other => panic!("the server fetched the trailer's link: {other:?}"),
     }
 }
+
+fn disclose(w: &World, token: &str, n: i64, body: Value) -> slath_tests::http::Resp {
+    w.api(
+        token,
+        "POST",
+        &format!("/merge-requests/{n}/disclosure"),
+        Some(body),
+    )
+}
+
+/// The requirement `ai_disclosure` of `n`'s mergeability, if listed.
+fn disclosure_row(w: &World, n: i64) -> Option<Value> {
+    let r = w.api(
+        &w.alice,
+        "GET",
+        &format!("/merge-requests/{n}/mergeability"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    r.json()["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["key"] == "ai_disclosure")
+        .cloned()
+}
+
+fn set_required(w: &World, token: &str, value: &str) -> slath_tests::http::Resp {
+    w.s.client().api(
+        "PATCH",
+        "/api/v1/repos/alice/demo",
+        Some(token),
+        Some(&json!({"ai_disclosure": value})),
+    )
+}
+
+#[test]
+fn conf_agent_20_required_disclosures_block_until_given() {
+    let w = World::start();
+    let (_, task, _git, _dir) = claimed_with(&w, json!({}));
+    let own = open(&w, &w.alice, "topic");
+    let order = open(&w, &task, "wo/1/fix");
+    // Optional by default: nothing to give, nothing listed.
+    assert_eq!(disclosure_row(&w, own), None);
+    assert_eq!(
+        involvement(&w, &w.alice, own, None)["disclosure_required"],
+        false
+    );
+    // Only administrators set it; unknown values are refused.
+    assert_eq!(set_required(&w, &w.bob, "everyone").status, 403);
+    let r = set_required(&w, &w.alice, "always");
+    assert_eq!(r.status, 422, "{}", r.body);
+    let r = set_required(&w, &w.alice, "everyone");
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["ai_disclosure"], "everyone");
+    for n in [own, order] {
+        let row = disclosure_row(&w, n).unwrap();
+        assert_eq!(
+            (&row["state"], &row["reason"]),
+            (
+                &json!("unmet"),
+                &json!("AI involvement isn't disclosed; this repository asks for it.")
+            )
+        );
+        assert_eq!(
+            involvement(&w, &w.alice, n, None)["disclosure_required"],
+            true
+        );
+    }
+    // Readers can't give it; bad levels and tools are refused per field.
+    let none = json!({"code": "none", "tests": "none", "docs": "none", "review": "none"});
+    assert_eq!(disclose(&w, &w.carol, own, none.clone()).status, 403);
+    let r = disclose(
+        &w,
+        &w.alice,
+        own,
+        json!({"code": "some", "tests": "none", "docs": "none", "review": "none"}),
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("code"), "{}", r.body);
+    let mut long = none.clone();
+    long["tools"] = json!("x".repeat(201));
+    assert_eq!(disclose(&w, &w.alice, own, long).status, 422);
+    // "None" everywhere is a disclosure too, and meets the requirement.
+    let r = disclose(&w, &w.alice, own, none.clone());
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["author"], "alice");
+    assert_eq!(r.json()["untrusted_content"], true);
+    assert_eq!(disclosure_row(&w, own), None);
+    let d = &involvement(&w, &w.carol, own, None)["claimed"]["disclosure"];
+    assert_eq!(
+        (&d["code"], &d["origin"]),
+        (&json!("none"), &json!("writer"))
+    );
+    // The bot discloses its own work order's merge request with its task
+    // token; giving it again replaces it.
+    let generated = json!({"code": "generated", "tests": "assisted", "docs": "none",
+                           "review": "none", "tools": "Claude Code"});
+    let r = disclose(&w, &task, order, generated);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["origin"], "bot");
+    // Not on another merge request, which it can see.
+    assert_eq!(disclose(&w, &task, own, none.clone()).status, 403);
+    let d = &involvement(&w, &w.alice, order, None)["claimed"]["disclosure"];
+    assert_eq!(
+        (&d["code"], &d["tools"], &d["author"]),
+        (
+            &json!("generated"),
+            &json!("Claude Code"),
+            &json!("claimer")
+        )
+    );
+    assert_eq!(disclosure_row(&w, order), None);
+    // `outside`: only outside contributors' merge requests need it.
+    assert_eq!(set_required(&w, &w.alice, "outside").status, 200);
+    let fresh = open(&w, &w.alice, "wo/1/other");
+    assert_eq!(disclosure_row(&w, fresh), None);
+    w.s.db.execute(&format!(
+        "UPDATE merge_requests SET origin = 'outside_contributor' WHERE number = {fresh}"
+    ));
+    assert!(disclosure_row(&w, fresh).is_some());
+}

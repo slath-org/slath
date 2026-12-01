@@ -45,9 +45,76 @@ pub struct TrailerClaim {
     pub url: Option<String>,
 }
 
+/// A merge request's disclosure: its author's claim of how much AI did.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Disclosure {
+    pub code: String,
+    pub tests: String,
+    pub docs: String,
+    pub review: String,
+    pub tools: Option<String>,
+    /// Who gave it; `None` once their account is gone.
+    pub author: Option<String>,
+    pub origin: String,
+    #[serde(skip)]
+    pub at: time::OffsetDateTime,
+}
+
+impl Disclosure {
+    /// The areas with their levels, in [`slath_core::involvement::AREAS`]
+    /// order.
+    #[must_use]
+    pub fn levels(&self) -> [(&'static str, &str); 4] {
+        let [code, tests, docs, review] = slath_core::involvement::AREAS;
+        [
+            (code, self.code.as_str()),
+            (tests, self.tests.as_str()),
+            (docs, self.docs.as_str()),
+            (review, self.review.as_str()),
+        ]
+    }
+
+    /// Whether it says AI took part anywhere.
+    #[must_use]
+    pub fn claims_any(&self) -> bool {
+        self.levels().iter().any(|(_, l)| *l != "none")
+    }
+}
+
+impl From<slath_db::ai_disclosures::Disclosure> for Disclosure {
+    fn from(d: slath_db::ai_disclosures::Disclosure) -> Self {
+        Self {
+            code: d.code,
+            tests: d.tests,
+            docs: d.docs,
+            review: d.review,
+            tools: d.tools,
+            author: d.author,
+            origin: d.origin,
+            at: d.updated_at,
+        }
+    }
+}
+
+/// A disclosure as someone gives it: each area's level, and the tools.
+#[derive(Debug, Clone, Default)]
+pub struct DisclosureInput {
+    pub code: String,
+    pub tests: String,
+    pub docs: String,
+    pub review: String,
+    pub tools: Option<String>,
+}
+
+/// The repository settings for the disclosure: `optional`, `outside`
+/// (outside contributors), `everyone`.
+pub const DISCLOSURE_SETTINGS: [&str; 3] = ["optional", "outside", "everyone"];
+
 /// What people and tools say.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Claimed {
+    /// The merge request's disclosure; `None` until given.
+    pub disclosure: Option<Disclosure>,
     pub trailers: Vec<TrailerClaim>,
 }
 
@@ -56,6 +123,8 @@ pub struct Claimed {
 pub struct Involvement {
     pub observed: Observed,
     pub claimed: Claimed,
+    /// Whether the repository requires a disclosure of this merge request.
+    pub disclosure_required: bool,
     /// What couldn't be read exactly, in words.
     pub incomplete: Vec<String>,
     /// The commits of the range read, for "3 of 3 commits".
@@ -70,6 +139,7 @@ impl Involvement {
         !self.observed.commits.is_empty()
             || self.observed.context_records > 0
             || !self.claimed.trailers.is_empty()
+            || self.claimed.disclosure.is_some()
     }
 }
 
@@ -169,8 +239,19 @@ impl Services {
         commit: Option<&str>,
     ) -> Result<Involvement> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
+        let disclosure = slath_db::ai_disclosures::get(&self.pool, m.id)
+            .await?
+            .map(Disclosure::from);
+        let disclosure_required = self.disclosure_required(&m).await?;
         if m.revisions == 0 {
-            return Ok(Involvement::default());
+            return Ok(Involvement {
+                claimed: Claimed {
+                    disclosure,
+                    trailers: Vec::new(),
+                },
+                disclosure_required,
+                ..Involvement::default()
+            });
         }
         let (base, head) = self.mr_diff_range(&m, None, commit).await?;
         let dir = self.repo_path(m.repo_id);
@@ -210,10 +291,144 @@ impl Services {
                     .count(),
             },
             claimed: Claimed {
+                disclosure,
                 trailers: r.trailers,
             },
+            disclosure_required,
             incomplete: r.incomplete,
             commits_total: r.total,
         })
+    }
+
+    /// Whether `m`'s repository requires its disclosure: from everyone,
+    /// or from outside contributors when that's who opened it.
+    pub(crate) async fn disclosure_required(
+        &self,
+        m: &slath_db::merge_requests::MergeRequest,
+    ) -> Result<bool> {
+        Ok(
+            match slath_db::ai_disclosures::setting(&self.pool, m.repo_id)
+                .await?
+                .as_str()
+            {
+                "everyone" => true,
+                "outside" => m.origin == slath_core::origin::Origin::OutsideContributor,
+                _ => false,
+            },
+        )
+    }
+
+    /// The merge box's row: unmet while a required disclosure is missing,
+    /// otherwise none (a given disclosure, "None" included, meets it).
+    pub(crate) async fn disclosure_requirement(
+        &self,
+        m: &slath_db::merge_requests::MergeRequest,
+    ) -> Result<Option<crate::mr_reviews::Requirement>> {
+        if !self.disclosure_required(m).await?
+            || slath_db::ai_disclosures::get(&self.pool, m.id)
+                .await?
+                .is_some()
+        {
+            return Ok(None);
+        }
+        Ok(Some(crate::mr_reviews::unmet(
+            "ai_disclosure",
+            "AI involvement isn't disclosed; this repository asks for it.",
+            "Disclose AI involvement",
+        )))
+    }
+
+    /// Whether the subject may give `m`'s disclosure: whoever may edit its
+    /// description.
+    #[must_use]
+    pub fn may_disclose(
+        &self,
+        subject: &Subject,
+        a: &crate::repos::RepoAccess,
+        m: &slath_db::merge_requests::MergeRequest,
+    ) -> bool {
+        self.mr_perms(subject, a, m).edit
+    }
+
+    /// Gives or replaces a merge request's disclosure. Each level is
+    /// `none`, `assisted`, or `generated`; `tools` is optional.
+    pub async fn disclose_ai(
+        &self,
+        subject: &Subject,
+        (ns, repo, number): (&str, &str, i32),
+        input: &DisclosureInput,
+    ) -> Result<Disclosure> {
+        use slath_core::involvement::{Level, TOOLS_MAX};
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        if !self.may_disclose(subject, &a, &m) {
+            return Err(ServiceError::Forbidden);
+        }
+        let Subject::User { id: me, .. } = subject else {
+            return Err(ServiceError::Unauthenticated);
+        };
+        let level = |field: &str, v: &str| {
+            Level::parse(v.trim()).map(Level::as_str).ok_or_else(|| {
+                ServiceError::invalid(field, "invalid", "Choose none, assisted, or generated.")
+            })
+        };
+        let levels = slath_db::ai_disclosures::Levels {
+            code: level("code", &input.code)?,
+            tests: level("tests", &input.tests)?,
+            docs: level("docs", &input.docs)?,
+            review: level("review", &input.review)?,
+        };
+        let tools = input
+            .tools
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+        if let Some(t) = tools
+            && (t.chars().count() > TOOLS_MAX || t.chars().any(char::is_control))
+        {
+            return Err(ServiceError::invalid(
+                "tools",
+                "invalid",
+                format!("Use at most {TOOLS_MAX} characters on one line."),
+            ));
+        }
+        let origin = self.origin_of(subject, &a.repo).await?;
+        slath_db::ai_disclosures::put(&self.pool, m.id, levels, tools, (*me, origin.as_str()))
+            .await?;
+        slath_db::ai_disclosures::get(&self.pool, m.id)
+            .await?
+            .map(Disclosure::from)
+            .ok_or(ServiceError::NotFound)
+    }
+
+    /// Sets which merge requests need a disclosure (administrators):
+    /// `optional`, `outside`, or `everyone`. Audited.
+    pub async fn set_ai_disclosure_setting(
+        &self,
+        subject: &Subject,
+        a: &crate::repos::RepoAccess,
+        value: &str,
+    ) -> Result<()> {
+        self.authorize(subject, a, slath_core::authz::Action::RepoSettings)?;
+        let Some(value) = DISCLOSURE_SETTINGS.iter().find(|v| **v == value) else {
+            return Err(ServiceError::invalid(
+                "ai_disclosure",
+                "invalid",
+                "Choose optional, outside, or everyone.",
+            ));
+        };
+        slath_db::ai_disclosures::set_setting(&self.pool, a.repo.id, value).await?;
+        self.audit(
+            subject,
+            "repo.ai_disclosure",
+            crate::audit::Target::repo(*a.repo.id.as_uuid()),
+            serde_json::json!({ "ai_disclosure": value }),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// The repository's disclosure setting.
+    pub async fn ai_disclosure_setting(&self, a: &crate::repos::RepoAccess) -> Result<String> {
+        Ok(slath_db::ai_disclosures::setting(&self.pool, a.repo.id).await?)
     }
 }

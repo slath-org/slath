@@ -4,6 +4,7 @@
 //! version check, and the durable job queue.
 #![forbid(unsafe_code)]
 
+pub mod ai_disclosures;
 pub mod audit;
 pub mod backup;
 pub mod bgmigrations;
@@ -61,7 +62,7 @@ pub use sqlx::{PgPool, Postgres, Transaction};
 /// Schema version this binary was built for: the number of the newest file
 /// in `migrations/`. `serve` refuses to start on a mismatch unless it's told
 /// to migrate.
-pub const REQUIRED_SCHEMA: i32 = 172;
+pub const REQUIRED_SCHEMA: i32 = 173;
 
 /// A stored origin label; the column's check allows only known ones, and
 /// anything else would count as the least trusted.

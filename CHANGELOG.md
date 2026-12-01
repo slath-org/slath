@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Merge requests can carry a disclosure of AI involvement (none, assisted, or generated for code, tests, docs, and review, plus tools), by API and MCP; repositories can require it from outside contributors or everyone before merging.
 - The API and MCP report a merge request's AI involvement: commits a bot pushed (with its work order) or Slath wrote for a bot, apart from commit trailers that claim an agent took part.
 - Every merge request has one person who answers for it: its author, the person who delegated its work order, or the bot's owner; the API, the merge box, and the details column show who.
 - The ledger records who answered for a merge request when it merged, in Slath or by a push to the target.

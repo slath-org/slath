@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mr_ai_disclosures (mr_id, code, tests, docs, review, tools, author_id, origin)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n         ON CONFLICT (mr_id) DO UPDATE SET code = $2, tests = $3, docs = $4, review = $5,\n             tools = $6, author_id = $7, origin = $8, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28e79a600d1847057aa4ea8535b6c8b003bedc4d9b3cd6596b103d37fb6023df"
+}

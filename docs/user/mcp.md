@@ -82,6 +82,7 @@ existing ones keep their names and parameters.
 | `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
 | `claim_work_order` | Claims a [work order](agents.md#work-orders-delegating-one-task) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
 | `submit_work_order_plan` | Submits a version of a work order's [plan](agents.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
+| `disclose_ai_involvement` | Gives the merge request's [disclosure of AI involvement](merge-requests.md#ai-involvement) (`POST …/merge-requests/<n>/disclosure`) | an `mrs:write` token of whoever may edit the description, or the order's task token on its merge request |
 
 Besides the path arguments (`ns`, `repo`, `number`, `change`), the tools
 that send something take it as `body`, exactly the JSON the API operation

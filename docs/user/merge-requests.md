@@ -1154,9 +1154,27 @@ count, only addresses. Anyone can write or leave out a trailer, so it's
 never taken as evidence. A trailer whose value is a web address is shown
 as a link to another site; Slath never opens it.
 
+**Disclosure** (what the author says): how much AI did for the code, the
+tests, the docs, and the review, each none, assisted, or generated, and
+which tools, in your own words. Whoever may edit the merge request's
+description can give it, a bot with its work order's task token too.
+Giving it again replaces it. "None" everywhere is a disclosure as well:
+it says no AI was used.
+
+A repository can require the disclosure before merging, from outside
+contributors or from everyone (repository administrators:
+`PATCH /api/v1/repos/{ns}/{repo}` with `ai_disclosure` set to
+`optional`, `outside`, or `everyone`). Until it's given, the merge box
+says "AI involvement isn't disclosed; this repository asks for it." Any
+disclosure meets it, "None" included. Like every claim, a disclosure
+counts for nothing else: it never replaces an approval or a check.
+
 `GET /api/v1/repos/{ns}/{repo}/merge-requests/{n}/involvement` returns
-both for the current revision, or for one change with `commit`; MCP
-clients read it with `get_merge_request_involvement`.
+all of it for the current revision, or for one change with `commit`
+(`disclosure_required` says whether the repository asks for the
+disclosure); MCP clients read it with `get_merge_request_involvement`.
+`POST …/merge-requests/{n}/disclosure` gives the disclosure, as does the
+MCP tool `disclose_ai_involvement`.
 
 ## Reading diffs
 

@@ -8,7 +8,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use super::ApiSubject;
+use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -45,9 +45,44 @@ pub struct TrailerBody {
     pub url: Option<String>,
 }
 
+/// A merge request's disclosure of AI involvement: its author's claim.
+/// Each level is `none`, `assisted`, or `generated`.
+#[derive(Serialize, ToSchema)]
+pub struct DisclosureBody {
+    pub untrusted_content: bool,
+    /// The standing of who gave it, then.
+    pub origin: super::TextOrigin,
+    pub author: Option<String>,
+    pub code: String,
+    pub tests: String,
+    pub docs: String,
+    pub review: String,
+    /// The tools, as free text.
+    pub tools: Option<String>,
+    pub updated_at: String,
+}
+
+impl From<slath_service::involvement::Disclosure> for DisclosureBody {
+    fn from(d: slath_service::involvement::Disclosure) -> Self {
+        Self {
+            untrusted_content: true,
+            origin: super::TextOrigin::parse(&d.origin),
+            author: d.author,
+            code: d.code,
+            tests: d.tests,
+            docs: d.docs,
+            review: d.review,
+            tools: d.tools,
+            updated_at: crate::ui::Time::from(d.at).iso,
+        }
+    }
+}
+
 /// What is claimed (evidence class claimed).
 #[derive(Serialize, ToSchema)]
 pub struct ClaimedBody {
+    /// `null` until someone gives it.
+    pub disclosure: Option<DisclosureBody>,
     pub trailers: Vec<TrailerBody>,
 }
 
@@ -57,6 +92,9 @@ pub struct ClaimedBody {
 pub struct InvolvementBody {
     pub observed: ObservedBody,
     pub claimed: ClaimedBody,
+    /// Whether the repository requires a disclosure of this merge request
+    /// before it merges.
+    pub disclosure_required: bool,
     /// What couldn't be read exactly, in words.
     pub incomplete: Vec<String>,
 }
@@ -79,6 +117,7 @@ impl From<slath_service::involvement::Involvement> for InvolvementBody {
                 context_records: i.observed.context_records,
             },
             claimed: ClaimedBody {
+                disclosure: i.claimed.disclosure.map(Into::into),
                 trailers: i
                     .claimed
                     .trailers
@@ -92,6 +131,7 @@ impl From<slath_service::involvement::Involvement> for InvolvementBody {
                     })
                     .collect(),
             },
+            disclosure_required: i.disclosure_required,
             incomplete: i.incomplete,
         }
     }
@@ -123,10 +163,54 @@ pub async fn get_involvement(
     Ok(Json(i.into()))
 }
 
+/// A disclosure as given: each area `none`, `assisted`, or `generated`.
+#[derive(Deserialize, ToSchema)]
+pub struct DiscloseRequest {
+    pub code: String,
+    pub tests: String,
+    pub docs: String,
+    pub review: String,
+    /// The tools, at most 200 characters.
+    pub tools: Option<String>,
+}
+
+/// Gives or replaces a merge request's disclosure of AI involvement, for
+/// those who may edit its description (a bot's task token on its order's
+/// merge request too). "none" everywhere is a disclosure too. It's a
+/// claim: it never satisfies a requirement other than a required
+/// disclosure.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/disclosure", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = DiscloseRequest,
+    responses((status = 200, body = DisclosureBody), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn disclose_ai(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Json(b): Json<DiscloseRequest>,
+) -> Result<Json<DisclosureBody>, AppError> {
+    let input = slath_service::involvement::DisclosureInput {
+        code: b.code,
+        tests: b.tests,
+        docs: b.docs,
+        review: b.review,
+        tools: b.tools,
+    };
+    let d = state
+        .services
+        .disclose_ai(&s, (&ns, &repo, number), &input)
+        .await?;
+    Ok(Json(d.into()))
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new().route_as(
-        "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/involvement",
-        Access::Resource,
-        axum::routing::get(get_involvement),
-    )
+    Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/involvement",
+            Access::Resource,
+            axum::routing::get(get_involvement),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/disclosure",
+            Access::Resource,
+            axum::routing::post(disclose_ai),
+        )
 }

@@ -1671,6 +1671,41 @@
         "type": "object"
       },
       "name": "submit_work_order_plan"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Gives or replaces a merge request's disclosure of AI involvement, for\nthose who may edit its description (a bot's task token on its order's\nmerge request too). \"none\" everywhere is a disclosure too. It's a\nclaim: it never satisfies a requirement other than a required\ndisclosure.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/merge-requests/{number}/disclosure` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "disclose_ai_involvement"
     }
   ]
 }

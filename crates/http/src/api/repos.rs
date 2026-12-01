@@ -68,6 +68,10 @@ pub struct Repo {
     pub context_visibility: String,
     /// What new work orders ask for: `none`, `optional`, or `required`.
     pub work_order_plan: String,
+    /// Which merge requests need a disclosure of AI involvement before
+    /// they merge: `optional` (none), `outside` (outside contributors'),
+    /// or `everyone`.
+    pub ai_disclosure: String,
     /// Days agent context records are kept; `null` keeps them.
     pub context_retention_days: Option<i32>,
     pub clone_urls: CloneUrls,
@@ -95,6 +99,7 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         context_entire_import: r.context_entire_import,
         context_visibility: r.context_visibility.clone(),
         work_order_plan: r.work_order_plan.clone(),
+        ai_disclosure: r.ai_disclosure.clone(),
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
         created_at: ts(r.created_at),
@@ -234,6 +239,9 @@ pub struct UpdateRepo {
     /// Whether new work orders ask their bot for a plan first: `none`
     /// (the default), `optional`, or `required`.
     pub work_order_plan: Option<String>,
+    /// Which merge requests need a disclosure of AI involvement:
+    /// `optional`, `outside` (outside contributors'), or `everyone`.
+    pub ai_disclosure: Option<String>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
@@ -295,6 +303,9 @@ pub async fn update_repo(
         || context.work_order_plan.is_some()
     {
         svc.set_context_settings(&subject, &a, &context).await?;
+    }
+    if let Some(v) = &u.ai_disclosure {
+        svc.set_ai_disclosure_setting(&subject, &a, v).await?;
     }
     if let Some(v) = &u.visibility {
         svc.set_repo_visibility(&subject, false, &a, visibility(v)?)

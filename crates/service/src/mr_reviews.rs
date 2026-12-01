@@ -239,6 +239,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "draft" => "Draft".to_owned(),
         "iterating" => "Iterating".to_owned(),
         "accountable" => "Nobody accountable".to_owned(),
+        "ai_disclosure" => "AI involvement not disclosed".to_owned(),
         "approvals" => "Approval required".to_owned(),
         "sensitive_paths" => "Maintainer approval required".to_owned(),
         "facts" => "Approval by a person required".to_owned(),
@@ -1288,6 +1289,9 @@ impl Services {
         }
         let accountable = self.accountable(m).await?;
         if let Some(r) = crate::accountable::requirement(&accountable) {
+            reqs.push(r);
+        }
+        if let Some(r) = self.disclosure_requirement(m).await? {
             reqs.push(r);
         }
         let one_maintainer = self.one_maintainer(&a.repo, &eff).await?;

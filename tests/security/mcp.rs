@@ -359,6 +359,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             mr(json!({})),
             format!("{r}/merge-requests/1/facts"),
         ),
+        (
+            "get_merge_request_involvement",
+            mr(json!({})),
+            format!("{r}/merge-requests/1/involvement"),
+        ),
     ]
 }
 
@@ -541,6 +546,7 @@ fn write_outcome((status, body): (u16, String)) -> (u16, Value) {
                     if matches!(
                         k.as_str(),
                         "id" | "created_at"
+                            | "updated_at"
                             | "token"
                             | "expires_at"
                             | "request_id"
@@ -591,6 +597,8 @@ fn replay_writes(visibility: &str) {
     let brief = json!({"schema": "slath-brief/2",
                        "items": [{"kind": "motivation", "text": "Starts again"}]});
     let plan = json!({"approach": "Guard the parser", "paths": ["src/**"]});
+    let disclosure = json!({"code": "assisted", "tests": "none", "docs": "none",
+                            "review": "none", "tools": "an editor plugin"});
     let h = &f.head;
     let writes: Vec<(&str, Value, String, Option<Value>)> = vec![
         (
@@ -622,6 +630,12 @@ fn replay_writes(visibility: &str) {
             with(json!({"number": 1, "body": plan})),
             format!("{r}/work-orders/1/plans"),
             Some(plan.clone()),
+        ),
+        (
+            "disclose_ai_involvement",
+            with(json!({"number": 1, "body": disclosure})),
+            format!("{r}/merge-requests/1/disclosure"),
+            Some(disclosure.clone()),
         ),
     ];
     assert_eq!(
@@ -721,7 +735,8 @@ fn principals(s: &TestServer, alice: &mut Client) -> Vec<(&'static str, String, 
         tokens.push((
             role,
             "session".to_owned(),
-            create_token(&mut web, "all", &["repo:write", "user:read"]),
+            // A session can do what its user can, merge requests included.
+            create_token(&mut web, "all", &["repo:write", "mrs:write", "user:read"]),
         ));
         if *role == "admin" {
             for scope in [

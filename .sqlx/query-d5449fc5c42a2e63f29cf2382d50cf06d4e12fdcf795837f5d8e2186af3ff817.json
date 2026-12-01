@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.code, d.tests, d.docs, d.review, d.tools, n.name::text AS author, d.origin, d.updated_at\n           FROM mr_ai_disclosures d\n           LEFT JOIN users u ON u.id = d.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE d.mr_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tests",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "tests"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "docs",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "docs"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "review",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "review"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tools",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "tools"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "author",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "mr_ai_disclosures",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "d5449fc5c42a2e63f29cf2382d50cf06d4e12fdcf795837f5d8e2186af3ff817"
+}
