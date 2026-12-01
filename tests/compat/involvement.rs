@@ -649,3 +649,16 @@ fn conf_agent_20_the_merge_request_page_shows_involvement_apart() {
             .contains("Code assisted")
     );
 }
+
+#[test]
+fn conf_agent_20_a_disclosure_without_a_level_names_the_field() {
+    let w = World::start();
+    let _claimed = claimed_with(&w, json!({}));
+    let n = open(&w, &w.alice, "topic");
+    let r = disclose(&w, &w.alice, n, json!({"code": "none"}));
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("tests"), "{}", r.body);
+    // Without the scope, it's refused before the body is looked at.
+    let read = crate::work_orders::token(&w.s, "alice", &["repo:read"]);
+    assert_eq!(disclose(&w, &read, n, json!({})).status, 403);
+}

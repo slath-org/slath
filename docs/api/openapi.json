@@ -14696,13 +14696,7 @@
       },
       "DiscloseRequest": {
         "type": "object",
-        "description": "A disclosure as given: each area `none`, `assisted`, or `generated`.",
-        "required": [
-          "code",
-          "tests",
-          "docs",
-          "review"
-        ],
+        "description": "A disclosure as given: each area `none`, `assisted`, or `generated`.\nThe service checks the fields (after who may give it), so a missing\none is a 422 for that field.",
         "properties": {
           "code": {
             "type": "string"

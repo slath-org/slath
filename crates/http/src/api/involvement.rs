@@ -164,11 +164,17 @@ pub async fn get_involvement(
 }
 
 /// A disclosure as given: each area `none`, `assisted`, or `generated`.
+/// The service checks the fields (after who may give it), so a missing
+/// one is a 422 for that field.
 #[derive(Deserialize, ToSchema)]
 pub struct DiscloseRequest {
+    #[serde(default)]
     pub code: String,
+    #[serde(default)]
     pub tests: String,
+    #[serde(default)]
     pub docs: String,
+    #[serde(default)]
     pub review: String,
     /// The tools, at most 200 characters.
     pub tools: Option<String>,
