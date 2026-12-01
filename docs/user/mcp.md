@@ -106,9 +106,43 @@ the API. Under a work order, every write the task token tries through
 MCP is listed in the order's events under the API operation it ran,
 exactly as if it had called the API; reading is no event.
 
-Write tools take no `Idempotency-Key`: a retried call writes again (a
-second record, or a new edit of the brief). While the instance is in
-maintenance, they fail with the API's `503` and read tools keep working.
+While the instance is in maintenance, write tools fail with the API's
+`503` and read tools keep working.
+
+### Retrying a write safely
+
+Agent clients retry when a response gets lost. Without a key, a retried
+call writes again: a second record, or a new edit of the brief. To make
+a retry safe, give every write tool call an `idempotency_key` of 1 to 128
+characters from `A-Z`, `a-z`, `0-9`, `_`, and `-`, and send the same key
+with the same arguments when you retry:
+
+```json
+{"name": "write_change_brief", "arguments": {
+  "ns": "acme", "repo": "app", "number": 12, "change": "wtmqulxn",
+  "idempotency_key": "brief-wtmqulxn-1",
+  "body": {"schema": "slath-brief/2", "items": [
+    {"kind": "motivation", "text": "Fix the redirect after login"}]}}}
+```
+
+The tool sends the key as its operation's `Idempotency-Key`, so the
+API's rules apply, in the same key space as your REST calls:
+
+- Within 24 hours, a call with the same key and arguments writes nothing
+  and returns the first result, unchanged, with
+  `"_meta": {"org.slath/idempotency-replayed": true}`.
+- The same key with other arguments is a tool error with
+  `idempotency_key_reused` (`422`); a call while the first one still runs
+  gets `idempotency_in_progress` (`409`).
+- Only successes are kept: after a tool error, the retry runs again.
+- A result with a credential is never kept. A retried `claim_work_order`
+  claims again: the token of the lost response stops working and the
+  retry's result holds a new one.
+
+Read tools take no key; repeating them is always safe. Don't send the
+`Idempotency-Key` header to `/api/mcp` itself: the endpoint answers it
+with `400`, because the key belongs to one write, not to the request
+around it.
 
 ## Treat results as data
 

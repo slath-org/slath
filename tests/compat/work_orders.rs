@@ -1523,3 +1523,174 @@ fn conf_agent_26_bots_claim_and_write_through_mcp() {
         "{after:?}"
     );
 }
+
+/// A raw `POST /api/mcp` as `token` with extra `headers`.
+fn mcp_post(
+    w: &World,
+    token: &str,
+    body: &Value,
+    headers: &[(&str, &str)],
+) -> slath_tests::http::Resp {
+    let mut h = vec![
+        ("accept", "application/json, text/event-stream"),
+        ("mcp-protocol-version", "2025-11-25"),
+    ];
+    h.extend_from_slice(headers);
+    w.s.client()
+        .api_with("POST", "/api/mcp", Some(token), Some(body), &h)
+}
+
+#[test]
+fn conf_api_05_mcp_refuses_the_header_and_never_keeps_a_claim() {
+    let w = World::start();
+    let (claimer, _, _, _) = claimed(&w);
+    let stored = || {
+        w.s.db
+            .query_one("SELECT count(*)::text FROM idempotency_keys")
+    };
+    let before = stored();
+
+    // The header on the endpoint itself is refused before any JSON-RPC,
+    // and nothing is kept for it.
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                      "params": {"name": "claim_work_order",
+                                 "arguments": {"ns": "alice", "repo": "demo", "number": 1}}});
+    let r = mcp_post(&w, &claimer, &call, &[("idempotency-key", "outer")]);
+    assert_eq!(r.status, 400, "{}", r.body);
+    assert_eq!(r.json()["code"], "bad_request", "{}", r.body);
+    assert!(
+        r.json()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("idempotency_key"),
+        "{}",
+        r.body
+    );
+    assert_eq!(stored(), before);
+
+    // A claim's task token is never kept: a retry with the same key
+    // claims again, which revokes the token of the lost response.
+    let args = json!({"ns": "alice", "repo": "demo", "number": 1, "idempotency_key": "claim-1"});
+    let first = mcp_call(&w, &claimer, "claim_work_order", args.clone());
+    assert_eq!(first["isError"], false, "{first}");
+    let t1 = first["structuredContent"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let again = mcp_call(&w, &claimer, "claim_work_order", args);
+    assert_eq!(again["isError"], false, "{again}");
+    assert!(again.get("_meta").is_none(), "{again}");
+    let t2 = again["structuredContent"]["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(t1, t2);
+    assert_eq!(w.api(&t1, "GET", "", None).status, 401);
+    assert_eq!(w.api(&t2, "GET", "", None).status, 200);
+    assert_eq!(
+        w.s.db.query_one(
+            "SELECT count(*)::text FROM idempotency_keys k WHERE k::text LIKE '%slath_tsk_%'"
+        ),
+        "0"
+    );
+}
+
+#[test]
+fn conf_agent_26_write_tools_take_an_idempotency_key() {
+    let w = World::start();
+    let (_, task, _, _) = claimed(&w);
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/fix", "title": "Fix the parser"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    let brief = |text: &str| {
+        json!({"ns": "alice", "repo": "demo", "number": n, "idempotency_key": "brief-1",
+               "body": {"schema": "slath-brief/2",
+                        "items": [{"kind": "motivation", "text": text}]}})
+    };
+    let briefs = || w.s.db.query_one("SELECT count(*)::text FROM change_briefs");
+    let before = briefs();
+
+    // A retry with the same key and arguments writes once, and its result
+    // is the first one, marked as replayed.
+    let first = mcp_call(
+        &w,
+        &task,
+        "write_merge_request_brief",
+        brief("Parses again"),
+    );
+    assert_eq!(first["isError"], false, "{first}");
+    assert!(first.get("_meta").is_none(), "{first}");
+    let again = mcp_call(
+        &w,
+        &task,
+        "write_merge_request_brief",
+        brief("Parses again"),
+    );
+    assert_eq!(again["isError"], false, "{again}");
+    assert_eq!(
+        again["_meta"]["org.slath/idempotency-replayed"], true,
+        "{again}"
+    );
+    assert_eq!(again["content"], first["content"]);
+    let added: i64 = briefs().parse::<i64>().unwrap() - before.parse::<i64>().unwrap();
+    assert_eq!(added, 1);
+
+    // The same key for other arguments is refused, as through the API.
+    let other = mcp_call(
+        &w,
+        &task,
+        "write_merge_request_brief",
+        brief("Parses faster"),
+    );
+    assert_eq!(other["isError"], true, "{other}");
+    assert_eq!(other["structuredContent"]["status"], 422, "{other}");
+    assert_eq!(
+        other["structuredContent"]["code"], "idempotency_key_reused",
+        "{other}"
+    );
+    // REST shares the key space: the header with the first request's
+    // path and body replays the tool's result.
+    let body = brief("Parses again")["body"].clone();
+    let r = w.s.client().api_with(
+        "POST",
+        &format!("/api/v1/repos/alice/demo/merge-requests/{n}/briefs"),
+        Some(&task),
+        Some(&body),
+        &[("idempotency-key", "brief-1")],
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    assert_eq!(r.header("idempotency-replayed"), Some("true"));
+    assert_eq!(
+        briefs().parse::<i64>().unwrap() - before.parse::<i64>().unwrap(),
+        1
+    );
+
+    // A malformed key is an invalid argument, and nothing is written.
+    let mut bad = brief("Parses again");
+    bad["idempotency_key"] = json!("has space");
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                      "params": {"name": "write_merge_request_brief", "arguments": bad}});
+    let r = mcp_post(&w, &task, &call, &[]);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["error"]["code"], -32602, "{}", r.body);
+    // Read tools don't take one.
+    let r = mcp_post(
+        &w,
+        &task,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "get_merge_request",
+                           "arguments": {"ns": "alice", "repo": "demo", "number": n,
+                                         "idempotency_key": "read-1"}}}),
+        &[],
+    );
+    assert_eq!(r.json()["error"]["code"], -32602, "{}", r.body);
+    assert_eq!(
+        briefs().parse::<i64>().unwrap() - before.parse::<i64>().unwrap(),
+        1
+    );
+}

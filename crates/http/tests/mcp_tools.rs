@@ -57,6 +57,11 @@ fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
         let has_body = d["inputSchema"]["properties"].get("body").is_some();
         assert_eq!(has_body, t.name != "claim_work_order", "{}", t.name);
         assert_eq!(required.contains(&"body"), has_body, "{}", t.name);
+        // Retries are safe with a key; without one they write again.
+        let key = &d["inputSchema"]["properties"]["idempotency_key"];
+        assert_eq!(key["type"], "string", "{}", t.name);
+        assert_eq!(key["maxLength"], 128, "{}", t.name);
+        assert!(!required.contains(&"idempotency_key"), "{}", t.name);
         assert_eq!(d["annotations"]["openWorldHint"], false, "{}", t.name);
         assert_eq!(d["annotations"]["idempotentHint"], false, "{}", t.name);
         assert_eq!(
@@ -73,6 +78,14 @@ fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
             "{}",
             t.name
         );
+    }
+    // Reads take no key: they are safe to repeat as they are.
+    for t in TOOL_DEFS
+        .iter()
+        .filter(|t| !WRITE_TOOLS.iter().any(|(n, _)| *n == t.name))
+    {
+        let props = &t.definition["inputSchema"]["properties"];
+        assert!(props.get("idempotency_key").is_none(), "{}", t.name);
     }
     // The record's body is the published schema, so agents can build one.
     let upload = TOOL_DEFS

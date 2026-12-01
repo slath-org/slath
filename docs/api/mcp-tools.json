@@ -1521,6 +1521,13 @@
             "title": "Agent context record (slath-context/1)",
             "type": "object"
           },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "ns": {
             "type": "string"
           },
@@ -1548,6 +1555,13 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "ns": {
             "type": "string"
           },
@@ -1587,6 +1601,13 @@
             "description": "The change's display ID, its first 8 characters, or a version's commit",
             "type": "string"
           },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "ns": {
             "type": "string"
           },
@@ -1624,6 +1645,13 @@
             "description": "The request's JSON body: {schema: \"slath-brief/2\", items: [...], revision?}: the items as for a change's brief, with anchors into the revision's diff",
             "type": "object"
           },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "ns": {
             "type": "string"
           },
@@ -1659,6 +1687,13 @@
           "body": {
             "type": "object"
           },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "ns": {
             "type": "string"
           },
@@ -1693,6 +1728,13 @@
         "properties": {
           "body": {
             "type": "object"
+          },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
           },
           "ns": {
             "type": "string"

@@ -395,7 +395,9 @@ versions only once it's merged.
 - **Safe retries:** send an `Idempotency-Key` header with any request that
   changes something. Repeating it within 24 hours returns the first
   response instead of doing it twice. A refused request isn't kept: fix
-  it and send it again with the same key.
+  it and send it again with the same key. MCP write tools take the key as
+  their `idempotency_key` argument (see
+  [retrying a write safely](mcp.md#retrying-a-write-safely)).
 - **Plain text:** a commit's or merge request's diff and patches, ready for
   `git apply` and `git am`, at
   `GET /api/v1/repos/<ns>/<repo>/merge-requests/<n>/diff` and `/patch`

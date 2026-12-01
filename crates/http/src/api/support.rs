@@ -120,14 +120,17 @@ pub async fn api_context(State(state): State<AppState>, req: Request, next: Next
     let action = (route != "/api/mcp")
         .then(|| task_action(&subject, &parts.method, &route, parts.uri.path()))
         .flatten();
+    // `/api/mcp` would keep a whole JSON-RPC response: tool errors (which
+    // are HTTP 200) and a claim's task token among them. Its write tools
+    // take the key as an argument instead.
+    if route == "/api/mcp" && parts.headers.contains_key("idempotency-key") {
+        let mut res = AppError::bad_request("Send idempotency_key as an argument of a write tool.")
+            .into_response();
+        set_limits(res.headers_mut());
+        return res;
+    }
     let req = Request::from_parts(parts, body);
-    let run = async {
-        match idempotency_key(req.headers()) {
-            Ok(None) => next.run(req).await,
-            Ok(Some(key)) => with_idempotency(&state, &subject, key, req, next).await,
-            Err(e) => e.into_response(),
-        }
-    };
+    let run = idempotent(&state, &subject, req, |req| next.run(req));
     let mut res = with_order_event(&state, &subject, action, run).await;
     set_limits(res.headers_mut());
     res
@@ -183,17 +186,53 @@ pub(crate) async fn with_order_event(
     res
 }
 
+/// Runs `req` with `run`, honouring its `Idempotency-Key`.
+pub(crate) async fn idempotent<F, Fut>(
+    state: &AppState,
+    subject: &Subject,
+    req: Request,
+    run: F,
+) -> Response
+where
+    F: FnOnce(Request) -> Fut,
+    Fut: Future<Output = Response>,
+{
+    match idempotency_key(req.headers()) {
+        Ok(None) => run(req).await,
+        Ok(Some(key)) => with_idempotency(state, subject, key, req, run).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+/// [`idempotent`] as a layer, for an MCP write tool's operation (the
+/// API's own requests get it from [`api_context`]).
+pub(crate) async fn idempotency_layer(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let subject = req
+        .extensions()
+        .get::<ApiSubject>()
+        .map_or(Subject::Anonymous, |s| s.0.clone());
+    idempotent(&state, &subject, req, |req| next.run(req)).await
+}
+
+/// Whether `k` has an idempotency key's syntax: 1 to 128 characters from
+/// `A-Z`, `a-z`, `0-9`, `_`, and `-`.
+pub(crate) fn valid_idempotency_key(k: &str) -> bool {
+    !k.is_empty()
+        && k.len() <= 128
+        && k.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, AppError> {
     let Some(v) = headers.get("idempotency-key") else {
         return Ok(None);
     };
     let k = v.to_str().unwrap_or("");
-    if k.is_empty()
-        || k.len() > 128
-        || !k
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    {
+    if !valid_idempotency_key(k) {
         return Err(AppError::validation(vec![crate::error::FieldError {
             field: "Idempotency-Key".to_owned(),
             code: "invalid".to_owned(),
@@ -203,18 +242,22 @@ fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, AppError> {
     Ok(Some(k.to_owned()))
 }
 
-async fn with_idempotency(
+async fn with_idempotency<F, Fut>(
     state: &AppState,
     subject: &Subject,
     key: String,
     req: Request,
-    next: Next,
-) -> Response {
+    run: F,
+) -> Response
+where
+    F: FnOnce(Request) -> Fut,
+    Fut: Future<Output = Response>,
+{
     if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
-        return next.run(req).await;
+        return run(req).await;
     }
     let Subject::User { id, .. } = subject else {
-        return next.run(req).await;
+        return run(req).await;
     };
     let principal = *id.as_uuid();
     let (parts, body) = req.into_parts();
@@ -266,9 +309,7 @@ async fn with_idempotency(
         Ok(Claim::Replay { status, response }) => return replay(status, &response),
         Ok(Claim::Fresh) => {}
     }
-    let res = next
-        .run(Request::from_parts(parts, Body::from(bytes)))
-        .await;
+    let res = run(Request::from_parts(parts, Body::from(bytes))).await;
     // Only successes are kept. A refused request changed nothing, so its
     // retry runs again: it gets the full error again, and a corrected body
     // may reuse the key.

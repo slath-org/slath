@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- MCP write tools take an `idempotency_key`, so an agent can retry a lost call without writing twice; a replayed result is marked in `_meta`.
 - Merge request and change pages have an AI involvement section that keeps what Slath saw apart from the disclosure and commit trailers; authors disclose from there.
 - Repository settings can require a disclosure of AI involvement from outside contributors or from everyone before merging.
 - Merge request lists filter by observed and by claimed AI involvement, apart: the views AI observed and AI claimed, and `observed` and `claimed` in the API.
@@ -132,6 +133,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- `/api/mcp` answers `400` to an `Idempotency-Key` header instead of keeping the whole response, which could hold a claim's task token; write tools take the key as an argument.
 - Generated avatars in the top bar, on profile and settings pages, and on bot pages follow the dark theme like the small ones next to names.
 - The approval of a merge request's accountable person no longer counts for it, so a bot's work always needs someone else's approval where approvals are required.
 - Zero-width and tag characters show as `[U+200B]` wherever text is shown, as text-direction controls already did; emoji and scripts that use joiners stay as they are.
