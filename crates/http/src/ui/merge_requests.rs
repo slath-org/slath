@@ -33,13 +33,13 @@ use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
 const PER_PAGE: i64 = 50;
-const TAB: &str = "merge-requests";
+pub(crate) const TAB: &str = "merge-requests";
 
-fn mr_url(ns: &str, repo: &str, n: i32, rest: &str) -> String {
+pub(crate) fn mr_url(ns: &str, repo: &str, n: i32, rest: &str) -> String {
     format!("/{ns}/{repo}/merge-requests/{n}{rest}")
 }
 
-fn number(s: &str) -> Result<i32, AppError> {
+pub(crate) fn number(s: &str) -> Result<i32, AppError> {
     s.parse::<i32>()
         .ok()
         .filter(|n| *n > 0)
@@ -1721,6 +1721,7 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
             href: None,
             form: Some((format!("{base}/accountable"), "step", "take")),
         }),
+        "ai_disclosure" if v.edit => link("Disclose AI involvement", "bot", "/disclosure"),
         "draft" | "iterating" if v.edit => Some(NextAction {
             label: "Mark as ready",
             icon: "git-pull-request",
@@ -2009,6 +2010,8 @@ struct MrPage {
     group: Option<super::mr_groups::GroupPanel>,
     /// Agents' context records bound to it.
     context: Vec<super::context_records::RecordRow>,
+    /// AI involvement: what Slath saw, and what is claimed.
+    involvement: Option<super::involvement::Panel>,
     /// The viewer may link it with others (open, and they may edit it).
     can_link: bool,
     /// They may also change its group: "Link a merge request".
@@ -2570,6 +2573,7 @@ async fn mr_page_showing(
         .await?
         .map(super::mr_groups::GroupPanel::new);
     let context = super::context_records::panel(state, subject, &a, (m.id, m.number), None).await?;
+    let involvement = super::involvement::load(state, subject, &a, &m, None).await?;
     let linked = open && group.is_some();
     let can_link = open && me.is_some() && state.services.mr_perms(subject, &a, &m).edit;
     let merge_form = if open && !linked && a.can(subject, Action::MrMerge) && h.card.mergeable {
@@ -2681,6 +2685,7 @@ async fn mr_page_showing(
         link_form: can_link && group.as_ref().is_none_or(|g| g.can_edit),
         group,
         context,
+        involvement,
         can_link,
         apply_suggestions,
         conflict_commands,
@@ -2722,6 +2727,7 @@ async fn view(
     let message = match q.status.as_deref() {
         Some("saved") => Some("Merge request saved."),
         Some("taken") => Some("You're accountable for it now."),
+        Some("disclosed") => Some("The disclosure is saved."),
         Some("offered") => Some("Offered. Nothing changes until they accept."),
         Some("accepted") => Some("You're accountable for it now."),
         Some("declined") => Some("Declined."),
@@ -3157,6 +3163,8 @@ struct ChangePage {
     land: Option<LandForm>,
     /// Agents' context records bound to this change.
     context: Vec<super::context_records::RecordRow>,
+    /// AI involvement in the shown version, when it's the current one.
+    involvement: Option<super::involvement::Panel>,
     /// The latest statuses of the shown version's commit.
     statuses: Vec<super::StatusRow>,
     /// The shown version is the change's current one: the latest, of a
@@ -3543,8 +3551,14 @@ async fn change(
             )
             .await?,
     ));
+    let involvement = if shown_current {
+        super::involvement::load(&state, &subject, &a, &m, Some(&shown.commit_oid)).await?
+    } else {
+        None
+    };
     let page = ChangePage {
         context,
+        involvement,
         facts,
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
         h: heading(&state, &subject, &a, m).await?,

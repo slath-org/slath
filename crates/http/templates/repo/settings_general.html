@@ -70,6 +70,11 @@
   {%- call f::field("change_source_prefix", "Branches that open a merge request", "Pushing a branch whose name starts with this opens a merge request into the default branch, and branch lists leave such branches out. push- matches the branches jj git push --change creates. Leave it empty to treat every branch alike.", prefix_error) %}
   <input id="change_source_prefix" name="change_source_prefix" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="{{ change_source_prefix }}"{% call f::described("change_source_prefix", "x", prefix_error) %}{% endcall %}>
   {%- endcall %}
+  {%- call f::question("ai_disclosure", "Disclosure of AI involvement", "Whether a merge request must say how much AI did before it can merge. It's a claim; Slath shows it apart from what it sees itself.", self.error("ai_disclosure").unwrap_or_default()) %}
+  {%- call f::option("radio", "aid-optional", "ai_disclosure", "optional", "Optional", ai_disclosure == "optional") %}{% endcall %}
+  {%- call f::option("radio", "aid-outside", "ai_disclosure", "outside", "Required from outside contributors", ai_disclosure == "outside", "People without a role in this repository or its organization.") %}{% endcall %}
+  {%- call f::option("radio", "aid-everyone", "ai_disclosure", "everyone", "Required from everyone", ai_disclosure == "everyone") %}{% endcall %}
+  {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save merge request settings</button>{% endcall %}
 </form>
 </section>

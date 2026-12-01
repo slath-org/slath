@@ -478,6 +478,8 @@ struct GeneralSettings<'a> {
     context_entire_import: bool,
     /// The plan setting of new work orders, and its choices.
     work_order_plan: String,
+    /// Which merge requests need a disclosure of AI involvement.
+    ai_disclosure: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
     message: Option<&'a str>,
     errors: Vec<FieldError>,
@@ -573,6 +575,7 @@ fn general_page<'a>(
         context_retention_days: a.repo.context_retention_days,
         context_entire_import: a.repo.context_entire_import,
         work_order_plan: a.repo.work_order_plan.clone(),
+        ai_disclosure: a.repo.ai_disclosure.clone(),
         plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
         description: a.repo.description.clone().unwrap_or_default(),
@@ -674,6 +677,8 @@ struct MergeRequestSettingsForm {
     stalled_after_days: String,
     /// Left alone when the form doesn't send it.
     change_source_prefix: Option<String>,
+    /// Likewise.
+    ai_disclosure: Option<String>,
 }
 
 async fn save_merge_request_settings(
@@ -693,6 +698,10 @@ async fn save_merge_request_settings(
             None => Ok(()),
         },
         Err(e) => Err(e),
+    };
+    let saved = match (saved, &f.ai_disclosure) {
+        (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
+        (r, _) => r,
     };
     match saved {
         Ok(()) => Ok(

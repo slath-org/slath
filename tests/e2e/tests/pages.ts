@@ -57,6 +57,7 @@ export const MIGRATED = [
   "/alice/demo/merge-requests/1?show=unresolved",
   "/alice/demo/merge-requests/1/changes",
   "/alice/demo/merge-requests/1/files",
+  "/alice/demo/merge-requests/1/disclosure",
   "/-/settings/profile",
   "/-/settings/notifications",
   "/-/settings/appearance",

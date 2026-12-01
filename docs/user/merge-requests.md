@@ -1164,9 +1164,20 @@ description can give it, a bot with its work order's task token too.
 Giving it again replaces it. "None" everywhere is a disclosure as well:
 it says no AI was used.
 
+To give it, choose **Disclose AI involvement** in the **AI involvement**
+section beside the conversation (**Change the disclosure** once given),
+answer None, Assisted, or Generated for each area, and name the tools if
+you like.
+
+The **AI involvement** section shows what applies, each part with its
+evidence: **Seen by Slath** (Observed), **Disclosed** (Author's claim),
+and **Commit trailers** (Claimed). A change's page shows what Slath saw
+and the trailers for that change's commit.
+
 A repository can require the disclosure before merging, from outside
-contributors or from everyone (repository administrators:
-`PATCH /api/v1/repos/{ns}/{repo}` with `ai_disclosure` set to
+contributors or from everyone: administrators choose under **Settings →
+General → Merge requests → Disclosure of AI involvement**, or by API
+(`PATCH /api/v1/repos/{ns}/{repo}` with `ai_disclosure` set to
 `optional`, `outside`, or `everyone`). Until it's given, the merge box
 says "AI involvement isn't disclosed; this repository asks for it." Any
 disclosure meets it, "None" included. Like every claim, a disclosure

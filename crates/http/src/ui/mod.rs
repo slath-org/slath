@@ -17,6 +17,7 @@ pub mod facts;
 pub mod forks;
 pub mod identicon;
 pub mod import;
+pub mod involvement;
 pub mod issues;
 pub mod labels;
 pub mod merge_requests;
@@ -741,6 +742,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(bots::router())
         .merge(issues::router())
         .merge(merge_requests::router())
+        .merge(involvement::router())
         .merge(mr_groups::router())
         .merge(diff::router())
         .merge(labels::router())

@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Merge request and change pages have an AI involvement section that keeps what Slath saw apart from the disclosure and commit trailers; authors disclose from there.
+- Repository settings can require a disclosure of AI involvement from outside contributors or from everyone before merging.
 - Merge request lists filter by observed and by claimed AI involvement, apart: the views AI observed and AI claimed, and `observed` and `claimed` in the API.
 - Merge requests can carry a disclosure of AI involvement (none, assisted, or generated for code, tests, docs, and review, plus tools), by API and MCP; repositories can require it from outside contributors or everyone before merging.
 - The API and MCP report a merge request's AI involvement: commits a bot pushed (with its work order) or Slath wrote for a bot, apart from commit trailers that claim an agent took part.

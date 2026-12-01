@@ -1,0 +1,28 @@
+{% extends "repo/layout.html" %}
+{% block title %}AI involvement in !{{ number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<div class="page page-form">
+<header class="page-head">
+  <div class="page-head-row"><h1>AI involvement in !{{ number }}</h1></div>
+  <p class="page-head-intro">Say how much AI did for this merge request. It's shown as your claim, next to what Slath saw itself, and it never counts as an approval or a check.</p>
+</header>
+<form method="post" action="{{ action }}" class="form-layout" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- for area in areas %}
+  {%- call f::question(area.key, area.label, area.hint, self.error(area.key).unwrap_or_default()) %}
+  {%- for (value, text, checked) in area.options %}
+  {%- call f::option("radio", area.key ~ "-" ~ value, area.key, value, text, checked) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
+  {%- endfor %}
+  {%- call f::field("tools", "Tools", "Which tools or agents, in your own words.", self.error("tools").unwrap_or_default(), true) %}
+  <input id="tools" name="tools" type="text" value="{{ tools }}" maxlength="200" autocomplete="off"{% call f::described("tools", "x", self.error("tools").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save</button><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+</div>
+</div>
+{% endblock %}

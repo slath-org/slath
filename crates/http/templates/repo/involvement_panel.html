@@ -1,0 +1,51 @@
+{#- The AI involvement panel, in a details column: what Slath saw apart
+    from what is claimed, each under its evidence chip, and only what
+    applies. Expects `involvement` (Option<involvement::Panel>) and `ctx`,
+    and the macros base.html imports. Trailer links go to other sites and
+    are never fetched by Slath. -#}
+{%- if let Some(ip) = involvement %}
+<section class="details-section" aria-labelledby="side-ai-heading" id="ai-involvement">
+  <h2 id="side-ai-heading" class="details-heading">AI involvement</h2>
+  {%- if ip.missing %}
+  {% call m::status_line(ctx, "blocking", "Not disclosed yet; this repository asks for it before merging.") %}{% endcall %}
+  {%- endif %}
+  {%- if !ip.empty() %}
+  <dl class="facts">
+    {%- if !ip.observed.is_empty() || ip.context.is_some() %}
+    <dt>Seen by Slath {% call m::evidence("Observed") %}{% endcall %}</dt>
+    <dd>
+      <ul class="plain-list">
+      {%- for r in ip.observed %}
+        <li>{% if r.written_by_slath %}Written by Slath for {% else %}Pushed by {% endif %}{% call p::account(ctx, r.bot) %}{% endcall %}{% if let Some((n, href)) = r.order %} under <a href="{{ href }}">work order {{ n }}</a>{% endif %}{% if !r.count.is_empty() %} <span class="text-secondary">({{ r.count }})</span>{% endif %}</li>
+      {%- endfor %}
+      {%- if let Some(c) = ip.context %}
+        <li>{{ c }}</li>
+      {%- endif %}
+      </ul>
+    </dd>
+    {%- endif %}
+    {%- if let Some((text, author)) = ip.disclosure %}
+    <dt>Disclosed {% call m::evidence("Author's claim") %}{% endcall %}</dt>
+    <dd><bdi>{{ text }}</bdi>{% if let Some(a) = author %} <span class="text-secondary">· by {% call p::account(ctx, a) %}{% endcall %}</span>{% endif %}</dd>
+    {%- endif %}
+    {%- if !ip.trailers.is_empty() %}
+    <dt>Commit trailers {% call m::evidence("Claimed") %}{% endcall %}</dt>
+    <dd>
+      <ul class="plain-list">
+      {%- for t in ip.trailers %}
+        <li><span>{{ t.key }}: {% if let Some(u) = t.url %}{% call c::external(ctx, u, t.text) %}{% endcall %}{% else %}<bdi>{{ t.text }}</bdi>{% endif %}{% if !t.count.is_empty() %} <span class="text-secondary">({{ t.count }})</span>{% endif %}</span></li>
+      {%- endfor %}
+      </ul>
+    </dd>
+    {%- endif %}
+    {%- if !ip.incomplete.is_empty() %}
+    <dt>Not read exactly</dt>
+    <dd><ul class="plain-list">{% for n in ip.incomplete %}<li>{{ n }}</li>{% endfor %}</ul></dd>
+    {%- endif %}
+  </dl>
+  {%- endif %}
+  {%- if let Some((href, label)) = ip.disclose %}
+  <p><a href="{{ href }}">{{ label }}</a></p>
+  {%- endif %}
+</section>
+{%- endif %}

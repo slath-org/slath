@@ -493,9 +493,17 @@ fn conf_agent_20_lists_filter_by_observed_and_claimed_apart() {
     // The web list has them as views.
     let mut c = w.s.login("alice", slath_tests::server::PASSWORD);
     for (view, has, lacks) in [("ai-observed", bots, plain), ("ai-claimed", trailer, bots)] {
-        let page = c.get(&format!("/alice/demo/merge-requests?view={view}")).body;
-        assert!(page.contains(&format!("/merge-requests/{has}\"")), "{view}: {page}");
-        assert!(!page.contains(&format!("/merge-requests/{lacks}\"")), "{view}: {page}");
+        let page = c
+            .get(&format!("/alice/demo/merge-requests?view={view}"))
+            .body;
+        assert!(
+            page.contains(&format!("/merge-requests/{has}\"")),
+            "{view}: {page}"
+        );
+        assert!(
+            !page.contains(&format!("/merge-requests/{lacks}\"")),
+            "{view}: {page}"
+        );
     }
 
     // A bound context record counts for those who see all records: here
@@ -523,4 +531,121 @@ fn conf_agent_20_lists_filter_by_observed_and_claimed_apart() {
     assert!(!all("observed=yes").contains(&bots));
     assert!(!all("observed=no").contains(&bots));
     assert!(!all("claimed=no").contains(&bots));
+}
+
+#[test]
+fn conf_agent_20_the_merge_request_page_shows_involvement_apart() {
+    use slath_tests::http::submit;
+    let w = World::start();
+    let (_, task, git, dir) = claimed_with(&w, json!({}));
+    let p = dir.path();
+    git.ok(p, &["switch", "-q", "wo/1/fix"]);
+    std::fs::write(p.join("parser.rs"), "fn parse() {}\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(
+        p,
+        &["commit", "-q", "-m", "Parse", "-m", "Co-authored-by: Claude <noreply@anthropic.com>\nAgent-Logs-Url: https://agents.example/run/7"],
+    );
+    git.ok(p, &["push", "-q", &url_with(&w, &task), "wo/1/fix"]);
+    let order = open(&w, &task, "wo/1/fix");
+    let own = open(&w, &w.alice, "topic");
+    let mut alice = w.s.login("alice", slath_tests::server::PASSWORD);
+    let page = format!("/alice/demo/merge-requests/{order}");
+    let body = alice.get(&page).body;
+    assert!(body.contains("id=\"ai-involvement\""), "{body}");
+    assert!(body.contains("Seen by Slath"), "{body}");
+    assert!(
+        body.contains("href=\"/alice/demo/work-orders/1\">work order 1</a>"),
+        "{body}"
+    );
+    assert!(body.contains("(1 of 2 commits)"), "{body}");
+    assert!(body.contains("Commit trailers"), "{body}");
+    assert!(body.contains("Co-authored-by: <bdi>Claude</bdi>"), "{body}");
+    assert!(
+        body.contains("<a class=\"link-external\" href=\"https://agents.example/run/7\" rel=\"nofollow noopener noreferrer\">"),
+        "{body}"
+    );
+    // A person's own merge request without anything: only the way to
+    // disclose, for those who may. Readers see no section at all.
+    let mine = alice.get(&format!("/alice/demo/merge-requests/{own}")).body;
+    assert!(mine.contains("Disclose AI involvement"), "{mine}");
+    assert!(!mine.contains("Seen by Slath"), "{mine}");
+    let mut carol = w.s.login("carol", slath_tests::server::PASSWORD);
+    let theirs = carol.get(&format!("/alice/demo/merge-requests/{own}")).body;
+    assert!(!theirs.contains("id=\"ai-involvement\""), "{theirs}");
+    assert_eq!(
+        carol
+            .get(&format!("/alice/demo/merge-requests/{own}/disclosure"))
+            .status,
+        403
+    );
+
+    // Required: the merge box says so and links the form.
+    let settings = "/alice/demo/settings/general";
+    let r = submit(
+        &mut alice,
+        settings,
+        "/alice/demo/settings/merge-requests",
+        &[("stalled_after_days", "14"), ("ai_disclosure", "everyone")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(alice.get(settings).body.contains(
+        "id=\"aid-everyone\" type=\"radio\" name=\"ai_disclosure\" value=\"everyone\" checked"
+    ));
+    let mine = alice.get(&format!("/alice/demo/merge-requests/{own}")).body;
+    assert!(
+        mine.contains("Not disclosed yet; this repository asks for it before merging."),
+        "{mine}"
+    );
+    assert!(mine.contains("AI involvement not disclosed"), "{mine}");
+    // The form: a bad tools value keeps what was chosen.
+    let form = format!("/alice/demo/merge-requests/{own}/disclosure");
+    let long = "x".repeat(201);
+    let r = submit(
+        &mut alice,
+        &form,
+        &form,
+        &[
+            ("code", "assisted"),
+            ("tests", "none"),
+            ("docs", "none"),
+            ("review", "none"),
+            ("tools", &long),
+        ],
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(
+        r.body.contains(
+            "id=\"code-assisted\" type=\"radio\" name=\"code\" value=\"assisted\" checked"
+        ),
+        "{}",
+        r.body
+    );
+    let r = submit(
+        &mut alice,
+        &form,
+        &form,
+        &[
+            ("code", "assisted"),
+            ("tests", "none"),
+            ("docs", "none"),
+            ("review", "none"),
+            ("tools", "an editor plugin"),
+        ],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    let mine = alice.get(&format!("/alice/demo/merge-requests/{own}")).body;
+    assert!(
+        mine.contains("<bdi>Code assisted · an editor plugin</bdi>"),
+        "{mine}"
+    );
+    assert!(mine.contains("Change the disclosure"), "{mine}");
+    assert!(!mine.contains("Not disclosed yet"), "{mine}");
+    // Carol, a reader, sees the claim now.
+    assert!(
+        carol
+            .get(&format!("/alice/demo/merge-requests/{own}"))
+            .body
+            .contains("Code assisted")
+    );
 }
