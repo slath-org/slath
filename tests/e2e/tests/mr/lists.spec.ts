@@ -45,7 +45,7 @@ test("conf_review_16_views_are_picked_from_the_view_menu", async ({ page }) => {
   await expect(menu).toHaveText(/View: All/);
   await tapOrClick(page, menu);
   const views = page.getByRole("list", { name: "View" });
-  for (const name of ["All", "Review requests", "Mine", "Ready to merge"]) {
+  for (const name of ["All", "Review requests", "Mine", "Ready to merge", "AI observed", "AI claimed"]) {
     await expect(views.getByRole("link", { name, exact: true })).toBeVisible();
   }
   await expect(views.getByRole("link", { name: /^Stalled \(\d+ days?\)$/ })).toBeVisible();

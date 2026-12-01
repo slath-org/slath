@@ -425,3 +425,102 @@ fn conf_agent_20_required_disclosures_block_until_given() {
     ));
     assert!(disclosure_row(&w, fresh).is_some());
 }
+
+/// The numbers of the open merge requests `query` lists, as `token`.
+fn listed(w: &World, token: &str, query: &str) -> Vec<i64> {
+    let r = w.api(token, "GET", &format!("/merge-requests?{query}"), None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let mut n: Vec<i64> = r.json()["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["number"].as_i64().unwrap())
+        .collect();
+    n.sort_unstable();
+    n
+}
+
+#[test]
+fn conf_agent_20_lists_filter_by_observed_and_claimed_apart() {
+    let w = World::start();
+    let (_, _task, git, dir) = claimed_with(&w, json!({}));
+    let p = dir.path();
+    let url = w.s.url(&slath_tests::server::DEMO);
+    // A person's plain merge request, and one with a claiming trailer.
+    let plain = open(&w, &w.alice, "topic");
+    git.ok(p, &["switch", "-q", "-C", "claimed", "main"]);
+    std::fs::write(p.join("c.txt"), "c\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(
+        p,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Claimed",
+            "-m",
+            "Assisted-by: an editor plugin",
+        ],
+    );
+    git.ok(p, &["push", "-q", &url, "claimed"]);
+    let trailer = open(&w, &w.alice, "claimed");
+    // A bot's.
+    git.ok(p, &["switch", "-q", "-C", "agent-topic", "main"]);
+    std::fs::write(p.join("a.txt"), "a\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "Agent work"]);
+    git.ok(p, &["push", "-q", &url_with(&w, &w.agent), "agent-topic"]);
+    let bots = open(&w, &w.agent, "agent-topic");
+    // Disclosures: "assisted" claims, "none" doesn't.
+    let disclosed = open(&w, &w.alice, "wo/1/other");
+    let level =
+        |code: &str| json!({"code": code, "tests": "none", "docs": "none", "review": "none"});
+    assert_eq!(
+        disclose(&w, &w.alice, disclosed, level("assisted")).status,
+        200
+    );
+    let denied = open(&w, &w.alice, "wo/1/fix");
+    assert_eq!(disclose(&w, &w.alice, denied, level("none")).status, 200);
+
+    let all = |q: &str| listed(&w, &w.alice, q);
+    assert_eq!(all("observed=yes"), vec![bots]);
+    assert_eq!(all("observed=no"), vec![plain, trailer, disclosed, denied]);
+    assert_eq!(all("claimed=yes"), vec![trailer, disclosed]);
+    assert_eq!(all("claimed=no"), vec![plain, bots, denied]);
+    assert_eq!(all("observed=yes&claimed=yes"), Vec::<i64>::new());
+    let r = w.api(&w.alice, "GET", "/merge-requests?observed=maybe", None);
+    assert_eq!(r.status, 422, "{}", r.body);
+    // The web list has them as views.
+    let mut c = w.s.login("alice", slath_tests::server::PASSWORD);
+    for (view, has, lacks) in [("ai-observed", bots, plain), ("ai-claimed", trailer, bots)] {
+        let page = c.get(&format!("/alice/demo/merge-requests?view={view}")).body;
+        assert!(page.contains(&format!("/merge-requests/{has}\"")), "{view}: {page}");
+        assert!(!page.contains(&format!("/merge-requests/{lacks}\"")), "{view}: {page}");
+    }
+
+    // A bound context record counts for those who see all records: here
+    // writers, not readers.
+    let record = json!({"schema": "slath-context/1", "agent": {"name": "coder"},
+                        "summary": {"intent": "Explain"}, "binding": {"merge_request": plain}});
+    let r = w.api(&w.agent, "POST", "/context-records", Some(record));
+    assert_eq!(r.status, 201, "{}", r.body);
+    assert_eq!(all("observed=yes"), vec![plain, bots]);
+    assert_eq!(listed(&w, &w.carol, "observed=yes"), vec![bots]);
+    assert_eq!(
+        involvement(&w, &w.carol, plain, None)["observed"]["context_records"],
+        0
+    );
+    assert_eq!(
+        involvement(&w, &w.alice, plain, None)["observed"]["context_records"],
+        1
+    );
+
+    // A revision from before Slath counted its commits matches neither.
+    w.s.db.execute(&format!(
+        "UPDATE mr_revisions SET observed_commits = NULL, claimed_commits = NULL
+         WHERE mr_id = (SELECT id FROM merge_requests WHERE number = {bots})"
+    ));
+    assert!(!all("observed=yes").contains(&bots));
+    assert!(!all("observed=no").contains(&bots));
+    assert!(!all("claimed=no").contains(&bots));
+}

@@ -117,18 +117,24 @@ pub enum View {
     Stalled,
     /// Ready to merge, from the snapshot.
     Ready,
+    /// Slath saw AI involvement: a bot's commits or context records.
+    AiObserved,
+    /// Someone claims AI involvement: a disclosure or commit trailers.
+    AiClaimed,
 }
 
 /// The longest stalled time a repository can set, in days.
 pub const STALLED_AFTER_MAX: i16 = 365;
 
 impl View {
-    pub const ALL: [View; 5] = [
+    pub const ALL: [View; 7] = [
         View::All,
         View::ReviewRequests,
         View::Mine,
         View::Stalled,
         View::Ready,
+        View::AiObserved,
+        View::AiClaimed,
     ];
 
     /// The view a `view` query parameter names; `All` for anything else.
@@ -149,6 +155,8 @@ impl View {
             View::Mine => "mine",
             View::Stalled => "stalled",
             View::Ready => "ready",
+            View::AiObserved => "ai-observed",
+            View::AiClaimed => "ai-claimed",
         }
     }
 
@@ -160,6 +168,8 @@ impl View {
             View::Mine => "Mine",
             View::Stalled => "Stalled",
             View::Ready => "Ready to merge",
+            View::AiObserved => "AI observed",
+            View::AiClaimed => "AI claimed",
         }
     }
 
@@ -191,6 +201,8 @@ impl View {
                 );
             }
             View::Ready => o.ready = Some(crate::mr_reviews::READY),
+            View::AiObserved => o.observed = Some(true),
+            View::AiClaimed => o.claimed = Some(true),
         }
         Ok(o)
     }
@@ -237,6 +249,7 @@ impl Services {
         use slath_db::merge_requests as mrs;
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
         let mut o = view.options(subject, a.repo.stalled_after_days)?;
+        o.with_context = self.sees_all_context(subject, &a);
         o.grouped = f.state.as_deref() == Some("open");
         if o.grouped || o.ready.is_some() {
             self.refresh_readiness(&a, &f, &o).await?;

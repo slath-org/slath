@@ -636,33 +636,28 @@ impl Services {
     }
 
     /// The merge requests of a repository and their (open, merged, closed)
-    /// counts.
+    /// counts. `(observed, claimed)` filter by AI involvement, apart.
+    #[allow(clippy::too_many_arguments)]
     pub async fn mr_list(
         &self,
         subject: &Subject,
         ns: &str,
         repo: &str,
         filter: &crate::labels::FilterInput,
+        (observed, claimed): (Option<bool>, Option<bool>),
         offset: i64,
         limit: i64,
     ) -> Result<(RepoAccess, Vec<MergeRequest>, (i64, i64, i64))> {
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
-        let items = slath_db::merge_requests::list(
-            &self.pool,
-            a.repo.id,
-            &f,
-            &slath_db::merge_requests::ListOptions::default(),
-            offset,
-            limit,
-        )
-        .await?;
-        let counts = slath_db::merge_requests::counts(
-            &self.pool,
-            a.repo.id,
-            &f,
-            &slath_db::merge_requests::ListOptions::default(),
-        )
-        .await?;
+        let o = slath_db::merge_requests::ListOptions {
+            observed,
+            claimed,
+            with_context: self.sees_all_context(subject, &a),
+            ..Default::default()
+        };
+        let items =
+            slath_db::merge_requests::list(&self.pool, a.repo.id, &f, &o, offset, limit).await?;
+        let counts = slath_db::merge_requests::counts(&self.pool, a.repo.id, &f, &o).await?;
         Ok((a, items, counts))
     }
 

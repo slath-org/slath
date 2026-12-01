@@ -286,6 +286,14 @@ pub struct ListOptions {
     pub stalled_before: Option<time::OffsetDateTime>,
     /// Open with a current snapshot of tone `done` and this headline.
     pub ready: Option<&'static str>,
+    /// With (`true`) or without (`false`) observed AI involvement; merge
+    /// requests where it isn't known match neither.
+    pub observed: Option<bool>,
+    /// With or without claimed AI involvement, likewise.
+    pub claimed: Option<bool>,
+    /// Whether bound context records count as observed: the viewer sees
+    /// all of the repository's records.
+    pub with_context: bool,
 }
 
 /// Merge requests of a repository matching an issue-style filter (state
@@ -327,6 +335,8 @@ pub async fn list(
                   AND rr.built_generation = rr.generation AND rr.built_format = $11
                   AND rr.tone = 'done' AND rr.headline = $10)))
              AND ($12::text IS NULL OR m.state = $12)
+             AND ($17::bool IS NULL OR slath_mr_ai_observed(m.id, $19) = $17)
+             AND ($18::bool IS NULL OR slath_mr_ai_claimed(m.id) = $18)
            ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2
                          WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,
                     CASE WHEN $16 THEN r.headline END,
@@ -347,7 +357,10 @@ pub async fn list(
         f.sort_updated,
         offset,
         limit,
-        o.grouped
+        o.grouped,
+        o.observed,
+        o.claimed,
+        o.with_context
     )
     .fetch_all(exec)
     .await?;
@@ -383,6 +396,8 @@ pub async fn outdated_readiness(
                   AND rr.tone = 'done' AND rr.headline = $10)))
              AND m.state = 'open'
              AND (r.mr_id IS NULL OR r.built_generation IS DISTINCT FROM r.generation OR r.built_format <> $11)
+             AND ($13::bool IS NULL OR slath_mr_ai_observed(m.id, $15) = $13)
+             AND ($14::bool IS NULL OR slath_mr_ai_claimed(m.id) = $14)
            ORDER BY m.number DESC
            LIMIT $12"#,
         repo.as_uuid(),
@@ -396,7 +411,10 @@ pub async fn outdated_readiness(
         false,
         o.ready.unwrap_or_default(),
         crate::mr_readiness::FORMAT,
-        limit
+        limit,
+        o.observed,
+        o.claimed,
+        o.with_context
     )
     .fetch_all(exec)
     .await?;
@@ -436,6 +454,8 @@ pub async fn readiness_groups(
                   AND rr.built_generation = rr.generation AND rr.built_format = $11
                   AND rr.tone = 'done' AND rr.headline = $10)))
              AND m.state = 'open'
+             AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
+             AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
            GROUP BY r.tone, r.headline"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
@@ -448,6 +468,9 @@ pub async fn readiness_groups(
         o.ready.is_some(),
         o.ready.unwrap_or_default(),
         crate::mr_readiness::FORMAT,
+        o.observed,
+        o.claimed,
+        o.with_context
     )
     .fetch_all(exec)
     .await?;
@@ -483,7 +506,9 @@ pub async fn counts(
              AND ($8::timestamptz IS NULL OR (m.state = 'open' AND m.updated_at < $8))
              AND (NOT $9 OR (m.state = 'open' AND EXISTS (SELECT 1 FROM mr_readiness rr WHERE rr.mr_id = m.id
                   AND rr.built_generation = rr.generation AND rr.built_format = $11
-                  AND rr.tone = 'done' AND rr.headline = $10)))"#,
+                  AND rr.tone = 'done' AND rr.headline = $10)))
+             AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
+             AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),
@@ -495,6 +520,9 @@ pub async fn counts(
         o.ready.is_some(),
         o.ready.unwrap_or_default(),
         crate::mr_readiness::FORMAT,
+        o.observed,
+        o.claimed,
+        o.with_context
     )
     .fetch_one(exec)
     .await?;

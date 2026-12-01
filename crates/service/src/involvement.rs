@@ -431,4 +431,14 @@ impl Services {
     pub async fn ai_disclosure_setting(&self, a: &crate::repos::RepoAccess) -> Result<String> {
         Ok(slath_db::ai_disclosures::setting(&self.pool, a.repo.id).await?)
     }
+
+    /// Whether the subject sees every context record of the repository:
+    /// with push access, or where records are shown to all readers. Only
+    /// then do bound records count in list filters, so a filter never
+    /// tells of a record its viewer can't see.
+    #[must_use]
+    pub fn sees_all_context(&self, subject: &Subject, a: &crate::repos::RepoAccess) -> bool {
+        a.repo.context_visibility == "readers"
+            || a.can(subject, slath_core::authz::Action::RepoPush)
+    }
 }

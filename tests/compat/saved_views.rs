@@ -67,7 +67,9 @@ fn conf_review_16_saved_views_are_per_user_and_bounded() {
             "Review requests",
             "Mine",
             "Stalled (14 days)",
-            "Ready to merge"
+            "Ready to merge",
+            "AI observed",
+            "AI claimed"
         ]
     );
     // The default list offers no saving; another list does.

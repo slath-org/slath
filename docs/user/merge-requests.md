@@ -560,6 +560,9 @@ filters:
   requests**. The menu shows the number of days.
 - **Ready to merge**: open merge requests whose card says they can be
   merged.
+- **AI observed** and **AI claimed**: merge requests with
+  [AI involvement](#ai-involvement) that Slath saw, or that someone
+  claims. The two are separate on purpose.
 
 Review requests and Mine need you to be signed in. A view only ever shows
 merge requests you can read.
@@ -1175,6 +1178,13 @@ all of it for the current revision, or for one change with `commit`
 disclosure); MCP clients read it with `get_merge_request_involvement`.
 `POST …/merge-requests/{n}/disclosure` gives the disclosure, as does the
 MCP tool `disclose_ai_involvement`.
+
+The merge request list API filters by both, apart: `observed=yes` or
+`no` (a bot's commits in the current revision, or context records bound
+to it, counted only if you can see all of the repository's records), and
+`claimed=yes` or `no` (a disclosure other than "None" everywhere, or a
+trailer in the current revision). A merge request whose current revision
+was pushed before Slath 0.4.0 matches neither until its next push.
 
 ## Reading diffs
 

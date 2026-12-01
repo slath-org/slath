@@ -462,6 +462,10 @@
             "description": "Username.",
             "type": "string"
           },
+          "claimed": {
+            "description": "`yes` or `no`: with or without claimed AI involvement (a disclosure\nother than \"none\", or commit trailers in the current revision).",
+            "type": "string"
+          },
           "cursor": {
             "description": "The `next_cursor` of the previous page.",
             "type": "string"
@@ -480,6 +484,10 @@
             "type": "string"
           },
           "ns": {
+            "type": "string"
+          },
+          "observed": {
+            "description": "`yes` or `no`: with or without AI involvement that Slath observed\n(a bot's commits in the current revision, or context records you\ncan see). Merge requests whose current revision predates Slath\n0.4.0 match neither.",
             "type": "string"
           },
           "repo": {

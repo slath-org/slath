@@ -5718,6 +5718,24 @@
             }
           },
           {
+            "name": "observed",
+            "in": "query",
+            "description": "`yes` or `no`: with or without AI involvement that Slath observed\n(a bot's commits in the current revision, or context records you\ncan see). Merge requests whose current revision predates Slath\n0.4.0 match neither.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "claimed",
+            "in": "query",
+            "description": "`yes` or `no`: with or without claimed AI involvement (a disclosure\nother than \"none\", or commit trailers in the current revision).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Items per page (1 to the instance's maximum, default 30).",
@@ -5748,6 +5766,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {

@@ -250,11 +250,31 @@ pub struct MrQuery {
     pub author: Option<String>,
     /// Milestone title.
     pub milestone: Option<String>,
+    /// `yes` or `no`: with or without AI involvement that Slath observed
+    /// (a bot's commits in the current revision, or context records you
+    /// can see). Merge requests whose current revision predates Slath
+    /// 0.4.0 match neither.
+    pub observed: Option<String>,
+    /// `yes` or `no`: with or without claimed AI involvement (a disclosure
+    /// other than "none", or commit trailers in the current revision).
+    pub claimed: Option<String>,
+}
+
+/// `yes`, `no`, or nothing, for the query parameter `field`.
+fn yes_no(field: &str, v: Option<&str>) -> Result<Option<bool>, AppError> {
+    match v {
+        None | Some("") => Ok(None),
+        Some("yes") => Ok(Some(true)),
+        Some("no") => Ok(Some(false)),
+        Some(_) => {
+            Err(slath_service::ServiceError::invalid(field, "invalid", "Use yes or no.").into())
+        }
+    }
 }
 
 /// A repository's merge requests, newest first.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), MrQuery, PageParams),
-    responses((status = 200, body = MrPage), (status = 404, body = super::Problem)))]
+    responses((status = 200, body = MrPage), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn list_mrs(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
@@ -279,9 +299,21 @@ pub async fn list_mrs(
         author: q.author,
         milestone: q.milestone,
     };
+    let involvement = (
+        yes_no("observed", q.observed.as_deref())?,
+        yes_no("claimed", q.claimed.as_deref())?,
+    );
     let (_, items, _) = state
         .services
-        .mr_list(&s, &ns, &repo, &filter, offset as i64, limit as i64 + 1)
+        .mr_list(
+            &s,
+            &ns,
+            &repo,
+            &filter,
+            involvement,
+            offset as i64,
+            limit as i64 + 1,
+        )
         .await?;
     let mut out = Vec::new();
     for m in items {

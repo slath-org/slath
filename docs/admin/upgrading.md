@@ -201,6 +201,12 @@ same way, but you have to rename those yourself.
   pushes more often, for example a fleet of agents behind one bot
   account, raise `[limits] bot_pushes_per_hour` before upgrading.
   `slath upgrade --check` lists this step.
+- **AI involvement is known from the next push on.** The merge request
+  list's **AI observed** and **AI claimed** views, and the API's
+  `observed` and `claimed` filters, need a revision pushed after the
+  upgrade; open merge requests appear in them after their next push.
+  Commits that came in earlier still show the bot that pushed them, but
+  not the work order. Nothing to do.
 
 ## Coming from a preview
 
