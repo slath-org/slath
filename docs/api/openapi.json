@@ -7711,6 +7711,79 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/involvement": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "AI involvement in a merge request's current revision, or in one of its\nchange versions: observed (bots' commits, work orders, commits Slath\nwrote for a bot, context records) apart from claimed (commit trailers).",
+        "operationId": "get_involvement",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "query",
+            "description": "A change version's commit in the current revision: only its own\ncommit.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvolvementBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration": {
       "get": {
         "tags": [
@@ -13835,6 +13908,21 @@
           }
         }
       },
+      "ClaimedBody": {
+        "type": "object",
+        "description": "What is claimed (evidence class claimed).",
+        "required": [
+          "trailers"
+        ],
+        "properties": {
+          "trailers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrailerBody"
+            }
+          }
+        }
+      },
       "ClassRuleBody": {
         "type": "object",
         "description": "A path class and who must approve changes to it: one of these users,\nor a member of one of these teams (`org/team`).",
@@ -15468,6 +15556,30 @@
           "reason": {
             "type": "string",
             "description": "Why it's in its class (for `not_shown`, the limit by name)."
+          }
+        }
+      },
+      "InvolvementBody": {
+        "type": "object",
+        "description": "AI involvement in a merge request's current revision or one change\nversion.",
+        "required": [
+          "observed",
+          "claimed",
+          "incomplete"
+        ],
+        "properties": {
+          "claimed": {
+            "$ref": "#/components/schemas/ClaimedBody"
+          },
+          "incomplete": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What couldn't be read exactly, in words."
+          },
+          "observed": {
+            "$ref": "#/components/schemas/ObservedBody"
           }
         }
       },
@@ -17168,6 +17280,57 @@
               "null"
             ],
             "description": "Required."
+          }
+        }
+      },
+      "ObservedBody": {
+        "type": "object",
+        "description": "What Slath saw (evidence class observed).",
+        "required": [
+          "commits",
+          "context_records"
+        ],
+        "properties": {
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservedCommitBody"
+            },
+            "description": "Only commits with something observed, oldest first."
+          },
+          "context_records": {
+            "type": "integer",
+            "description": "Context records bound to it that the caller can see.",
+            "minimum": 0
+          }
+        }
+      },
+      "ObservedCommitBody": {
+        "type": "object",
+        "description": "A commit of the range that a bot brought into the repository.",
+        "required": [
+          "commit",
+          "bot",
+          "written_by_slath"
+        ],
+        "properties": {
+          "bot": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of the work order whose task token pushed it."
+          },
+          "written_by_slath": {
+            "type": "boolean",
+            "description": "Slath wrote it for the bot (applied suggestions, branch updates)."
           }
         }
       },
@@ -19180,6 +19343,40 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TrailerBody": {
+        "type": "object",
+        "description": "A commit trailer that says an agent took part (evidence class claimed).",
+        "required": [
+          "commit",
+          "key",
+          "value"
+        ],
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The agent of a `Co-authored-by` address, by the maintained list."
+          },
+          "commit": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value when it's one absolute http(s) URL. Slath never fetches it."
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

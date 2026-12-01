@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bot_commits (network_id, oid, bot_id, order_id, written_by_slath)\n         SELECT r.fork_network_id, o, $2, $4, $5 FROM repositories r, unnest($3::text[]) AS o\n         WHERE r.id = $1\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07d4bb3da48c2f83a76f57aa8b203bd4b20f6f6bbf20043019a177b475294f63"
+}

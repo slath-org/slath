@@ -1281,6 +1281,9 @@ impl Services {
         } else {
             None
         };
+        let (observed_commits, claimed_commits) = self
+            .involvement_counts(m.repo_id, &dir, merge_base.as_ref(), &head)
+            .await?;
         let seq = m.revisions + 1;
         let seq_u = u32::try_from(seq).map_err(ServiceError::internal)?;
         // Pin first: a dangling pin is harmless, an unpinned revision isn't.
@@ -1300,6 +1303,8 @@ impl Services {
                 commit_count: i32::try_from(commits.len().min(max)).unwrap_or(i32::MAX),
                 mode,
                 mode_reason: reason,
+                observed_commits,
+                claimed_commits,
             },
         )
         .await;

@@ -38,6 +38,7 @@ pub mod git_identities;
 pub mod imports;
 pub mod instructions;
 pub mod inventory;
+pub mod involvement;
 pub mod issues;
 pub mod iteration;
 pub mod jobs;

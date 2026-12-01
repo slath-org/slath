@@ -30,6 +30,7 @@ mod git_ssh;
 mod import;
 mod instructions;
 mod inventory;
+mod involvement;
 mod iteration;
 mod jj;
 mod jj_conflicts;

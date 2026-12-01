@@ -76,10 +76,12 @@ impl Services {
             )
             .await?;
         let oids: Vec<String> = commits.iter().map(|c| c.oid.to_owned()).collect();
-        let bots: HashMap<String, String> = slath_db::bot_commits::bots(&self.pool, repo, &oids)
-            .await?
-            .into_iter()
-            .collect();
+        let bots: HashMap<String, String> =
+            slath_db::bot_commits::arrivals(&self.pool, repo, &oids)
+                .await?
+                .into_iter()
+                .map(|c| (c.oid, c.bot))
+                .collect();
         let owner = |e: &str| owners.get(&e.trim().to_lowercase());
         Ok(commits
             .iter()

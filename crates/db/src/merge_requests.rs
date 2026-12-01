@@ -669,6 +669,10 @@ pub struct NewRevision<'a> {
     pub commit_count: i32,
     pub mode: &'a str,
     pub mode_reason: Option<&'a str>,
+    /// Its commits a bot brought, and those with trailers that say an
+    /// agent took part (for list filters).
+    pub observed_commits: i32,
+    pub claimed_commits: i32,
 }
 
 pub async fn insert_revision(
@@ -678,8 +682,8 @@ pub async fn insert_revision(
     let id = uuid::Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO mr_revisions (id, mr_id, seq, base_oid, merge_base_oid, head_oid, pushed_by,
-             commit_count, mode, mode_reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             commit_count, mode, mode_reason, observed_commits, claimed_commits)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         id,
         r.mr.as_uuid(),
         r.seq,
@@ -689,7 +693,9 @@ pub async fn insert_revision(
         r.pushed_by.map(|u| *u.as_uuid()),
         r.commit_count,
         r.mode,
-        r.mode_reason
+        r.mode_reason,
+        r.observed_commits,
+        r.claimed_commits
     )
     .execute(exec)
     .await?;

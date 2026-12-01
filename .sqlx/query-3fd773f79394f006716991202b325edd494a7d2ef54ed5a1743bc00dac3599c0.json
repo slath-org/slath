@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.oid AS \"oid!\", n.name::text AS \"name!\", o.number AS \"order?\", b.written_by_slath\n           FROM bot_commits b\n           JOIN repositories r ON r.fork_network_id = b.network_id\n           JOIN users u ON u.id = b.bot_id\n           JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN work_orders o ON o.id = b.order_id\n           WHERE r.id = $1 AND b.oid = ANY($2::text[]) AND u.state <> 'deleted'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "oid!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_commits",
+            "name": "oid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "order?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "written_by_slath",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "bot_commits",
+            "name": "written_by_slath"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "3fd773f79394f006716991202b325edd494a7d2ef54ed5a1743bc00dac3599c0"
+}

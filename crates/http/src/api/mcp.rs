@@ -59,6 +59,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("get_iteration", "get_iteration"),
     ("get_mergeability", "get_mergeability"),
     ("get_merge_request_facts", "get_facts"),
+    ("get_merge_request_involvement", "get_involvement"),
     ("get_ledger", "get_ledger"),
     ("get_group", "get_group"),
     ("list_threads", "list_threads"),

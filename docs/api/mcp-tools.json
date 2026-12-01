@@ -759,6 +759,38 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "AI involvement in a merge request's current revision, or in one of its\nchange versions: observed (bots' commits, work orders, commits Slath\nwrote for a bot, context records) apart from claimed (commit trailers).\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/involvement`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "A change version's commit in the current revision: only its own\ncommit.",
+            "type": "string"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
+      "name": "get_merge_request_involvement"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "Every identity decision and effect on review state, oldest first.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/ledger`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,

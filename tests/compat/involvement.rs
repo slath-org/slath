@@ -1,0 +1,305 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! AI involvement (AGENT-20): what Slath saw (a bot's push, a work order's
+//! task token, commits Slath wrote for a bot) and what is claimed (commit
+//! trailers) are kept apart, are exact on a fixed corpus, and are the same
+//! for Git-made, jj-made, and mixed stacks. A link in a trailer is never
+//! fetched.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use crate::jj::{Jj, jj_binaries};
+use crate::work_orders::{World, claimed_with, url_with, wait_revisions};
+
+/// The trailer corpus: each message, and the trailers it claims as
+/// `(key, value, agent)`.
+/// A trailer as `(key, value, agent)`.
+type Claim = (&'static str, &'static str, Option<&'static str>);
+
+const CORPUS: &[(&str, &[Claim])] = &[
+    (
+        "Add the parser\n\nCo-authored-by: Claude <noreply@anthropic.com>\nCo-authored-by: Bob <bob@example.com>\nSigned-off-by: Alice <alice@example.org>\n",
+        &[(
+            "Co-authored-by",
+            "Claude <noreply@anthropic.com>",
+            Some("Claude"),
+        )],
+    ),
+    (
+        "Test the parser\n\nAssisted-by: an editor plugin\nai-used-for: tests\nMade-with: Cursor\n",
+        &[
+            ("Assisted-by", "an editor plugin", None),
+            ("AI-used-for", "tests", None),
+            ("Made-with", "Cursor", None),
+        ],
+    ),
+    (
+        "Document it\n\nGenerated-by: in the body, not a trailer\n\nCo-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>\nEntire-Checkpoint: 0a1b2c3d\n",
+        &[
+            (
+                "Co-authored-by",
+                "Copilot <198982749+Copilot@users.noreply.github.com>",
+                Some("GitHub Copilot"),
+            ),
+            ("Entire-Checkpoint", "0a1b2c3d", None),
+        ],
+    ),
+    (
+        "Plain commit\n\nReviewed-by: Carol <carol@example.org>\n",
+        &[],
+    ),
+];
+
+fn involvement(w: &World, token: &str, n: i64, commit: Option<&str>) -> Value {
+    let q = commit.map(|c| format!("?commit={c}")).unwrap_or_default();
+    let r = w.api(
+        token,
+        "GET",
+        &format!("/merge-requests/{n}/involvement{q}"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    r.json()
+}
+
+fn open(w: &World, token: &str, branch: &str) -> i64 {
+    let r = w.api(
+        token,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": branch, "title": format!("From {branch}")})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    wait_revisions(w, n, 1);
+    n
+}
+
+/// Commits the corpus on `branch` from `main` in `p`, one commit each.
+fn commit_corpus(git: &slath_tests::server::GitClient, p: &Path, branch: &str) {
+    git.ok(p, &["switch", "-q", "-C", branch, "main"]);
+    for (i, (msg, _)) in CORPUS.iter().enumerate() {
+        std::fs::write(p.join(format!("{branch}-{i}")), "x\n").unwrap();
+        git.ok(p, &["add", "-A"]);
+        git.ok(p, &["commit", "-q", "-m", msg]);
+    }
+}
+
+/// The claimed trailers as `(key, value, agent)`, without commit IDs.
+fn claims(v: &Value) -> Vec<(String, String, Option<String>)> {
+    v["claimed"]["trailers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["key"].as_str().unwrap().to_owned(),
+                t["value"].as_str().unwrap().to_owned(),
+                t["agent"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+fn expected() -> Vec<(String, String, Option<String>)> {
+    CORPUS
+        .iter()
+        .flat_map(|(_, t)| t.iter())
+        .map(|(k, v, a)| ((*k).to_owned(), (*v).to_owned(), a.map(str::to_owned)))
+        .collect()
+}
+
+#[test]
+fn conf_agent_20_trailers_are_claims_exact_on_the_corpus_for_git_jj_and_mixed_stacks() {
+    let w = World::start();
+    let (_, _task, git, dir) = claimed_with(&w, json!({}));
+    let p = dir.path();
+    let url = w.s.url(&slath_tests::server::DEMO);
+    commit_corpus(&git, p, "claims");
+    git.ok(p, &["push", "-q", &url, "claims"]);
+    let mut branches = vec!["claims".to_owned()];
+    // The same trailers, rewritten by jj: only the top commit
+    // (`mixed-claims`), and every one (`jj-claims`).
+    if let Some((version, bin)) = jj_binaries().into_iter().last() {
+        let jj = Jj::new(&version, &bin);
+        let j = p.join("jj");
+        jj.ok(p, &["git", "clone", &url, j.to_str().unwrap()]);
+        jj.ok(&j, &["bookmark", "track", "claims@origin"]);
+        // jj's own message: the subject marked, the trailers kept.
+        let jj_msg = |i: usize| {
+            let (subject, rest) = CORPUS[i].0.split_once("\n\n").unwrap();
+            format!("{subject} (jj)\n\n{}", rest.trim_end())
+        };
+        let count = CORPUS.len();
+        let rev = |i: usize| format!("claims{}", "-".repeat(count - 1 - i));
+        for i in 0..count {
+            jj.ok(&j, &["describe", "-r", &rev(i), "-m", &jj_msg(i)]);
+        }
+        jj.ok(&j, &["bookmark", "create", "jj-claims", "-r", "claims"]);
+        jj.ok(&j, &["git", "push", "--bookmark", "jj-claims"]);
+        // A fresh clone rewrites only the top commit.
+        let m = p.join("jj-mixed");
+        jj.ok(p, &["git", "clone", &url, m.to_str().unwrap()]);
+        jj.ok(&m, &["bookmark", "track", "claims@origin"]);
+        jj.ok(&m, &["describe", "-r", "claims", "-m", &jj_msg(count - 1)]);
+        jj.ok(&m, &["bookmark", "create", "mixed-claims", "-r", "claims"]);
+        jj.ok(&m, &["git", "push", "--bookmark", "mixed-claims"]);
+        branches.extend(["jj-claims".to_owned(), "mixed-claims".to_owned()]);
+    }
+    let mut first = None;
+    for b in &branches {
+        let n = open(&w, &w.alice, b);
+        first.get_or_insert(n);
+        let v = involvement(&w, &w.bob, n, None);
+        assert_eq!(claims(&v), expected(), "{b}");
+        // A person pushed it: nothing is observed.
+        assert_eq!(
+            v["observed"],
+            json!({"commits": [], "context_records": 0}),
+            "{b}"
+        );
+        assert_eq!(v["incomplete"], json!([]));
+        // Each change version has its own commit's trailers.
+        let stack = w
+            .api(&w.alice, "GET", &format!("/merge-requests/{n}/stack"), None)
+            .json();
+        let entries = stack["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), CORPUS.len(), "{b}");
+        for (e, (_, want)) in entries.iter().zip(CORPUS) {
+            let c = e["commit_oid"].as_str().unwrap();
+            let one = involvement(&w, &w.bob, n, Some(c));
+            assert_eq!(claims(&one).len(), want.len(), "{b} {c}");
+            assert!(
+                one["claimed"]["trailers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|t| t["commit"] == c)
+            );
+        }
+    }
+    // Readers see it; others don't know the merge request exists.
+    let path = format!("/merge-requests/{}/involvement", first.unwrap());
+    let r = w.api(&w.carol, "GET", &path, None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let outsider = crate::work_orders::token(&w.s, "dave", &["repo:read"]);
+    let r = w.api(&outsider, "GET", &path, None);
+    assert_eq!(r.status, 404, "{}", r.body);
+}
+
+#[test]
+fn conf_agent_20_bot_pushes_work_orders_and_slath_written_commits_are_observed() {
+    let w = World::start();
+    let (_, task, git, dir) = claimed_with(&w, json!({}));
+    let p = dir.path();
+    // The task token pushes a commit to its order's branch.
+    git.ok(p, &["switch", "-q", "wo/1/fix"]);
+    std::fs::write(p.join("parser.rs"), "fn parse() {}\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "Parse"]);
+    git.ok(p, &["push", "-q", &url_with(&w, &task), "wo/1/fix"]);
+    let order_mr = open(&w, &task, "wo/1/fix");
+    let v = involvement(&w, &w.bob, order_mr, None);
+    let head = git.ok(p, &["rev-parse", "HEAD"]).trim().to_owned();
+    let commits = v["observed"]["commits"].as_array().unwrap();
+    // The branch's first commit came in alice's setup push; only the task
+    // token's commit is the bot's.
+    assert_eq!(
+        commits,
+        &vec![json!({"commit": head, "bot": "claimer", "order": 1, "written_by_slath": false})]
+    );
+    assert_eq!(v["claimed"]["trailers"], json!([]));
+
+    // The bot's own token pushes a branch; Slath rebases it for the bot.
+    git.ok(p, &["switch", "-q", "-C", "agent-topic", "main"]);
+    std::fs::write(p.join("agent.txt"), "a\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "Agent work"]);
+    git.ok(p, &["push", "-q", &url_with(&w, &w.agent), "agent-topic"]);
+    let pushed = git.ok(p, &["rev-parse", "HEAD"]).trim().to_owned();
+    let n = open(&w, &w.agent, "agent-topic");
+    let v = involvement(&w, &w.alice, n, None);
+    assert_eq!(
+        v["observed"]["commits"],
+        json!([{"commit": pushed, "bot": "agent", "order": null, "written_by_slath": false}])
+    );
+    // main moves; the bot asks Slath to rebase its branch.
+    git.ok(p, &["switch", "-q", "main"]);
+    std::fs::write(p.join("main.txt"), "m\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "Move main"]);
+    git.ok(
+        p,
+        &["push", "-q", &w.s.url(&slath_tests::server::DEMO), "main"],
+    );
+    let r = w.api(
+        &w.agent,
+        "POST",
+        &format!("/merge-requests/{n}/update-branch"),
+        Some(json!({"method": "rebase"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    wait_revisions(&w, n, 2);
+    let v = involvement(&w, &w.alice, n, None);
+    let c = &v["observed"]["commits"].as_array().unwrap()[..];
+    assert_eq!(c.len(), 1, "{v}");
+    assert_ne!(c[0]["commit"], json!(pushed));
+    assert_eq!(c[0]["bot"], "agent");
+    assert_eq!(c[0]["written_by_slath"], true);
+    // A person's rebase writes nothing for a bot.
+    let own = open(&w, &w.alice, "topic");
+    let r = w.api(
+        &w.alice,
+        "POST",
+        &format!("/merge-requests/{own}/update-branch"),
+        Some(json!({"method": "rebase"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    wait_revisions(&w, own, 2);
+    assert_eq!(
+        involvement(&w, &w.alice, own, None)["observed"]["commits"],
+        json!([])
+    );
+}
+
+#[test]
+fn conf_agent_20_trailer_links_are_shown_and_never_fetched() {
+    let w = World::start();
+    let (_, _task, git, dir) = claimed_with(&w, json!({}));
+    let p = dir.path();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let link = format!("http://{}/run/7", listener.local_addr().unwrap());
+    git.ok(p, &["switch", "-q", "-C", "linked", "main"]);
+    std::fs::write(p.join("l.txt"), "l\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(
+        p,
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "Linked",
+            "-m",
+            &format!("Agent-Logs-Url: {link}"),
+        ],
+    );
+    git.ok(
+        p,
+        &["push", "-q", &w.s.url(&slath_tests::server::DEMO), "linked"],
+    );
+    let n = open(&w, &w.alice, "linked");
+    let v = involvement(&w, &w.alice, n, None);
+    assert_eq!(v["claimed"]["trailers"][0]["url"], json!(link));
+    // Nor does rendering the page.
+    let mut c = w.s.login("alice", slath_tests::server::PASSWORD);
+    let page = c.get(&format!("/alice/demo/merge-requests/{n}"));
+    assert_eq!(page.status, 200);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    match listener.accept() {
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        other => panic!("the server fetched the trailer's link: {other:?}"),
+    }
+}

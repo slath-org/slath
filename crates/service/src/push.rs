@@ -630,10 +630,18 @@ impl Services {
         let Subject::User {
             id,
             kind: slath_core::authz::UserKind::Bot,
+            credential,
             ..
         } = &grant.subject
         else {
             return;
+        };
+        let how = slath_db::bot_commits::Arrival {
+            order: match credential {
+                slath_core::authz::Credential::Task { order_id, .. } => Some(*order_id),
+                _ => None,
+            },
+            written_by_slath: false,
         };
         let tips: Vec<slath_git::ObjectId> = updates
             .iter()
@@ -655,7 +663,7 @@ impl Services {
             .map_err(ServiceError::internal)?;
             let oids: Vec<String> = commits.iter().map(|c| c.as_str().to_owned()).collect();
             if !oids.is_empty() {
-                slath_db::bot_commits::insert(&self.pool, grant.repo_id, *id, &oids).await?;
+                slath_db::bot_commits::insert(&self.pool, grant.repo_id, *id, &oids, how).await?;
             }
             Ok::<_, ServiceError>(())
         };

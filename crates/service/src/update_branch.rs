@@ -338,6 +338,9 @@ impl Services {
     ) -> Result<()> {
         let src_dir = self.repo_path(w.src);
         let dir = self.repo_path(a.repo.id);
+        // Before anything points at them: the commits Slath wrote.
+        self.record_written_for_bot(a.repo.id, &dir, new, user)
+            .await;
         let tmp = (w.src != a.repo.id).then(slath_git::refs::sync_temp);
         if let Some(tmp) = &tmp {
             slath_git::forks::fetch_commit(&self.runner, &src_dir, &dir, new, tmp)
@@ -377,5 +380,41 @@ impl Services {
         .await?;
         self.sync_mr(m.id, Some(user)).await?;
         Ok(())
+    }
+
+    /// Records the commits Slath wrote for a bot that end at `new`, which
+    /// no ref of `dir` reaches yet, as written for it. Failures are
+    /// logged: attribution never blocks a write.
+    async fn record_written_for_bot(
+        &self,
+        repo: slath_core::ids::RepoId,
+        dir: &std::path::Path,
+        new: &ObjectId,
+        user: slath_core::ids::UserId,
+    ) {
+        let r = async {
+            let bot = slath_db::users::get(&self.pool, user)
+                .await?
+                .is_some_and(|u| u.kind == slath_core::authz::UserKind::Bot);
+            if !bot {
+                return Ok::<_, ServiceError>(());
+            }
+            let commits =
+                slath_git::scan::new_commits(&self.runner, dir, None, std::slice::from_ref(new))
+                    .await
+                    .map_err(internal)?;
+            let oids: Vec<String> = commits.iter().map(|c| c.as_str().to_owned()).collect();
+            if !oids.is_empty() {
+                let how = slath_db::bot_commits::Arrival {
+                    order: None,
+                    written_by_slath: true,
+                };
+                slath_db::bot_commits::insert(&self.pool, repo, user, &oids, how).await?;
+            }
+            Ok(())
+        };
+        if let Err(e) = r.await {
+            tracing::warn!(error = %e, %repo, "recording the commits Slath wrote for a bot failed");
+        }
     }
 }

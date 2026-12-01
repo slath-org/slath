@@ -1122,6 +1122,42 @@ error, blocks every merge request into the branch until the class is
 fixed or the rule removed: Slath doesn't guess which files were meant.
 In the API, a rule's `class_rules` lists `{class, approvers}`.
 
+## AI involvement
+
+Whether AI helped with a merge request is recorded as data, in two kinds
+that are never mixed: what Slath saw itself, and what someone says. You
+don't need to write special trailers or set anything up for the first
+kind, and it's the same whether the changes were made with Git or jj.
+
+**Observed** (what Slath saw):
+
+- **Pushed by a bot:** commits that first came in with a bot's push, and
+  the [work order](agents.md) when the bot pushed with the order's task
+  token.
+- **Written by Slath for a bot:** commits Slath wrote when a bot asked it
+  to, for example to apply suggestions or update the branch.
+- **Context records:** how many [context records](agents.md#context-records-how-a-change-was-made)
+  bound to the merge request you can see.
+
+Commits that came in before Slath 0.4.0 show their bot, but not the work
+order or whether Slath wrote them.
+
+**Claimed** (what someone says): trailers in the last paragraph of a
+commit message that say an agent took part: `Assisted-by`,
+`Generated-by`, `AI-used-for`, `Agent-Logs-Url`, `Entire-Checkpoint`,
+`Agent-Session`, `Made-with`, and `Co-authored-by` when its address
+belongs to a known agent: `noreply@anthropic.com` (Claude),
+`cursoragent@cursor.com` (Cursor Agent), any address at `aider.chat`
+(aider), and the GitHub no-reply addresses of `Copilot`,
+`devin-ai-integration[bot]`, and `google-labs-jules[bot]`. Names don't
+count, only addresses. Anyone can write or leave out a trailer, so it's
+never taken as evidence. A trailer whose value is a web address is shown
+as a link to another site; Slath never opens it.
+
+`GET /api/v1/repos/{ns}/{repo}/merge-requests/{n}/involvement` returns
+both for the current revision, or for one change with `commit`; MCP
+clients read it with `get_merge_request_involvement`.
+
 ## Reading diffs
 
 Diffs look the same on commits, the compare page, and merge requests:
