@@ -58,6 +58,7 @@ export const MIGRATED = [
   "/alice/demo/merge-requests/1/changes",
   "/alice/demo/merge-requests/1/files",
   "/alice/demo/merge-requests/1/disclosure",
+  "/alice/demo/merge-requests/lesson", // opened from a thread of "Review fixture"
   "/-/settings/profile",
   "/-/settings/notifications",
   "/-/settings/appearance",
@@ -107,7 +108,9 @@ export const MIGRATED = [
 
 /**
  * Signs in as the page needs and opens one of the MIGRATED pages. Some are
- * made first: "/commit/" is the newest commit, "/issues/" a new issue, and
+ * made first: "/commit/" is the newest commit, "/issues/" a new issue,
+ * "/lesson" the instruction change form of the first thread of "Review
+ * fixture", and
  * "org:" pages belong to an organization created for the test, named
  * from `salt`, so specs don't collide. Signs in only if `signedIn` isn't
  * already the account the page needs, and returns that account.
@@ -122,6 +125,11 @@ export async function openPage(page: Page, path: string, salt: string, signedIn?
     await page.goto("/alice/demo/commits");
     await page.locator(".item-title").first().click();
     await expect(page).toHaveURL(/\/commit\/[0-9a-f]{40}$/);
+  } else if (path.endsWith("/lesson")) {
+    await page.goto(path.replace(/\/lesson$/, ""));
+    await page.getByRole("link", { name: "Review fixture" }).click();
+    await page.getByRole("link", { name: "Propose instruction change" }).first().click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Propose instruction change");
   } else if (path.endsWith("/issues/")) {
     await page.goto("/alice/demo/issues/new");
     await page.getByLabel("Title").fill(`${salt} ${test.info().project.name}`);

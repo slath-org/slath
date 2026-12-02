@@ -76,6 +76,16 @@ fn conf_agent_23_a_thread_becomes_an_instruction_change() {
     let page = format!("{mr_page}/threads/{thread}/lesson");
     let mut alice = w.s.login("alice", PASSWORD);
 
+    // People who can push see the way to it on the thread.
+    let shown = alice.get(&mr_page);
+    assert!(
+        shown.body.contains(&format!("href=\"{page}\"")),
+        "{}",
+        shown.body
+    );
+    let mut carol = w.s.login("carol", PASSWORD);
+    assert!(!carol.get(&mr_page).body.contains("/lesson\""));
+
     // Two files: a choice, the one next to the thread's file first.
     let r = alice.get(&page);
     assert_eq!(r.status, 200, "{}", r.body);
@@ -235,6 +245,12 @@ fn conf_agent_23_a_thread_becomes_an_instruction_change() {
         ),
         "1"
     );
+
+    // The thread points at it while it's open, in place of the link.
+    let shown = carol.get(&mr_page).body;
+    assert!(shown.contains("instruction change proposed in"), "{shown}");
+    assert!(shown.contains(&format!("href=\"{lesson}\"")), "{shown}");
+    assert!(!alice.get(&mr_page).body.contains(&page));
 }
 
 #[test]
@@ -306,6 +322,8 @@ fn conf_agent_23_only_people_who_can_push_start_it() {
         Some(json!({"state": "closed"})),
     );
     assert!(r.status < 300, "{}", r.body);
+    let shown = bob.get(&format!("/alice/demo/merge-requests/{n}")).body;
+    assert!(shown.contains(&format!("href=\"{page}\"")), "{shown}");
     let r = submit(&mut bob, &page, &f);
     assert_eq!(r.status, 303, "{}", r.body);
     let m = w

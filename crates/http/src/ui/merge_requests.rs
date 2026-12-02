@@ -1045,6 +1045,11 @@ struct ThreadItem {
     addressed_by: Option<String>,
     comments: Vec<ThreadCommentView>,
     can_resolve: bool,
+    /// The open merge request proposing an instruction change from it:
+    /// its number and page.
+    lesson_mr: Option<(i32, String)>,
+    /// Where to propose one, for those who may.
+    propose_lesson: Option<String>,
     /// The viewer started it or wrote in it.
     mine: bool,
     /// "Finding from lint (warning)" for a status's annotation.
@@ -2307,6 +2312,8 @@ async fn thread_item(
             .filter(|_| t.thread.resolved_at.is_none()),
         comments,
         can_resolve,
+        lesson_mr: None,
+        propose_lesson: None,
         mine,
         finding: t.thread.finding.as_deref().map(finding_label),
     })
@@ -2382,6 +2389,8 @@ async fn mr_page_showing(
         .map(|(t, _)| t);
     let mut since_at = None;
     let mut timeline = Vec::new();
+    let lessons = state.services.open_lessons(&m).await?;
+    let may_propose = state.services.may_propose_lessons(subject, &a);
     for item in state.services.mr_timeline(subject, &a, &m).await? {
         let at = slath_service::mr_reviews::item_time(&item).map(|(t, _)| t);
         if since_at.is_none()
@@ -2410,9 +2419,15 @@ async fn mr_page_showing(
             })),
             MrTimelineItem::Comment(TimelineItem::Event(..)) => {}
             MrTimelineItem::Thread(t) => {
-                timeline.push(TimelineView::Thread(
-                    thread_item(state, subject, &a, &m, &rc, *t).await?,
-                ));
+                let id = t.thread.id;
+                let finding = t.thread.finding.is_some();
+                let mut item = thread_item(state, subject, &a, &m, &rc, *t).await?;
+                // A review lesson: the open merge request made from the
+                // thread, else the way to propose one.
+                item.lesson_mr = lessons.get(&id).map(|n| (*n, mr_url(ns, repo, *n, "")));
+                item.propose_lesson = (may_propose && !finding && item.lesson_mr.is_none())
+                    .then(|| mr_url(ns, repo, m.number, &format!("/threads/{id}/lesson")));
+                timeline.push(TimelineView::Thread(item));
             }
             MrTimelineItem::Review(v) => {
                 let body_html = state

@@ -388,6 +388,30 @@ A merge request that changes instruction files shows **Agent
 instructions, used after merge** in its facts, since agents get the new
 versions only once it's merged.
 
+### Turning review comments into instructions
+
+When a review keeps telling agents the same thing, put it in their
+instructions. On a thread in the conversation, the book icon,
+**Propose instruction change**, opens the instruction files of the
+target branch: with several, pick one (the one nearest the thread's
+file comes first), or name a new one, such as a directory's
+`AGENTS.md`. Edit the text below the quoted thread and choose **Open
+merge request**.
+
+Slath commits the edit on the target branch's newest commit, with you as
+its author, on a new branch `lesson/<number>-<thread>`, and opens a
+merge request from it into the target branch that links the thread.
+That merge request is like any other: push protection checks what the
+edit adds, the branch's protection applies, and on a protected target a
+maintainer approves it, as for every change to instruction files. Fetch
+the branch to change it further with Git or jj.
+
+While it's open, the thread shows **instruction change proposed in
+!number**.
+
+Only people who can push to the repository propose changes this way;
+bots can't, since what agents are told is for people to decide.
+
 ## Surfaces for programs
 
 - **The API** (`/api/v1`, described in `GET /api/v1/openapi.json`)

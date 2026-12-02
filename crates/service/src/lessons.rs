@@ -10,6 +10,8 @@
 //! People only: a bot can't start it, since what agents are told is for
 //! people to decide.
 
+use std::collections::HashMap;
+
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::merge_requests::MergeRequest;
 use slath_git::ObjectId;
@@ -450,6 +452,18 @@ impl Services {
         Err(ServiceError::conflict(format!(
             "Branches {stem} to {stem}-9 exist already; delete some of them first."
         )))
+    }
+
+    /// For each thread of `m`, the open merge request made from it, if any.
+    pub async fn open_lessons(&self, m: &MergeRequest) -> Result<HashMap<uuid::Uuid, i32>> {
+        Ok(
+            slath_db::instruction_lessons::from_threads_of(&self.pool, m.id)
+                .await?
+                .into_iter()
+                .filter(|l| l.state == "open")
+                .map(|l| (l.thread, l.number))
+                .collect(),
+        )
     }
 }
 

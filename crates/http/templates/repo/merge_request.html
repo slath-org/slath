@@ -63,6 +63,7 @@
         {%- if let Some(r) = t.from %} <span class="text-secondary">· still current, from revision {{ r }}</span>{% endif %}
         {%- if t.resolved %} <span class="badge">Resolved</span>{% if let Some(by) = t.resolved_by %} <span class="text-secondary">by</span> {% call p::account(ctx, by) %}{% endcall %}{% endif %}{% endif %}
         {%- if let Some(by) = t.addressed_by %} <span class="text-secondary">· marked as addressed by</span> {% call p::account(ctx, by) %}{% endcall %}{% if let Some(changed) = t.addressed_check %} <span class="text-secondary">· {% if changed %}the lines changed since revision {{ t.revision }}{% else %}the lines are unchanged{% endif %}</span>{% endif %}{% endif %}
+        {%- if let Some((n, href)) = t.lesson_mr %} <span class="text-secondary">· instruction change proposed in</span> <a href="{{ href }}">!{{ n }}</a>{% endif %}
       </header>
       {%- if let Some(q) = t.brief_quote %}
       <pre class="thread-quote">{{ q }}</pre>
@@ -115,7 +116,7 @@
         </li>
       {%- endfor %}
       </ol>
-      {%- if (h.perms.comment && !t.resolved) || t.can_resolve %}
+      {%- if (h.perms.comment && !t.resolved) || t.can_resolve || t.propose_lesson.is_some() %}
       <div class="thread-actions">
       {%- if h.perms.comment && !t.resolved %}
       {%- call d::reply_box() %}
@@ -145,6 +146,9 @@
         <input type="hidden" name="resolved" value="{% if t.resolved %}false{% else %}true{% endif %}">
         <button type="submit" class="button button-quiet">{% if t.resolved %}Reopen thread{% else %}Resolve thread{% endif %}</button>
       </form>
+      {%- endif %}
+      {%- if let Some(href) = t.propose_lesson %}
+      <a class="button button-quiet button-icon" data-tip="Propose instruction change" href="{{ href }}">{% call m::icon(ctx, "book-open") %}{% endcall %}<span class="visually-hidden">Propose instruction change</span></a>
       {%- endif %}
       </div>
       {%- endif %}
