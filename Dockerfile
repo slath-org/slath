@@ -23,7 +23,7 @@ COPY web/ web/
 RUN cd web && npm ci --no-audit --no-fund && npm run build
 
 # --- Git (its build needs cargo, too) -----------------------------------------
-FROM docker.io/library/rust:1.99-slim-${DEBIAN} AS git
+FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS git
 ARG GIT_VERSION
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -37,7 +37,7 @@ RUN scripts/install-git.sh "$GIT_VERSION" /opt/git \
     && rm -rf /opt/git/share/man /opt/git/share/doc
 
 # --- slath ----------------------------------------------------------------------
-FROM docker.io/library/rust:1.99-slim-${DEBIAN} AS build
+FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS build
 WORKDIR /src
 COPY . .
 COPY --from=web /src/web/dist web/dist
