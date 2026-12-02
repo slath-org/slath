@@ -165,7 +165,10 @@ curl -H "Authorization: Bearer $SLATH_TOKEN" -H 'Content-Type: application/json'
   requests merges and none of its others is open, `closed` when its
   issue (or a follow-up's merge request) closes or merges, `expired`
   when its time is up, and `stopped` when its bot is stopped or
-  suspended or loses write access. Closing one of its own merge requests
+  suspended or loses write access (`end_cause: "bot"`), or when the
+  person who delegated it is deleted or loses write access
+  (`end_cause: "creator"`). Its task tokens stop working at that moment,
+  and the order's page says why. Closing one of its own merge requests
   doesn't end it, so the bot can try again within the budget.
 - **Events:** `GET …/work-orders/<n>/events` lists what happened under the
   order, kept as long as the repository.

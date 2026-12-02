@@ -138,6 +138,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- A person who loses write access no longer answers for merge requests; until a writer takes responsibility they can't be marked ready or merged.
+- Work orders stop, and their task tokens fail at once, when the person who delegated them loses write access; the API's `end_cause` and the page say why.
 - Breaking: a 409 an agent can act on now has its own code instead of `conflict`, such as `head_moved`, `not_open`, `merge_conflicts`, `not_mergeable`, `ended`, or `version`.
 - Those conflicts carry the state they're about as fields of the problem document (the head and revision, the unmet requirements, the newest plan version), in the API and MCP alike.
 - A group merge with a stale head is refused before anything merges, naming each member whose head moved.

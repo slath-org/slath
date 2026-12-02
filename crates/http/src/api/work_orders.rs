@@ -76,6 +76,10 @@ pub struct OrderBody {
     pub state: String,
     /// `merged`, `closed`, `expired`, or `stopped`, once ended.
     pub end_reason: Option<String>,
+    /// Why a `stopped` order stopped when no person stopped it: `bot` (its
+    /// bot can no longer write to the repository) or `creator` (the person
+    /// who delegated it was deleted or lost write access).
+    pub end_cause: Option<String>,
     pub ended_by: Option<String>,
     pub ended_at: Option<String>,
     pub claimed_at: Option<String>,
@@ -120,6 +124,7 @@ impl From<OrderView> for OrderBody {
             approved_plan: v.plans.approved,
             state: o.state,
             end_reason: o.end_reason,
+            end_cause: o.end_cause,
             ended_by: v.ended_by,
             ended_at: o.ended_at.map(ts),
             claimed_at: o.claimed_at.map(ts),

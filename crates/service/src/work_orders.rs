@@ -875,8 +875,20 @@ impl Services {
         reason: &str,
         by: Option<UserId>,
     ) -> Result<bool> {
+        self.end_work_order_for(o, reason, None, by).await
+    }
+
+    /// [`Self::end_work_order`], with the `cause` of a stop (`bot` or
+    /// `creator`) that no person decided.
+    async fn end_work_order_for(
+        &self,
+        o: &WorkOrder,
+        reason: &str,
+        cause: Option<&str>,
+        by: Option<UserId>,
+    ) -> Result<bool> {
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let ended = slath_db::work_orders::end(&mut *tx, o.id, reason, by).await?;
+        let ended = slath_db::work_orders::end(&mut *tx, o.id, (reason, cause), by).await?;
         if ended {
             slath_db::work_orders::insert_event(
                 &mut *tx,
@@ -1273,16 +1285,68 @@ impl Services {
     ) -> Result<usize> {
         let mut n = 0;
         for o in slath_db::work_orders::open_for_bot(&self.pool, bot, None).await? {
-            if self.end_work_order(&o, "stopped", by).await? {
+            if self
+                .end_work_order_for(&o, "stopped", Some("bot"), by)
+                .await?
+            {
                 n += 1;
             }
         }
         Ok(n)
     }
 
+    /// Why `o` can't go on, if it can't: its bot is no longer active or
+    /// lost the write role (`bot`), or the person who delegated it was
+    /// deleted or lost write access (`creator`). Computed from the current
+    /// grants, so however the access went, the order stops.
+    pub(crate) async fn order_cut_off(&self, o: &WorkOrder) -> Result<Option<&'static str>> {
+        let Some(repo) = slath_db::repos::get(&self.pool, o.repo_id).await? else {
+            return Ok(Some("bot"));
+        };
+        let writes = |u: Option<slath_db::users::User>, kind: UserKind| {
+            let repo = &repo;
+            async move {
+                let Some(u) = u.filter(|u| u.state == UserState::Active && u.kind == kind) else {
+                    return Ok::<_, ServiceError>(false);
+                };
+                let s = crate::notifications::user_subject(u.id, &u);
+                Ok(self
+                    .effective_role(&s, repo)
+                    .await?
+                    .is_some_and(|r| r >= Role::Write))
+            }
+        };
+        let bot = slath_db::users::get(&self.pool, o.bot_id).await?;
+        if !writes(bot, UserKind::Bot).await? {
+            return Ok(Some("bot"));
+        }
+        let creator = match o.creator_id {
+            Some(c) => slath_db::users::get(&self.pool, c).await?,
+            None => None,
+        };
+        if !writes(creator, UserKind::Human).await? {
+            return Ok(Some("creator"));
+        }
+        Ok(None)
+    }
+
+    /// Ends `o` as `stopped` when it [can't go on](Self::order_cut_off).
+    /// Whether it was open and can go on.
+    pub(crate) async fn order_goes_on(&self, o: &WorkOrder) -> Result<bool> {
+        match self.order_cut_off(o).await? {
+            Some(cause) => {
+                self.end_work_order_for(o, "stopped", Some(cause), None)
+                    .await?;
+                Ok(false)
+            }
+            None => Ok(o.state == "open"),
+        }
+    }
+
     /// Ends open orders that can't go on: past their time (`expired`), or
-    /// whose bot is no longer active or lost the write role (`stopped`).
-    /// Their task tokens fail already; this makes the orders say so.
+    /// [cut off](Self::order_cut_off) from their bot or the person who
+    /// delegated them (`stopped`). Their task tokens fail already; this
+    /// makes the orders say so.
     pub async fn sweep_work_orders(&self) -> Result<usize> {
         let mut n = 0;
         for o in slath_db::work_orders::due(&self.pool).await? {
@@ -1291,19 +1355,11 @@ impl Services {
             }
         }
         for o in slath_db::work_orders::open_all(&self.pool).await? {
-            let Some(repo) = slath_db::repos::get(&self.pool, o.repo_id).await? else {
-                continue;
-            };
-            let able = match slath_db::users::get(&self.pool, o.bot_id).await? {
-                Some(bot) if bot.state == UserState::Active => {
-                    let s = crate::notifications::user_subject(bot.id, &bot);
-                    self.effective_role(&s, &repo)
-                        .await?
-                        .is_some_and(|r| r >= Role::Write)
-                }
-                _ => false,
-            };
-            if !able && self.end_work_order(&o, "stopped", None).await? {
+            if let Some(cause) = self.order_cut_off(&o).await?
+                && self
+                    .end_work_order_for(&o, "stopped", Some(cause), None)
+                    .await?
+            {
                 n += 1;
             }
         }
@@ -1470,6 +1526,7 @@ impl Services {
             "approved_plan": self.plan_state(o.id).await.ok().and_then(|p| p.approved),
             "state": o.state,
             "end_reason": o.end_reason,
+            "end_cause": o.end_cause,
             "untrusted_content": true,
             "origin": o.origin,
             "html_url": format!("{base}/{ns}/{rn}/work-orders/{}", o.number),

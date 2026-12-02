@@ -46,6 +46,7 @@ mod oidc_providers;
 mod one_maintainer;
 mod partial_landing;
 mod path_classes;
+mod people_leaving;
 mod readiness;
 mod reserved_refs;
 mod reviews;

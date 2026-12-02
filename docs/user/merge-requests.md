@@ -471,6 +471,16 @@ they can decline, and you can withdraw the offer there. Taking, offering,
 accepting, declining, and withdrawing show in the timeline and the audit
 log.
 
+Accountability lasts only while the person has the access it takes:
+an author while they can push to the merge request's source (their fork,
+or the repository itself with write access), everyone else while they
+have write access. When someone leaves (their account is deleted, or a
+role, team, or organization membership that gave them write access is
+removed or lowered), their open merge requests have nobody accountable
+and can't be marked as ready or merged until someone with write access
+chooses **Take responsibility**. If they get write access back, they
+answer for the merge requests nobody took over meanwhile.
+
 Your own merge requests read as before: the merge box and the details
 column name the accountable person only when it isn't the author, or
 while a handover waits. The API returns it as `accountable` on the merge

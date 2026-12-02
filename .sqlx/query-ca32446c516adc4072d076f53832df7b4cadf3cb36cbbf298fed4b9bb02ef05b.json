@@ -277,6 +277,17 @@
             "name": "plan"
           }
         }
+      },
+      {
+        "ordinal": 25,
+        "name": "end_cause",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "end_cause"
+          }
+        }
       }
     ],
     "parameters": {
@@ -307,7 +318,8 @@
       true,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
   "hash": "ca32446c516adc4072d076f53832df7b4cadf3cb36cbbf298fed4b9bb02ef05b"

@@ -38,6 +38,15 @@ fn state_text(o: &slath_db::work_orders::WorkOrder) -> &'static str {
     }
 }
 
+/// Why a stopped order stopped when no person stopped it.
+fn cause_text(o: &slath_db::work_orders::WorkOrder) -> Option<&'static str> {
+    match o.end_cause.as_deref() {
+        Some("bot") => Some("Its bot can no longer write to this repository."),
+        Some("creator") => Some("The person who delegated it no longer has write access."),
+        _ => None,
+    }
+}
+
 /// The state label's class and icon for an order, as on other pages:
 /// open, merged, or (for every other end) closed.
 fn state_look(o: &slath_db::work_orders::WorkOrder) -> (&'static str, &'static str) {
@@ -308,7 +317,8 @@ struct OrderPage {
     revisions: (i64, i32),
     open_mrs: (usize, i32),
     ends: Time,
-    ended: Option<(Time, Option<Who>)>,
+    /// When it ended, by whom, and why when no person stopped it.
+    ended: Option<(Time, Option<Who>, Option<&'static str>)>,
     /// Each merge request's link, number, title, and state.
     mrs: Vec<(String, i32, String, String)>,
     /// Each event's time, action, decision, rule, target, and actor.
@@ -443,9 +453,13 @@ async fn order_page(
             o.max_open_mrs,
         ),
         ends: o.expires_at.into(),
-        ended: o
-            .ended_at
-            .map(|t| (t.into(), v.ended_by.clone().map(|n| Who::account(Some(n))))),
+        ended: o.ended_at.map(|t| {
+            (
+                t.into(),
+                v.ended_by.clone().map(|n| Who::account(Some(n))),
+                cause_text(o),
+            )
+        }),
         mrs: mrs
             .iter()
             .map(|m| {

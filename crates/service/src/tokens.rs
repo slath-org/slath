@@ -319,6 +319,12 @@ impl Services {
         if self.bot_frozen(bot.id, bot.kind).await? {
             return Ok(None);
         }
+        // An order whose bot or delegating person lost the access it needs
+        // ends now, before the token does anything.
+        match slath_db::work_orders::get_by_id(&self.pool, t.order_id).await? {
+            Some(o) if self.order_goes_on(&o).await? => {}
+            _ => return Ok(None),
+        }
         if t.last_used_at
             .is_none_or(|u| OffsetDateTime::now_utc() - u > time::Duration::minutes(1))
         {

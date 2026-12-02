@@ -37,6 +37,9 @@ pub struct WorkOrder {
     /// `open` or `ended`.
     pub state: String,
     pub end_reason: Option<String>,
+    /// Why a `stopped` order stopped when no person stopped it: `bot` or
+    /// `creator`.
+    pub end_cause: Option<String>,
     pub ended_by: Option<UserId>,
     pub ended_at: Option<OffsetDateTime>,
     pub claimed_at: Option<OffsetDateTime>,
@@ -105,6 +108,7 @@ macro_rules! order {
             plan: r.plan,
             state: r.state,
             end_reason: r.end_reason,
+            end_cause: r.end_cause,
             ended_by: r.ended_by.map(UserId::from_uuid),
             ended_at: r.ended_at,
             claimed_at: r.claimed_at,
@@ -278,14 +282,16 @@ pub async fn latest_for_target(
 pub async fn end(
     exec: impl PgExecutor<'_>,
     id: uuid::Uuid,
-    reason: &str,
+    (reason, cause): (&str, Option<&str>),
     by: Option<UserId>,
 ) -> Result<bool, DbError> {
     let r = sqlx::query!(
-        "UPDATE work_orders SET state = 'ended', end_reason = $2, ended_by = $3, ended_at = now()
-         WHERE id = $1 AND state = 'open'",
+        "UPDATE work_orders
+            SET state = 'ended', end_reason = $2, end_cause = $3, ended_by = $4, ended_at = now()
+          WHERE id = $1 AND state = 'open'",
         id,
         reason,
+        cause,
         by.map(|u| *u.as_uuid())
     )
     .execute(exec)

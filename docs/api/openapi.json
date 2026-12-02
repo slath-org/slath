@@ -17728,6 +17728,13 @@
               "null"
             ]
           },
+          "end_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a `stopped` order stopped when no person stopped it: `bot` (its\nbot can no longer write to the repository) or `creator` (the person\nwho delegated it was deleted or lost write access)."
+          },
           "end_reason": {
             "type": [
               "string",
