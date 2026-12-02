@@ -14,6 +14,7 @@ use slath_db::merge_requests::MergeRequest;
 
 use crate::Services;
 use crate::audit::Target;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
 
@@ -176,8 +177,9 @@ impl Services {
         }
         let me = person(subject)?;
         if m.state != "open" {
-            return Err(ServiceError::conflict(
-                "Only an open merge request needs someone to take responsibility.".into(),
+            return Err(conflicts::not_open_as(
+                &m,
+                "Only an open merge request needs someone to take responsibility.",
             ));
         }
         if let Some(p) = self.accountable(&m).await?.person {
@@ -188,9 +190,7 @@ impl Services {
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if !slath_db::merge_requests::set_accountable(&mut *tx, m.id, me, "taken", false).await? {
-            return Err(ServiceError::conflict(
-                "Only an open merge request needs someone to take responsibility.".into(),
-            ));
+            return Err(self.closed_now(&m).await);
         }
         self.accountable_event(&mut tx, &m, me, "accountable_taken", None)
             .await?;
@@ -242,7 +242,7 @@ impl Services {
         if !slath_db::merge_requests::set_accountable_offer(&mut *tx, m.id, Some(target.id), None)
             .await?
         {
-            return Err(closed());
+            return Err(self.closed_now(&m).await);
         }
         self.accountable_event(&mut tx, &m, me, "accountable_offered", Some(&target.name))
             .await?;
@@ -414,10 +414,6 @@ pub fn requirement(a: &Accountable) -> Option<crate::mr_reviews::Requirement> {
         reason.push_str(&format!(" Offered to {to}, who hasn't accepted yet."));
     }
     Some(crate::mr_reviews::met("accountable", reason))
-}
-
-fn closed() -> ServiceError {
-    ServiceError::conflict("The merge request isn't open.".into())
 }
 
 /// What the viewer may do about a merge request's accountability.

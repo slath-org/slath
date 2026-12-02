@@ -15,7 +15,9 @@ use slath_git::args::RefName;
 use slath_git::merge::{self, TreeMerge};
 use slath_git::refs::RefUpdateError;
 
+use crate::ConflictCode;
 use crate::Services;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
 
@@ -260,15 +262,10 @@ impl Services {
             _ => return Err(ServiceError::Unauthenticated),
         };
         if m.state != "open" {
-            return Err(ServiceError::conflict(
-                "The merge request isn't open.".into(),
-            ));
+            return Err(conflicts::not_open(&m));
         }
         if m.head_oid.as_deref() != Some(input.expected_head_oid.as_str()) {
-            return Err(ServiceError::conflict(format!(
-                "The merge request changed since you looked: it's at revision {} now.",
-                m.revisions
-            )));
+            return Err(conflicts::head_moved(&m, &input.expected_head_oid));
         }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id).await?;
         let strategy = input.strategy.clone().unwrap_or(default);
@@ -294,16 +291,19 @@ impl Services {
         };
         let mb = self.mr_mergeability_upto(&a, &m, prefix.as_ref()).await?;
         if !mb.mergeable {
-            let why: Vec<String> = mb
+            let unmet: Vec<_> = mb
                 .requirements
                 .iter()
                 .filter(|r| r.state != "met")
-                .map(|r| r.reason.clone())
                 .collect();
-            return Err(ServiceError::conflict(format!(
-                "It can't be merged yet: {}",
-                why.join(" ")
-            )));
+            let why: Vec<&str> = unmet.iter().map(|r| r.reason.as_str()).collect();
+            let keys: Vec<&str> = unmet.iter().map(|r| r.key).collect();
+            return Err(crate::Conflict::new(
+                ConflictCode::NotMergeable,
+                format!("It can't be merged yet: {}", why.join(" ")),
+            )
+            .with("requirements", keys)
+            .into());
         }
         if let Some(p) = &prefix {
             return self
@@ -328,11 +328,7 @@ impl Services {
         // Another merge may have finished while this one waited for the lock.
         match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
             Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
-            _ => {
-                return Err(ServiceError::conflict(
-                    "The merge request changed while merging; reload it.".into(),
-                ));
-            }
+            now => return Err(conflicts::changed_while_merging(now.as_ref(), &m)),
         }
         let mut landed = None;
         // Signed commits a rebase rewrote: (original, new).
@@ -368,8 +364,9 @@ impl Services {
             }
         }
         let Some((old, result)) = landed else {
-            return Err(ServiceError::conflict(
-                "The target branch kept moving while merging; try again.".into(),
+            return Err(conflicts::ref_moved(
+                &format!("refs/heads/{}", m.target_branch),
+                "The target branch kept moving while merging; try again.",
             ));
         };
         slath_db::merge_requests::set_merged(
@@ -499,11 +496,14 @@ impl Services {
         let dir = self.repo_path(a.repo.id);
         let r = &self.runner;
         let conflict = |files: Vec<String>| {
-            ServiceError::conflict(format!(
-                "Merging into {} conflicts in: {}.",
-                m.target_branch,
-                files.join(", ")
-            ))
+            conflicts::merge_conflicts(
+                format!(
+                    "Merging into {} conflicts in: {}.",
+                    m.target_branch,
+                    files.join(", ")
+                ),
+                &files,
+            )
         };
         let ff = merge::is_ancestor(r, &dir, t, head)
             .await
@@ -662,11 +662,14 @@ impl Services {
             {
                 TreeMerge::Clean(tree) => tree,
                 TreeMerge::Conflicts(files) => {
-                    return Err(ServiceError::conflict(format!(
-                        "Merging into {} conflicts in: {}.",
-                        m.target_branch,
-                        files.join(", ")
-                    )));
+                    return Err(conflicts::merge_conflicts(
+                        format!(
+                            "Merging into {} conflicts in: {}.",
+                            m.target_branch,
+                            files.join(", ")
+                        ),
+                        &files,
+                    ));
                 }
             };
             if landed.contains(c.oid.as_str()) {

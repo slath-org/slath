@@ -133,6 +133,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Breaking: a 409 an agent can act on now has its own code instead of `conflict`, such as `head_moved`, `not_open`, `merge_conflicts`, `not_mergeable`, `ended`, or `version`.
+- Those conflicts carry the state they're about as fields of the problem document (the head and revision, the unmet requirements, the newest plan version), in the API and MCP alike.
+- A group merge with a stale head is refused before anything merges, naming each member whose head moved.
 - `/api/mcp` answers `400` to an `Idempotency-Key` header instead of keeping the whole response, which could hold a claim's task token; write tools take the key as an argument.
 - Generated avatars in the top bar, on profile and settings pages, and on bot pages follow the dark theme like the small ones next to names.
 - The approval of a merge request's accountable person no longer counts for it, so a bot's work always needs someone else's approval where approvals are required.

@@ -357,8 +357,9 @@ impl Services {
             .await?
             .is_some_and(|f| f.in_progress())
         {
-            return Err(ServiceError::conflict(
-                "The fork is still being created.".into(),
+            return Err(ServiceError::coded(
+                crate::ConflictCode::Busy,
+                "The fork is still being created.",
             ));
         }
         let Some(p) = self.readable_parent(subject, &a).await? else {
@@ -442,8 +443,9 @@ impl Services {
         {
             Ok(()) => {}
             Err(slath_git::refs::RefUpdateError::Conflict { .. }) => {
-                return Err(ServiceError::conflict(
-                    "The branch moved meanwhile; try again.".into(),
+                return Err(crate::conflicts::ref_moved(
+                    &String::from_utf8_lossy(name.as_bytes()),
+                    "The branch moved meanwhile; try again.",
                 ));
             }
             Err(e) => return Err(ServiceError::internal(e)),

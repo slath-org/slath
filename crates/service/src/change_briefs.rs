@@ -95,8 +95,9 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if m.state != "open" {
-            return Err(ServiceError::conflict(
-                "This merge request isn't open, so its briefs can't change.".into(),
+            return Err(crate::conflicts::not_open_as(
+                m,
+                "This merge request isn't open, so its briefs can't change.",
             ));
         }
         if body.len() as u64 > limit {

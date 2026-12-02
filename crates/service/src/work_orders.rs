@@ -29,6 +29,7 @@ use crate::Services;
 use crate::audit::Target;
 use crate::error::{FieldError, Result, ServiceError};
 use crate::repos::RepoAccess;
+use crate::{Conflict, ConflictCode};
 
 /// The longest goal, in bytes.
 pub const GOAL_MAX_BYTES: usize = 16 * 1024;
@@ -313,9 +314,12 @@ impl Services {
                         )
                     })?;
                 if i.state != "open" {
-                    return Err(ServiceError::conflict(
-                        "This issue is closed, so it can't be delegated.".into(),
-                    ));
+                    return Err(Conflict::new(
+                        ConflictCode::NotOpen,
+                        "This issue is closed, so it can't be delegated.",
+                    )
+                    .with("state", i.state.clone())
+                    .into());
                 }
                 (Some(i.id), None)
             }
@@ -330,8 +334,9 @@ impl Services {
                         )
                     })?;
                 if m.state != "open" {
-                    return Err(ServiceError::conflict(
-                        "This merge request isn't open, so it can't be delegated.".into(),
+                    return Err(crate::conflicts::not_open_as(
+                        &m,
+                        "This merge request isn't open, so it can't be delegated.",
                     ));
                 }
                 (None, Some(*m.id.as_uuid()))
@@ -509,13 +514,22 @@ impl Services {
                 plan: &plan,
             },
         )
-        .await
-        .map_err(|e| match e {
-            slath_db::DbError::Conflict(_) => ServiceError::conflict(
-                "This already has an open work order. Stop it first to delegate again.".into(),
-            ),
-            e => e.into(),
-        })?;
+        .await;
+        let order = match order {
+            Err(slath_db::DbError::Conflict(_)) => {
+                let open =
+                    slath_db::work_orders::open_for_target(&self.pool, issue_id, mr_id).await?;
+                let mut c = Conflict::new(
+                    ConflictCode::Target,
+                    "This already has an open work order. Stop it first to delegate again.",
+                );
+                if let Some(open) = open {
+                    c = c.with("work_order", open.number);
+                }
+                return Err(c.into());
+            }
+            other => other?,
+        };
         slath_db::work_orders::insert_event(
             &mut *tx,
             order.id,
@@ -894,9 +908,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if view.order.state != "open" {
-            return Err(ServiceError::conflict(
-                "This work order has ended already.".into(),
-            ));
+            return Err(ended(&view.order, "This work order has ended already."));
         }
         self.end_work_order(&view.order, "stopped", Some(me))
             .await?;
@@ -946,8 +958,9 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if view.order.state != "open" {
-            return Err(ServiceError::conflict(
-                "This work order has ended, so it can't be claimed.".into(),
+            return Err(ended(
+                &view.order,
+                "This work order has ended, so it can't be claimed.",
             ));
         }
         let token = slath_auth::token::new_credential(CredentialKind::TaskToken)
@@ -1037,12 +1050,19 @@ impl Services {
                     .await?;
                     if open >= i64::from(order.max_open_mrs) {
                         note_policy("order.budget.open_mrs");
-                        return Err(ServiceError::conflict(format!(
-                            "Work order {} may have at most {} open merge request{}. Close one first.",
-                            order.number,
-                            order.max_open_mrs,
-                            if order.max_open_mrs == 1 { "" } else { "s" }
-                        )));
+                        return Err(Conflict::new(
+                            ConflictCode::Budget,
+                            format!(
+                                "Work order {} may have at most {} open merge request{}. Close one first.",
+                                order.number,
+                                order.max_open_mrs,
+                                if order.max_open_mrs == 1 { "" } else { "s" }
+                            ),
+                        )
+                        .with("budget", "open_mrs")
+                        .with("used", open)
+                        .with("limit", order.max_open_mrs)
+                        .into());
                     }
                     Ok(authz::TASK_NEW_MR)
                 }
@@ -1585,6 +1605,14 @@ impl Services {
         }
         Ok(out)
     }
+}
+
+/// The order has ended: `ended`, with how it ended (`merged`, `closed`,
+/// `expired`, or `stopped`) as its `state`.
+pub(crate) fn ended(order: &WorkOrder, detail: &str) -> ServiceError {
+    Conflict::new(ConflictCode::Ended, detail)
+        .with("state", order.end_reason.clone())
+        .into()
 }
 
 #[cfg(test)]

@@ -164,7 +164,10 @@ comes as a placeholder, exactly as in the API (see
 ## Errors
 
 - A failed operation is a tool error whose text is the API's problem
-  document, with its `status` and `code` (for example `not_found`).
+  document, with its `status` and `code` (for example `not_found`). A
+  conflict you can act on has its own code and the state it's about, such
+  as `ended` with the order's `state`; the
+  [catalog](agents.md#when-a-write-conflicts) says what to do for each.
 - Arguments that don't fit a tool's schema are rejected before anything
   runs.
 - A wrong or expired token gets `401` for every request, as in the API.

@@ -127,6 +127,7 @@ fn conf_review_09_suggestions_apply_as_a_commit_with_author_and_trailer() {
         json!({"comments": [s1], "expected_head_oid": "0".repeat(40)}),
     );
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "head_moved", "{}", r.body);
     let r = apply(
         &s,
         &alice,
@@ -202,6 +203,7 @@ fn conf_review_09_suggestions_apply_as_a_commit_with_author_and_trailer() {
     let r = apply(&s, &alice, n, json!({"comments": [s5]}));
     assert_eq!(r.status, 409, "{}", r.body);
     assert!(r.body.contains("outdated"), "{}", r.body);
+    assert_eq!(r.json()["code"], "suggestion_outdated", "{}", r.body);
 
     // Push protection looks at what a suggestion adds.
     s.db.execute("UPDATE repositories SET push_protection = 'block'");

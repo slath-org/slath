@@ -391,6 +391,38 @@ fn conf_agent_07_a_group_merges_only_when_every_member_is_mergeable() {
     let r = c.merge_group(&c.alice, &["alice/app!1", "alice/lib!1"]);
     assert_eq!(r.status, 409, "{}", r.body);
     assert!(r.body.contains("changed since you looked"), "{}", r.body);
+    assert_eq!(r.json()["code"], "group_changed", "{}", r.body);
+    assert_eq!(
+        r.json()["members"][0]["merge_request"],
+        "alice/lib!1",
+        "{}",
+        r.body
+    );
+    // A stale head names the member, the head asked for, and its head now.
+    let mut stale = c.merge_body(&both);
+    stale["members"][1]["expected_head_oid"] = json!("0".repeat(40));
+    let r = c.api(
+        &c.alice,
+        "POST",
+        "alice/app/merge-requests/1/group/merge",
+        Some(stale),
+    );
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "group_changed", "{}", r.body);
+    assert_eq!(
+        r.json()["members"],
+        json!([{"merge_request": "alice/app!1", "expected_head_oid": "0".repeat(40),
+                "head_oid": c.head("alice/app", 1)}]),
+        "{}",
+        r.body
+    );
+    // While the group merges, a client waits and repeats.
+    c.s.db.execute("UPDATE mr_groups SET merging_since = now()");
+    let r = c.merge_group(&c.alice, &both);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "busy", "{}", r.body);
+    assert_eq!(r.header("retry-after"), Some("5"));
+    c.s.db.execute("UPDATE mr_groups SET merging_since = NULL");
     let r = c.api(
         &c.alice,
         "DELETE",
@@ -403,6 +435,8 @@ fn conf_agent_07_a_group_merges_only_when_every_member_is_mergeable() {
     assert_eq!(r.status, 409, "{}", r.body);
     assert!(r.body.contains("every merge request in it"), "{}", r.body);
     assert!(!r.body.contains("lib"), "{}", r.body);
+    assert_eq!(r.json()["code"], "conflict", "{}", r.body);
+    assert!(r.json().get("members").is_none(), "{}", r.body);
     // Ready: both merge, in the group's order.
     let r = c.merge_group(&c.alice, &both);
     assert_eq!(r.status, 200, "{}", r.body);

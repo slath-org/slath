@@ -99,12 +99,19 @@ fn conf_agent_18_plans_are_versioned_and_only_people_approve_them() {
     let r = submit(&w, &w.bob, plan(&["src/**"], "agent/tests"));
     assert_eq!(r.status, 201, "{}", r.body);
     assert_eq!(r.json()["origin"], "writer");
-    assert_eq!(approve(&w, &w.bob, 1).status, 409);
+    // An older version names the newest; approving that one works.
+    let r = approve(&w, &w.bob, 1);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "version", "{}", r.body);
+    let newest = r.json()["newest_version"].as_i64().unwrap();
+    assert_eq!(newest, 2);
     assert_eq!(approve(&w, &w.bob, 9).status, 404);
-    let r = approve(&w, &w.bob, 2);
+    let r = approve(&w, &w.bob, i32::try_from(newest).unwrap());
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(r.json()["approved_by"], "bob");
-    assert_eq!(approve(&w, &w.bob, 2).status, 409);
+    let r = approve(&w, &w.bob, 2);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "approved", "{}", r.body);
     let order = w.api(&w.alice, "GET", "/work-orders/1", None).json();
     assert_eq!(order["approved_plan"], 2, "{order}");
 
@@ -156,6 +163,7 @@ fn conf_agent_18_orders_without_a_plan_refuse_one_and_follow_the_repository() {
     assert_eq!(r.json()["plan"], "none");
     let r = submit(&w, &w.bob, plan(&[], "x"));
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "plan", "{}", r.body);
     assert_eq!(
         w.api(&w.alice, "POST", "/work-orders/1/stop", None).status,
         200

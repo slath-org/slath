@@ -138,9 +138,11 @@ fn conf_agent_13_writers_delegate_issues_to_bots_with_write_access() {
     assert_eq!(o["untrusted_content"], true);
     assert_eq!(o["origin"], "writer");
 
-    // One open order per target.
+    // One open order per target; the conflict names it.
     let r = w.delegate(&w.alice, json!({}));
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "target", "{}", r.body);
+    assert_eq!(r.json()["work_order"], 1, "{}", r.body);
 
     // Readers read it; others don't find it.
     let r = w.api(&w.carol, "GET", "/work-orders/1", None);
@@ -232,7 +234,10 @@ fn conf_agent_13_orders_are_checked_before_they_are_stored() {
         Some(json!({"state": "closed"})),
     );
     assert!(r.status < 300, "{}", r.body);
-    assert_eq!(w.delegate(&w.alice, json!({})).status, 409);
+    let r = w.delegate(&w.alice, json!({}));
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "not_open", "{}", r.body);
+    assert_eq!(r.json()["state"], "closed", "{}", r.body);
     assert_eq!(
         w.s.db.query_one("SELECT count(*)::text FROM work_orders"),
         "0"
@@ -254,10 +259,10 @@ fn conf_agent_13_orders_are_stopped_by_their_creator_writers_and_bot_managers() 
     assert_eq!(o["end_reason"], "stopped");
     assert_eq!(o["ended_by"], "alice");
     // Once ended, it stays ended, and the issue can be delegated again.
-    assert_eq!(
-        w.api(&w.alice, "POST", "/work-orders/1/stop", None).status,
-        409
-    );
+    let r = w.api(&w.alice, "POST", "/work-orders/1/stop", None);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "ended", "{}", r.body);
+    assert_eq!(r.json()["state"], "stopped", "{}", r.body);
     let r = w.delegate(&w.bob, json!({}));
     assert_eq!(r.status, 201, "{}", r.body);
     assert_eq!(r.json()["number"], 2);
@@ -371,6 +376,7 @@ fn conf_agent_13_bots_claim_their_orders_with_a_credential_that_reads_nothing_el
     );
     let r = claim("two");
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "ended", "{}", r.body);
     let events = w.api(&w.carol, "GET", "/work-orders/1/events", None).json();
     let actions: Vec<&str> = events["items"]
         .as_array()
@@ -532,6 +538,13 @@ fn conf_agent_13_task_tokens_act_only_on_their_order() {
     let mine = r.json()["number"].as_i64().unwrap();
     let r = open("wo/1/other");
     assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "budget", "{}", r.body);
+    assert_eq!(
+        (&r.json()["budget"], &r.json()["used"], &r.json()["limit"]),
+        (&json!("open_mrs"), &json!(1), &json!(1)),
+        "{}",
+        r.body
+    );
     assert!(
         r.body.contains("at most 1 open merge request"),
         "{}",
@@ -1693,4 +1706,70 @@ fn conf_agent_26_write_tools_take_an_idempotency_key() {
         briefs().parse::<i64>().unwrap() - before.parse::<i64>().unwrap(),
         1
     );
+}
+
+#[test]
+fn conf_api_09_conflicts_come_through_mcp_as_through_the_api() {
+    let w = World::start();
+    let (claimer, task, _, _) = claimed(&w);
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/fix", "title": "Fix the parser"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    let without_id = |mut v: Value| {
+        v.as_object_mut().unwrap().remove("request_id");
+        v
+    };
+
+    // A closed merge request's brief: not open, with its state.
+    let r = w.api(
+        &w.alice,
+        "PATCH",
+        &format!("/merge-requests/{n}"),
+        Some(json!({"state": "closed"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let brief = json!({"schema": "slath-brief/2",
+                       "items": [{"kind": "motivation", "text": "Parses again"}]});
+    let api = w.api(
+        &w.alice,
+        "POST",
+        &format!("/merge-requests/{n}/briefs"),
+        Some(brief.clone()),
+    );
+    assert_eq!(api.status, 409, "{}", api.body);
+    assert_eq!(api.json()["code"], "not_open", "{}", api.body);
+    assert_eq!(api.json()["state"], "closed", "{}", api.body);
+    let mcp = mcp_call(
+        &w,
+        &w.alice,
+        "write_merge_request_brief",
+        json!({"ns": "alice", "repo": "demo", "number": n, "body": brief}),
+    );
+    assert_eq!(mcp["isError"], true, "{mcp}");
+    assert_eq!(
+        without_id(mcp["structuredContent"].clone()),
+        without_id(api.json())
+    );
+
+    // An ended order: the claim's conflict names the state it ended in.
+    let r = w.api(&w.bob, "POST", "/work-orders/1/stop", None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let api = w.api(&claimer, "POST", "/work-orders/1/claim", None);
+    assert_eq!(api.status, 409, "{}", api.body);
+    let mcp = mcp_call(
+        &w,
+        &claimer,
+        "claim_work_order",
+        json!({"ns": "alice", "repo": "demo", "number": 1}),
+    );
+    let p = mcp["structuredContent"].clone();
+    assert_eq!(p["code"], "ended", "{mcp}");
+    assert_eq!(p["state"], "stopped", "{mcp}");
+    assert_eq!(p["type"], "https://slath.org/problems/ended", "{mcp}");
+    assert_eq!(without_id(p), without_id(api.json()));
 }

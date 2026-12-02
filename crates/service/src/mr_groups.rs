@@ -12,7 +12,9 @@ use slath_core::authz::{Action, Subject};
 use slath_core::ids::MergeRequestId;
 use slath_db::merge_requests::MergeRequest;
 
+use crate::ConflictCode;
 use crate::Services;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::merge::MergeInput;
 use crate::repos::RepoAccess;
@@ -336,8 +338,9 @@ impl Services {
         if let Some(g) = &existing {
             slath_db::mr_groups::lock(&mut *tx, g.id).await?;
             if slath_db::mr_groups::merging(&mut *tx, g.id).await? {
-                return Err(ServiceError::conflict(
-                    "The group is merging; wait for it to finish.".into(),
+                return Err(ServiceError::coded(
+                    ConflictCode::Busy,
+                    "The group is merging; wait for it to finish.",
                 ));
             }
             // Changing a group needs the edit right on all its members.
@@ -372,7 +375,7 @@ impl Services {
             }
             seen_open = true;
             if rm.state != "open" {
-                return Err(ServiceError::conflict(format!("{name} isn't open.")));
+                return Err(conflicts::not_open_as(rm, &format!("{name} isn't open.")));
             }
             if !current.contains(&rm.id) {
                 let mut c = self.pool.acquire().await.map_err(ServiceError::internal)?;
@@ -445,8 +448,9 @@ impl Services {
         };
         slath_db::mr_groups::lock(&mut *tx, g.id).await?;
         if slath_db::mr_groups::merging(&mut *tx, g.id).await? {
-            return Err(ServiceError::conflict(
-                "The group is merging; wait for it to finish.".into(),
+            return Err(ServiceError::coded(
+                ConflictCode::Busy,
+                "The group is merging; wait for it to finish.",
             ));
         }
         if m.state == "merged" {
@@ -519,14 +523,35 @@ impl Services {
                     *rns == a.repo.namespace && *rrepo == a.repo.name && *rn == x.number
                 })
             });
-        if !same || open.is_empty() {
-            return Err(ServiceError::conflict(
-                "The group changed since you looked; reload it.".into(),
-            ));
+        // The caller may read every member here, so the members that
+        // differ can be named.
+        let differ: Vec<serde_json::Value> = open
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let asked = input.members.get(i).filter(|_| same);
+                let expected = asked.map(|r| r.expected_head_oid.as_str());
+                (expected != p.1.head_oid.as_deref()).then(|| {
+                    serde_json::json!({
+                        "merge_request": name(p),
+                        "expected_head_oid": expected,
+                        "head_oid": p.1.head_oid,
+                    })
+                })
+            })
+            .collect();
+        if !differ.is_empty() || open.is_empty() {
+            return Err(crate::Conflict::new(
+                ConflictCode::GroupChanged,
+                "The group changed since you looked; reload it.",
+            )
+            .with("members", differ)
+            .into());
         }
         if !slath_db::mr_groups::claim(&self.pool, g.id).await? {
-            return Err(ServiceError::conflict(
-                "The group is merging already; wait for it to finish.".into(),
+            return Err(ServiceError::coded(
+                ConflictCode::Busy,
+                "The group is merging already; wait for it to finish.",
             ));
         }
         let outcome = self.merge_claimed(subject, &open, input).await;
@@ -644,12 +669,6 @@ impl Services {
         self.check_bot_merge(subject, a, &x.target_branch)
             .await
             .map_err(text)?;
-        if x.head_oid.as_deref() != Some(req.expected_head_oid.as_str()) {
-            return Err(format!(
-                "It changed since you looked: it's at revision {} now.",
-                x.revisions
-            ));
-        }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id)
             .await
             .map_err(|e| text(e.into()))?;

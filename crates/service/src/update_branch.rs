@@ -16,6 +16,7 @@ use slath_git::merge::{self, TreeMerge};
 use slath_git::refs::RefUpdateError;
 
 use crate::Services;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 
 /// A checked write of a merge request's source branch.
@@ -125,18 +126,11 @@ impl Services {
             ));
         }
         if m.state != "open" {
-            return Err(ServiceError::conflict(
-                "The merge request isn't open.".into(),
-            ));
+            return Err(conflicts::not_open(&m));
         }
-        let head = m.head_oid.as_deref().ok_or_else(|| {
-            ServiceError::conflict("The merge request has no revision yet.".into())
-        })?;
-        if expected_head_oid.is_some_and(|e| e != head) {
-            return Err(ServiceError::conflict(format!(
-                "The merge request changed since you looked: it's at revision {} now.",
-                m.revisions
-            )));
+        let head = m.head_oid.as_deref().ok_or_else(conflicts::no_revision)?;
+        if let Some(e) = expected_head_oid.filter(|e| *e != head) {
+            return Err(conflicts::head_moved(&m, e));
         }
         let head = ObjectId::parse(head).map_err(internal)?;
         let w = self.source_write(subject, &a, &m, &head).await?;
@@ -190,11 +184,14 @@ impl Services {
             {
                 TreeMerge::Clean(tree) => tree,
                 TreeMerge::Conflicts(files) => {
-                    return Err(ServiceError::conflict(format!(
-                        "Merging {} into the branch conflicts in: {}.",
-                        m.target_branch,
-                        files.join(", ")
-                    )));
+                    return Err(conflicts::merge_conflicts(
+                        format!(
+                            "Merging {} into the branch conflicts in: {}.",
+                            m.target_branch,
+                            files.join(", ")
+                        ),
+                        &files,
+                    ));
                 }
             };
             let text = format!(
@@ -361,8 +358,9 @@ impl Services {
         match moved {
             Ok(()) => {}
             Err(RefUpdateError::Conflict { .. }) => {
-                return Err(ServiceError::conflict(
-                    "The source branch moved meanwhile; try again.".into(),
+                return Err(conflicts::ref_moved(
+                    &String::from_utf8_lossy(&m.source_ref),
+                    "The source branch moved meanwhile; try again.",
                 ));
             }
             Err(e) => return Err(internal(e)),

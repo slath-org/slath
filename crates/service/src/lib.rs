@@ -24,6 +24,7 @@ pub mod bots;
 pub mod brief_schema;
 pub mod change_briefs;
 pub mod change_sources;
+mod conflicts;
 pub mod context_records;
 pub mod cross_refs;
 pub mod deploy_keys;

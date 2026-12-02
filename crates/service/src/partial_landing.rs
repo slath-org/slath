@@ -20,6 +20,7 @@ use slath_git::args::RefName;
 use slath_git::refs::RefUpdateError;
 
 use crate::Services;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::merge::MergeInput;
 use crate::repos::RepoAccess;
@@ -118,11 +119,7 @@ impl Services {
         slath_db::merge_requests::lock_target(&mut *tx, a.repo.id, &m.target_branch).await?;
         match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
             Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
-            _ => {
-                return Err(ServiceError::conflict(
-                    "The merge request changed while merging; reload it.".into(),
-                ));
-            }
+            now => return Err(conflicts::changed_while_merging(now.as_ref(), m)),
         }
         let mut landed = None;
         let mut signatures: Vec<(String, String)> = Vec::new();
@@ -157,8 +154,9 @@ impl Services {
             }
         }
         let Some((old, result, rest)) = landed else {
-            return Err(ServiceError::conflict(
-                "The target branch kept moving while merging; try again.".into(),
+            return Err(conflicts::ref_moved(
+                &format!("refs/heads/{}", m.target_branch),
+                "The target branch kept moving while merging; try again.",
             ));
         };
         let changes = slath_db::mr_changes::changes(&self.pool, m.id).await?;

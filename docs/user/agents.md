@@ -449,13 +449,46 @@ versions only once it's merged.
   shows such characters as `[U+E0069]`. Changed files get the same check
   as a [fact](merge-requests.md#facts).
 - **MCP:** agents that speak the Model Context Protocol use `/api/mcp`
-  with the same token; each tool is one API operation. Most read; four
-  write what agents write themselves: context records, briefs, and the
-  claim of a work order (see [Connecting agents over MCP](mcp.md)).
+  with the same token; each tool is one API operation. Most read; six
+  write what agents write themselves: context records, briefs, plans, a
+  disclosure of AI involvement, and the claim of a work order (see
+  [Connecting agents over MCP](mcp.md)).
 - **Events:** [webhooks](webhooks.md) tell an agent about pushes, comments,
   reviews, and statuses, so it doesn't have to poll.
 - **Rate limits:** bots get 2,000 requests per hour by default; the
   `RateLimit-*` response headers say how many are left.
+
+### When a write conflicts
+
+A write that can't happen because of the state of things answers `409`.
+Branch on its `code`, never on `detail`, which is text for people and
+may change. Conflicts an agent can act on have their own code and carry
+the state they're about as extra members of the problem document, so you
+don't have to parse a sentence. Members name only what you could read
+with a `GET`; something you can't see answers `404` before any conflict
+is checked. MCP tool errors carry the same document.
+
+| `code` | When | Members | What to do |
+|---|---|---|---|
+| `head_moved` | `expected_head_oid` isn't the merge request's head (merging, updating the branch, applying suggestions) | `expected_head_oid`, `head_oid`, `revision` | Read the merge request again and decide again. |
+| `group_changed` | a group merge names members or heads that aren't the group's now | `members`: each differing member with `merge_request`, `expected_head_oid`, and `head_oid` | Read the group again and decide again. |
+| `ref_moved` | a branch moved while Slath updated it; nothing changed | `ref` | Repeat the same request. |
+| `busy` | the group is merging, or the fork is still being created | none; `Retry-After: 5` | Wait, then repeat. |
+| `not_open` | the merge request, issue, or work order target is closed or merged | `state` | Read it again: it changed meanwhile. |
+| `no_revision` | the merge request has no revision yet | none | Push first. |
+| `merge_conflicts` | merging, or updating the branch, conflicts | `paths` | Rebase or resolve, push, and repeat. |
+| `not_mergeable` | requirements are unmet at merge time | `requirements`: the unmet keys, as `…/mergeability` names them | Read the mergeability and act on each requirement. |
+| `suggestion_outdated` | a suggestion's lines changed since it was made, or its file isn't a file anymore | `path` when one file is at fault | Read the thread again. |
+| `accountable` | marking ready while nobody is accountable for a bot's merge request | none | A person with write access takes responsibility. |
+| `ended` | the work order has ended | `state` (`merged`, `closed`, `expired`, `stopped`) | Stop working on the order. |
+| `budget` | opening a merge request past the order's limit | `budget: "open_mrs"`, `used`, `limit` | Close one first, or stop. |
+| `target` | the issue or merge request has an open work order already | `work_order`: its number | Work under it, or stop it first. |
+| `plan` | the order asks for no plan | none | Don't submit one. |
+| `version` | approving a plan version that isn't the newest | `newest_version` | Read the plans and approve the newest. |
+| `approved` | the plan version is approved already | none | Nothing: it's done. |
+
+Any other `409` has the code `conflict`, and so does a code you don't
+know yet: treat it as a conflict and read its `detail`.
 
 ## Briefs: what a change is for
 

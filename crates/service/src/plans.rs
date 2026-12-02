@@ -20,6 +20,7 @@ use crate::Services;
 use crate::audit::Target;
 use crate::error::{FieldError, Result, ServiceError};
 use crate::work_orders::{TaskItem, text_field};
+use crate::{Conflict, ConflictCode};
 
 /// The longest approach and questions, in bytes.
 pub const TEXT_MAX_BYTES: usize = 16 * 1024;
@@ -281,13 +282,15 @@ impl Services {
     ) -> Result<PlanView> {
         let (a, order) = self.plan_writer(subject, (ns, repo), number).await?;
         if order.state != "open" {
-            return Err(ServiceError::conflict(
-                "This work order has ended, so its plan can't change.".into(),
+            return Err(crate::work_orders::ended(
+                &order,
+                "This work order has ended, so its plan can't change.",
             ));
         }
         if order.plan == PlanMode::None.as_str() {
-            return Err(ServiceError::conflict(
-                "This work order asks for no plan.".into(),
+            return Err(ServiceError::coded(
+                ConflictCode::Plan,
+                "This work order asks for no plan.",
             ));
         }
         let mut errors = Vec::new();
@@ -444,22 +447,28 @@ impl Services {
             return Err(ServiceError::NotFound);
         };
         if order.state != "open" {
-            return Err(ServiceError::conflict(
-                "This work order has ended, so its plan can't be approved.".into(),
+            return Err(crate::work_orders::ended(
+                &order,
+                "This work order has ended, so its plan can't be approved.",
             ));
         }
         if target.approved_at.is_some() {
-            return Err(ServiceError::conflict(format!(
-                "Plan v{version} is approved already."
-            )));
+            return Err(ServiceError::coded(
+                ConflictCode::Approved,
+                format!("Plan v{version} is approved already."),
+            ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let Some(plan) =
             slath_db::work_orders::approve_plan(&mut *tx, order.id, version, me).await?
         else {
-            return Err(ServiceError::conflict(format!(
-                "Plan v{version} isn't the newest version; approve the newest one."
-            )));
+            let newest = plans.iter().map(|p| p.version).max();
+            return Err(Conflict::new(
+                ConflictCode::Version,
+                format!("Plan v{version} isn't the newest version; approve the newest one."),
+            )
+            .with("newest_version", newest)
+            .into());
         };
         slath_db::work_orders::insert_event(
             &mut *tx,

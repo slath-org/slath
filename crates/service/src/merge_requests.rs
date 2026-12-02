@@ -18,6 +18,7 @@ use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::browse::LogEntry;
 
+use crate::ConflictCode;
 use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
@@ -1050,8 +1051,9 @@ impl Services {
         }
         // Nobody answers for it yet: it waits as it is.
         if !draft && m.held() && self.accountable(&m).await?.person.is_none() {
-            return Err(ServiceError::conflict(
-                "Someone with write access has to take responsibility first.".into(),
+            return Err(ServiceError::coded(
+                ConflictCode::Accountable,
+                "Someone with write access has to take responsibility first.",
             ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

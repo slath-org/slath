@@ -548,3 +548,72 @@ fn ux_mr_01_a_merge_in_slath_is_no_recent_push() {
             .contains("You pushed to")
     );
 }
+
+#[test]
+fn conf_api_09_merge_conflicts_carry_the_state_to_decide_again() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    let w = seed(&c, d.path());
+    c.git.ok(&w, &["switch", "-q", "-c", "fix", "main"]);
+    commit(&c.git, &w, "fix.txt", "fix\n", "Fix");
+    c.push(&w, "fix");
+    let (n, head) = c.open_mr("fix");
+
+    // Someone who can't see the repository learns nothing: 404, not 409.
+    c.s.create_user("bob", PASSWORD, false);
+    let mut bob = c.s.login("bob", PASSWORD);
+    let other = slath_tests::http::create_token(&mut bob, "b", &["repo:write", "mrs:write"]);
+    let r = c.s.client().api(
+        "POST",
+        &format!("/api/v1/repos/alice/demo/merge-requests/{n}/merge"),
+        Some(&other),
+        Some(&json!({"expected_head_oid": "0".repeat(40)})),
+    );
+    assert_eq!(r.status, 404, "{}", r.body);
+
+    // A stale head names the head and revision to decide again with, and
+    // repeating with the reported head merges.
+    let r = c.merge(n, &"0".repeat(40), "rebase");
+    assert_eq!(r.status, 409, "{}", r.body);
+    let p = r.json();
+    assert_eq!(p["code"], "head_moved", "{p}");
+    assert_eq!(p["type"], "https://slath.org/problems/head-moved");
+    assert_eq!(p["expected_head_oid"], "0".repeat(40));
+    assert_eq!(p["head_oid"], head.as_str());
+    assert_eq!(p["revision"], 1);
+    let r = c.merge(n, p["head_oid"].as_str().unwrap(), "rebase");
+    assert_eq!(r.status, 200, "{}", r.body);
+    // Merged meanwhile: not open, with its state.
+    let r = c.merge(n, &head, "rebase");
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "not_open", "{}", r.body);
+    assert_eq!(r.json()["state"], "merged", "{}", r.body);
+
+    // Unmet requirements are named by their keys.
+    c.git.ok(&w, &["fetch", "-q", &c.url, "main"]);
+    c.git.ok(&w, &["switch", "-q", "-c", "clash", "FETCH_HEAD"]);
+    commit(&c.git, &w, "README", "theirs\n", "Change README");
+    c.push(&w, "clash");
+    let (n, head) = c.open_mr("clash");
+    c.git.ok(&w, &["switch", "-q", "-C", "main", "FETCH_HEAD"]);
+    commit(&c.git, &w, "README", "ours\n", "Change README on main");
+    c.push(&w, "main");
+    let r = c.merge(n, &head, "rebase");
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "not_mergeable", "{}", r.body);
+    let keys = r.json()["requirements"].clone();
+    assert!(
+        keys.as_array().unwrap().contains(&json!("conflicts")),
+        "{}",
+        r.body
+    );
+    // Updating the branch conflicts in the file.
+    let r = c.api(
+        "POST",
+        &format!("/merge-requests/{n}/update-branch"),
+        Some(json!({"method": "merge", "expected_head_oid": head})),
+    );
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "merge_conflicts", "{}", r.body);
+    assert_eq!(r.json()["paths"], json!(["README"]), "{}", r.body);
+}

@@ -203,6 +203,7 @@ fn conf_review_21_an_org_bots_merge_request_waits_for_someone_to_answer_for_it()
         );
         assert_eq!(r.status, 409, "{}", r.body);
         assert!(r.body.contains("take responsibility first"), "{}", r.body);
+        assert_eq!(r.json()["code"], "accountable", "{}", r.body);
     }
     // Bots and readers can't take it; a writer can, once.
     assert_eq!(step(&w, &acme, n, "take", json!({})).status, 403);

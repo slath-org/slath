@@ -14,6 +14,7 @@ use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use slath_db::merge_requests::{AutoMerge, MergeRequest};
 
 use crate::Services;
+use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
 
@@ -65,9 +66,7 @@ impl Services {
             return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
         if m.state != "open" {
-            return Err(ServiceError::conflict(
-                "The merge request isn't open.".into(),
-            ));
+            return Err(conflicts::not_open(&m));
         }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id).await?;
         let strategy = strategy
