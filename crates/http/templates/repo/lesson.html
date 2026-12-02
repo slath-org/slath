@@ -1,0 +1,50 @@
+{% extends "repo/layout.html" %}
+{% block title %}Propose instruction change · !{{ form.number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<div class="page page-form-wide">
+<header class="page-head">
+  <div class="page-head-row"><h1>Propose instruction change</h1></div>
+  <p class="page-head-intro">From <a href="{{ back }}">a review thread on !{{ form.number }}</a>. Opens a merge request into <code>{{ form.target_branch }}</code>; agents get the change once it's merged.</p>
+</header>
+<section class="frame" aria-labelledby="lesson-thread">
+  <h2 id="lesson-thread" class="frame-title">The thread</h2>
+  <div class="markdown" hx-ignore>{{ quote }}</div>
+</section>
+{%- match form.file %}
+{%- when Some with (file) %}
+<form method="post" action="{{ action }}" class="form-layout-wide" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="path" value="{{ file.path }}">
+  <input type="hidden" name="base_blob" value="{{ file.blob.as_deref().unwrap_or_default() }}">
+  {%- let text_hint %}{% if file.blob.is_some() %}As it is on {{ form.target_branch }}.{% else %}A new file on {{ form.target_branch }}.{% endif %}{% endlet %}
+  {%- call f::field("text", file.path, text_hint, self.error("text").unwrap_or_default()) %}
+  <textarea id="text" name="text" rows="16" autocomplete="off" spellcheck="false"{% call f::described("text", text_hint, self.error("text").unwrap_or_default()) %}{% endcall %}>{{ text }}</textarea>
+  {%- endcall %}
+  {%- call f::field("title", "Title", "The merge request's title and the commit message.", self.error("title").unwrap_or_default()) %}
+  <input id="title" name="title" type="text" value="{{ title }}" maxlength="256" required{% call f::described("title", "The merge request's title and the commit message.", self.error("title").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Open merge request</button><a class="button button-quiet" href="{{ choose_href }}">Choose another file</a><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+{%- when None %}
+<form method="get" action="{{ action }}" class="form-layout-wide" novalidate>
+{% include "settings/errors.html" %}
+  {%- call f::question("path", "Instruction file", "", self.error("path").unwrap_or_default()) %}
+  {%- for p in form.files %}
+  {%- let file_id = "path-" ~ loop.index %}
+  {%- call f::option("radio", file_id, "path", p, p, loop.first) %}{% endcall %}
+  {%- endfor %}
+  {%- call f::option_follow_up("radio", "path-new", "path", "", "A new file", form.files.is_empty()) %}
+  {%- call f::field("new_path", "Path", "Such as AGENTS.md or a directory's CLAUDE.md.") %}
+  <input id="new_path" name="new_path" type="text" value="{{ new_path }}" spellcheck="false" autocomplete="off"{% call f::described("new_path", "Such as AGENTS.md or a directory's CLAUDE.md.", "") %}{% endcall %}>
+  {%- endcall %}
+  {%- endcall %}
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Continue</button><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+{%- endmatch %}
+</div>
+</div>
+{% endblock %}

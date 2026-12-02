@@ -46,6 +46,7 @@ pub mod jobs;
 pub mod keys;
 pub mod labels;
 pub mod landed;
+pub mod lessons;
 pub mod logos;
 pub mod maintainer_edits;
 pub mod maintenance;

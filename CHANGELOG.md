@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- People who can push can propose an edit of an agent instruction file from a review thread; Slath commits it on a new branch and opens a merge request.
 - The state reads of work orders and merge requests take `max_bytes` too; their `omitted` names each cut kind with its merge request.
 - The iteration endpoint takes `max_bytes`: the response fits the budget, the core is never cut, and `omitted` lists every cut part with the endpoint that returns it.
 - MCP write tools take an `idempotency_key`, so an agent can retry a lost call without writing twice; a replayed result is marked in `_meta`.

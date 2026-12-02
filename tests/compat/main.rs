@@ -37,6 +37,7 @@ mod jj_conflicts;
 mod jj_prediction;
 mod landed;
 mod ledger;
+mod lessons;
 mod merge;
 mod merge_requests;
 mod mergeability;

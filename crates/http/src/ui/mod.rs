@@ -20,6 +20,7 @@ pub mod import;
 pub mod involvement;
 pub mod issues;
 pub mod labels;
+pub mod lessons;
 pub mod merge_requests;
 pub mod mr_groups;
 pub mod notifications;
@@ -742,6 +743,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(bots::router())
         .merge(issues::router())
         .merge(merge_requests::router())
+        .merge(lessons::router())
         .merge(involvement::router())
         .merge(mr_groups::router())
         .merge(diff::router())
