@@ -148,6 +148,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- A push no longer fails with "unable to migrate objects to permanent storage" when repository maintenance runs at the same moment; pushes wait for it.
 - On narrow screens the top bar shows the logo without the product name, so it stays one row and the page no longer jumps down once the actions button appears.
 - Signing out from an error page, such as "not found" for another person's private repository, works again; its forms had no valid token.
 - Simultaneous pushes no longer wait for each other until refused when there are more of them than the Git process limit (2 per CPU).

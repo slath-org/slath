@@ -38,6 +38,18 @@ and, for administrators, the result.
 - Only Git data is imported, not issues, merge requests, wikis, or
   releases. `[import] enabled = false` turns imports off.
 
+## Maintenance
+
+Slath packs a repository's objects and removes unreachable ones older than
+two weeks (`git gc`) after every 50 pushes, and once a day if there were
+pushes. Pushes to a repository never run at the same time as its
+maintenance: a push that arrives meanwhile waits until it's done, which
+takes seconds for most repositories. Maintenance waits up to a minute for
+running pushes to finish; if they don't, it runs after the next pushes
+instead. The two lock files this uses, `slath-push.lock` and
+`slath-push-gate.lock` in each repository's directory, are empty and are
+safe to back up or leave in place.
+
 ## Webhooks
 
 Repository administrators and organization owners add webhooks (see the

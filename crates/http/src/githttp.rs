@@ -444,6 +444,14 @@ async fn rpc(
         ipc_socket: &state.ipc_socket,
         max_input_bytes: Some(max_bytes),
     });
+    // A push never overlaps repository maintenance; it waits while one runs.
+    let push_lock = match service {
+        Service::ReceivePack => match slath_git::storage::push_lock(&git_dir).await {
+            Ok(l) => Some(l),
+            Err(e) => return internal(&e),
+        },
+        Service::UploadPack => None,
+    };
     let mut child = match transport::spawn_http_rpc(
         &state.runner,
         &git_dir,
@@ -486,12 +494,12 @@ async fn rpc(
         }
     });
 
-    // The stream owns the child and the hook token: both live exactly as long
-    // as the response, and the process group dies if the client disconnects
-    // or Git stays silent for longer than the idle timeout.
+    // The stream owns the child, the hook token, and the push lock: they live
+    // exactly as long as the response, and the process group dies if the
+    // client disconnects or Git stays silent for longer than the idle timeout.
     let out = ReaderStream::new(stdout);
     let stream = futures_util::stream::unfold(
-        (out, Some((child, token))),
+        (out, Some((child, token, push_lock))),
         move |(mut out, mut guard)| async move {
             let next = match tokio::time::timeout(idle, out.next()).await {
                 Ok(n) => n,
@@ -508,7 +516,7 @@ async fn rpc(
                     Some((Err(e), (out, None)))
                 }
                 None => {
-                    if let Some((mut child, _token)) = guard.take() {
+                    if let Some((mut child, _token, _push_lock)) = guard.take() {
                         match child.wait().await {
                             Ok(status) if !status.success() => {
                                 tracing::debug!(%status, "git transport exited unsuccessfully")

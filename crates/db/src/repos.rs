@@ -691,6 +691,22 @@ pub async fn finish_maintenance(
     Ok(())
 }
 
+/// Ends a maintenance run that didn't get to run, because pushes kept
+/// going: releases the lease and counts the run, so the next push (or the
+/// daily schedule) enqueues a new one; pushes stay counted and
+/// `maintained_at` stays as it was.
+pub async fn skip_maintenance(exec: impl PgExecutor<'_>, id: RepoId) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE repositories SET maintenance_runs = maintenance_runs + 1,
+                maintenance_lease_until = NULL
+         WHERE id = $1",
+        id.as_uuid()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// Stores a repository's measured size.
 pub async fn set_size(
     exec: impl PgExecutor<'_>,

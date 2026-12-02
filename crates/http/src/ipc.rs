@@ -440,6 +440,18 @@ async fn ssh_session(
         ipc_socket: &ctx.socket,
         max_input_bytes: Some(ctx.services.config.limits.push_max_bytes.get()),
     });
+    // A push never overlaps repository maintenance; it waits while one runs.
+    let _push_lock = if grant.service == Service::ReceivePack {
+        match slath_git::storage::push_lock(&grant.git_dir).await {
+            Ok(l) => Some(l),
+            Err(e) => {
+                tracing::error!(error = %e, "cannot lock the repository for a push");
+                return write_response(&mut stream, &Response::deny("slath: internal error")).await;
+            }
+        }
+    } else {
+        None
+    };
     let spawned = transport::spawn_ssh(
         &ctx.runner,
         &grant.git_dir,

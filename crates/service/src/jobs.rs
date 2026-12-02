@@ -153,9 +153,10 @@ impl Services {
     }
 
     /// Runs `git gc` on a repository and records its size. Never overlaps
-    /// with another run on the same repository (a lease in the database);
-    /// returns `false` if one is in progress. Git failures are logged and
-    /// end the run, which is retried after the next pushes.
+    /// with another run on the same repository (a lease in the database)
+    /// or with a push (a lock in the repository); returns `false` if
+    /// another run is in progress or pushes kept running. Git failures are
+    /// logged and end the run, which is retried after the next pushes.
     pub async fn maintain_repo(&self, id: RepoId) -> Result<bool, JobError> {
         let Some(counted) =
             slath_db::repos::take_maintenance_lease(&self.pool, id, MAINTENANCE_TIMEOUT_SECS)
@@ -168,8 +169,17 @@ impl Services {
         let timeout = std::time::Duration::from_secs(u64::from(MAINTENANCE_TIMEOUT_SECS));
         tracing::info!(repo = %id, "repository maintenance started");
         let started = std::time::Instant::now();
-        match slath_git::storage::maintain(&self.runner, &path, timeout).await {
-            Ok(()) => tracing::info!(
+        // Pushes finish within their idle timeout; new ones wait meanwhile.
+        let wait = std::time::Duration::from_secs(60);
+        match slath_git::storage::maintain(&self.runner, &path, timeout, wait).await {
+            Ok(false) => {
+                tracing::info!(repo = %id, "repository maintenance skipped: pushes kept running");
+                slath_db::repos::skip_maintenance(&self.pool, id)
+                    .await
+                    .map_err(|e| JobError::Retry(e.to_string()))?;
+                return Ok(false);
+            }
+            Ok(true) => tracing::info!(
                 repo = %id,
                 ms = started.elapsed().as_millis(),
                 "repository maintenance finished"

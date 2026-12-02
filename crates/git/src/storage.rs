@@ -352,14 +352,109 @@ pub async fn set_head(runner: &Runner, git_dir: &Path, full_ref: &str) -> Result
     Ok(())
 }
 
+/// Pushes and repository maintenance never overlap. `git gc` removes the
+/// loose objects it packed and then their empty `objects/xx` directories;
+/// a push moving its quarantined objects into such a directory at that
+/// moment fails ("unable to migrate objects to permanent storage"). Pushes
+/// share a lock for as long as `receive-pack` runs; maintenance takes it
+/// alone. Maintenance first closes a gate that new pushes pass on their way
+/// to the lock, so a steady stream of pushes can't starve it: they wait
+/// until it's done. These are file locks in the repository, so they hold
+/// between processes too.
+const PUSH_LOCK: &str = "slath-push.lock";
+const GATE: &str = "slath-push-gate.lock";
+
+/// A push's share of a repository's lock; released when dropped.
+#[derive(Debug)]
+pub struct PushLock {
+    _lock: std::fs::File,
+}
+
+/// Maintenance's hold on a repository; released when dropped.
+#[derive(Debug)]
+pub struct MaintenanceLock {
+    _gate: std::fs::File,
+    _lock: std::fs::File,
+}
+
+fn lock_file(git_dir: &Path, name: &str) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(git_dir.join(name))
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, GitError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| GitError::Io(std::io::Error::other(e.to_string())))?
+        .map_err(GitError::Io)
+}
+
+/// Takes a push's share of the repository's lock, waiting while
+/// maintenance runs.
+pub async fn push_lock(git_dir: &Path) -> Result<PushLock, GitError> {
+    let dir = git_dir.to_owned();
+    blocking(move || {
+        let gate = lock_file(&dir, GATE)?;
+        gate.lock_shared()?;
+        let lock = lock_file(&dir, PUSH_LOCK)?;
+        lock.lock_shared()?;
+        Ok(PushLock { _lock: lock })
+    })
+    .await
+}
+
+/// Takes the repository's lock for maintenance: closes the gate to new
+/// pushes, then waits up to `wait` for the running ones to finish. `None`
+/// if they didn't; the gate opens again.
+pub async fn maintenance_lock(
+    git_dir: &Path,
+    wait: std::time::Duration,
+) -> Result<Option<MaintenanceLock>, GitError> {
+    let dir = git_dir.to_owned();
+    blocking(move || {
+        let gate = lock_file(&dir, GATE)?;
+        gate.lock()?;
+        let lock = lock_file(&dir, PUSH_LOCK)?;
+        let until = std::time::Instant::now() + wait;
+        loop {
+            match lock.try_lock() {
+                Ok(()) => {
+                    return Ok(Some(MaintenanceLock {
+                        _gate: gate,
+                        _lock: lock,
+                    }));
+                }
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < until => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+                Err(std::fs::TryLockError::Error(e)) => return Err(e),
+            }
+        }
+    })
+    .await
+}
+
 /// Repacks and prunes like `git gc`. Objects reachable from any ref,
 /// including Slath's internal `refs/slath/*`, are kept; unreachable ones
 /// only after two weeks.
+///
+/// Runs only while no push does (see [`push_lock`]): `Ok(false)` when
+/// pushes kept running for longer than `wait`, and nothing was done.
 pub async fn maintain(
     runner: &Runner,
     git_dir: &Path,
     timeout: std::time::Duration,
-) -> Result<(), GitError> {
+    wait: std::time::Duration,
+) -> Result<bool, GitError> {
+    let Some(_lock) = maintenance_lock(git_dir, wait).await? else {
+        return Ok(false);
+    };
     runner
         .repo(git_dir)
         .config("gc.pruneExpire", "2.weeks.ago")
@@ -367,7 +462,7 @@ pub async fn maintain(
         .timeout(timeout)
         .run()
         .await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Bytes on disk used by objects (`git count-objects -v`: loose, packed,
@@ -467,6 +562,68 @@ mod tests {
     fn count_objects_sizes_are_summed_in_bytes() {
         let out = b"count: 3\nsize: 12\nin-pack: 40\npacks: 1\nsize-pack: 100\nprune-packable: 0\ngarbage: 0\nsize-garbage: 2\n";
         assert_eq!(parse_count_objects(out), 114 * 1024);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pushes_and_maintenance_never_overlap() {
+        use std::time::Duration;
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        // Pushes share the lock; maintenance waits for them and gives up.
+        let a = push_lock(dir).await.unwrap();
+        let b = push_lock(dir).await.unwrap();
+        let m = maintenance_lock(dir, Duration::from_millis(100)).await;
+        assert!(m.unwrap().is_none());
+        // Its gate opened again: another push gets through.
+        let c = push_lock(dir).await.unwrap();
+        drop((a, b, c));
+        let m = maintenance_lock(dir, Duration::from_millis(100))
+            .await
+            .unwrap()
+            .expect("no push runs");
+        // While maintenance runs, a push waits until it's done.
+        let waiting = tokio::spawn({
+            let dir = dir.to_owned();
+            async move { push_lock(&dir).await.unwrap() }
+        });
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert!(!waiting.is_finished());
+        drop(m);
+        let p = tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .unwrap()
+            .unwrap();
+        drop(p);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn waiting_maintenance_holds_new_pushes_back() {
+        use std::time::Duration;
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().to_owned();
+        let running = push_lock(&dir).await.unwrap();
+        let maintenance = tokio::spawn({
+            let dir = dir.clone();
+            async move {
+                maintenance_lock(&dir, Duration::from_secs(5))
+                    .await
+                    .unwrap()
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        // A push that arrives now waits behind maintenance, so a stream of
+        // pushes can't keep it out.
+        let late = tokio::spawn({
+            let dir = dir.clone();
+            async move { push_lock(&dir).await.unwrap() }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!late.is_finished());
+        drop(running);
+        let m = maintenance.await.unwrap().expect("the running push ended");
+        assert!(!late.is_finished());
+        drop(m);
+        drop(late.await.unwrap());
     }
 
     #[test]

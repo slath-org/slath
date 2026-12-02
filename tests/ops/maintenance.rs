@@ -206,3 +206,40 @@ fn pushes_record_size_and_warn_over_the_soft_quota() {
         .unwrap();
     assert!(!String::from_utf8_lossy(&out.stderr).contains("quota"));
 }
+
+#[test]
+fn pushes_during_maintenance_succeed() {
+    let s = TestServer::start();
+    let (git, _work) = setup(&s);
+    let url = s.url(&DEMO);
+    // Several clients push to their own branches at once, well past the 50
+    // pushes that start maintenance, so gc runs while pushes arrive. A push
+    // whose quarantine meets gc's cleanup would be refused.
+    let clients: Vec<_> = (0..4)
+        .map(|n| {
+            let url = url.clone();
+            std::thread::spawn(move || {
+                let git = GitClient::new();
+                let d = tempfile::tempdir().unwrap();
+                let w = d.path();
+                git.ok(w, &["init", "-q", "-b", "main"]);
+                let branch = format!("HEAD:refs/heads/c{n}");
+                for i in 0..30 {
+                    std::fs::write(w.join(format!("{n}.txt")), format!("{n} {i}\n")).unwrap();
+                    git.ok(w, &["add", "."]);
+                    git.ok(w, &["commit", "-q", "-m", &format!("push {i}")]);
+                    git.ok(w, &["push", "-q", &url, &branch]);
+                }
+            })
+        })
+        .collect();
+    for c in clients {
+        c.join().unwrap();
+    }
+    wait_for(
+        &s,
+        "SELECT (count(*) > 0)::text FROM jobs WHERE kind = 'repo.maintenance' AND state = 'done'",
+        "true",
+    );
+    git.ok(&s.repo_path(&DEMO), &["fsck", "--no-dangling"]);
+}
