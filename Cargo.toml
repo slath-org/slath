@@ -20,7 +20,6 @@ slath-markup = { path = "crates/markup" }
 slath-auth = { path = "crates/auth" }
 slath-service = { path = "crates/service" }
 slath-http = { path = "crates/http" }
-slath-ci = { path = "crates/ci" }
 
 ammonia = "4.2"
 argon2 = "0.6"

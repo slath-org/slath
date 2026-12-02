@@ -24,7 +24,6 @@ slath-core.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
-webauthn-rs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
