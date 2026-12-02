@@ -18,12 +18,17 @@ pub fn slath_bin() -> PathBuf {
     if let Some(p) = std::env::var_os("SLATH_BIN") {
         return PathBuf::from(p);
     }
-    // Test binaries live in target/<profile>/deps, helper binaries in
-    // target/<profile>; `slath` is in target/<profile>.
+    // `slath` is in target/<profile>. Test binaries live in
+    // target/<profile>/deps up to Cargo 1.99 and in
+    // target/<profile>/build/<package>/<hash>/out since 1.100, helper
+    // binaries in target/<profile>: look in the folders above the running
+    // binary, nearest first.
     let exe = std::env::current_exe().unwrap();
     let dir = exe.parent().unwrap();
-    let bin = [dir.join("slath"), dir.parent().unwrap().join("slath")]
-        .into_iter()
+    let bin = dir
+        .ancestors()
+        .take(5)
+        .map(|d| d.join("slath"))
         .find(|p| p.is_file())
         .unwrap_or_else(|| dir.join("slath"));
     assert!(
