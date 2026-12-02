@@ -661,7 +661,7 @@ impl Services {
             .await?
             .is_some_and(|r| r.id != id && r.state != RepoState::Deleting)
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Another repository now uses this name.".to_owned(),
             ));
         }
@@ -678,7 +678,7 @@ impl Services {
                 .map_err(ServiceError::internal)?;
         }
         if !live.exists() {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The repository's data is gone.".to_owned(),
             ));
         }

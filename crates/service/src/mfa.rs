@@ -131,7 +131,7 @@ impl Services {
             .await
             .map_err(|e| match e {
                 slath_db::DbError::Conflict(_) => {
-                    ServiceError::Conflict("two-factor authentication is already set up".to_owned())
+                    ServiceError::conflict("two-factor authentication is already set up".to_owned())
                 }
                 other => other.into(),
             })?;
@@ -168,7 +168,7 @@ impl Services {
         let t = slath_db::mfa::totp(&self.pool, user)
             .await?
             .filter(|t| !t.confirmed)
-            .ok_or_else(|| ServiceError::Conflict("no setup in progress".to_owned()))?;
+            .ok_or_else(|| ServiceError::conflict("no setup in progress".to_owned()))?;
         let secret = self.totp_secret(user, &t)?;
         let now = OffsetDateTime::now_utc().unix_timestamp();
         let wrong = || {
@@ -218,7 +218,7 @@ impl Services {
         self.require_sudo(session)?;
         let user = session.user_id();
         if !self.has_second_factor(user).await? {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "set up two-factor authentication first".to_owned(),
             ));
         }

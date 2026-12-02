@@ -313,7 +313,7 @@ impl Services {
                         )
                     })?;
                 if i.state != "open" {
-                    return Err(ServiceError::Conflict(
+                    return Err(ServiceError::conflict(
                         "This issue is closed, so it can't be delegated.".into(),
                     ));
                 }
@@ -330,7 +330,7 @@ impl Services {
                         )
                     })?;
                 if m.state != "open" {
-                    return Err(ServiceError::Conflict(
+                    return Err(ServiceError::conflict(
                         "This merge request isn't open, so it can't be delegated.".into(),
                     ));
                 }
@@ -511,7 +511,7 @@ impl Services {
         )
         .await
         .map_err(|e| match e {
-            slath_db::DbError::Conflict(_) => ServiceError::Conflict(
+            slath_db::DbError::Conflict(_) => ServiceError::conflict(
                 "This already has an open work order. Stop it first to delegate again.".into(),
             ),
             e => e.into(),
@@ -894,7 +894,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if view.order.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This work order has ended already.".into(),
             ));
         }
@@ -946,7 +946,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if view.order.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This work order has ended, so it can't be claimed.".into(),
             ));
         }
@@ -1037,7 +1037,7 @@ impl Services {
                     .await?;
                     if open >= i64::from(order.max_open_mrs) {
                         note_policy("order.budget.open_mrs");
-                        return Err(ServiceError::Conflict(format!(
+                        return Err(ServiceError::conflict(format!(
                             "Work order {} may have at most {} open merge request{}. Close one first.",
                             order.number,
                             order.max_open_mrs,

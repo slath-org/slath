@@ -176,19 +176,19 @@ impl Services {
         }
         let me = person(subject)?;
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Only an open merge request needs someone to take responsibility.".into(),
             ));
         }
         if let Some(p) = self.accountable(&m).await?.person {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "{} is accountable for it already; they can hand it over to you.",
                 p.name
             )));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if !slath_db::merge_requests::set_accountable(&mut *tx, m.id, me, "taken", false).await? {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Only an open merge request needs someone to take responsibility.".into(),
             ));
         }
@@ -279,7 +279,7 @@ impl Services {
         let me = person(subject)?;
         let acc = self.accountable(&m).await?;
         let Some((to, to_name)) = acc.offered_to.clone() else {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "No handover of this merge request is waiting.".into(),
             ));
         };
@@ -301,7 +301,7 @@ impl Services {
             slath_db::merge_requests::set_accountable_offer(&mut *tx, m.id, None, Some(to)).await?
         };
         if !done {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "That handover is no longer waiting.".into(),
             ));
         }
@@ -417,7 +417,7 @@ pub fn requirement(a: &Accountable) -> Option<crate::mr_reviews::Requirement> {
 }
 
 fn closed() -> ServiceError {
-    ServiceError::Conflict("The merge request isn't open.".into())
+    ServiceError::conflict("The merge request isn't open.".into())
 }
 
 /// What the viewer may do about a merge request's accountability.

@@ -95,7 +95,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This merge request isn't open, so its briefs can't change.".into(),
             ));
         }

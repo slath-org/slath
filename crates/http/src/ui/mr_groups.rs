@@ -155,7 +155,7 @@ fn back(ns: &str, repo: &str, n: i32, status: &str) -> Response {
 /// A refusal as the page shows it, under `field`.
 fn refusal(field: &str, e: ServiceError) -> Result<Vec<FieldError>, AppError> {
     let message = match e {
-        ServiceError::Conflict(why) => why,
+        ServiceError::Conflict(slath_service::Conflict { detail: why, .. }) => why,
         ServiceError::Invalid(errs) => errs
             .into_iter()
             .map(|f| f.message)

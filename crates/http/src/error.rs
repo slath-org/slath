@@ -31,8 +31,11 @@ pub struct ErrorInfo {
     pub title: &'static str,
     pub detail: Option<String>,
     pub errors: Vec<FieldError>,
-    /// Seconds for `Retry-After` (429 and 503).
+    /// Seconds for `Retry-After` (429, 503, and a busy 409).
     pub retry_after: Option<u64>,
+    /// Extension members of the problem document: the state a conflict
+    /// is about.
+    pub members: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +50,7 @@ impl AppError {
             detail: None,
             errors: Vec::new(),
             retry_after: None,
+            members: serde_json::Map::new(),
         }))
     }
 
@@ -195,6 +199,8 @@ pub struct Problem<'a> {
     #[serde(skip_serializing_if = "<[FieldError]>::is_empty")]
     pub errors: &'a [FieldError],
     pub request_id: &'a str,
+    #[serde(flatten)]
+    pub members: &'a serde_json::Map<String, serde_json::Value>,
 }
 
 impl<'a> Problem<'a> {
@@ -208,6 +214,7 @@ impl<'a> Problem<'a> {
             detail: info.detail.as_deref(),
             errors: &info.errors,
             request_id,
+            members: &info.members,
         }
     }
 }
@@ -229,7 +236,15 @@ impl From<slath_service::ServiceError> for AppError {
                 Self::with_code(StatusCode::MOVED_PERMANENTLY, "moved", "Moved")
                     .detail(format!("{namespace}/{name}"))
             }
-            S::Conflict(what) => Self::conflict(what),
+            S::Conflict(c) => {
+                let mut e = Self::with_code(StatusCode::CONFLICT, c.code.as_str(), "Conflict")
+                    .detail(c.detail);
+                if c.code == slath_service::ConflictCode::Busy {
+                    e.0.retry_after = Some(5);
+                }
+                e.0.members = c.members;
+                e
+            }
             S::Invalid(errors) => Self::validation(
                 errors
                     .into_iter()

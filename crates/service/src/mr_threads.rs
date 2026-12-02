@@ -604,7 +604,7 @@ impl Services {
     ) -> Result<UserId> {
         let user = Self::may_settle(subject, a, m, t)?;
         if is_bot(subject) && !t.thread.author_bot {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "A person started this thread, so a person resolves it. Mark it as addressed instead."
                     .to_owned(),
             ));
@@ -720,7 +720,7 @@ impl Services {
         let t = self.visible_thread(subject, &a, &m, thread).await?;
         let user = Self::may_settle(subject, &a, &m, &t)?;
         if addressed && t.thread.resolved_at.is_some() {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This thread is resolved already.".to_owned(),
             ));
         }

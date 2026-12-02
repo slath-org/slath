@@ -94,7 +94,7 @@ pub mod work_orders;
 
 use std::sync::Arc;
 
-pub use error::{FieldError, Result, ServiceError};
+pub use error::{Conflict, ConflictCode, FieldError, Result, ServiceError};
 use slath_auth::csrf::Csrf;
 use slath_core::config::Config;
 use slath_db::PgPool;

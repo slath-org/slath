@@ -209,7 +209,7 @@ impl Services {
         if !bg::control(&self.pool, name, c).await? {
             return Err(match bg::get(&self.pool, name).await? {
                 None => ServiceError::NotFound,
-                Some(s) => ServiceError::Conflict(format!(
+                Some(s) => ServiceError::conflict(format!(
                     "{name} is {}; that isn't possible now",
                     s.state.as_str()
                 )),

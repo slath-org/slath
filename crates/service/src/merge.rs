@@ -217,7 +217,7 @@ impl Services {
     ) -> Result<()> {
         let rules = slath_db::protections::list(&self.pool, a.repo.id).await?;
         if crate::protections::effective(&rules, branch.as_bytes()).denies_bot(subject) {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Bots can merge into this protected branch only if its protection lists them."
                     .into(),
             ));
@@ -239,7 +239,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if self.mr_linked(m.id).await? {
-            return Err(ServiceError::Conflict(crate::mr_groups::LINKED.into()));
+            return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
         self.merge_one(subject, (a, m), input).await
     }
@@ -260,12 +260,12 @@ impl Services {
             _ => return Err(ServiceError::Unauthenticated),
         };
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The merge request isn't open.".into(),
             ));
         }
         if m.head_oid.as_deref() != Some(input.expected_head_oid.as_str()) {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The merge request changed since you looked: it's at revision {} now.",
                 m.revisions
             )));
@@ -300,7 +300,7 @@ impl Services {
                 .filter(|r| r.state != "met")
                 .map(|r| r.reason.clone())
                 .collect();
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "It can't be merged yet: {}",
                 why.join(" ")
             )));
@@ -329,7 +329,7 @@ impl Services {
         match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
             Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
             _ => {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "The merge request changed while merging; reload it.".into(),
                 ));
             }
@@ -341,7 +341,7 @@ impl Services {
             let t = slath_git::refs::read(&self.runner, &dir, &target)
                 .await
                 .map_err(internal)?
-                .ok_or(ServiceError::Conflict(
+                .ok_or(ServiceError::conflict(
                     "The target branch doesn't exist.".into(),
                 ))?;
             signatures.clear();
@@ -368,7 +368,7 @@ impl Services {
             }
         }
         let Some((old, result)) = landed else {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The target branch kept moving while merging; try again.".into(),
             ));
         };
@@ -499,7 +499,7 @@ impl Services {
         let dir = self.repo_path(a.repo.id);
         let r = &self.runner;
         let conflict = |files: Vec<String>| {
-            ServiceError::Conflict(format!(
+            ServiceError::conflict(format!(
                 "Merging into {} conflicts in: {}.",
                 m.target_branch,
                 files.join(", ")
@@ -662,7 +662,7 @@ impl Services {
             {
                 TreeMerge::Clean(tree) => tree,
                 TreeMerge::Conflicts(files) => {
-                    return Err(ServiceError::Conflict(format!(
+                    return Err(ServiceError::conflict(format!(
                         "Merging into {} conflicts in: {}.",
                         m.target_branch,
                         files.join(", ")

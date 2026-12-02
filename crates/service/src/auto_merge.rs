@@ -62,10 +62,10 @@ impl Services {
         self.check_bot_merge(subject, &a, &m.target_branch).await?;
         let user = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         if self.mr_linked(m.id).await? {
-            return Err(ServiceError::Conflict(crate::mr_groups::LINKED.into()));
+            return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The merge request isn't open.".into(),
             ));
         }
@@ -302,7 +302,7 @@ impl Services {
             }
             Err(e @ (ServiceError::Conflict(_) | ServiceError::Invalid(_))) => {
                 let why = match &e {
-                    ServiceError::Conflict(why) => why.clone(),
+                    ServiceError::Conflict(c) => c.detail.clone(),
                     ServiceError::Invalid(errors) => errors
                         .iter()
                         .map(|f| f.message.clone())

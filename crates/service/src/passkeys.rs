@@ -141,7 +141,7 @@ impl Services {
         let user = session.user_id();
         let existing = self.user_passkeys(user).await?;
         if existing.len() >= MAX_PASSKEYS {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "An account can have at most {MAX_PASSKEYS} passkeys."
             )));
         }

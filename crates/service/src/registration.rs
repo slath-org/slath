@@ -193,7 +193,7 @@ impl Services {
                 is_site_admin: false,
                 ..
             } if !slath_db::invitations::email_confirmed(&self.pool, *id).await? => {
-                Err(ServiceError::Conflict(
+                Err(ServiceError::conflict(
                     "Confirm your email address first: open the link we sent to it.".to_owned(),
                 ))
             }

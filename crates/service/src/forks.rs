@@ -357,7 +357,7 @@ impl Services {
             .await?
             .is_some_and(|f| f.in_progress())
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The fork is still being created.".into(),
             ));
         }
@@ -442,7 +442,7 @@ impl Services {
         {
             Ok(()) => {}
             Err(slath_git::refs::RefUpdateError::Conflict { .. }) => {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "The branch moved meanwhile; try again.".into(),
                 ));
             }

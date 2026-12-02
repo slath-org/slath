@@ -119,7 +119,7 @@ impl Services {
         match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
             Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
             _ => {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "The merge request changed while merging; reload it.".into(),
                 ));
             }
@@ -130,7 +130,7 @@ impl Services {
             let t = slath_git::refs::read(&self.runner, &dir, &target)
                 .await
                 .map_err(internal)?
-                .ok_or(ServiceError::Conflict(
+                .ok_or(ServiceError::conflict(
                     "The target branch doesn't exist.".into(),
                 ))?;
             signatures.clear();
@@ -157,7 +157,7 @@ impl Services {
             }
         }
         let Some((old, result, rest)) = landed else {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The target branch kept moving while merging; try again.".into(),
             ));
         };
@@ -273,14 +273,14 @@ impl Services {
         let w = match self.source_write(subject, a, m, head).await {
             Ok(w) => w,
             Err(ServiceError::Forbidden) => {
-                return Err(ServiceError::Conflict(format!(
+                return Err(ServiceError::conflict(format!(
                     "Landing part of it by rebase or squash rebases the rest of the branch, which you can't push to; {other}."
                 )));
             }
             Err(e) => return Err(e),
         };
         if let Some(why) = self.source_protection_refusal(subject, &w, true).await? {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "Landing part of it by rebase or squash rebases the rest of the branch, but {why}; {other}."
             )));
         }

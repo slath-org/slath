@@ -824,7 +824,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if m.state != "open" {
-            return Err(ServiceError::Conflict("merge request isn't open".into()));
+            return Err(ServiceError::conflict("merge request isn't open".into()));
         }
         let user = match subject {
             Subject::User { id, .. } => Some(*id),
@@ -989,7 +989,7 @@ impl Services {
             .filter(|d| !taken.contains_key(d.as_str()))
             .unwrap_or(pred);
         if taken.contains_key(display.as_str()) {
-            return Err(ServiceError::Conflict("display ID in use".into()));
+            return Err(ServiceError::conflict("display ID in use".into()));
         }
         Ok((db::insert_change(&mut *tx, m.id, &display).await?, display))
     }

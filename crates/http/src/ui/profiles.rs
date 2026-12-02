@@ -311,7 +311,7 @@ async fn add_member(
         Err(ServiceError::Invalid(errors)) => {
             members_page(&state, ctx, &session, &org, None, errors, f.username).await
         }
-        Err(ServiceError::Conflict(msg)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: msg, .. })) => {
             members_page(
                 &state,
                 ctx,
@@ -345,7 +345,7 @@ async fn set_role(
         Ok(()) => {
             Ok(Redirect::to(&format!("/{name}/-/members?status=member-saved")).into_response())
         }
-        Err(ServiceError::Conflict(msg)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: msg, .. })) => {
             members_page(
                 &state,
                 ctx,
@@ -379,7 +379,7 @@ async fn remove_member(
         Ok(()) => {
             Ok(Redirect::to(&format!("/{name}/-/members?status=member-removed")).into_response())
         }
-        Err(ServiceError::Conflict(msg)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: msg, .. })) => {
             members_page(
                 &state,
                 ctx,

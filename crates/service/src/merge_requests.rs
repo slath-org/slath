@@ -1050,7 +1050,7 @@ impl Services {
         }
         // Nobody answers for it yet: it waits as it is.
         if !draft && m.held() && self.accountable(&m).await?.person.is_none() {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Someone with write access has to take responsibility first.".into(),
             ));
         }

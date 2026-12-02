@@ -124,7 +124,7 @@ impl Services {
             if bot.state == UserState::Active {
                 return Ok(false);
             }
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This bot was suspended, not stopped; a site administrator can reactivate it."
                     .to_owned(),
             ));
@@ -135,7 +135,7 @@ impl Services {
                 .await?
                 .is_none_or(|o| o.state != UserState::Active)
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This bot's owner is suspended; reactivate the owner first.".to_owned(),
             ));
         }

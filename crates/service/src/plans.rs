@@ -281,12 +281,12 @@ impl Services {
     ) -> Result<PlanView> {
         let (a, order) = self.plan_writer(subject, (ns, repo), number).await?;
         if order.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This work order has ended, so its plan can't change.".into(),
             ));
         }
         if order.plan == PlanMode::None.as_str() {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This work order asks for no plan.".into(),
             ));
         }
@@ -444,12 +444,12 @@ impl Services {
             return Err(ServiceError::NotFound);
         };
         if order.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "This work order has ended, so its plan can't be approved.".into(),
             ));
         }
         if target.approved_at.is_some() {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "Plan v{version} is approved already."
             )));
         }
@@ -457,7 +457,7 @@ impl Services {
         let Some(plan) =
             slath_db::work_orders::approve_plan(&mut *tx, order.id, version, me).await?
         else {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "Plan v{version} isn't the newest version; approve the newest one."
             )));
         };

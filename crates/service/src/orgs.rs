@@ -191,7 +191,7 @@ impl Services {
             && role != OrgRole::Owner
             && slath_db::orgs::owner_count(&mut *tx, org).await? <= 1
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "An organization needs at least one owner.".to_owned(),
             ));
         }
@@ -232,7 +232,7 @@ impl Services {
             .await?
             .ok_or(ServiceError::NotFound)?;
         if current == OrgRole::Owner && slath_db::orgs::owner_count(&mut *tx, org).await? <= 1 {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "An organization needs at least one owner.".to_owned(),
             ));
         }

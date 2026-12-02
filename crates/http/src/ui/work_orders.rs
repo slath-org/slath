@@ -938,7 +938,7 @@ async fn delegate(
             )
             .await
         }
-        Err(ServiceError::Conflict(why)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: why, .. })) => {
             let errors = vec![FieldError::new("bot", "conflict", why)];
             delegate_page(
                 &state,

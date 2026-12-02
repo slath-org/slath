@@ -4622,7 +4622,7 @@ async fn merge(
         Err(ServiceError::Invalid(errors)) => {
             mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
         }
-        Err(ServiceError::Conflict(why)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: why, .. })) => {
             let errors = vec![FieldError {
                 field: "merge".into(),
                 code: "conflict".into(),
@@ -4686,7 +4686,7 @@ async fn apply_suggestions(
                 .collect();
             mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
         }
-        Err(ServiceError::Conflict(why)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: why, .. })) => {
             let errors = vec![FieldError {
                 field: "suggestions".into(),
                 code: "conflict".into(),
@@ -4724,7 +4724,7 @@ async fn set_auto_merge(
         Err(ServiceError::Invalid(errors)) => {
             mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
         }
-        Err(ServiceError::Conflict(why)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: why, .. })) => {
             let errors = vec![FieldError {
                 field: "merge".into(),
                 code: "conflict".into(),
@@ -4779,7 +4779,7 @@ async fn update_branch(
         Err(ServiceError::Invalid(errors)) => {
             mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
         }
-        Err(ServiceError::Conflict(why)) => {
+        Err(ServiceError::Conflict(slath_service::Conflict { detail: why, .. })) => {
             let errors = vec![FieldError {
                 field: "update".into(),
                 code: "conflict".into(),

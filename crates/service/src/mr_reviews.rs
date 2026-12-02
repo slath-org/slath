@@ -519,7 +519,7 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         };
         if m.state != "open" || m.revisions == 0 {
-            return Err(ServiceError::Conflict("merge request isn't open".into()));
+            return Err(ServiceError::conflict("merge request isn't open".into()));
         }
         let verdict = Verdict::parse(verdict).ok_or_else(|| {
             ServiceError::invalid(

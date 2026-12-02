@@ -336,7 +336,7 @@ impl Services {
         if let Some(g) = &existing {
             slath_db::mr_groups::lock(&mut *tx, g.id).await?;
             if slath_db::mr_groups::merging(&mut *tx, g.id).await? {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "The group is merging; wait for it to finish.".into(),
                 ));
             }
@@ -372,12 +372,12 @@ impl Services {
             }
             seen_open = true;
             if rm.state != "open" {
-                return Err(ServiceError::Conflict(format!("{name} isn't open.")));
+                return Err(ServiceError::conflict(format!("{name} isn't open.")));
             }
             if !current.contains(&rm.id) {
                 let mut c = self.pool.acquire().await.map_err(ServiceError::internal)?;
                 if slath_db::mr_groups::of(&mut c, rm.id).await?.is_some() {
-                    return Err(ServiceError::Conflict(format!(
+                    return Err(ServiceError::conflict(format!(
                         "{name} is linked in another group already; unlink it there first."
                     )));
                 }
@@ -385,7 +385,7 @@ impl Services {
                     .await?
                     .is_some()
                 {
-                    return Err(ServiceError::Conflict(format!(
+                    return Err(ServiceError::conflict(format!(
                         "{name} merges when ready. Cancel merge when ready first."
                     )));
                 }
@@ -445,12 +445,12 @@ impl Services {
         };
         slath_db::mr_groups::lock(&mut *tx, g.id).await?;
         if slath_db::mr_groups::merging(&mut *tx, g.id).await? {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The group is merging; wait for it to finish.".into(),
             ));
         }
         if m.state == "merged" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "Merged merge requests stay in the group.".into(),
             ));
         }
@@ -497,11 +497,11 @@ impl Services {
         let mut open: Vec<(RepoAccess, MergeRequest)> = Vec::new();
         for id in &g.members {
             let Some((a, x)) = self.member(subject, *id).await? else {
-                return Err(ServiceError::Conflict(NOT_ALL.into()));
+                return Err(ServiceError::conflict(NOT_ALL.into()));
             };
             if x.state == "open" {
                 if !a.can(subject, Action::MrMerge) {
-                    return Err(ServiceError::Conflict(NOT_ALL.into()));
+                    return Err(ServiceError::conflict(NOT_ALL.into()));
                 }
                 open.push((a, x));
             }
@@ -520,12 +520,12 @@ impl Services {
                 })
             });
         if !same || open.is_empty() {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The group changed since you looked; reload it.".into(),
             ));
         }
         if !slath_db::mr_groups::claim(&self.pool, g.id).await? {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The group is merging already; wait for it to finish.".into(),
             ));
         }
@@ -607,7 +607,7 @@ impl Services {
         if !refusals.is_empty() {
             return Err((
                 None,
-                ServiceError::Conflict(format!(
+                ServiceError::conflict(format!(
                     "The group can't be merged yet. {}",
                     refusals.join(" ")
                 )),
@@ -693,7 +693,7 @@ fn member_name((a, x): &(RepoAccess, MergeRequest)) -> String {
 
 fn failure_text(e: &ServiceError) -> String {
     match e {
-        ServiceError::Conflict(w) => w.clone(),
+        ServiceError::Conflict(c) => c.detail.clone(),
         ServiceError::Invalid(errs) => errs
             .iter()
             .map(|f| f.message.clone())

@@ -125,15 +125,15 @@ impl Services {
             ));
         }
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The merge request isn't open.".into(),
             ));
         }
         let head = m.head_oid.as_deref().ok_or_else(|| {
-            ServiceError::Conflict("The merge request has no revision yet.".into())
+            ServiceError::conflict("The merge request has no revision yet.".into())
         })?;
         if expected_head_oid.is_some_and(|e| e != head) {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The merge request changed since you looked: it's at revision {} now.",
                 m.revisions
             )));
@@ -146,12 +146,12 @@ impl Services {
         let t = slath_git::refs::read(&self.runner, &dir, &target)
             .await
             .map_err(internal)?
-            .ok_or_else(|| ServiceError::Conflict("The target branch doesn't exist.".into()))?;
+            .ok_or_else(|| ServiceError::conflict("The target branch doesn't exist.".into()))?;
         if merge::is_ancestor(&self.runner, &dir, &t, &head)
             .await
             .map_err(internal)?
         {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The branch is already up to date with {}.",
                 m.target_branch
             )));
@@ -165,7 +165,7 @@ impl Services {
             } else {
                 why.to_owned()
             };
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The branch can't be updated: {why}."
             )));
         }
@@ -190,7 +190,7 @@ impl Services {
             {
                 TreeMerge::Clean(tree) => tree,
                 TreeMerge::Conflicts(files) => {
-                    return Err(ServiceError::Conflict(format!(
+                    return Err(ServiceError::conflict(format!(
                         "Merging {} into the branch conflicts in: {}.",
                         m.target_branch,
                         files.join(", ")
@@ -255,7 +255,7 @@ impl Services {
     ) -> Result<SourceWrite> {
         let src = m
             .source_repo_id
-            .ok_or_else(|| ServiceError::Conflict("The source repository is gone.".into()))?;
+            .ok_or_else(|| ServiceError::conflict("The source repository is gone.".into()))?;
         let Some((src_access, maintainer_edit)) = self.branch_update_right(subject, a, m).await?
         else {
             return Err(ServiceError::Forbidden);
@@ -264,7 +264,7 @@ impl Services {
             .as_ref()
             .is_some_and(|s| s.repo.state == RepoState::Archived)
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The source repository is archived.".into(),
             ));
         }
@@ -275,7 +275,7 @@ impl Services {
             .as_ref()
             != Some(head)
         {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The source branch moved since the last revision; wait for it to show up and try again."
                     .into(),
             ));
@@ -361,7 +361,7 @@ impl Services {
         match moved {
             Ok(()) => {}
             Err(RefUpdateError::Conflict { .. }) => {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "The source branch moved meanwhile; try again.".into(),
                 ));
             }

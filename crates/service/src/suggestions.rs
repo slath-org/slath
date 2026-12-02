@@ -135,7 +135,7 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         if m.state != "open" {
-            return Err(ServiceError::Conflict(
+            return Err(ServiceError::conflict(
                 "The merge request isn't open.".into(),
             ));
         }
@@ -147,10 +147,10 @@ impl Services {
             ));
         }
         let head = m.head_oid.clone().ok_or_else(|| {
-            ServiceError::Conflict("The merge request has no revision yet.".into())
+            ServiceError::conflict("The merge request has no revision yet.".into())
         })?;
         if expected_head_oid.is_some_and(|e| e != head) {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The merge request changed since you looked: it's at revision {} now.",
                 m.revisions
             )));
@@ -185,7 +185,7 @@ impl Services {
                 ..
             } = &t.position
             else {
-                return Err(ServiceError::Conflict(
+                return Err(ServiceError::conflict(
                     "A suggestion is outdated: its lines changed since it was made.".into(),
                 ));
             };
@@ -267,7 +267,7 @@ impl Services {
         for (path, edits) in &mut files {
             edits.sort_by_key(|e| e.start);
             if edits.windows(2).any(|p| p[1].start <= p[0].end) {
-                return Err(ServiceError::Conflict(format!(
+                return Err(ServiceError::conflict(format!(
                     "Two suggestions change the same lines of {path}; apply them one at a time."
                 )));
             }
@@ -288,7 +288,7 @@ impl Services {
             .source_protection_refusal(subject, &w, mode == ApplyMode::Fold)
             .await?
         {
-            return Err(ServiceError::Conflict(format!(
+            return Err(ServiceError::conflict(format!(
                 "The suggestions can't be applied: {why}."
             )));
         }
@@ -357,12 +357,12 @@ impl Services {
                 .map_err(internal)?
                 .stdout;
             let content = splice(&blob, edits).ok_or_else(|| {
-                ServiceError::Conflict(format!("A suggestion no longer fits {path}."))
+                ServiceError::conflict(format!("A suggestion no longer fits {path}."))
             })?;
             tree = merge::replace_file(&self.runner, dir, &tree, path.as_bytes(), content)
                 .await
                 .map_err(internal)?
-                .ok_or_else(|| ServiceError::Conflict(format!("{path} isn't a file anymore.")))?;
+                .ok_or_else(|| ServiceError::conflict(format!("{path} isn't a file anymore.")))?;
         }
         Ok(tree)
     }
@@ -430,7 +430,7 @@ impl Services {
         applier: slath_core::ids::UserId,
     ) -> Result<ObjectId> {
         let refuse = |why: &str| {
-            ServiceError::Conflict(format!(
+            ServiceError::conflict(format!(
                 "The suggestions can't be folded into their change: {why}; apply them as a new commit instead."
             ))
         };
