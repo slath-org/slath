@@ -67,6 +67,14 @@ pub struct NewLesson {
     pub base_blob: Option<String>,
 }
 
+/// Where a thread came from, for a commit of a review lesson.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LessonLink {
+    /// The merge request the thread is on.
+    pub number: i32,
+    pub thread: uuid::Uuid,
+}
+
 /// The default title of a lesson from merge request `n`.
 fn default_title(n: i32) -> String {
     format!("Review lesson from !{n}")
@@ -464,6 +472,41 @@ impl Services {
                 .map(|l| (l.thread, l.number))
                 .collect(),
         )
+    }
+
+    /// For the commits `oids` of a repository the viewer reads, the threads
+    /// their review lessons came from, if the viewer can read those threads'
+    /// merge requests.
+    pub async fn lesson_links(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        (ns, repo): (&str, &str),
+        oids: &[String],
+    ) -> Result<HashMap<String, LessonLink>> {
+        if oids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let found = slath_db::instruction_lessons::commits(&self.pool, a.repo.id, oids).await?;
+        let mut out = HashMap::new();
+        let mut readable: HashMap<i32, bool> = HashMap::new();
+        for c in found {
+            let ok = match readable.get(&c.thread_mr) {
+                Some(ok) => *ok,
+                None => {
+                    let ok = self.mr(subject, ns, repo, c.thread_mr).await.is_ok();
+                    readable.insert(c.thread_mr, ok);
+                    ok
+                }
+            };
+            if ok {
+                out.entry(c.oid).or_insert(LessonLink {
+                    number: c.thread_mr,
+                    thread: c.thread,
+                });
+            }
+        }
+        Ok(out)
     }
 }
 

@@ -407,7 +407,9 @@ maintainer approves it, as for every change to instruction files. Fetch
 the branch to change it further with Git or jj.
 
 While it's open, the thread shows **instruction change proposed in
-!number**.
+!number**. Once the edit is in, the file's history (**Commits** of the
+file) shows **From a review thread on !number** next to the commit, for
+everyone who can read that merge request.
 
 Only people who can push to the repository propose changes this way;
 bots can't, since what agents are told is for people to decide.

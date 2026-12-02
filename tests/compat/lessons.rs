@@ -185,6 +185,7 @@ fn conf_agent_23_a_thread_becomes_an_instruction_change() {
     wait_revisions(&w, k, 1);
     let url = w.s.url(&DEMO);
     git.ok(p, &["fetch", "-q", &url, &branch]);
+    let commit = rev_parse(&git, p, "FETCH_HEAD");
     assert_eq!(
         rev_parse(&git, p, "FETCH_HEAD^"),
         rev_parse(&git, p, "main")
@@ -251,6 +252,30 @@ fn conf_agent_23_a_thread_becomes_an_instruction_change() {
     assert!(shown.contains("instruction change proposed in"), "{shown}");
     assert!(shown.contains(&format!("href=\"{lesson}\"")), "{shown}");
     assert!(!alice.get(&mr_page).body.contains(&page));
+
+    // The file's history links the thread, on the branch and once landed.
+    let link = format!("href=\"{mr_page}#thread-{thread}\">From a review thread on !{n}</a>");
+    for c in [&mut alice, &mut carol] {
+        let h = c.get(&format!("/alice/demo/commits/{branch}/src/web/AGENTS.md"));
+        assert_eq!(h.status, 200, "{}", h.body);
+        assert!(h.body.contains(&link), "{}", h.body);
+    }
+    git.ok(
+        p,
+        &["push", "-q", &url, &format!("{commit}:refs/heads/main")],
+    );
+    let h = carol.get("/alice/demo/commits/main/src/web/AGENTS.md").body;
+    assert!(h.contains(&link), "{h}");
+    // Other commits don't get it, and nobody else sees the history.
+    let h = carol.get("/alice/demo/commits/main/src/web/a.ts").body;
+    assert!(!h.contains("From a review thread"), "{h}");
+    w.s.create_user("erin", PASSWORD, false);
+    let mut erin = w.s.login("erin", PASSWORD);
+    assert_eq!(
+        erin.get("/alice/demo/commits/main/src/web/AGENTS.md")
+            .status,
+        404
+    );
 }
 
 #[test]

@@ -855,6 +855,9 @@ struct CommitRow {
     /// The account whose confirmed address the commit uses, or empty.
     author_account: String,
     time: Time,
+    /// For a review lesson's commit: the merge request whose thread it
+    /// came from, and the thread.
+    lesson: Option<(i32, String)>,
 }
 
 #[derive(Template)]
@@ -915,6 +918,12 @@ async fn commits_for(
         .commit_people(subject, a.repo.id, &idents)
         .await?
         .into_iter();
+    let (ns, name) = (a.repo.namespace.as_str(), a.repo.name.as_str());
+    let oids: Vec<String> = entries.iter().map(|e| e.oid.as_str().to_owned()).collect();
+    let lessons = state
+        .services
+        .lesson_links(subject, a, (ns, name), &oids)
+        .await?;
     let base = link(a, "commits", &r, r.path.as_bytes());
     Ok(render(&CommitsPage {
         header: RepoHeader::load(state, a, subject, "commits").await,
@@ -928,6 +937,15 @@ async fn commits_for(
                 oid: e.oid.as_str().to_owned(),
                 subject: slath_markup::reveal_hidden(&e.subject).into_owned(),
                 author_account: people.next().unwrap_or_default().author,
+                lesson: lessons.get(e.oid.as_str()).map(|l| {
+                    (
+                        l.number,
+                        format!(
+                            "/{ns}/{name}/merge-requests/{}#thread-{}",
+                            l.number, l.thread
+                        ),
+                    )
+                }),
                 author: e.author_name,
                 time: time(e.author_time),
             })

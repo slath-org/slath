@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT c.oid AS \"oid!\", tm.number AS thread_mr, l.thread_id\n           FROM instruction_lessons l\n           JOIN merge_requests m ON m.id = l.mr_id\n           JOIN mr_threads t ON t.id = l.thread_id\n           JOIN merge_requests tm ON tm.id = t.mr_id\n           CROSS JOIN LATERAL (\n               SELECT v.commit_oid AS oid FROM mr_revisions r\n               JOIN mr_change_versions v ON v.revision_id = r.id\n               WHERE r.mr_id = m.id\n               UNION SELECT r.head_oid FROM mr_revisions r WHERE r.mr_id = m.id\n               UNION SELECT m.merged_oid WHERE m.merged_oid IS NOT NULL\n               UNION SELECT l.commit_oid\n           ) c\n           WHERE l.repo_id = $1 AND c.oid = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "oid!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_mr",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "thread_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "instruction_lessons",
+            "name": "thread_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "480d47886be9c6ba996303746f1fd71b4ea10b921cc073859b06db5f78ee09fd"
+}
