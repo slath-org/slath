@@ -305,6 +305,10 @@ pub enum Action {
     CommentEditOwn,
     IssueTriage,
     CommentModerate,
+    /// Removing an attachment one uploaded.
+    AttachmentRemoveOwn,
+    /// Removing anyone's attachment.
+    AttachmentRemove,
     MrCreate,
     /// Opening a merge request by pushing a change source (a branch
     /// with the repository's prefix, or `refs/for/<target>`): the same
@@ -365,6 +369,8 @@ impl Action {
         Self::CommentEditOwn,
         Self::IssueTriage,
         Self::CommentModerate,
+        Self::AttachmentRemoveOwn,
+        Self::AttachmentRemove,
         Self::MrCreate,
         Self::MrCreateByPush,
         Self::MrCreateFork,
@@ -415,6 +421,8 @@ impl Action {
             Self::CommentEditOwn => "comment.edit_own",
             Self::IssueTriage => "issue.triage",
             Self::CommentModerate => "comment.moderate",
+            Self::AttachmentRemoveOwn => "attachment.remove_own",
+            Self::AttachmentRemove => "attachment.remove",
             Self::MrCreate => "mr.create",
             Self::MrCreateByPush => "mr.create_by_push",
             Self::MrCreateFork => "mr.create_fork",
@@ -555,6 +563,7 @@ impl Action {
             | A::CommentCreate
             | A::IssueEditOwn
             | A::CommentEditOwn
+            | A::AttachmentRemoveOwn
             | A::MrCreateFork
             | A::MrComment
             | A::MrReview
@@ -583,7 +592,8 @@ impl Action {
             A::TagMoveOrDelete | A::CommentModerate | A::LabelsManage | A::MilestonesManage => {
                 Needs::Role(Role::Maintain)
             }
-            A::ProtectionManage
+            A::AttachmentRemove
+            | A::ProtectionManage
             | A::WebhooksManage
             | A::SecretsManage
             | A::CollaboratorsManage
@@ -608,6 +618,8 @@ impl Action {
             | A::CommentEditOwn
             | A::IssueTriage
             | A::CommentModerate
+            | A::AttachmentRemoveOwn
+            | A::AttachmentRemove
             | A::LabelsManage
             | A::MilestonesManage => Scope::IssuesWrite,
             A::MrCreate

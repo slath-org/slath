@@ -2917,6 +2917,71 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/attachments/{id}": {
+      "delete": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Removes an attachment: its bytes are deleted at once and its URL then\nanswers 410. For its uploader and repository admins; others who can\nread the repository get 403.",
+        "operationId": "api_remove",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed (or removed before)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "issues:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/blob/{ref}": {
       "get": {
         "tags": [
@@ -18378,7 +18443,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409;\n`payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `validation_failed` and `idempotency_key_reused` 422;\n`rate_limited` 429; `internal` 500; `unavailable`, `maintenance`,\n`computing`, and `busy` 503."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `validation_failed` and `idempotency_key_reused` 422;\n`rate_limited` 429; `internal` 500; `unavailable`, `maintenance`,\n`computing`, and `busy` 503."
           },
           "detail": {
             "type": [

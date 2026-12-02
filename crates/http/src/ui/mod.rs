@@ -6,6 +6,7 @@
 pub mod account;
 pub mod account_deletion;
 pub mod admin;
+pub mod attachment_removal;
 pub mod bots;
 pub mod browse;
 pub mod change_briefs;
@@ -752,6 +753,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(secret_scan::router())
         .merge(change_briefs::router())
         .merge(work_orders::router())
+        .merge(attachment_removal::router())
         .merge(context_records::router())
         .merge(notifications::router())
         .merge(search::router())

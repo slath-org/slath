@@ -61,6 +61,8 @@ pub struct StateParts {
 impl AppState {
     pub fn new(p: StateParts, metrics: Arc<metrics::Metrics>) -> Result<Self, String> {
         let trusted_proxies = auth::TrustedProxies::parse(&p.config.server.trusted_proxies)?;
+        let assets = Arc::new(assets::Assets::embedded());
+        let _ = p.services.icons_url.set(assets.url("icons.svg"));
         Ok(Self {
             api_limits: Arc::default(),
             archives: Arc::new(tokio::sync::Semaphore::new(
@@ -71,7 +73,7 @@ impl AppState {
             config: p.config,
             pool: p.pool,
             runner: p.runner,
-            assets: Arc::new(assets::Assets::embedded()),
+            assets,
             metrics,
             liveness: Arc::default(),
             hooks: p.hooks,

@@ -13,6 +13,8 @@
 //! block-rule finding refuses the upload. The pixels aren't looked at for
 //! secrets. An animated image is kept but offered only as a download.
 
+use std::collections::HashMap;
+
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::UserId;
 use slath_db::blobs::Attachment;
@@ -307,6 +309,133 @@ impl Services {
             None => None,
         })
     }
+
+    /// Whether the subject may remove the attachment: its uploader, or a
+    /// repository admin.
+    #[must_use]
+    pub fn may_remove_attachment(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        att: &Attachment,
+    ) -> bool {
+        let own = matches!(subject, Subject::User { id, .. } if att.uploader_id == Some(*id));
+        (own && a.can(subject, Action::AttachmentRemoveOwn))
+            || a.can(subject, Action::AttachmentRemove)
+    }
+
+    /// Removes an attachment: its bytes go at once (the file too when
+    /// nothing else uses it), and its row stays as a tombstone with the
+    /// digest, uploader, remover, and time. Audited. Removing a removed
+    /// attachment changes nothing.
+    pub async fn remove_attachment(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        id: uuid::Uuid,
+    ) -> Result<()> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        let att = slath_db::blobs::get_attachment(&self.pool, a.repo.id, id)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        if !self.may_remove_attachment(subject, &a, &att) {
+            self.authorize(subject, &a, Action::AttachmentRemove)?;
+        }
+        let Subject::User { id: by, .. } = subject else {
+            return Err(ServiceError::Unauthenticated);
+        };
+        let Some(sha) = att.blob_sha256 else {
+            return Ok(());
+        };
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        slath_db::blobs::lock_blob(&mut tx, &sha).await?;
+        if !slath_db::blobs::remove_attachment(&mut tx, a.repo.id, id, *by).await? {
+            return Ok(());
+        }
+        if slath_db::blobs::delete_if_unused(&mut tx, &sha).await? {
+            self.blobs
+                .remove(&sha)
+                .await
+                .map_err(ServiceError::internal)?;
+        }
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.audit(
+            subject,
+            "attachment.removed",
+            crate::audit::Target::new("attachment", Some(id)).in_repo(*a.repo.id.as_uuid()),
+            serde_json::json!({
+                "sha256": sha,
+                "uploader": att.uploader_id.map(|u| *u.as_uuid()),
+            }),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// Shows removed attachment images in rendered Markdown as "Image
+    /// removed by @x", and adds a "Remove image" button under the others for
+    /// people who may remove them. Only images of repositories the
+    /// subject can read are looked at.
+    pub(crate) async fn mark_attachments(&self, subject: &Subject, html: String) -> Result<String> {
+        let imgs = attachment_images(&html);
+        if imgs.is_empty() {
+            return Ok(html);
+        }
+        let mut found: HashMap<uuid::Uuid, (RepoAccess, Attachment)> = HashMap::new();
+        let mut repos: Vec<(&str, &str)> = imgs.iter().map(|i| (i.ns, i.repo)).collect();
+        repos.sort_unstable();
+        repos.dedup();
+        for (ns, repo) in repos {
+            let Ok(a) = self.repo_access(subject, ns, repo, Action::RepoRead).await else {
+                continue;
+            };
+            let ids: Vec<uuid::Uuid> = imgs
+                .iter()
+                .filter(|i| (i.ns, i.repo) == (ns, repo))
+                .map(|i| i.id)
+                .collect();
+            for att in slath_db::blobs::attachments(&self.pool, a.repo.id, &ids).await? {
+                found.insert(att.id, (a.clone(), att));
+            }
+        }
+        let mut out = String::with_capacity(html.len());
+        let mut at = 0;
+        for img in &imgs {
+            let Some((a, att)) = found.get(&img.id) else {
+                continue;
+            };
+            out.push_str(&html[at..img.start]);
+            at = img.end;
+            if let Some(r) = &att.removed {
+                let text = match self.user_name(r.by).await? {
+                    Some(name) => format!("Image removed by @{}", escape(&name)),
+                    None => "Image removed".to_owned(),
+                };
+                out.push_str(&format!(
+                    r#"<span class="attachment-removed">{text}</span>"#
+                ));
+            } else {
+                out.push_str(&html[img.start..img.end]);
+                if self.may_remove_attachment(subject, a, att) {
+                    // A quiet button on a line of its own under the image.
+                    let icon = self.icons_url.get().map_or(String::new(), |u| {
+                        format!(
+                            r##"<svg class="icon" aria-hidden="true" focusable="false"><use href="{u}#trash-2"></use></svg>"##
+                        )
+                    });
+                    out.push_str(&format!(
+                        r#"<span class="attachment-remove"><a class="button button-quiet" href="/{}/{}/-/attachments/{}/remove">{icon}Remove image</a></span>"#,
+                        a.repo.namespace, a.repo.name, att.id
+                    ));
+                }
+            }
+        }
+        out.push_str(&html[at..]);
+        Ok(out)
+    }
 }
 
 /// An attachment's bytes, or that they were removed.
@@ -316,6 +445,66 @@ pub enum AttachmentBytes {
     Removed {
         by: Option<String>,
     },
+}
+
+/// An `<img>` tag of sanitized HTML that shows an attachment.
+#[derive(Debug, PartialEq, Eq)]
+struct AttachmentImg<'a> {
+    start: usize,
+    end: usize,
+    ns: &'a str,
+    repo: &'a str,
+    id: uuid::Uuid,
+}
+
+/// The `<img>` tags whose `src` is an attachment path on this instance
+/// (`/{ns}/{repo}/attachments/{id}/{name}`), in order.
+fn attachment_images(html: &str) -> Vec<AttachmentImg<'_>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = html[from..].find("<img ") {
+        let start = from + i;
+        let Some(len) = html[start..].find('>') else {
+            break;
+        };
+        let end = start + len + 1;
+        from = end;
+        let tag = &html[start..end];
+        let Some(src) = tag
+            .find(" src=\"")
+            .map(|p| &tag[p + 6..])
+            .and_then(|t| t.find('"').map(|q| &t[..q]))
+        else {
+            continue;
+        };
+        let mut parts = src.strip_prefix('/').unwrap_or("").split('/');
+        if let (Some(ns), Some(repo), Some("attachments"), Some(id), Some(_), None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) && let Ok(id) = id.parse()
+            && !ns.is_empty()
+            && !repo.is_empty()
+        {
+            out.push(AttachmentImg {
+                start,
+                end,
+                ns,
+                repo,
+                id,
+            });
+        }
+    }
+    out
+}
+
+fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 #[cfg(test)]
@@ -331,6 +520,22 @@ mod tests {
         assert_eq!(clean_filename(""), "file");
         assert_eq!(clean_filename(".htaccess"), "htaccess");
         assert!(clean_filename(&"é".repeat(300)).len() <= 255);
+    }
+
+    #[test]
+    fn attachment_images_are_found_by_their_path() {
+        let id = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        let html = format!(
+            r#"<p>a <img src="/al/re/attachments/{id}/x.png" alt="x"> b <img src="https://e.org/al/re/attachments/{id}/y.png"> <img src="/al/re/attachments/nope/z.png"> <img src="/al/re/attachments/{id}/a/b"></p>"#
+        );
+        let found = attachment_images(&html);
+        assert_eq!(found.len(), 1);
+        let f = &found[0];
+        assert_eq!((f.ns, f.repo, f.id.to_string().as_str()), ("al", "re", id));
+        assert_eq!(
+            &html[f.start..f.end],
+            format!(r#"<img src="/al/re/attachments/{id}/x.png" alt="x">"#)
+        );
     }
 
     #[test]

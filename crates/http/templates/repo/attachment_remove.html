@@ -1,0 +1,29 @@
+{% extends "repo/layout.html" %}
+{% block title %}Remove attachment · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<header class="page-head">
+  <div class="page-head-row"><h1>{% if image.is_some() %}Remove image{% else %}Remove attachment{% endif %}</h1></div>
+  <p class="page-head-meta"><bdi>{{ filename }}</bdi> · {% call p::who(ctx, uploader) %}{% endcall %} · {% call c::time(created) %}{% endcall %}</p>
+</header>
+{%- if let Some((who, at)) = removed %}
+<p>Removed by {% call p::who(ctx, who, false) %}{% endcall %} {% call c::time(at) %}{% endcall %}. Its bytes are gone; only this record of it is kept.</p>
+<p class="text-secondary">Digest of the removed bytes: <code data-tip="{{ digest }}">{{ digest[..12] }}</code></p>
+<p><a href="{{ back }}">Back</a></p>
+{%- else %}
+{%- if let Some(src) = image %}
+<div class="markdown"><p><img src="{{ src }}" alt="{{ filename }}"></p></div>
+{%- endif %}
+{%- if let Some(action) = action %}
+{%- call f::danger("remove-heading", "Remove it for everyone", "Its bytes are deleted at once, and every comment that shows it says who removed it. Use this for an image that shows something it shouldn't, such as a secret. Backups taken before still have it.") %}
+<form method="post" action="{{ action }}" class="form-layout">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Remove</button> <a class="button" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+{%- endcall %}
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

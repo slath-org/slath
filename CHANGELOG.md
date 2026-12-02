@@ -173,6 +173,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Attached images are stored without their metadata (EXIF, XMP, comments, text chunks, data after the image), keeping only what showing them needs.
 - An attached image's metadata is scanned for secrets first; where push protection blocks, a secret refuses the upload, other findings are warnings.
 - Animated images are attached as downloads, never shown inline, and images over `[limits] image_max_pixels` are refused.
+- The uploader and repository admins can remove an attachment (Remove image, or `DELETE` in the API); its bytes are deleted at once and pages say who removed it.
 - The URL library is updated to a version whose origin lookup can't overflow the stack on deeply nested `blob:` URLs; Slath doesn't look up such origins itself.
 
 ## [0.3.0] - 2026-11-18

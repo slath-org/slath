@@ -29,7 +29,15 @@ Pushes that land while the backup runs may or may not be included; a restore
 reconciles the database with the refs it finds. Attachment and avatar files
 are copied after the snapshot; unused files are only deleted after
 `limits.blob_grace_period` (24 hours by default), so every file the snapshot
-refers to is still there.
+refers to is still there. The exception is an attachment removed by its
+uploader or a repository admin: its file is deleted at once, so a backup
+taken during the removal may hold the attachment without its bytes.
+
+**Removed attachments stay in older backups.** Removing an attachment
+deletes its bytes on the server, but backups taken before still have them,
+and restoring such a backup brings the attachment back. If an attachment
+was removed because it showed something it shouldn't, delete or re-create
+the backups taken before, or remove it again after a restore.
 
 `--include-secrets` keeps passwords in the copied configuration. Use it only
 if the backup is stored as safely as the server itself.

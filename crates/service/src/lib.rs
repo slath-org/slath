@@ -135,6 +135,9 @@ pub struct Services {
     /// The names of all bots, cached.
     pub bot_names: Arc<bots::BotNames>,
     pub avatar_index: Arc<avatars::AvatarIndex>,
+    /// The icon sprite's URL, for the few controls rendered here (set
+    /// once by the web layer; without it they show text only).
+    pub icons_url: Arc<std::sync::OnceLock<String>>,
     /// The uploaded instance logos, cached.
     pub logo_cache: Arc<logos::LogoCache>,
     /// What Git says about recent diffs, for their facts.
@@ -190,6 +193,7 @@ impl Services {
             oidc_cache: Arc::default(),
             bot_names: Arc::default(),
             avatar_index: Arc::default(),
+            icons_url: Arc::default(),
             logo_cache: Arc::default(),
         }
     }

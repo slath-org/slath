@@ -29,6 +29,10 @@ TABLE = {
     "comment.edit_own": (N, Y, Y, Y, Y),
     "issue.triage": (N, N, Y, Y, Y),
     "comment.moderate": (N, N, N, Y, Y),
+    # Removing an attachment: its uploader (which one is the service's
+    # check), or an admin for anyone's.
+    "attachment.remove_own": (N, Y, Y, Y, Y),
+    "attachment.remove": (N, N, N, N, Y),
     "mr.create": (N, N, Y, Y, Y),
     # By pushing a change source: the push itself asks for it.
     "mr.create_by_push": (N, N, Y, Y, Y),
@@ -77,7 +81,8 @@ TABLE = {
 SCOPE = {a: "repo:write" for a in TABLE}
 SCOPE["repo.read"] = "repo:read"
 for a in ("issue.create", "comment.create", "issue.edit_own", "comment.edit_own", "issue.triage",
-          "comment.moderate", "labels.manage", "milestones.manage"):
+          "comment.moderate", "attachment.remove_own", "attachment.remove", "labels.manage",
+          "milestones.manage"):
     SCOPE[a] = "issues:write"
 for a in TABLE:
     if a.startswith("mr."):

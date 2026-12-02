@@ -184,6 +184,21 @@ pub async fn api_upload(
     upload(&state, &s, &ns, &repo, req).await
 }
 
+/// Removes an attachment: its bytes are deleted at once and its URL then
+/// answers 410. For its uploader and repository admins; others who can
+/// read the repository get 403.
+#[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/attachments/{id}", tag = "issues", security(("token" = ["issues:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)),
+    responses((status = 204, description = "Removed (or removed before)"), (status = 403, body = crate::api::Problem), (status = 404, body = crate::api::Problem)))]
+pub async fn api_remove(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    let id: uuid::Uuid = id.parse().map_err(|_| AppError::not_found())?;
+    state.services.remove_attachment(&s, &ns, &repo, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /{ns}/{repo}/-/attachments`: the same for the editor (session plus
 /// the `X-CSRF-Token` header).
 async fn ui_upload(
@@ -390,12 +405,18 @@ pub fn ui_router() -> Router<AppState> {
 }
 
 pub fn api_router() -> Router<AppState> {
-    use axum::routing::post;
-    Router::new().route_as(
-        "/api/v1/repos/{ns}/{repo}/attachments",
-        Access::Resource,
-        post(api_upload).layer(DefaultBodyLimit::disable()),
-    )
+    use axum::routing::{delete, post};
+    Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/attachments",
+            Access::Resource,
+            post(api_upload).layer(DefaultBodyLimit::disable()),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/attachments/{id}",
+            Access::Resource,
+            delete(api_remove),
+        )
 }
 
 #[cfg(test)]

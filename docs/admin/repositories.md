@@ -400,6 +400,17 @@ ambiguous.
   refused, and so are images that don't decode. Animated GIF, PNG, and WebP
   images are kept but offered only as a download, never shown inline; only
   their first frame is decoded.
+- The uploader and repository admins can remove an attachment: **Remove
+  image** under an image they may remove, or
+  `DELETE /api/v1/repos/{owner}/{repo}/attachments/{id}` (token scope
+  `issues:write`). Its bytes are deleted at once (the file too, unless
+  another attachment has the same content), its URL then answers "410
+  Gone", and comments show "Image removed by @name" in its place. A
+  record of it stays: its digest, who uploaded and who removed it, and
+  when. Removals are in the audit log as `attachment.removed`. Removing an
+  attachment is the one way to delete content short of deleting the
+  repository; backups taken before still have it (see
+  [Backups](backup.md)).
 - Files are stored once per content under `<data_dir>/blobs/`. A file nothing
   uses any more (its repository was deleted, or an avatar was replaced) is
   deleted after `limits.blob_grace_period` (24 hours by default). Files left

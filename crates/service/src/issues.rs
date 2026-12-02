@@ -534,6 +534,16 @@ impl Services {
         ctx: Option<&RefContext>,
         src: &str,
     ) -> Result<String> {
+        let html = self.resolve_markdown(subject, ctx, src).await?;
+        self.mark_attachments(subject, html).await
+    }
+
+    async fn resolve_markdown(
+        &self,
+        subject: &Subject,
+        ctx: Option<&RefContext>,
+        src: &str,
+    ) -> Result<String> {
         let opts = slath_markup::MarkdownOptions {
             external_images: self.config.ui.external_images,
         };

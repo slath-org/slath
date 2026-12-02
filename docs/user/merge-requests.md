@@ -1300,6 +1300,12 @@ it finds a token or key, the upload is refused, so you can clean the
 image and try again. Slath can't check what an image shows, so look at a
 screenshot before you attach it.
 
+If an image shows something it shouldn't, choose **Remove image** under
+it (you see it for images you attached, and for all images in
+repositories you administer). The image is deleted for everyone at once,
+and its place says who removed it. Backups the administrators took
+before still have it.
+
 ## References
 
 Issues and merge requests share numbers, so `#N` (or `owner/repo#N` for
