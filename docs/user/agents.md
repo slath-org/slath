@@ -414,8 +414,19 @@ versions only once it's merged.
   `…/commits/<oid>/statuses`, `…/threads?resolved=false`,
   `…/mergeability`, `…/instructions`) returns, with the same
   permissions. An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
-  is left out (`too_large`); fetch it from `…/interdiff` instead. Check
-  `revision.head_oid`: if someone pushed meanwhile, call again.
+  is left out (`too_large`) and listed in `omitted` with the endpoint to
+  fetch it from. Check `revision.head_oid`: if someone pushed meanwhile,
+  call again.
+- **Fitting a context window:** add `max_bytes=<n>` (at least 1024) to the
+  iteration (MCP: the tool's `max_bytes` argument), and the response is
+  at most that many bytes as sent. What the agent must follow or decide
+  on is never cut: the revision, mergeability, work order, and
+  instructions. If those alone don't fit, the answer is `422`
+  (`too_small`) with `required_bytes`. The rest fills what's left by
+  whole items, in a fixed order (failing checks, then threads, then the
+  interdiff), and text is never shortened. Every cut is in `omitted`, with
+  what was returned, the total, and `next`, the endpoint that returns all
+  of it, so a cut part is never mistaken for an empty one.
 - **Findings:** a reviewing agent or linter reports a status with line
   annotations; they show as threads on the merge request revision whose
   head it annotated, and resolve when a later status no longer reports

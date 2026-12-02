@@ -54,7 +54,7 @@ header instead. If a client insists on OAuth, it gets `401` and stops.
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
-| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, unresolved threads, and mergeability |
+| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, unresolved threads, and mergeability; `max_bytes` fits it to a budget |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
 | `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](merge-requests.md#ai-involvement)) |

@@ -669,6 +669,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "max_bytes": {
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "format": "int64",
+            "minimum": 1024,
+            "type": "integer"
+          },
           "ns": {
             "type": "string"
           },

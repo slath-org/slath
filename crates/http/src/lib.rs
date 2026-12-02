@@ -119,6 +119,7 @@ pub fn router(state: AppState) -> axum::Router {
         .layer(axum::middleware::from_fn(
             api::content_trust::hidden_characters,
         ))
+        .layer(axum::middleware::from_fn(api::budget::byte_budget))
         .layer(from_fn_with_state(state.clone(), api::support::api_context))
         .layer(from_fn_with_state(state.clone(), middleware::render_errors))
         .layer(DefaultBodyLimit::max(body_limit));

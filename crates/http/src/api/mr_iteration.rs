@@ -53,6 +53,28 @@ pub struct IterationBody {
     /// The agent instruction files on the target branch, as
     /// `…/merge-requests/{n}/instructions` returns them.
     pub instructions: super::instructions::InstructionsBody,
+    /// What was left out, each with the endpoint that returns all of it;
+    /// `[]` when nothing was.
+    pub omitted: Vec<Omitted>,
+}
+
+/// A part of an agent read that was left out.
+#[derive(Serialize, ToSchema)]
+pub struct Omitted {
+    /// `failing_checks`, `threads`, or `interdiff` in the iteration; an
+    /// item kind in the state reads.
+    pub section: String,
+    /// How many items were returned (lists only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub returned: Option<usize>,
+    /// How many there are (lists only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<usize>,
+    /// `budget` (cut to fit `max_bytes`) or `limit` (past an instance
+    /// limit, such as the interdiff's).
+    pub reason: &'static str,
+    /// The API path that returns the whole part.
+    pub next: String,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -60,6 +82,12 @@ pub struct IterationBody {
 pub struct IterationQuery {
     /// The revision you last worked on; adds the interdiff since then.
     pub since: Option<i32>,
+    /// The most bytes the response may have (at least 1024). The
+    /// revision, mergeability, work order, and instructions are never cut;
+    /// failing checks, then threads, then the interdiff fill what's left,
+    /// by whole items, and `omitted` lists what was cut.
+    #[param(value_type = Option<u64>, minimum = 1024)]
+    pub max_bytes: Option<String>,
 }
 
 /// The current revision, the interdiff since `since`, failing required
@@ -74,10 +102,25 @@ pub async fn get_iteration(
     Path((ns, repo, number)): Path<(String, String, i32)>,
     Query(q): Query<IterationQuery>,
 ) -> Result<Json<IterationBody>, AppError> {
+    super::budget::max_bytes(q.max_bytes.map(|v| format!("max_bytes={v}")).as_deref())?;
     let it = state
         .services
         .mr_iteration(&s, (&ns, &repo, number), q.since)
         .await?;
+    let base = format!("/api/v1/repos/{ns}/{repo}/merge-requests/{number}");
+    let omitted = it
+        .interdiff
+        .as_ref()
+        .filter(|d| d.too_large)
+        .map(|d| Omitted {
+            section: "interdiff".to_owned(),
+            returned: None,
+            total: None,
+            reason: "limit",
+            next: format!("{base}/interdiff?from={}", d.from),
+        })
+        .into_iter()
+        .collect();
     Ok(Json(IterationBody {
         revision: it.revision.map(Into::into),
         interdiff: it.interdiff.map(|d| IterationInterdiff {
@@ -91,6 +134,7 @@ pub async fn get_iteration(
         mergeability: it.mergeability.into(),
         work_order: it.work_order.map(Into::into),
         instructions: it.instructions.into(),
+        omitted,
     }))
 }
 

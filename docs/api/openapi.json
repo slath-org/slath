@@ -7953,6 +7953,17 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "max_bytes",
+            "in": "query",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1024
+            }
           }
         ],
         "responses": {
@@ -16039,7 +16050,8 @@
           "failing_checks",
           "threads",
           "mergeability",
-          "instructions"
+          "instructions",
+          "omitted"
         ],
         "properties": {
           "failing_checks": {
@@ -16067,6 +16079,13 @@
           "mergeability": {
             "$ref": "#/components/schemas/MergeabilityBody",
             "description": "As `…/mergeability` returns it."
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Omitted"
+            },
+            "description": "What was left out, each with the endpoint that returns all of it;\n`[]` when nothing was."
           },
           "revision": {
             "oneOf": [
@@ -17549,6 +17568,45 @@
           "written_by_slath": {
             "type": "boolean",
             "description": "Slath wrote it for the bot (applied suggestions, branch updates)."
+          }
+        }
+      },
+      "Omitted": {
+        "type": "object",
+        "description": "A part of an agent read that was left out.",
+        "required": [
+          "section",
+          "reason",
+          "next"
+        ],
+        "properties": {
+          "next": {
+            "type": "string",
+            "description": "The API path that returns the whole part."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`budget` (cut to fit `max_bytes`) or `limit` (past an instance\nlimit, such as the interdiff's)."
+          },
+          "returned": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many items were returned (lists only).",
+            "minimum": 0
+          },
+          "section": {
+            "type": "string",
+            "description": "`failing_checks`, `threads`, or `interdiff` in the iteration; an\nitem kind in the state reads."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many there are (lists only).",
+            "minimum": 0
           }
         }
       },

@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The iteration endpoint takes `max_bytes`: the response fits the budget, the core is never cut, and `omitted` lists every cut part with the endpoint that returns it.
 - MCP write tools take an `idempotency_key`, so an agent can retry a lost call without writing twice; a replayed result is marked in `_meta`.
 - Merge request and change pages have an AI involvement section that keeps what Slath saw apart from the disclosure and commit trailers; authors disclose from there.
 - Repository settings can require a disclosure of AI involvement from outside contributors or from everyone before merging.

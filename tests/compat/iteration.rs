@@ -265,7 +265,101 @@ fn parts(s: &TestServer, token: Option<&str>, n: i64, since: Option<i64>) -> Val
         // These merge requests belong to no work order.
         "work_order": null,
         "instructions": get("/instructions").json(),
+        "omitted": [],
     })
+}
+
+/// For budgets from 1024 bytes up to the full size: the body as sent
+/// never exceeds the budget, the core is whole or the request is 422 with
+/// the size it needs, lists are prefixes, every cut is in `omitted`, and
+/// its `next` returns all of the part.
+fn check_budgets(s: &TestServer, token: &str, n: i64, since: i64) {
+    let path = format!("/merge-requests/{n}/iteration?since={since}");
+    let full = api(s, Some(token), "GET", &path, None);
+    assert_eq!(full.status, 200, "{}", full.body);
+    let full_json = full.json();
+    let size = full.body.len();
+    let mut cut_seen = false;
+    for budget in (1024..=size + 1).step_by((size / 40).max(1)) {
+        let r = api(
+            s,
+            Some(token),
+            "GET",
+            &format!("{path}&max_bytes={budget}"),
+            None,
+        );
+        if r.status == 422 {
+            let p = r.json();
+            assert_eq!(p["errors"][0]["field"], "max_bytes", "{}", r.body);
+            assert_eq!(p["errors"][0]["code"], "too_small", "{}", r.body);
+            let need = p["required_bytes"].as_u64().unwrap();
+            assert!(need as usize > budget, "{budget}: {}", r.body);
+            continue;
+        }
+        assert_eq!(r.status, 200, "{budget}: {}", r.body);
+        assert!(r.body.len() <= budget, "{} > {budget}", r.body.len());
+        let got = r.json();
+        for core in ["revision", "mergeability", "work_order", "instructions"] {
+            assert_eq!(got[core], full_json[core], "{core} at {budget}");
+        }
+        for list in ["failing_checks", "threads"] {
+            let kept = got[list].as_array().unwrap();
+            let all = full_json[list].as_array().unwrap();
+            assert_eq!(kept[..], all[..kept.len()], "{list} at {budget}");
+        }
+        for o in got["omitted"].as_array().unwrap() {
+            cut_seen = true;
+            assert_eq!(o["reason"], "budget", "{o}");
+            let next = o["next"].as_str().unwrap();
+            let whole = s.client().api("GET", next, Some(token), None);
+            assert_eq!(whole.status, 200, "{next}: {}", whole.body);
+            match o["section"].as_str().unwrap() {
+                "interdiff" => {
+                    assert!(got["interdiff"]["text"].is_null());
+                    assert_eq!(whole.body, full_json["interdiff"]["text"].as_str().unwrap());
+                }
+                "threads" => assert_eq!(whole.json(), full_json["threads"]),
+                "failing_checks" => {
+                    let all = whole.json();
+                    for c in full_json["failing_checks"].as_array().unwrap() {
+                        assert!(all.as_array().unwrap().contains(c), "{c}");
+                    }
+                }
+                other => panic!("unexpected section {other}"),
+            }
+            if o["section"] != "interdiff" {
+                assert_eq!(
+                    o["returned"].as_u64().unwrap() as usize,
+                    got[o["section"].as_str().unwrap()]
+                        .as_array()
+                        .unwrap()
+                        .len()
+                );
+            }
+        }
+    }
+    assert!(cut_seen, "no budget cut anything");
+    // A budget of the full size cuts nothing.
+    let r = api(
+        s,
+        Some(token),
+        "GET",
+        &format!("{path}&max_bytes={}", size.max(1024)),
+        None,
+    );
+    assert_eq!(r.json(), full_json);
+    // Not an integer of at least 1024: refused.
+    for bad in ["1023", "lots"] {
+        let r = api(
+            s,
+            Some(token),
+            "GET",
+            &format!("{path}&max_bytes={bad}"),
+            None,
+        );
+        assert_eq!(r.status, 422, "{bad}: {}", r.body);
+        assert_eq!(r.json()["errors"][0]["field"], "max_bytes", "{}", r.body);
+    }
 }
 
 fn get_statuses(s: &TestServer, token: Option<&str>, oid: &str) -> Vec<Value> {
@@ -491,6 +585,7 @@ fn conf_agent_03_iteration_equals_the_individual_endpoints() {
             "{made}: {}",
             it["threads"]
         );
+        check_budgets(&s, &bob, n, 1);
         let for_alice = iteration(&s, Some(&alice), n, None);
         assert_eq!(for_alice["threads"].as_array().unwrap().len(), 3, "{made}");
         assert_eq!(for_alice["mergeability"]["mergeable"], false);
@@ -531,6 +626,12 @@ fn conf_agent_03_iteration_authorization_and_limits() {
     assert_eq!(
         it["interdiff"],
         json!({"from": 1, "to": 2, "text": null, "too_large": true})
+    );
+    // ... and `omitted` says where to get it, also without a budget.
+    assert_eq!(
+        it["omitted"],
+        json!([{"section": "interdiff", "reason": "limit",
+                "next": format!("/api/v1/repos/alice/demo/merge-requests/{n}/interdiff?from=1")}])
     );
     let plain = api(
         &s,

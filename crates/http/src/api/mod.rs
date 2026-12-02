@@ -7,6 +7,7 @@
 
 pub mod bot_freeze;
 pub mod bots;
+pub mod budget;
 pub mod change_briefs;
 pub mod content_trust;
 pub mod context_records;

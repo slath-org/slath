@@ -586,8 +586,8 @@ async fn send(state: &AppState, parts: &Parts, op: Operation<'_>) -> Result<Repl
         req.headers_mut()
             .insert(header::AUTHORIZATION, auth.clone());
     }
-    // Maintenance, content trust, and idempotency apply to the operation
-    // itself, in the API's order (the `/api/mcp` request passes
+    // Maintenance, content trust, byte budgets, and idempotency apply to
+    // the operation itself, in the API's order (the `/api/mcp` request passes
     // maintenance as a read).
     let api = super::router()
         .layer(from_fn_with_state(
@@ -601,6 +601,7 @@ async fn send(state: &AppState, parts: &Parts, op: Operation<'_>) -> Result<Repl
         .layer(axum::middleware::from_fn(
             super::content_trust::hidden_characters,
         ))
+        .layer(axum::middleware::from_fn(super::budget::byte_budget))
         .layer(from_fn_with_state(
             state.clone(),
             super::support::idempotency_layer,
