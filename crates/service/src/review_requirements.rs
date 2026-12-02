@@ -337,7 +337,7 @@ impl Services {
         let stale = crate::mr_reviews::counting(&reviews, &h)
             .iter()
             .filter(|v| v.stale && v.review.verdict == "approve")
-            .filter(|v| v.review.reviewer_id.as_ref().is_some_and(&ok))
+            .filter(|v| v.review.reviewer_id.as_ref().is_some_and(ok))
             .count();
         let stale_note = if stale > 0 {
             format!(
