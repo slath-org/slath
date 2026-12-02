@@ -139,14 +139,27 @@ impl TextOrigin {
     }
 }
 
-/// An RFC 9457 problem document.
+/// An RFC 9457 problem document. A `409` with a code of its own carries
+/// the state it is about as extension members (for example `head_oid` and
+/// `revision` with `head_moved`); they name only state you may read.
 #[derive(Serialize, ToSchema)]
 pub struct Problem {
     #[serde(rename = "type")]
     pub kind: String,
     pub title: String,
     pub status: u16,
-    /// Stable machine-readable code, e.g. `not_found`, `validation_failed`.
+    /// Stable machine-readable code; branch on it, not on `detail`. A code
+    /// you don't know means what its status means. The codes:
+    /// `moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`
+    /// and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;
+    /// `conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,
+    /// `ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,
+    /// `not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,
+    /// `budget`, `target`, `plan`, `version`, and `approved` 409;
+    /// `payload_too_large` and `too_large` 413; `unsupported_media_type`
+    /// 415; `validation_failed` and `idempotency_key_reused` 422;
+    /// `rate_limited` 429; `internal` 500; `unavailable`, `maintenance`,
+    /// `computing`, and `busy` 503.
     pub code: String,
     pub detail: Option<String>,
     pub errors: Option<Vec<ProblemField>>,

@@ -18225,7 +18225,7 @@
       },
       "Problem": {
         "type": "object",
-        "description": "An RFC 9457 problem document.",
+        "description": "An RFC 9457 problem document. A `409` with a code of its own carries\nthe state it is about as extension members (for example `head_oid` and\n`revision` with `head_moved`); they name only state you may read.",
         "required": [
           "type",
           "title",
@@ -18236,7 +18236,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code, e.g. `not_found`, `validation_failed`."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409;\n`payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `validation_failed` and `idempotency_key_reused` 422;\n`rate_limited` 429; `internal` 500; `unavailable`, `maintenance`,\n`computing`, and `busy` 503."
           },
           "detail": {
             "type": [
