@@ -272,6 +272,37 @@ pub async fn replace_file(
     path: &[u8],
     content: Vec<u8>,
 ) -> Result<Option<ObjectId>, GitError> {
+    put_file(runner, git_dir, commit, path, content, false).await
+}
+
+/// [`replace_file`], or the tree with a new regular file (`100644`) at
+/// `path` and the directories it needs when there's nothing there. `None`
+/// if something other than a regular file or directory is in the way.
+pub async fn set_file(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+    path: &[u8],
+    content: Vec<u8>,
+) -> Result<Option<ObjectId>, GitError> {
+    put_file(runner, git_dir, commit, path, content, true).await
+}
+
+async fn put_file(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+    path: &[u8],
+    content: Vec<u8>,
+    create: bool,
+) -> Result<Option<ObjectId>, GitError> {
+    let parts: Vec<&[u8]> = path.split(|&b| b == b'/').collect();
+    if parts
+        .iter()
+        .any(|p| p.is_empty() || *p == b"." || *p == b".." || p.contains(&0))
+    {
+        return Ok(None);
+    }
     let out = runner
         .repo(git_dir)
         .args(["hash-object", "-t", "blob", "-w", "--stdin"])
@@ -279,32 +310,50 @@ pub async fn replace_file(
         .run()
         .await?;
     let blob = out.stdout.trim_ascii().to_vec();
-    let parts: Vec<&[u8]> = path.split(|&b| b == b'/').collect();
-    if parts
-        .iter()
-        .any(|p| p.is_empty() || *p == b"." || *p == b"..")
-    {
-        return Ok(None);
-    }
-    // The trees along the path, root first.
-    let mut trees = vec![format!("{}^{{tree}}", commit.as_str())];
+    // The trees along the path, root first; `None` past the last one that
+    // exists.
+    let mut tree = Some(format!("{}^{{tree}}", commit.as_str()));
     let mut levels = Vec::new();
     for (i, part) in parts.iter().enumerate() {
-        let entries = read_tree(runner, git_dir, &trees[i]).await?;
-        let Some(pos) = entries.iter().position(|e| e.name == *part) else {
-            return Ok(None);
+        let mut entries = match &tree {
+            Some(t) => read_tree(runner, git_dir, t).await?,
+            None => Vec::new(),
         };
         let last = i + 1 == parts.len();
-        let e = &entries[pos];
-        if last {
-            if e.kind != b"blob" || !(e.mode == b"100644" || e.mode == b"100755") {
-                return Ok(None);
+        let pos = match entries.iter().position(|e| e.name == *part) {
+            Some(pos) => {
+                let e = &entries[pos];
+                if last {
+                    if e.kind != b"blob" || !(e.mode == b"100644" || e.mode == b"100755") {
+                        return Ok(None);
+                    }
+                } else if e.kind != b"tree" {
+                    return Ok(None);
+                } else {
+                    tree = Some(String::from_utf8_lossy(&e.oid).into_owned());
+                }
+                pos
             }
-        } else if e.kind != b"tree" {
-            return Ok(None);
-        } else {
-            trees.push(String::from_utf8_lossy(&e.oid).into_owned());
-        }
+            None if create => {
+                entries.push(TreeEntry {
+                    mode: if last {
+                        b"100644".to_vec()
+                    } else {
+                        b"040000".to_vec()
+                    },
+                    kind: if last {
+                        b"blob".to_vec()
+                    } else {
+                        b"tree".to_vec()
+                    },
+                    oid: Vec::new(),
+                    name: part.to_vec(),
+                });
+                tree = None;
+                entries.len() - 1
+            }
+            None => return Ok(None),
+        };
         levels.push((entries, pos));
     }
     // Rewrite bottom-up: each level points at the new object below it.

@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Replacing one file in a commit's tree without a worktree (applying
-//! review suggestions). Needs a system Git at `/usr/bin/git` (or
-//! `$SLATH_TEST_GIT`).
+//! Replacing or adding one file in a commit's tree without a worktree
+//! (applying review suggestions, proposing instruction changes). Needs a
+//! system Git at `/usr/bin/git` (or `$SLATH_TEST_GIT`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use slath_git::merge::replace_file;
+use slath_git::merge::{replace_file, set_file};
 use slath_git::{ObjectId, Runner, RunnerConfig};
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -28,10 +28,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
-#[tokio::test]
-async fn replace_file_keeps_everything_else() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().join("home");
+fn runner(dir: &Path) -> Runner {
+    let home = dir.join("home");
     std::fs::create_dir(&home).unwrap();
     let mut cfg = RunnerConfig::new(
         std::env::var_os("SLATH_TEST_GIT")
@@ -39,7 +37,80 @@ async fn replace_file_keeps_everything_else() {
         home,
     );
     cfg.read_timeout = Duration::from_secs(20);
-    let runner = Runner::new(cfg).unwrap();
+    Runner::new(cfg).unwrap()
+}
+
+#[tokio::test]
+async fn set_file_adds_files_and_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = runner(dir.path());
+    let w = dir.path().join("w");
+    std::fs::create_dir_all(w.join("src")).unwrap();
+    std::fs::write(w.join("src/a.txt"), "a\n").unwrap();
+    git(&w, &["init", "-q", "-b", "main"]);
+    git(&w, &["add", "."]);
+    git(&w, &["commit", "-q", "-m", "init"]);
+    let head = ObjectId::parse(git(&w, &["rev-parse", "HEAD"]).as_bytes()).unwrap();
+    let gitdir = w.join(".git");
+
+    let top = set_file(&runner, &gitdir, &head, b"AGENTS.md", b"rule\n".to_vec())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(git(&w, &["ls-tree", top.as_str(), "AGENTS.md"]).starts_with("100644 blob "));
+    assert_eq!(
+        git(&w, &["ls-tree", top.as_str(), "src"]),
+        git(&w, &["ls-tree", "HEAD", "src"])
+    );
+    let deep = set_file(
+        &runner,
+        &gitdir,
+        &head,
+        b"src/new/x/AGENTS.md",
+        b"r\n".to_vec(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let d = deep.as_str();
+    assert_eq!(
+        git(
+            &w,
+            &["cat-file", "blob", &format!("{d}:src/new/x/AGENTS.md")]
+        ),
+        "r"
+    );
+    assert_eq!(
+        git(&w, &["cat-file", "blob", &format!("{d}:src/a.txt")]),
+        "a"
+    );
+    let same = set_file(&runner, &gitdir, &head, b"src/a.txt", b"b\n".to_vec())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        git(
+            &w,
+            &["cat-file", "blob", &format!("{}:src/a.txt", same.as_str())]
+        ),
+        "b"
+    );
+    // A file in the way of a directory, a directory in the way of a file.
+    for p in [&b"src/a.txt/b"[..], b"src", b"../x", b"a//b"] {
+        assert!(
+            set_file(&runner, &gitdir, &head, p, Vec::new())
+                .await
+                .unwrap()
+                .is_none(),
+            "{p:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn replace_file_keeps_everything_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = runner(dir.path());
     let w = dir.path().join("w");
     std::fs::create_dir_all(w.join("src/deep")).unwrap();
     std::fs::write(w.join("README"), "top\n").unwrap();
