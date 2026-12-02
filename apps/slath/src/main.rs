@@ -273,6 +273,18 @@ enum AdminCommand {
         #[arg(long)]
         output: Option<PathBuf>,
     },
+    /// Delete a person's account: anonymize it, sign them out everywhere,
+    /// stop their bots, and end the work orders they delegated. Refused
+    /// while they own a repository or are an organization's only owner.
+    /// Audited.
+    DeleteUser {
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long)]
+        username: String,
+        #[arg(long, value_enum, default_value_t)]
+        output: OutputFormat,
+    },
     /// Remove a user's second factors (lost device) and sign them out.
     /// Audited; the user is notified by email.
     ResetMfa {
@@ -566,6 +578,14 @@ fn main() -> ExitCode {
         Command::Admin {
             command: AdminCommand::GenKey { output },
         } => check::gen_key(output.as_deref()),
+        Command::Admin {
+            command:
+                AdminCommand::DeleteUser {
+                    config,
+                    username,
+                    output,
+                },
+        } => admin::delete_user(&config::resolve_path(config), &username, output),
         Command::Admin {
             command:
                 AdminCommand::ResetMfa {

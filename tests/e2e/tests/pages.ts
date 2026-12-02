@@ -67,6 +67,7 @@ export const MIGRATED = [
   "/-/settings/keys",
   "/-/settings/tokens",
   "/-/settings/bots",
+  "/-/settings/delete",
   "/alice/demo/settings/general",
   "/alice/demo/settings/access",
   "/alice/demo/settings/keys",

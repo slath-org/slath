@@ -10,6 +10,7 @@ for (const [path, heading] of [
   ["/-/settings/keys", "SSH keys"],
   ["/-/settings/tokens", "Access tokens"],
   ["/-/settings/notifications", "Notifications"],
+  ["/-/settings/delete", "Delete account"],
   ["/-/notifications", "Notifications"],
   ["/-/notifications?all=true", "Notifications"],
   ["/-/search?q=demo", "Search"],
@@ -94,4 +95,27 @@ test("ux_single_name_fields_take_the_picked_name_alone", async ({ page }) => {
     await field.press("Enter");
     await expect(field).toHaveValue("alice");
   }
+});
+
+test("conf_auth_09_delete_an_account_from_the_profile", async ({ page }, testInfo) => {
+  const name = `del-${testInfo.project.name.replace(/[^a-z0-9]/g, "")}-${Date.now().toString(36)}`.slice(0, 39);
+  await signIn(page, USERS.admin);
+  await page.goto("/-/admin/users");
+  await page.getByLabel("Username").fill(name);
+  await page.getByRole("button", { name: "Create user" }).click();
+  const password = await page.locator("#new-password").inputValue();
+  await page.context().clearCookies();
+  await signIn(page, { name, password });
+
+  await page.goto("/-/settings/profile");
+  await tapOrClick(page, page.getByRole("link", { name: "Delete account…" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Delete account");
+  await expectAccessible(page);
+  await page.getByLabel(`Type ${name} to confirm`).fill("someone else");
+  await tapOrClick(page, page.getByRole("button", { name: `Delete account ${name}` }));
+  await expectProblem(page);
+  await expectAccessible(page);
+  await page.getByLabel(`Type ${name} to confirm`).fill(name);
+  await tapOrClick(page, page.getByRole("button", { name: `Delete account ${name}` }));
+  await expect(page.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
 });

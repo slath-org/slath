@@ -244,6 +244,23 @@ pub async fn open_for_bot(
     .collect())
 }
 
+/// The open orders `creator` delegated, in every repository.
+pub async fn open_by_creator(
+    exec: impl PgExecutor<'_>,
+    creator: UserId,
+) -> Result<Vec<WorkOrder>, DbError> {
+    Ok(sqlx::query!(
+        "SELECT * FROM work_orders WHERE creator_id = $1 AND state = 'open'
+         ORDER BY created_at, id LIMIT 1000",
+        creator.as_uuid()
+    )
+    .fetch_all(exec)
+    .await?
+    .into_iter()
+    .map(|r| order!(r))
+    .collect())
+}
+
 /// The open order of an issue or merge request, if any.
 pub async fn open_for_target(
     exec: impl PgExecutor<'_>,

@@ -15,7 +15,7 @@
         <p>{% call p::who(ctx, r.uploader) %}{% endcall %} <span class="text-secondary">· <a href="{{ r.href }}">{{ what }}</a> {% call c::time(at) %}{% endcall %}</span></p>
         {%- else %}
         <p>{% call p::who(ctx, r.uploader) %}{% endcall %} {% call m::evidence("Agent's account") %}{% endcall %} <span class="text-secondary">{% call c::time(r.created) %}{% endcall %}</span></p>
-        <p class="text-secondary"><bdi>{{ r.agent }}</bdi>{% if let Some(who) = r.initiated_by %} · for {% call p::account(ctx, who) %}{% endcall %}{% endif %}{% if let Some((short, href)) = r.change %} · change <a href="{{ href }}"><code>{{ short }}</code></a>{% endif %}</p>
+        <p class="text-secondary"><bdi>{{ r.agent }}</bdi>{% if let Some(who) = r.initiated_by %} · for {% call p::who(ctx, who, false) %}{% endcall %}{% endif %}{% if let Some((short, href)) = r.change %} · change <a href="{{ href }}"><code>{{ short }}</code></a>{% endif %}</p>
         <pre class="commit-body">{{ r.intent }}</pre>
         {%- if let Some(o) = r.outcome %}
         <pre class="commit-body">{{ o }}</pre>

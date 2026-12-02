@@ -6,10 +6,10 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Context record</h1></div>
   {%- if deleted.is_some() %}
-  <p class="page-head-meta">{% call p::who(ctx, uploader) %}{% endcall %} · {% call c::time(created) %}{% endcall %}{% if let Some(who) = initiated_by %} · for {% call p::account(ctx, who) %}{% endcall %}{% endif %}</p>
+  <p class="page-head-meta">{% call p::who(ctx, uploader) %}{% endcall %} · {% call c::time(created) %}{% endcall %}{% if let Some(who) = initiated_by %} · for {% call p::who(ctx, who, false) %}{% endcall %}{% endif %}</p>
   <p class="page-head-intro">This record was deleted. Nothing it said is kept, only that it existed.</p>
   {%- else %}
-  <p class="page-head-meta">{% call p::who(ctx, uploader) %}{% endcall %} {% call m::evidence("Agent's account") %}{% endcall %} · {% call c::time(created) %}{% endcall %} · <bdi>{{ agent }}</bdi>{% if let Some(who) = initiated_by %} · for {% call p::account(ctx, who) %}{% endcall %}{% endif %}</p>
+  <p class="page-head-meta">{% call p::who(ctx, uploader) %}{% endcall %} {% call m::evidence("Agent's account") %}{% endcall %} · {% call c::time(created) %}{% endcall %} · <bdi>{{ agent }}</bdi>{% if let Some(who) = initiated_by %} · for {% call p::who(ctx, who, false) %}{% endcall %}{% endif %}</p>
   <p class="page-head-intro">What an agent says about how it made a change. Slath doesn't check it.</p>
   {%- endif %}
 </header>

@@ -788,6 +788,47 @@ pub fn reset_password(
 }
 
 /// `slath admin reset-mfa --username NAME`.
+/// `slath admin delete-user`.
+pub fn delete_user(path: &Path, username: &str, format: OutputFormat) -> ExitCode {
+    let rt = match runtime() {
+        Ok(rt) => rt,
+        Err(e) => return fail(format, &e),
+    };
+    let result = rt.block_on(async {
+        let svc = services(path).await?;
+        svc.delete_account(&Subject::System, username)
+            .await
+            .map_err(|e| describe(&e))
+    });
+    match result {
+        Ok(plan) => {
+            match format {
+                OutputFormat::Text => {
+                    println!(
+                        "deleted the account of {username}: {} bots stopped, {} work orders ended",
+                        plan.bots.len(),
+                        plan.orders.len()
+                    );
+                    for (repo, n, _) in &plan.merge_requests {
+                        println!("{repo}!{n} needs someone to take responsibility");
+                    }
+                }
+                OutputFormat::Json => print_json(&json!({
+                    "ok": true,
+                    "username": username,
+                    "bots_stopped": plan.bots,
+                    "work_orders_ended": plan.orders.iter()
+                        .map(|(r, n)| json!({"repo": r, "number": n})).collect::<Vec<_>>(),
+                    "merge_requests_without_accountable": plan.merge_requests.iter()
+                        .map(|(r, n, _)| json!({"repo": r, "number": n})).collect::<Vec<_>>(),
+                })),
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(format, &e),
+    }
+}
+
 pub fn reset_mfa(path: &Path, username: &str, format: OutputFormat) -> ExitCode {
     let rt = match runtime() {
         Ok(rt) => rt,

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.name::text || '/' || r.name::text AS \"name!\"\n             FROM repositories r JOIN users u ON u.namespace_id = r.namespace_id\n             JOIN namespaces n ON n.id = r.namespace_id\n            WHERE u.id = $1 AND r.state <> 'deleting'\n            ORDER BY r.name LIMIT 1000",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "513fe6dc0d6d988334c0e21d64c4195e3ea4e69450587f23f39f55224960429d"
+}

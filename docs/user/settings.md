@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Appearance and time zone
+# Your settings
+
+## Appearance and time zone
 
 **Settings → Appearance** holds how Slath looks for you. The choices belong
 to your account, so they follow you to every device you sign in on.
@@ -63,3 +65,18 @@ shortcuts** at the end of the list: single keys then do
 nothing, and shortcuts with Ctrl or ⌘, such as Ctrl+Enter to send a
 comment, keep working. Without an account, the choice is kept in a cookie
 of your browser.
+
+## Deleting your account
+
+At the end of **Settings → Profile**, **Delete account…** opens a page
+that says first what deleting changes, then asks you to type your
+username. It's refused while you own a repository or are the only owner
+of an organization; the page links to each one so you can transfer or
+delete it, or give the organization another owner.
+
+Deleting removes your profile, email addresses, password, second factors,
+sessions, tokens, and SSH keys, and you leave every organization and
+team. What you wrote stays, shown as a deleted user's, and your username
+stays reserved. Your bots stop, the work orders you delegated end, and
+the merge requests you answer for wait until someone with write access
+takes responsibility; the page lists each of these before you confirm.

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET state = 'deleted', display_name = NULL, email = NULL,\n                email_verified = false, password_hash = NULL, is_admin = false,\n                mfa_required = false, timezone = NULL, updated_at = now()\n          WHERE id = $1 AND kind = 'human' AND state <> 'deleted'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a1f7572fa5dcf12c2556304fc702babd1ab62e5c11002cbef486f62427a65fb"
+}

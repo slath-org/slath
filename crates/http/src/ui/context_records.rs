@@ -75,7 +75,8 @@ pub struct RecordRow {
     pub created: Time,
     /// "coder · some-model · cli".
     pub agent: String,
-    pub initiated_by: Option<String>,
+    /// The person who asked for it; a deleted user once deleted.
+    pub initiated_by: Option<Who>,
     /// The change it's bound to: its short display ID and page.
     pub change: Option<(String, String)>,
     pub intent: String,
@@ -134,7 +135,7 @@ pub async fn panel(
                 uploader: Who::account(v.uploader),
                 created: r.created_at.into(),
                 agent: agent_line(&r),
-                initiated_by: v.initiated_by,
+                initiated_by: r.initiated_by.map(|_| Who::account(v.initiated_by.clone())),
                 change: v.change.filter(|_| change.is_none()).map(|d| {
                     let short = d.chars().take(8).collect();
                     (short, format!("{base}/{d}"))
@@ -191,7 +192,7 @@ struct RecordPage {
     uploader: Who,
     created: Time,
     agent: String,
-    initiated_by: Option<String>,
+    initiated_by: Option<Who>,
     detail: String,
     binding: BindingView,
     intent: String,
@@ -303,7 +304,7 @@ async fn show_record(
         uploader: Who::account(v.uploader.clone()),
         created: r.created_at.into(),
         agent: agent_line(r),
-        initiated_by: v.initiated_by.clone(),
+        initiated_by: r.initiated_by.map(|_| Who::account(v.initiated_by.clone())),
         detail: r.detail.clone(),
         binding,
         intent: p.summary.intent,

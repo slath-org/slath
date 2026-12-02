@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/admin-delete-user.schema.json",
+  "title": "slath admin delete-user --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "username",
+        "bots_stopped",
+        "work_orders_ended",
+        "merge_requests_without_accountable"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "username": {
+          "type": "string"
+        },
+        "bots_stopped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The person's bots, stopped."
+        },
+        "work_orders_ended": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "repo",
+              "number"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "`namespace/name`"
+              },
+              "number": {
+                "type": "integer"
+              }
+            }
+          },
+          "description": "Open work orders the person delegated or whose bot they own, ended `stopped`."
+        },
+        "merge_requests_without_accountable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "repo",
+              "number"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repo": {
+                "type": "string",
+                "description": "`namespace/name`"
+              },
+              "number": {
+                "type": "integer"
+              }
+            }
+          },
+          "description": "Open merge requests the person answered for; someone with write access has to take responsibility."
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    }
+  }
+}

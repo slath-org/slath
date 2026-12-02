@@ -64,7 +64,7 @@ impl Services {
             Subject::User { id, .. } => Some(*id),
             _ => None,
         };
-        self.stop(subject, &bot, by).await
+        self.stop(subject, &bot, by, None).await
     }
 
     /// Re-enables a stopped bot (UI, API). A bot suspended any other way
@@ -77,7 +77,7 @@ impl Services {
     /// `slath admin bot stop`.
     pub async fn stop_bot_as_system(&self, name: &str) -> Result<Stopped> {
         let bot = self.system_bot(name).await?;
-        self.stop(&Subject::System, &bot, None).await
+        self.stop(&Subject::System, &bot, None, None).await
     }
 
     /// `slath admin bot start`.
@@ -86,7 +86,18 @@ impl Services {
         self.start(&Subject::System, &bot).await
     }
 
-    async fn system_bot(&self, name: &str) -> Result<Bot> {
+    /// Stops `bot` for `reason` (audited with it), as the system; whether
+    /// it was running.
+    pub(crate) async fn stop_with_reason(
+        &self,
+        subject: &Subject,
+        bot: &Bot,
+        reason: &str,
+    ) -> Result<bool> {
+        Ok(self.stop(subject, bot, None, Some(reason)).await?.changed)
+    }
+
+    pub(crate) async fn system_bot(&self, name: &str) -> Result<Bot> {
         slath_db::bots::find(&self.pool, name.trim())
             .await?
             .filter(|b| b.state != UserState::Deleted)
@@ -95,7 +106,13 @@ impl Services {
             })
     }
 
-    async fn stop(&self, subject: &Subject, bot: &Bot, by: Option<UserId>) -> Result<Stopped> {
+    async fn stop(
+        &self,
+        subject: &Subject,
+        bot: &Bot,
+        by: Option<UserId>,
+        reason: Option<&str>,
+    ) -> Result<Stopped> {
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let done = slath_db::bots::stop(&mut tx, bot.id, by).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
@@ -104,12 +121,16 @@ impl Services {
         };
         // Its work orders end with it, so their task tokens die too.
         let orders = self.stop_bot_work_orders(bot.id, by).await?;
+        let mut data = serde_json::json!({"bot": bot.name, "tokens_revoked": tokens,
+                                          "keys_removed": keys, "work_orders_stopped": orders});
+        if let Some(r) = reason {
+            data["reason"] = r.into();
+        }
         self.audit(
             subject,
             "bot.stop",
             Target::new("user", Some(*bot.id.as_uuid())),
-            serde_json::json!({"bot": bot.name, "tokens_revoked": tokens, "keys_removed": keys,
-                               "work_orders_stopped": orders}),
+            data,
         )
         .await;
         Ok(Stopped {

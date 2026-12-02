@@ -223,7 +223,7 @@ impl AvatarIndex {
         avatars
     }
 
-    fn invalidate(&self) {
+    pub(crate) fn invalidate(&self) {
         if let Ok(mut g) = self.inner.write() {
             g.0 = None;
         }

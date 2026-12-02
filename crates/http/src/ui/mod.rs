@@ -4,6 +4,7 @@
 //! htmx requests get fragments of the same templates.
 
 pub mod account;
+pub mod account_deletion;
 pub mod admin;
 pub mod bots;
 pub mod browse;
@@ -758,6 +759,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(forks::router())
         .merge(settings::router())
         .merge(emails::router())
+        .merge(account_deletion::router())
         .merge(profiles::router())
         .merge(repos::router())
         .merge(webhooks::router())

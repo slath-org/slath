@@ -39,4 +39,7 @@
     {%- call f::buttons() %}<button type="submit" class="button button-primary">Save profile</button>{% endcall %}
   </form>
 </section>
+{%- call f::danger("delete-account-heading", "Delete your account", "Your profile, addresses, and sign-in methods go; what you wrote stays, shown as a deleted user's. The next page lists what else it changes before you confirm.") %}
+<p><a class="button button-danger" href="/-/settings/delete">Delete account…</a></p>
+{%- endcall %}
 {% endblock %}

@@ -167,6 +167,33 @@ addresses, and the command refuses them.
 slath admin add-email --username alice --email alice@work.example
 ```
 
+### Deleting accounts
+
+People delete their own account at the end of *Settings → Profile*
+(**Delete account…**, after confirming their password). Administrators
+delete a person's account from the command line:
+
+```sh
+slath admin delete-user --username alice
+```
+
+Deletion is refused while the person owns a repository (transfer or
+delete it first) or is the only owner of an organization. Otherwise the
+account is anonymized at once: its profile, email addresses, password,
+second factors, passkeys, OpenID Connect links, sessions, tokens, and SSH
+keys are removed, and so are its organization and team memberships and
+repository grants. Comments, reviews, and records stay and show "a
+deleted user"; the username stays reserved, so nobody can take it over.
+
+What depended on the person ends with it: their bots are stopped (as by
+**Stop bot**, audited with the reason `owner_deleted`), the work orders
+they delegated end `stopped`, and their open merge requests need someone
+with write access to take responsibility before they can be marked ready
+or merged. The command lists those merge requests. Organization bots
+aren't affected. The same holds, for one repository, when a person loses
+write access to it. Deletion is audited as `user.delete`. Earlier backups
+keep the account as it was.
+
 ## Organizations and teams
 
 A user's role on a repository is the highest of everything that grants

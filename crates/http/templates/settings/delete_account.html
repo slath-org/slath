@@ -1,0 +1,82 @@
+{#- Deleting one's own account: what blocks it, what it changes, and the
+    confirmation. -#}
+{% extends "settings/layout.html" %}
+{% block title %}Delete account{% endblock %}
+{% block settings %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Delete account</h1></div>
+  <p class="page-head-intro">Your profile, email addresses, password, second factors, sessions, tokens, and SSH keys are removed, and you leave every organization and team. What you wrote stays, shown as a deleted user's, and your username stays reserved.</p>
+</header>
+{%- if blocked %}
+{%- call msg::notice("warning") %}
+<p>Your account can't be deleted yet.</p>
+{%- endcall %}
+{%- if !plan.repos.is_empty() %}
+<section class="section" aria-labelledby="repos-heading">
+  <h2 id="repos-heading">Transfer or delete your repositories</h2>
+  <ul class="item-list">
+    {%- for r in plan.repos %}
+    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ r }}/settings/danger">{{ r }}</a></p></div></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if !plan.orgs.is_empty() %}
+<section class="section" aria-labelledby="orgs-heading">
+  <h2 id="orgs-heading">Give your organizations another owner</h2>
+  <ul class="item-list">
+    {%- for o in plan.orgs %}
+    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ o }}/-/members">{{ o }}</a></p></div></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- else %}
+{%- if !plan.bots.is_empty() %}
+<section class="section" aria-labelledby="bots-heading">
+  <h2 id="bots-heading">Your bots stop</h2>
+  <p class="text-secondary">Their tokens are revoked and their SSH keys removed.</p>
+  <ul class="item-list">
+    {%- for b in plan.bots %}
+    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ b }}">{{ b }}</a></p></div></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if !plan.orders.is_empty() %}
+<section class="section" aria-labelledby="orders-heading">
+  <h2 id="orders-heading">Work orders end</h2>
+  <ul class="item-list">
+    {%- for (repo, n) in plan.orders %}
+    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ repo }}/work-orders/{{ n }}">{{ repo }} work order {{ n }}</a></p></div></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- if !plan.merge_requests.is_empty() %}
+<section class="section" aria-labelledby="mrs-heading">
+  <h2 id="mrs-heading">Merge requests wait for someone to take responsibility</h2>
+  <p class="text-secondary">Until someone with write access does, they can't be marked ready or merged.</p>
+  <ul class="item-list">
+    {%- for (repo, n, title) in plan.merge_requests %}
+    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ repo }}/merge-requests/{{ n }}"><bdi>{{ title }}</bdi></a></p><p class="item-meta text-secondary">{{ repo }}!{{ n }}</p></div></li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{%- call f::danger("confirm-heading", "Delete your account", "This can't be undone.") %}
+<form method="post" action="/-/settings/delete" class="form-layout" novalidate>
+  {%- if let Some(e) = error %}
+  {%- call msg::error_summary() %}<li><a href="#confirm">{{ e }}</a></li>{% endcall %}
+  {%- endif %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- let confirm_error = error.unwrap_or_default() %}
+  {%- let confirm_label %}Type {{ name }} to confirm{% endlet %}
+  {%- call f::field("confirm", confirm_label, "", confirm_error) %}
+  <input id="confirm" name="confirm" type="text" required autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("confirm", "", confirm_error) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Delete account {{ name }}</button>{% endcall %}
+</form>
+{%- endcall %}
+{%- endif %}
+{% endblock %}

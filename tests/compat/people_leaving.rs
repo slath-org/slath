@@ -381,3 +381,192 @@ fn conf_auth_09_losing_a_team_or_organization_role_does_the_same() {
         assert_eq!(r.status, 200, "{}", r.body);
     }
 }
+
+#[test]
+fn conf_auth_09_deleting_an_account_lists_and_does_what_depends_on_the_person() {
+    let w = World::start();
+    let repo = "alice/demo";
+    // bob delegated order 1, opened a merge request, owns a bot with write
+    // access, and asked for a context record.
+    let (_, task, _git, _dir) = claimed_with(&w, json!({}));
+    let by_bob = open_mr(&w.s, &w.bob, repo, "topic");
+    wait_revisions(&w, by_bob, 1);
+    bot(&w.s, "bob", "bobbot", "repo:read");
+    let r = w.api(
+        &w.alice,
+        "PUT",
+        "/collaborators/bobbot",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let r = w.api(
+        &w.agent,
+        "POST",
+        "/context-records",
+        Some(json!({
+            "schema": "slath-context/1",
+            "agent": {"name": "coder", "model": "some-model", "tool": "cli"},
+            "initiated_by": "bob",
+            "summary": {"intent": "Parse", "outcome": "Done", "open_items": []},
+        })),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let record = r.json()["id"].as_str().unwrap().to_owned();
+    let r = w.api(
+        &w.alice,
+        "POST",
+        "/protections",
+        Some(json!({"pattern": "main", "required_approvals": 1, "single_maintainer": true})),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let policy = |want: Value| {
+        let r = w.api(
+            &w.alice,
+            "GET",
+            &format!("/merge-requests/{by_bob}/mergeability"),
+            None,
+        );
+        assert_eq!(r.json()["one_maintainer"], want, "{}", r.body);
+    };
+    policy(json!({"maintainer": null, "applies": false}));
+
+    // A repository of bob's blocks it.
+    let mut b = w.s.login("bob", PASSWORD);
+    slath_tests::http::create_repo(&mut b, "bob", "mine", "private");
+    let page = b.get("/-/settings/delete");
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(page.body.contains("can't be deleted yet"), "{}", page.body);
+    assert!(page.body.contains("bob/mine"), "{}", page.body);
+    assert!(!page.body.contains("Delete account bob"), "{}", page.body);
+    let r = slath_tests::http::submit(
+        &mut b,
+        "/bob/mine/settings/danger",
+        "/bob/mine/settings/danger",
+        &[("confirm", "bob/mine")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+
+    // The page lists what it will do, and wants the username.
+    let page = b.get("/-/settings/delete");
+    for text in [
+        "bobbot",
+        "alice/demo work order 1",
+        &format!("alice/demo!{by_bob}"),
+        "Delete account bob",
+    ] {
+        assert!(page.body.contains(text), "{text}: {}", page.body);
+    }
+    let r = slath_tests::http::submit(
+        &mut b,
+        "/-/settings/delete",
+        "/-/settings/delete",
+        &[("confirm", "alice")],
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    let r = slath_tests::http::submit(
+        &mut b,
+        "/-/settings/delete",
+        "/-/settings/delete",
+        &[("confirm", "bob")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+
+    // Signed out everywhere, and the name stays taken.
+    assert_eq!(b.get("/-/settings/profile").status, 401);
+    assert_eq!(w.api(&w.bob, "GET", "/issues/1", None).status, 401);
+    let (ok, _, _) = w.s.slath(
+        &[
+            "admin",
+            "create-user",
+            "--username",
+            "bob",
+            "--email",
+            "b@example.org",
+        ],
+        Some("password-for-bob\n"),
+    );
+    assert!(!ok, "bob was taken over");
+    // The bot stopped, with the reason; the order ended.
+    assert_eq!(
+        w.s.db
+            .query_one("SELECT data->>'reason' FROM audit_events WHERE action = 'bot.stop'"),
+        "owner_deleted"
+    );
+    assert_eq!(w.api(&task, "GET", "/issues/1", None).status, 401);
+    assert_eq!(
+        order(&w.s, &w.alice, repo, 1),
+        (json!("ended"), json!("stopped"), json!("creator"))
+    );
+    // Nobody answers for bob's merge request until alice takes it.
+    assert_eq!(accountable(&w.s, &w.alice, repo, by_bob), Value::Null);
+    assert_eq!(requirement(&w.s, &w.alice, repo, by_bob), "unmet");
+    let r = w.api(
+        &w.alice,
+        "POST",
+        &format!("/merge-requests/{by_bob}/accountable/take"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(requirement(&w.s, &w.alice, repo, by_bob), "met");
+    // The record stays, for a deleted user; alice is the one maintainer.
+    let r = w.api(&w.alice, "GET", &format!("/context-records/{record}"), None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["initiated_by"], Value::Null);
+    let page =
+        w.s.login("alice", PASSWORD)
+            .get(&format!("/alice/demo/-/context/{record}"));
+    assert!(page.body.contains("deleted user"), "{}", page.body);
+    policy(json!({"maintainer": "alice", "applies": true}));
+    assert_eq!(
+        w.s.db
+            .query_one("SELECT count(*)::text FROM audit_events WHERE action = 'user.delete'"),
+        "1"
+    );
+}
+
+#[test]
+fn conf_auth_09_administrators_delete_accounts_from_the_command_line() {
+    let (s, alice, _bob, ci) = org_world();
+    // alice is acme's only owner and owns no repository of her own.
+    let (ok, out, err) = s.slath(
+        &[
+            "admin",
+            "delete-user",
+            "--username",
+            "alice",
+            "--output",
+            "json",
+        ],
+        None,
+    );
+    assert!(!ok, "{out}");
+    assert!(
+        err.contains("another owner") || out.contains("another owner"),
+        "{out}{err}"
+    );
+    let r = api(
+        &s,
+        &alice,
+        "PUT",
+        "/orgs/acme/members/bob",
+        Some(json!({"role": "owner"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let (ok, out, err) = s.slath(
+        &[
+            "admin",
+            "delete-user",
+            "--username",
+            "alice",
+            "--output",
+            "json",
+        ],
+        None,
+    );
+    assert!(ok, "{out}{err}");
+    assert_eq!(api(&s, &alice, "GET", "/repos/acme/app", None).status, 401);
+    // The organization's bot keeps working.
+    assert_eq!(api(&s, &ci, "GET", "/repos/acme/app", None).status, 200);
+    let (ok, _, _) = s.slath(&["admin", "delete-user", "--username", "alice"], None);
+    assert!(!ok, "a deleted account was deleted again");
+}

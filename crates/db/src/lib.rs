@@ -4,6 +4,7 @@
 //! version check, and the durable job queue.
 #![forbid(unsafe_code)]
 
+pub mod account_deletion;
 pub mod ai_disclosures;
 pub mod audit;
 pub mod backup;

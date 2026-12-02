@@ -17,6 +17,7 @@ upgrade note.
 | `slath admin apply` | [admin-apply.schema.json](admin-apply.schema.json) |
 | `slath admin create-bot` | [admin-create-bot.schema.json](admin-create-bot.schema.json) |
 | `slath admin create-user` | [admin-create-user.schema.json](admin-create-user.schema.json) |
+| `slath admin delete-user` | [admin-delete-user.schema.json](admin-delete-user.schema.json) |
 | `slath admin reset-mfa` | [admin-reset-mfa.schema.json](admin-reset-mfa.schema.json) |
 | `slath admin reset-password` | [admin-reset-password.schema.json](admin-reset-password.schema.json) |
 | `slath admin send-test-email` | [admin-send-test-email.schema.json](admin-send-test-email.schema.json) |

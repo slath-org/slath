@@ -520,10 +520,13 @@ impl Services {
             }
         };
         let uploader = user(record.uploader_id).await?;
-        let initiated_by = user(record.initiated_by).await?.map(|u| u.name);
-        let deleted_by = user(record.deleted.as_ref().and_then(|d| d.by))
-            .await?
-            .map(|u| u.name);
+        // A deleted person shows as a deleted user, without their name.
+        let person = |u: Option<slath_db::users::User>| {
+            u.filter(|u| u.state != slath_core::authz::UserState::Deleted)
+                .map(|u| u.name)
+        };
+        let initiated_by = person(user(record.initiated_by).await?);
+        let deleted_by = person(user(record.deleted.as_ref().and_then(|d| d.by)).await?);
         let (merge_request, change) = match record.mr_id {
             Some(m) => {
                 let number = slath_db::merge_requests::get_by_id(&self.pool, m)

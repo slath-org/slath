@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- People can delete their own account from the end of Settings → Profile; a page lists what it blocks on and what it changes before confirming.
+- Administrators delete accounts with `slath admin delete-user`; deleting stops the person's bots and ends the work orders they delegated.
 - People who can push can propose an edit of an agent instruction file from a review thread; Slath commits it on a new branch and opens a merge request.
 - Review threads offer Propose instruction change to people who can push, and show the open merge request it led to.
 - A file's commit history marks commits of a proposed instruction change with the review thread they came from, for those who can read it.
@@ -138,6 +140,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Context records whose initiating person was deleted show a deleted user instead of the name.
 - A person who loses write access no longer answers for merge requests; until a writer takes responsibility they can't be marked ready or merged.
 - Work orders stop, and their task tokens fail at once, when the person who delegated them loses write access; the API's `end_cause` and the page say why.
 - Breaking: a 409 an agent can act on now has its own code instead of `conflict`, such as `head_moved`, `not_open`, `merge_conflicts`, `not_mergeable`, `ended`, or `version`.

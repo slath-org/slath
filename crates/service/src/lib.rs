@@ -7,6 +7,7 @@
 //! IPC server, the CLI) never query repository-scoped data directly.
 #![forbid(unsafe_code)]
 
+pub mod account_deletion;
 pub mod accountable;
 pub mod accounts;
 pub mod admin;

@@ -112,6 +112,17 @@ fn conf_ops_08_admin_commands_print_schema_valid_json() {
         .0
     );
 
+    let delete = ["admin", "delete-user", "--username"];
+    assert!(
+        !run(
+            &s,
+            "admin-delete-user",
+            &[&delete[..], &["nobody"]].concat(),
+            None
+        )
+        .0
+    );
+
     let reset = ["admin", "reset-mfa", "--username"];
     run(
         &s,
@@ -171,4 +182,13 @@ fn conf_ops_08_admin_commands_print_schema_valid_json() {
         )
         .0
     );
+
+    let (ok, v) = run(
+        &s,
+        "admin-delete-user",
+        &[&delete[..], &["bea"]].concat(),
+        None,
+    );
+    assert!(ok, "{v}");
+    assert_eq!(v["bots_stopped"], serde_json::json!([]));
 }
