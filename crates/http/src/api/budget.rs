@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `max_bytes` on the agent reads (the iteration):
+//! `max_bytes` on the agent reads (the iteration and the two state reads):
 //! the body as sent fits the budget. This runs as a layer after content
 //! trust and the hidden-character marks, so it cuts the body exactly as it
 //! leaves. The core is never cut; the rest fills what's left in a fixed
@@ -21,6 +21,19 @@ use crate::error::{AppError, FieldError};
 pub const MIN_BYTES: u64 = 1024;
 
 const ITERATION: &str = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration";
+const MR_STATE: &str = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/state";
+const ORDER_STATE: &str = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/state";
+
+/// The kinds of a state read that a budget cuts, in the order they get
+/// what's left. Every other kind is core.
+const STATE_ORDER: [&str; 6] = [
+    "plan",
+    "status",
+    "approval",
+    "verdict",
+    "open_thread",
+    "change_version",
+];
 
 /// `max_bytes` of a query string: `None` without it, `Err` when it isn't
 /// an integer of at least [`MIN_BYTES`].
@@ -48,9 +61,11 @@ pub async fn byte_budget(req: Request, next: Next) -> Response {
         .extensions()
         .get::<MatchedPath>()
         .map(|m| m.as_str().to_owned());
-    if route.as_deref() != Some(ITERATION) {
-        return next.run(req).await;
-    }
+    let kind = match route.as_deref() {
+        Some(ITERATION) => Kind::Iteration,
+        Some(MR_STATE | ORDER_STATE) => Kind::State,
+        _ => return next.run(req).await,
+    };
     let Ok(Some(budget)) = max_bytes(req.uri().query()) else {
         // Without a budget, or with one the handler refuses.
         return next.run(req).await;
@@ -67,7 +82,10 @@ pub async fn byte_budget(req: Request, next: Next) -> Response {
     let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
         return AppError::internal(&"an agent read isn't JSON").into_response();
     };
-    let model = Model::iteration(v, path.trim_end_matches("/iteration"));
+    let model = match kind {
+        Kind::Iteration => Model::iteration(v, path.trim_end_matches("/iteration")),
+        Kind::State => Model::state(v),
+    };
     match model.fit(budget) {
         Ok(out) => {
             parts.headers.remove(header::CONTENT_LENGTH);
@@ -87,9 +105,15 @@ pub async fn byte_budget(req: Request, next: Next) -> Response {
     }
 }
 
+enum Kind {
+    Iteration,
+    State,
+}
+
 /// A part a budget may cut: a list's items, or one text.
 struct Part {
-    /// What `omitted` names it by (`section`).
+    /// What `omitted` names it by: `section` in the iteration, `kind`
+    /// and `merge_request` in the state reads.
     names: Map<String, Value>,
     next: String,
     /// `None` for a text, which has no count.
@@ -155,6 +179,70 @@ impl Model {
             body,
             lists,
             text,
+            parts,
+        }
+    }
+
+    fn state(mut body: Value) -> Self {
+        let items = take_array(&mut body, "items");
+        // Each item's key: its kind's rank in the fill order, the merge
+        // request it belongs to (the items of one follow its
+        // `merge_request` item), and its record.
+        let mut mr: Option<i64> = None;
+        let item_keys: Vec<Option<Key>> = items
+            .iter()
+            .map(|it| {
+                let kind = it["kind"].as_str().unwrap_or_default();
+                if kind == "merge_request" {
+                    mr = it["value"]["number"].as_i64();
+                }
+                let rank = STATE_ORDER.iter().position(|k| *k == kind)?;
+                // An order's plans belong to no merge request.
+                let of = (kind != "plan").then_some(mr).flatten();
+                let record = it["record"].as_str().unwrap_or_default().to_owned();
+                Some((rank, of, record))
+            })
+            .collect();
+        // Parts by kind in the fill order, then in the order they appear.
+        let mut keys: Vec<Key> = Vec::new();
+        for k in item_keys.iter().flatten() {
+            if !keys.contains(k) {
+                keys.push(k.clone());
+            }
+        }
+        keys.sort_by_key(|(rank, _, _)| *rank);
+        let mut parts: Vec<Part> = keys
+            .iter()
+            .map(|(rank, of, record)| {
+                let kind = STATE_ORDER[*rank];
+                let mut names = named("kind", kind);
+                names.insert("merge_request".to_owned(), json!(of));
+                Part {
+                    names,
+                    next: if kind == "open_thread" {
+                        format!("{record}?resolved=false")
+                    } else {
+                        record.clone()
+                    },
+                    total: Some(0),
+                }
+            })
+            .collect();
+        let elements = items
+            .into_iter()
+            .zip(item_keys)
+            .map(|(value, key)| {
+                let part = key.and_then(|k| keys.iter().position(|x| *x == k));
+                if let Some(p) = part {
+                    parts[p].total = parts[p].total.map(|t| t + 1);
+                }
+                Element { value, part }
+            })
+            .collect();
+        Self {
+            body,
+            lists: vec![("items", elements)],
+            text: None,
             parts,
         }
     }
@@ -269,6 +357,9 @@ impl Model {
     }
 }
 
+/// A state item's part: its kind's rank, its merge request, its record.
+type Key = (usize, Option<i64>, String);
+
 fn named(name: &str, value: &str) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert(name.to_owned(), json!(value));
@@ -373,6 +464,61 @@ mod tests {
         let need = fit(full.clone(), "/x/merge-requests/1", 1024).unwrap_err();
         assert!(need > 3000);
         assert!(fit(full, "/x/merge-requests/1", need).is_ok());
+    }
+
+    #[test]
+    fn state_reads_cut_by_kind_and_keep_the_order_of_items() {
+        let item = |kind: &str, record: &str, size: usize| json!({"kind": kind, "record": record, "evidence": "observed", "value": "v".repeat(size)});
+        let full = json!({"items": [
+            item("goal", "/o", 100),
+            json!({"kind": "merge_request", "record": "/m/1", "evidence": "observed", "value": {"number": 1}}),
+            item("plan", "/o/plans", 100),
+            item("change_version", "/m/1/stack", 300),
+            item("status", "/c/1/statuses", 200),
+            item("open_thread", "/m/1/threads", 200),
+            item("instructions", "/m/1/instructions", 100),
+            item("merge_blocker", "/m/1/mergeability", 50),
+        ], "omitted": []});
+        let out: Value =
+            serde_json::from_slice(&Model::state(full.clone()).fit(1500).unwrap()).unwrap();
+        let kinds: Vec<&str> = out["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["kind"].as_str().unwrap())
+            .collect();
+        // Core kinds stay; plan, then status, then threads fill; the
+        // change versions come last and are cut.
+        assert_eq!(
+            kinds,
+            [
+                "goal",
+                "merge_request",
+                "plan",
+                "status",
+                "open_thread",
+                "instructions",
+                "merge_blocker"
+            ]
+        );
+        let o = &out["omitted"][0];
+        assert_eq!(o["kind"], "change_version");
+        assert_eq!(o["merge_request"], 1);
+        assert_eq!(
+            (o["returned"].as_u64(), o["total"].as_u64()),
+            (Some(0), Some(1))
+        );
+        assert_eq!(o["next"], "/m/1/stack");
+        // Threads point at the open ones.
+        let out: Value = serde_json::from_slice(&Model::state(full).fit(1100).unwrap()).unwrap();
+        let thread = out["omitted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["kind"] == "open_thread")
+            .unwrap()
+            .clone();
+        assert_eq!(thread["next"], "/m/1/threads?resolved=false");
     }
 
     #[test]

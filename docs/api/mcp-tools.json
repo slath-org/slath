@@ -1254,6 +1254,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "max_bytes": {
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "format": "int64",
+            "minimum": 1024,
+            "type": "integer"
+          },
           "ns": {
             "type": "string"
           },
@@ -1310,6 +1316,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "max_bytes": {
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "format": "int64",
+            "minimum": 1024,
+            "type": "integer"
+          },
           "ns": {
             "type": "string"
           },

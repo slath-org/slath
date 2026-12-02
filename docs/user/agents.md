@@ -179,7 +179,8 @@ it (`accountable_person`), and what blocks merging. Each
 item names its `record` (the endpoint it comes from, which returns the
 same thing) and its `evidence`: `observed`, `reported`, `claimed`, or
 `decided`. It's composed when you ask; nothing is stored or summarized by
-a model, so an agent can bring a person up to speed from it.
+a model, so an agent can bring a person up to speed from it. With
+`max_bytes`, it [fits a budget](#surfaces-for-programs).
 
 Agents learn about orders in three ways: a repository webhook for the
 `work_order` event (`created`, `claimed`, `planned`, `plan_approved`,
@@ -418,13 +419,16 @@ versions only once it's merged.
   fetch it from. Check `revision.head_oid`: if someone pushed meanwhile,
   call again.
 - **Fitting a context window:** add `max_bytes=<n>` (at least 1024) to the
-  iteration (MCP: the tool's `max_bytes` argument), and the response is
-  at most that many bytes as sent. What the agent must follow or decide
-  on is never cut: the revision, mergeability, work order, and
-  instructions. If those alone don't fit, the answer is `422`
-  (`too_small`) with `required_bytes`. The rest fills what's left by
-  whole items, in a fixed order (failing checks, then threads, then the
-  interdiff), and text is never shortened. Every cut is in `omitted`, with
+  iteration or a state read (MCP: the tools' `max_bytes` argument), and
+  the response is at most that many bytes as sent. What the agent must
+  follow or decide on is never cut: the iteration's revision,
+  mergeability, work order, and instructions; the state reads' goal,
+  accountable person, merge blockers, plan approval, and instructions.
+  If those alone don't fit, the answer is `422` (`too_small`) with
+  `required_bytes`. The rest fills what's left by whole items, in a fixed
+  order (failing checks, then threads, then the interdiff; for state
+  reads plans, statuses, approvals, verdicts, open threads, then change
+  versions), and text is never shortened. Every cut is in `omitted`, with
   what was returned, the total, and `next`, the endpoint that returns all
   of it, so a cut part is never mistaken for an empty one.
 - **Findings:** a reviewing agent or linter reports a status with line

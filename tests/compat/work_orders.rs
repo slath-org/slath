@@ -1264,6 +1264,110 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
     );
     assert!(r.body.contains("change_version"), "{}", r.body);
     assert!(!r.body.contains("\"isError\":true"), "{}", r.body);
+
+    // Byte budgets: more threads, so there is something to cut.
+    for i in 0..12 {
+        let r = w.api(
+            &w.carol,
+            "POST",
+            &format!("/merge-requests/{n}/threads"),
+            Some(json!({"body": format!("Question {i}: {}", "why ".repeat(20))})),
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+    // As a reader, and as the task token, whose responses pass content
+    // trust before they are cut.
+    check_state_budgets(&w, &w.carol, &format!("/merge-requests/{n}/state"));
+    check_state_budgets(&w, &task, "/work-orders/1/state");
+    // Through MCP, the tool takes the budget like the other parameters.
+    let r = w.s.client().api_with(
+        "POST",
+        "/api/mcp",
+        Some(&w.carol),
+        Some(
+            &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "get_merge_request_state",
+            "arguments": {"ns": "alice", "repo": "demo", "number": n, "max_bytes": 2048}}}),
+        ),
+        &[
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-protocol-version", "2025-06-18"),
+        ],
+    );
+    let result = &r.json()["result"];
+    assert_eq!(result["isError"], false, "{}", r.body);
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(text.len() <= 2048, "{}", text.len());
+    assert!(
+        !result["structuredContent"]["omitted"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// A state read under budgets from 1024 bytes to its full size: never
+/// longer than the budget, the core whole (or 422 with the size it needs),
+/// the items a subset in their order, and each cut listed by kind and
+/// record with counts and the endpoint that returns all of it.
+fn check_state_budgets(w: &World, token: &str, path: &str) {
+    let full = w.api(token, "GET", path, None);
+    assert_eq!(full.status, 200, "{path}: {}", full.body);
+    let all = full.json()["items"].as_array().unwrap().clone();
+    assert_eq!(full.json()["omitted"], json!([]), "{path}");
+    let cut = [
+        "plan",
+        "status",
+        "approval",
+        "verdict",
+        "open_thread",
+        "change_version",
+    ];
+    let mut cut_seen = false;
+    for budget in (1024..=full.body.len() + 1).step_by((full.body.len() / 10).max(1)) {
+        let r = w.api(token, "GET", &format!("{path}?max_bytes={budget}"), None);
+        if r.status == 422 {
+            assert_eq!(r.json()["errors"][0]["code"], "too_small", "{}", r.body);
+            assert!(r.json()["required_bytes"].as_u64().unwrap() as usize > budget);
+            continue;
+        }
+        assert_eq!(r.status, 200, "{path} {budget}: {}", r.body);
+        assert!(
+            r.body.len() <= budget,
+            "{path}: {} > {budget}",
+            r.body.len()
+        );
+        let got = r.json();
+        let items = got["items"].as_array().unwrap();
+        // A subset in the same order, with every core item.
+        let mut rest = all.iter();
+        for i in items {
+            assert!(rest.any(|a| a == i), "{path} {budget}: {i} out of order");
+        }
+        for a in &all {
+            if !cut.contains(&a["kind"].as_str().unwrap()) {
+                assert!(items.contains(a), "{path} {budget}: core {a} cut");
+            }
+        }
+        for o in got["omitted"].as_array().unwrap() {
+            cut_seen = true;
+            let (kind, next) = (o["kind"].as_str().unwrap(), o["next"].as_str().unwrap());
+            let plan = kind == "plan";
+            assert_eq!(o["merge_request"].is_null(), plan, "{o}");
+            let record = next.trim_end_matches("?resolved=false");
+            let of = |list: &[Value]| {
+                list.iter()
+                    .filter(|i| i["kind"] == kind && i["record"] == record)
+                    .count()
+            };
+            assert_eq!(o["total"].as_u64().unwrap() as usize, of(&all), "{o}");
+            assert_eq!(o["returned"].as_u64().unwrap() as usize, of(items), "{o}");
+            assert_eq!(o["reason"], "budget");
+            let whole = w.s.client().api("GET", next, Some(token), None);
+            assert_eq!(whole.status, 200, "{next}: {}", whole.body);
+        }
+    }
+    assert!(cut_seen, "{path}: no budget cut anything");
 }
 
 #[test]

@@ -8882,6 +8882,17 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "max_bytes",
+            "in": "query",
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1024
+            }
           }
         ],
         "responses": {
@@ -8895,6 +8906,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12343,6 +12363,17 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "max_bytes",
+            "in": "query",
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1024
+            }
           }
         ],
         "responses": {
@@ -12365,6 +12396,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -19115,7 +19155,8 @@
         "type": "object",
         "description": "A state read.",
         "required": [
-          "items"
+          "items",
+          "omitted"
         ],
         "properties": {
           "items": {
@@ -19123,6 +19164,13 @@
             "items": {
               "$ref": "#/components/schemas/StateItem"
             }
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateOmitted"
+            },
+            "description": "What `max_bytes` left out, by kind and merge request, each with the\nendpoint that returns all of it; `[]` when nothing was."
           }
         }
       },
@@ -19151,6 +19199,49 @@
           "value": {
             "type": "object",
             "description": "What that record's endpoint returns for it."
+          }
+        }
+      },
+      "StateOmitted": {
+        "type": "object",
+        "description": "Items of one kind that a byte budget left out.",
+        "required": [
+          "kind",
+          "returned",
+          "total",
+          "reason",
+          "next"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`plan`, `status`, `approval`, `verdict`, `open_thread`, or\n`change_version`."
+          },
+          "merge_request": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The merge request the items belong to; `null` for an order's plans."
+          },
+          "next": {
+            "type": "string",
+            "description": "The API path that returns all of them."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`budget`."
+          },
+          "returned": {
+            "type": "integer",
+            "description": "How many items were returned.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many there are.",
+            "minimum": 0
           }
         }
       },

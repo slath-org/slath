@@ -7,7 +7,7 @@
 //! Nothing is stored and no model is asked.
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
@@ -42,6 +42,59 @@ pub struct StateItem {
 #[derive(Serialize, ToSchema)]
 pub struct StateBody {
     pub items: Vec<StateItem>,
+    /// What `max_bytes` left out, by kind and merge request, each with the
+    /// endpoint that returns all of it; `[]` when nothing was.
+    pub omitted: Vec<StateOmitted>,
+}
+
+/// Items of one kind that a byte budget left out.
+#[derive(Serialize, ToSchema)]
+pub struct StateOmitted {
+    /// `plan`, `status`, `approval`, `verdict`, `open_thread`, or
+    /// `change_version`.
+    pub kind: String,
+    /// The merge request the items belong to; `null` for an order's plans.
+    pub merge_request: Option<i32>,
+    /// How many items were returned.
+    pub returned: usize,
+    /// How many there are.
+    pub total: usize,
+    /// `budget`.
+    pub reason: &'static str,
+    /// The API path that returns all of them.
+    pub next: String,
+}
+
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct StateQuery {
+    /// The most bytes the response may have (at least 1024). The goal,
+    /// accountable person, merge blockers, plan approval, and instructions
+    /// are never cut; plans, statuses, approvals, verdicts, open threads,
+    /// then change versions fill what's left, by whole items, and
+    /// `omitted` lists what was cut.
+    #[param(value_type = Option<u64>, minimum = 1024)]
+    pub max_bytes: Option<String>,
+}
+
+/// Refuses a `max_bytes` that isn't an integer of at least 1024.
+fn check_budget(q: &StateQuery) -> Result<(), Box<Response>> {
+    super::budget::max_bytes(
+        q.max_bytes
+            .as_ref()
+            .map(|v| format!("max_bytes={v}"))
+            .as_deref(),
+    )
+    .map(|_| ())
+    .map_err(|e| Box::new(e.into_response()))
+}
+
+fn state_body(items: Vec<StateItem>) -> Response {
+    let body = StateBody {
+        items,
+        omitted: Vec::new(),
+    };
+    (StatusCode::OK, axum::Json(body)).into_response()
 }
 
 /// Runs `GET path` as the caller; its JSON body, or the refusal as is.
@@ -184,16 +237,20 @@ async fn mr_items(
 /// merging. Each item is
 /// what its `record` returns for it, with the same authorization.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/state", tag = "merge requests", security((), ("token" = ["repo:read"])),
-    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
-    responses((status = 200, body = StateBody), (status = 404, body = super::Problem)))]
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), StateQuery),
+    responses((status = 200, body = StateBody), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn get_mr_state(
     State(state): State<AppState>,
     ApiSubject(_s): ApiSubject,
     Path((ns, repo, number)): Path<(String, String, i32)>,
+    Query(q): Query<StateQuery>,
     parts: Parts,
 ) -> Response {
+    if let Err(r) = check_budget(&q) {
+        return *r;
+    }
     match mr_items(&state, &parts, (&ns, &repo), number).await {
-        Ok(items) => (StatusCode::OK, axum::Json(StateBody { items })).into_response(),
+        Ok(items) => state_body(items),
         Err(r) => *r,
     }
 }
@@ -203,14 +260,18 @@ pub async fn get_mr_state(
 /// of each of its merge requests as `…/merge-requests/{n}/state` returns
 /// them (instructions already listed aren't repeated).
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/state", tag = "work orders", security((), ("token" = ["repo:read"])),
-    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
-    responses((status = 200, body = StateBody), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), StateQuery),
+    responses((status = 200, body = StateBody), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn get_order_state(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     Path((ns, repo, number)): Path<(String, String, i32)>,
+    Query(q): Query<StateQuery>,
     parts: Parts,
 ) -> Response {
+    if let Err(r) = check_budget(&q) {
+        return *r;
+    }
     let path = format!("/api/v1/repos/{ns}/{repo}/work-orders/{number}");
     let order = match get(&state, &parts, &path).await {
         Ok(o) => o,
@@ -286,7 +347,7 @@ pub async fn get_order_state(
             Err(r) => return *r,
         }
     }
-    (StatusCode::OK, axum::Json(StateBody { items })).into_response()
+    state_body(items)
 }
 
 pub fn router() -> Router<AppState> {
