@@ -156,7 +156,11 @@ fn conf_rbac_01_m2_surfaces_follow_team_access() {
         Some(&serde_json::json!({"name": "secret-label", "color": "aa0000"})),
     );
     assert!(r.status == 201 || r.status == 200, "{}", r.body);
-    let (ct, body) = multipart(&[("file", Some("plan.png"), b"\x89PNG\r\n\x1a\n0000")]);
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(2, 2, image::Rgb([1, 2, 3]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let (ct, body) = multipart(&[("file", Some("plan.png"), &png)]);
     let auth = format!("Bearer {ta}");
     let up = a.request(
         "POST",

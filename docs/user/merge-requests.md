@@ -1287,6 +1287,19 @@ A merge request from a fork is the branch `mr/<n>` in the original for
 those who check it out, so neither tool needs the fork as a remote; see
 [The branch mr/\<n\> in the original](forks.md#the-branch-mrn-in-the-original).
 
+## Attachments
+
+Attach a file to a description or comment with the editor's attach
+button, by pasting, or by dropping it on the editor. PNG, JPEG, GIF, and
+WebP images show in the text; other files, animated images, and SVG are
+links to download.
+
+Images are stored without their metadata, such as EXIF and GPS data or
+comments. Slath checks that metadata for secrets before removing it: if
+it finds a token or key, the upload is refused, so you can clean the
+image and try again. Slath can't check what an image shows, so look at a
+screenshot before you attach it.
+
 ## References
 
 Issues and merge requests share numbers, so `#N` (or `owner/repo#N` for

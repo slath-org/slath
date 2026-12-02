@@ -41,6 +41,7 @@ jsonschema = { version = "0.60", default-features = false }
 hkdf = "0.13"
 hmac = "0.13"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+png = "0.18"
 nix = { version = "0.31", default-features = false, features = ["signal", "process", "user"] }
 percent-encoding = "2.3"
 proptest = "1.12"

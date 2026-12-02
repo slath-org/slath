@@ -590,17 +590,37 @@ impl Services {
         repo: &slath_db::repos::Repo,
         parts: &[(Option<&str>, &[u8])],
     ) -> Result<Vec<Finding>> {
-        if self.push_protection_mode(repo.id).await? != ScanMode::Block {
+        Ok(self
+            .findings_in(repo, parts, true)
+            .await?
+            .into_iter()
+            .map(|(_, f)| f)
+            .collect())
+    }
+
+    /// The findings in `parts` that no allowance and no allowlist entry
+    /// lets through, each with the index of its part: of block rules only
+    /// with `block_only`, which needs the repository's mode to be `block`;
+    /// of every rule otherwise. Empty with the mode `off`.
+    pub(crate) async fn findings_in(
+        &self,
+        repo: &slath_db::repos::Repo,
+        parts: &[(Option<&str>, &[u8])],
+        block_only: bool,
+    ) -> Result<Vec<(usize, Finding)>> {
+        let mode = self.push_protection_mode(repo.id).await?;
+        if mode == ScanMode::Off || (block_only && mode != ScanMode::Block) {
             return Ok(Vec::new());
         }
-        let mut found: Vec<(Option<&str>, Finding)> = parts
+        let mut found: Vec<(usize, Finding)> = parts
             .iter()
-            .flat_map(|(path, text)| {
+            .enumerate()
+            .flat_map(|(i, (_, text))| {
                 self.scan_rules
                     .scan(text)
                     .into_iter()
-                    .filter(|f| f.tier == Tier::Block)
-                    .map(move |f| (*path, f))
+                    .filter(|f| !block_only || f.tier == Tier::Block)
+                    .map(move |f| (i, f))
             })
             .collect();
         if found.is_empty() {
@@ -608,10 +628,10 @@ impl Services {
         }
         let allowed = slath_db::secret_allowances::active(&self.pool, repo.id).await?;
         let list = self.allowlist(repo.id, &repo.default_branch).await;
-        found.retain(|(path, f)| {
-            !(allowed.contains(&f.fingerprint) || list.allows(*path, &f.fingerprint))
+        found.retain(|(i, f)| {
+            !(allowed.contains(&f.fingerprint) || list.allows(parts[*i].0, &f.fingerprint))
         });
-        Ok(found.into_iter().map(|(_, f)| f).collect())
+        Ok(found)
     }
 
     /// The links for a rejection. Every rejected push is remembered for a

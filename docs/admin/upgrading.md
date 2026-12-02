@@ -207,6 +207,13 @@ same way, but you have to rename those yourself.
   upgrade; open merge requests appear in them after their next push.
   Commits that came in earlier still show the bot that pushed them, but
   not the work order. Nothing to do.
+- **Attached images lose their metadata.** Images attached from now on
+  are stored without EXIF, XMP, comments, and other metadata, and that
+  metadata is scanned with push protection's rules first: where push
+  protection blocks, an image whose metadata holds a secret is refused.
+  Images attached earlier keep their metadata. Images over 40 million
+  pixels are refused; raise `[limits] image_max_pixels` if people attach
+  larger ones. `slath upgrade --check` lists this step.
 
 ## Coming from a preview
 

@@ -391,6 +391,9 @@ pub struct Limits {
     /// Request bodies (API and UI); pushes are limited separately.
     pub http_max_body_bytes: Bytes,
     pub attachment_max_bytes: Bytes,
+    /// Width times height of an uploaded image (only the first frame of
+    /// an animated one is decoded); larger images are refused.
+    pub image_max_pixels: u64,
     /// The longest a repository import may run.
     pub import_timeout: Dur,
     /// Uploaded avatar images (before re-encoding).
@@ -499,6 +502,7 @@ impl Default for Limits {
             push_feedback_timeout: Dur::secs(3),
             http_max_body_bytes: Bytes(10 * MIB),
             attachment_max_bytes: Bytes(25 * MIB),
+            image_max_pixels: 40_000_000,
             avatar_max_bytes: Bytes(5 * MIB),
             logo_max_bytes: Bytes(MIB),
             import_timeout: Dur::secs(3600),

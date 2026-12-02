@@ -170,16 +170,21 @@ async fn attachments_are_bound_to_their_repository(pool: PgPool) {
     let att = svc
         .create_attachment(&alice, &a, "../notes.svg", stage(svc, b"<svg/>").await)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     assert_eq!(att.filename, "notes.svg");
     assert_eq!(att.content_type, "application/octet-stream");
     // Same content again shares the blob.
     let again = svc
         .create_attachment(&alice, &a, "copy.svg", stage(svc, b"<svg/>").await)
         .await
-        .unwrap();
+        .unwrap()
+        .0;
     assert_eq!(again.blob_sha256, att.blob_sha256);
-    assert_eq!(refcount(&pool, &att.blob_sha256).await, Some(2));
+    assert_eq!(
+        refcount(&pool, att.blob_sha256.as_deref().unwrap()).await,
+        Some(2)
+    );
 
     assert!(svc.attachment(&alice, "alice", "a", att.id).await.is_ok());
     // Another repository's ID, another reader, an anonymous reader: missing.
@@ -207,5 +212,8 @@ async fn attachments_are_bound_to_their_repository(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(refcount(&pool, &att.blob_sha256).await, Some(0));
+    assert_eq!(
+        refcount(&pool, att.blob_sha256.as_deref().unwrap()).await,
+        Some(0)
+    );
 }

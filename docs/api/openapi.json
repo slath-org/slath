@@ -2844,6 +2844,7 @@
           "issues"
         ],
         "summary": "Uploads a file (multipart field `file`) for use in issue and comment text.",
+        "description": "A PNG, JPEG, GIF, or WebP image is stored without its metadata (EXIF,\nXMP, comments, text chunks, and anything else not needed to show it).\nThat metadata is scanned with push protection's rules first: a block-rule\nfinding refuses the upload (422 `secret`), other findings come back as\n`warnings`. Slath can't check what an image shows for secrets. An image\nit can't read, or one over `limits.image_max_pixels`, is refused (422\n`image`).",
         "operationId": "api_upload",
         "parameters": [
           {
@@ -13361,10 +13362,16 @@
           "filename",
           "content_type",
           "size",
+          "animated",
           "url",
-          "markdown"
+          "markdown",
+          "warnings"
         ],
         "properties": {
+          "animated": {
+            "type": "boolean",
+            "description": "An animated image: kept, but offered only as a download."
+          },
           "content_type": {
             "type": "string",
             "description": "The detected type: an image type, or `application/octet-stream`."
@@ -13377,15 +13384,23 @@
           },
           "markdown": {
             "type": "string",
-            "description": "Markdown that embeds (images) or links (other files) the attachment."
+            "description": "Markdown that embeds (still images) or links (other files) the\nattachment."
           },
           "size": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Bytes as stored: an image's without its metadata."
           },
           "url": {
             "type": "string",
             "description": "Path of the file on this instance."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataWarningJson"
+            },
+            "description": "Secret-looking text found in the image's metadata that didn't\nrefuse the upload. The metadata was removed either way; the pixels\naren't checked."
           }
         }
       },
@@ -16616,6 +16631,28 @@
           "up_to_date": {
             "type": "boolean",
             "description": "The source contains the target's head; if not, `update-branch`\nbrings it up to date."
+          }
+        }
+      },
+      "MetadataWarningJson": {
+        "type": "object",
+        "description": "A finding in a removed part of an image's metadata.",
+        "required": [
+          "rule",
+          "description",
+          "place"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string",
+            "description": "Where in the image it was, such as `EXIF` or `PNG text chunk`."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The push protection rule."
           }
         }
       },

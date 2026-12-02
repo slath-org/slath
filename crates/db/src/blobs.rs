@@ -16,11 +16,25 @@ pub struct Attachment {
     pub id: uuid::Uuid,
     pub repo_id: RepoId,
     pub uploader_id: Option<UserId>,
-    pub blob_sha256: String,
+    /// The file; `None` once removed.
+    pub blob_sha256: Option<String>,
     pub filename: String,
     pub content_type: String,
     pub size_bytes: i64,
+    /// An animated image, offered only as a download.
+    pub animated: bool,
     pub created_at: OffsetDateTime,
+    pub removed: Option<Removal>,
+}
+
+/// What a removed attachment's tombstone says.
+#[derive(Debug, Clone)]
+pub struct Removal {
+    pub at: OffsetDateTime,
+    /// The person who removed it, while their account exists.
+    pub by: Option<UserId>,
+    /// The digest of the bytes it had.
+    pub sha256: String,
 }
 
 /// Serializes work on one blob's file until the transaction ends (uploads
@@ -53,26 +67,33 @@ pub async fn upsert_blob(
     Ok(())
 }
 
+/// What an upload stores.
+pub struct NewAttachment<'a> {
+    pub repo: RepoId,
+    pub uploader: UserId,
+    pub sha256: &'a str,
+    pub filename: &'a str,
+    pub content_type: &'a str,
+    pub size: i64,
+    pub animated: bool,
+}
+
 pub async fn insert_attachment(
     tx: &mut sqlx::PgConnection,
-    repo: RepoId,
-    uploader: UserId,
-    sha256: &str,
-    filename: &str,
-    content_type: &str,
-    size: i64,
+    a: &NewAttachment<'_>,
 ) -> Result<uuid::Uuid, DbError> {
     let id = uuid::Uuid::now_v7();
     sqlx::query!(
-        "INSERT INTO attachments (id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO attachments (id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes, animated)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         id,
-        repo.as_uuid(),
-        uploader.as_uuid(),
-        sha256,
-        filename,
-        content_type,
-        size
+        a.repo.as_uuid(),
+        a.uploader.as_uuid(),
+        a.sha256,
+        a.filename,
+        a.content_type,
+        a.size,
+        a.animated
     )
     .execute(&mut *tx)
     .await?;
@@ -85,24 +106,83 @@ pub async fn get_attachment(
     repo: RepoId,
     id: uuid::Uuid,
 ) -> Result<Option<Attachment>, DbError> {
-    let r = sqlx::query!(
-        "SELECT id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes, created_at
-           FROM attachments WHERE id = $1 AND repo_id = $2",
-        id,
+    Ok(attachments(exec, repo, &[id]).await?.pop())
+}
+
+/// The attachments of a repository with these IDs (others are left out).
+pub async fn attachments(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    ids: &[uuid::Uuid],
+) -> Result<Vec<Attachment>, DbError> {
+    let rows = sqlx::query!(
+        "SELECT id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes,
+                animated, created_at, removed_at, removed_by, removed_sha256
+           FROM attachments WHERE id = ANY($1) AND repo_id = $2",
+        ids,
         repo.as_uuid()
     )
-    .fetch_optional(exec)
+    .fetch_all(exec)
     .await?;
-    Ok(r.map(|r| Attachment {
-        id: r.id,
-        repo_id: RepoId::from_uuid(r.repo_id),
-        uploader_id: r.uploader_id.map(UserId::from_uuid),
-        blob_sha256: r.blob_sha256,
-        filename: r.filename,
-        content_type: r.content_type,
-        size_bytes: r.size_bytes,
-        created_at: r.created_at,
-    }))
+    Ok(rows
+        .into_iter()
+        .map(|r| Attachment {
+            id: r.id,
+            repo_id: RepoId::from_uuid(r.repo_id),
+            uploader_id: r.uploader_id.map(UserId::from_uuid),
+            blob_sha256: r.blob_sha256,
+            filename: r.filename,
+            content_type: r.content_type,
+            size_bytes: r.size_bytes,
+            animated: r.animated,
+            created_at: r.created_at,
+            removed: r
+                .removed_at
+                .zip(r.removed_sha256)
+                .map(|(at, sha256)| Removal {
+                    at,
+                    by: r.removed_by.map(UserId::from_uuid),
+                    sha256,
+                }),
+        })
+        .collect())
+}
+
+/// Turns an attachment into a tombstone, releasing its blob; `false` if it
+/// was removed already.
+pub async fn remove_attachment(
+    tx: &mut sqlx::PgConnection,
+    repo: RepoId,
+    id: uuid::Uuid,
+    by: UserId,
+) -> Result<bool, DbError> {
+    let n = sqlx::query!(
+        "UPDATE attachments
+            SET removed_sha256 = blob_sha256, blob_sha256 = NULL,
+                removed_at = now(), removed_by = $3
+          WHERE id = $1 AND repo_id = $2 AND removed_at IS NULL",
+        id,
+        repo.as_uuid(),
+        by.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
+/// Deletes the blob's row if nothing uses it, whatever its age. The row
+/// stays locked until the transaction ends; remove the file before
+/// committing.
+pub async fn delete_if_unused(tx: &mut sqlx::PgConnection, sha256: &str) -> Result<bool, DbError> {
+    let n = sqlx::query!(
+        "DELETE FROM blobs WHERE sha256 = $1 AND refcount = 0",
+        sha256
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
 }
 
 /// Blobs nothing has used since before `cutoff`.

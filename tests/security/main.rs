@@ -7,6 +7,7 @@
 mod addressed;
 mod admin;
 mod api;
+mod attachment_metadata;
 mod attachments;
 mod attention;
 mod auth;

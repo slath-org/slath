@@ -198,6 +198,14 @@ impl Staged {
     pub fn size_i64(&self) -> i64 {
         i64::try_from(self.size).unwrap_or(i64::MAX)
     }
+
+    /// The whole file (callers bound its size by the writer's limit).
+    pub async fn read(&self) -> std::io::Result<Vec<u8>> {
+        match &self.tmp {
+            Some(p) => tokio::fs::read(p).await,
+            None => Err(std::io::Error::other("blob already stored")),
+        }
+    }
 }
 
 impl Drop for Staged {

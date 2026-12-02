@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use slath_core::authz::Subject;
 use slath_db::blobs::Attachment;
-use slath_service::attachments::attachment_path;
+use slath_service::attachments::{AttachmentBytes, MetadataWarning, attachment_path};
 use slath_service::blobs::WriteError;
 use utoipa::ToSchema;
 
@@ -29,21 +29,41 @@ pub struct AttachmentJson {
     pub filename: String,
     /// The detected type: an image type, or `application/octet-stream`.
     pub content_type: String,
+    /// Bytes as stored: an image's without its metadata.
     pub size: i64,
+    /// An animated image: kept, but offered only as a download.
+    pub animated: bool,
     /// Path of the file on this instance.
     pub url: String,
-    /// Markdown that embeds (images) or links (other files) the attachment.
+    /// Markdown that embeds (still images) or links (other files) the
+    /// attachment.
     pub markdown: String,
+    /// Secret-looking text found in the image's metadata that didn't
+    /// refuse the upload. The metadata was removed either way; the pixels
+    /// aren't checked.
+    pub warnings: Vec<MetadataWarningJson>,
 }
 
-fn json(ns: &str, repo: &str, a: &Attachment) -> AttachmentJson {
+/// A finding in a removed part of an image's metadata.
+#[derive(Serialize, ToSchema)]
+pub struct MetadataWarningJson {
+    /// The push protection rule.
+    pub rule: String,
+    pub description: String,
+    /// Where in the image it was, such as `EXIF` or `PNG text chunk`.
+    pub place: String,
+}
+
+fn json(ns: &str, repo: &str, a: &Attachment, warnings: &[MetadataWarning]) -> AttachmentJson {
     let url = attachment_path(ns, repo, a);
     let label: String = a
         .filename
         .chars()
         .map(|c| if "[]\\".contains(c) { '_' } else { c })
         .collect();
-    let markdown = if a.content_type.starts_with("image/") {
+    let markdown = if a.animated {
+        format!("[Animated image (download): {label}]({url})")
+    } else if a.content_type.starts_with("image/") {
         format!("![{label}]({url})")
     } else {
         format!("[{label}]({url})")
@@ -53,8 +73,17 @@ fn json(ns: &str, repo: &str, a: &Attachment) -> AttachmentJson {
         filename: a.filename.clone(),
         content_type: a.content_type.clone(),
         size: a.size_bytes,
+        animated: a.animated,
         url,
         markdown,
+        warnings: warnings
+            .iter()
+            .map(|w| MetadataWarningJson {
+                rule: w.rule.clone(),
+                description: w.description.clone(),
+                place: w.place.to_owned(),
+            })
+            .collect(),
     }
 }
 
@@ -122,19 +151,27 @@ async fn upload(
             }
         }
         let staged = w.finish().await.map_err(|e| AppError::internal(&e))?;
-        let att = state
+        let (att, warnings) = state
             .services
             .create_attachment(subject, &a, &filename, staged)
             .await?;
         return Ok((
             StatusCode::CREATED,
-            Json(json(&a.repo.namespace, &a.repo.name, &att)),
+            Json(json(&a.repo.namespace, &a.repo.name, &att, &warnings)),
         ));
     }
     Err(missing())
 }
 
 /// Uploads a file (multipart field `file`) for use in issue and comment text.
+///
+/// A PNG, JPEG, GIF, or WebP image is stored without its metadata (EXIF,
+/// XMP, comments, text chunks, and anything else not needed to show it).
+/// That metadata is scanned with push protection's rules first: a block-rule
+/// finding refuses the upload (422 `secret`), other findings come back as
+/// `warnings`. Slath can't check what an image shows for secrets. An image
+/// it can't read, or one over `limits.image_max_pixels`, is refused (422
+/// `image`).
 #[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/attachments", tag = "issues", security(("token" = ["issues:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
     request_body(content_type = "multipart/form-data", description = "A `file` part."),
     responses((status = 201, body = AttachmentJson), (status = 404, body = crate::api::Problem), (status = 413, body = crate::api::Problem), (status = 422, body = crate::api::Problem)))]
@@ -196,8 +233,21 @@ async fn serve(
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let id: uuid::Uuid = id.parse().map_err(|_| AppError::not_found())?;
-    let (a, att, file) = state.services.attachment(&subject, &ns, &repo, id).await?;
-    let inline = att.content_type.starts_with("image/");
+    let (a, att, bytes) = state.services.attachment(&subject, &ns, &repo, id).await?;
+    let file = match bytes {
+        AttachmentBytes::File(f) => f,
+        AttachmentBytes::Removed { by } => {
+            return Err(
+                AppError::with_code(StatusCode::GONE, "removed", "Attachment removed").detail(
+                    match by {
+                        Some(name) => format!("Removed by @{name}."),
+                        None => "Removed.".to_owned(),
+                    },
+                ),
+            );
+        }
+    };
+    let inline = att.content_type.starts_with("image/") && !att.animated;
     let ct = if inline {
         att.content_type.as_str()
     } else {

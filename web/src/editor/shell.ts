@@ -373,7 +373,18 @@ export async function mount(host: HTMLElement): Promise<void> {
     true,
   );
 
-  // Uploads: button, paste, and drop.
+  // Uploads: button, paste, and drop. An image arrives without its
+  // metadata, which the server scanned for secrets; its pixels weren't.
+  const attachedMessage = (name: string, type: string, warnings: { description: string; place: string }[]) => {
+    if (warnings.length > 0) {
+      const found = warnings.map((w) => `${w.description} in ${w.place}`).join(", ");
+      return `Attached ${name}. Its metadata held what looks like a secret (${found}) and was removed. Slath can't check what an image shows for secrets.`;
+    }
+    if (type.startsWith("image/")) {
+      return `Attached ${name} without its metadata. Slath can't check what an image shows for secrets.`;
+    }
+    return `Attached ${name}`;
+  };
   const upload = (file: File) => {
     if (!uploadUrl) return;
     const xhr = new XMLHttpRequest();
@@ -391,16 +402,21 @@ export async function mount(host: HTMLElement): Promise<void> {
     xhr.addEventListener("loadend", () => {
       line.remove();
       if (xhr.status === 201) {
-        const j = JSON.parse(xhr.responseText) as { markdown: string };
+        const j = JSON.parse(xhr.responseText) as {
+          markdown: string;
+          content_type: string;
+          warnings?: { description: string; place: string }[];
+        };
         mode?.insertMarkdown(j.markdown);
         changed();
-        status.textContent = `Attached ${file.name}`;
+        status.textContent = attachedMessage(file.name, j.content_type, j.warnings ?? []);
       } else if (xhr.status === 0) {
         status.textContent = `Upload of ${file.name} canceled`;
       } else {
         let why = "";
         try {
-          why = (JSON.parse(xhr.responseText) as { detail?: string }).detail ?? "";
+          const p = JSON.parse(xhr.responseText) as { detail?: string; errors?: { message?: string }[] };
+          why = p.errors?.[0]?.message ?? p.detail ?? "";
         } catch {
           why = "";
         }

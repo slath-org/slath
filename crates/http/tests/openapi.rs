@@ -81,6 +81,11 @@ const TEXT_FIELDS: &[&str] = &[
 /// Free-text fields without origin labels, and why (spec: origin labels).
 const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
     (
+        "MetadataWarningJson",
+        "description",
+        "a push protection rule's description, built in or from the site's configuration",
+    ),
+    (
         "PathClassError",
         "message",
         "Slath's own wording about the default branch's .slath/paths.toml, which is Git content",

@@ -385,6 +385,21 @@ ambiguous.
 - PNG, JPEG, GIF, and WebP images (recognized by their content, not their
   name) display inline. Everything else, including SVG, HTML, and PDF, is a
   download, served in a sandbox with `nosniff`.
+- Images are stored without their metadata. Slath keeps only the parts a
+  browser needs to show the image (pixel data, palette, color profile, and
+  similar) and drops the rest: EXIF and GPS data, XMP, comments, text and
+  unknown chunks, and anything after the image's end. The pixels themselves
+  are never re-encoded.
+- Before it's dropped, the metadata, and the text of a kept color profile,
+  is scanned with the repository's push protection rules: a block-rule
+  finding refuses the upload, other findings are shown to the uploader as
+  warnings. Allowances and the allowlist apply as they do for pushes, and
+  push protection set to `off` turns the scan off. Slath can't check what
+  an image shows, only its metadata.
+- Images over `limits.image_max_pixels` (40 million by default) are
+  refused, and so are images that don't decode. Animated GIF, PNG, and WebP
+  images are kept but offered only as a download, never shown inline; only
+  their first frame is decoded.
 - Files are stored once per content under `<data_dir>/blobs/`. A file nothing
   uses any more (its repository was deleted, or an avatar was replaced) is
   deleted after `limits.blob_grace_period` (24 hours by default). Files left
