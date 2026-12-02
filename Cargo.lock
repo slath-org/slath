@@ -3721,6 +3721,7 @@ version = "0.3.0"
 dependencies = [
  "askama",
  "base64 0.23.1",
+ "flate2",
  "futures-util",
  "getrandom 0.4.3",
  "http-body-util",

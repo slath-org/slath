@@ -37,6 +37,7 @@ pub mod facts;
 pub mod findings;
 pub mod forks;
 pub mod git_identities;
+pub mod image_meta;
 pub mod imports;
 pub mod instructions;
 pub mod inventory;
