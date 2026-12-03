@@ -85,6 +85,17 @@ example because the order ended, it says why (such as `(ended)`) and
 exits with an error; it never falls back to the claim token. Claiming
 again revokes the earlier token, so give each order one agent.
 
+`SLATH_URL` must use `https://`, unless the instance runs on the same
+machine (`http://127.0.0.1:3080`), and may not hold a user name or
+password. The helper never follows a redirect, so a token goes only to
+that address.
+
+Whatever the agent runs as your account can read the claim token's file
+and the cache, so it can claim the order too. That's what a
+work-orders-only bot is for: with either token, the agent can do no more
+than the order allows. To keep the claim token from the agent, run the
+agent as another account and give it only the task token.
+
 ### Claude Code
 
 Claude Code asks a `headersHelper` for its headers when it connects,
@@ -131,7 +142,8 @@ slath-task-token exec -- codex exec --sandbox workspace-write \
 
 For a jj checkout, add `--add-dir "$PWD/.jj"`. Inside the session, Git's
 credential helper answers with the session's token too, without touching
-the cache. One session lasts at most one token lifetime (an hour by
+the cache. The session doesn't get `SLATH_CLAIM_TOKEN` or
+`SLATH_CLAIM_TOKEN_FILE`, so the helpers inside it can't claim again. One session lasts at most one token lifetime (an hour by
 default, set by the instance's administrator); start the next one the
 same way.
 
@@ -151,7 +163,10 @@ The empty first value matters: without it, a helper you configured for
 all hosts (such as `cache` or `store`) is asked first and may answer
 with a token it saved earlier, and Git would push with that instead.
 The helper answers only for `SLATH_URL`'s address, so other remotes keep
-their credentials. Clone and push without a token in the URL:
+their credentials. Git still hands a token that worked to every helper
+configured after these lines (in a repository's own configuration, for
+example) to store; a stored task token stops working at the next claim
+or within the hour. Clone and push without a token in the URL:
 
 ```sh
 git clone https://git.example.org/acme/app.git

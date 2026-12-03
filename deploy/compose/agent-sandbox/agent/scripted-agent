@@ -52,6 +52,16 @@ def helper(*args):
     return out.stdout
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib would send the token on to wherever a redirect points."""
+
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirects)
+
+
 class Slath:
     def __init__(self):
         self.url = os.environ["SLATH_URL"].rstrip("/")
@@ -68,7 +78,7 @@ class Slath:
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with OPENER.open(req, timeout=60) as r:
                 status, raw = r.status, r.read()
         except urllib.error.HTTPError as e:
             status, raw = e.code, e.read()

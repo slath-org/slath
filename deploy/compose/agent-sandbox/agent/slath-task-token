@@ -12,7 +12,9 @@ expires, so every client reads the same, current token.
 
 Configuration, from the environment:
 
-  SLATH_URL               the instance, e.g. http://127.0.0.1:3080
+  SLATH_URL               the instance, e.g. https://git.example.org
+                          (http:// only for this machine, e.g.
+                          http://127.0.0.1:3080)
   SLATH_CLAIM_TOKEN_FILE  a file with the bot's work_orders:claim token
                           (or SLATH_CLAIM_TOKEN with the token itself)
   SLATH_WORK_ORDER        the order: namespace/repository/number
@@ -30,7 +32,7 @@ claim again when the instance rejects it.
   exec -- CMD ...  claim a fresh token, run CMD with it in SLATH_TASK_TOKEN,
                    and end CMD before the token expires (Codex); inside,
                    the other commands answer with that token and leave the
-                   cache alone
+                   cache alone; CMD doesn't get the claim token's variables
 
 Needs Python 3.9 or later and nothing else; Linux and macOS. See
 docs/user/mcp.md in Slath's documentation.
@@ -38,6 +40,7 @@ docs/user/mcp.md in Slath's documentation.
 
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -50,6 +53,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+# The variables that lead to the claim token. A session's command never
+# gets them: with the claim token, it could claim again and outlive the
+# session's one token lifetime.
+CLAIM_VARS = ("SLATH_CLAIM_TOKEN", "SLATH_CLAIM_TOKEN_FILE")
+
 USAGE = "usage: slath-task-token token | headers | git-credential get|store|erase | exec -- CMD ..."
 
 
@@ -61,19 +69,11 @@ def fail(message):
 class Config:
     def __init__(self):
         self.url = os.environ.get("SLATH_URL", "").rstrip("/")
-        if not re.match(r"^https?://[^/]+$", self.url):
+        if not re.match(r"^https?://[^/@]+$", self.url):
             fail("set SLATH_URL to the instance's address, e.g. https://git.example.org")
-        token = os.environ.get("SLATH_CLAIM_TOKEN", "").strip()
-        path = os.environ.get("SLATH_CLAIM_TOKEN_FILE", "")
-        if not token and path:
-            try:
-                with open(os.path.expanduser(path), encoding="utf-8") as f:
-                    token = f.read().strip()
-            except OSError as e:
-                fail(f"can't read SLATH_CLAIM_TOKEN_FILE: {e.strerror}")
-        if not token:
-            fail("set SLATH_CLAIM_TOKEN_FILE to a file with the bot's work_orders:claim token")
-        self.claim_token = token
+        if self.url.startswith("http:") and not loopback(urllib.parse.urlsplit(self.url).hostname):
+            # Tokens would cross the network in plain text.
+            fail("SLATH_URL must use https:// unless the instance runs on this machine")
         order = os.environ.get("SLATH_WORK_ORDER", "")
         parts = order.split("/")
         if len(parts) != 3 or not all(parts) or not parts[2].isdigit():
@@ -88,9 +88,44 @@ class Config:
         key = hashlib.sha256(f"{self.url}\n{order}".encode()).hexdigest()[:16]
         self.path = os.path.join(self.dir, f"task-token-{key}.json")
 
+    def claim_token(self):
+        """Read only when claiming, so a session's commands, which never
+        claim, run without it."""
+        token = os.environ.get("SLATH_CLAIM_TOKEN", "").strip()
+        path = os.environ.get("SLATH_CLAIM_TOKEN_FILE", "")
+        if not token and path:
+            try:
+                with open(os.path.expanduser(path), encoding="utf-8") as f:
+                    token = f.read().strip()
+            except OSError as e:
+                fail(f"can't read SLATH_CLAIM_TOKEN_FILE: {e.strerror}")
+        if not token:
+            fail("set SLATH_CLAIM_TOKEN_FILE to a file with the bot's work_orders:claim token")
+        return token
+
     def order_path(self):
         ns, repo = (urllib.parse.quote(p, safe="") for p in (self.ns, self.repo))
         return f"/api/v1/repos/{ns}/{repo}/work-orders/{self.number}"
+
+
+def loopback(host):
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host or "").is_loopback
+    except ValueError:
+        return False
+
+
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib would send the Authorization header on to wherever a redirect
+    points; the instance's API never redirects, so a redirect fails."""
+
+    def redirect_request(self, *_args, **_kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirects)
 
 
 def call(method, url, token):
@@ -99,7 +134,7 @@ def call(method, url, token):
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Accept", "application/json")
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with OPENER.open(req, timeout=30) as r:
             status, raw = r.status, r.read()
     except urllib.error.HTTPError as e:
         status, raw = e.code, e.read()
@@ -121,6 +156,10 @@ class Cache:
     def __init__(self, cfg):
         self.cfg = cfg
         os.makedirs(cfg.dir, mode=0o700, exist_ok=True)
+        st = os.lstat(cfg.dir)
+        if not os.path.isdir(cfg.dir) or os.path.islink(cfg.dir) or st.st_uid != os.getuid():
+            fail(f"{cfg.dir} must be a directory of this user's")
+        os.chmod(cfg.dir, 0o700)
         self.lock = open(cfg.path + ".lock", "a")  # noqa: SIM115 (held while the object lives)
         os.chmod(cfg.path + ".lock", 0o600)
 
@@ -142,7 +181,11 @@ class Cache:
 
     def write(self, cached):
         tmp = f"{self.cfg.path}.{os.getpid()}"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.remove(tmp)  # left by a process that died with this PID
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(cached, f)
         os.replace(tmp, self.cfg.path)
@@ -155,7 +198,7 @@ class Cache:
 
     def claim(self):
         cfg = self.cfg
-        status, body = call("POST", cfg.url + cfg.order_path() + "/claim", cfg.claim_token)
+        status, body = call("POST", cfg.url + cfg.order_path() + "/claim", cfg.claim_token())
         if status != 201 or not isinstance(body, dict) or "token" not in body:
             title = (body or {}).get("title", "") if isinstance(body, dict) else ""
             code = (body or {}).get("code", "") if isinstance(body, dict) else ""
@@ -247,8 +290,8 @@ def cmd_exec(cfg, argv):
         fail(USAGE)
     with Cache(cfg) as cache:
         cached = cache.current(renew=True)
-    env = dict(os.environ, SLATH_TASK_TOKEN=cached["token"],
-               SLATH_TASK_TOKEN_EXPIRES_AT=cached["expires_at"])
+    env = {k: v for k, v in os.environ.items() if k not in CLAIM_VARS}
+    env.update(SLATH_TASK_TOKEN=cached["token"], SLATH_TASK_TOKEN_EXPIRES_AT=cached["expires_at"])
     try:
         child = subprocess.Popen(argv, env=env)
     except OSError as e:

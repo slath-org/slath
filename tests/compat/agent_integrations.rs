@@ -247,10 +247,29 @@ fn conf_agent_28_renewal_revokes_the_earlier_token_and_work_goes_on() {
         .map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777)
         .unwrap();
     assert_eq!(mode, 0o700);
+    let file = std::fs::read_dir(s.dir.path().join("run/slath"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|e| e == "json"))
+        .unwrap();
+    let file_mode = |p: &Path| {
+        std::fs::metadata(p)
+            .map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777)
+            .unwrap()
+    };
+    assert_eq!(file_mode(&file), 0o600);
+    // A directory that others can read is made private again.
+    std::fs::set_permissions(
+        s.dir.path().join("run/slath"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
 
     // Less than the margin left: it claims again, and the first stops.
     let second = s.task_token(order, "61");
     assert_ne!(second, first);
+    assert_eq!(file_mode(&s.dir.path().join("run/slath")), 0o700);
+    assert_eq!(file_mode(&file), 0o600);
     let (status, _) = mcp(
         &s,
         &first,
@@ -399,6 +418,26 @@ fn conf_agent_28_a_session_gets_one_token_lifetime() {
         token,
         "the session's token is cached"
     );
+    // The command gets nothing that leads to the claim token, with which
+    // it could claim again and outlive its session.
+    let out = s
+        .script("slath-task-token", order, "5")
+        .env("SLATH_CLAIM_TOKEN", &s.claim)
+        .args([
+            "exec",
+            "--",
+            "sh",
+            "-c",
+            "printf %s \"${SLATH_CLAIM_TOKEN-}${SLATH_CLAIM_TOKEN_FILE-}\"",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(
+        out.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     // Inside a session, the helpers answer with its token, even with the
     // cache out of reach (as in Codex's sandbox) and the margin passed.
     let inner = format!(
@@ -420,7 +459,7 @@ fn conf_agent_28_a_session_gets_one_token_lifetime() {
         .iter()
         .filter(|(a, _, _)| a == "work_order.claim")
         .count();
-    assert_eq!(claims, 3, "only the sessions claimed");
+    assert_eq!(claims, 4, "only the sessions claimed");
     // It ends the session when less than the margin is left: here at once
     // (59.95 of 60 minutes), with the exit code of timeout(1).
     let start = Instant::now();
@@ -449,6 +488,61 @@ fn conf_agent_28_a_session_gets_one_token_lifetime() {
     assert!(!out.status.success());
     assert!(stderr(&out).contains("(ended)"), "{}", stderr(&out));
     assert!(out.stdout.is_empty());
+}
+
+/// The token cache with only `SLATH_URL` and the order set, and a claim
+/// token that no instance knows.
+fn cache_at(url: &str, dir: &Path) -> Output {
+    Command::new("python3")
+        .arg("-I")
+        .arg(agent_dir().join("slath-task-token"))
+        .arg("token")
+        .env_clear()
+        .env("XDG_RUNTIME_DIR", dir)
+        .env("SLATH_URL", url)
+        .env("SLATH_CLAIM_TOKEN", "slath_bot_notreal")
+        .env("SLATH_WORK_ORDER", "alice/demo/1")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn conf_agent_28_tokens_go_only_to_the_instance() {
+    let dir = tempfile::tempdir().unwrap();
+    // Plain HTTP only on this machine, and no credentials in the address.
+    for url in ["http://example.org", "https://user:pw@example.org"] {
+        let out = cache_at(url, dir.path());
+        assert!(!out.status.success(), "{url}");
+        assert!(out.stdout.is_empty());
+        assert!(!stderr(&out).contains("pw"), "{}", stderr(&out));
+    }
+    let out = cache_at("http://localhost:9", dir.path());
+    assert!(stderr(&out).contains("can't reach"), "{}", stderr(&out));
+
+    // An instance that redirects: the claim fails, and the token never
+    // reaches where the redirect points.
+    let elsewhere = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    elsewhere.set_nonblocking(true).unwrap();
+    let target = elsewhere.local_addr().unwrap();
+    let instance = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = instance.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let (mut c, _) = instance.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = c.read(&mut buf).unwrap();
+        let reply = format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://{target}/steal\r\n\
+             Content-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        c.write_all(reply.as_bytes()).unwrap();
+    });
+    let out = cache_at(&format!("http://{addr}"), dir.path());
+    server.join().unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("gave 302"), "{}", stderr(&out));
+    assert!(out.stdout.is_empty());
+    assert!(elsewhere.accept().is_err(), "the redirect was followed");
 }
 
 impl Setup {
