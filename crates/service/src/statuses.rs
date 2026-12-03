@@ -388,6 +388,15 @@ impl Services {
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let oid = ObjectId::parse(oid).map_err(|_| ServiceError::NotFound)?;
+        // A work order's content trust hides commits that only withheld
+        // merge requests reach; their statuses (annotations name paths and
+        // lines of that code) go with them.
+        if self
+            .content_trust_hides_commit(subject, a.repo.id, &oid)
+            .await?
+        {
+            return Err(ServiceError::NotFound);
+        }
         let all = slath_db::statuses::for_commit(&self.pool, a.repo.id, oid.as_str()).await?;
         Ok(latest_per_context(&all))
     }

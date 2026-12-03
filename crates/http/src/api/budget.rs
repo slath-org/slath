@@ -82,6 +82,11 @@ pub async fn byte_budget(req: Request, next: Next) -> Response {
     let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
         return AppError::internal(&"an agent read isn't JSON").into_response();
     };
+    // A merge request that content trust withholds is a placeholder with
+    // nothing to cut; filling in empty parts would make it look read.
+    if v.get("withheld") == Some(&Value::Bool(true)) {
+        return Response::from_parts(parts, Body::from(bytes));
+    }
     let model = match kind {
         Kind::Iteration => Model::iteration(v, path.trim_end_matches("/iteration")),
         Kind::State => Model::state(v),

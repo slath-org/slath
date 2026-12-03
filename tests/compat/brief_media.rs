@@ -448,6 +448,23 @@ fn conf_agent_27_task_tokens_fetch_images_by_their_content_trust() {
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(fetch(&w, &task, &bobs), 200);
     assert_eq!(fetch(&w, &task, &carols), 404);
+    // The member's comment, with the link to its image, is a placeholder
+    // that says why.
+    let r = w.api(&task, "GET", "/merge-requests/2/comments", None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert!(!r.body.contains(&carols), "{}", r.body);
+    let v = r.json();
+    let items = v
+        .as_array()
+        .or_else(|| v["items"].as_array())
+        .unwrap()
+        .clone();
+    assert!(
+        items.iter().any(|c| c["withheld"] == true
+            && c["reason"] == "content_trust"
+            && c["origin"] == "member"),
+        "{items:?}"
+    );
     // People see them all.
     assert_eq!(fetch(&w, &w.alice, &carols), 200);
 

@@ -305,7 +305,7 @@ Everything else reaches the task token as a placeholder, on every
 surface (the API, MCP, the iteration endpoint, and the state reads):
 
 ```json
-{"withheld": true, "untrusted_content": true, "origin": "outside_contributor", "id": "…"}
+{"withheld": true, "untrusted_content": true, "origin": "outside_contributor", "reason": "content_trust", "id": "…"}
 ```
 
 The placeholder keeps the item's `id` or `number` and its place in a
@@ -324,7 +324,8 @@ text from below the level is withheld as a whole: its title, diff,
 commits, threads, and iteration all answer with
 `{"withheld": true, "merge_request": <n>, "reason": "content_trust", …}`,
 its refs (`mr/<n>` and `refs/merge-requests/<n>/…`) aren't advertised to
-the task token's fetches, and its commits aren't served by ID. That's
+the task token's fetches, and its commits and their statuses aren't
+served by ID. A `max_bytes` budget leaves the placeholder as it is. That's
 the case when its author, or anyone who pushed one of its revisions,
 stands below the level, as for a fork merge request from an outside
 contributor. The repository's own branches were pushed by people with

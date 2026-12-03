@@ -130,6 +130,7 @@ fn placeholder(m: &Map<String, Value>, origin: Origin) -> Value {
     p.insert("withheld".into(), Value::Bool(true));
     p.insert("untrusted_content".into(), Value::Bool(true));
     p.insert("origin".into(), Value::String(origin.as_str().into()));
+    p.insert("reason".into(), Value::String("content_trust".into()));
     for k in ["id", "number"] {
         if let Some(v) = m.get(k) {
             p.insert(k.into(), v.clone());
@@ -168,7 +169,7 @@ mod tests {
         assert_eq!(
             v["items"][1],
             json!({"withheld": true, "untrusted_content": true,
-                   "origin": "outside_contributor", "id": "b"})
+                   "origin": "outside_contributor", "reason": "content_trust", "id": "b"})
         );
         assert_eq!(v["items"][2]["title"], "t");
         filter(ContentTrust::Writers).redact(&mut v);

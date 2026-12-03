@@ -150,6 +150,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Text a work order's content trust withholds now says why in its placeholder, `"reason": "content_trust"`, as withheld merge requests and images do.
 - Context records whose initiating person was deleted show a deleted user instead of the name.
 - A person who loses write access no longer answers for merge requests; until a writer takes responsibility they can't be marked ready or merged.
 - Work orders stop, and their task tokens fail at once, when the person who delegated them loses write access; the API's `end_cause` and the page say why.
@@ -166,6 +167,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Iteration and state reads with `max_bytes` return a withheld merge request's placeholder unchanged instead of adding empty parts to it.
 - Git over HTTPS tells a token without the `repo:read` scope that it needs it, instead of saying it may not push.
 - A push no longer fails with "unable to migrate objects to permanent storage" when repository maintenance runs at the same moment; pushes wait for it.
 - On narrow screens the top bar shows the logo without the product name, so it stays one row and the page no longer jumps down once the actions button appears.
@@ -187,6 +189,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The uploader and repository admins can remove an attachment (Remove image, or `DELETE` in the API); its bytes are deleted at once and pages say who removed it.
 - A stored `Idempotency-Key` result is replayed only to the credential that made it (a work order's renewed task token counts as the same).
 - Stored `Idempotency-Key` results are deleted after their 24 hours instead of staying in the database.
+- A work order's task token gets 404 for the statuses of a commit that only merge requests withheld by its content trust reach.
 - Claiming a work order whose bot or delegating person lost write access ends it with 409 `ended` instead of returning a token that fails at once.
 - The agent sandbox's token helper never follows redirects, needs `https://` unless the instance is on the same machine, and accepts no password in the URL.
 - Commands that `slath-task-token exec` starts no longer get the claim token's variables, so they can't claim the order again.

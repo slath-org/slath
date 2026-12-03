@@ -142,7 +142,7 @@ fn conf_agent_19_text_below_the_level_reaches_task_tokens_as_placeholders() {
     assert_eq!(
         issue2,
         json!({"withheld": true, "untrusted_content": true,
-               "origin": "outside_contributor", "number": 2})
+               "origin": "outside_contributor", "reason": "content_trust", "number": 2})
     );
     for (tool, args) in [
         ("list_issues", json!({"ns": "alice", "repo": "demo"})),
@@ -331,6 +331,9 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
             "/revisions",
             "/iteration",
             "/state",
+            // A budget leaves the placeholder as it is.
+            "/iteration?max_bytes=1024",
+            "/state?max_bytes=1024",
         ] {
             let r = w.api(&task, "GET", &format!("/merge-requests/{n}{sub}"), None);
             assert_eq!(r.status, 200, "{sub}: {}", r.body);
@@ -349,6 +352,7 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
         for path in [
             format!("/commits/{head}"),
             format!("/commits/{head}/diff"),
+            format!("/commits/{head}/statuses"),
             format!("/commits?ref={head}"),
             format!("/commits?ref=mr/{n}"),
             format!("/tree?ref={head}"),
@@ -358,6 +362,8 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
         }
         // A person reads it all.
         let r = w.api(&w.carol, "GET", &format!("/commits/{head}"), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        let r = w.api(&w.carol, "GET", &format!("/commits/{head}/statuses"), None);
         assert_eq!(r.status, 200, "{}", r.body);
     }
     let list = w.api(&task, "GET", "/merge-requests?state=all", None);
