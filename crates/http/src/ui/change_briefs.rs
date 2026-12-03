@@ -719,6 +719,10 @@ struct SlotView {
     /// Where it points, one place per line.
     places: String,
     extra: Vec<(String, &'static str, String)>,
+    /// Its images: field ID prefix (`item-effect-0-media-1`), the
+    /// attachment, where the picture is, its text alternative, and its
+    /// role, and the label of its text alternative.
+    media: Vec<(String, String, String, String, String, String)>,
 }
 
 #[derive(Template)]
@@ -742,6 +746,8 @@ struct FormPage {
     /// The field to focus (the item just added).
     focus: Option<String>,
     errors: Vec<FieldError>,
+    /// What the images just uploaded lost: metadata that looked secret.
+    notices: Vec<String>,
 }
 
 impl FormPage {
@@ -754,10 +760,28 @@ impl FormPage {
     }
 }
 
-/// The form's items: for each kind, its items in order (text, before,
-/// after, and the places it points at, one per line).
+/// One item in the form: text, before, after, and the places it points
+/// at (one per line), and its images.
 #[derive(Default, Clone)]
-struct Slots(Vec<(Kind, Vec<[String; 4]>)>);
+struct Slot {
+    fields: [String; 4],
+    media: Vec<MediaSlot>,
+}
+
+/// An image of an item in the form: the attachment, its text
+/// alternative, its role (`before`, `after`, or empty), and whether it's
+/// left out.
+#[derive(Default, Clone)]
+struct MediaSlot {
+    id: String,
+    alt: String,
+    role: String,
+    drop: bool,
+}
+
+/// The form's items, for each kind in order.
+#[derive(Default, Clone)]
+struct Slots(Vec<(Kind, Vec<Slot>)>);
 
 impl Slots {
     fn of_items(items: &[Item]) -> Self {
@@ -768,8 +792,8 @@ impl Slots {
                     let mine = items
                         .iter()
                         .filter(|it| it.kind == *k)
-                        .map(|it| {
-                            [
+                        .map(|it| Slot {
+                            fields: [
                                 it.text.clone(),
                                 it.before.clone().unwrap_or_default(),
                                 it.after.clone().unwrap_or_default(),
@@ -778,7 +802,17 @@ impl Slots {
                                     .map(Anchor::notation)
                                     .collect::<Vec<_>>()
                                     .join("\n"),
-                            ]
+                            ],
+                            media: it
+                                .media
+                                .iter()
+                                .map(|m| MediaSlot {
+                                    id: m.id.clone(),
+                                    alt: m.alt.clone(),
+                                    role: m.role.map(|r| r.as_str().to_owned()).unwrap_or_default(),
+                                    drop: false,
+                                })
+                                .collect(),
                         })
                         .collect();
                     (*k, mine)
@@ -787,7 +821,8 @@ impl Slots {
         )
     }
 
-    /// Reads `item-<kind>-<n>-<text|before|after|anchors>` fields.
+    /// Reads `item-<kind>-<n>-<text|before|after|anchors>` fields, and
+    /// `item-<kind>-<n>-media-<j>-<id|alt|role|drop>` for its images.
     fn of_form(fields: &[(String, String)]) -> Self {
         let mut out = Self::of_items(&[]);
         for (key, value) in fields {
@@ -802,6 +837,38 @@ impl Slots {
             let (Some(kind), Ok(n)) = (Kind::parse(kind), n.parse::<usize>()) else {
                 continue;
             };
+            // A form names at most a few dozen items per kind.
+            if n > 200 {
+                continue;
+            }
+            let Some((_, slots)) = out.0.iter_mut().find(|(k, _)| *k == kind) else {
+                continue;
+            };
+            if slots.len() <= n {
+                slots.resize(n + 1, Slot::default());
+            }
+            let slot = &mut slots[n];
+            if let Some(rest) = part.strip_prefix("media-") {
+                let Some((j, what)) = rest.split_once('-') else {
+                    continue;
+                };
+                let Ok(j) = j.parse::<usize>() else { continue };
+                if j > 100 {
+                    continue;
+                }
+                if slot.media.len() <= j {
+                    slot.media.resize(j + 1, MediaSlot::default());
+                }
+                let m = &mut slot.media[j];
+                match what {
+                    "id" => m.id.clone_from(value),
+                    "alt" => m.alt.clone_from(value),
+                    "role" => m.role.clone_from(value),
+                    "drop" => m.drop = true,
+                    _ => {}
+                }
+                continue;
+            }
             let at = match part {
                 "text" => 0,
                 "before" => 1,
@@ -809,18 +876,41 @@ impl Slots {
                 "anchors" => 3,
                 _ => continue,
             };
-            // A form names at most a few dozen items per kind.
-            if n > 200 {
-                continue;
-            }
-            if let Some((_, slots)) = out.0.iter_mut().find(|(k, _)| *k == kind) {
-                if slots.len() <= n {
-                    slots.resize(n + 1, Default::default());
-                }
-                slots[n][at].clone_from(value);
+            slot.fields[at].clone_from(value);
+        }
+        // Images left out, and slots of no image, go.
+        for (_, slots) in &mut out.0 {
+            for slot in slots {
+                slot.media.retain(|m| !m.drop && !m.id.is_empty());
             }
         }
         out
+    }
+
+    /// Adds the attachment `id` to the item whose fields start with
+    /// `item` (`item-effect-0`); returns the new image's alt field.
+    fn attach(&mut self, item: &str, id: String) -> Option<String> {
+        let rest = item.strip_prefix("item-")?;
+        let (kind, n) = rest.split_once('-')?;
+        let (kind, n) = (Kind::parse(kind)?, n.parse::<usize>().ok()?);
+        let (_, slots) = self.0.iter_mut().find(|(k, _)| *k == kind)?;
+        let slot = slots.get_mut(n)?;
+        slot.media.push(MediaSlot {
+            id,
+            ..MediaSlot::default()
+        });
+        Some(format!("{item}-media-{}-alt", slot.media.len() - 1))
+    }
+
+    /// The text alternative field of the last image of the item whose
+    /// fields start with `item`.
+    fn last_image_alt(&self, item: &str) -> Option<String> {
+        let rest = item.strip_prefix("item-")?;
+        let (kind, n) = rest.split_once('-')?;
+        let (kind, n) = (Kind::parse(kind)?, n.parse::<usize>().ok()?);
+        let (_, slots) = self.0.iter().find(|(k, _)| *k == kind)?;
+        let last = slots.get(n)?.media.len().checked_sub(1)?;
+        Some(format!("{item}-media-{last}-alt"))
     }
 
     /// The items to save, and each one's field ID prefix; items with
@@ -830,10 +920,10 @@ impl Slots {
         let mut ids = Vec::new();
         for (kind, slots) in &self.0 {
             for (n, slot) in slots.iter().enumerate() {
-                if slot.iter().all(|v| v.trim().is_empty()) {
+                if slot.fields.iter().all(|v| v.trim().is_empty()) && slot.media.is_empty() {
                     continue;
                 }
-                let [text, before, after, places] = slot;
+                let [text, before, after, places] = &slot.fields;
                 let mut v = serde_json::json!({"kind": kind.as_str(), "text": text});
                 if *kind == Kind::Effect {
                     v["before"] = before.clone().into();
@@ -842,6 +932,19 @@ impl Slots {
                 let anchors: Vec<Anchor> = places.lines().filter_map(Anchor::parse).collect();
                 if !anchors.is_empty() {
                     v["anchors"] = serde_json::to_value(anchors).unwrap_or_default();
+                }
+                if !slot.media.is_empty() {
+                    v["media"] = slot
+                        .media
+                        .iter()
+                        .map(|m| {
+                            let mut x = serde_json::json!({"id": m.id, "alt": m.alt});
+                            if !m.role.is_empty() {
+                                x["role"] = m.role.clone().into();
+                            }
+                            x
+                        })
+                        .collect();
                 }
                 items.push(v);
                 ids.push(format!("item-{}-{n}", kind.as_str()));
@@ -878,7 +981,7 @@ impl Slots {
 
     /// The groups of the kinds that have items; the others are a choice
     /// away in "Add an item".
-    fn groups(&self) -> Vec<GroupView> {
+    fn groups(&self, repo: &str) -> Vec<GroupView> {
         self.0
             .iter()
             .filter(|(_, slots)| !slots.is_empty())
@@ -891,7 +994,8 @@ impl Slots {
                     items: slots
                         .iter()
                         .enumerate()
-                        .map(|(n, [text, before, after, places])| {
+                        .map(|(n, slot)| {
+                            let [text, before, after, places] = &slot.fields;
                             let id = format!("item-{}-{n}", kind.as_str());
                             let name = if slots.len() > 1 {
                                 format!("{label} {}", n + 1)
@@ -915,6 +1019,21 @@ impl Slots {
                                 } else {
                                     Vec::new()
                                 },
+                                media: slot
+                                    .media
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(j, m)| {
+                                        (
+                                            format!("{id}-media-{j}"),
+                                            m.id.clone(),
+                                            format!("{repo}/attachments/{}/image", m.id),
+                                            m.alt.clone(),
+                                            m.role.clone(),
+                                            format!("Image {}: what it shows", j + 1),
+                                        )
+                                    })
+                                    .collect(),
                                 id,
                             }
                         })
@@ -925,6 +1044,10 @@ impl Slots {
     }
 }
 
+/// What the form was sent with: its items, where it belongs, errors, the
+/// field to focus, and notes about the images just uploaded.
+type FormValues = (Slots, String, Vec<FieldError>, Option<String>, Vec<String>);
+
 /// The form page's frame for merge request `n`'s change `change` (its
 /// own brief without one), with `values` typed so far (and errors), or
 /// the brief there is: the latest version's (or revision's), else the
@@ -934,7 +1057,7 @@ async fn form_page(
     s: &slath_core::authz::Subject,
     (ns, repo, n, change): (&str, &str, i32, Option<&str>),
     ctx: PageCtx,
-    values: Option<(Slots, String, Vec<FieldError>, Option<String>)>,
+    values: Option<FormValues>,
 ) -> Result<Response, AppError> {
     let (a, m) = state.services.mr(s, ns, repo, n).await?;
     if !slath_service::Services::may_write_brief(s, &a, &m) || m.revisions < 1 {
@@ -991,7 +1114,7 @@ async fn form_page(
             )
         }
     };
-    let (slots, at, errors, focus) = match values {
+    let (slots, at, errors, focus, notices) = match values {
         Some(v) => v,
         None => {
             let items = current
@@ -1006,7 +1129,7 @@ async fn form_page(
             {
                 first.push(Default::default());
             }
-            (slots, at, Vec::new(), None)
+            (slots, at, Vec::new(), None, Vec::new())
         }
     };
     let status = if errors.is_empty() {
@@ -1036,10 +1159,11 @@ async fn form_page(
         action: format!("{page_url}/brief"),
         back: page_url,
         at,
-        groups: slots.groups(),
+        groups: slots.groups(&format!("/{ns}/{repo}")),
         kinds: slots.kinds(),
         focus,
         errors,
+        notices,
         ctx,
     });
     *res.status_mut() = status;
@@ -1082,7 +1206,14 @@ fn field_of(pointer: &str, ids: &[String]) -> String {
     ) {
         (Some("items"), Some(i)) if i < ids.len() => {
             let part = parts.next().unwrap_or("text");
-            format!("{}-{part}", ids[i])
+            match (part, parts.next(), parts.next()) {
+                // The item's images as a whole: at its file field; one
+                // image: at its text alternative, or its role.
+                ("media", None, _) => format!("{}-files", ids[i]),
+                ("media", Some(j), Some("role")) => format!("{}-media-{j}-role", ids[i]),
+                ("media", Some(j), _) => format!("{}-media-{j}-alt", ids[i]),
+                _ => format!("{}-{part}", ids[i]),
+            }
         }
         // No items at all: at the first one, what the change is for.
         (Some("items"), None) => "item-motivation-0-text".to_owned(),
@@ -1090,19 +1221,62 @@ fn field_of(pointer: &str, ids: &[String]) -> String {
     }
 }
 
+/// An image chosen in the form: the item's field prefix
+/// (`item-effect-0`), its file name, and its bytes.
+type Upload = (String, String, Vec<u8>);
+
+/// The form's fields, and the images chosen in it (multipart fields
+/// `item-<kind>-<n>-files`). The body was bounded by the CSRF check.
+async fn read_form(
+    state: &AppState,
+    req: axum::extract::Request,
+) -> Result<(Vec<(String, String)>, Vec<Upload>), AppError> {
+    use axum::extract::FromRequest;
+    let multipart = req
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("multipart/form-data"));
+    if !multipart {
+        let Form(fields) = Form::<Vec<(String, String)>>::from_request(req, state)
+            .await
+            .map_err(|_| AppError::bad_request("The form couldn't be read."))?;
+        return Ok((fields, Vec::new()));
+    }
+    let bad = || AppError::bad_request("The form couldn't be read.");
+    let mut form = axum::extract::Multipart::from_request(req, state)
+        .await
+        .map_err(|_| bad())?;
+    let (mut fields, mut files) = (Vec::new(), Vec::new());
+    while let Some(field) = form.next_field().await.map_err(|_| bad())? {
+        let name = field.name().unwrap_or_default().to_owned();
+        if let Some(item) = name.strip_suffix("-files") {
+            let filename = field.file_name().unwrap_or("image").to_owned();
+            let data = field.bytes().await.map_err(|_| bad())?;
+            if !data.is_empty() {
+                files.push((item.to_owned(), filename, data.to_vec()));
+            }
+        } else {
+            fields.push((name, field.text().await.map_err(|_| bad())?));
+        }
+    }
+    Ok((fields, files))
+}
+
 async fn write(
     State(state): State<AppState>,
     ctx: PageCtx,
     RequireSession(s): RequireSession,
     Path((ns, repo, n, change)): Path<(String, String, String, String)>,
-    Form(fields): Form<Vec<(String, String)>>,
+    req: axum::extract::Request,
 ) -> Result<Response, AppError> {
+    let form = read_form(&state, req).await?;
     save(
         &state,
         ctx,
         &s.subject,
         (&ns, &repo, &n, Some(&change)),
-        &fields,
+        form,
     )
     .await
 }
@@ -1112,9 +1286,66 @@ async fn write_mr(
     ctx: PageCtx,
     RequireSession(s): RequireSession,
     Path((ns, repo, n)): Path<(String, String, String)>,
-    Form(fields): Form<Vec<(String, String)>>,
+    req: axum::extract::Request,
 ) -> Result<Response, AppError> {
-    save(&state, ctx, &s.subject, (&ns, &repo, &n, None), &fields).await
+    let form = read_form(&state, req).await?;
+    save(&state, ctx, &s.subject, (&ns, &repo, &n, None), form).await
+}
+
+/// Stores the images chosen in the form as attachments and adds them to
+/// their items: the field to focus (the first new image's text
+/// alternative), the errors at each item's file field, and notes about
+/// metadata that was removed.
+async fn attach_uploads(
+    state: &AppState,
+    subject: &slath_core::authz::Subject,
+    (ns, repo): (&str, &str),
+    slots: &mut Slots,
+    uploads: Vec<Upload>,
+) -> Result<(Option<String>, Vec<FieldError>, Vec<String>), AppError> {
+    let a = state
+        .services
+        .attachment_upload_access(subject, ns, repo)
+        .await?;
+    let (mut focus, mut errors, mut notices) = (None, Vec::new(), Vec::new());
+    for (item, filename, data) in uploads {
+        let mut w = state.services.attachment_writer().await?;
+        if w.write(&data).await.is_err() {
+            errors.push(FieldError::new(
+                &format!("{item}-files"),
+                "too_large",
+                format!("{filename} is too large."),
+            ));
+            continue;
+        }
+        let staged = w.finish().await.map_err(|e| AppError::internal(&e))?;
+        match state
+            .services
+            .create_attachment(subject, &a, &filename, staged)
+            .await
+        {
+            Ok((att, warnings)) => {
+                let alt = slots.attach(&item, att.id.to_string());
+                focus = focus.or(alt);
+                notices.extend(warnings.into_iter().map(|w| {
+                    format!(
+                        "{filename}: its metadata ({}) had what looks like a secret ({}); \
+                         it was removed. Check that the picture doesn't show it.",
+                        w.place, w.description
+                    )
+                }));
+            }
+            Err(ServiceError::Invalid(e)) => {
+                errors.extend(e.into_iter().map(|e| FieldError {
+                    field: format!("{item}-files"),
+                    message: format!("{filename}: {}", e.message),
+                    ..e
+                }));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok((focus, errors, notices))
 }
 
 /// Saves the form's brief for `change` (the merge request's own without
@@ -1125,9 +1356,10 @@ async fn save(
     ctx: PageCtx,
     subject: &slath_core::authz::Subject,
     (ns, repo, n, change): (&str, &str, &str, Option<&str>),
-    fields: &[(String, String)],
+    (fields, uploads): (Vec<(String, String)>, Vec<Upload>),
 ) -> Result<Response, AppError> {
     let n: i32 = n.parse().map_err(|_| AppError::not_found())?;
+    let fields = fields.as_slice();
     let field = |name: &str| {
         fields
             .iter()
@@ -1137,6 +1369,34 @@ async fn save(
     };
     let at = field("at");
     let mut slots = Slots::of_form(fields);
+    // Images chosen show the form again with them, asking for their text
+    // alternatives, and save nothing yet.
+    if !uploads.is_empty() {
+        let (focus, errors, notices) =
+            attach_uploads(state, subject, (ns, repo), &mut slots, uploads).await?;
+        return form_page(
+            state,
+            subject,
+            (ns, repo, n, change),
+            ctx,
+            Some((slots, at, errors, focus, notices)),
+        )
+        .await;
+    }
+    // Images uploaded by the page's script come as IDs: the form comes
+    // back with them, asking what they show.
+    let attached = field("attached");
+    if !attached.is_empty() {
+        let focus = slots.last_image_alt(&attached);
+        return form_page(
+            state,
+            subject,
+            (ns, repo, n, change),
+            ctx,
+            Some((slots, at, Vec::new(), focus, Vec::new())),
+        )
+        .await;
+    }
     // Add shows the form again with one more empty item of the chosen
     // kind, saving nothing.
     if let Some(kind) = (!field("add").is_empty())
@@ -1153,7 +1413,7 @@ async fn save(
             subject,
             (ns, repo, n, change),
             ctx,
-            Some((slots, at, Vec::new(), focus)),
+            Some((slots, at, Vec::new(), focus, Vec::new())),
         )
         .await;
     }
@@ -1212,7 +1472,7 @@ async fn save(
                 subject,
                 (ns, repo, n, change),
                 ctx,
-                Some((slots, at, errors, None)),
+                Some((slots, at, errors, None, Vec::new())),
             )
             .await
         }
@@ -1260,7 +1520,7 @@ mod tests {
         assert_eq!(field_of("/items", &ids), "item-motivation-0-text");
         // Only kinds with items have a group (an empty one the form sent
         // still counts, so nothing typed vanishes).
-        let groups = slots.groups();
+        let groups = slots.groups("/al/re");
         let kinds: Vec<&str> = groups.iter().map(|g| g.kind).collect();
         assert_eq!(kinds, ["motivation", "effect", "risk"]);
         let names: Vec<String> = groups[1].items.iter().map(|s| s.name.clone()).collect();

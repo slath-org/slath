@@ -750,6 +750,30 @@ main > .repo-context {
 .brief-images figcaption {
   margin-block-start: var(--space-2);
 }
+/* An image in the brief form: a thumbnail beside its fields. While
+   images are dragged over an item, it's outlined as the place to drop. */
+.brief-form-image {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.brief-form-image img {
+  inline-size: 8rem;
+  max-block-size: 8rem;
+  object-fit: contain;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.brief-form-image-fields {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--space-3);
+}
+[data-brief-images].is-dropping {
+  outline: var(--focus-width) dashed var(--accent);
+  outline-offset: var(--space-2);
+}
 /* An effect with pictures: before and after side by side where both fit,
    one above the other otherwise. */
 .brief-sides {

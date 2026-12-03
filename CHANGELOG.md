@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The brief form attaches screenshots to an item by file choice, paste, or drop.
 - The change's page shows the images of brief items, an effect's Before and After side by side; a carried item links to the version with its images.
 - Comparing two versions' briefs lists images added and removed per item.
 - Brief items can show screenshots by API and MCP: still images the author uploaded, each with a text alternative, and for effects before or after.

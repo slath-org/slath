@@ -561,3 +561,130 @@ fn conf_agent_27_the_change_page_shows_images_under_their_items() {
     assert!(!cmp.contains("After image"), "{cmp}");
     assert!(!cmp.contains("Image: The page as a whole"), "{cmp}");
 }
+
+/// Sends the brief form of `page` as multipart, with `files` as
+/// `(field, name, bytes)`.
+fn submit_multipart(
+    c: &mut slath_tests::http::Client,
+    page: &str,
+    fields: &[(&str, &str)],
+    files: &[(&str, &str, &[u8])],
+) -> slath_tests::http::Resp {
+    let token = slath_tests::http::csrf_token(&c.get(page).body).unwrap();
+    let mut parts: Vec<(&str, Option<&str>, &[u8])> = vec![("_csrf", None, token.as_bytes())];
+    parts.extend(fields.iter().map(|(k, v)| (*k, None, v.as_bytes())));
+    parts.extend(files.iter().map(|(k, n, d)| (*k, Some(*n), *d)));
+    let (ct, body) = multipart(&parts);
+    c.request("POST", page, &[], Some((&ct, body)))
+}
+
+#[test]
+fn conf_agent_27_the_form_attaches_images_without_javascript() {
+    let w = World::start();
+    let change = open_mr(&w);
+    let page = format!("/alice/demo/merge-requests/2/changes/{change}");
+    let form = format!("{page}/brief");
+    let mut alice = w.s.login("alice", slath_tests::server::PASSWORD);
+    let png = encoded(image::ImageFormat::Png);
+    // Choosing an image shows the form again with it, asking what it
+    // shows, and saves nothing yet.
+    let r = submit_multipart(
+        &mut alice,
+        &form,
+        &[("item-motivation-0-text", "Links were hard to see.")],
+        &[("item-motivation-0-files", "shot.png", &png)],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert!(r.body.contains("Image 1: what it shows"), "{}", r.body);
+    assert!(
+        r.body.contains("id=\"item-motivation-0-media-0-alt\" name=\"item-motivation-0-media-0-alt\" rows=\"2\" autocomplete=\"off\" autofocus"),
+        "{}",
+        r.body
+    );
+    assert!(
+        !r.body.contains("name=\"item-motivation-0-media-0-role\""),
+        "only effects"
+    );
+    let id = r
+        .body
+        .split("name=\"item-motivation-0-media-0-id\" value=\"")
+        .nth(1)
+        .and_then(|x| x.split('"').next())
+        .unwrap()
+        .to_owned();
+    let briefs = format!("/merge-requests/2/changes/{change}/briefs");
+    assert_eq!(
+        w.api(&w.alice, "GET", &briefs, None).json()["items"],
+        json!([])
+    );
+    // Saving without describing it shows the error at its field.
+    let base = [
+        ("item-motivation-0-text", "Links were hard to see."),
+        ("item-motivation-0-media-0-id", id.as_str()),
+    ];
+    let r = submit_multipart(&mut alice, &form, &base, &[]);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(
+        r.body
+            .contains("id=\"item-motivation-0-media-0-alt-error\""),
+        "{}",
+        r.body
+    );
+    let mut described = base.to_vec();
+    described.push(("item-motivation-0-media-0-alt", "Grey links on white"));
+    let r = submit_multipart(&mut alice, &form, &described, &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let shown = alice.get(&page).body;
+    assert!(
+        shown.contains("alt=\"Grey links on white\"") && shown.contains(&id),
+        "{shown}"
+    );
+    assert!(shown.contains("Remove image"), "{shown}");
+    // A reader sees it without the remove link.
+    let carol =
+        w.s.login("carol", slath_tests::server::PASSWORD)
+            .get(&page)
+            .body;
+    assert!(carol.contains("alt=\"Grey links on white\""), "{carol}");
+    assert!(!carol.contains("Remove image"), "{carol}");
+    // Leaving it out drops it from the next edit.
+    let mut dropped = described.clone();
+    dropped.push(("item-motivation-0-media-0-drop", "1"));
+    assert_eq!(
+        submit_multipart(&mut alice, &form, &dropped, &[]).status,
+        303
+    );
+    let r = w.api(&w.alice, "GET", &briefs, None);
+    assert!(
+        r.json()["items"][0]["items"][0].get("media").is_none(),
+        "{}",
+        r.body
+    );
+    // An animated image is refused at the item's file field.
+    let r = submit_multipart(
+        &mut alice,
+        &form,
+        &[("item-motivation-0-text", "x")],
+        &[("item-motivation-0-files", "a.gif", &animated_gif())],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let r = submit_multipart(
+        &mut alice,
+        &form,
+        &[
+            ("item-motivation-0-text", "x"),
+            (
+                "item-motivation-0-media-0-id",
+                r.body
+                    .split("name=\"item-motivation-0-media-0-id\" value=\"")
+                    .nth(1)
+                    .and_then(|x| x.split('"').next())
+                    .unwrap(),
+            ),
+            ("item-motivation-0-media-0-alt", "Blinking"),
+        ],
+        &[],
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("animated ones aren"), "{}", r.body);
+}

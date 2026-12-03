@@ -587,8 +587,9 @@ fn seed_outcomes(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
 
 /// `brief/<project>`: a branch per project to open a merge request from
 /// and write a brief, without one yet; `mrbrief/<project>` the same with
-/// two changes, for the merge request's own brief (before the "Recently
-/// pushed" branch, which must be the newest without a merge request).
+/// two changes, for the merge request's own brief; `briefimg/<project>`
+/// one change for a brief with images (before the "Recently pushed"
+/// branch, which must be the newest without a merge request).
 fn seed_brief_branches(git: &GitClient, w: &Path, url: &str) {
     // One push for all of them keeps the server's start quick.
     let mut push = vec!["push".to_owned(), "-q".to_owned(), url.to_owned()];
@@ -612,6 +613,19 @@ fn seed_brief_branches(git: &GitClient, w: &Path, url: &str) {
                 &["commit", "-q", "-m", &format!("Brief step {step} for {p}")],
             );
         }
+        push.push(branch);
+        let branch = format!("briefimg/{p}");
+        git.ok(w, &["switch", "-q", "-c", &branch, "main"]);
+        std::fs::write(
+            w.join(format!("briefimg-{p}.css")),
+            "a { text-decoration: underline; }\n",
+        )
+        .unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(
+            w,
+            &["commit", "-q", "-m", &format!("Underline links for {p}")],
+        );
         push.push(branch);
     }
     git.ok(w, &push.iter().map(String::as_str).collect::<Vec<_>>());

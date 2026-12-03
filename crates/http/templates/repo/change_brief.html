@@ -7,6 +7,37 @@
 <textarea id="{{ aid }}" name="{{ aid }}" rows="1" autocomplete="off" spellcheck="false" autocapitalize="none" data-places{% call f::described(aid, "", aerror) %}{% endcall %}>{{ it.places }}</textarea>
 {%- endcall %}
 {%- endmacro -%}
+{%- macro images(it, effect) -%}
+{%- for (mid, id, src, alt, role, alabel) in it.media.iter() %}
+<div class="brief-form-image">
+  <img src="{{ src }}" alt="" loading="lazy">
+  <div class="brief-form-image-fields">
+    <input type="hidden" name="{{ mid }}-id" value="{{ id }}">
+    {%- let aid = format!("{}-alt", mid) %}
+    {%- let aerror = self.error(aid).unwrap_or_default() %}
+    {%- call f::field(aid, alabel, "For people who can't see it.", aerror) %}
+    <textarea id="{{ aid }}" name="{{ aid }}" rows="2" autocomplete="off"{% if focus.as_deref() == Some(aid.as_str()) %} autofocus{% endif %}{% call f::described(aid, "For people who can't see it.", aerror) %}{% endcall %}>{{ alt }}</textarea>
+    {%- endcall %}
+    {%- if effect %}
+    {%- let rid = format!("{}-role", mid) %}
+    {%- call f::question(rid, "Shows", "", self.error(rid).unwrap_or_default()) %}
+    <div class="cluster">
+    {%- call f::option("radio", format!("{}-item", rid), rid, "", "The effect", role.is_empty()) %}{% endcall %}
+    {%- call f::option("radio", format!("{}-before", rid), rid, "before", "Before", role == "before") %}{% endcall %}
+    {%- call f::option("radio", format!("{}-after", rid), rid, "after", "After", role == "after") %}{% endcall %}
+    </div>
+    {%- endcall %}
+    {%- endif %}
+    {%- call f::option("checkbox", format!("{}-drop", mid), format!("{}-drop", mid), "1", "Leave it out") %}{% endcall %}
+  </div>
+</div>
+{%- endfor %}
+{%- let fid = format!("{}-files", it.id) %}
+{%- let ferror = self.error(fid).unwrap_or_default() %}
+{%- call f::field(fid, "Add images", "Still PNG, JPEG, WebP, or GIF screenshots; you describe each one next. Slath removes their metadata but can't check what they show.", ferror, true) %}
+<input id="{{ fid }}" name="{{ fid }}" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif"{% call f::described(fid, "x", ferror) %}{% endcall %}>
+{%- endcall %}
+{%- endmacro -%}
 {% block content %}
 <div class="page">
 {% include "repo/header.html" %}
@@ -23,8 +54,11 @@
 {% endfor %}</pre>
 {%- endcall %}
 {%- endif %}
-<form method="post" action="{{ action }}" class="form-layout-wide" novalidate>
+<form method="post" action="{{ action }}" class="form-layout-wide" enctype="multipart/form-data" novalidate>
 {% include "settings/errors.html" %}
+  {%- for note in notices %}
+  {%- call msg::notice("warning") %}<p>{{ note }}</p>{% endcall %}
+  {%- endfor %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="at" value="{{ at }}">
   {%- for g in groups %}
@@ -34,7 +68,7 @@
   {%- let tid = format!("{}-text", it.id) %}
   {%- let terror = self.error(tid).unwrap_or_default() %}
   {%- if Self::is_effect(g.kind) %}
-  <fieldset class="field-group">
+  <fieldset class="field-group" data-brief-images="{{ it.id }}" data-media-count="{{ it.media.len() }}" data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments">
     <legend class="visually-hidden">{{ it.name }}</legend>
     {%- call f::field(tid, it.label, "", terror) %}
     <textarea id="{{ tid }}" name="{{ tid }}" rows="3" autocomplete="off"{% if focus.as_deref() == Some(tid.as_str()) %} autofocus{% endif %}{% call f::described(tid, "", terror) %}{% endcall %}>{{ it.text }}</textarea>
@@ -46,14 +80,16 @@
     {%- endcall %}
     {%- endfor %}
     {%- call places(it) %}{% endcall %}
+    {%- call images(it, true) %}{% endcall %}
   </fieldset>
   {%- else %}
-  <fieldset class="field-group">
+  <fieldset class="field-group" data-brief-images="{{ it.id }}" data-media-count="{{ it.media.len() }}" data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments">
     <legend class="visually-hidden">{{ it.name }}</legend>
     {%- call f::field(tid, it.label, "", terror) %}
     <textarea id="{{ tid }}" name="{{ tid }}" rows="3" autocomplete="off"{% if focus.as_deref() == Some(tid.as_str()) %} autofocus{% endif %}{% call f::described(tid, "", terror) %}{% endcall %}>{{ it.text }}</textarea>
     {%- endcall %}
     {%- call places(it) %}{% endcall %}
+    {%- call images(it, false) %}{% endcall %}
   </fieldset>
   {%- endif %}
   {%- endfor %}

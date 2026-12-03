@@ -626,6 +626,11 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
   most 10 per item and 50 across a revision's briefs (`[limits]
   brief_item_media` and `brief_revision_media`). Otherwise the brief is
   refused with the image's place, such as `/items/1/media/0/alt`.
+  In the brief form on the change's page, each item has **Add images**:
+  choose files, or paste or drop them on the item, then say what each
+  one shows and, for an effect, whether it shows the effect, Before, or
+  After; **Leave it out** drops one from the next edit. The page shows
+  an effect's Before and After images side by side where they fit.
   Readers get each image's `content_type`, `sha256`, and `url`, which
   serves the bytes to a token that can read the repository. An image is
   your claim like the text: it can show an old build. Images belong to
