@@ -31,7 +31,7 @@ text = "A person who lost write access to a repository no longer answers for its
 [[action]]
 id = "attachment-metadata"
 severity = "recommended"
-text = "Images attached from now on are stored without their metadata, which is scanned for secrets first: an upload whose metadata holds a secret is refused while push protection blocks. Images attached before the upgrade keep theirs. Images over 40 million pixels are refused; raise [limits] image_max_pixels to allow larger ones."
+text = "Images attached from now on are stored without their metadata, which is scanned for secrets first: an upload whose metadata holds a secret is refused while push protection blocks. Images attached before the upgrade keep theirs. Images over 40 million pixels, counting all frames of an animation together, are refused; raise [limits] image_max_pixels to allow larger ones."
 
 [[action]]
 id = "unchecked-facts"

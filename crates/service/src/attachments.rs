@@ -64,21 +64,48 @@ fn unreadable() -> ServiceError {
     )
 }
 
+/// "40 million", or "15,000" below a million.
+fn pixel_count(n: u64) -> String {
+    if n >= 1_000_000 {
+        return format!("{} million", n / 1_000_000);
+    }
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Strips an image and decodes the result's first frame, which must have
 /// the dimensions the container declares.
 fn clean_image(data: &[u8], max_pixels: u64) -> Result<Option<CleanImage>> {
     let Some(s) = image_meta::strip(data).map_err(|_| unreadable())? else {
         return Ok(None);
     };
+    if s.frame_pixels > max_pixels && s.animated {
+        return Err(ServiceError::invalid(
+            "file",
+            "image",
+            format!(
+                "The animation's frames have {} pixels together; images may have at most {}.",
+                pixel_count(s.frame_pixels),
+                pixel_count(max_pixels)
+            ),
+        ));
+    }
     if u64::from(s.width) * u64::from(s.height) > max_pixels {
         return Err(ServiceError::invalid(
             "file",
             "image",
             format!(
-                "The image is {}×{} pixels; images may have at most {} million pixels.",
+                "The image is {}×{} pixels; images may have at most {} pixels.",
                 s.width,
                 s.height,
-                max_pixels / 1_000_000
+                pixel_count(max_pixels)
             ),
         ));
     }
@@ -196,9 +223,9 @@ impl Services {
         if let Some(format) = Format::detect(&staged.head) {
             let data = staged.read().await.map_err(ServiceError::internal)?;
             let max = self.config.limits.image_max_pixels;
-            let img = tokio::task::spawn_blocking(move || clean_image(&data, max))
-                .await
-                .map_err(ServiceError::internal)??
+            let img = self
+                .decode_image(move || clean_image(&data, max))
+                .await??
                 .ok_or_else(unreadable)?;
             warnings = self.check_metadata(&a.repo, &img.metadata).await?;
             let mut w = self
@@ -521,6 +548,14 @@ fn escape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pixel_counts_read_as_numbers_people_say() {
+        assert_eq!(pixel_count(40_000_000), "40 million");
+        assert_eq!(pixel_count(15_000), "15,000");
+        assert_eq!(pixel_count(999_999), "999,999");
+        assert_eq!(pixel_count(100), "100");
+    }
 
     #[test]
     fn filenames_lose_paths_and_controls() {

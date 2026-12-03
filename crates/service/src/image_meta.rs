@@ -12,7 +12,9 @@
 //! Animation is read from the container alone (a GIF with more than one
 //! image, a PNG with `acTL`, a WebP with the animation flag or `ANIM`), so
 //! no frame is decoded to find it. An animated image keeps its animation
-//! chunks; it is offered as a download only.
+//! chunks; it is offered as a download only. Its frames' sizes are read
+//! from the container too, so that what decoding every frame costs is
+//! known before anything decodes it.
 
 use std::io::Read;
 
@@ -73,6 +75,10 @@ pub struct Stripped {
     pub width: u32,
     pub height: u32,
     pub animated: bool,
+    /// Width times height summed over every frame the container declares
+    /// (an image that isn't animated: its own); what a client decoding the
+    /// whole image pays.
+    pub frame_pixels: u64,
     /// The image without metadata.
     pub bytes: Vec<u8>,
     /// The removed metadata and the text of kept color profiles.
@@ -115,6 +121,19 @@ fn be32(b: &[u8]) -> u32 {
 
 fn le32(b: &[u8]) -> u32 {
     u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+}
+
+fn pixels(width: u32, height: u32) -> u64 {
+    u64::from(width) * u64::from(height)
+}
+
+/// A frame at `(x, y)` of `w × h` must lie inside its `cw × ch` canvas.
+fn inside(x: u32, y: u32, w: u32, h: u32, cw: u32, ch: u32) -> R<()> {
+    let fits = |at: u32, len: u32, max: u32| u64::from(at) + u64::from(len) <= u64::from(max);
+    if w == 0 || h == 0 || !fits(x, w, cw) || !fits(y, h, ch) {
+        return Err(Malformed);
+    }
+    Ok(())
 }
 
 fn le16(b: &[u8]) -> u32 {
@@ -177,6 +196,29 @@ fn png(data: &[u8]) -> R<Stripped> {
         _ => return Err(Malformed),
     };
     let animated = chunks.iter().any(|(k, ..)| k == b"acTL");
+    let (width, height) = (be32(&ihdr[0..4]), be32(&ihdr[4..8]));
+    // Each fcTL is a frame inside the canvas; the default image counts as
+    // well when no fcTL comes before its data (it isn't shown then, but
+    // decoders still read it).
+    let mut frame_pixels = 0;
+    let mut framed_default = false;
+    let mut seen_idat = false;
+    for (kind, body, _) in &chunks {
+        match kind {
+            b"IDAT" => seen_idat = true,
+            b"fcTL" if animated => {
+                let b = get(body, 4, 16)?;
+                let (w, h) = (be32(&b[0..4]), be32(&b[4..8]));
+                inside(be32(&b[8..12]), be32(&b[12..16]), w, h, width, height)?;
+                frame_pixels += pixels(w, h);
+                framed_default |= !seen_idat;
+            }
+            _ => {}
+        }
+    }
+    if !framed_default {
+        frame_pixels += pixels(width, height);
+    }
     let mut out = PNG_SIG.to_vec();
     let mut metadata = Vec::new();
     for (kind, body, whole) in chunks {
@@ -235,9 +277,10 @@ fn png(data: &[u8]) -> R<Stripped> {
     }
     Ok(Stripped {
         format: Format::Png,
-        width: be32(&ihdr[0..4]),
-        height: be32(&ihdr[4..8]),
+        width,
+        height,
         animated,
+        frame_pixels,
         bytes: out,
         metadata,
     })
@@ -347,6 +390,7 @@ fn jpeg(data: &[u8]) -> R<Stripped> {
         width,
         height,
         animated: false,
+        frame_pixels: pixels(width, height),
         bytes: out,
         metadata,
     })
@@ -379,6 +423,9 @@ fn gif(data: &[u8]) -> R<Stripped> {
     let mut metadata = Vec::new();
     let (mut width, mut height) = (le16(&screen[0..2]), le16(&screen[2..4]));
     let mut images = 0;
+    // Decoders clip a frame to the screen, but its data is as large as it
+    // declares: count that.
+    let mut frame_pixels = 0;
     loop {
         match get(data, at, 1)?[0] {
             0x3B => {
@@ -392,6 +439,7 @@ fn gif(data: &[u8]) -> R<Stripped> {
                     height = height.max(le16(&desc[6..8]));
                 }
                 images += 1;
+                frame_pixels += pixels(le16(&desc[4..6]), le16(&desc[6..8]));
                 let mut end = at + 10;
                 if desc[8] & 0x80 != 0 {
                     end += 3 << ((desc[8] & 7) + 1);
@@ -428,6 +476,7 @@ fn gif(data: &[u8]) -> R<Stripped> {
         width,
         height,
         animated: images > 1,
+        frame_pixels,
         bytes: out,
         metadata,
     })
@@ -454,6 +503,8 @@ fn webp(data: &[u8]) -> R<Stripped> {
     let mut body = Vec::new();
     let mut metadata = Vec::new();
     let mut dims = None;
+    // The frames of an animation: offset (in units of two pixels) and size.
+    let mut frames = Vec::new();
     for (kind, d, whole) in chunks {
         match &kind {
             b"VP8X" => {
@@ -482,7 +533,17 @@ fn webp(data: &[u8]) -> R<Stripped> {
                 body.extend_from_slice(whole);
             }
             b"ALPH" => body.extend_from_slice(whole),
-            b"ANIM" | b"ANMF" if animated => body.extend_from_slice(whole),
+            b"ANMF" if animated => {
+                let f = get(d, 0, 12)?;
+                frames.push((
+                    le24(&f[0..3]) * 2,
+                    le24(&f[3..6]) * 2,
+                    le24(&f[6..9]) + 1,
+                    le24(&f[9..12]) + 1,
+                ));
+                body.extend_from_slice(whole);
+            }
+            b"ANIM" if animated => body.extend_from_slice(whole),
             b"ICCP" => {
                 metadata.push(Metadata {
                     place: "WebP color profile",
@@ -501,6 +562,14 @@ fn webp(data: &[u8]) -> R<Stripped> {
         }
     }
     let (width, height) = dims.ok_or(Malformed)?;
+    let mut frame_pixels = 0;
+    for &(x, y, w, h) in &frames {
+        inside(x, y, w, h, width, height)?;
+        frame_pixels += pixels(w, h);
+    }
+    if frames.is_empty() {
+        frame_pixels = pixels(width, height);
+    }
     let mut out = b"RIFF".to_vec();
     out.extend(
         u32::try_from(body.len() + 4)
@@ -514,6 +583,7 @@ fn webp(data: &[u8]) -> R<Stripped> {
         width,
         height,
         animated,
+        frame_pixels,
         bytes: out,
         metadata,
     })
@@ -604,12 +674,52 @@ mod tests {
         assert_eq!(strip(&broken).unwrap().unwrap().bytes, png_with(&[]));
     }
 
+    /// An fcTL chunk's data: frame `seq` of `w × h` at `(x, y)`.
+    fn fctl(seq: u32, w: u32, h: u32, x: u32, y: u32) -> Vec<u8> {
+        let mut d = Vec::new();
+        for v in [seq, w, h, x, y] {
+            d.extend(v.to_be_bytes());
+        }
+        d.extend([0, 1, 0, 10, 0, 0]);
+        d
+    }
+
     #[test]
     fn apng_is_animated_and_keeps_its_frames() {
-        let file = png_with(&[(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]), (b"fcTL", &[0; 26])]);
+        let frame = fctl(0, 3, 2, 0, 0);
+        let file = png_with(&[(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]), (b"fcTL", &frame)]);
         let s = strip(&file).unwrap().unwrap();
         assert!(s.animated);
         assert_eq!(s.bytes, file);
+    }
+
+    #[test]
+    fn apng_frames_count_and_must_fit_the_canvas() {
+        // The default image is the first frame (its fcTL comes first),
+        // then two more: 6 + 6 + 2 pixels.
+        let (a, b, c) = (
+            fctl(0, 3, 2, 0, 0),
+            fctl(1, 3, 2, 0, 0),
+            fctl(2, 1, 2, 2, 0),
+        );
+        let file = png_with(&[
+            (b"acTL", &[0, 0, 0, 3, 0, 0, 0, 0]),
+            (b"fcTL", &a),
+            (b"fcTL", &b),
+            (b"fcTL", &c),
+        ]);
+        assert_eq!(strip(&file).unwrap().unwrap().frame_pixels, 14);
+        // A still image's own pixels.
+        assert_eq!(strip(&png_with(&[])).unwrap().unwrap().frame_pixels, 6);
+        // A frame past the canvas, or of no size, is malformed.
+        for bad in [
+            fctl(0, 3, 2, 1, 0),
+            fctl(0, 4, 2, 0, 0),
+            fctl(0, 0, 2, 0, 0),
+        ] {
+            let file = png_with(&[(b"acTL", &[0, 0, 0, 1, 0, 0, 0, 0]), (b"fcTL", &bad)]);
+            assert_eq!(strip(&file).unwrap_err(), Malformed);
+        }
     }
 
     #[test]
@@ -709,6 +819,13 @@ mod tests {
     }
 
     #[test]
+    fn gif_frames_count_as_large_as_they_declare() {
+        let (file, _) = gif_with(false, 3);
+        let s = strip(&file).unwrap().unwrap();
+        assert_eq!(s.frame_pixels, 3 * u64::from(s.width) * u64::from(s.height));
+    }
+
+    #[test]
     fn gif_with_many_frames_is_animated() {
         let (file, keep) = gif_with(false, 3);
         let s = strip(&file).unwrap().unwrap();
@@ -755,6 +872,29 @@ mod tests {
         assert_eq!(s.bytes, riff(&[webp_chunk(b"VP8X", &cleared), iccp, vp8l]));
         let places: Vec<_> = s.metadata.iter().map(|m| m.place).collect();
         assert_eq!(places, ["WebP color profile", "EXIF", "XMP"]);
+    }
+
+    #[test]
+    fn webp_frames_count_and_must_fit_the_canvas() {
+        // A 4 × 2 canvas; a frame is x/2, y/2, w-1, h-1 in 24 bits each.
+        let mut x = vec![0x02, 0, 0, 0];
+        x.extend([3, 0, 0, 1, 0, 0]);
+        let anmf = |fx: u8, w: u8, h: u8| {
+            let mut d = vec![fx, 0, 0, 0, 0, 0, w - 1, 0, 0, h - 1, 0, 0];
+            d.extend([0; 4]);
+            webp_chunk(b"ANMF", &d)
+        };
+        let anim = webp_chunk(b"ANIM", &[0; 6]);
+        let file = riff(&[
+            webp_chunk(b"VP8X", &x),
+            anim.clone(),
+            anmf(0, 4, 2),
+            anmf(1, 2, 2),
+        ]);
+        assert_eq!(strip(&file).unwrap().unwrap().frame_pixels, 12);
+        // At x = 2, a frame 3 wide passes the canvas.
+        let file = riff(&[webp_chunk(b"VP8X", &x), anim, anmf(1, 3, 2)]);
+        assert_eq!(strip(&file).unwrap_err(), Malformed);
     }
 
     #[test]

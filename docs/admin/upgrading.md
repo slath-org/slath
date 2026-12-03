@@ -212,8 +212,8 @@ same way, but you have to rename those yourself.
   metadata is scanned with push protection's rules first: where push
   protection blocks, an image whose metadata holds a secret is refused.
   Images attached earlier keep their metadata. Images over 40 million
-  pixels are refused; raise `[limits] image_max_pixels` if people attach
-  larger ones. `slath upgrade --check` lists this step.
+  pixels, counting all frames of an animation together, are refused;
+  raise `[limits] image_max_pixels` if people attach larger ones. `slath upgrade --check` lists this step.
 - **Rules on facts apply to what couldn't be checked.** A branch
   protection rule that asks a person to approve facts (dependencies,
   deleted tests, secrets, …) now also applies when a limit kept Slath

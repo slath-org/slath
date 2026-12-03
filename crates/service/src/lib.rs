@@ -130,6 +130,9 @@ pub struct Services {
     pub reference_limiter: Arc<references::Limiter>,
     /// Pushes per bot (`[limits] bot_pushes_per_hour`).
     pub bot_push_limiter: Arc<bot_control::PushLimiter>,
+    /// Image decodes running at once (`limits.image_max_concurrent`); each
+    /// may allocate up to eight bytes per allowed pixel.
+    pub image_decodes: Arc<tokio::sync::Semaphore>,
     /// Push protection's rules (built-in plus the configuration's).
     pub scan_rules: Arc<slath_core::secret_scan::RuleSet>,
     /// The names of all bots, cached.
@@ -155,6 +158,22 @@ pub fn one_name(s: &str) -> &str {
 }
 
 impl Services {
+    /// Runs an image decode on the blocking pool, at most
+    /// `limits.image_max_concurrent` at once; the others wait their turn.
+    pub(crate) async fn decode_image<T: Send + 'static>(
+        &self,
+        f: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T> {
+        let _permit = self
+            .image_decodes
+            .acquire()
+            .await
+            .map_err(ServiceError::internal)?;
+        tokio::task::spawn_blocking(f)
+            .await
+            .map_err(ServiceError::internal)
+    }
+
     #[must_use]
     pub fn new(
         pool: PgPool,
@@ -174,7 +193,11 @@ impl Services {
                 .rule_set()
                 .unwrap_or_else(|_| slath_core::secret_scan::RuleSet::built_in()),
         );
+        let image_decodes = Arc::new(tokio::sync::Semaphore::new(
+            config.limits.image_max_concurrent.max(1),
+        ));
         Self {
+            image_decodes,
             facts_cache: Arc::default(),
             scan_rules,
             pool,

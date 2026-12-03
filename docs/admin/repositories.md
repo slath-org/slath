@@ -399,7 +399,12 @@ ambiguous.
 - Images over `limits.image_max_pixels` (40 million by default) are
   refused, and so are images that don't decode. Animated GIF, PNG, and WebP
   images are kept but offered only as a download, never shown inline; only
-  their first frame is decoded.
+  their first frame is decoded. The limit counts all frames of an
+  animation together, as the file declares them, since whoever downloads
+  it decodes them all; a frame that doesn't fit the image is refused.
+- At most `limits.image_max_concurrent` (2 by default) images are decoded
+  at once, for attachments, avatars, and logos together; more uploads wait
+  their turn. Each decode may use up to eight bytes per allowed pixel.
 - The uploader and repository admins can remove an attachment: **Remove
   image** under an image they may remove, or
   `DELETE /api/v1/repos/{owner}/{repo}/attachments/{id}` (token scope

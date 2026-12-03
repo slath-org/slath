@@ -152,9 +152,7 @@ impl Services {
             }
             let data = data.clone();
             let f = field.clone();
-            let (bytes, content_type) = tokio::task::spawn_blocking(move || prepare(&f, &data))
-                .await
-                .map_err(ServiceError::internal)??;
+            let (bytes, content_type) = self.decode_image(move || prepare(&f, &data)).await??;
             prepared.push((*theme, bytes, content_type));
         }
         if prepared.is_empty() {

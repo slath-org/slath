@@ -227,39 +227,43 @@ fn conf_sec_09_images_over_the_pixel_limit_are_refused() {
     }
 }
 
-fn animated_gif(frames: usize) -> Vec<u8> {
+fn animated_gif(frames: usize, side: u32) -> Vec<u8> {
     let mut out = Vec::new();
     {
         let mut enc = image::codecs::gif::GifEncoder::new(&mut out);
         for i in 0..frames {
             let img =
-                image::RgbaImage::from_pixel(100, 100, image::Rgba([i as u8 * 30, 0, 0, 255]));
+                image::RgbaImage::from_pixel(side, side, image::Rgba([i as u8 * 30, 0, 0, 255]));
             enc.encode_frame(image::Frame::new(img)).unwrap();
         }
     }
     out
 }
 
-fn apng() -> Vec<u8> {
+fn apng(frames: u32, side: u32) -> Vec<u8> {
     let mut out = Vec::new();
     {
-        let mut enc = png::Encoder::new(&mut out, 4, 4);
+        let mut enc = png::Encoder::new(&mut out, side, side);
         enc.set_color(png::ColorType::Rgb);
-        enc.set_animated(2, 0).unwrap();
+        enc.set_animated(frames, 0).unwrap();
         let mut w = enc.write_header().unwrap();
-        w.write_image_data(&[10; 48]).unwrap();
-        w.write_image_data(&[200; 48]).unwrap();
+        for i in 0..frames {
+            w.write_image_data(&vec![i as u8 * 50; (side * side * 3) as usize])
+                .unwrap();
+        }
         w.finish().unwrap();
     }
     out
 }
 
-fn animated_webp() -> Vec<u8> {
-    // A lossless frame, wrapped in an animation.
-    let still = encoded(image::ImageFormat::WebP, 4, 4);
+/// `frames` lossless `side × side` frames at x = `x` on a `side × side`
+/// canvas.
+fn animated_webp(frames: usize, side: u32, x: u32) -> Vec<u8> {
+    let still = encoded(image::ImageFormat::WebP, side, side);
     let vp8l = &still[12..];
-    let mut anmf = vec![0; 6];
-    anmf.extend([3, 0, 0, 3, 0, 0, 100, 0, 0, 0]);
+    let le24 = |v: u32| v.to_le_bytes()[..3].to_vec();
+    let mut anmf = [le24(x / 2), le24(0), le24(side - 1), le24(side - 1)].concat();
+    anmf.extend([100, 0, 0, 0]);
     anmf.extend_from_slice(vp8l);
     let chunk = |kind: &[u8; 4], data: &[u8]| {
         let mut c = kind.to_vec();
@@ -270,13 +274,12 @@ fn animated_webp() -> Vec<u8> {
         }
         c
     };
-    let body = [
-        chunk(b"VP8X", &[0x02, 0, 0, 0, 3, 0, 0, 3, 0, 0]),
-        chunk(b"ANIM", &[0, 0, 0, 0, 0, 0]),
-        chunk(b"ANMF", &anmf),
-        chunk(b"ANMF", &anmf),
-    ]
-    .concat();
+    let mut vp8x = vec![0x02, 0, 0, 0];
+    vp8x.extend([le24(side - 1), le24(side - 1)].concat());
+    let mut body = [chunk(b"VP8X", &vp8x), chunk(b"ANIM", &[0, 0, 0, 0, 0, 0])].concat();
+    for _ in 0..frames {
+        body.extend(chunk(b"ANMF", &anmf));
+    }
     let mut v = b"RIFF".to_vec();
     v.extend(u32::try_from(body.len() + 4).unwrap().to_le_bytes());
     v.extend_from_slice(b"WEBP");
@@ -287,12 +290,11 @@ fn animated_webp() -> Vec<u8> {
 #[test]
 fn conf_sec_09_animated_images_are_only_downloads() {
     let (s, mut a, token) = setup();
-    // Three 100 × 100 frames: 30,000 pixels together, over the limit of
-    // 15,000, while one frame is within it.
+    // Three 50 × 50 frames: 7,500 pixels together, within the limit.
     for (name, file) in [
-        ("a.gif", animated_gif(3)),
-        ("a.png", apng()),
-        ("a.webp", animated_webp()),
+        ("a.gif", animated_gif(3, 50)),
+        ("a.png", apng(3, 50)),
+        ("a.webp", animated_webp(3, 50, 0)),
     ] {
         let r = upload(&mut a, &token, name, &file);
         assert_eq!(r.status, 201, "{name}: {}", r.body);
@@ -314,7 +316,7 @@ fn conf_sec_09_animated_images_are_only_downloads() {
         );
     }
     // A still image displays inline.
-    let r = upload(&mut a, &token, "s.gif", &animated_gif(1));
+    let r = upload(&mut a, &token, "s.gif", &animated_gif(1, 100));
     assert_eq!(r.json()["animated"], false);
     assert!(
         r.json()["markdown"]
@@ -322,4 +324,33 @@ fn conf_sec_09_animated_images_are_only_downloads() {
             .unwrap()
             .starts_with("![s.gif](")
     );
+}
+
+#[test]
+fn conf_sec_09_animations_over_the_pixel_limit_together_are_refused() {
+    let (_s, mut a, token) = setup();
+    // Three 100 × 100 frames: 30,000 pixels together, over the limit of
+    // 15,000, though each frame is within it. A client decoding the whole
+    // animation would pay for all of them.
+    for (name, file) in [
+        ("a.gif", animated_gif(3, 100)),
+        ("a.png", apng(3, 100)),
+        ("a.webp", animated_webp(3, 100, 0)),
+    ] {
+        let r = upload(&mut a, &token, name, &file);
+        assert_eq!(r.status, 422, "{name}: {}", r.body);
+        let e = &r.json()["errors"][0];
+        assert_eq!(e["code"], "image", "{name}");
+        assert!(
+            e["message"]
+                .as_str()
+                .unwrap()
+                .contains("frames have 30,000 pixels together; images may have at most 15,000"),
+            "{name}: {e}"
+        );
+    }
+    // A frame that doesn't fit its canvas can't be read.
+    let r = upload(&mut a, &token, "off.webp", &animated_webp(2, 40, 2));
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert_eq!(r.json()["errors"][0]["code"], "image");
 }

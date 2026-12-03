@@ -112,11 +112,7 @@ impl Services {
                         ),
                     ));
                 }
-                Some(
-                    tokio::task::spawn_blocking(move || reencode(&data))
-                        .await
-                        .map_err(ServiceError::internal)??,
-                )
+                Some(self.decode_image(move || reencode(&data)).await??)
             }
             None => None,
         };
