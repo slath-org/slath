@@ -167,7 +167,8 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     };
     {
         // Periodic maintenance: purge repositories whose trash time is up
-        // and audit events and context records past their retention;
+        // audit events and context records past their retention, and
+        // idempotency results past their 24 hours;
         // schedule repository maintenance;
         // delete attachment and avatar files unused for the grace period.
         let svc = state.services.clone();
@@ -191,6 +192,9 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                         }
                         if let Err(e) = svc.purge_secret_scan().await {
                             tracing::warn!(error = %e, "purging expired push protection allowances failed");
+                        }
+                        if let Err(e) = svc.purge_idempotency_keys().await {
+                            tracing::warn!(error = %e, "purging expired idempotency keys failed");
                         }
                         if let Err(e) = svc.purge_webhook_deliveries().await {
                             tracing::warn!(error = %e, "purging old webhook deliveries failed");

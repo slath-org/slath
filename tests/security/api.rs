@@ -728,11 +728,30 @@ fn conf_api_05_idempotency_keys() {
     );
     assert_eq!(r.status, 422);
     assert_eq!(r.json()["code"], "idempotency_key_reused");
+    // Another credential of the same person never reads a stored response
+    // back: a replay runs no authorization, so it's the same request only
+    // from the credential that made it.
+    let mut session = e.s.login("alice", PASSWORD);
+    let narrow = create_token(&mut session, "narrow", &["user:read"]);
+    let r = e.c.api_with(
+        "POST",
+        "/api/v1/repos",
+        Some(&narrow),
+        Some(&body_of("once")),
+        &[("idempotency-key", "create-once-1")],
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert_eq!(r.json()["code"], "idempotency_key_reused");
     // A duplicate while the first request still runs gets 409.
     let body =
         serde_json::to_vec(&json!({"namespace": "alice", "name": "slow", "visibility": "private"}))
             .unwrap();
+    let token_id = e.s.db.query_one(&format!(
+        "SELECT id::text FROM access_tokens WHERE token_prefix = '{}'",
+        &a[10..18]
+    ));
     let mut h = sha2::Sha256::new();
+    h.update(format!("token:{token_id}\0").as_bytes());
     h.update(b"POST\0/api/v1/repos\0");
     h.update(&body);
     let digest: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();

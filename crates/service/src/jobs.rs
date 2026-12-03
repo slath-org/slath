@@ -215,6 +215,13 @@ impl Services {
             .map_err(|e| JobError::Retry(e.to_string()))
     }
 
+    /// Deletes stored idempotency results older than their 24 hours, so a
+    /// response body doesn't outlive the window in which it can be replayed.
+    /// Run periodically.
+    pub async fn purge_idempotency_keys(&self) -> Result<u64, crate::ServiceError> {
+        Ok(slath_db::idempotency::purge(&self.pool).await?)
+    }
+
     /// Purges repositories whose trash retention has passed. Run periodically.
     pub async fn purge_deleted_repos(&self) -> Result<usize, crate::ServiceError> {
         let days = i64::from(self.config.maintenance.deleted_repo_days);

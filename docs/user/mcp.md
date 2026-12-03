@@ -290,8 +290,9 @@ with the same arguments when you retry:
 The tool sends the key as its operation's `Idempotency-Key`, so the
 API's rules apply, in the same key space as your REST calls:
 
-- Within 24 hours, a call with the same key and arguments writes nothing
-  and returns the first result, unchanged, with
+- Within 24 hours, a call with the same key and arguments, with the same
+  token or the order's renewed one, writes nothing and returns the first
+  result, unchanged, with
   `"_meta": {"org.slath/idempotency-replayed": true}`.
 - The same key with other arguments is a tool error with
   `idempotency_key_reused` (`422`); a call while the first one still runs

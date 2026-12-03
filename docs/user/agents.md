@@ -431,7 +431,8 @@ bots can't, since what agents are told is for people to decide.
   documents with a stable `code`.
 - **Safe retries:** send an `Idempotency-Key` header with any request that
   changes something. Repeating it within 24 hours returns the first
-  response instead of doing it twice. A refused request isn't kept: fix
+  response instead of doing it twice, to the same token (or, for a work
+  order, the order's next task token). A refused request isn't kept: fix
   it and send it again with the same key. MCP write tools take the key as
   their `idempotency_key` argument (see
   [retrying a write safely](mcp.md#retrying-a-write-safely)).

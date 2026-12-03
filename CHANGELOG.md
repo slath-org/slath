@@ -185,6 +185,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - An attached image's metadata is scanned for secrets first; where push protection blocks, a secret refuses the upload, other findings are warnings.
 - Animated images are attached as downloads, never shown inline, and images over `[limits] image_max_pixels` are refused.
 - The uploader and repository admins can remove an attachment (Remove image, or `DELETE` in the API); its bytes are deleted at once and pages say who removed it.
+- A stored `Idempotency-Key` result is replayed only to the credential that made it (a work order's renewed task token counts as the same).
+- Stored `Idempotency-Key` results are deleted after their 24 hours instead of staying in the database.
 - The agent sandbox's token helper never follows redirects, needs `https://` unless the instance is on the same machine, and accepts no password in the URL.
 - Commands that `slath-task-token exec` starts no longer get the claim token's variables, so they can't claim the order again.
 - The token helper keeps its cache directory private even when it already existed, and writes the cache without following links.

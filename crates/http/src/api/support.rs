@@ -16,7 +16,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use slath_core::authz::Subject;
+use slath_core::authz::{Credential, Subject};
 use slath_db::idempotency::Claim;
 
 use super::ApiSubject;
@@ -256,10 +256,18 @@ where
     if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
         return run(req).await;
     }
-    let Subject::User { id, .. } = subject else {
+    let Subject::User { id, credential, .. } = subject else {
         return run(req).await;
     };
     let principal = *id.as_uuid();
+    // A stored response is replayed without running the request again, so
+    // its authorization doesn't run either: only the credential that made it
+    // may read it back. A renewed task token is the same order's.
+    let made_by = match credential {
+        Credential::Session | Credential::SshKey { .. } => String::from("session"),
+        Credential::Token { id, .. } => format!("token:{}", id.as_uuid()),
+        Credential::Task { order_id, .. } => format!("order:{order_id}"),
+    };
     let (parts, body) = req.into_parts();
     let limit = state.config.limits.http_max_body_bytes.as_usize();
     let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
@@ -271,6 +279,8 @@ where
         .map_or("", |p| p.as_str())
         .to_owned();
     let mut h = Sha256::new();
+    h.update(&made_by);
+    h.update([0]);
     h.update(parts.method.as_str());
     h.update([0]);
     h.update(&path);
@@ -323,7 +333,11 @@ where
     if res
         .headers()
         .get(header::CACHE_CONTROL)
-        .is_some_and(|v| v.as_bytes() == b"no-store")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',')
+                .any(|d| d.trim().eq_ignore_ascii_case("no-store"))
+        })
     {
         let _ = slath_db::idempotency::release(&state.pool, principal, &key).await;
         return res;
