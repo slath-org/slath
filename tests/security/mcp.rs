@@ -28,8 +28,8 @@ const PEOPLE: &[(&str, &str)] = &[
     ("manager", "admin"),
 ];
 
-const LIMITS: &str =
-    "[limits]\napi_anonymous_requests_per_hour = 1000000\napi_requests_per_hour = 1000000\n";
+const LIMITS: &str = "[limits]\napi_anonymous_requests_per_hour = 1000000\n\
+     api_requests_per_hour = 1000000\nbot_requests_per_hour = 1000000\n";
 
 fn mcp_with(c: &mut Client, token: Option<&str>, body: &Value, extra: &[(&str, &str)]) -> Resp {
     let mut headers = extra.to_vec();
@@ -451,7 +451,8 @@ fn replay(visibility: &str) {
         slath_http::api::mcp::TOOLS.len(),
         "every tool is replayed"
     );
-    let tokens = principals(&s, &mut alice);
+    let mut tokens = principals(&s, &mut alice);
+    tokens.extend(task_tokens(&s, &alice_token));
     let matrix = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/matrix.csv"),
     )
@@ -459,6 +460,7 @@ fn replay(visibility: &str) {
     let mut c = s.client();
     let mut failures = Vec::new();
     let mut rows = 0;
+    let mut task_rows = 0;
     let mut allowed = 0;
     for line in matrix.lines().filter(|l| l.starts_with("repo.read,")) {
         let cols: Vec<&str> = line.split(',').collect();
@@ -467,12 +469,10 @@ fn replay(visibility: &str) {
         // Deleting and locked repositories are covered by the API's own
         // tests; flipping to them here would start their jobs. Suspended
         // accounts have no working tokens.
-        // Task tokens (subject `bot`) exist only for a claimed work order;
-        // the work order tests read through MCP with one.
         if vis != visibility
             || !matches!(state, "active" | "archived")
             || subject == "suspended"
-            || subject == "bot"
+            || !live_task_row(subject, role)
         {
             continue;
         }
@@ -490,6 +490,7 @@ fn replay(visibility: &str) {
             ),
         };
         rows += 1;
+        task_rows += usize::from(credential.starts_with("task"));
         let want = match expect {
             "allow" => 200,
             "deny_hidden" => 404,
@@ -513,6 +514,12 @@ fn replay(visibility: &str) {
         }
     }
     assert!(rows >= 12, "only {rows} matrix rows replayed");
+    // The matrix has task-token rows for private repositories, and for
+    // another repository's token on public ones.
+    assert!(
+        visibility == "internal" || task_rows > 0,
+        "no task-token rows replayed"
+    );
     assert!(allowed > 0, "nothing allowed");
     if visibility != "public" {
         assert!(allowed < rows, "nothing denied");
@@ -582,7 +589,8 @@ fn replay_writes(visibility: &str) {
         &["repo:write", "mrs:write", "issues:write"],
     );
     let f = setup(&s, &alice_token, dir.path());
-    let tokens = principals(&s, &mut alice);
+    let mut tokens = principals(&s, &mut alice);
+    tokens.extend(task_tokens(&s, &alice_token));
     let r = "/api/v1/repos/alice/proj";
     let repo = json!({"ns": "alice", "repo": "proj"});
     let with = |extra: Value| {
@@ -658,7 +666,7 @@ fn replay_writes(visibility: &str) {
         if vis != visibility
             || !matches!(state, "active" | "archived")
             || subject == "suspended"
-            || subject == "bot"
+            || !live_task_row(subject, role)
         {
             continue;
         }
@@ -689,7 +697,14 @@ fn replay_writes(visibility: &str) {
             }
             .entry(tool)
             .or_default() += 1;
-            if *tool == "upload_context_record" && (mcp.0 == 200) != (expect == "allow") {
+            // A task token's rows are about its order's items; these writes
+            // name others (order 1 and merge request 1 aren't its own), so
+            // only agreement with the API is checked for them. The work
+            // order tests write the order's own items.
+            if *tool == "upload_context_record"
+                && !credential.starts_with("task")
+                && (mcp.0 == 200) != (expect == "allow")
+            {
                 failures.push(format!("{line} {tool}: got {}, policy {expect}", mcp.0));
             }
         }
@@ -713,6 +728,90 @@ fn replay_writes(visibility: &str) {
         failures.len(),
         failures.join("\n")
     );
+}
+
+/// Whether a matrix row can be replayed with a live credential. A task
+/// token (subject `bot`) exists only while its bot has write access: with
+/// less, its order ends and the token stops, so the policy's `read` rows
+/// for task tokens can't be held by a live one.
+fn live_task_row(subject: &str, role: &str) -> bool {
+    subject != "bot" || matches!(role, "write" | "maintain" | "admin")
+}
+
+/// Task tokens for the matrix's task credentials: per role, a bot with that
+/// role on alice/proj claims an order there (`task`, and `task-elsewhere`
+/// for the same token on items outside the order) and one on alice/other
+/// (`task-other`).
+fn task_tokens(s: &TestServer, token: &str) -> Vec<(&'static str, String, String)> {
+    let mut c = s.client();
+    let mut out = Vec::new();
+    for role in ["write", "maintain", "admin"] {
+        let name = format!("task-{role}");
+        let (ok, o, e) = s.slath(
+            &[
+                "admin",
+                "create-bot",
+                "--owner",
+                "alice",
+                "--name",
+                &name,
+                "--token-scopes",
+                "work_orders:claim",
+                "--repo",
+                "alice/proj",
+                "--repo",
+                "alice/other",
+                "--output",
+                "json",
+            ],
+            None,
+        );
+        assert!(ok, "{o}{e}");
+        let claim = serde_json::from_str::<Value>(&o).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let mut order = |repo: &str, role: &str| {
+            let base = format!("/api/v1/repos/alice/{repo}");
+            let r = c.api(
+                "PUT",
+                &format!("{base}/collaborators/{name}"),
+                Some(token),
+                Some(&json!({"role": role})),
+            );
+            assert!(r.status < 300, "{}", r.body);
+            let r = c.api(
+                "POST",
+                &format!("{base}/issues"),
+                Some(token),
+                Some(&json!({"title": format!("For {name}")})),
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+            let issue = r.json()["number"].clone();
+            let r = c.api(
+                "POST",
+                &format!("{base}/work-orders"),
+                Some(token),
+                Some(&json!({"target": {"issue": issue}, "bot": name, "goal": "Look around"})),
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+            let n = r.json()["number"].as_i64().unwrap();
+            let r = c.api(
+                "POST",
+                &format!("{base}/work-orders/{n}/claim"),
+                Some(&claim),
+                None,
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+            r.json()["token"].as_str().unwrap().to_owned()
+        };
+        let here = order("proj", role);
+        let other = order("other", "write");
+        out.push((role, "task".to_owned(), here.clone()));
+        out.push((role, "task-elsewhere".to_owned(), here));
+        out.push((role, "task-other".to_owned(), other));
+    }
+    out
 }
 
 /// The people of [`PEOPLE`] as collaborators of `alice/proj`, and a token
