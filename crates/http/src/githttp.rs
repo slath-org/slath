@@ -127,6 +127,9 @@ enum Denied {
     NotFound,
     /// The user can read the repository but not push to it.
     Forbidden,
+    /// The repository is visible, but the token's scopes don't let it
+    /// read code (a token for issues only, or a bot's claim token).
+    ReadForbidden,
     /// A work-orders-only bot pushing with its own token.
     WorkOrdersOnly,
     Internal,
@@ -143,6 +146,11 @@ impl IntoResponse for Denied {
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "you don't have permission to push to this repository\n",
+            )
+                .into_response(),
+            Self::ReadForbidden => (
+                StatusCode::FORBIDDEN,
+                "this token can't read repositories; it needs the repo:read scope\n",
             )
                 .into_response(),
             Self::WorkOrdersOnly => (
@@ -231,6 +239,7 @@ async fn authorize(
         {
             Err(Denied::WorkOrdersOnly)
         }
+        Err(ServiceError::Forbidden) if !write => Err(Denied::ReadForbidden),
         Err(ServiceError::Forbidden) => Err(Denied::Forbidden),
         Err(e) => {
             tracing::error!(error = %e, "git transport authorization failed");

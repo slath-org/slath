@@ -326,6 +326,19 @@ fn credentials_and_dumb_http() {
     assert!(ok.contains("content-type: application/x-git-upload-pack-advertisement"));
     assert!(ok.contains("cache-control: no-cache"));
     assert!(get(&format!("/ALICE/Demo.git{refs}"), Some(&token)).starts_with("HTTP/1.1 200"));
+    // A token whose scopes don't include reading code is told so, not
+    // that it can't push.
+    let mut alice = server.login("alice", slath_tests::server::PASSWORD);
+    let issues = slath_tests::http::create_token(&mut alice, "issues", &["issues:write"]);
+    let refused = get(
+        &format!("/alice/demo.git{refs}"),
+        Some(&format!("git:{issues}")),
+    );
+    assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+    assert!(
+        refused.contains("this token can't read repositories; it needs the repo:read scope"),
+        "{refused}"
+    );
     // Dumb HTTP isn't served.
     assert!(get("/alice/demo.git/info/refs", Some(&token)).starts_with("HTTP/1.1 404"));
     assert!(get("/alice/demo.git/HEAD", Some(&token)).starts_with("HTTP/1.1 404"));
