@@ -104,7 +104,7 @@ fn conf_auth_09_losing_a_direct_role_stops_orders_and_accountability() {
     let w = World::start();
     let repo = "alice/demo";
     // Order 1: bob delegated it to alice's bot, which pushed wo/1/fix.
-    let (_, task, _git, _dir) = claimed_with(&w, json!({}));
+    let (claimer, task, _git, _dir) = claimed_with(&w, json!({}));
     let by_order = open_mr(&w.s, &task, repo, "wo/1/fix");
     // bob's own merge requests, one Git-made and one jj-made.
     let by_git = open_mr(&w.s, &w.bob, repo, "topic");
@@ -145,6 +145,16 @@ fn conf_auth_09_losing_a_direct_role_stops_orders_and_accountability() {
         Some(json!({"role": "read"})),
     );
     assert!(r.status < 300, "{}", r.body);
+    // Claiming an order cut off from its delegator ends it, and makes no
+    // token that would fail on its first use.
+    let r = w.api(&claimer, "POST", "/work-orders/1/claim", None);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "ended");
+    assert!(!r.body.contains("slath_tsk_"));
+    assert_eq!(
+        order(&w.s, &w.alice, repo, 1),
+        (json!("ended"), json!("stopped"), json!("creator"))
+    );
     // The task tokens fail at once, and their orders say why.
     for (t, n, cause) in [(&task, 1, "creator"), (&bob_task, 2, "bot")] {
         assert_eq!(w.api(t, "GET", "/issues/1", None).status, 401);

@@ -973,7 +973,9 @@ impl Services {
         if !a.can(subject, Action::WorkOrderClaim) {
             return Err(ServiceError::Forbidden);
         }
-        if view.order.state != "open" {
+        // An order cut off from its bot or its delegator ends here, before
+        // a token is made that would fail on its first use.
+        if view.order.state != "open" || !self.order_goes_on(&view.order).await? {
             return Err(ended(
                 &view.order,
                 "This work order has ended, so it can't be claimed.",
