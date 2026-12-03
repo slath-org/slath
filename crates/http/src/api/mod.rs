@@ -245,7 +245,7 @@ impl utoipa::Modify for SecurityAddon {
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
         labels::list_labels, labels::create_label, labels::update_label, labels::delete_label,
         labels::list_milestones, labels::create_milestone, labels::update_milestone, labels::delete_milestone,
-        crate::attachments::api_upload, crate::attachments::api_remove, crate::references::api_references,
+        crate::attachments::api_upload, crate::attachments::api_serve, crate::attachments::api_remove, crate::references::api_references,
         crate::ui::notifications::api_list, crate::ui::notifications::api_patch,
         crate::ui::search::api_issues, crate::ui::search::api_repos,
         crate::ui::import::api_import, crate::ui::import::api_report,

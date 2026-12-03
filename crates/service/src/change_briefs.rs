@@ -12,13 +12,15 @@
 //! scanned for secrets before anything is stored. The schema is in
 //! [`crate::brief_schema`].
 
+use std::collections::{HashMap, HashSet};
+
 use slath_core::authz::{Subject, UserKind};
 use slath_db::change_briefs::{Brief, NewBrief};
 use slath_db::merge_requests::MergeRequest;
 
 use crate::Services;
 use crate::brief_schema::{Coverage, Item, Upload, coverage, stored_items};
-use crate::error::{Result, ServiceError};
+use crate::error::{FieldError, Result, ServiceError};
 use crate::mr_changes::ChangeInfo;
 use crate::repos::RepoAccess;
 
@@ -49,6 +51,34 @@ pub struct ChangeBrief {
     /// Which changed hunks its items point at, when one of them points at
     /// the code: the author's claim, never a requirement.
     pub coverage: Option<Coverage>,
+    /// What its items' images are, by attachment ID.
+    pub media: HashMap<uuid::Uuid, MediaInfo>,
+}
+
+/// An image of a brief as its readers see it.
+#[derive(Debug, Clone)]
+pub struct MediaInfo {
+    pub content_type: String,
+    /// The digest of its bytes (of the bytes it had, once removed).
+    pub sha256: String,
+    /// Who uploaded it: the brief's author when it was saved.
+    pub uploader: Option<String>,
+    pub uploader_id: Option<slath_core::ids::UserId>,
+    pub uploader_is_bot: bool,
+    /// Its bytes through the API (token or session), and on the pages.
+    pub api_url: String,
+    pub url: String,
+    /// When it was removed, and by whom while their account exists.
+    pub removed: Option<(time::OffsetDateTime, Option<String>)>,
+}
+
+/// Where a brief being saved belongs: a change's version (the change's
+/// row ID and the version's commit) or a revision, with the revision
+/// whose briefs its images count toward.
+#[derive(Debug, Clone, Copy)]
+enum Slot<'a> {
+    Version(uuid::Uuid, &'a str, i32),
+    Revision(i32),
 }
 
 /// The diff a brief describes: its base (none for a root) and head.
@@ -179,6 +209,14 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         };
         let commit = v.commit_oid.clone();
+        self.check_media(
+            subject,
+            &a,
+            &m,
+            &upload,
+            Slot::Version(change_id, &commit, v.revision),
+        )
+        .await?;
         // Anchors point into this version's own diff (parent to commit).
         let range = (v.parent_oid.clone(), commit.clone());
         let new = NewBrief {
@@ -193,6 +231,7 @@ impl Services {
         let brief = self.store_brief(subject, &a, upload, &range, new).await?;
         let mut view = [self.brief_view(Some(&info), brief).await?];
         self.add_coverage(&m, Some(&info), &mut view).await?;
+        self.add_media(&m, &mut view).await?;
         let [view] = view;
         Ok(view)
     }
@@ -227,6 +266,8 @@ impl Services {
         let Subject::User { id: author, .. } = subject else {
             return Err(ServiceError::Unauthenticated);
         };
+        self.check_media(subject, &a, &m, &upload, Slot::Revision(seq))
+            .await?;
         let range = self.revision_diff(&m, seq).await?;
         let new = NewBrief {
             mr_id: m.id,
@@ -240,6 +281,7 @@ impl Services {
         let brief = self.store_brief(subject, &a, upload, &range, new).await?;
         let mut view = [self.brief_view(None, brief).await?];
         self.add_coverage(&m, None, &mut view).await?;
+        self.add_media(&m, &mut view).await?;
         let [view] = view;
         Ok(view)
     }
@@ -260,8 +302,237 @@ impl Services {
             author: author.map(|u| u.name),
             items: stored_items(&brief.items),
             coverage: None,
+            media: HashMap::new(),
             brief,
         })
+    }
+
+    /// Checks the images of `upload`, saved by `subject` into `slot`:
+    /// the repository's `claim_media` lets them show images; each one is
+    /// a still PNG, JPEG, WebP, or GIF attachment of the repository that
+    /// they uploaded and that wasn't removed; and an item, and the briefs
+    /// of the slot's revision together, stay within their limits.
+    async fn check_media(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        m: &MergeRequest,
+        upload: &Upload,
+        slot: Slot<'_>,
+    ) -> Result<()> {
+        if upload.items.iter().all(|i| i.media.is_empty()) {
+            return Ok(());
+        }
+        let Subject::User { id: me, kind, .. } = subject else {
+            return Err(ServiceError::Unauthenticated);
+        };
+        let refused = match a.repo.claim_media.as_str() {
+            "everyone" => None,
+            "people" if *kind != UserKind::Bot => None,
+            "people" => Some("This repository doesn't take images in bots' briefs."),
+            _ => Some("This repository doesn't take images in briefs."),
+        };
+        let limit = self.config.limits.brief_item_media;
+        let mut errors = Vec::new();
+        for (i, item) in upload.items.iter().enumerate() {
+            if item.media.is_empty() {
+                continue;
+            }
+            if let Some(msg) = refused {
+                errors.push(FieldError::new(&format!("/items/{i}/media"), "media", msg));
+            } else if item.media.len() > limit {
+                errors.push(FieldError::new(
+                    &format!("/items/{i}/media"),
+                    "too_many",
+                    format!("Show at most {limit} images with one item."),
+                ));
+            }
+        }
+        if !errors.is_empty() {
+            return Err(ServiceError::Invalid(errors));
+        }
+        let ids: Vec<uuid::Uuid> = upload
+            .items
+            .iter()
+            .flat_map(|i| {
+                i.media
+                    .iter()
+                    .filter_map(crate::brief_schema::Media::attachment)
+            })
+            .collect();
+        let found: HashMap<uuid::Uuid, slath_db::blobs::Attachment> =
+            slath_db::blobs::attachments(&self.pool, a.repo.id, &ids)
+                .await?
+                .into_iter()
+                .map(|x| (x.id, x))
+                .collect();
+        for (i, item) in upload.items.iter().enumerate() {
+            for (j, media) in item.media.iter().enumerate() {
+                let Some(id) = media.attachment() else {
+                    continue;
+                };
+                let msg = match found.get(&id) {
+                    None => Some(("attachment", "This isn't an attachment of this repository.")),
+                    Some(x) if x.uploader_id != Some(*me) => Some((
+                        "attachment",
+                        "Show images you uploaded yourself: a brief is its author's claim.",
+                    )),
+                    Some(x) if x.removed.is_some() => Some(("removed", "This image was removed.")),
+                    Some(x) if !x.content_type.starts_with("image/") => {
+                        Some(("format", "Show a PNG, JPEG, WebP, or GIF image."))
+                    }
+                    Some(x) if x.animated => Some((
+                        "animated",
+                        "Show a still image: animated ones aren't shown in briefs.",
+                    )),
+                    Some(_) => None,
+                };
+                if let Some((code, msg)) = msg {
+                    errors.push(FieldError::new(
+                        &format!("/items/{i}/media/{j}/id"),
+                        code,
+                        msg,
+                    ));
+                }
+            }
+        }
+        if !errors.is_empty() {
+            return Err(ServiceError::Invalid(errors));
+        }
+        let mut all: HashSet<uuid::Uuid> = ids.into_iter().collect();
+        all.extend(self.revision_media(m, slot).await?);
+        let max = self.config.limits.brief_revision_media;
+        if all.len() > max {
+            return Err(ServiceError::invalid(
+                "/items",
+                "too_many",
+                format!(
+                    "The briefs of one revision show at most {max} images together; this one \
+                     would make {}.",
+                    all.len()
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The images the other briefs of `slot`'s revision show: its own
+    /// brief and those of the change versions it contains (each change's
+    /// newest version pushed up to then), each by its newest edit.
+    async fn revision_media(
+        &self,
+        m: &MergeRequest,
+        slot: Slot<'_>,
+    ) -> Result<HashSet<uuid::Uuid>> {
+        let seq = match slot {
+            Slot::Version(_, _, r) | Slot::Revision(r) => r,
+        };
+        let mut contained: HashMap<uuid::Uuid, (i32, String)> = HashMap::new();
+        for v in slath_db::mr_changes::versions(&self.pool, m.id).await? {
+            let Some(change) = v.change_id else { continue };
+            if v.revision_seq > seq {
+                continue;
+            }
+            let newer = contained
+                .get(&change)
+                .is_none_or(|(r, _)| *r <= v.revision_seq);
+            if newer {
+                contained.insert(change, (v.revision_seq, v.commit_oid));
+            }
+        }
+        // Newest edit of each brief (rows are oldest first).
+        let mut newest: HashMap<(Option<uuid::Uuid>, Option<i32>, String), Brief> = HashMap::new();
+        for b in slath_db::change_briefs::for_mr(&self.pool, m.id).await? {
+            newest.insert((b.change_id, b.revision_seq, b.commit_oid.clone()), b);
+        }
+        let mut out = HashSet::new();
+        for ((change, revision, commit), b) in newest {
+            let counts = match (change, revision) {
+                (Some(c), _) => {
+                    contained.get(&c).is_some_and(|(_, oid)| *oid == commit)
+                        && !matches!(slot, Slot::Version(sc, sv, _) if sc == c && sv == commit)
+                }
+                (None, Some(r)) => r == seq && !matches!(slot, Slot::Revision(_)),
+                (None, None) => false,
+            };
+            if counts {
+                out.extend(stored_items(&b.items).iter().flat_map(|i| {
+                    i.media
+                        .iter()
+                        .filter_map(crate::brief_schema::Media::attachment)
+                }));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Looks up the images of `briefs` (one query for all of them).
+    async fn add_media(&self, m: &MergeRequest, briefs: &mut [ChangeBrief]) -> Result<()> {
+        let ids: Vec<uuid::Uuid> = briefs
+            .iter()
+            .flat_map(|b| b.items.iter())
+            .flat_map(|i| {
+                i.media
+                    .iter()
+                    .filter_map(crate::brief_schema::Media::attachment)
+            })
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let repo = slath_db::repos::get(&self.pool, m.repo_id)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        let mut users: HashMap<slath_core::ids::UserId, Option<slath_db::users::User>> =
+            HashMap::new();
+        let mut found = HashMap::new();
+        for x in slath_db::blobs::attachments(&self.pool, repo.id, &ids).await? {
+            for id in [x.uploader_id, x.removed.as_ref().and_then(|r| r.by)]
+                .into_iter()
+                .flatten()
+            {
+                if let std::collections::hash_map::Entry::Vacant(e) = users.entry(id) {
+                    e.insert(slath_db::users::get(&self.pool, id).await?);
+                }
+            }
+            let user = |id: Option<slath_core::ids::UserId>| {
+                id.and_then(|id| users.get(&id).cloned().flatten())
+            };
+            let uploader = user(x.uploader_id);
+            found.insert(
+                x.id,
+                MediaInfo {
+                    content_type: x.content_type.clone(),
+                    sha256: x
+                        .blob_sha256
+                        .clone()
+                        .or_else(|| x.removed.as_ref().map(|r| r.sha256.clone()))
+                        .unwrap_or_default(),
+                    uploader_is_bot: uploader.as_ref().is_some_and(|u| u.kind == UserKind::Bot),
+                    uploader: uploader.map(|u| u.name),
+                    uploader_id: x.uploader_id,
+                    api_url: format!(
+                        "/api/v1/repos/{}/{}/attachments/{}",
+                        repo.namespace, repo.name, x.id
+                    ),
+                    url: crate::attachments::attachment_path(&repo.namespace, &repo.name, &x),
+                    removed: x
+                        .removed
+                        .as_ref()
+                        .map(|r| (r.at, user(r.by).map(|u| u.name))),
+                },
+            );
+        }
+        for b in briefs {
+            for media in b.items.iter().flat_map(|i| i.media.iter()) {
+                if let Some(id) = media.attachment()
+                    && let Some(info) = found.get(&id)
+                {
+                    b.media.insert(id, info.clone());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The diff brief edit `b` describes: its version's (parent to commit,
@@ -513,6 +784,7 @@ impl Services {
             out.push(self.brief_view(Some(&info), b).await?);
         }
         self.add_coverage(m, Some(&info), &mut out).await?;
+        self.add_media(m, &mut out).await?;
         Ok(out)
     }
 
@@ -548,6 +820,7 @@ impl Services {
             out.push(self.brief_view(None, b).await?);
         }
         self.add_coverage(m, None, &mut out).await?;
+        self.add_media(m, &mut out).await?;
         Ok(out)
     }
 }

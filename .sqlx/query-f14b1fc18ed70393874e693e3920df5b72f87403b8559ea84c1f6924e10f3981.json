@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.namespace_id = $1 AND r.state <> 'deleting' AND (\n                r.visibility = 'public' OR $3\n                OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $2::uuid))\n             ORDER BY COALESCE(r.pushed_at, r.created_at) DESC LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -267,11 +267,25 @@
             "name": "ai_disclosure"
           }
         }
+      },
+      {
+        "ordinal": 25,
+        "name": "claim_media",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "claim_media"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Int8"
       ]
     },
     "nullable": [
@@ -299,8 +313,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "03ec53ffa5d2fac4b3c2dd892fc819a9993e9c74f4093f5ddeeec6e516fe4f8a"
+  "hash": "f14b1fc18ed70393874e693e3920df5b72f87403b8559ea84c1f6924e10f3981"
 }

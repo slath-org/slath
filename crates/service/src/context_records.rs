@@ -826,6 +826,15 @@ impl Services {
                 "Choose none, optional, or required.",
             ));
         }
+        if let Some(c) = settings.claim_media
+            && !["everyone", "people", "off"].contains(&c)
+        {
+            return Err(ServiceError::invalid(
+                "claim_media",
+                "invalid",
+                "Choose everyone, people, or off.",
+            ));
+        }
         if let Some(Some(days)) = settings.retention_days
             && !(1..=RETENTION_MAX_DAYS).contains(&days)
         {
@@ -853,6 +862,9 @@ impl Services {
         }
         if let Some(p) = settings.work_order_plan {
             data.insert("work_order_plan".into(), p.into());
+        }
+        if let Some(c) = settings.claim_media {
+            data.insert("claim_media".into(), c.into());
         }
         self.audit(
             subject,

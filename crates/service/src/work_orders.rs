@@ -699,7 +699,11 @@ impl Services {
 
     /// How a pusher stands on `repo` now: a person like a text author, a
     /// bot by its role.
-    async fn pusher_standing(&self, id: UserId, repo: &slath_db::repos::Repo) -> Result<Origin> {
+    pub(crate) async fn pusher_standing(
+        &self,
+        id: UserId,
+        repo: &slath_db::repos::Repo,
+    ) -> Result<Origin> {
         let Some(u) = slath_db::users::get(&self.pool, id).await? else {
             return Ok(Origin::Anonymous);
         };

@@ -15,6 +15,8 @@ use crate::error::{FieldError, Result, ServiceError};
 pub const SCHEMA: &str = "slath-brief/2";
 /// The longest text of an item (its text, before, or after), in bytes.
 pub const TEXT_MAX_BYTES: usize = 16 * 1024;
+/// The longest text alternative of an image, in bytes.
+pub const ALT_MAX_BYTES: usize = 1024;
 
 /// What an item says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -110,6 +112,47 @@ pub struct Item {
     /// Where in the diff it points.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anchors: Vec<Anchor>,
+    /// Images the author shows with it: attachments they uploaded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<Media>,
+}
+
+/// An image of an item: an attachment of the repository, with its text
+/// alternative, and for effects whether it shows the state before or
+/// after the change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Media {
+    pub id: String,
+    pub alt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<Role>,
+}
+
+/// Which side of an effect an image shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Before,
+    After,
+}
+
+impl Role {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Before => "before",
+            Self::After => "after",
+        }
+    }
+}
+
+impl Media {
+    /// The attachment's ID, if it is one.
+    #[must_use]
+    pub fn attachment(&self) -> Option<uuid::Uuid> {
+        self.id.parse().ok()
+    }
 }
 
 /// The side of a diff lines are on.
@@ -296,6 +339,31 @@ impl Upload {
                     }
                 }
             }
+            for (j, m) in item.media.iter_mut().enumerate() {
+                m.alt = m.alt.trim().to_owned();
+                let at = format!("/items/{i}/media/{j}");
+                if m.attachment().is_none() {
+                    errors.push(FieldError::new(
+                        &format!("{at}/id"),
+                        "attachment",
+                        "Name an attachment by its ID, as uploading it returned.",
+                    ));
+                }
+                if m.alt.is_empty() {
+                    errors.push(FieldError::new(
+                        &format!("{at}/alt"),
+                        "alt",
+                        "Describe what the image shows, for people who can't see it.",
+                    ));
+                }
+                if m.role.is_some() && item.kind != Kind::Effect {
+                    errors.push(FieldError::new(
+                        &format!("{at}/role"),
+                        "role",
+                        "Only an effect's images show before or after.",
+                    ));
+                }
+            }
             for (j, a) in item.anchors.iter().enumerate() {
                 let at = format!("/items/{i}/anchors/{j}");
                 let msg = if a.path.trim().is_empty() {
@@ -320,11 +388,16 @@ impl Upload {
             }
         }
         for (pointer, text) in self.texts() {
-            if text.len() > TEXT_MAX_BYTES {
+            let max = if pointer.ends_with("/alt") {
+                ALT_MAX_BYTES
+            } else {
+                TEXT_MAX_BYTES
+            };
+            if text.len() > max {
                 errors.push(FieldError::new(
                     &pointer,
                     "too_long",
-                    format!("Keep it to {} KiB.", TEXT_MAX_BYTES / 1024),
+                    format!("Keep it to {} KiB.", max / 1024),
                 ));
             }
         }
@@ -371,6 +444,9 @@ impl Upload {
             }
             for (j, a) in item.anchors.iter().enumerate() {
                 out.push((format!("/items/{i}/anchors/{j}/path"), a.path.as_str()));
+            }
+            for (j, m) in item.media.iter().enumerate() {
+                out.push((format!("/items/{i}/media/{j}/alt"), m.alt.as_str()));
             }
         }
         out
@@ -713,6 +789,49 @@ mod tests {
     }
 
     #[test]
+    fn images_need_an_id_a_text_alternative_and_an_effect_for_a_role() {
+        let id = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        let e = parse(&format!(
+            r#"{{"schema":"slath-brief/2","items":[
+              {{"kind":"effect","text":"x","media":[{{"id":"{id}","alt":" ","role":"after"}},{{"id":"x.png","alt":"y"}}]}},
+              {{"kind":"risk","text":"x","media":[{{"id":"{id}","alt":"y","role":"before"}}]}}]}}"#
+        ))
+        .unwrap_err();
+        assert_eq!(
+            pointers(e),
+            [
+                "/items/0/media/0/alt",
+                "/items/0/media/1/id",
+                "/items/1/media/0/role"
+            ]
+        );
+        let long = "a".repeat(ALT_MAX_BYTES + 1);
+        let e = parse(&format!(
+            r#"{{"schema":"slath-brief/2","items":[{{"kind":"effect","text":"x","media":[{{"id":"{id}","alt":"{long}"}}]}}]}}"#
+        ))
+        .unwrap_err();
+        assert_eq!(pointers(e), ["/items/0/media/0/alt"]);
+        assert!(
+            parse(&format!(
+                r#"{{"schema":"slath-brief/2","items":[{{"kind":"effect","text":"x","media":[{{"id":"{id}","alt":"y","size":1}}]}}]}}"#
+            ))
+            .is_err(),
+            "unknown keys"
+        );
+        let ok = parse(&format!(
+            r#"{{"schema":"slath-brief/2","items":[{{"kind":"effect","text":"x","media":[{{"id":"{id}","alt":" Links ","role":"after"}}]}}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(ok.items[0].media[0].alt, "Links");
+        assert_eq!(ok.items[0].media[0].role, Some(Role::After));
+        assert!(
+            ok.texts()
+                .iter()
+                .any(|(p, t)| p == "/items/0/media/0/alt" && *t == "Links")
+        );
+    }
+
+    #[test]
     fn items_are_numbered_within_their_kind() {
         let item = |kind, text: &str| Item {
             kind,
@@ -720,6 +839,7 @@ mod tests {
             before: None,
             after: None,
             anchors: Vec::new(),
+            media: Vec::new(),
         };
         let items = [
             item(Kind::Effect, "a"),
@@ -744,6 +864,7 @@ mod tests {
             before: None,
             after: None,
             anchors: Vec::new(),
+            media: Vec::new(),
         };
         let old = [
             item(Kind::Motivation, "why"),
@@ -908,6 +1029,7 @@ Binary files a/c.bin and b/c.bin differ
                 before: None,
                 after: None,
                 anchors,
+                media: Vec::new(),
             }]
         };
         // The whitespace-only hunk and the binary file aren't counted.

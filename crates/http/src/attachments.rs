@@ -246,9 +246,32 @@ async fn serve(
     session: MaybeSession,
     Path((ns, repo, id, _name)): Path<(String, String, String, String)>,
 ) -> Result<Response, AppError> {
-    let subject = session.subject();
+    serve_bytes(&state, &session.subject(), &ns, &repo, &id).await
+}
+
+/// An attachment's bytes, as on the pages: for tokens, such as an agent's
+/// reading the images of a brief or a comment. A work order's task token
+/// gets 404 for an image whose uploader stands below its content trust.
+/// A removed attachment answers 410.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/attachments/{id}", tag = "issues", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)),
+    responses((status = 200, description = "The file, with the headers of raw content", content_type = "application/octet-stream"), (status = 404, body = crate::api::Problem), (status = 410, body = crate::api::Problem)))]
+pub async fn api_serve(
+    State(state): State<AppState>,
+    crate::api::ApiSubject(s): crate::api::ApiSubject,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+) -> Result<Response, AppError> {
+    serve_bytes(&state, &s, &ns, &repo, &id).await
+}
+
+async fn serve_bytes(
+    state: &AppState,
+    subject: &Subject,
+    ns: &str,
+    repo: &str,
+    id: &str,
+) -> Result<Response, AppError> {
     let id: uuid::Uuid = id.parse().map_err(|_| AppError::not_found())?;
-    let (a, att, bytes) = state.services.attachment(&subject, &ns, &repo, id).await?;
+    let (a, att, bytes) = state.services.attachment(subject, ns, repo, id).await?;
     let file = match bytes {
         AttachmentBytes::File(f) => f,
         AttachmentBytes::Removed { by } => {
@@ -405,7 +428,7 @@ pub fn ui_router() -> Router<AppState> {
 }
 
 pub fn api_router() -> Router<AppState> {
-    use axum::routing::{delete, post};
+    use axum::routing::{get, post};
     Router::new()
         .route_as(
             "/api/v1/repos/{ns}/{repo}/attachments",
@@ -415,7 +438,7 @@ pub fn api_router() -> Router<AppState> {
         .route_as(
             "/api/v1/repos/{ns}/{repo}/attachments/{id}",
             Access::Resource,
-            delete(api_remove),
+            get(api_serve).delete(api_remove),
         )
 }
 

@@ -72,6 +72,8 @@ pub struct Repo {
     /// they merge: `optional` (none), `outside` (outside contributors'),
     /// or `everyone`.
     pub ai_disclosure: String,
+    /// Who may show images in brief items: `everyone`, `people`, or `off`.
+    pub claim_media: String,
     /// Days agent context records are kept; `null` keeps them.
     pub context_retention_days: Option<i32>,
     pub clone_urls: CloneUrls,
@@ -100,6 +102,7 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         context_visibility: r.context_visibility.clone(),
         work_order_plan: r.work_order_plan.clone(),
         ai_disclosure: r.ai_disclosure.clone(),
+        claim_media: r.claim_media.clone(),
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
         created_at: ts(r.created_at),
@@ -242,6 +245,9 @@ pub struct UpdateRepo {
     /// Which merge requests need a disclosure of AI involvement:
     /// `optional`, `outside` (outside contributors'), or `everyone`.
     pub ai_disclosure: Option<String>,
+    /// Who may show images in brief items: `everyone` (the default),
+    /// `people` (bots' briefs with images are refused), or `off`.
+    pub claim_media: Option<String>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
@@ -295,12 +301,14 @@ pub async fn update_repo(
         visibility: u.context_visibility.as_deref(),
         retention_days: u.context_retention_days,
         work_order_plan: u.work_order_plan.as_deref(),
+        claim_media: u.claim_media.as_deref(),
     };
     if context.detail.is_some()
         || context.entire_import.is_some()
         || context.visibility.is_some()
         || context.retention_days.is_some()
         || context.work_order_plan.is_some()
+        || context.claim_media.is_some()
     {
         svc.set_context_settings(&subject, &a, &context).await?;
     }

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET context_detail = COALESCE($2, context_detail),\n             context_entire_import = COALESCE($3, context_entire_import),\n             context_visibility = COALESCE($4, context_visibility),\n             context_retention_days = CASE WHEN $5 THEN $6 ELSE context_retention_days END,\n             work_order_plan = COALESCE($7, work_order_plan),\n             claim_media = COALESCE($8, claim_media)\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50f16f9d4b02f35079bb151d6117cb662266d2723730395575f951c0ed5000a6"
+}

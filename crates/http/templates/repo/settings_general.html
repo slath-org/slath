@@ -108,6 +108,11 @@
   {%- call f::field("context_retention_days", "Delete records after (days)", "Empty keeps them until someone deletes them. Older records are deleted within the hour, also after lowering it.", retention_error) %}
   <input id="context_retention_days" name="retention_days" type="number" inputmode="numeric" min="1" max="3650" value="{% if let Some(d) = context_retention_days %}{{ d }}{% endif %}"{% call f::described("context_retention_days", "x", retention_error) %}{% endcall %}>
   {%- endcall %}
+  {%- call f::question("claim_media", "Images in briefs", "Screenshots in a brief are the author's claim, like its text. Slath removes their metadata but can't check what they show.", self.error("claim_media").unwrap_or_default()) %}
+  {%- call f::option("radio", "cm-everyone", "claim_media", "everyone", "Everyone who writes briefs", claim_media == "everyone", "People and bots, such as an agent showing the screen after its change.") %}{% endcall %}
+  {%- call f::option("radio", "cm-people", "claim_media", "people", "People only", claim_media == "people") %}{% endcall %}
+  {%- call f::option("radio", "cm-off", "claim_media", "off", "Nobody", claim_media == "off", "Briefs with images are refused. Images already shown stay.") %}{% endcall %}
+  {%- endcall %}
   {%- call f::option("checkbox", "cv-entire", "entire_import", "1", "Accept Entire checkpoints (experimental)", context_entire_import, "Agents that record sessions with the Entire CLI can upload them; Entire's format may change without notice.") %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save agent settings</button>{% endcall %}
 </form>

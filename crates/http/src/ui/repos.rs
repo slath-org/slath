@@ -480,6 +480,8 @@ struct GeneralSettings<'a> {
     work_order_plan: String,
     /// Which merge requests need a disclosure of AI involvement.
     ai_disclosure: String,
+    /// Who may show images in brief items.
+    claim_media: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
     message: Option<&'a str>,
     errors: Vec<FieldError>,
@@ -576,6 +578,7 @@ fn general_page<'a>(
         context_entire_import: a.repo.context_entire_import,
         work_order_plan: a.repo.work_order_plan.clone(),
         ai_disclosure: a.repo.ai_disclosure.clone(),
+        claim_media: a.repo.claim_media.clone(),
         plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
         description: a.repo.description.clone().unwrap_or_default(),
@@ -724,6 +727,8 @@ struct ContextSettingsForm {
     entire_import: Option<String>,
     #[serde(default)]
     work_order_plan: String,
+    #[serde(default)]
+    claim_media: String,
 }
 
 async fn save_context_settings(
@@ -747,6 +752,7 @@ async fn save_context_settings(
         retention_days: Some(retention),
         entire_import: Some(f.entire_import.is_some()),
         work_order_plan: Some(f.work_order_plan.as_str()).filter(|p| !p.is_empty()),
+        claim_media: Some(f.claim_media.as_str()).filter(|c| !c.is_empty()),
     };
     match state
         .services

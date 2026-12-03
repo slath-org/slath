@@ -10,6 +10,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Brief items can show screenshots by API and MCP: still images the author uploaded, each with a text alternative, and for effects before or after.
+- Repository settings say who may show images in briefs: everyone (the default), people only, or nobody (`claim_media`).
+- `GET /api/v1/repos/{ns}/{repo}/attachments/{id}` serves an attachment to tokens; a work order's task token gets 404 for images from below its content trust.
 - People can delete their own account from the end of Settings → Profile; a page lists what it blocks on and what it changes before confirming.
 - Administrators delete accounts with `slath admin delete-user`; deleting stops the person's bots and ends the work orders they delegated.
 - People who can push can propose an edit of an agent instruction file from a review thread; Slath commits it on a new branch and opens a merge request.

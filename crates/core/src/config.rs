@@ -455,6 +455,10 @@ pub struct Limits {
     pub context_transcript_entries: usize,
     /// Largest change brief (the request body).
     pub brief_max_bytes: Bytes,
+    /// Images one brief item may show.
+    pub brief_item_media: usize,
+    /// Images the briefs of one merge request revision may show together.
+    pub brief_revision_media: usize,
     /// Largest lockfile whose packages a diff's facts compare.
     pub facts_file_max_bytes: Bytes,
     /// Diffs whose Git facts are kept in memory (0: none).
@@ -532,6 +536,8 @@ impl Default for Limits {
             context_record_max_bytes: Bytes(MIB),
             context_transcript_entries: 2000,
             brief_max_bytes: Bytes(64 * 1024),
+            brief_item_media: 10,
+            brief_revision_media: 50,
             facts_file_max_bytes: Bytes(8 * 1024 * 1024),
             facts_cache_entries: 512,
             path_classes_tree_max_files: 100_000,

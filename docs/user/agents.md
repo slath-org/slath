@@ -306,7 +306,11 @@ surface (the API, MCP, the iteration endpoint, and the state reads):
 ```
 
 The placeholder keeps the item's `id` or `number` and its place in a
-list, so the agent knows something was left out. People, and the bot's
+list, so the agent knows something was left out. Images follow the same
+rule: one uploaded by someone below the level answers `404` to the task
+token, so a multimodal agent never sees what's in it, while the images
+of people and bots at or above the level are served to it at their
+`url`. People, and the bot's
 own tokens, still read everything. A bot's text counts by the bot's role
 on the repository, so the order's bot always reads what it wrote. The
 order itself is the delegating person's text: the goal is how to pass on
@@ -610,6 +614,27 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
   so one effect can name code of several changes. Send `"revision"` for
   an earlier one. Read them with `GET …/briefs` or the MCP tool
   `list_merge_request_briefs`; each has `revision` in place of `version`.
+- **Images:** an item can show screenshots, such as the screen after
+  the change: upload each one as an attachment (`POST
+  /api/v1/repos/acme/app/attachments`, field `file`), then list it in the
+  item's `media` with a text alternative for people who can't see it:
+  `"media": [{"id": "<the attachment's id>", "alt": "The login page
+  after signing in, back on /settings"}]`. An effect's images can say
+  which side they show with `"role": "before"` or `"after"`; the page
+  shows those under Before and After. Each image must be a still PNG,
+  JPEG, WebP, or GIF you uploaded yourself to the same repository; at
+  most 10 per item and 50 across a revision's briefs (`[limits]
+  brief_item_media` and `brief_revision_media`). Otherwise the brief is
+  refused with the image's place, such as `/items/1/media/0/alt`.
+  Readers get each image's `content_type`, `sha256`, and `url`, which
+  serves the bytes to a token that can read the repository. An image is
+  your claim like the text: it can show an old build. Images belong to
+  the version they were taken on: a later version without its own brief
+  shows the carried items without them and links to that version. Who
+  may show images is the repository setting **Images in briefs**
+  (`claim_media`: `everyone`, `people`, or `off`); removing an image
+  ([attachments](merge-requests.md#attachments)) leaves "Image removed by @x" in every edit
+  that showed it.
 - **Threads on an item:** to comment on what a brief says, start a thread
   with `"brief": {"id": "<the edit's id>", "item": 1}` (the item's index,
   from 0) in place of `path` on `POST …/merge-requests/12/threads`.

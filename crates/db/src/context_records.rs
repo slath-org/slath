@@ -263,6 +263,8 @@ pub struct Settings<'a> {
     pub retention_days: Option<Option<i32>>,
     /// The plan setting of new work orders.
     pub work_order_plan: Option<&'a str>,
+    /// Who may show images in brief items.
+    pub claim_media: Option<&'a str>,
 }
 
 pub async fn set_settings(
@@ -275,7 +277,8 @@ pub async fn set_settings(
              context_entire_import = COALESCE($3, context_entire_import),
              context_visibility = COALESCE($4, context_visibility),
              context_retention_days = CASE WHEN $5 THEN $6 ELSE context_retention_days END,
-             work_order_plan = COALESCE($7, work_order_plan)
+             work_order_plan = COALESCE($7, work_order_plan),
+             claim_media = COALESCE($8, claim_media)
           WHERE id = $1",
         repo.as_uuid(),
         s.detail,
@@ -283,7 +286,8 @@ pub async fn set_settings(
         s.visibility,
         s.retention_days.is_some(),
         s.retention_days.flatten(),
-        s.work_order_plan
+        s.work_order_plan,
+        s.claim_media
     )
     .execute(exec)
     .await?;

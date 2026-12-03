@@ -273,7 +273,9 @@ impl Services {
     }
 
     /// An attachment and its file (or who removed it), for a subject who
-    /// can read the repository.
+    /// can read the repository. A work order's task token doesn't find
+    /// one uploaded by someone below its content trust, as it gets only a
+    /// placeholder where the image is shown.
     pub async fn attachment(
         &self,
         subject: &Subject,
@@ -287,6 +289,15 @@ impl Services {
         let att = slath_db::blobs::get_attachment(&self.pool, a.repo.id, id)
             .await?
             .ok_or(ServiceError::NotFound)?;
+        if let Some(f) = self.content_trust_filter(subject).await? {
+            let standing = match att.uploader_id {
+                Some(u) => self.pusher_standing(u, &a.repo).await?,
+                None => slath_core::origin::Origin::Anonymous,
+            };
+            if !f.level.admits(standing) {
+                return Err(ServiceError::NotFound);
+            }
+        }
         let bytes = match (&att.blob_sha256, &att.removed) {
             (Some(sha), _) => AttachmentBytes::File(
                 self.blobs

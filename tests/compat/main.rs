@@ -7,6 +7,7 @@
 mod accountable;
 mod accountable_ledger;
 mod auto_merge;
+mod brief_media;
 mod change_briefs;
 mod change_identity;
 mod change_outcomes;

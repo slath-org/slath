@@ -65,6 +65,47 @@ pub struct BriefItemBody {
     /// saving: a file of the diff, or lines one of its hunks shows).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub anchors: Vec<BriefAnchorBody>,
+    /// Images the author shows with it, in their order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<BriefMediaBody>,
+}
+
+/// An image of an item: the author's claim, like its text. A removed
+/// image keeps only its `id`, `removed`, and its markers.
+#[derive(Serialize, ToSchema)]
+pub struct BriefMediaBody {
+    /// The attachment's ID.
+    pub id: String,
+    /// Its text alternative.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alt: Option<String>,
+    /// For effects: `before` or `after`; `null` for an image of the item
+    /// as a whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable)]
+    pub role: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// Its bytes, for a token or a session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Who uploaded it (the brief's author).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uploader: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed: Option<BriefMediaRemoved>,
+    /// An image is the author's claim; its alt text is their text.
+    pub untrusted_content: bool,
+    pub origin: super::TextOrigin,
+}
+
+/// When an image was removed, and by whom (while their account exists).
+#[derive(Serialize, ToSchema)]
+pub struct BriefMediaRemoved {
+    pub at: String,
+    pub by: Option<String>,
 }
 
 /// Claimed coverage: content hunks of the version's diff (whitespace-only
@@ -99,9 +140,50 @@ pub struct BriefAnchorBody {
     pub end: Option<u32>,
 }
 
-impl From<slath_service::brief_schema::Item> for BriefItemBody {
-    fn from(i: slath_service::brief_schema::Item) -> Self {
+impl BriefItemBody {
+    fn new(
+        i: slath_service::brief_schema::Item,
+        v: &slath_service::change_briefs::ChangeBrief,
+    ) -> Self {
+        let origin = super::TextOrigin::parse(&v.brief.origin);
+        let media = i
+            .media
+            .iter()
+            .map(|m| {
+                let info = m.attachment().and_then(|id| v.media.get(&id));
+                if let Some((at, by)) = info.and_then(|x| x.removed.clone()) {
+                    return BriefMediaBody {
+                        id: m.id.clone(),
+                        removed: Some(BriefMediaRemoved {
+                            at: crate::ui::Time::from(at).iso,
+                            by,
+                        }),
+                        alt: None,
+                        role: None,
+                        content_type: None,
+                        sha256: None,
+                        url: None,
+                        uploader: None,
+                        untrusted_content: true,
+                        origin,
+                    };
+                }
+                BriefMediaBody {
+                    id: m.id.clone(),
+                    alt: Some(m.alt.clone()),
+                    role: Some(m.role.map(|r| r.as_str().to_owned())),
+                    content_type: info.map(|x| x.content_type.clone()),
+                    sha256: info.map(|x| x.sha256.clone()),
+                    url: info.map(|x| x.api_url.clone()),
+                    uploader: info.and_then(|x| x.uploader.clone()),
+                    removed: None,
+                    untrusted_content: true,
+                    origin,
+                }
+            })
+            .collect();
         Self {
+            media,
             kind: i.kind.as_str().to_owned(),
             text: i.text,
             before: i.before,
@@ -123,17 +205,22 @@ impl From<slath_service::brief_schema::Item> for BriefItemBody {
 
 impl From<slath_service::change_briefs::ChangeBrief> for BriefBody {
     fn from(v: slath_service::change_briefs::ChangeBrief) -> Self {
-        let b = v.brief;
+        let b = v.brief.clone();
         Self {
             id: b.id.to_string(),
             schema: b.schema,
             commit: b.commit_oid,
             version: v.version,
             revision: b.revision_seq,
-            author: v.author,
+            author: v.author.clone(),
             author_is_bot: v.author_is_bot,
-            items: v.items.into_iter().map(BriefItemBody::from).collect(),
-            coverage: v.coverage.map(|c| BriefCoverageBody {
+            items: v
+                .items
+                .clone()
+                .into_iter()
+                .map(|i| BriefItemBody::new(i, &v))
+                .collect(),
+            coverage: v.coverage.clone().map(|c| BriefCoverageBody {
                 hunks: c.hunks,
                 covered: c.covered,
                 uncovered: c
@@ -175,7 +262,7 @@ pub struct ListParams {
 /// edit. Secrets are refused with each finding's JSON pointer and line.
 #[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/changes/{change}/briefs", tag = "merge requests", security(("token" = ["mrs:write"])),
     params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("change" = String, Path, description = "The change's display ID, its first 8 characters, or a version's commit")),
-    request_body(content = Object, description = "{schema: \"slath-brief/2\", items: [{kind, text, before?, after?, anchors?: [{path, side?, start?, end?}]}], commit?}; kind is motivation, effect, risk, gap, rollout, or verification, only effects have before and after, and anchors must be in the version's diff", content_type = "application/json"),
+    request_body(content = Object, description = "{schema: \"slath-brief/2\", items: [{kind, text, before?, after?, anchors?: [{path, side?, start?, end?}], media?: [{id, alt, role?}]}], commit?}; kind is motivation, effect, risk, gap, rollout, or verification, only effects have before and after (and media with role before or after), anchors must be in the version's diff, and media are still images the brief's author uploaded as attachments of the repository", content_type = "application/json"),
     responses((status = 201, body = BriefBody), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn create_brief(
     State(state): State<AppState>,

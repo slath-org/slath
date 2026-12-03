@@ -1612,7 +1612,7 @@
         "additionalProperties": false,
         "properties": {
           "body": {
-            "description": "The request's JSON body: {schema: \"slath-brief/2\", items: [{kind, text, before?, after?, anchors?: [{path, side?, start?, end?}]}], commit?}; kind is motivation, effect, risk, gap, rollout, or verification, only effects have before and after, and anchors must be in the version's diff",
+            "description": "The request's JSON body: {schema: \"slath-brief/2\", items: [{kind, text, before?, after?, anchors?: [{path, side?, start?, end?}], media?: [{id, alt, role?}]}], commit?}; kind is motivation, effect, risk, gap, rollout, or verification, only effects have before and after (and media with role before or after), anchors must be in the version's diff, and media are still images the brief's author uploaded as attachments of the repository",
             "type": "object"
           },
           "change": {
