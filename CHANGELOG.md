@@ -10,7 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
-- The agent sandbox has a helper that claims a work order and keeps its task token for MCP clients, Git, and jj.
+- The agent sandbox has a helper that claims a work order and keeps its task token for MCP clients, Git, and jj; its agent helpers are Apache-2.0.
 - The MCP guide has recipes for Claude Code and Codex on work orders, and says how an agent finds out what an instance supports.
 - The agent sandbox adds a bot that works only through work orders, and a token for ada to open issues and delegate them from a shell.
 - A scripted MCP client in the agent sandbox carries a work order through without a model, to check an agent setup.

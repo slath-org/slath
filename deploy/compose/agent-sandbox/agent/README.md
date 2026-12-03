@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
-SPDX-License-Identifier: AGPL-3.0-or-later
+SPDX-License-Identifier: Apache-2.0
 -->
 
 # Agents on work orders
@@ -16,7 +16,9 @@ them to work with Slath: people using Git or jj push as always.
 | `codex-config.toml` | The entry for Codex's `config.toml` |
 | `scripted-agent` | An MCP client without a model that carries an order through, for testing the setup |
 
-They need Python 3.9 or later. Quick start, from the sandbox directory
+They're under the Apache License 2.0, unlike the rest of the sandbox,
+so you can copy and adapt them into your own agent setup. They need
+Python 3.9 or later. Quick start, from the sandbox directory
 after `docker compose up -d --wait`:
 
 ```sh

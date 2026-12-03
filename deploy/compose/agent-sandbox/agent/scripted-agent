@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 """A scripted MCP client, with no model, that carries one work order through.
 
 It does what an agent configured with the recipes in docs/user/mcp.md does,

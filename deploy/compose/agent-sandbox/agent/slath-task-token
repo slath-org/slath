@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 """Keeps the task token of one Slath work order for MCP clients and Git.
 
 A work order's protections (its branches, budget, and content trust) bind
