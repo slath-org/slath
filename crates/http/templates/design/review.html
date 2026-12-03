@@ -193,6 +193,41 @@ Show them above the diff.</pre>
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("brief-images", "Brief images", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Screenshots an author shows with a brief item: the author's claim like its text, under the brief's own label (its author and "Author's claim"), never one label per image.</dd>
+  <dt>Markup</dt><dd>Under an item's text, <code>div.brief-images</code> with a <code>figure</code> per image: the image as a link to itself, with the author's text alternative, and for its uploader and admins a quiet Remove image button in the <code>figcaption</code>. An effect with images puts Before and After in <code>div.brief-sides</code>, a column each (side by side where both fit). A removed image is <code>span.attachment-removed</code>. In the brief form, each image is <code>div.brief-form-image</code>: a thumbnail (decorative) beside <code>div.brief-form-image-fields</code>.</dd>
+  <dt>Variants</dt><dd>Of the item; before and after; removed; in the form.</dd>
+  <dt>Accessibility</dt><dd>The text alternative is required on saving and names the link. Images are at least the target size, so a tiny one can still be tapped. Before and After are words, not positions.</dd>
+  <dt>Not for</dt><dd>Images in Markdown (the attachment pipeline shows those); animated images (refused in briefs).</dd>
+</dl>
+{%- call cat::example("An effect's before and after, and a removed image.") %}
+<div class="brief-sides">
+  <div>
+    <p class="commit-body"><strong>Before</strong>
+Links were grey.</p>
+    <div class="brief-images"><span class="attachment-removed">Image removed by @alice</span></div>
+  </div>
+  <div>
+    <p class="commit-body"><strong>After</strong>
+Links are underlined.</p>
+    <div class="brief-images"><figure><a href="#brief-images"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'%3E%3Crect width='160' height='100' fill='%23e8ebe9'/%3E%3Crect x='12' y='14' width='90' height='10' fill='%234a5e55'/%3E%3Crect x='12' y='34' width='136' height='6' fill='%23a3aca7'/%3E%3Crect x='12' y='48' width='120' height='6' fill='%23a3aca7'/%3E%3C/svg%3E" alt="The page with underlined links"></a></figure></div>
+  </div>
+</div>
+{%- endcall %}
+{%- call cat::example("An image in the brief form.") %}
+<div class="brief-form-image">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'%3E%3Crect width='160' height='100' fill='%23e8ebe9'/%3E%3Crect x='12' y='14' width='90' height='10' fill='%234a5e55'/%3E%3Crect x='12' y='34' width='136' height='6' fill='%23a3aca7'/%3E%3Crect x='12' y='48' width='120' height='6' fill='%23a3aca7'/%3E%3C/svg%3E" alt="">
+  <div class="brief-form-image-fields">
+    {%- call f::field("cat-alt", "Image 1: what it shows", "For people who can't see it.") %}
+    <textarea id="cat-alt" rows="2" aria-describedby="cat-alt-hint">The page with underlined links</textarea>
+    {%- endcall %}
+    {%- call f::option("checkbox", "cat-drop", "cat-drop", "1", "Leave it out") %}{% endcall %}
+  </div>
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("stack", "Stack and change steps", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>On a change's page, the merge request's stack in the details column, bottom first, with each change's position, subject, short ID, and status lines (landed, new or returned in this revision, unresolved, conflict, verdicts, checks); the shown change is marked. Above the change, one group per kind of step, [‹ Change 2 of 6 ›] and [‹ Version 1 of 3 ›], with arrow buttons to the previous and next one. Only for a stack of more than one change.</dd>
