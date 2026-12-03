@@ -1,0 +1,37 @@
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Agents on work orders
+
+Examples for connecting an agent to a work order in the sandbox, so that
+its MCP calls and its pushes use the order's task token. Nobody needs
+them to work with Slath: people using Git or jj push as always.
+
+| File | What it is |
+|---|---|
+| `slath-task-token` | Claims the order with the bot's claim token, keeps the task token, and claims again before it expires. Also a Git credential helper. |
+| `claude-code.mcp.json` | A project `.mcp.json` for Claude Code |
+| `codex-config.toml` | The entry for Codex's `config.toml` |
+
+They need Python 3.9 or later. Quick start, from the sandbox directory
+after `docker compose up -d --wait`:
+
+```sh
+export PATH="$PWD/agent:$PATH"
+export SLATH_URL=http://127.0.0.1:3080
+export SLATH_CLAIM_TOKEN_FILE="$PWD/secrets/claim-token"
+# Open an issue and delegate it to the bot "worker" as ada:
+curl -s -H "Authorization: Bearer $(cat secrets/ada-token)" -H 'Content-Type: application/json' \
+  $SLATH_URL/api/v1/repos/sandbox/playground/issues -d '{"title": "Add a README"}'
+curl -s -H "Authorization: Bearer $(cat secrets/ada-token)" -H 'Content-Type: application/json' \
+  $SLATH_URL/api/v1/repos/sandbox/playground/work-orders \
+  -d '{"target": {"issue": 1}, "bot": "worker", "goal": "Add a README"}'
+export SLATH_WORK_ORDER=sandbox/playground/1
+slath-task-token token   # claims the order
+```
+
+The issue and order numbers are the ones those calls return. The steps
+for Claude Code, Codex, Git, and jj are in Slath's user guide, under
+"Connecting agents over MCP", section "Working on a work order".

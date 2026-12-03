@@ -85,6 +85,96 @@ example because the order ended, it says why (such as `(ended)`) and
 exits with an error; it never falls back to the claim token. Claiming
 again revokes the earlier token, so give each order one agent.
 
+### Claude Code
+
+Claude Code asks a `headersHelper` for its headers when it connects,
+reconnects, or gets a `401` or `403`. Add Slath to the project's
+`.mcp.json` (the sandbox has it as `claude-code.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "slath": {
+      "type": "http",
+      "url": "https://git.example.org/api/mcp",
+      "headersHelper": "slath-task-token headers"
+    }
+  }
+}
+```
+
+and start `claude` in the shell where the `SLATH_*` variables are set.
+The helper checks the cached token first and claims again if the
+instance rejected it.
+
+### Codex
+
+Codex reads a bearer token from an environment variable when it
+starts. Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.slath]
+url = "https://git.example.org/api/mcp"
+bearer_token_env_var = "SLATH_TASK_TOKEN"
+```
+
+and start it through the wrapper, which claims a fresh token, puts it in
+`SLATH_TASK_TOKEN`, and ends the session shortly before the token
+expires, with exit code 124. Codex's `workspace-write` sandbox blocks the
+network and keeps `.git` read-only, so let it commit and push:
+
+```sh
+slath-task-token exec -- codex exec --sandbox workspace-write \
+  -c sandbox_workspace_write.network_access=true --add-dir "$PWD/.git" \
+  "Carry out work order 3 of acme/app."
+```
+
+For a jj checkout, add `--add-dir "$PWD/.jj"`. Inside the session, Git's
+credential helper answers with the session's token too, without touching
+the cache. One session lasts at most one token lifetime (an hour by
+default, set by the instance's administrator); start the next one the
+same way.
+
+### Git and jj
+
+Pushes need the task token too. Make `slath-task-token` Git's only
+credential helper for your instance, for the account the agent runs
+as:
+
+```sh
+git config --global credential.https://git.example.org.helper ''
+git config --global --add credential.https://git.example.org.helper \
+  '/path/to/agent-sandbox/agent/slath-task-token git-credential'
+```
+
+The empty first value matters: without it, a helper you configured for
+all hosts (such as `cache` or `store`) is asked first and may answer
+with a token it saved earlier, and Git would push with that instead.
+The helper answers only for `SLATH_URL`'s address, so other remotes keep
+their credentials. Clone and push without a token in the URL:
+
+```sh
+git clone https://git.example.org/acme/app.git
+git push origin HEAD:wo/3/fix
+```
+
+jj pushes through Git, so the same helper serves `jj git clone` and
+`jj git push --bookmark wo/3/fix`.
+
+## What an instance supports
+
+There's no separate discovery endpoint. An agent finds out what an
+instance offers from what it uses anyway:
+
+- `/api/v1/openapi.json` describes every API operation of the
+  instance's version, with scopes and errors.
+- MCP's `initialize` returns the protocol version and Slath's version
+  (`serverInfo.version`); `tools/list` returns every tool with its input
+  schema.
+- Limits come back where they apply: a claim's `expires_at` says how
+  long its token lasts; a `max_bytes` that's too small gets `422` with
+  `required_bytes`; and every response carries the `RateLimit-*` headers.
+
 ## Tools
 
 | Tool | What it returns |

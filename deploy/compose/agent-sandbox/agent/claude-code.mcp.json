@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "slath": {
+      "type": "http",
+      "url": "http://127.0.0.1:3080/api/mcp",
+      "headersHelper": "slath-task-token headers"
+    }
+  }
+}

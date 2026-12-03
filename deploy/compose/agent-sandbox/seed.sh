@@ -31,4 +31,7 @@ Slath agent sandbox (not for production) at $url
     git clone "http://agent:\$(cat secrets/bot-token)@${url#http://}/sandbox/playground.git"
   API: curl -H "Authorization: Bearer \$(cat secrets/bot-token)" $url/api/v1/user
   SSH (after adding a key to the bot): ssh://git@127.0.0.1:$port/sandbox/playground.git
+  The bot "worker" works only through work orders: its token in
+  secrets/claim-token claims them, and agent/slath-task-token keeps the
+  task token for MCP clients and Git (see agent/README.md).
 MSG

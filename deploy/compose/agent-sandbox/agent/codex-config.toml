@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Add to ~/.codex/config.toml, then start Codex through the wrapper so each
+# session gets a fresh task token, and let its sandbox commit and push:
+#
+#   slath-task-token exec -- codex exec --sandbox workspace-write \
+#     -c sandbox_workspace_write.network_access=true --add-dir "$PWD/.git" "..."
+[mcp_servers.slath]
+url = "http://127.0.0.1:3080/api/mcp"
+bearer_token_env_var = "SLATH_TASK_TOKEN"

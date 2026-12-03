@@ -11,6 +11,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Added
 
 - The agent sandbox has a helper that claims a work order and keeps its task token for MCP clients, Git, and jj.
+- The MCP guide has recipes for Claude Code and Codex on work orders, and says how an agent finds out what an instance supports.
+- The agent sandbox adds a bot that works only through work orders, and a token for ada to open issues and delegate them from a shell.
 - The brief form attaches screenshots to an item by file choice, paste, or drop.
 - The change's page shows the images of brief items, an effect's Before and After side by side; a carried item links to the version with its images.
 - Comparing two versions' briefs lists images added and removed per item.

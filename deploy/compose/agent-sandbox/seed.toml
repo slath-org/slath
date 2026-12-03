@@ -24,7 +24,7 @@ display_name = "Sandbox agent"
 namespace = "sandbox"
 name = "playground"
 description = "A repository for agents to work in"
-collaborators = { "agent" = "write" }
+collaborators = { "agent" = "write", "worker" = "write" }
 
 [[tokens]]
 name = "sandbox"
@@ -32,3 +32,26 @@ bot = "agent"
 scopes = ["repo:write", "issues:write", "mrs:write", "statuses:write", "user:read"]
 repos = ["sandbox/playground"]
 file = "secrets/bot-token"
+
+# For the reference integrations in agent/ (docs/user/mcp.md): a bot that
+# works only through work orders, with a token that can only claim them,
+# and a token for ada to open issues and delegate them from a shell.
+[[bots]]
+name = "worker"
+owner = "sandbox"
+display_name = "Sandbox worker"
+work_orders_only = true
+
+[[tokens]]
+name = "claim"
+bot = "worker"
+scopes = ["work_orders:claim"]
+repos = ["sandbox/playground"]
+file = "secrets/claim-token"
+
+[[tokens]]
+name = "delegate"
+user = "ada"
+scopes = ["repo:write", "issues:write"]
+repos = ["sandbox/playground"]
+file = "secrets/ada-token"

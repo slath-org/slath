@@ -12,7 +12,9 @@
 # It starts PostgreSQL, Slath, and sshd, and applies seed.toml: an
 # administrator (ada, password in secrets/ada-password), an organization
 # (sandbox), a repository (sandbox/playground), and a bot (agent) with
-# write access and a token for that repository only. Running it again
+# write access and a token for that repository only. A second bot
+# (worker) works only through work orders, for the reference
+# integrations in agent/ (Claude Code, Codex, any MCP client). Running it again
 # changes nothing. `docker compose down -v` removes everything; delete
 # secrets/* as well to start over. See docs/user/agents.md.
 name: slath-agent-sandbox

@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The token cache in `deploy/compose/agent-sandbox/agent/` that claims a
-//! work order and keeps its task token for MCP clients and Git.
+//! The reference agent integrations in `deploy/compose/agent-sandbox/agent/`:
+//! the token cache that claims a work order and keeps its task token for
+//! MCP clients and Git, and the scripted client that carries an order
+//! through as an agent following the recipes would, from a Git and from a
+//! jj checkout.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -141,6 +144,96 @@ fn mcp(s: &Setup, token: &str, name: &str, arguments: Value) -> (u16, Value) {
         Value::Null
     };
     (r.status, result)
+}
+
+fn push(s: &Setup, token: &str, branch: &str) -> Output {
+    let git = slath_tests::server::GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let url = crate::work_orders::url_with(&s.w, token);
+    let alice = crate::work_orders::url_with(&s.w, &s.w.alice);
+    git.ok(d.path(), &["clone", "-q", &alice, "c"]);
+    let c = d.path().join("c");
+    std::fs::write(c.join(branch.replace('/', "-")), "x\n").unwrap();
+    git.ok(&c, &["add", "-A"]);
+    git.ok(&c, &["commit", "-q", "-m", branch]);
+    git.cmd(&c)
+        .args(["push", &url, &format!("HEAD:refs/heads/{branch}")])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn conf_agent_28_the_bots_own_token_does_nothing_beyond_claiming() {
+    let s = Setup::start();
+    let order = s.delegate(1);
+    let demo = |extra: Value| {
+        let mut a = json!({"ns": "alice", "repo": "demo"});
+        if let (Value::Object(a), Value::Object(e)) = (&mut a, extra) {
+            a.extend(e);
+        }
+        a
+    };
+    // It finds and reads its order, and claims it.
+    let (status, r) = mcp(
+        &s,
+        &s.claim,
+        "get_work_order",
+        demo(json!({"number": order})),
+    );
+    assert_eq!(status, 200);
+    assert_ne!(r["isError"], true, "{r}");
+    let (_, r) = mcp(
+        &s,
+        &s.claim,
+        "claim_work_order",
+        demo(json!({"number": order})),
+    );
+    assert_ne!(r["isError"], true, "{r}");
+    // Nothing else: no code, issue, or comment, and no write.
+    for (tool, args) in [
+        ("get_repo", json!({})),
+        ("get_tree", json!({"ref": "main", "path": ""})),
+        ("get_issue", json!({"number": 1})),
+        ("list_issue_comments", json!({"number": 1})),
+        (
+            "submit_work_order_plan",
+            json!({"number": order, "body": {"approach": "Anything."}}),
+        ),
+    ] {
+        let (status, r) = mcp(&s, &s.claim, tool, demo(args));
+        assert_eq!(status, 200, "{tool}");
+        assert_eq!(r["isError"], true, "{tool}: {r}");
+    }
+    // Nor does it fetch or push, not even to the order's branches.
+    let d = tempfile::tempdir().unwrap();
+    let git = slath_tests::server::GitClient::new();
+    let url = crate::work_orders::url_with(&s.w, &s.claim);
+    let out = git
+        .cmd(d.path())
+        .args(["clone", "-q", &url, "c"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "the claim token cloned");
+    let out = push(&s, &s.claim, &format!("wo/{order}/own"));
+    assert!(!out.status.success(), "the claim token pushed");
+    // A broader token of the same bot writes nothing either.
+    let broad = bot(&s.w.s, "alice", "worker2", "repo:write,mrs:write");
+    let r = s.w.api(
+        &s.w.alice,
+        "PUT",
+        "/collaborators/worker2",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let admin = token(&s.w.s, "alice", &["user:write"]);
+    let r = s.w.s.client().api(
+        "PATCH",
+        "/api/v1/bots/worker2",
+        Some(&admin),
+        Some(&json!({"work_orders_only": true})),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert!(!push(&s, &broad, "worker2/topic").status.success());
 }
 
 #[test]

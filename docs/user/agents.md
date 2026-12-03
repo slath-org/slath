@@ -33,6 +33,8 @@ It serves <http://127.0.0.1:3080> (SSH on port 2280) and starts with:
 | An organization | `sandbox` | |
 | A repository | `sandbox/playground` | |
 | A bot with write access to it | `agent` | token in `secrets/bot-token` |
+| A bot that works only through work orders | `worker` | claim token in `secrets/claim-token` |
+| ada's token to open issues and delegate them | | `secrets/ada-token` |
 
 Point your agent at it:
 
@@ -46,11 +48,12 @@ To add accounts, bots, or repositories, edit `seed.toml` (the format is in
 [Setting up an instance from a file](../admin/bootstrap.md)) and run
 `docker compose up -d` again; nothing that exists is changed.
 
-The sandbox's bot pushes and writes with its own token, so the commands
-above work as they are. To try the stricter setup where it writes only
-through [work orders](#work-orders-delegating-one-task), add
-`work_orders_only = true` to its `[[bots]]` entry in `seed.toml`, give its
-token the `work_orders:claim` scope, and run `docker compose up -d` again. The ports
+The bot `agent` pushes and writes with its own token, so the commands
+above work as they are. The bot `worker` writes only through
+[work orders](#work-orders-delegating-one-task): delegate an issue to it
+and connect Claude Code, Codex, or another MCP client to the order as
+described in [Working on a work order](mcp.md#working-on-a-work-order),
+with the helpers in the sandbox's `agent/` directory. The ports
 can be changed with `SANDBOX_HTTP_PORT` and `SANDBOX_SSH_PORT`.
 `docker compose down -v` and deleting `secrets/*` start over.
 
