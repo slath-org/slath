@@ -724,6 +724,39 @@ main > .repo-context {
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
+/* A brief item's images, below its text: each at its natural size up
+   to the column, links to the full image. */
+.brief-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block: var(--space-2) var(--space-4);
+}
+.brief-images figure {
+  margin: 0;
+  max-width: 100%;
+}
+.brief-images img {
+  display: block;
+  /* A tiny image still makes a link large enough to tap. */
+  min-inline-size: var(--target-min);
+  min-block-size: var(--target-min);
+  object-fit: contain;
+  max-width: 100%;
+  max-height: 32rem;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.brief-images figcaption {
+  margin-block-start: var(--space-2);
+}
+/* An effect with pictures: before and after side by side where both fit,
+   one above the other otherwise. */
+.brief-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+}
 .markdown pre {
   overflow-x: auto;
   padding: var(--space-3);

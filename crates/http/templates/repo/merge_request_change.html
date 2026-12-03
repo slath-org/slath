@@ -132,11 +132,19 @@
   {%- for d in brief.changed %}
   <h3>{{ d.name }} <span class="text-secondary">· {{ d.mark }}</span></h3>
   {%- match d.diff %}
-  {%- when Ok(lines) %}
+  {%- when None %}
+  {%- when Some(Ok(lines)) %}
   <pre class="commit-body description-diff">{% for l in lines %}{% if l.kind == "removed" %}<span class="diff-del"><span class="description-marker" aria-hidden="true">−</span><span class="visually-hidden">Removed: </span>{{ l.text }}</span>{% else if l.kind == "added" %}<span class="diff-add"><span class="description-marker" aria-hidden="true">+</span><span class="visually-hidden">Added: </span>{{ l.text }}</span>{% else %}<span><span class="description-marker" aria-hidden="true"></span>{{ l.text }}</span>{% endif %}{% endfor %}</pre>
-  {%- when Err(_) %}
+  {%- when Some(Err(_)) %}
   <p class="text-secondary">Too long to compare here.</p>
   {%- endmatch %}
+  {%- if !d.images.is_empty() %}
+  <ul class="plain-list">
+    {%- for (mark, what) in d.images %}
+    <li>{% if *mark == "added" %}<span class="diff-add">+ <span class="visually-hidden">Added: </span>{{ what }}</span>{% else %}<span class="diff-del">− <span class="visually-hidden">Removed: </span>{{ what }}</span>{% endif %}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
   {%- endfor %}
 </section>
 {%- endif %}

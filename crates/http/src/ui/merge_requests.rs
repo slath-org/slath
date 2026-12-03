@@ -2379,6 +2379,7 @@ async fn mr_page_showing(
             comment: matches!(subject, Subject::User { .. })
                 && a.can(subject, slath_core::authz::Action::MrComment),
             open: brief_open,
+            remove: super::change_briefs::Removal::of(subject, &a),
         },
     )
     .await?;
@@ -3431,6 +3432,7 @@ async fn change(
             comment: matches!(subject, Subject::User { .. })
                 && a.can(&subject, slath_core::authz::Action::MrComment),
             open: q.brief_comment.as_deref().and_then(|x| x.parse().ok()),
+            remove: super::change_briefs::Removal::of(&subject, &a),
         },
     )
     .await?;

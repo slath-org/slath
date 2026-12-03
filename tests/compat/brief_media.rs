@@ -470,3 +470,94 @@ fn conf_agent_27_task_tokens_fetch_images_by_their_content_trust() {
     assert_eq!(fetch(&w, &task, readers["id"].as_str().unwrap()), 404);
     assert_eq!(fetch(&w, &w.carol, readers["id"].as_str().unwrap()), 200);
 }
+
+/// Pushes a second version of !2's change: rebased onto a newer main.
+fn second_version(w: &World) {
+    let git = slath_tests::server::GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let url = crate::work_orders::url_with(w, &w.agent);
+    git.ok(p, &["clone", "-q", &url, "."]);
+    git.ok(p, &["switch", "-q", "main"]);
+    std::fs::write(p.join("NEWS"), "news\n").unwrap();
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "News"]);
+    git.ok(p, &["switch", "-q", "restyle"]);
+    git.ok(p, &["rebase", "-q", "main"]);
+    git.ok(p, &["push", "-q", "--force", &url, "main", "restyle"]);
+    wait_revisions(w, 2, 2);
+}
+
+#[test]
+fn conf_agent_27_the_change_page_shows_images_under_their_items() {
+    let w = World::start();
+    let change = open_mr(&w);
+    let [before, after, whole] = [0, 1, 2].map(|_| png(&w, &w.agent));
+    let body = json!({"schema": "slath-brief/2", "items": [
+        {"kind": "motivation", "text": "Links were hard to see.",
+         "media": [{"id": whole, "alt": "The page as a whole"}]},
+        {"kind": "effect", "text": "Links are underlined.", "anchors": [{"path": "ui.css"}],
+         "media": [{"id": before, "alt": "Grey links", "role": "before"},
+                   {"id": after, "alt": "Underlined links", "role": "after"}]}]});
+    assert_eq!(write(&w, &w.agent, &change, &body).status, 201);
+    let page = format!("/alice/demo/merge-requests/2/changes/{change}");
+    let mut carol = w.s.login("carol", slath_tests::server::PASSWORD);
+    let shown = carol.get(&page).body;
+    // Effects' images under Before and After, side by side where they
+    // fit; others under the text; each a link to the full image.
+    let sides = shown.split("class=\"brief-sides\"").nth(1).unwrap();
+    let (b, a) = sides.split_once("<strong>After</strong>").unwrap();
+    assert!(b.contains("alt=\"Grey links\""), "{shown}");
+    assert!(a.contains("alt=\"Underlined links\""), "{shown}");
+    assert!(!sides.contains("The page as a whole"), "{shown}");
+    assert!(
+        shown.contains(&format!("<a href=\"/alice/demo/attachments/{whole}/")),
+        "{shown}"
+    );
+    // Readers don't get to remove them; their uploader does.
+    assert!(!shown.contains("Remove image"), "{shown}");
+    let r = w.api(&w.agent, "DELETE", &format!("/attachments/{before}"), None);
+    assert_eq!(r.status, 204, "{}", r.body);
+    let shown = carol.get(&page).body;
+    assert!(shown.contains("Image removed by @agent"), "{shown}");
+    assert!(!shown.contains("alt=\"Grey links\""), "{shown}");
+    let alice =
+        w.s.login("alice", slath_tests::server::PASSWORD)
+            .get(&page)
+            .body;
+    assert!(
+        alice.contains(&format!("/-/attachments/{after}/remove")),
+        "admins remove any\n{alice}"
+    );
+
+    // A new version carries the effect without its images, linking them.
+    second_version(&w);
+    let v2 = carol.get(&page).body;
+    assert!(v2.contains("· from v1</span>"), "{v2}");
+    assert!(
+        v2.contains(&format!(
+            "<a href=\"{page}?rev=1#brief-item-1\">2 images on version 1</a>"
+        )),
+        "{v2}"
+    );
+    assert!(!v2.contains("Underlined links"), "{v2}");
+
+    // Comparing with a brief of its own lists the images removed, by
+    // digest and role: the same picture uploaded again as After, with
+    // other words, is the same image.
+    let newer = png(&w, &w.agent);
+    let body = json!({"schema": "slath-brief/2", "items": [
+        {"kind": "motivation", "text": "Links were hard to see.",
+         "media": [{"id": whole, "alt": "The page as a whole"}]},
+        {"kind": "effect", "text": "Links are underlined.",
+         "media": [{"id": newer, "alt": "Underlined, again", "role": "after"}]}]});
+    assert_eq!(write(&w, &w.agent, &change, &body).status, 201);
+    let cmp = carol.get(&format!("{page}?from=1")).body;
+    assert!(cmp.contains("Brief changed"), "{cmp}");
+    assert!(
+        cmp.contains("<span class=\"visually-hidden\">Removed: </span>Before image: Grey links"),
+        "{cmp}"
+    );
+    assert!(!cmp.contains("After image"), "{cmp}");
+    assert!(!cmp.contains("Image: The page as a whole"), "{cmp}");
+}

@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The change's page shows the images of brief items, an effect's Before and After side by side; a carried item links to the version with its images.
+- Comparing two versions' briefs lists images added and removed per item.
 - Brief items can show screenshots by API and MCP: still images the author uploaded, each with a text alternative, and for effects before or after.
 - Repository settings say who may show images in briefs: everyone (the default), people only, or nobody (`claim_media`).
 - `GET /api/v1/repos/{ns}/{repo}/attachments/{id}` serves an attachment to tokens; a work order's task token gets 404 for images from below its content trust.

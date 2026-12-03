@@ -2,8 +2,28 @@
     shown brief with its items and their threads, or the items carried
     from an earlier brief, or the link to write one. Needs `brief`
     (`BriefParts`), `header`, and `h`. -#}
+{%- macro brief_images(images) -%}
+  {%- if !images.is_empty() %}
+  <div class="brief-images">
+    {%- for img in images.iter() %}
+    {%- if let Some(note) = img.removed %}
+    <span class="attachment-removed">{{ note }}</span>
+    {%- else %}
+    <figure>
+      <a href="{{ img.src }}"><img src="{{ img.src }}" alt="{{ img.alt }}" loading="lazy"></a>
+      {%- if let Some(href) = img.remove %}
+      <figcaption><a class="button button-quiet" href="{{ href }}">{% call m::icon(ctx, "trash-2") %}{% endcall %}Remove image</a></figcaption>
+      {%- endif %}
+    </figure>
+    {%- endif %}
+    {%- endfor %}
+  </div>
+  {%- endif %}
+{%- endmacro -%}
 {%- macro brief_item(it) -%}
   <pre class="commit-body">{{ it.text }}</pre>
+  {%- call brief_images(it.images) %}{% endcall %}
+  {%- if it.before_images.is_empty() && it.after_images.is_empty() %}
   {#- A label over its text, at the same edge as the item's text. #}
   {%- if let Some(v) = it.before %}
   <p class="commit-body"><strong>Before</strong>
@@ -12,6 +32,24 @@
   {%- if let Some(v) = it.after %}
   <p class="commit-body"><strong>After</strong>
 {{ v }}</p>
+  {%- endif %}
+  {%- else %}
+  {#- With pictures, before and after side by side where they fit. #}
+  <div class="brief-sides">
+    <div>
+      <p class="commit-body"><strong>Before</strong>{% if let Some(v) = it.before %}
+{{ v }}{% endif %}</p>
+      {%- call brief_images(it.before_images) %}{% endcall %}
+    </div>
+    <div>
+      <p class="commit-body"><strong>After</strong>{% if let Some(v) = it.after %}
+{{ v }}{% endif %}</p>
+      {%- call brief_images(it.after_images) %}{% endcall %}
+    </div>
+  </div>
+  {%- endif %}
+  {%- if let Some((text, href)) = it.images_elsewhere %}
+  <p class="text-secondary">{% if let Some(h) = href %}<a href="{{ h }}">{{ text }}</a>{% else %}{{ text }}{% endif %}</p>
   {%- endif %}
   {%- if !it.places.is_empty() %}
   <p class="text-secondary">Points at {% for pl in it.places %}{% if !loop.first %}, {% endif %}{% if let Some(h) = pl.href %}<a href="{{ h }}"><code>{{ pl.text }}</code></a>{% else %}<code>{{ pl.text }}</code>{% endif %}{% endfor %}</p>

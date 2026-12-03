@@ -103,6 +103,50 @@ pub struct ItemView {
     /// claims can be held against them, and never statuses of another
     /// commit.
     pub checks: Option<Vec<(String, String, Who)>>,
+    /// Its images: of the item as a whole, and an effect's before and
+    /// after.
+    pub images: Vec<ImageView>,
+    pub before_images: Vec<ImageView>,
+    pub after_images: Vec<ImageView>,
+    /// A carried item's images stay on their version: how many, and
+    /// where ("2 images on version 2").
+    pub images_elsewhere: Option<(String, Option<String>)>,
+}
+
+/// An image of a brief item: shown inline, or the note that it was
+/// removed.
+pub struct ImageView {
+    pub src: String,
+    pub alt: String,
+    pub removed: Option<String>,
+    /// The page that removes it, for its uploader and admins.
+    pub remove: Option<String>,
+}
+
+impl ImageView {
+    fn of(
+        m: &slath_service::brief_schema::Media,
+        brief: &ChangeBrief,
+        remove: Removal,
+    ) -> Option<Self> {
+        let id = m.attachment()?;
+        let info = brief.media.get(&id)?;
+        let may = remove.any || (remove.own.is_some() && remove.own == info.uploader_id);
+        Some(Self {
+            remove: (may && info.removed.is_none()).then(|| {
+                // The attachment's page path, with `remove` in place of
+                // its file name.
+                let base = info.url.rsplit_once("/attachments/").map_or("", |(b, _)| b);
+                format!("{base}/-/attachments/{id}/remove")
+            }),
+            src: info.url.clone(),
+            alt: m.alt.clone(),
+            removed: info.removed.as_ref().map(|(_, by)| match by {
+                Some(name) => format!("Image removed by @{name}"),
+                None => "Image removed".to_owned(),
+            }),
+        })
+    }
 }
 
 /// A place an item points at.
@@ -134,6 +178,30 @@ pub struct Viewer<'a> {
     pub comment: bool,
     /// The item whose comment form is open (`?brief_comment=`).
     pub open: Option<usize>,
+    /// Which images they may remove.
+    pub remove: Removal,
+}
+
+/// Which attachments a viewer may remove: their own, and anyone's for
+/// repository admins.
+#[derive(Clone, Copy, Default)]
+pub struct Removal {
+    pub own: Option<slath_core::ids::UserId>,
+    pub any: bool,
+}
+
+impl Removal {
+    #[must_use]
+    pub fn of(s: &slath_core::authz::Subject, a: &slath_service::repos::RepoAccess) -> Self {
+        use slath_core::authz::{Action, Subject};
+        Self {
+            own: match s {
+                Subject::User { id, .. } if a.can(s, Action::AttachmentRemoveOwn) => Some(*id),
+                _ => None,
+            },
+            any: a.can(s, Action::AttachmentRemove),
+        }
+    }
 }
 
 /// One item of two versions' briefs compared: its name, `new`,
@@ -141,7 +209,40 @@ pub struct Viewer<'a> {
 pub struct ItemDiff {
     pub name: String,
     pub mark: &'static str,
-    pub diff: Result<Vec<super::merge_requests::DescriptionLine>, ()>,
+    /// Its text compared; `None` when only its images changed.
+    pub diff: Option<Result<Vec<super::merge_requests::DescriptionLine>, ()>>,
+    /// Images added and removed, by digest and role: `added` or
+    /// `removed`, and the image as "After image: <alt>".
+    pub images: Vec<(&'static str, String)>,
+}
+
+/// A brief's items with each image named by its digest, so that the same
+/// picture uploaded again compares as the same.
+fn by_digest(v: &ChangeBrief) -> Vec<Item> {
+    let mut items = v.items.clone();
+    for m in items.iter_mut().flat_map(|i| i.media.iter_mut()) {
+        if let Some(info) = m.attachment().and_then(|id| v.media.get(&id)) {
+            m.id.clone_from(&info.sha256);
+        }
+    }
+    items
+}
+
+/// The images of `new` that `old` lacks (by digest and role), as
+/// "After image: <alt>".
+fn images_beyond(new: &Item, old: Option<&Item>) -> Vec<String> {
+    new.media
+        .iter()
+        .filter(|m| !old.is_some_and(|o| o.media.iter().any(|x| x.id == m.id && x.role == m.role)))
+        .map(|m| {
+            let what = match m.role {
+                Some(slath_service::brief_schema::Role::Before) => "Before image",
+                Some(slath_service::brief_schema::Role::After) => "After image",
+                None => "Image",
+            };
+            format!("{what}: {}", m.alt)
+        })
+        .collect()
 }
 
 /// An earlier version's items shown on a version without a brief: those
@@ -357,27 +458,37 @@ pub async fn parts(
             write_hint: VERSION_HINT,
         });
     };
-    let old = of(from).map(|v| v.items.clone()).unwrap_or_default();
-    let new = of(shown).map(|v| v.items.clone()).unwrap_or_default();
+    let old = of(from).map(by_digest).unwrap_or_default();
+    let new = of(shown).map(by_digest).unwrap_or_default();
     let (old_names, new_names) = (numbered(&old), numbered(&new));
     let lines = |it: &Item| it.lines().join("\n");
     let mut changed = Vec::new();
     let mut unchanged = 0;
     for c in compare(&old, &new) {
-        let (name, mark, a, b) = match c {
+        let (name, mark, (o, n)) = match c {
             Compared::Same(..) => {
                 unchanged += 1;
                 continue;
             }
-            Compared::Updated(i, j) => (&new_names[j].1, "updated", lines(&old[i]), lines(&new[j])),
-            Compared::New(j) => (&new_names[j].1, "new", String::new(), lines(&new[j])),
-            Compared::Removed(i) => (&old_names[i].1, "removed", lines(&old[i]), String::new()),
+            Compared::Updated(i, j) => (&new_names[j].1, "updated", (Some(&old[i]), Some(&new[j]))),
+            Compared::New(j) => (&new_names[j].1, "new", (None, Some(&new[j]))),
+            Compared::Removed(i) => (&old_names[i].1, "removed", (Some(&old[i]), None)),
         };
-        if let Some(diff) = super::merge_requests::description_diff(&a, &b) {
+        let text = |it: Option<&Item>| it.map(lines).unwrap_or_default();
+        let diff = super::merge_requests::description_diff(&text(o), &text(n));
+        let mut images: Vec<(&'static str, String)> = Vec::new();
+        if let Some(n) = n {
+            images.extend(images_beyond(n, o).into_iter().map(|x| ("added", x)));
+        }
+        if let Some(o) = o {
+            images.extend(images_beyond(o, n).into_iter().map(|x| ("removed", x)));
+        }
+        if diff.is_some() || !images.is_empty() {
             changed.push(ItemDiff {
                 name: name.clone(),
                 mark,
                 diff,
+                images,
             });
         }
     }
@@ -467,7 +578,23 @@ fn view(
         created: v.brief.created_at.into(),
         edits,
         coverage: v.coverage.as_ref().map(CoverageView::new),
-        items: item_views(&v.items, |_| true, threads, page, viewer),
+        items: item_views(&v.items, |_| true, threads, page, viewer)
+            .into_iter()
+            .map(|mut it| {
+                use slath_service::brief_schema::Role;
+                for m in &v.items[it.index].media {
+                    let Some(img) = ImageView::of(m, v, viewer.remove) else {
+                        continue;
+                    };
+                    match m.role {
+                        None => it.images.push(img),
+                        Some(Role::Before) => it.before_images.push(img),
+                        Some(Role::After) => it.after_images.push(img),
+                    }
+                }
+                it
+            })
+            .collect(),
     }
 }
 
@@ -511,6 +638,10 @@ fn item_views(
                     .then(|| format!("{page}?brief_comment={i}#brief-item-{i}")),
                 form_open: viewer.comment && viewer.open == Some(i),
                 checks: None,
+                images: Vec::new(),
+                before_images: Vec::new(),
+                after_images: Vec::new(),
+                images_elsewhere: None,
             }
         })
         .collect()
@@ -525,6 +656,7 @@ fn carried_view(c: &slath_service::change_briefs::Carried, page: Option<&str>) -
         write: false,
         comment: false,
         open: None,
+        remove: Removal::default(),
     };
     let (from, mark) = match c.from_version {
         Some(v) => (format!("version {v}"), format!("v{v}")),
@@ -534,10 +666,25 @@ fn carried_view(c: &slath_service::change_briefs::Carried, page: Option<&str>) -
         ),
     };
     CarriedView {
-        from,
+        from: from.clone(),
         mark,
         href: page.map(|p| format!("{p}?rev={}#brief", c.from_revision)),
-        items: item_views(&c.items, |i| c.carries[i], &[], page.unwrap_or(""), &viewer),
+        items: item_views(&c.items, |i| c.carries[i], &[], page.unwrap_or(""), &viewer)
+            .into_iter()
+            .map(|mut it| {
+                let n = c.items[it.index].media.len();
+                if n > 0 {
+                    let what = if n == 1 { "image" } else { "images" };
+                    it.images_elsewhere = Some((
+                        format!("{n} {what} on {from}"),
+                        page.map(|p| {
+                            format!("{p}?rev={}#brief-item-{}", c.from_revision, it.index)
+                        }),
+                    ));
+                }
+                it
+            })
+            .collect(),
         left: c.carries.iter().filter(|x| !**x).count(),
     }
 }
