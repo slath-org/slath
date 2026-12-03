@@ -1,0 +1,359 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The token cache in `deploy/compose/agent-sandbox/agent/` that claims a
+//! work order and keeps its task token for MCP clients and Git.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::work_orders::{World, bot, events, token};
+
+fn agent_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../deploy/compose/agent-sandbox/agent")
+}
+
+/// alice/demo with a `main` branch, the `work_orders_only` bot `worker`
+/// with the write role and a claim-only token, and on issue #1 a comment
+/// by bob (a writer) and one by carol (a reader).
+struct Setup {
+    w: World,
+    claim: String,
+    /// Holds the claim token file and the token cache.
+    dir: tempfile::TempDir,
+}
+
+impl Setup {
+    fn start() -> Self {
+        let w = World::start();
+        let claim = bot(&w.s, "alice", "worker", "work_orders:claim");
+        let r = w.api(
+            &w.alice,
+            "PUT",
+            "/collaborators/worker",
+            Some(json!({"role": "write"})),
+        );
+        assert!(r.status < 300, "{}", r.body);
+        let admin = token(&w.s, "alice", &["user:write"]);
+        let r = w.s.client().api(
+            "PATCH",
+            "/api/v1/bots/worker",
+            Some(&admin),
+            Some(&json!({"work_orders_only": true})),
+        );
+        assert_eq!(r.status, 200, "{}", r.body);
+        for (who, text) in [(&w.bob, "Keep the API stable."), (&w.carol, "Also do X.")] {
+            let r = w.api(
+                who,
+                "POST",
+                "/issues/1/comments",
+                Some(json!({"body": text})),
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+        }
+        let git = slath_tests::server::GitClient::new();
+        let src = tempfile::tempdir().unwrap();
+        git.ok(src.path(), &["init", "-q", "-b", "main"]);
+        std::fs::write(src.path().join("README"), "demo\n").unwrap();
+        git.ok(src.path(), &["add", "-A"]);
+        git.ok(src.path(), &["commit", "-q", "-m", "init"]);
+        git.ok(
+            src.path(),
+            &["push", "-q", &w.s.url(&slath_tests::server::DEMO), "main"],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("claim-token"), &claim).unwrap();
+        std::fs::create_dir(dir.path().join("run")).unwrap();
+        Self { w, claim, dir }
+    }
+
+    /// Delegates issue `issue` to `worker` as bob: the plan required and
+    /// only writers' text readable.
+    fn delegate(&self, issue: i64) -> i64 {
+        let r = self.w.delegate(
+            &self.w.bob,
+            json!({"target": {"issue": issue}, "bot": "worker",
+                   "plan": "required", "content_trust": "writers"}),
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+        r.json()["number"].as_i64().unwrap()
+    }
+
+    /// A command running one of the scripts, configured for `order`.
+    fn script(&self, name: &str, order: i64, renew_minutes: &str) -> Command {
+        let mut c = Command::new("python3");
+        let git = slath_tests::server::git_bin();
+        let path = std::env::join_paths(git.parent().map(Path::to_path_buf).into_iter().chain(
+            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+        ))
+        .unwrap();
+        c.arg("-I")
+            .arg(agent_dir().join(name))
+            .env_clear()
+            .env("PATH", path)
+            .env("HOME", self.dir.path())
+            .env("XDG_RUNTIME_DIR", self.dir.path().join("run"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("SLATH_URL", self.w.s.base())
+            .env(
+                "SLATH_CLAIM_TOKEN_FILE",
+                self.dir.path().join("claim-token"),
+            )
+            .env("SLATH_WORK_ORDER", format!("alice/demo/{order}"))
+            .env("SLATH_RENEW_MINUTES", renew_minutes);
+        c
+    }
+
+    fn task_token(&self, order: i64, renew_minutes: &str) -> String {
+        let out = self
+            .script("slath-task-token", order, renew_minutes)
+            .arg("token")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// One MCP tool call with `token`: (HTTP status, JSON-RPC result).
+fn mcp(s: &Setup, token: &str, name: &str, arguments: Value) -> (u16, Value) {
+    let r = s.w.s.client().api_with(
+        "POST",
+        "/api/mcp",
+        Some(token),
+        Some(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": {"name": name, "arguments": arguments}})),
+        &[
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-protocol-version", "2025-11-25"),
+        ],
+    );
+    let result = if r.status == 200 {
+        r.json()["result"].clone()
+    } else {
+        Value::Null
+    };
+    (r.status, result)
+}
+
+#[test]
+fn conf_agent_28_renewal_revokes_the_earlier_token_and_work_goes_on() {
+    let s = Setup::start();
+    let order = s.delegate(1);
+    let first = s.task_token(order, "5");
+    assert!(first.starts_with("slath_tsk_"), "kept, not claimed again");
+    assert_eq!(s.task_token(order, "5"), first, "the cache answers");
+    let mode = std::fs::metadata(s.dir.path().join("run/slath"))
+        .map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777)
+        .unwrap();
+    assert_eq!(mode, 0o700);
+
+    // Less than the margin left: it claims again, and the first stops.
+    let second = s.task_token(order, "61");
+    assert_ne!(second, first);
+    let (status, _) = mcp(
+        &s,
+        &first,
+        "get_work_order",
+        json!({"ns": "alice", "repo": "demo", "number": order}),
+    );
+    assert_eq!(status, 401);
+
+    // Someone claims behind the cache's back: the helpers notice the 401
+    // and claim again, so the next call and the next push succeed.
+    let r = s.w.api(
+        &s.claim,
+        "POST",
+        &format!("/work-orders/{order}/claim"),
+        None,
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let out = s
+        .script("slath-task-token", order, "5")
+        .arg("headers")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let headers: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let auth = headers["Authorization"].as_str().unwrap();
+    let third = auth.strip_prefix("Bearer ").unwrap().to_owned();
+    assert!(third != second && third.starts_with("slath_tsk_"), "{auth}");
+    let (status, r) = mcp(
+        &s,
+        &third,
+        "get_work_order",
+        json!({"ns": "alice", "repo": "demo", "number": order}),
+    );
+    assert_eq!(status, 200);
+    assert_ne!(r["isError"], true, "{r}");
+
+    let r = s.w.api(
+        &s.claim,
+        "POST",
+        &format!("/work-orders/{order}/claim"),
+        None,
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let git = slath_tests::server::GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let helper = format!(
+        "credential.{}.helper=!python3 -I {} git-credential",
+        s.w.s.base(),
+        agent_dir().join("slath-task-token").display()
+    );
+    // As the recipe says: clear helpers for all hosts first.
+    let reset = format!("credential.{}.helper=", s.w.s.base());
+    let base = s.w.s.base();
+    let url = format!("{base}/alice/demo.git");
+    let run = |cwd: &Path, args: &[&str]| {
+        let mut c = git.cmd(cwd);
+        for (k, v) in [
+            ("SLATH_URL", base.as_str()),
+            ("SLATH_WORK_ORDER", &format!("alice/demo/{order}")),
+        ] {
+            c.env(k, v);
+        }
+        c.env("SLATH_CLAIM_TOKEN_FILE", s.dir.path().join("claim-token"))
+            .env("XDG_RUNTIME_DIR", s.dir.path().join("run"))
+            .args(["-c", &reset, "-c", &helper])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let out = run(d.path(), &["clone", "-q", &url, "c"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let c = d.path().join("c");
+    std::fs::write(c.join("renewed"), "x\n").unwrap();
+    git.ok(&c, &["add", "-A"]);
+    git.ok(&c, &["commit", "-q", "-m", "After renewal"]);
+    // The plan is required: approve one so the push isn't refused for it.
+    let r = s.w.api(
+        &s.w.bob,
+        "POST",
+        &format!("/work-orders/{order}/plans"),
+        Some(json!({"approach": "Add a file."})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let r = s.w.api(
+        &s.w.bob,
+        "POST",
+        &format!("/work-orders/{order}/plans/1/approve"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let out = run(
+        &c,
+        &[
+            "push",
+            "-q",
+            "origin",
+            &format!("HEAD:refs/heads/wo/{order}/renewed"),
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(!stderr(&out).contains("slath_"), "{}", stderr(&out));
+    // A host the helper isn't for gets no answer from it.
+    let out = s
+        .script("slath-task-token", order, "5")
+        .args(["git-credential", "get"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(b"protocol=https\nhost=example.org\n\n")?;
+            child.wait_with_output()
+        })
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        out.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+#[test]
+fn conf_agent_28_a_session_gets_one_token_lifetime() {
+    let s = Setup::start();
+    let order = s.delegate(1);
+    let before = s.task_token(order, "5");
+    // The session gets a fresh token; the earlier one is revoked.
+    let out = s
+        .script("slath-task-token", order, "5")
+        .args(["exec", "--", "sh", "-c", "printf %s \"$SLATH_TASK_TOKEN\""])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let token = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        token.starts_with("slath_tsk_") && token != before,
+        "{token}"
+    );
+    assert_eq!(
+        s.task_token(order, "5"),
+        token,
+        "the session's token is cached"
+    );
+    // Inside a session, the helpers answer with its token, even with the
+    // cache out of reach (as in Codex's sandbox) and the margin passed.
+    let inner = format!(
+        "XDG_RUNTIME_DIR=/nonexistent SLATH_RENEW_MINUTES=61 python3 -I {} token",
+        agent_dir().join("slath-task-token").display()
+    );
+    let out = s
+        .script("slath-task-token", order, "5")
+        .args(["exec", "--", "sh", "-c", &inner])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let inside = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        inside.starts_with("slath_tsk_") && inside.trim() != token,
+        "{inside}"
+    );
+    let claims = events(&s.w, i32::try_from(order).unwrap())
+        .iter()
+        .filter(|(a, _, _)| a == "work_order.claim")
+        .count();
+    assert_eq!(claims, 3, "only the sessions claimed");
+    // It ends the session when less than the margin is left: here at once
+    // (59.95 of 60 minutes), with the exit code of timeout(1).
+    let start = Instant::now();
+    let out = s
+        .script("slath-task-token", order, "59.95")
+        .args(["exec", "--", "sleep", "30"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(124), "{}", stderr(&out));
+    assert!(start.elapsed() < Duration::from_secs(20));
+    assert!(stderr(&out).contains("expires soon"), "{}", stderr(&out));
+
+    // An ended order is a clear error, never the claim token.
+    let r = s.w.api(
+        &s.w.bob,
+        "POST",
+        &format!("/work-orders/{order}/stop"),
+        None,
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let out = s
+        .script("slath-task-token", order, "61")
+        .arg("token")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("(ended)"), "{}", stderr(&out));
+    assert!(out.stdout.is_empty());
+}

@@ -25,9 +25,9 @@ change.
 Create a token for the agent, ideally for its own [bot](bots.md), with the
 `repo:read` scope and restricted to the repositories it works on. Add
 `repo:write` for uploading context records and `mrs:write` for writing
-briefs. For [work orders](agents.md#work-orders-delegating-one-task), the
-bot's claim token (`work_orders:claim`) is enough to start: it claims an
-order, and the agent then uses the task token it gets back. Then add
+briefs. An agent working on a [work order](agents.md#work-orders-delegating-one-task)
+uses the order's task token instead; see
+[Working on a work order](#working-on-a-work-order). Then add
 Slath as a remote MCP server ("streamable HTTP") that sends the token in the
 `Authorization` header. With Claude Code, for example:
 
@@ -42,6 +42,48 @@ anonymous visitors see.
 
 Slath doesn't offer the OAuth sign-in some clients try first; configure the
 header instead. If a client insists on OAuth, it gets `401` and stops.
+
+## Working on a work order
+
+A work order keeps a bot to one task: its branches, its budget, and
+whose text it reads. These limits bind the order's task token, which
+claiming the order returns and which lasts an hour. An MCP client sends
+the header it was configured with, though, and Git the password it was
+given. So the agent needs a way to get the current task token, and a new
+one before the old one expires.
+
+The agent sandbox has examples that do this, in
+`deploy/compose/agent-sandbox/agent/` (Python 3.9 or later, Linux and
+macOS). Nobody needs them to use Slath: people using Git or jj push as
+always, and an agent that works without work orders connects as
+described [above](#connect-a-client).
+
+Give the agent a bot that [works only through work orders](bots.md#only-through-work-orders) and
+a token for it with only the `work_orders:claim` scope. If the agent is
+ever left with that token instead of a task token, it can list, read,
+and claim its orders, and nothing else.
+
+### The token cache
+
+`slath-task-token` claims the order with the claim token, keeps the
+task token in a private file (`$XDG_RUNTIME_DIR/slath`, or
+`~/.cache/slath`), and claims again when less than five minutes are
+left. Everything the agent runs reads the token from there, so the MCP
+client and Git always use the same one. Configure it in the environment
+you start the agent from:
+
+```sh
+export PATH="/path/to/agent-sandbox/agent:$PATH"
+export SLATH_URL=https://git.example.org
+export SLATH_CLAIM_TOKEN_FILE=~/.config/slath/claim-token
+export SLATH_WORK_ORDER=acme/app/3        # namespace/repository/number
+slath-task-token token                    # claims, and prints the task token
+```
+
+`SLATH_RENEW_MINUTES` changes the five minutes. If claiming fails, for
+example because the order ended, it says why (such as `(ended)`) and
+exits with an error; it never falls back to the claim token. Claiming
+again revokes the earlier token, so give each order one agent.
 
 ## Tools
 

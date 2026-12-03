@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Keeps the task token of one Slath work order for MCP clients and Git.
+
+A work order's protections (its branches, budget, and content trust) bind
+the task token that claiming the order returns, not the bot's own token.
+The task token lasts an hour by default, and claiming again renews it and
+revokes the earlier one. This script claims with the bot's claim token,
+keeps the task token in a private file, and claims again shortly before it
+expires, so every client reads the same, current token.
+
+Configuration, from the environment:
+
+  SLATH_URL               the instance, e.g. http://127.0.0.1:3080
+  SLATH_CLAIM_TOKEN_FILE  a file with the bot's work_orders:claim token
+                          (or SLATH_CLAIM_TOKEN with the token itself)
+  SLATH_WORK_ORDER        the order: namespace/repository/number
+  SLATH_RENEW_MINUTES     claim again when fewer minutes are left (5)
+
+Commands:
+
+  token            print the task token
+  headers          print {"Authorization": "Bearer ..."} (Claude Code's
+                   headersHelper)
+  git-credential   a Git credential helper for SLATH_URL only
+
+headers and git-credential check the token with one request first and
+claim again when the instance rejects it.
+  exec -- CMD ...  claim a fresh token, run CMD with it in SLATH_TASK_TOKEN,
+                   and end CMD before the token expires (Codex); inside,
+                   the other commands answer with that token and leave the
+                   cache alone
+
+Needs Python 3.9 or later and nothing else; Linux and macOS. See
+docs/user/mcp.md in Slath's documentation.
+"""
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+USAGE = "usage: slath-task-token token | headers | git-credential get|store|erase | exec -- CMD ..."
+
+
+def fail(message):
+    print(f"slath-task-token: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+class Config:
+    def __init__(self):
+        self.url = os.environ.get("SLATH_URL", "").rstrip("/")
+        if not re.match(r"^https?://[^/]+$", self.url):
+            fail("set SLATH_URL to the instance's address, e.g. https://git.example.org")
+        token = os.environ.get("SLATH_CLAIM_TOKEN", "").strip()
+        path = os.environ.get("SLATH_CLAIM_TOKEN_FILE", "")
+        if not token and path:
+            try:
+                with open(os.path.expanduser(path), encoding="utf-8") as f:
+                    token = f.read().strip()
+            except OSError as e:
+                fail(f"can't read SLATH_CLAIM_TOKEN_FILE: {e.strerror}")
+        if not token:
+            fail("set SLATH_CLAIM_TOKEN_FILE to a file with the bot's work_orders:claim token")
+        self.claim_token = token
+        order = os.environ.get("SLATH_WORK_ORDER", "")
+        parts = order.split("/")
+        if len(parts) != 3 or not all(parts) or not parts[2].isdigit():
+            fail("set SLATH_WORK_ORDER to the order as namespace/repository/number, e.g. acme/app/3")
+        self.ns, self.repo, self.number = parts[0], parts[1], int(parts[2])
+        try:
+            self.margin = float(os.environ.get("SLATH_RENEW_MINUTES", "5")) * 60
+        except ValueError:
+            fail("SLATH_RENEW_MINUTES must be a number")
+        base = os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.cache")
+        self.dir = os.path.join(base, "slath")
+        key = hashlib.sha256(f"{self.url}\n{order}".encode()).hexdigest()[:16]
+        self.path = os.path.join(self.dir, f"task-token-{key}.json")
+
+    def order_path(self):
+        ns, repo = (urllib.parse.quote(p, safe="") for p in (self.ns, self.repo))
+        return f"/api/v1/repos/{ns}/{repo}/work-orders/{self.number}"
+
+
+def call(method, url, token):
+    """One API request: (status, parsed JSON body or None)."""
+    req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            status, raw = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read()
+    except (urllib.error.URLError, OSError) as e:
+        fail(f"can't reach {url.split('/api/')[0]}: {getattr(e, 'reason', e)}")
+    try:
+        return status, json.loads(raw) if raw else None
+    except ValueError:
+        return status, None
+
+
+def expiry(cached):
+    """The Unix time a cached token expires, from its RFC 3339 expires_at."""
+    text = re.sub(r"\.\d+", "", cached["expires_at"]).replace("Z", "+00:00")
+    return datetime.fromisoformat(text).timestamp()
+
+
+class Cache:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        os.makedirs(cfg.dir, mode=0o700, exist_ok=True)
+        self.lock = open(cfg.path + ".lock", "a")  # noqa: SIM115 (held while the object lives)
+        os.chmod(cfg.path + ".lock", 0o600)
+
+    def __enter__(self):
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *_):
+        fcntl.flock(self.lock, fcntl.LOCK_UN)
+
+    def read(self):
+        try:
+            with open(self.cfg.path, encoding="utf-8") as f:
+                cached = json.load(f)
+            expiry(cached)
+            return cached
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def write(self, cached):
+        tmp = f"{self.cfg.path}.{os.getpid()}"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(cached, f)
+        os.replace(tmp, self.cfg.path)
+
+    def drop(self):
+        try:
+            os.remove(self.cfg.path)
+        except FileNotFoundError:
+            pass
+
+    def claim(self):
+        cfg = self.cfg
+        status, body = call("POST", cfg.url + cfg.order_path() + "/claim", cfg.claim_token)
+        if status != 201 or not isinstance(body, dict) or "token" not in body:
+            title = (body or {}).get("title", "") if isinstance(body, dict) else ""
+            code = (body or {}).get("code", "") if isinstance(body, dict) else ""
+            detail = f": {title}" if title else ""
+            detail += f" ({code})" if code else ""
+            fail(f"claiming work order {cfg.ns}/{cfg.repo}/{cfg.number} gave {status}{detail}")
+        cached = {"token": body["token"], "expires_at": body["expires_at"]}
+        self.write(cached)
+        return cached
+
+    def current(self, renew=False):
+        """The cached token, claimed again when it's missing, about to
+        expire, or `renew` is set."""
+        cached = None if renew else self.read()
+        if cached is None or expiry(cached) - time.time() < self.cfg.margin:
+            cached = self.claim()
+        return cached
+
+
+def session():
+    """Inside `exec`, the session's token: its lifetime is the session's,
+    and commands in a sandbox (as Codex runs them) can't use the cache."""
+    t = os.environ.get("SLATH_TASK_TOKEN", "")
+    if t:
+        expires = os.environ.get("SLATH_TASK_TOKEN_EXPIRES_AT", "")
+        return {"token": t, "expires_at": expires or "1970-01-01T00:00:00Z"}  # unknown
+    return None
+
+
+def token(cfg, renew=False):
+    if not renew and session():
+        return session()["token"]
+    with Cache(cfg) as cache:
+        return cache.current(renew)["token"]
+
+
+def checked(cfg):
+    """The cached token after one request with it, claimed again when the
+    instance rejects it (revoked because something else claimed)."""
+    if session():
+        return session()
+    with Cache(cfg) as cache:
+        cached = cache.current()
+        status, _ = call("GET", cfg.url + cfg.order_path(), cached["token"])
+        if status == 401:
+            cached = cache.current(renew=True)
+    return cached
+
+
+def cmd_headers(cfg):
+    # Claude Code calls this on connecting and again after a 401 or 403.
+    print(json.dumps({"Authorization": f"Bearer {checked(cfg)['token']}"}))
+
+
+def read_credential_request():
+    fields = {}
+    for line in sys.stdin:
+        line = line.rstrip("\n")
+        if not line:
+            break
+        key, _, value = line.partition("=")
+        fields[key] = value
+    return fields
+
+
+def cmd_git_credential(cfg, action):
+    fields = read_credential_request()
+    url = urllib.parse.urlsplit(cfg.url)
+    if fields.get("protocol") != url.scheme or fields.get("host") != url.netloc.rpartition("@")[2]:
+        return  # Not this instance: Git asks its next helper.
+    if action == "get":
+        cached = checked(cfg)
+        print("username=x-task-token")
+        print(f"password={cached['token']}")
+        if expiry(cached) > time.time():
+            print(f"password_expiry_utc={int(expiry(cached))}")
+    elif action == "erase" and not session():
+        # Git erases a password the server rejected: drop it if it's still
+        # the cached one, so the next `get` claims again.
+        with Cache(cfg) as cache:
+            cached = cache.read()
+            if cached and cached["token"] == fields.get("password"):
+                cache.drop()
+    # `store` keeps nothing: the cache is the store.
+
+
+def cmd_exec(cfg, argv):
+    if not argv:
+        fail(USAGE)
+    with Cache(cfg) as cache:
+        cached = cache.current(renew=True)
+    env = dict(os.environ, SLATH_TASK_TOKEN=cached["token"],
+               SLATH_TASK_TOKEN_EXPIRES_AT=cached["expires_at"])
+    try:
+        child = subprocess.Popen(argv, env=env)
+    except OSError as e:
+        fail(f"can't start {argv[0]}: {e.strerror}")
+    signal.signal(signal.SIGTERM, lambda *_: child.terminate())
+    deadline = expiry(cached) - cfg.margin
+    try:
+        return child.wait(timeout=max(deadline - time.time(), 0))
+    except subprocess.TimeoutExpired:
+        print("slath-task-token: the task token expires soon; ending the session", file=sys.stderr)
+        child.terminate()
+        try:
+            child.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+        return 124
+
+
+def main(args):
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__ if args else USAGE, file=sys.stderr)
+        return 0 if args else 2
+    cfg = Config()
+    if args[0] == "token" and len(args) == 1:
+        print(token(cfg))
+    elif args[0] == "headers" and len(args) == 1:
+        cmd_headers(cfg)
+    elif args[0] == "git-credential" and len(args) == 2 and args[1] in ("get", "store", "erase"):
+        cmd_git_credential(cfg, args[1])
+    elif args[0] == "exec":
+        return cmd_exec(cfg, args[2:] if args[1:2] == ["--"] else args[1:])
+    else:
+        fail(USAGE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

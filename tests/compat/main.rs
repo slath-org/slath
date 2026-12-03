@@ -6,6 +6,7 @@
 
 mod accountable;
 mod accountable_ledger;
+mod agent_integrations;
 mod auto_merge;
 mod brief_media;
 mod change_briefs;
