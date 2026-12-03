@@ -3,7 +3,11 @@
 //! Agent instructions from the trusted branch: the files of the
 //! `instructions` path class as they stand on the branch the work lands
 //! on, never a merge request's own versions, so a merge request can't
-//! rewrite what its agent is told. When a work order's task token reads
+//! rewrite what its agent is told. A work order's own branches aren't
+//! trusted either: for a merge request stacked on one, they come from the
+//! first branch down the stack outside the orders' branches (or the
+//! default branch), so an agent can't write its own next instructions.
+//! When a work order's task token reads
 //! them, the order records which blobs it got (that they were delivered,
 //! not that the agent followed them).
 
@@ -52,6 +56,19 @@ pub struct Instructions {
     pub restore: Option<Restore>,
 }
 
+/// How far down a stack of work-order branches delivery looks.
+const STACK_MAX: usize = 50;
+
+/// The order number of a work order's branch, `wo/<n>/…`.
+fn order_number(branch: &str) -> Option<i32> {
+    let rest = branch.strip_prefix("wo/")?;
+    let (n, tail) = rest.split_once('/')?;
+    if tail.is_empty() || n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    n.parse().ok()
+}
+
 impl Services {
     /// The instruction files on `branch` (default: the default branch) of
     /// a repository the caller may read.
@@ -95,7 +112,8 @@ impl Services {
         a: &RepoAccess,
         m: &slath_db::merge_requests::MergeRequest,
     ) -> Result<Instructions> {
-        let mut i = self.instructions_on(a, &m.target_branch).await?;
+        let branch = self.trusted_branch(a, &m.target_branch).await?;
+        let mut i = self.instructions_on(a, &branch).await?;
         if let Some(commit) = &i.commit {
             let paths = self.mr_changed_instructions(a, m).await?;
             if !paths.is_empty() {
@@ -138,6 +156,41 @@ impl Services {
                 .map(|p| String::from_utf8_lossy(&p).into_owned())
                 .collect(),
         )
+    }
+
+    /// The branch whose instructions a merge request into `target` gets.
+    /// A work order's branch (`wo/<n>/…` of an order of the repository) was
+    /// written by its agent, so it's followed down the stack: to the target
+    /// of the open merge request from it, until a branch outside every
+    /// order's; the default branch when the stack ends on an order's branch
+    /// or is longer than [`STACK_MAX`].
+    async fn trusted_branch(&self, a: &RepoAccess, target: &str) -> Result<String> {
+        let mut branch = target.to_owned();
+        for _ in 0..STACK_MAX {
+            let Some(n) = order_number(&branch) else {
+                return Ok(branch);
+            };
+            if slath_db::work_orders::get(&self.pool, a.repo.id, n)
+                .await?
+                .is_none()
+            {
+                return Ok(branch);
+            }
+            let below = slath_db::merge_requests::open_by_source(
+                &self.pool,
+                a.repo.id,
+                format!("refs/heads/{branch}").as_bytes(),
+            )
+            .await?
+            .into_iter()
+            .find(|(_, repo, _)| *repo == a.repo.id);
+            let Some((id, _, _)) = below else { break };
+            let Some(next) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
+                break;
+            };
+            branch = next.target_branch;
+        }
+        Ok(a.repo.default_branch.clone())
     }
 
     /// The instruction files on `branch`'s head, with the `instructions`
@@ -277,6 +330,17 @@ fn restore(commit: &str, paths: Vec<String>) -> Restore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_branches_are_wo_number_slash_name() {
+        assert_eq!(order_number("wo/3/fix"), Some(3));
+        assert_eq!(order_number("wo/12/a/b"), Some(12));
+        for b in [
+            "wo/3", "wo/3/", "wo/x/fix", "wo//fix", "main", "wo-3/fix", "wo/+3/x",
+        ] {
+            assert_eq!(order_number(b), None, "{b}");
+        }
+    }
 
     #[test]
     fn restore_commands_quote_paths_for_the_shell_and_jj() {

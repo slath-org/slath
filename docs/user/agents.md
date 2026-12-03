@@ -349,6 +349,13 @@ branch the work lands on: the target branch of the merge request, or the
 default branch for an issue. Which files count is the path class
 `instructions` (see [path classes](merge-requests.md#path-classes)).
 
+A work order's own branches (`wo/<n>/…`) don't count as where the work
+lands, since its agent writes them. For a merge request stacked on one,
+Slath follows the stack down to the first target outside them: the
+instructions of the branch the bottom of the stack goes into, or the
+default branch's when nothing below is open. `branch` in the response
+says which one it was.
+
 ```sh
 curl -H "Authorization: Bearer $TOKEN" \
   https://slath.example/api/v1/repos/alice/demo/merge-requests/7/instructions

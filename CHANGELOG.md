@@ -189,6 +189,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The uploader and repository admins can remove an attachment (Remove image, or `DELETE` in the API); its bytes are deleted at once and pages say who removed it.
 - A stored `Idempotency-Key` result is replayed only to the credential that made it (a work order's renewed task token counts as the same).
 - Stored `Idempotency-Key` results are deleted after their 24 hours instead of staying in the database.
+- A merge request stacked on a work order's own branch gets agent instructions from the branch the stack lands on, never from a branch the agent wrote.
 - Protection rules on facts now apply when a limit kept a fact from being checked (a diff over 64 MiB, a cut secret scan, many commits), and say so.
 - A work order's task token gets 404 for the statuses of a commit that only merge requests withheld by its content trust reach.
 - Claiming a work order whose bot or delegating person lost write access ends it with 409 `ended` instead of returning a token that fails at once.
