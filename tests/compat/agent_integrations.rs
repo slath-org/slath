@@ -450,3 +450,176 @@ fn conf_agent_28_a_session_gets_one_token_lifetime() {
     assert!(stderr(&out).contains("(ended)"), "{}", stderr(&out));
     assert!(out.stdout.is_empty());
 }
+
+impl Setup {
+    /// Runs the scripted agent on `order` with `tool`, approves its plan
+    /// as bob when it asks, and returns its steps by name.
+    fn carry_through(&self, order: i64, tool: &str, jj: Option<&Path>) -> Vec<Value> {
+        let work = tempfile::tempdir().unwrap();
+        let mut c = self.script("scripted-agent", order, "5");
+        c.args(["--tool", tool, "--plan-timeout", "60", "--workdir"])
+            .arg(work.path())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(jj) = jj {
+            c.arg("--jj").arg(jj);
+        }
+        let mut child = c.spawn().unwrap();
+        let start = Instant::now();
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                let out = child.wait_with_output().unwrap();
+                panic!(
+                    "the agent ended before its plan: {}{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    stderr(&out)
+                );
+            }
+            let plans = self
+                .w
+                .api(
+                    &self.w.bob,
+                    "GET",
+                    &format!("/work-orders/{order}/plans"),
+                    None,
+                )
+                .json();
+            let list = plans.get("items").unwrap_or(&plans);
+            if list.as_array().is_some_and(|p| !p.is_empty()) {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(60), "no plan");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let r = self.w.api(
+            &self.w.bob,
+            "POST",
+            &format!("/work-orders/{order}/plans/1/approve"),
+            None,
+        );
+        assert_eq!(r.status, 200, "{}", r.body);
+        let out = child.wait_with_output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{text}{}", stderr(&out));
+        assert!(!text.contains("slath_"), "a token in the output: {text}");
+        text.lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+}
+
+fn find<'a>(steps: &'a [Value], name: &str) -> &'a Value {
+    steps
+        .iter()
+        .find(|s| s["step"] == name)
+        .unwrap_or_else(|| panic!("no step {name} in {steps:?}"))
+}
+
+/// What the order's merge request looks like afterwards: opened and pushed
+/// by the bot, ready, with a brief, and every write of the run an
+/// allowed event of the order.
+fn check_done(s: &Setup, order: i64, steps: &[Value], tool: &str) {
+    let w = &s.w;
+    let read = find(steps, "read");
+    assert_eq!(read["content_trust"], "writers", "{read}");
+    assert_eq!(read["comments"], 2, "{read}");
+    // carol is a reader: her comment reaches the task token withheld.
+    assert_eq!(read["withheld"], 1, "{read}");
+    assert_eq!(read["target_withheld"], false, "{read}");
+    assert_eq!(find(steps, "planned")["version"], 1);
+    find(steps, "plan_approved");
+    assert_eq!(
+        find(steps, "pushed")["branch"],
+        format!("wo/{order}/{tool}")
+    );
+    let n = find(steps, "opened")["merge_request"].as_i64().unwrap();
+    assert_eq!(find(steps, "ready")["draft"], false);
+
+    let mr = w
+        .api(&w.alice, "GET", &format!("/merge-requests/{n}"), None)
+        .json();
+    assert_eq!(mr["author"], "worker", "{mr}");
+    assert_eq!(mr["draft"], false, "{mr}");
+    assert_eq!(mr["accountable"]["work_order"], order, "{mr}");
+    assert_eq!(mr["accountable"]["name"], "bob", "{mr}");
+    let revs = w
+        .api(
+            &w.alice,
+            "GET",
+            &format!("/merge-requests/{n}/revisions"),
+            None,
+        )
+        .json();
+    assert_eq!(revs[0]["pushed_by"], "worker", "{revs}");
+    let change = find(steps, "briefed")["change"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let briefs = w
+        .api(
+            &w.alice,
+            "GET",
+            &format!("/merge-requests/{n}/changes/{change}/briefs"),
+            None,
+        )
+        .json();
+    assert_eq!(briefs["items"][0]["author"], "worker", "{briefs}");
+
+    // The task token did all of it, claimed once: every write it tries is
+    // an event of the order.
+    let ev: Vec<String> = events(w, i32::try_from(order).unwrap())
+        .into_iter()
+        .map(|(a, d, _)| format!("{a} {d}"))
+        .collect();
+    assert_eq!(
+        ev,
+        [
+            "work_order.create allowed",
+            "work_order.claim allowed",
+            "POST /work-orders/{number}/plans allowed",
+            "work_order.plan_approve allowed",
+            "git.push allowed",
+            "POST /merge-requests allowed",
+            "POST /merge-requests/{number}/changes/{change}/briefs allowed",
+            "PATCH /merge-requests/{number} allowed",
+        ]
+    );
+}
+
+#[test]
+fn conf_agent_28_the_scripted_client_completes_an_order_with_git() {
+    let s = Setup::start();
+    let order = s.delegate(1);
+    let steps = s.carry_through(order, "git", None);
+    let connected = find(&steps, "connected");
+    assert_eq!(connected["protocol"], "2025-11-25", "{connected}");
+    assert!(connected["tools"].as_u64().unwrap() > 40, "{connected}");
+    check_done(&s, order, &steps, "git");
+}
+
+#[test]
+fn conf_agent_28_the_scripted_client_completes_an_order_with_jj() {
+    let s = Setup::start();
+    for (version, bin) in crate::jj::jj_binaries() {
+        let r = s.w.api(
+            &s.w.alice,
+            "POST",
+            "/issues",
+            Some(json!({"title": format!("Work for {version}")})),
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+        let issue = r.json()["number"].as_i64().unwrap();
+        for who in [&s.w.bob, &s.w.carol] {
+            let r = s.w.api(
+                who,
+                "POST",
+                &format!("/issues/{issue}/comments"),
+                Some(json!({"body": "A note."})),
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+        }
+        let order = s.delegate(issue);
+        let steps = s.carry_through(order, "jj", Some(&bin));
+        check_done(&s, order, &steps, "jj");
+    }
+}

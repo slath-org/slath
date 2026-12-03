@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A scripted MCP client, with no model, that carries one work order through.
+
+It does what an agent configured with the recipes in docs/user/mcp.md does,
+in a fixed order, so the recipes can be tested without a model:
+
+  1. connects over MCP (initialize, tools/list) and reads the order and its
+     issue or merge request with its comments;
+  2. submits a plan when the order asks for one, and waits for a person to
+     approve it when the order requires that;
+  3. clones the repository with Git or jj, commits a file, and pushes it to
+     a branch under the order's wo/<number>/;
+  4. opens a draft merge request, writes a brief for its change, and marks
+     it ready.
+
+Every request and every push authenticates with the order's task token,
+which it gets from slath-task-token next to this file (configured by the
+same SLATH_* variables). It prints one JSON line per step, without tokens.
+
+usage: scripted-agent --tool git|jj --workdir DIR [--jj PATH] [--plan-timeout SECONDS]
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HELPER = os.path.join(HERE, "slath-task-token")
+PROTOCOL = "2025-11-25"
+
+
+def step(name, **fields):
+    print(json.dumps({"step": name, **fields}), flush=True)
+
+
+def fail(message):
+    step("failed", error=message)
+    sys.exit(1)
+
+
+def helper(*args):
+    out = subprocess.run([sys.executable, HELPER, *args], capture_output=True, text=True)
+    if out.returncode != 0:
+        fail(out.stderr.strip())
+    return out.stdout
+
+
+class Slath:
+    def __init__(self):
+        self.url = os.environ["SLATH_URL"].rstrip("/")
+        self.ns, self.repo, number = os.environ["SLATH_WORK_ORDER"].split("/")
+        self.number = int(number)
+        self.headers = json.loads(helper("headers"))
+        self.mcp_id = 0
+
+    def http(self, method, path, body=None, extra=None, retry=True):
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.url + path, data=data, method=method)
+        for k, v in {**self.headers, **(extra or {})}.items():
+            req.add_header(k, v)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                status, raw = r.status, r.read()
+        except urllib.error.HTTPError as e:
+            status, raw = e.code, e.read()
+        if status == 401 and retry:
+            # As Claude Code does: ask the headers helper again after a 401.
+            self.headers = json.loads(helper("headers"))
+            return self.http(method, path, body, extra, retry=False)
+        return status, (json.loads(raw) if raw else None)
+
+    def rpc(self, method, params):
+        self.mcp_id += 1
+        status, body = self.http(
+            "POST",
+            "/api/mcp",
+            {"jsonrpc": "2.0", "id": self.mcp_id, "method": method, "params": params},
+            {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": PROTOCOL},
+        )
+        if status != 200 or "result" not in (body or {}):
+            fail(f"MCP {method} gave {status}: {body}")
+        return body["result"]
+
+    def tool(self, name, **arguments):
+        args = {"ns": self.ns, "repo": self.repo, **arguments}
+        result = self.rpc("tools/call", {"name": name, "arguments": args})
+        if result.get("isError"):
+            fail(f"{name}: {result['content'][0]['text']}")
+        return result.get("structuredContent")
+
+
+def withheld(items):
+    return sum(1 for i in items if isinstance(i, dict) and i.get("withheld"))
+
+
+def checkout(s, tool, jj, workdir, branch):
+    """Clones, commits one file, and pushes it to `branch`."""
+    helper_cmd = f"{HELPER} git-credential"
+    env = dict(
+        os.environ,
+        GIT_TERMINAL_PROMPT="0",
+        GIT_CONFIG_COUNT="2",
+        GIT_CONFIG_KEY_0=f"credential.{s.url}.helper",
+        GIT_CONFIG_VALUE_0="",
+        GIT_CONFIG_KEY_1=f"credential.{s.url}.helper",
+        GIT_CONFIG_VALUE_1=helper_cmd,
+    )
+    clone = f"{s.url}/{s.ns}/{s.repo}.git"
+    path = os.path.join(workdir, f"{s.repo}-{tool}")
+
+    def run(*argv, cwd=None):
+        out = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True)
+        if out.returncode != 0:
+            fail(f"{' '.join(argv[:3])}: {out.stderr.strip()}")
+        return out.stdout
+
+    if tool == "git":
+        run("git", "clone", "-q", clone, path)
+        with open(os.path.join(path, f"order-{s.number}.txt"), "w", encoding="utf-8") as f:
+            f.write("Done by the scripted agent.\n")
+        run("git", "add", "-A", cwd=path)
+        run("git", "-c", "user.name=Scripted agent", "-c", "user.email=agent@example.invalid",
+            "commit", "-q", "-m", f"Do work order {s.number}", cwd=path)
+        run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=path)
+    else:
+        env["JJ_USER"], env["JJ_EMAIL"] = "Scripted agent", "agent@example.invalid"
+        run(jj, "git", "clone", clone, path)
+        run(jj, "new", "trunk()", "-m", f"Do work order {s.number}", cwd=path)
+        with open(os.path.join(path, f"order-{s.number}.txt"), "w", encoding="utf-8") as f:
+            f.write("Done by the scripted agent.\n")
+        run(jj, "bookmark", "create", branch, "-r", "@", cwd=path)
+        out = subprocess.run([jj, "git", "push", "--allow-new", "--bookmark", branch],
+                             cwd=path, env=env, capture_output=True, text=True)
+        if out.returncode != 0 and "--allow-new" in out.stderr:
+            run(jj, "git", "push", "--bookmark", branch, cwd=path)
+        elif out.returncode != 0:
+            fail(f"jj git push: {out.stderr.strip()}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--tool", choices=["git", "jj"], required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--jj", default="jj")
+    p.add_argument("--plan-timeout", type=float, default=600)
+    p.add_argument("--branch", help="the branch under wo/<number>/ (default: wo/<number>/<tool>)")
+    a = p.parse_args()
+
+    s = Slath()
+    init = s.rpc("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                "clientInfo": {"name": "scripted-agent", "version": "1"}})
+    tools = {t["name"] for t in s.rpc("tools/list", {})["tools"]}
+    step("connected", protocol=init["protocolVersion"], server=init["serverInfo"]["version"], tools=len(tools))
+    needed = {"get_work_order", "submit_work_order_plan", "get_stack", "write_change_brief"}
+    if needed - tools:
+        fail(f"missing tools: {sorted(needed - tools)}")
+
+    order = s.tool("get_work_order", number=s.number)
+    target = order["target"]
+    if target.get("issue") is not None:
+        item = s.tool("get_issue", number=target["issue"])
+        comments = s.tool("list_issue_comments", number=target["issue"])["items"]
+    else:
+        item = s.tool("get_merge_request", number=target["merge_request"])
+        comments = s.tool("list_merge_request_comments", number=target["merge_request"])["items"]
+    step("read", order=order["number"], plan=order["plan"], content_trust=order["content_trust"],
+         target_withheld=bool(item.get("withheld")), comments=len(comments), withheld=withheld(comments))
+
+    if order["plan"] != "none":
+        plan = s.tool("submit_work_order_plan", number=s.number,
+                      idempotency_key=f"plan-{s.number}-{a.tool}",
+                      body={"approach": "Add one file that records the work.",
+                            "criteria": [{"text": "The file exists"}]})
+        step("planned", version=plan["version"])
+        if order["plan"] == "required":
+            deadline = time.time() + a.plan_timeout
+            while s.tool("get_work_order", number=s.number).get("approved_plan") is None:
+                if time.time() > deadline:
+                    fail("no plan was approved in time")
+                time.sleep(1)
+            step("plan_approved")
+
+    branch = a.branch or f"{order['branch_prefix']}{a.tool}"
+    checkout(s, a.tool, a.jj, a.workdir, branch)
+    step("pushed", branch=branch)
+
+    status, mr = s.http("POST", f"/api/v1/repos/{s.ns}/{s.repo}/merge-requests",
+                        {"source_branch": branch, "title": f"Work order {s.number} ({a.tool})", "draft": True})
+    if status != 201:
+        fail(f"opening the merge request gave {status}: {mr}")
+    n = mr["number"]
+    step("opened", merge_request=n)
+
+    deadline = time.time() + 60
+    while True:
+        stack = s.tool("get_stack", number=n)
+        change = next((e["change_id"] for e in stack["entries"] if e.get("change_id")), None)
+        if change:
+            break
+        if time.time() > deadline:
+            fail("the merge request's change got no ID")
+        time.sleep(0.5)
+    brief = s.tool("write_change_brief", number=n, change=change,
+                   idempotency_key=f"brief-{n}-{change}",
+                   body={"schema": "slath-brief/2",
+                         "items": [{"kind": "motivation", "text": f"Carries out work order {s.number}."}]})
+    step("briefed", change=change, items=len(brief.get("items", [])))
+
+    status, body = s.http("PATCH", f"/api/v1/repos/{s.ns}/{s.repo}/merge-requests/{n}", {"draft": False})
+    if status != 200:
+        fail(f"marking it ready gave {status}: {body}")
+    step("ready", merge_request=n, draft=body["draft"])
+
+
+if __name__ == "__main__":
+    main()

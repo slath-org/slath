@@ -161,6 +161,21 @@ git push origin HEAD:wo/3/fix
 jj pushes through Git, so the same helper serves `jj git clone` and
 `jj git push --bookmark wo/3/fix`.
 
+### Trying it without a model
+
+`scripted-agent` is an MCP client without a model that does what a
+connected agent would: it reads the order and its issue, submits a plan
+if the order asks for one (and waits until it's approved), pushes a
+commit from a Git or jj checkout, opens a draft merge request, writes a
+brief for its change, and marks it ready. It prints one line per step:
+
+```sh
+scripted-agent --tool git --workdir /tmp/try
+```
+
+If it gets through, your configuration works; Slath's own tests run it
+the same way.
+
 ## What an instance supports
 
 There's no separate discovery endpoint. An agent finds out what an

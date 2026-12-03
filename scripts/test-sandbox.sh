@@ -6,9 +6,11 @@
 # with an image built beforehand (`docker build -t slath:test .`, or
 # SLATH_IMAGE): one `up` yields a bot token in secrets/bot-token, mode
 # 0600, that clones the seeded repository, pushes a branch, and opens a
-# merge request through the API; starting again changes nothing.
+# merge request through the API; the bot "worker", which works only
+# through work orders, carries a delegated issue through with the
+# scripted MCP client in agent/; starting again changes nothing.
 #
-# Usage: scripts/test-sandbox.sh   (needs docker or podman with compose, git, curl)
+# Usage: scripts/test-sandbox.sh   (needs docker or podman with compose, git, curl, python3)
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,7 +55,7 @@ seed() {
 
 seed
 compose logs --no-color --no-log-prefix seed | grep -q "Slath agent sandbox" || { echo "sandbox: no greeting" >&2; exit 1; }
-for f in bot-token ada-password; do
+for f in bot-token ada-password claim-token ada-token; do
     mode=$(stat -c %a "$DIR/secrets/$f")
     [[ "$mode" == 600 ]] || { echo "sandbox: secrets/$f has mode $mode" >&2; exit 1; }
 done
@@ -73,6 +75,21 @@ status=$(curl -s -o "$WORK/mr.json" -w '%{http_code}' -X POST "$URL/api/v1/repos
     -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
     -d '{"source_branch": "agent/notes", "title": "Add notes"}')
 [[ "$status" == 201 ]] || { cat "$WORK/mr.json" >&2; echo "sandbox: opening the merge request gave $status" >&2; exit 1; }
+
+# ada delegates an issue to "worker", and the scripted client carries the
+# order through with the helpers in agent/, using only the task token.
+ADA=$(cat "$DIR/secrets/ada-token")
+api() {
+    curl -sf -H "Authorization: Bearer $ADA" -H "Content-Type: application/json" "$URL/api/v1/repos/sandbox/playground/$1" -d "$2"
+}
+issue=$(api issues '{"title": "Work for the worker"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["number"])')
+order=$(api work-orders "{\"target\": {\"issue\": $issue}, \"bot\": \"worker\", \"goal\": \"Add a file\", \"plan\": \"optional\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["number"])')
+mkdir -p "$WORK/agent-run" "$WORK/runtime"
+SLATH_URL="$URL" SLATH_CLAIM_TOKEN_FILE="$DIR/secrets/claim-token" SLATH_WORK_ORDER="sandbox/playground/$order" \
+    XDG_RUNTIME_DIR="$WORK/runtime" python3 -I "$DIR/agent/scripted-agent" --tool git --workdir "$WORK/agent-run" >"$WORK/agent.log" \
+    || { cat "$WORK/agent.log" >&2; echo "sandbox: the scripted agent failed" >&2; exit 1; }
+grep -q '"step": "ready"' "$WORK/agent.log" || { cat "$WORK/agent.log" >&2; echo "sandbox: the order's merge request isn't ready" >&2; exit 1; }
 
 # Starting again changes nothing and keeps the token.
 seed

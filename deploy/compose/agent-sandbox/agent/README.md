@@ -14,6 +14,7 @@ them to work with Slath: people using Git or jj push as always.
 | `slath-task-token` | Claims the order with the bot's claim token, keeps the task token, and claims again before it expires. Also a Git credential helper. |
 | `claude-code.mcp.json` | A project `.mcp.json` for Claude Code |
 | `codex-config.toml` | The entry for Codex's `config.toml` |
+| `scripted-agent` | An MCP client without a model that carries an order through, for testing the setup |
 
 They need Python 3.9 or later. Quick start, from the sandbox directory
 after `docker compose up -d --wait`:
