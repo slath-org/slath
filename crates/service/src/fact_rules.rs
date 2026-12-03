@@ -26,13 +26,46 @@ fn has(f: &Facts, rule: &str) -> bool {
     }
 }
 
-/// "Changes dependencies, deletes tests and adds binaries".
-fn sentence(phrases: &[&str]) -> String {
-    let mut s = match phrases {
+/// Whether the fact `rule` names couldn't be checked in full on `f`
+/// (and wasn't found in what was checked).
+fn unchecked(f: &Facts, rule: &str) -> bool {
+    f.unchecked.contains(&rule) && !has(f, rule)
+}
+
+/// What an unchecked fact is, for "too large to check for …".
+fn unchecked_noun(rule: &str) -> &'static str {
+    match rule {
+        "dependencies" => "dependency changes",
+        "deleted_tests" => "deleted tests",
+        "added_binaries" => "added binaries",
+        "mode_changes" => "file mode changes",
+        "hidden_characters" => "hidden characters",
+        "secrets" => "secrets",
+        "bot_sign_offs" => "bot sign-offs",
+        _ => "a fact a rule names",
+    }
+}
+
+/// "a, b and c".
+fn list(items: &[&str]) -> String {
+    match items {
         [] => String::new(),
         [one] => (*one).to_owned(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
+    }
+}
+
+/// "Changes dependencies, deletes tests and adds binaries", then "too
+/// large to check for secrets" for facts that couldn't be checked.
+fn sentence(phrases: &[&str], not_checked: &[&str]) -> String {
+    let mut s = list(phrases);
+    if !not_checked.is_empty() {
+        if !s.is_empty() {
+            s.push_str("; ");
+        }
+        s.push_str("too large to check for ");
+        s.push_str(&list(not_checked));
+    }
     if let Some(c) = s.get(..1) {
         s.replace_range(..1, &c.to_ascii_uppercase());
     }
@@ -53,10 +86,17 @@ pub(crate) fn facts_requirement(
         .filter(|r| has(facts, r))
         .map(|r| fact_rule_phrase(r))
         .collect();
-    if found.is_empty() {
+    // A fact a limit kept from being checked counts as found: the rule
+    // fails closed, and the reason says it wasn't checked.
+    let not_checked: Vec<&str> = rules
+        .iter()
+        .filter(|r| unchecked(facts, r))
+        .map(|r| unchecked_noun(r))
+        .collect();
+    if found.is_empty() && not_checked.is_empty() {
         return None;
     }
-    let what = sentence(&found);
+    let what = sentence(&found, &not_checked);
     Some(match (people.is_empty(), policy) {
         (false, _) => (
             met(
@@ -401,6 +441,35 @@ mod tests {
             (r.state, r.reason.as_str()),
             ("met", "Changes dependencies; approved by bob.")
         );
+    }
+
+    #[test]
+    fn facts_a_limit_kept_from_being_checked_need_a_person() {
+        let mut f = deps();
+        f.unchecked = vec!["deleted_tests", "secrets", "added_binaries"];
+        // Found facts are named as found; the others as not checked. A
+        // rule whose fact wasn't checked applies even when nothing was found.
+        let (r, _) = facts_requirement(
+            &rules(&["deleted_tests", "secrets", "added_binaries"]),
+            &f,
+            &[],
+            None,
+        )
+        .unwrap();
+        assert_eq!(r.state, "unmet");
+        assert_eq!(
+            r.reason,
+            "Deletes tests; too large to check for secrets and added binaries. \
+             Needs an approval by a person."
+        );
+        f.deleted_tests.clear();
+        let (r, _) = facts_requirement(&rules(&["secrets"]), &f, &[], None).unwrap();
+        assert_eq!(
+            r.reason,
+            "Too large to check for secrets. Needs an approval by a person."
+        );
+        // A rule on a fact that was checked in full still needs it found.
+        assert!(facts_requirement(&rules(&["mode_changes"]), &f, &[], None).is_none());
     }
 
     #[test]

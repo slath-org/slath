@@ -146,6 +146,12 @@ pub struct Facts {
     pub bot_sign_offs: Vec<SignOffFact>,
     /// What couldn't be computed exactly, in words.
     pub incomplete: Vec<String>,
+    /// The protection rules (`deleted_tests`, `secrets`, …) whose facts
+    /// couldn't be checked in full: a rule on one of them needs a person as
+    /// if the fact were there, since a limit must not let a change through
+    /// unseen.
+    #[serde(skip)]
+    pub unchecked: Vec<&'static str>,
 }
 
 /// Adds `path` to `name`'s fact, once.
@@ -214,6 +220,8 @@ pub(crate) struct GitFacts {
     /// Each commit of the range with the addresses of its sign-offs.
     sign_offs: Vec<(String, Vec<String>)>,
     incomplete: Vec<String>,
+    /// As [`Facts::unchecked`].
+    unchecked: Vec<&'static str>,
 }
 
 /// A diff: its repository, base (`None`: the empty tree), and head.
@@ -284,6 +292,7 @@ impl Services {
         let mut facts = Facts {
             size: git.size.clone(),
             incomplete: git.incomplete.clone(),
+            unchecked: git.unchecked.clone(),
             ..Facts::default()
         };
         let mut outside = Vec::new();
@@ -411,6 +420,7 @@ impl Services {
             git.incomplete.push(format!(
                 "More than {max} commits: only the newest {max} were checked for sign-offs."
             ));
+            git.unchecked.push("bot_sign_offs");
         }
         git.sign_offs = messages
             .into_iter()
@@ -447,6 +457,14 @@ impl Services {
                 "The diff is larger than {} MiB: only its paths and size were checked.",
                 MAX_DIFF_BYTES / 1024 / 1024
             ));
+            git.unchecked.extend([
+                "dependencies",
+                "deleted_tests",
+                "added_binaries",
+                "mode_changes",
+                "hidden_characters",
+                "secrets",
+            ]);
             return Ok(git);
         }
         let diff = slath_git::diff::parse(&raw, usize::MAX, usize::MAX);
@@ -500,6 +518,7 @@ impl Services {
                             "Only the first {scan_max} bytes of added text were scanned for \
                              secrets (limits.secret_scan_push_max_bytes)."
                         ));
+                        git.unchecked.push("secrets");
                     }
                 } else {
                     file.secrets = secrets_in(self, f, &added, &numbers);

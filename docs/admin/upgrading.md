@@ -214,6 +214,14 @@ same way, but you have to rename those yourself.
   Images attached earlier keep their metadata. Images over 40 million
   pixels are refused; raise `[limits] image_max_pixels` if people attach
   larger ones. `slath upgrade --check` lists this step.
+- **Rules on facts apply to what couldn't be checked.** A branch
+  protection rule that asks a person to approve facts (dependencies,
+  deleted tests, secrets, …) now also applies when a limit kept Slath
+  from checking that fact: a diff over 64 MiB, more added text than
+  `[limits] secret_scan_push_max_bytes`, or more commits than
+  `[limits] review_max_commits` (for sign-offs by bots). Large open merge
+  requests into such branches may need a person's approval they didn't
+  need before. `slath upgrade --check` lists this step.
 
 ## Coming from a preview
 

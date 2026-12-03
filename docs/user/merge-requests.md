@@ -1050,6 +1050,13 @@ otherwise; the readiness card says "Approval by a person required" and
 names the facts. Under the one-maintainer policy, the maintainer's own
 review counts once they've viewed every file.
 
+A fact that a limit kept Slath from checking counts as found: a diff
+over 64 MiB is checked only for its paths, push protection's scan stops
+at `[limits] secret_scan_push_max_bytes`, and only the newest
+`[limits] review_max_commits` commits are checked for sign-offs. The
+reason then says so, such as "Too large to check for secrets", so a
+large change can't get past a rule unseen.
+
 **Every changed file viewed by an approver**, in the same place, goes further: each file of the
 merge request's diff must be among the files a counting approver had
 viewed when they approved. An approver who views more files later

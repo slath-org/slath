@@ -380,3 +380,67 @@ fn conf_review_21_a_bots_sign_off_is_a_fact_a_protection_can_require_approval_fo
     approve(&s, &bob, n);
     assert_eq!(requirement(&s, &alice, n, "facts").unwrap().0, "met");
 }
+
+#[test]
+fn conf_agent_14_facts_a_limit_kept_from_being_checked_need_a_person() {
+    // Only the newest commit is checked for sign-offs, so a bot's sign-off
+    // on the older one can't be ruled out: the rule applies as if it were
+    // found, and says why.
+    let s = TestServer::start_full(&[DEMO], "[limits]\nreview_max_commits = 1\n");
+    let alice = token(&s, "alice");
+    let r = api(
+        &s,
+        &alice,
+        "POST",
+        "/alice/demo/protections",
+        Some(json!({
+            "pattern": "main",
+            "required_approvals": 0,
+            "fact_rules": ["bot_sign_offs", "mode_changes"],
+        })),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path();
+    let url = s.url(&DEMO);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::write(w.join("README"), "demo\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "init"]);
+    git.ok(w, &["push", "-q", &url, "main"]);
+    git.ok(w, &["switch", "-q", "-c", "topic"]);
+    for file in ["a", "b"] {
+        std::fs::write(w.join(file), "x\n").unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", file]);
+    }
+    git.ok(w, &["push", "-q", &url, "topic"]);
+    let r = api(
+        &s,
+        &alice,
+        "POST",
+        "/alice/demo/merge-requests",
+        Some(json!({"source_branch": "topic", "title": "Two commits"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    eventually(&s, "no first revision", || {
+        api(
+            &s,
+            &alice,
+            "GET",
+            &format!("/alice/demo/merge-requests/{n}"),
+            None,
+        )
+        .json()["revisions"]
+            == 1
+    });
+    let (state, reason) = requirement(&s, &alice, n, "facts").unwrap();
+    assert_eq!(state, "unmet");
+    // Mode changes were checked in full and there are none.
+    assert_eq!(
+        reason,
+        "Too large to check for bot sign-offs. Needs an approval by a person."
+    );
+}
