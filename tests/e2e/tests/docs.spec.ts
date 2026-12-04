@@ -8,21 +8,22 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 const PAGES = ["/-/docs/", "/-/docs/user/merge-requests.html", "/-/docs/admin/install.html", "/-/docs/api/index.html", "/-/docs/api/merge-requests.html"];
 
-test("conf_docs_01_pages_are_local_and_accessible", async ({ page, baseURL }) => {
-  const origin = new URL(baseURL!).origin;
-  const outside: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).origin !== origin) outside.push(r.url());
-  });
-  for (const path of PAGES) {
+// One test per page: each gets its own time, as the guides grow.
+for (const path of PAGES) {
+  test(`conf_docs_01_pages_are_local_and_accessible ${path}`, async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const outside: string[] = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).origin !== origin) outside.push(r.url());
+    });
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     await expect(page.locator("main h1")).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Documentation" })).toBeAttached();
     await expectAccessible(page);
-  }
-  expect(outside).toEqual([]);
-});
+    expect(outside).toEqual([]);
+  });
+}
 
 test("conf_docs_01_help_leads_to_the_local_documentation", async ({ page }) => {
   await page.goto("/-/login");
