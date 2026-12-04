@@ -42,3 +42,8 @@ text = "Branch protection rules on facts now apply when a limit kept a fact from
 id = "globs-in-every-directory"
 severity = "recommended"
 text = "Path globs with a * after **/ (such as **/*.pem) now match files in every directory, as documented; before, they matched only at the repository root. Repository sensitive paths written that way now also refuse bot pushes to files in subdirectories, path classes such as the built-in containers class gain those files, and secret-scan allowlist entries allow them. Check your repositories' sensitive paths and .slath/secret-scan.toml if bots push to such files."
+
+[[action]]
+id = "owner-files"
+severity = "recommended"
+text = "Files named OWNERS.toml, in any directory, are now Slath's owner files and sensitive paths: bots can't change them, and they route review requests to the owners they name. If a repository has files of that name for another purpose, rename them before upgrading."
