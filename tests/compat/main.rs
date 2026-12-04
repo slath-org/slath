@@ -55,6 +55,7 @@ mod reviews;
 mod saved_views;
 mod suggestions;
 mod threads;
+mod tiers;
 mod tool_parity;
 mod two_machines;
 mod update_branch;

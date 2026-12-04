@@ -429,7 +429,7 @@ impl Services {
 
     /// Why a reporter's status doesn't count for this merge request, if it
     /// doesn't.
-    async fn not_counting(
+    pub(crate) async fn not_counting(
         &self,
         m: &MergeRequest,
         check: &RequiredCheck,

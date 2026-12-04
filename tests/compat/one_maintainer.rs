@@ -29,7 +29,7 @@ pub(crate) fn api(
 }
 
 /// A bot of alice's with the admin role on alice/demo; its token.
-fn admin_bot(s: &TestServer, alice: &str) -> String {
+pub(crate) fn admin_bot(s: &TestServer, alice: &str) -> String {
     let (ok, out, err) = s.slath(
         &[
             "admin",

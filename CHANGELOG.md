@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Branch protection can define review tiers: each change of a merge request needs the approvals, checks, and viewed files of the first tier its diff matches.
+- Review tiers that need no approvals apply only where an administrator allows them, and never to sensitive paths, files outside a work order's scope, or hidden characters.
 - The agent sandbox has a helper that claims a work order and keeps its task token for MCP clients, Git, and jj; its agent helpers are Apache-2.0.
 - The MCP guide has recipes for Claude Code and Codex on work orders, and says how an agent finds out what an instance supports.
 - The agent sandbox adds a bot that works only through work orders, and a token for ada to open issues and delegate them from a shell.

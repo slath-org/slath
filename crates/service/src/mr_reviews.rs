@@ -136,6 +136,11 @@ pub struct Mergeability {
     pub facts: Option<crate::facts::Facts>,
     /// Who answers for the merge request.
     pub accountable: crate::accountable::Accountable,
+    /// The review tiers of what would land; `None` without tiers.
+    pub tier: Option<crate::tiers::Outcome>,
+    /// The kind of review it would land with: `independent`,
+    /// `accountable`, or `none`.
+    pub review: &'static str,
 }
 
 /// One counting approval's coverage snapshot.
@@ -245,6 +250,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "facts" => "Approval by a person required".to_owned(),
         "path_classes" if r.tone == "blocking" => "Path class not defined".to_owned(),
         "path_classes" => "Path class approval required".to_owned(),
+        "tier" => "Review tiers can't be applied".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
         "statuses" if r.tone == "waiting" => "Checks running".to_owned(),
@@ -1294,10 +1300,24 @@ impl Services {
         if let Some(r) = self.disclosure_requirement(m).await? {
             reqs.push(r);
         }
+        let applied = self
+            .apply_tiers(&a.repo, m, lands, &eff, prefix.map(|p| p.len))
+            .await?;
+        if let Some(r) = applied.requirement.clone() {
+            reqs.push(r);
+        }
+        let eff = applied.eff.clone();
         let one_maintainer = self.one_maintainer(&a.repo, &eff).await?;
         let review = self
-            .review_requirements(a, m, &eff, prefix.map(|p| p.len))
+            .review_requirements(a, m, &eff, prefix.map(|p| p.len), &|id| applied.needed(id))
             .await?;
+        let review_kind = if review.by_policy {
+            "accountable"
+        } else if review.every_change_approved {
+            "independent"
+        } else {
+            "none"
+        };
         let coverage = review.coverage;
         let approvals_stuck = review.stuck;
         let mut by_policy = Vec::new();
@@ -1429,6 +1449,8 @@ impl Services {
             approvals_stuck,
             facts,
             accountable,
+            tier: applied.outcome,
+            review: review_kind,
         })
     }
 

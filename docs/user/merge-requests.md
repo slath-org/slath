@@ -1142,6 +1142,67 @@ error, blocks every merge request into the branch until the class is
 fixed or the rule removed: Slath doesn't guess which files were meant.
 In the API, a rule's `class_rules` lists `{class, approvers}`.
 
+### Review tiers
+
+Review tiers scale review to what a change does, not to who wrote it. A
+branch protection rule lists them under **Review tiers**, one per line,
+the most demanding first. `standard` stands for the rule's own settings:
+
+```
+high: changes dependencies, migration; needs 2 approvals; every file viewed
+standard
+docs: only docs; at most 200 lines; needs 0 approvals
+```
+
+Each change of a merge request gets the first tier whose conditions hold
+for its own diff; a revision reviewed as a whole is one unit. The merge
+request's tier is the most demanding of its changes'. Each change needs
+its own tier's approvals, so in a stack of a docs change and a migration,
+the docs change needs nobody and the migration two people. The merge box
+says which tier applies and why: "Review tier: high, as lmnopqrs changes
+migration; the other changes: docs."
+
+Conditions:
+
+- `changes`: facts (`sensitive_paths`, `outside_scope`, `dependencies`,
+  `deleted_tests`, `added_binaries`, `mode_changes`, `hidden_characters`,
+  `secrets`, `bot_sign_offs`) or [path classes](#path-classes); any of them.
+- `only`: path classes every changed file is in.
+- `by`: `person`, `bot`, `work_order`, `outside_contributor`, or
+  `first_time_contributor` (no merged merge request in the repository yet).
+- `reported`: status contexts whose latest status on the change's commit,
+  from a reporter whose statuses count, is a failure or an error. Use it for
+  an evaluator that rates risk: a failing `risk` status raises the tier.
+- `over N lines`, `at most N lines`: added plus deleted lines.
+
+Requirements: `needs N approvals` (on every line but `standard`),
+`checks` with status contexts (`checks security by sec-bot`) required on
+the commit that lands, and `every file viewed`.
+
+A tier above `standard` applies when **any** of its conditions holds, a
+tier below it only when **all** of them do, so tiers that ask for more catch
+more and tiers that ask for less catch less. Leave `standard` out and it
+goes where its number of approvals fits. Each tier needs at least as many
+approvals as those below it, and only tiers above `standard` can use
+`reported`: a status someone reports can raise a tier, never lower it.
+
+A tier with `needs 0 approvals` lets changes merge without anyone's
+review. It applies only when an administrator turns on **Allow review tiers
+without human review** under **Settings → General → Merge requests**
+(bots can't), and never to a change of a sensitive path, of files outside
+its work order's scope, or with hidden characters; such a change gets the
+next tier down. Everything else the rule asks for, such as approvals for
+sensitive paths, facts, and path classes, applies under every tier.
+
+Slath fails closed: a tier naming a path class the default branch doesn't
+define blocks merging into the branch, and so do tiers in two rules that
+match the same branch, since Slath doesn't combine them. In the API, a
+rule's `tiers` lists the tiers. The mergeability answer's `tier` says
+which applies to each change and why, and its `review` what review the
+merge request would land with: `independent` (every change approved by
+someone other than its author and the accountable person), `accountable`
+(the maintainer's own review under the one-maintainer policy), or `none`.
+
 ## AI involvement
 
 Whether AI helped with a merge request is recorded as data, in two kinds

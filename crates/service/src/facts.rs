@@ -152,6 +152,9 @@ pub struct Facts {
     /// unseen.
     #[serde(skip)]
     pub unchecked: Vec<&'static str>,
+    /// Every changed path (a rename: old and new), for review tiers.
+    #[serde(skip)]
+    pub paths: Vec<String>,
 }
 
 /// Adds `path` to `name`'s fact, once.
@@ -296,6 +299,7 @@ impl Services {
             ..Facts::default()
         };
         let mut outside = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let instructions = classes.get("instructions");
         for f in &git.files {
             let path = f.touched.last().cloned().unwrap_or_default();
@@ -309,6 +313,9 @@ impl Services {
                     instructions: is_instructions,
                 }));
             for p in &f.touched {
+                if seen.insert(p.as_str()) {
+                    facts.paths.push(p.clone());
+                }
                 if sensitive.matches(p.as_bytes()) && !facts.sensitive_paths.contains(p) {
                     facts.sensitive_paths.push(p.clone());
                 }

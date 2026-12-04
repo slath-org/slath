@@ -881,8 +881,9 @@ pub async fn put_reviewers(
 /// One requirement of the merge box.
 #[derive(Serialize, ToSchema)]
 pub struct Requirement {
-    /// `open`, `draft`, `iterating`, `accountable`, `approvals`,
-    /// `changes_requested`, `up_to_date`, `threads`, or `identity`.
+    /// `open`, `draft`, `iterating`, `accountable`, `tier`, `approvals`,
+    /// `changes_requested`, `up_to_date`, `threads`, or `identity`, among
+    /// others.
     pub key: String,
     /// `met`, `unmet`, or `pending`.
     pub state: String,
@@ -912,6 +913,50 @@ pub struct MergeabilityBody {
     /// The person who answers for the merge request; null while nobody
     /// does (the requirement `accountable` is then unmet).
     pub accountable: Option<AccountableBody>,
+    /// The review tier of what would land, the most demanding of its
+    /// changes'; null when the target's protection has no tiers.
+    pub tier: Option<MergeTierBody>,
+    /// The review it would land with: `independent` (every change has a
+    /// counting approval), `accountable` (the accountable person's review
+    /// counts, as under the one-maintainer policy), or `none`.
+    pub review: String,
+}
+
+/// A review tier and the conditions that chose it.
+#[derive(Serialize, ToSchema)]
+pub struct MergeTierBody {
+    pub name: String,
+    pub reasons: Vec<TierReasonBody>,
+    /// Each change's tier, bottom first.
+    pub changes: Vec<ChangeTierBody>,
+}
+
+/// A condition of a tier that held.
+#[derive(Serialize, ToSchema)]
+pub struct TierReasonBody {
+    /// `changes`, `only`, `by`, `reported`, `lines_over`, or
+    /// `lines_at_most`.
+    pub condition: String,
+    pub value: String,
+}
+
+/// One change's tier.
+#[derive(Serialize, ToSchema)]
+pub struct ChangeTierBody {
+    /// The change's display ID (its first 8 characters); null for a
+    /// revision reviewed as a whole.
+    pub change: Option<String>,
+    pub tier: String,
+    pub reasons: Vec<TierReasonBody>,
+}
+
+fn tier_reasons(r: Vec<slath_core::tiers::Reason>) -> Vec<TierReasonBody> {
+    r.into_iter()
+        .map(|r| TierReasonBody {
+            condition: r.condition.to_owned(),
+            value: r.value,
+        })
+        .collect()
 }
 
 /// The one-maintainer policy: while exactly one person has write access,
@@ -997,6 +1042,20 @@ impl From<slath_service::mr_reviews::Mergeability> for MergeabilityBody {
             up_to_date: mb.up_to_date,
             facts: mb.facts.map(Into::into),
             accountable: accountable_json(mb.accountable),
+            review: mb.review.to_owned(),
+            tier: mb.tier.map(|t| MergeTierBody {
+                name: t.name,
+                reasons: tier_reasons(t.reasons),
+                changes: t
+                    .changes
+                    .into_iter()
+                    .map(|c| ChangeTierBody {
+                        change: c.change,
+                        tier: c.tier,
+                        reasons: tier_reasons(c.reasons),
+                    })
+                    .collect(),
+            }),
             one_maintainer: mb.one_maintainer.map(|o| OneMaintainerBody {
                 maintainer: o.maintainer.map(|(_, n)| n),
                 applies: o.applies,

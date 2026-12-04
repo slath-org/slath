@@ -30,19 +30,24 @@ pub(crate) struct Judged {
     pub label: Option<String>,
     pub approvers: Vec<String>,
     pub blockers: Vec<String>,
+    /// The counting approvals it needs.
+    pub needed: usize,
 }
 
 /// The `approvals` requirement over `js`. `named` describes an approver
 /// of every change (with what they had viewed).
 pub(crate) fn approvals_requirement(
     js: &[Judged],
-    needed: usize,
     named: &dyn Fn(&str) -> String,
     stale_note: &str,
 ) -> Requirement {
     let sets: Vec<HashSet<&String>> = js.iter().map(|j| j.approvers.iter().collect()).collect();
-    // The same people approve every change: as for a revision as a whole.
-    if js.len() <= 1 || sets.windows(2).all(|w| w[0] == w[1]) {
+    let needed = js.iter().map(|j| j.needed).max().unwrap_or(0);
+    // The same people approve every change, which all need as many: as for
+    // a revision as a whole.
+    if js.len() <= 1
+        || (sets.windows(2).all(|w| w[0] == w[1]) && js.iter().all(|j| j.needed == needed))
+    {
         let names: Vec<String> = js
             .first()
             .map(|j| j.approvers.iter().map(|n| named(n)).collect())
@@ -77,8 +82,8 @@ pub(crate) fn approvals_requirement(
     let label = |j: &Judged| j.label.clone().unwrap_or_default();
     let short: Vec<String> = js
         .iter()
-        .filter(|j| j.approvers.len() < needed)
-        .map(|j| format!("{} ({} of {needed})", label(j), j.approvers.len()))
+        .filter(|j| j.approvers.len() < j.needed)
+        .map(|j| format!("{} ({} of {})", label(j), j.approvers.len(), j.needed))
         .collect();
     if short.is_empty() {
         let each: Vec<String> = js
@@ -186,6 +191,9 @@ pub(crate) struct ReviewRequirements {
     pub by_policy: bool,
     /// Fewer people may approve than are needed.
     pub stuck: Option<crate::one_maintainer::Stuck>,
+    /// Every change has a counting approval of someone other than the
+    /// author and the accountable person.
+    pub every_change_approved: bool,
 }
 
 /// Each standing among the people whose verdicts count, by name. The
@@ -197,6 +205,7 @@ fn judge(
     eligible: &HashMap<UserId, bool>,
     names: &HashMap<UserId, String>,
     accountable: Option<UserId>,
+    needed: &(dyn Fn(Option<uuid::Uuid>) -> usize + Sync),
 ) -> Vec<Judged> {
     let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false);
     let name = |u: &UserId| names.get(u).cloned().unwrap_or_default();
@@ -210,6 +219,7 @@ fn judge(
                 .map(|(u, _)| name(u))
                 .collect(),
             blockers: s.blockers.iter().filter(|u| ok(u)).map(name).collect(),
+            needed: needed(s.change),
         })
         .collect()
 }
@@ -270,14 +280,17 @@ impl Services {
             .collect();
         let (eligible, names) = self.eligible_reviewers(a, m, &eff, &reviews).await?;
         let accountable = self.accountable(m).await?.id();
-        Ok(judge(&all, &labels, &eligible, &names, accountable)
-            .into_iter()
-            .map(|j| ChangeVerdicts {
-                display_id: j.label.unwrap_or_default(),
-                approvers: j.approvers,
-                blockers: j.blockers,
-            })
-            .collect())
+        let needed = usize::try_from(eff.required_approvals).unwrap_or(0);
+        Ok(
+            judge(&all, &labels, &eligible, &names, accountable, &|_| needed)
+                .into_iter()
+                .map(|j| ChangeVerdicts {
+                    display_id: j.label.unwrap_or_default(),
+                    approvers: j.approvers,
+                    blockers: j.blockers,
+                })
+                .collect(),
+        )
     }
 
     /// The current revision's changes, bottom first; empty when it's
@@ -305,6 +318,7 @@ impl Services {
         m: &MergeRequest,
         eff: &Effective,
         upto: Option<usize>,
+        needed: &(dyn Fn(Option<uuid::Uuid>) -> usize + Sync),
     ) -> Result<ReviewRequirements> {
         let reviews = db::list(&self.pool, m.id).await?;
         let h: History = self.history(m, m.revisions).await?;
@@ -324,7 +338,9 @@ impl Services {
         // Whose approvals count: never the accountable person's.
         let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false) && Some(*u) != accountable;
         let name = |u: &UserId| names.get(u).cloned().unwrap_or_default();
-        let judged = judge(&all, &labels, &eligible, &names, accountable);
+        let judged = judge(&all, &labels, &eligible, &names, accountable, needed);
+        let every_change_approved =
+            !judged.is_empty() && judged.iter().all(|j| !j.approvers.is_empty());
         // Each counting approval once, for coverage.
         let mut seen = HashSet::new();
         let approvals: Vec<(&Review, String)> = all
@@ -358,7 +374,6 @@ impl Services {
             Some(x) => format!("{n} ({})", x.describe()),
             None => n.to_owned(),
         };
-        let needed = usize::try_from(eff.required_approvals).unwrap_or(0);
         // People who approve every change, and those of them with the
         // maintain role.
         let mut maintainers = Vec::new();
@@ -389,7 +404,7 @@ impl Services {
                 }
             }
         }
-        let mut approvals = approvals_requirement(&judged, needed, &named, &stale_note);
+        let mut approvals = approvals_requirement(&judged, &named, &stale_note);
         if approvals.state != "met" {
             for d in deferrals(&reviews) {
                 approvals.reason.push(' ');
@@ -417,6 +432,7 @@ impl Services {
         Ok(ReviewRequirements {
             stuck,
             approvals,
+            every_change_approved,
             changes_requested: blockers_requirement(&judged),
             maintainers,
             people,
@@ -432,10 +448,15 @@ mod tests {
     use super::*;
 
     fn j(label: &str, approvers: &[&str], blockers: &[&str]) -> Judged {
+        jn(label, approvers, blockers, 1)
+    }
+
+    fn jn(label: &str, approvers: &[&str], blockers: &[&str], needed: usize) -> Judged {
         Judged {
             label: Some(label.to_owned()),
             approvers: approvers.iter().map(|s| (*s).to_owned()).collect(),
             blockers: blockers.iter().map(|s| (*s).to_owned()).collect(),
+            needed,
         }
     }
 
@@ -446,15 +467,10 @@ mod tests {
     #[test]
     fn each_change_needs_its_approvals() {
         // The same approvers everywhere read as before.
-        let r = approvals_requirement(
-            &[j("a", &["bob"], &[]), j("b", &["bob"], &[])],
-            1,
-            &plain,
-            "",
-        );
+        let r = approvals_requirement(&[j("a", &["bob"], &[]), j("b", &["bob"], &[])], &plain, "");
         assert_eq!((r.state, r.reason.as_str()), ("met", "Approved by bob."));
         // One change short.
-        let r = approvals_requirement(&[j("a", &["bob"], &[]), j("b", &[], &[])], 1, &plain, "");
+        let r = approvals_requirement(&[j("a", &["bob"], &[]), j("b", &[], &[])], &plain, "");
         assert_eq!(r.state, "unmet");
         assert_eq!(
             r.reason,
@@ -463,17 +479,42 @@ mod tests {
         // Different people, but enough for each.
         let r = approvals_requirement(
             &[j("a", &["bob"], &[]), j("b", &["carol"], &[])],
-            1,
             &plain,
             "",
         );
         assert_eq!(r.state, "met");
         assert_eq!(r.reason, "Every change is approved: a by bob; b by carol.");
         // Nothing required.
-        let r = approvals_requirement(&[j("a", &[], &[])], 0, &plain, "");
+        let r = approvals_requirement(&[jn("a", &[], &[], 0)], &plain, "");
         assert_eq!(r.state, "met");
-        let r = approvals_requirement(&[j("a", &["bob"], &[]), j("b", &[], &[])], 0, &plain, "");
+        let r = approvals_requirement(
+            &[jn("a", &["bob"], &[], 0), jn("b", &[], &[], 0)],
+            &plain,
+            "",
+        );
         assert_eq!(r.reason, "No approvals are required; approved: a by bob.");
+    }
+
+    #[test]
+    fn changes_of_different_tiers_need_their_own_counts() {
+        // The same approver, but one change's tier needs two.
+        let r = approvals_requirement(
+            &[jn("a", &["bob"], &[], 2), jn("b", &["bob"], &[], 1)],
+            &plain,
+            "",
+        );
+        assert_eq!(r.state, "unmet");
+        assert_eq!(
+            r.reason,
+            "1 of 2 changes have the required approvals; missing: a (1 of 2)."
+        );
+        // A change of a tier without people needs none.
+        let r = approvals_requirement(
+            &[jn("a", &[], &[], 0), jn("b", &["bob"], &[], 1)],
+            &plain,
+            "",
+        );
+        assert_eq!(r.state, "met");
     }
 
     #[test]

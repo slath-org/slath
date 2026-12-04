@@ -14241,6 +14241,32 @@
           }
         }
       },
+      "ChangeTierBody": {
+        "type": "object",
+        "description": "One change's tier.",
+        "required": [
+          "tier",
+          "reasons"
+        ],
+        "properties": {
+          "change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The change's display ID (its first 8 characters); null for a\nrevision reviewed as a whole."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierReasonBody"
+            }
+          },
+          "tier": {
+            "type": "string"
+          }
+        }
+      },
       "ChangedFile": {
         "type": "object",
         "required": [
@@ -16795,13 +16821,41 @@
           }
         }
       },
+      "MergeTierBody": {
+        "type": "object",
+        "description": "A review tier and the conditions that chose it.",
+        "required": [
+          "name",
+          "reasons",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeTierBody"
+            },
+            "description": "Each change's tier, bottom first."
+          },
+          "name": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierReasonBody"
+            }
+          }
+        }
+      },
       "MergeabilityBody": {
         "type": "object",
         "description": "The merge box as data.",
         "required": [
           "mergeable",
           "requirements",
-          "up_to_date"
+          "up_to_date",
+          "review"
         ],
         "properties": {
           "accountable": {
@@ -16856,6 +16910,21 @@
             "items": {
               "$ref": "#/components/schemas/Requirement"
             }
+          },
+          "review": {
+            "type": "string",
+            "description": "The review it would land with: `independent` (every change has a\ncounting approval), `accountable` (the accountable person's review\ncounts, as under the one-maintainer policy), or `none`."
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MergeTierBody",
+                "description": "The review tier of what would land, the most demanding of its\nchanges'; null when the target's protection has no tiers."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "up_to_date": {
             "type": "boolean",
@@ -19170,7 +19239,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`open`, `draft`, `iterating`, `accountable`, `approvals`,\n`changes_requested`, `up_to_date`, `threads`, or `identity`."
+            "description": "`open`, `draft`, `iterating`, `accountable`, `tier`, `approvals`,\n`changes_requested`, `up_to_date`, `threads`, or `identity`, among\nothers."
           },
           "reason": {
             "type": "string"
@@ -20036,6 +20105,23 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TierReasonBody": {
+        "type": "object",
+        "description": "A condition of a tier that held.",
+        "required": [
+          "condition",
+          "value"
+        ],
+        "properties": {
+          "condition": {
+            "type": "string",
+            "description": "`changes`, `only`, `by`, `reported`, `lines_over`, or\n`lines_at_most`."
+          },
+          "value": {
+            "type": "string"
           }
         }
       },

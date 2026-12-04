@@ -1280,3 +1280,20 @@ pub async fn set_accountable_offer(
     .await?;
     Ok(r.rows_affected() == 1)
 }
+
+/// Whether `author` has a merged merge request in `repo`.
+pub async fn author_has_merged(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    author: slath_core::ids::UserId,
+) -> Result<bool, DbError> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM merge_requests
+                          WHERE repo_id = $1 AND author_id = $2 AND state = 'merged') AS "found!""#,
+        repo.as_uuid(),
+        author.as_uuid()
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok(found)
+}

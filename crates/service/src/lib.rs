@@ -89,6 +89,7 @@ pub mod settings;
 pub mod statuses;
 pub mod suggestions;
 pub mod teams;
+pub mod tiers;
 pub mod tokens;
 pub mod tools;
 pub mod update_branch;
