@@ -97,7 +97,7 @@ impl Services {
         subject: &Subject,
         (a, m): (&RepoAccess, &MergeRequest),
         p: &Prefix,
-        (strategy, by_policy): (&str, &[&'static str]),
+        (strategy, mb): (&str, &crate::mr_reviews::Mergeability),
         input: &MergeInput,
         user: UserId,
     ) -> Result<MergeRequest> {
@@ -189,9 +189,10 @@ impl Services {
                 "target": m.target_branch,
                 "strategy": strategy,
             }),
-            by_policy,
+            &mb.by_policy,
         );
         crate::merge::record_accountable(&mut tx, m, Some(user), &accountable, &mut detail).await?;
+        crate::merge::record_review(&mut tx, m, Some(user), mb, &mut detail).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
@@ -202,7 +203,7 @@ impl Services {
             &detail,
         )
         .await?;
-        Self::record_policy(&mut tx, m, user, by_policy).await?;
+        Self::record_policy(&mut tx, m, user, &mb.by_policy).await?;
         tx.commit().await.map_err(internal)?;
         self.record_push(
             a.repo.id,

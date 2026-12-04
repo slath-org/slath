@@ -205,6 +205,29 @@ fn conf_review_20_each_change_gets_its_tier_for_every_tool() {
         assert_eq!(req(&m, "approvals").unwrap().0, "met", "{path}: {m}");
         assert_eq!(m["review"], "independent");
     }
+
+    // The merge records its tier and the review it had.
+    let head = api(&s, &alice, "GET", &paths[0], None).json()["head_oid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = api(
+        &s,
+        &alice,
+        "POST",
+        &format!("{}/merge", paths[0]),
+        Some(json!({"strategy": "merge-commit", "expected_head_oid": head})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let ledger = api(&s, &alice, "GET", &format!("{}/ledger", paths[0]), None).json();
+    let review = ledger
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "review")
+        .unwrap_or_else(|| panic!("{ledger}"));
+    assert_eq!(review["detail"]["tier"], "high");
+    assert_eq!(review["detail"]["review"], "independent");
 }
 
 #[test]

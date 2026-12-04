@@ -1202,6 +1202,7 @@ which applies to each change and why, and its `review` what review the
 merge request would land with: `independent` (every change approved by
 someone other than its author and the accountable person), `accountable`
 (the maintainer's own review under the one-maintainer policy), or `none`.
+Every merge records both in the merge request's ledger.
 
 ## AI involvement
 

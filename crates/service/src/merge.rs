@@ -88,6 +88,40 @@ pub(crate) async fn record_accountable(
     Ok(())
 }
 
+/// Records the review a merge had in its transaction: the ledger entry
+/// `review` with the tier (`null` without tiers) and the kind of review
+/// (`independent`, `accountable`, or `none`), and the same in the merged
+/// event's `detail`.
+pub(crate) async fn record_review(
+    tx: &mut sqlx::PgConnection,
+    m: &MergeRequest,
+    actor: Option<slath_core::ids::UserId>,
+    mb: &crate::mr_reviews::Mergeability,
+    detail: &mut serde_json::Value,
+) -> Result<()> {
+    let tier = mb.tier.as_ref().map(|t| t.name.clone());
+    slath_db::mr_ledger::append(
+        &mut *tx,
+        m.id,
+        &slath_db::mr_ledger::NewEntry {
+            revision_seq: Some(m.revisions),
+            kind: "review",
+            reason: Some(mb.review),
+            detail: serde_json::json!({
+                "tier": tier,
+                "review": mb.review,
+                "tiers": mb.tier,
+            }),
+            actor,
+            ..Default::default()
+        },
+    )
+    .await?;
+    detail["tier"] = serde_json::json!(tier);
+    detail["review"] = serde_json::json!(mb.review);
+    Ok(())
+}
+
 fn oid(s: &str) -> Result<ObjectId> {
     ObjectId::parse(s).map_err(internal)
 }
@@ -307,14 +341,7 @@ impl Services {
         }
         if let Some(p) = &prefix {
             return self
-                .land_prefix(
-                    subject,
-                    (&a, &m),
-                    p,
-                    (&strategy, &mb.by_policy),
-                    input,
-                    user,
-                )
+                .land_prefix(subject, (&a, &m), p, (&strategy, &mb), input, user)
                 .await;
         }
         let committer = self.identity(subject).await?;
@@ -400,6 +427,7 @@ impl Services {
             &mb.by_policy,
         );
         record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
+        record_review(&mut tx, &m, Some(user), &mb, &mut detail).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
