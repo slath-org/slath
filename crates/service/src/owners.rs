@@ -340,11 +340,15 @@ pub(crate) fn evaluate(
             _ => "Ask the owners to review".to_owned(),
         };
         let mut reason = format!(
-            "{} of {} touched {} {} its owners: {}.",
+            "{} of {} touched {} {}: {}.",
             waiting.len(),
             areas.len(),
             if areas.len() == 1 { "area" } else { "areas" },
-            if waiting.len() == 1 { "needs" } else { "need" },
+            if waiting.len() == 1 {
+                "needs its owners"
+            } else {
+                "need their owners"
+            },
             each.join("; ")
         );
         if let Some(p) = policy.filter(|p| p.review.is_some()) {
@@ -892,6 +896,16 @@ mod tests {
         assert_eq!(
             o.requirement.reason,
             "Owners approved every touched area: web/ by wendy; db/ **/*.sql by carol and dave."
+        );
+        let units = [
+            unit("aaaaaaaa", &[], vec![(web(), &["web/a.ts"])]),
+            unit("bbbbbbbb", &[], vec![(db(), &["db/1.sql"])]),
+        ];
+        assert!(
+            evaluate(&units, &nobody, None, None)
+                .requirement
+                .reason
+                .starts_with("2 of 2 touched areas need their owners: ")
         );
         // An approval of one change doesn't count for another.
         let units = [
