@@ -14,7 +14,7 @@
     </div>
     {%- endif %}
   </div>
-  <p class="page-head-intro">Repositories you can see on this server.</p>
+  <p class="page-head-intro">{% if ctx.user.is_some() %}Public and internal repositories, and those you belong to, most recently pushed first.{% else %}Public repositories on this server, most recently pushed first.{% endif %}</p>
 </header>
 <section class="section" aria-labelledby="repos-heading">
 <h2 id="repos-heading" class="visually-hidden">Repositories</h2>

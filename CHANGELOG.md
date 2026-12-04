@@ -153,6 +153,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Explore lists internal repositories and those you belong to when you're signed in, not only public ones; site administrators see what their own access gives them.
 - Text a work order's content trust withholds now says why in its placeholder, `"reason": "content_trust"`, as withheld merge requests and images do.
 - Context records whose initiating person was deleted show a deleted user instead of the name.
 - A person who loses write access no longer answers for merge requests; until a writer takes responsibility they can't be marked ready or merged.

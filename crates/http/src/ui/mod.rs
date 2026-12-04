@@ -711,14 +711,16 @@ struct Home {
     repos: Vec<repos::RepoCard>,
 }
 
-/// `GET /`: recently active public repositories.
+/// `GET /`: the recently active repositories the viewer may read.
 pub async fn home(
     axum::extract::State(state): axum::extract::State<AppState>,
     ctx: PageCtx,
+    session: crate::auth::MaybeSession,
 ) -> Result<Response, AppError> {
-    let repos = slath_db::repos::list_public(&state.pool, 50)
-        .await
-        .map_err(|e| AppError::internal(&e))?
+    let repos = state
+        .services
+        .explore_repos(&session.subject(), 50)
+        .await?
         .iter()
         .map(Into::into)
         .collect();

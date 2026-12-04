@@ -849,6 +849,26 @@ impl Services {
 }
 
 impl Services {
+    /// The explore page's repositories: the most recently pushed ones the
+    /// subject may read by their own access (public, internal when signed
+    /// in, and those they have a role on), never by site administration.
+    pub async fn explore_repos(&self, subject: &Subject, limit: usize) -> Result<Vec<Repo>> {
+        let viewer = match subject {
+            Subject::User {
+                id,
+                state: UserState::Active,
+                ..
+            } => Some(*id),
+            _ => None,
+        };
+        Ok(slath_db::repos::list_explore(
+            &self.pool,
+            viewer,
+            i64::try_from(limit).unwrap_or(i64::MAX),
+        )
+        .await?)
+    }
+
     /// Repositories the subject can see in any namespace, by full name.
     pub async fn list_visible_repos(
         &self,

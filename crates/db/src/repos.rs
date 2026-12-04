@@ -280,13 +280,28 @@ pub async fn list_visible_in_namespace(
 }
 
 /// Recently active public repositories (the explore page).
-pub async fn list_public(exec: impl PgExecutor<'_>, limit: i64) -> Result<Vec<Repo>, DbError> {
+/// The most recently pushed repositories `viewer` may read by their own
+/// access: public ones, internal ones when signed in, and those they have
+/// a role on. A site administrator's power to read everything doesn't
+/// count, so the explore page isn't buried on busy instances. `viewer` is
+/// `None` for anonymous visitors.
+pub async fn list_explore(
+    exec: impl PgExecutor<'_>,
+    viewer: Option<UserId>,
+    limit: i64,
+) -> Result<Vec<Repo>, DbError> {
+    let viewer = viewer.map(|v| *v.as_uuid());
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
                   r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.allow_tier_without_review
-           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.visibility = 'public' AND r.state <> 'deleting'
-             ORDER BY COALESCE(r.pushed_at, r.created_at) DESC LIMIT $1"#,
+           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
+           WHERE r.state <> 'deleting' AND (
+                r.visibility = 'public'
+                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)
+                OR slath_can_read(r.id, $1::uuid))
+           ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.id LIMIT $2"#,
+        viewer,
         limit
     )
     .fetch_all(exec)

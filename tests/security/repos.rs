@@ -72,6 +72,30 @@ fn conf_git_03_private_repos_are_indistinguishable_from_missing_ones() {
 }
 
 #[test]
+fn conf_git_03_explore_lists_what_the_viewer_may_read_by_their_own_access() {
+    let (s, mut a) = setup();
+    s.create_user("boss", PW, true);
+    create_repo(&mut a, "alice", "secret", "private");
+    create_repo(&mut a, "alice", "inside", "internal");
+    create_repo(&mut a, "alice", "open", "public");
+    let lists = |c: &mut Client| {
+        let body = c.get("/").body;
+        ["alice/secret", "alice/inside", "alice/open"].map(|r| body.contains(r))
+    };
+    // Anonymous visitors: public only.
+    assert_eq!(lists(&mut s.client()), [false, false, true]);
+    // Another person: internal ones too.
+    assert_eq!(lists(&mut s.login("bob", PW)), [false, true, true]);
+    // The owner: their private one as well.
+    assert_eq!(lists(&mut a), [true, true, true]);
+    // A site administrator without a role sees what their own access gives,
+    // not every private repository; the page still opens for them.
+    let mut boss = s.login("boss", PW);
+    assert_eq!(lists(&mut boss), [false, true, true]);
+    assert_eq!(boss.get("/alice/secret").status, 200);
+}
+
+#[test]
 fn conf_git_04_new_repository_is_initialized_on_disk() {
     let (s, mut a) = setup();
     create_repo(&mut a, "alice", "proj", "private");
