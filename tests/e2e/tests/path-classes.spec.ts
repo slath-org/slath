@@ -27,6 +27,6 @@ test("conf_review_15_the_path_classes_page_lists_the_classes_in_effect", async (
   const owners = table.getByRole("row", { name: /^owners\b/ });
   await owners.getByText("Built-in paths (5)").focus();
   await page.keyboard.press("Enter");
-  await expect(owners.getByText(".slath/REVIEWERS")).toBeVisible();
+  await expect(owners.getByText("**/OWNERS.toml")).toBeVisible();
   await expectAccessible(page);
 });

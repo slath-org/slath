@@ -142,10 +142,10 @@ what agents are told. Bots can't change them, on any branch:
 
 - CI workflows: `.slath/workflows/`, `.github/workflows/`,
   `.gitea/workflows/`, `.forgejo/workflows/`;
-- everything under `.slath/`, such as the reviewer file and the secret-scan
-  allowlist `.slath/secret-scan.toml`;
-- code owners: `CODEOWNERS`, `.github/CODEOWNERS`, `.gitea/CODEOWNERS`,
-  `docs/CODEOWNERS`;
+- everything under `.slath/`, such as the secret-scan allowlist
+  `.slath/secret-scan.toml`;
+- owner files: `OWNERS.toml` in any folder, and `CODEOWNERS`,
+  `.github/CODEOWNERS`, `.gitea/CODEOWNERS`, `docs/CODEOWNERS`;
 - agent instructions: `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, and `GEMINI.md`
   in any folder, `.github/copilot-instructions.md`, `.github/instructions/`,
   `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.clinerules`, and

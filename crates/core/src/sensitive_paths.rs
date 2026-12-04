@@ -15,9 +15,10 @@ pub const DEFAULTS: &[&str] = &[
     ".github/workflows/**",
     ".gitea/workflows/**",
     ".forgejo/workflows/**",
-    // Slath's own files: the reviewer file, the secret-scan allowlist.
+    // Slath's own files, such as the secret-scan allowlist.
     ".slath/**",
-    // Code owners.
+    // Owner files and code owners.
+    "**/OWNERS.toml",
     "CODEOWNERS",
     ".github/CODEOWNERS",
     ".gitea/CODEOWNERS",
@@ -44,9 +45,10 @@ pub const CI: &[&str] = &[
     ".forgejo/workflows/**",
 ];
 
-/// The code-owner globs of [`DEFAULTS`]; with the reviewer file, the
-/// built-in path class `owners`.
+/// The owner-file and code-owner globs of [`DEFAULTS`], also the built-in
+/// path class `owners`.
 pub const OWNERS: &[&str] = &[
+    "**/OWNERS.toml",
     "CODEOWNERS",
     ".github/CODEOWNERS",
     ".gitea/CODEOWNERS",

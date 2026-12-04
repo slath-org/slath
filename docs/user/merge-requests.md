@@ -1079,7 +1079,7 @@ Five classes are built in and apply everywhere:
 - `dependencies`: the manifests and lockfiles of the Dependencies fact;
 - `instructions`: agent instruction files such as `AGENTS.md` and
   `CLAUDE.md`, the same as on the [sensitive path list](bots.md#sensitive-paths);
-- `owners`: `CODEOWNERS` files and `.slath/REVIEWERS`.
+- `owners`: `OWNERS.toml` in any folder and `CODEOWNERS` files.
 
 A repository adds its own classes, and paths to the built-in ones, in
 `.slath/paths.toml`. Each table is a class:

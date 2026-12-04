@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- `OWNERS.toml` files in any folder are sensitive paths, and the built-in path class `owners` holds them in place of `.slath/REVIEWERS`.
 - Branch protection can define review tiers: each change of a merge request needs the approvals, checks, and viewed files of the first tier its diff matches.
 - Review tiers that need no approvals apply only where an administrator allows them, and never to sensitive paths, files outside a work order's scope, or hidden characters.
 - Every merge records its review tier and whether it had independent approvals, the accountable person's review, or no human review.

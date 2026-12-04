@@ -67,14 +67,10 @@ pub const CONTAINERS: &[&str] = &[
     "**/.dockerignore",
 ];
 
-/// The reviewer file, part of the built-in class `owners`.
-const REVIEWERS: &str = ".slath/REVIEWERS";
-
 /// The built-in classes by name, with their globs.
 #[must_use]
 pub fn built_in() -> Vec<(&'static str, Vec<&'static str>)> {
-    let mut owners = sensitive_paths::OWNERS.to_vec();
-    owners.push(REVIEWERS);
+    let owners = sensitive_paths::OWNERS.to_vec();
     vec![
         ("ci", sensitive_paths::CI.to_vec()),
         ("containers", CONTAINERS.to_vec()),
@@ -409,7 +405,7 @@ mod tests {
         assert_eq!(of("deploy/Dockerfile"), ["containers"]);
         assert_eq!(of("app.Dockerfile"), ["containers"]);
         assert_eq!(of("sub/AGENTS.md"), ["instructions"]);
-        assert_eq!(of(".slath/REVIEWERS"), ["owners"]);
+        assert_eq!(of("web/OWNERS.toml"), ["owners"]);
         assert_eq!(of("CODEOWNERS"), ["owners"]);
         assert!(of("src/main.rs").is_empty());
         assert!(c.errors().is_empty());
