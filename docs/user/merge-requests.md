@@ -1185,7 +1185,7 @@ the change's patch is the one approved, even where other approvals carry
 over. Approvals by the author, by the person accountable for the merge
 request, and by bots never count. A team named in protection as **Team
 that may approve for any owner** can meet any area; the merge box shows it
-as an override. Under the one-maintainer policy, the maintainer's review
+as an override, and the merge's ledger entry and the audit log record it. Under the one-maintainer policy, the maintainer's review
 with every file viewed meets every area.
 
 Owner files also route reviews, whether or not protection requires

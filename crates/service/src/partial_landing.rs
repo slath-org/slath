@@ -205,6 +205,7 @@ impl Services {
         .await?;
         Self::record_policy(&mut tx, m, user, &mb.by_policy).await?;
         tx.commit().await.map_err(internal)?;
+        self.audit_owner_overrides(subject, a, m, mb).await;
         self.record_push(
             a.repo.id,
             Some(user),

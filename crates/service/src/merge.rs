@@ -88,6 +88,24 @@ pub(crate) async fn record_accountable(
     Ok(())
 }
 
+/// The areas an override team's member met, with who did and the team:
+/// `null` when none was.
+pub(crate) fn owner_overrides(mb: &crate::mr_reviews::Mergeability) -> serde_json::Value {
+    let Some(o) = mb.owners.as_ref() else {
+        return serde_json::Value::Null;
+    };
+    let areas: Vec<serde_json::Value> = o
+        .areas
+        .iter()
+        .filter(|a| !a.override_by.is_empty())
+        .map(|a| serde_json::json!({"area": a.area, "by": a.override_by}))
+        .collect();
+    if areas.is_empty() {
+        return serde_json::Value::Null;
+    }
+    serde_json::json!({"team": o.override_team, "areas": areas})
+}
+
 /// Records the review a merge had in its transaction: the ledger entry
 /// `review` with the tier (`null` without tiers) and the kind of review
 /// (`independent`, `accountable`, or `none`), and the same in the merged
@@ -100,6 +118,7 @@ pub(crate) async fn record_review(
     detail: &mut serde_json::Value,
 ) -> Result<()> {
     let tier = mb.tier.as_ref().map(|t| t.name.clone());
+    let overrides = owner_overrides(mb);
     slath_db::mr_ledger::append(
         &mut *tx,
         m.id,
@@ -111,6 +130,7 @@ pub(crate) async fn record_review(
                 "tier": tier,
                 "review": mb.review,
                 "tiers": mb.tier,
+                "owners_override": overrides,
             }),
             actor,
             ..Default::default()
@@ -464,9 +484,33 @@ impl Services {
             serde_json::json!({"number": m.number, "strategy": strategy, "oid": result.as_str()}),
         )
         .await;
+        self.audit_owner_overrides(subject, &a, &m, &mb).await;
         slath_db::merge_requests::get_by_id(&self.pool, m.id)
             .await?
             .ok_or(ServiceError::NotFound)
+    }
+
+    /// Audits a merge whose owners requirement an override team's member
+    /// met (`mr.owners_override`).
+    pub(crate) async fn audit_owner_overrides(
+        &self,
+        subject: &Subject,
+        a: &crate::repos::RepoAccess,
+        m: &MergeRequest,
+        mb: &crate::mr_reviews::Mergeability,
+    ) {
+        let overrides = owner_overrides(mb);
+        if overrides.is_null() {
+            return;
+        }
+        self.audit(
+            subject,
+            "mr.owners_override",
+            crate::audit::Target::new("merge_request", Some(*m.id.as_uuid()))
+                .in_repo(*a.repo.id.as_uuid()),
+            serde_json::json!({"number": m.number, "owners_override": overrides}),
+        )
+        .await;
     }
 
     /// Refuses a merge or squash message with secrets that block rules

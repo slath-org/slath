@@ -412,6 +412,37 @@ fn conf_review_24_overrides_unowned_paths_and_broken_files() {
         page.contains("<code>web/</code>: approved by dave as an override · web/a.ts"),
         "{page}"
     );
+    // The merge records the override in the ledger and the audit log.
+    let head = o.api(&o.alice, "GET", &web, None).json()["head_oid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = o.api(
+        &o.alice,
+        "POST",
+        &format!("{web}/merge"),
+        Some(json!({"strategy": "merge-commit", "expected_head_oid": head})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let ledger = o
+        .api(&o.alice, "GET", &format!("{web}/ledger"), None)
+        .json();
+    let review = ledger
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "review")
+        .unwrap_or_else(|| panic!("{ledger}"));
+    assert_eq!(
+        review["detail"]["owners_override"],
+        json!({"team": "acme/leads", "areas": [{"area": "web/", "by": ["dave"]}]})
+    );
+    assert_eq!(
+        o.s.db.query_one(
+            "SELECT count(*)::text FROM audit_events WHERE action = 'mr.owners_override'"
+        ),
+        "1"
+    );
     // Paths without an owner file need a maintainer: alice, not dave.
     branch("top-change", "top.txt");
     let top = o.open(&bob, "top-change");
