@@ -1823,10 +1823,14 @@ async fn heading(
             .one_maintainer
             .as_ref()
             .is_some_and(|o| o.applies && o.maintainer.as_ref().map(|(u, _)| *u) == me);
+    // Only the accountable person may review a bot's work; the rest is
+    // checked for them alone.
     let bot_review = !alone
         && match me {
-            Some(u) => state.services.offers_accountable_review(&m, u).await?,
-            None => false,
+            Some(u) if mb.accountable.id() == Some(u) => {
+                state.services.offers_accountable_review(&m, u).await?
+            }
+            _ => false,
         };
     let acts = state
         .services
@@ -2387,7 +2391,9 @@ async fn mr_page_showing(
         .render_markdown(subject, Some(&rc), &m.description)
         .await?;
     let summaries = state.services.revision_summaries(&m).await?;
-    let accountable_id = state.services.accountable(&m).await?.id();
+    // On a bot's merge request, an accountable review is the accountable
+    // person's; elsewhere it's the one maintainer's.
+    let bot_mr = m.origin == slath_core::origin::Origin::Bot;
     // Only those who may write a brief need to know whether it's a stack.
     let may_brief = slath_service::Services::may_write_brief(subject, &a, &m);
     let changes = if may_brief {
@@ -2466,7 +2472,7 @@ async fn mr_page_showing(
                     "approve" if v.review.deferred => ("approved", "users"),
                     "approve" => ("approved", "circle-check"),
                     "request_changes" => ("requested changes", "circle-x"),
-                    "accountable_review" if v.review.reviewer_id == accountable_id => {
+                    "accountable_review" if bot_mr => {
                         ("reviewed as the accountable person", "shield")
                     }
                     "accountable_review" => ("reviewed as the only maintainer", "shield"),
