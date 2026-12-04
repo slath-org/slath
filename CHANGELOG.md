@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Opening a merge request, and each revision that touches a new area, asks the area's owners to review.
 - Branch protection can require the owners of every area a merge request touches, from `OWNERS.toml` files on the default branch, with an optional team that may approve for any owner.
 - The merge box lists each touched area with its owners and whether it's approved; review tiers can ask for owners with `needs owners`.
 - `OWNERS.toml` files in any folder are sensitive paths, and the built-in path class `owners` holds them in place of `.slath/REVIEWERS`.

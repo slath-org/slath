@@ -1327,6 +1327,10 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                 str_of("visibility")
             ),
         ),
+        "review_requested" if str_of("as") == "owner" => (
+            "eye",
+            format!("requested a review from {} as an owner", str_of("user")),
+        ),
         "review_requested" => ("eye", format!("requested a review from {}", str_of("user"))),
         "review_request_removed" => (
             "user",

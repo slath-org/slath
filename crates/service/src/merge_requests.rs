@@ -1329,6 +1329,8 @@ impl Services {
         if let Err(e) = self.note_revision(id, seq).await {
             tracing::warn!(error = %e, mr = %id, "noting the approvals of a revision failed");
         }
+        // Owners of areas no earlier revision touched are asked to review.
+        self.request_owners(&m, seq).await;
         // The first revision comes with opening the merge request.
         if seq > 1 {
             self.notify_mr(pusher, &m, MrActivity::Revision(seq)).await;

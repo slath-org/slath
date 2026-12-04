@@ -659,6 +659,183 @@ impl Services {
     }
 }
 
+impl Services {
+    /// The areas the whole diff of revision `seq` of `m` touches, with
+    /// their owner names, in diff order; empty without owner files.
+    async fn revision_areas(
+        &self,
+        repo: &Repo,
+        m: &MergeRequest,
+        seq: i32,
+        rules: &OwnerRules,
+    ) -> Result<Vec<(AreaKey, Vec<String>)>> {
+        let Some(rev) = slath_db::merge_requests::revisions(&self.pool, m.id)
+            .await?
+            .into_iter()
+            .find(|r| r.seq == seq)
+        else {
+            return Ok(Vec::new());
+        };
+        let parse = |s: &str| slath_git::ObjectId::parse(s).map_err(ServiceError::internal);
+        let base = rev.merge_base_oid.as_deref().map(parse).transpose()?;
+        let head = parse(&rev.head_oid)?;
+        let facts = self.mr_diff_facts(repo, m, base.as_ref(), &head).await?;
+        let classes = self.path_classes(repo.id, &repo.default_branch).await;
+        let mut out: Vec<(AreaKey, Vec<String>)> = Vec::new();
+        for p in &facts.paths {
+            let in_classes: Vec<String> = facts
+                .classes
+                .iter()
+                .filter(|c| c.paths.contains(p))
+                .map(|c| c.class.clone())
+                .collect();
+            let folded = in_classes
+                .iter()
+                .any(|c| classes.get(c).is_some_and(|c| c.fold));
+            if let Resolved::Owned(a) = rules.rules.resolve(p, &in_classes, folded)
+                && !out.iter().any(|(k, _)| *k == a.key)
+            {
+                out.push((a.key, a.owners));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Asks the owners of the areas revision `seq` touches that no earlier
+    /// revision touched for a review, in the author's name: people with
+    /// read access other than the author and the accountable person (no
+    /// bots), and teams of the repository's organization, at most
+    /// `limits.owner_requests_per_revision`, never anyone asked already.
+    /// Failures are logged; the merge request stands.
+    pub(crate) async fn request_owners(&self, m: &MergeRequest, seq: i32) {
+        let r = async {
+            let Some(author) = m.author_id else {
+                return Ok::<_, ServiceError>(());
+            };
+            let Some(repo) = slath_db::repos::get(&self.pool, m.repo_id).await? else {
+                return Ok(());
+            };
+            let rules = self.owner_rules(&repo).await?;
+            if rules.rules.is_empty() || rules.too_many {
+                return Ok(());
+            }
+            let now = self.revision_areas(&repo, m, seq, &rules).await?;
+            let before: Vec<AreaKey> = if seq > 1 {
+                self.revision_areas(&repo, m, seq - 1, &rules)
+                    .await?
+                    .into_iter()
+                    .map(|(k, _)| k)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let accountable = self.accountable(m).await?.id();
+            let asked_before = slath_db::mr_reviews::requested(&self.pool, m.id).await?;
+            let max = self.config.limits.owner_requests_per_revision;
+            let mut users: Vec<(UserId, String)> = Vec::new();
+            let mut teams: Vec<(uuid::Uuid, String)> = Vec::new();
+            for (_, owners) in now.iter().filter(|(k, _)| !before.contains(k)) {
+                for n in owners {
+                    if users.len() + teams.len() >= max {
+                        break;
+                    }
+                    match n.split_once('/') {
+                        Some((org, team)) if org.eq_ignore_ascii_case(&repo.namespace) => {
+                            let Some((_, _, slath_db::orgs::NamespaceKind::Org(o))) =
+                                slath_db::orgs::resolve_namespace(&self.pool, org).await?
+                            else {
+                                continue;
+                            };
+                            let Some(t) = slath_db::teams::find(&self.pool, o, team).await? else {
+                                continue;
+                            };
+                            if !teams.iter().any(|(x, _)| *x == t.id)
+                                && !asked_before.iter().any(|b| b.team == Some(t.id))
+                            {
+                                teams.push((t.id, n.clone()));
+                            }
+                        }
+                        Some(_) => {}
+                        None => {
+                            let Some(u) = slath_db::users::get_by_name(&self.pool, n).await? else {
+                                continue;
+                            };
+                            let reads = self
+                                .repo_access_by_id(
+                                    &crate::notifications::user_subject(u.id, &u),
+                                    repo.id,
+                                    Action::RepoRead,
+                                )
+                                .await
+                                .is_ok();
+                            if u.kind == UserKind::Bot
+                                || Some(u.id) == m.author_id
+                                || Some(u.id) == accountable
+                                || !reads
+                                || users.iter().any(|(x, _)| *x == u.id)
+                                || asked_before.iter().any(|b| b.user == Some(u.id))
+                            {
+                                continue;
+                            }
+                            users.push((u.id, u.name));
+                        }
+                    }
+                }
+            }
+            if users.is_empty() && teams.is_empty() {
+                return Ok(());
+            }
+            let mut notify = Vec::new();
+            let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+            let event = |name: &str| serde_json::json!({"user": name, "as": "owner"});
+            for (u, name) in &users {
+                slath_db::merge_requests::add_reviewer(&mut *tx, m.id, *u, author).await?;
+                slath_db::issues::insert_event(
+                    &mut *tx,
+                    m.repo_id,
+                    "merge_request",
+                    *m.id.as_uuid(),
+                    Some(author),
+                    "review_requested",
+                    &event(name),
+                )
+                .await?;
+                notify.push(*u);
+            }
+            for (t, name) in &teams {
+                slath_db::mr_reviews::request_team(&mut *tx, m.id, *t, author).await?;
+                slath_db::issues::insert_event(
+                    &mut *tx,
+                    m.repo_id,
+                    "merge_request",
+                    *m.id.as_uuid(),
+                    Some(author),
+                    "review_requested",
+                    &event(name),
+                )
+                .await?;
+                for (u, _) in slath_db::teams::members(&mut *tx, *t).await? {
+                    if Some(u) != m.author_id && Some(u) != accountable && !notify.contains(&u) {
+                        notify.push(u);
+                    }
+                }
+            }
+            tx.commit().await.map_err(ServiceError::internal)?;
+            self.notify_mr(
+                Some(author),
+                m,
+                crate::notifications::MrActivity::ReviewRequested(notify),
+            )
+            .await;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = r {
+            tracing::error!(error = %e, "requesting owners' reviews failed");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1188,6 +1188,14 @@ that may approve for any owner** can meet any area; the merge box shows it
 as an override. Under the one-maintainer policy, the maintainer's review
 with every file viewed meets every area.
 
+Owner files also route reviews, whether or not protection requires
+owners: opening a merge request, and each new revision that touches an
+area no earlier revision touched, asks that area's owners to review, in
+the author's name. The author, the accountable person, bots, and people
+who can't read the repository aren't asked; teams are asked as teams; at
+most 20 are asked per revision, and nobody twice. The timeline says
+"requested a review from carol as an owner".
+
 The merge box lists each area as done, waiting, or blocking, with its
 owners and files: "1 of 2 touched areas needs its owners: db/ **/*.sql
 needs 2 approvals by acme/dba (1 so far)." An owner file with errors

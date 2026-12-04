@@ -481,3 +481,77 @@ fn conf_review_24_the_accountable_persons_approval_never_counts() {
     o.approve(&dave, &path);
     assert_eq!(owners_req(&o.mergeability(&path)).0, "met");
 }
+
+#[test]
+fn conf_review_24_owners_of_new_areas_are_asked_to_review() {
+    use crate::facts::write;
+    let o = org();
+    o.s.create_user("erin", PASSWORD, false);
+    let bob = o.token("bob");
+    let git = slath_tests::server::GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    let url = o.s.url(&APP);
+    git.ok(&w, &["init", "-q", "-b", "main"]);
+    // erin has no access, bob is the author: neither is asked.
+    write(&w, "OWNERS.toml", b"owners = [\"dave\"]\n");
+    write(
+        &w,
+        "web/OWNERS.toml",
+        b"owners = [\"carol\", \"acme/dba\", \"erin\", \"bob\"]\n",
+    );
+    write(
+        &w,
+        "api/OWNERS.toml",
+        b"owners = [\"alice\"]\ninherit = false\n",
+    );
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "init"]);
+    git.ok(&w, &["push", "-q", &url, "main"]);
+    git.ok(&w, &["switch", "-q", "-c", "topic"]);
+    write(&w, "web/a.ts", b"a\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "web"]);
+    git.ok(&w, &["push", "-q", &url, "topic"]);
+    // No protection asks for owners: requests come from the files alone.
+    let path = o.open(&bob, "topic");
+    let reviewers = |o: &Org| -> Vec<String> {
+        let names = o.s.db.query_one(
+            "SELECT coalesce(string_agg(name, ',' ORDER BY name), '') FROM (
+                SELECT COALESCE(un.name::text, tn.name::text || '/' || t.name::text) AS name
+                FROM mr_reviewers r
+                LEFT JOIN users u ON u.id = r.user_id
+                LEFT JOIN namespaces un ON un.id = u.namespace_id
+                LEFT JOIN teams t ON t.id = r.team_id
+                LEFT JOIN organizations g ON g.id = t.org_id
+                LEFT JOIN namespaces tn ON tn.id = g.namespace_id
+                WHERE r.state = 'requested') x",
+        );
+        names
+            .split(',')
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    crate::fork_merge_requests::eventually(&o.s, "owners not asked", || reviewers(&o).len() == 3);
+    assert_eq!(reviewers(&o), ["acme/dba", "carol", "dave"]);
+    // A revision that touches web/ again and api/ newly asks only api/'s.
+    write(&w, "web/b.ts", b"b\n");
+    write(&w, "api/x.rs", b"x\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "more"]);
+    git.ok(&w, &["push", "-q", &url, "topic"]);
+    crate::fork_merge_requests::eventually(&o.s, "api/ owners not asked", || {
+        reviewers(&o).len() == 4
+    });
+    assert_eq!(reviewers(&o), ["acme/dba", "alice", "carol", "dave"]);
+    let page =
+        o.s.login("alice", PASSWORD)
+            .get(&format!("/acme/app{path}"))
+            .body;
+    assert!(
+        page.contains("requested a review from alice as an owner"),
+        "{page}"
+    );
+}
