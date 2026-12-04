@@ -141,6 +141,9 @@ pub struct Mergeability {
     /// The kind of review it would land with: `independent`,
     /// `accountable`, or `none`.
     pub review: &'static str,
+    /// The owners of the areas it touches; `None` where no change needs
+    /// them.
+    pub owners: Option<crate::owners::Owners>,
 }
 
 /// One counting approval's coverage snapshot.
@@ -250,6 +253,8 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "facts" => "Approval by a person required".to_owned(),
         "path_classes" if r.tone == "blocking" => "Path class not defined".to_owned(),
         "path_classes" => "Path class approval required".to_owned(),
+        "owners" if r.tone == "blocking" => "Owner files have errors".to_owned(),
+        "owners" => "Owner approval required".to_owned(),
         "tier" => "Review tiers can't be applied".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
@@ -1375,6 +1380,27 @@ impl Services {
                 reqs.push(r);
             }
         }
+        let owners = if eff.protected && (eff.require_owners || applied.owners.values().any(|o| *o))
+        {
+            self.owners_requirement(
+                a,
+                m,
+                lands,
+                &eff,
+                prefix.map(|p| p.len),
+                &|id| applied.needs_owners(id),
+                review.policy.as_ref(),
+            )
+            .await?
+        } else {
+            None
+        };
+        if let Some(o) = &owners {
+            if o.by_policy {
+                by_policy.push("owners");
+            }
+            reqs.push(o.requirement.clone());
+        }
         if eff.protected && eff.require_viewed_files {
             let (r, policy) =
                 crate::fact_rules::viewed_requirement(coverage.as_ref(), review.policy.as_ref());
@@ -1451,6 +1477,7 @@ impl Services {
             accountable,
             tier: applied.outcome,
             review: review_kind,
+            owners,
         })
     }
 

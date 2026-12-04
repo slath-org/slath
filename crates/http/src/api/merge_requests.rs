@@ -920,6 +920,42 @@ pub struct MergeabilityBody {
     /// counting approval), `accountable` (the accountable person's review
     /// counts, as under the one-maintainer policy), or `none`.
     pub review: String,
+    /// The owners of the areas what would land touches (`OWNERS.toml` on
+    /// the default branch); null when the requirement `owners` doesn't
+    /// apply.
+    pub owners: Option<OwnersBody>,
+}
+
+/// The areas of the owners requirement.
+#[derive(Serialize, ToSchema)]
+pub struct OwnersBody {
+    pub areas: Vec<OwnerAreaBody>,
+}
+
+/// One area a merge request touches, over its changes.
+#[derive(Serialize, ToSchema)]
+pub struct OwnerAreaBody {
+    /// The owner file's directory ("web/", "/" for the root), with the
+    /// first glob or class of a `[[files]]` table; "unowned" for paths no
+    /// owner file covers, which maintainers own.
+    pub area: String,
+    /// Owners as the files name them (users and `org/team`).
+    pub owners: Vec<String>,
+    /// Approvals each change touching it needs.
+    pub needed: u8,
+    /// Owners whose approvals counted.
+    pub approved_by: Vec<String>,
+    /// Members of the override team who met it.
+    pub override_by: Vec<String>,
+    /// `met`, `waiting`, or `blocking`.
+    pub state: String,
+    /// Why it's blocking (an owner file with errors, no owners).
+    pub problem: Option<String>,
+    /// At most 10 of its changed paths.
+    pub paths: Vec<String>,
+    pub paths_count: usize,
+    /// Short display IDs of the changes still waiting for it.
+    pub changes: Vec<String>,
 }
 
 /// A review tier and the conditions that chose it.
@@ -1043,6 +1079,24 @@ impl From<slath_service::mr_reviews::Mergeability> for MergeabilityBody {
             facts: mb.facts.map(Into::into),
             accountable: accountable_json(mb.accountable),
             review: mb.review.to_owned(),
+            owners: mb.owners.map(|o| OwnersBody {
+                areas: o
+                    .areas
+                    .into_iter()
+                    .map(|a| OwnerAreaBody {
+                        area: a.area,
+                        owners: a.owners,
+                        needed: a.needed,
+                        approved_by: a.approved_by,
+                        override_by: a.override_by,
+                        state: a.state.to_owned(),
+                        problem: a.problem,
+                        paths: a.paths,
+                        paths_count: a.paths_count,
+                        changes: a.changes,
+                    })
+                    .collect(),
+            }),
             tier: mb.tier.map(|t| MergeTierBody {
                 name: t.name,
                 reasons: tier_reasons(t.reasons),

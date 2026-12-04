@@ -1142,6 +1142,59 @@ error, blocks every merge request into the branch until the class is
 fixed or the rule removed: Slath doesn't guess which files were meant.
 In the API, a rule's `class_rules` lists `{class, approvers}`.
 
+### Owners
+
+In a repository many people share, `OWNERS.toml` files say who owns which
+part. A file covers its folder and everything below it:
+
+```toml
+owners = ["alice", "acme/web"]   # people and teams (org/team)
+approvals = 1                    # approvals each area needs (default 1)
+inherit = true                   # false: owners of parent folders don't own this one
+
+[[files]]                        # some files get owners of their own
+paths = ["**/*.sql"]             # globs from this folder; or classes = ["migration"]
+owners = ["acme/dba"]
+approvals = 2
+inherit = false                  # only these owners (default: also the folder's)
+
+[[files]]
+paths = ["gen/**"]
+exclude = true                   # these files need no owner
+```
+
+A changed file's **area** is the first `[[files]]` table that matches it
+in the nearest owner file that has one, else its nearest owner file. Its
+owners are the table's, plus, unless the table says `inherit = false`, the
+owners of the nearest owner file and of the owner files above it, up to
+the first one with `inherit = false`. Files that no owner file covers are
+owned by the repository's maintainers, so give the root an `OWNERS.toml`
+to name who owns the rest. Files of a [path class](#path-classes) with
+`fold = true` need no owner, like excluded files.
+
+Only the owner files on the default branch count, so a merge request
+can't change who must approve it. They're sensitive paths: bots can't
+change them, and a change to them needs a maintainer's approval.
+
+When branch protection asks that **Owners of every touched area
+approve**, or a [review tier](#review-tiers) says `needs owners`, each
+change being merged needs, for every area it touches, the area's number of
+approvals from its owners. A renamed file counts for its old and its new
+area. An approval counts for every area its approver owns, but only while
+the change's patch is the one approved, even where other approvals carry
+over. Approvals by the author, by the person accountable for the merge
+request, and by bots never count. A team named in protection as **Team
+that may approve for any owner** can meet any area; the merge box shows it
+as an override. Under the one-maintainer policy, the maintainer's review
+with every file viewed meets every area.
+
+The merge box lists each area as done, waiting, or blocking, with its
+owners and files: "1 of 2 touched areas needs its owners: db/ **/*.sql
+needs 2 approvals by acme/dba (1 so far)." An owner file with errors
+blocks the areas it covers until it's fixed on the default branch: Slath
+doesn't guess who was meant. In the API, the mergeability answer's
+`owners` lists the areas.
+
 ### Review tiers
 
 Review tiers scale review to what a change does, not to who wrote it. A
@@ -1177,7 +1230,10 @@ Conditions:
 
 Requirements: `needs N approvals` (on every line but `standard`),
 `checks` with status contexts (`checks security by sec-bot`) required on
-the commit that lands, and `every file viewed`.
+the commit that lands, `every file viewed`, and `needs owners` (the
+[owners](#owners) of every touched area approve; tiers above `standard`
+keep it when protection asks for owners, tiers below need it only when
+they say so).
 
 A tier above `standard` applies when **any** of its conditions holds, a
 tier below it only when **all** of them do, so tiers that ask for more catch

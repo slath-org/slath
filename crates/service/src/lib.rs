@@ -66,6 +66,7 @@ pub mod oidc;
 pub mod one_maintainer;
 pub mod orgs;
 pub mod origins;
+pub mod owners;
 pub mod partial_landing;
 pub mod passkeys;
 pub mod path_classes;
@@ -146,6 +147,7 @@ pub struct Services {
     pub logo_cache: Arc<logos::LogoCache>,
     /// What Git says about recent diffs, for their facts.
     pub facts_cache: Arc<facts::FactsCache>,
+    pub owners_cache: Arc<owners::OwnersCache>,
 }
 
 /// One person's name as typed, pasted, or left by a picker: without
@@ -200,6 +202,7 @@ impl Services {
         Self {
             image_decodes,
             facts_cache: Arc::default(),
+            owners_cache: Arc::default(),
             scan_rules,
             pool,
             config,

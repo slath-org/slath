@@ -29,13 +29,21 @@
   <ul class="requirements">
   {%- for r in h.card.rows %}
     {%- let coverage = r.key == "approvals" && !h.card.unviewed.is_empty() %}
+    {%- let areas = r.key == "owners" && !h.card.owner_areas.is_empty() %}
     <li class="requirement tone-{{ r.tone }}">
-      {%- if r.tone == "done" && !coverage %}
+      {%- if r.tone == "done" && !coverage && !areas %}
       {% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}</span>
       {%- else %}
       <details{% if coverage && h.card.all_unviewed && !card_top %} open{% endif %}>
         <summary>{% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
         {%- if let Some(f) = r.fix %}<p class="requirement-fix">{{ f }}.</p>{% endif %}
+        {%- if areas %}
+        <ul class="requirement-fix plain-list" aria-label="Areas">
+        {%- for a in h.card.owner_areas %}
+          <li>{% call m::tone_icon(ctx, a.tone()) %}{% endcall %}<span><code>{{ a.area }}</code>: {{ a.describe() }}</span></li>
+        {%- endfor %}
+        </ul>
+        {%- endif %}
         {%- if coverage %}
         <div class="requirement-fix requirement-files">
           <p>Not viewed by an approver when approving {% call m::evidence("Observed") %}{% endcall %}</p>

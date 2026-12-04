@@ -228,7 +228,7 @@ impl Services {
     /// Whose verdicts count, per reviewer of `reviews`: not the author's or
     /// the author's bots', and only people (and bots, if allowed) with
     /// write access; with each reviewer's name.
-    async fn eligible_reviewers(
+    pub(crate) async fn eligible_reviewers(
         &self,
         a: &RepoAccess,
         m: &MergeRequest,

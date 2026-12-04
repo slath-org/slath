@@ -303,6 +303,13 @@ impl Rules {
         out
     }
 
+    /// Records that the owner file at `path` can't be read, with why.
+    pub fn insert_error(&mut self, path: &str, message: impl Into<String>) {
+        if let Some(dir) = dir_of(path) {
+            self.files.insert(dir.to_owned(), Err(message.into()));
+        }
+    }
+
     /// Whether any owner file exists.
     #[must_use]
     pub fn is_empty(&self) -> bool {

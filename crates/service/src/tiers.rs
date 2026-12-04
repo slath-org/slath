@@ -49,11 +49,24 @@ pub(crate) struct Applied {
     /// Approvals each change needs, by change ID (`None`: the revision as
     /// a whole); changes not listed need the protection's.
     pub needed: HashMap<Option<uuid::Uuid>, usize>,
+    /// Whether each change needs its owners' approvals, by change ID;
+    /// changes not listed follow the protection.
+    pub owners: HashMap<Option<uuid::Uuid>, bool>,
     /// The `tier` requirement; `None` without tiers.
     pub requirement: Option<Requirement>,
 }
 
 impl Applied {
+    /// Whether the change `id` needs its owners' approvals.
+    pub fn needs_owners(&self, id: Option<uuid::Uuid>) -> bool {
+        self.eff.protected
+            && self
+                .owners
+                .get(&id)
+                .copied()
+                .unwrap_or(self.eff.require_owners)
+    }
+
     /// The approvals the change `id` needs.
     pub fn needed(&self, id: Option<uuid::Uuid>) -> usize {
         self.needed
@@ -66,11 +79,11 @@ impl Applied {
 /// What gets a tier: a change version (its ID, short display ID, parent,
 /// and commit), or a revision reviewed as a whole (its merge base and
 /// head).
-struct Unit {
-    id: Option<uuid::Uuid>,
-    label: Option<String>,
-    base: Option<ObjectId>,
-    head: ObjectId,
+pub(crate) struct Unit {
+    pub id: Option<uuid::Uuid>,
+    pub label: Option<String>,
+    pub base: Option<ObjectId>,
+    pub head: ObjectId,
 }
 
 /// The facts of `f` that tiers name, those a limit kept from being
@@ -279,6 +292,63 @@ impl Services {
         Ok(out)
     }
 
+    /// What gets a tier or owners when `lands` (`m`, or a prefix's top)
+    /// lands with the first `upto` changes: each change of the prefix, or
+    /// the revision as a whole.
+    pub(crate) async fn landing_units(
+        &self,
+        m: &MergeRequest,
+        lands: &MergeRequest,
+        upto: Option<usize>,
+    ) -> Result<Vec<Unit>> {
+        let mut units: Vec<Unit> = Vec::new();
+        let mut order = self.change_order(m).await?;
+        if let Some(n) = upto {
+            order.truncate(n.max(1));
+        }
+        let parse = |s: &str| ObjectId::parse(s).map_err(ServiceError::internal);
+        if order.is_empty() {
+            let Some(rev) = slath_db::merge_requests::revisions(&self.pool, m.id)
+                .await?
+                .pop()
+            else {
+                return Ok(units);
+            };
+            let base = rev.merge_base_oid.as_deref().map(parse).transpose()?;
+            let head = parse(lands.head_oid.as_deref().unwrap_or(&rev.head_oid))?;
+            units.push(Unit {
+                id: None,
+                label: None,
+                base,
+                head,
+            });
+        } else {
+            let versions: Vec<_> = slath_db::mr_changes::versions(&self.pool, m.id)
+                .await?
+                .into_iter()
+                .filter(|v| v.revision_seq == m.revisions)
+                .collect();
+            let labels: HashMap<uuid::Uuid, String> =
+                slath_db::mr_changes::changes(&self.pool, m.id)
+                    .await?
+                    .into_iter()
+                    .map(|c| (c.id, c.display_id.chars().take(8).collect()))
+                    .collect();
+            for id in &order {
+                let Some(v) = versions.iter().find(|v| v.change_id == Some(*id)) else {
+                    continue;
+                };
+                units.push(Unit {
+                    id: Some(*id),
+                    label: labels.get(id).cloned(),
+                    base: v.parent_oid.as_deref().map(parse).transpose()?,
+                    head: parse(&v.commit_oid)?,
+                });
+            }
+        }
+        Ok(units)
+    }
+
     /// What the tiers of `eff` make of `m`'s requirements when `lands`
     /// (`m`, or a prefix's top) lands with the first `upto` changes.
     pub(crate) async fn apply_tiers(
@@ -293,6 +363,7 @@ impl Services {
             outcome: None,
             eff: eff.clone(),
             needed: HashMap::new(),
+            owners: HashMap::new(),
             requirement: None,
         };
         if !eff.protected || eff.tiers.is_empty() {
@@ -336,52 +407,7 @@ impl Services {
             .flat_map(|t| t.reported.iter().map(String::as_str))
             .collect();
         let by = self.author_kinds(m).await?;
-        // The units: each change of the prefix, or the revision whole.
-        let mut units: Vec<Unit> = Vec::new();
-        let mut order = self.change_order(m).await?;
-        if let Some(n) = upto {
-            order.truncate(n.max(1));
-        }
-        let parse = |s: &str| ObjectId::parse(s).map_err(ServiceError::internal);
-        if order.is_empty() {
-            let Some(rev) = slath_db::merge_requests::revisions(&self.pool, m.id)
-                .await?
-                .pop()
-            else {
-                return Ok(applied);
-            };
-            let base = rev.merge_base_oid.as_deref().map(parse).transpose()?;
-            let head = parse(lands.head_oid.as_deref().unwrap_or(&rev.head_oid))?;
-            units.push(Unit {
-                id: None,
-                label: None,
-                base,
-                head,
-            });
-        } else {
-            let versions: Vec<_> = slath_db::mr_changes::versions(&self.pool, m.id)
-                .await?
-                .into_iter()
-                .filter(|v| v.revision_seq == m.revisions)
-                .collect();
-            let labels: HashMap<uuid::Uuid, String> =
-                slath_db::mr_changes::changes(&self.pool, m.id)
-                    .await?
-                    .into_iter()
-                    .map(|c| (c.id, c.display_id.chars().take(8).collect()))
-                    .collect();
-            for id in &order {
-                let Some(v) = versions.iter().find(|v| v.change_id == Some(*id)) else {
-                    continue;
-                };
-                units.push(Unit {
-                    id: Some(*id),
-                    label: labels.get(id).cloned(),
-                    base: v.parent_oid.as_deref().map(parse).transpose()?,
-                    head: parse(&v.commit_oid)?,
-                });
-            }
-        }
+        let units = self.landing_units(m, lands, upto).await?;
         let mut selected: Vec<(Option<String>, Selected)> = Vec::new();
         let mut top: Option<Selected> = None;
         let required = usize::try_from(eff.required_approvals).unwrap_or(0);
@@ -406,15 +432,21 @@ impl Services {
                 continue;
             };
             let tier: &Tier = &list[s.rank];
+            let above = list[..s.rank].iter().all(|t| !t.is_standard());
             let needed = match tier.approvals {
                 None => required,
-                Some(k) => {
-                    let k = usize::from(k);
-                    let above = list[..s.rank].iter().all(|t| !t.is_standard());
-                    if above { k.max(required) } else { k }
-                }
+                Some(k) if above => usize::from(k).max(required),
+                Some(k) => usize::from(k),
             };
             applied.needed.insert(id, needed);
+            // Tiers above standard keep the protection's owners; those
+            // below need them only when they say so.
+            let owners = if tier.is_standard() || above {
+                eff.require_owners || tier.owners
+            } else {
+                tier.owners
+            };
+            applied.owners.insert(id, owners);
             add_checks(&mut applied.eff, &tier.checks);
             applied.eff.require_viewed_files |= tier.every_file_viewed;
             if top.as_ref().is_none_or(|t| s.rank < t.rank) {

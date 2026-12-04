@@ -1595,6 +1595,8 @@ struct Card {
     all_unviewed: bool,
     /// The conversation's merge box with all of them.
     unviewed_href: String,
+    /// The areas of the owners requirement, for its row.
+    owner_areas: Vec<slath_service::owners::OwnerArea>,
 }
 
 impl Card {
@@ -1656,6 +1658,11 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
         .unwrap_or_default();
     unviewed.truncate(UNVIEWED_MAX);
     let unviewed_href = format!("{base}?files=unviewed#merge-box");
+    let owner_areas = mb
+        .owners
+        .as_ref()
+        .map(|o| o.areas.clone())
+        .unwrap_or_default();
     let done = |headline: String, reason: String, action| Card {
         headline,
         reason,
@@ -1668,6 +1675,7 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
         unviewed: unviewed.clone(),
         all_unviewed: false,
         unviewed_href: unviewed_href.clone(),
+        owner_areas: owner_areas.clone(),
     };
     match m.state.as_str() {
         "merged" => {
@@ -1762,6 +1770,7 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
         unviewed,
         all_unviewed: false,
         unviewed_href,
+        owner_areas,
     }
 }
 
@@ -5240,6 +5249,7 @@ mod tests {
             unviewed: (0..files).map(|i| format!("f{i}")).collect(),
             all_unviewed: all,
             unviewed_href: String::new(),
+            owner_areas: Vec::new(),
         }
     }
 

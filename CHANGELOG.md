@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Branch protection can require the owners of every area a merge request touches, from `OWNERS.toml` files on the default branch, with an optional team that may approve for any owner.
+- The merge box lists each touched area with its owners and whether it's approved; review tiers can ask for owners with `needs owners`.
 - `OWNERS.toml` files in any folder are sensitive paths, and the built-in path class `owners` holds them in place of `.slath/REVIEWERS`.
 - Branch protection can define review tiers: each change of a merge request needs the approvals, checks, and viewed files of the first tier its diff matches.
 - Review tiers that need no approvals apply only where an administrator allows them, and never to sensitive paths, files outside a work order's scope, or hidden characters.

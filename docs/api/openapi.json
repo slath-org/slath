@@ -16905,6 +16905,17 @@
               }
             ]
           },
+          "owners": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnersBody",
+                "description": "The owners of the areas what would land touches (`OWNERS.toml` on\nthe default branch); null when the requirement `owners` doesn't\napply."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requirements": {
             "type": "array",
             "items": {
@@ -18366,6 +18377,98 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "OwnerAreaBody": {
+        "type": "object",
+        "description": "One area a merge request touches, over its changes.",
+        "required": [
+          "area",
+          "owners",
+          "needed",
+          "approved_by",
+          "override_by",
+          "state",
+          "paths",
+          "paths_count",
+          "changes"
+        ],
+        "properties": {
+          "approved_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Owners whose approvals counted."
+          },
+          "area": {
+            "type": "string",
+            "description": "The owner file's directory (\"web/\", \"/\" for the root), with the\nfirst glob or class of a `[[files]]` table; \"unowned\" for paths no\nowner file covers, which maintainers own."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Short display IDs of the changes still waiting for it."
+          },
+          "needed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approvals each change touching it needs.",
+            "minimum": 0
+          },
+          "override_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Members of the override team who met it."
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Owners as the files name them (users and `org/team`)."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "At most 10 of its changed paths."
+          },
+          "paths_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it's blocking (an owner file with errors, no owners)."
+          },
+          "state": {
+            "type": "string",
+            "description": "`met`, `waiting`, or `blocking`."
+          }
+        }
+      },
+      "OwnersBody": {
+        "type": "object",
+        "description": "The areas of the owners requirement.",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerAreaBody"
+            }
           }
         }
       },
