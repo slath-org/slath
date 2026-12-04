@@ -117,19 +117,29 @@ impl Tier {
     }
 }
 
-/// The tiers with `standard` in its place (last when the list doesn't
-/// name it). Empty when there are no tiers.
+/// The tiers with `standard` in its place. When the list doesn't name it,
+/// it goes before the first tier that needs fewer approvals than the
+/// protection's `required_approvals` (last when none does), so a list of
+/// only lowering or only raising tiers needs no `standard` line. Empty
+/// when there are no tiers.
 #[must_use]
-pub fn ordered(tiers: &[Tier]) -> Vec<Tier> {
+pub fn ordered(tiers: &[Tier], required_approvals: u8) -> Vec<Tier> {
     if tiers.is_empty() {
         return Vec::new();
     }
     let mut out = tiers.to_vec();
     if !out.iter().any(Tier::is_standard) {
-        out.push(Tier {
-            name: STANDARD.to_owned(),
-            ..Tier::default()
-        });
+        let at = out
+            .iter()
+            .position(|t| t.approvals.is_some_and(|k| k < required_approvals))
+            .unwrap_or(out.len());
+        out.insert(
+            at,
+            Tier {
+                name: STANDARD.to_owned(),
+                ..Tier::default()
+            },
+        );
     }
     out
 }
@@ -180,7 +190,8 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
     }
     let mut seen = BTreeSet::new();
     let mut above = true;
-    for t in tiers {
+    let list = ordered(tiers, required_approvals);
+    for t in &list {
         if !seen.insert(t.name.as_str()) {
             return Err(err(None, format!("{} is named twice.", t.name)));
         }
@@ -267,7 +278,6 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
         }
     }
     // Most demanding first: no tier needs fewer approvals than one below.
-    let list = ordered(tiers);
     let needs = |t: &Tier| t.approvals.unwrap_or(required_approvals);
     for (i, t) in list.iter().enumerate() {
         if let Some(b) = list[i + 1..].iter().find(|b| needs(b) > needs(t)) {
@@ -415,8 +425,13 @@ pub struct Selected {
 /// `allow_without_review` and when `s` admits it; otherwise selection goes
 /// on down the list.
 #[must_use]
-pub fn select(tiers: &[Tier], s: &Signals, allow_without_review: bool) -> Option<Selected> {
-    let list = ordered(tiers);
+pub fn select(
+    tiers: &[Tier],
+    required_approvals: u8,
+    s: &Signals,
+    allow_without_review: bool,
+) -> Option<Selected> {
+    let list = ordered(tiers, required_approvals);
     let mut above = true;
     let mut passed_over = None;
     for (rank, t) in list.iter().enumerate() {
@@ -633,16 +648,24 @@ pub fn format(tiers: &[Tier]) -> String {
     tiers.iter().map(format_line).collect::<Vec<_>>().join("\n")
 }
 
-/// A reason in words: "changes migration", "only docs", "by bot",
-/// "reported risk", "over 400 lines", "at most 50 lines".
+/// A reason in words, to follow "it": "changes migration", "changes only
+/// docs", "is by a bot", "has a failing risk status", "changes over 400
+/// lines", "changes at most 50 lines".
 #[must_use]
 pub fn describe(r: &Reason) -> String {
     match r.condition {
-        "lines_over" => format!("over {} lines", r.value),
-        "lines_at_most" => format!("at most {} lines", r.value),
-        "only" => format!("only {}", r.value),
-        "by" => format!("by {}", r.value.replace('_', " ")),
-        "reported" => format!("{} reports a failure", r.value),
+        "lines_over" => format!("changes over {} lines", r.value),
+        "lines_at_most" => format!("changes at most {} lines", r.value),
+        "only" => format!("changes only {}", r.value),
+        "by" => match r.value.as_str() {
+            "bot" => "is by a bot".to_owned(),
+            "person" => "is by a person".to_owned(),
+            "work_order" => "comes from a work order".to_owned(),
+            "outside_contributor" => "is by an outside contributor".to_owned(),
+            "first_time_contributor" => "is by a first-time contributor".to_owned(),
+            other => format!("is by {other}"),
+        },
+        "reported" => format!("has a failing {} status", r.value),
         _ => format!("changes {}", r.value.replace('_', " ")),
     }
 }
@@ -728,11 +751,13 @@ mod tests {
                 .message
                 .contains("fewer approvals than higher")
         );
-        // A raising tier below the protection's own count.
-        let mut t = vec![tier("high", 1)];
+        // A raising tier below the protection's own count; left out,
+        // standard goes above it instead.
+        let mut t = vec![tier("high", 1), std_()];
         t[0].by = vec!["bot".into()];
         assert!(validate(&t, 2).is_err());
         assert!(validate(&t, 1).is_ok());
+        assert!(validate(&t[..1], 2).is_ok());
         // Reported statuses only above standard.
         let mut low = tier("low", 0);
         low.reported = vec!["risk".into()];
@@ -769,7 +794,7 @@ mod tests {
     #[test]
     fn selection_follows_the_list() {
         let t = example();
-        let pick = |s: &Signals, allow| select(&t, s, allow).unwrap();
+        let pick = |s: &Signals, allow| select(&t, 1, s, allow).unwrap();
         // Code by a person: standard.
         let code = signals(&[], &[&[]], &["person"], 10);
         assert_eq!(pick(&code, true).name, "standard");
@@ -797,7 +822,25 @@ mod tests {
         assert_eq!(s.name, "standard");
         assert_eq!(s.passed_over.unwrap().1, "hidden_characters");
         // No tiers: no selection.
-        assert!(select(&[], &code, true).is_none());
+        assert!(select(&[], 1, &code, true).is_none());
+    }
+
+    #[test]
+    fn standard_goes_where_its_approvals_fit_when_left_out() {
+        let mut docs = tier("docs", 0);
+        docs.only = vec!["docs".into()];
+        let mut high = tier("high", 2);
+        high.by = vec!["bot".into()];
+        let names = |l: Vec<Tier>| l.into_iter().map(|t| t.name).collect::<Vec<_>>();
+        assert_eq!(names(ordered(&[docs.clone()], 1)), ["standard", "docs"]);
+        assert_eq!(names(ordered(&[high.clone()], 1)), ["high", "standard"]);
+        assert_eq!(
+            names(ordered(&[high.clone(), docs.clone()], 1)),
+            ["high", "standard", "docs"]
+        );
+        assert!(validate(&[docs.clone()], 1).is_ok());
+        let docs_only = signals(&[], &[&["docs"]], &["person"], 3);
+        assert_eq!(select(&[docs], 1, &docs_only, true).unwrap().name, "docs");
     }
 
     fn arb_tier(i: usize) -> impl Strategy<Value = Tier> {
@@ -931,15 +974,20 @@ mod tests {
             (tiers, req) in arb_list(), s in arb_signals(), allow in any::<bool>()
         ) {
             prop_assert!(validate(&tiers, req).is_ok(), "{:?}", validate(&tiers, req));
-            let got = select(&tiers, &s, allow).unwrap();
+            let got = select(&tiers, req, &s, allow).unwrap();
             prop_assert_eq!(&got.name, &reference(&tiers, &s, allow));
-            let list = ordered(&tiers);
+            // Left out, standard goes to the same place.
+            let implicit: Vec<Tier> = tiers.iter().filter(|t| !t.is_standard()).cloned().collect();
+            if !implicit.is_empty() {
+                prop_assert_eq!(&ordered(&implicit, req), &tiers);
+            }
+            let list = ordered(&tiers, req);
             prop_assert_eq!(&list[got.rank].name, &got.name);
             // A reported status only ever raises: without it, the tier is
             // never more demanding.
             let mut quiet = s.clone();
             quiet.failing.clear();
-            let without = select(&tiers, &quiet, allow).unwrap();
+            let without = select(&tiers, req, &quiet, allow).unwrap();
             prop_assert!(got.rank <= without.rank);
             // A tier without people never applies to sensitive facts.
             let needs = |t: &Tier| t.approvals.unwrap_or(req);

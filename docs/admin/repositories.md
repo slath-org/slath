@@ -174,6 +174,13 @@ For merging merge requests into a protected branch:
   - **Every changed file viewed by an approver** (off by default): every
     file of the diff must have been viewed by a counting approver when
     they approved. In the API: `require_viewed_files`.
+- **Review tiers** (folded away until opened): how much review a change
+  needs from what it changes, one tier per line, the most demanding first
+  (see [review tiers](../user/merge-requests.md#review-tiers)). Tiers
+  needing no approvals apply only with **Allow review tiers without human
+  review** in the repository's general settings, which only people can
+  turn on. In the API: `tiers`, and `allow_tier_without_review` on the
+  repository.
 
 - **Required status checks:** status contexts that must report `success`
   on the commit that lands, one per line (`ci/build`). Add `by` and names
@@ -189,6 +196,7 @@ For merging merge requests into a protected branch:
 With several matching rules, the highest number of approvals applies, any
 rule can turn on a requirement, bots count only if every rule allows it,
 the one-maintainer policy applies only if every rule has it,
+tiers come from one rule (two rules with tiers for one branch block merging),
 and may merge only if every rule lists them,
 and the required checks of all rules apply (with reporter lists, only
 reporters on every list count).

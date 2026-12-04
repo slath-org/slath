@@ -45,6 +45,13 @@ pub fn class_rules_of(p: &Protection) -> Vec<ClassRule> {
     serde_json::from_value(p.class_rules.clone()).unwrap_or_default()
 }
 
+/// A rule's review tiers, with reporters as user IDs; entries that don't
+/// parse are left out (the service writes them, so there are none).
+#[must_use]
+pub fn tiers_of(p: &Protection) -> Vec<slath_core::tiers::Tier> {
+    serde_json::from_value(p.tiers.clone()).unwrap_or_default()
+}
+
 /// The settings that apply to one branch (all matching rules combined).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {
@@ -84,6 +91,11 @@ pub struct Effective {
     pub require_viewed_files: bool,
     /// Every rule's class rules; each must be met on its own.
     pub class_rules: Vec<ClassRule>,
+    /// The review tiers, with reporters as user IDs; empty without tiers.
+    pub tiers: Vec<slath_core::tiers::Tier>,
+    /// The patterns of the matching rules that define tiers; more than one
+    /// blocks merging, as tiers aren't combined.
+    pub tier_rules: Vec<String>,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -224,6 +236,13 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         e.ready_waits_for_checks |= r.ready_waits_for_checks;
         e.single_maintainer &= r.single_maintainer;
         e.require_viewed_files |= r.require_viewed_files;
+        let tiers = tiers_of(r);
+        if !tiers.is_empty() {
+            e.tier_rules.push(r.pattern.clone());
+            if e.tiers.is_empty() {
+                e.tiers = tiers;
+            }
+        }
         for c in class_rules_of(r) {
             if !e.class_rules.contains(&c) {
                 e.class_rules.push(c);
@@ -318,6 +337,8 @@ pub struct RuleInput {
     /// Path classes, each with the names of the users or `org/team`s
     /// one of whom must approve changes to it.
     pub class_rules: Vec<(String, Vec<String>)>,
+    /// Review tiers, most demanding first, with reporters by name.
+    pub tiers: Vec<slath_core::tiers::Tier>,
 }
 
 /// Whether `s` is a valid status context.
@@ -469,6 +490,10 @@ impl Services {
         let class_rules = self.check_class_rules(&a, &r.class_rules).await?;
         let class_rules_json =
             serde_json::to_value(&class_rules).map_err(ServiceError::internal)?;
+        let tiers = self
+            .check_tiers(&r.tiers, u8::try_from(r.required_approvals).unwrap_or(0))
+            .await?;
+        let tiers_json = serde_json::to_value(&tiers).map_err(ServiceError::internal)?;
         slath_db::protections::upsert(
             &self.pool,
             a.repo.id,
@@ -493,6 +518,7 @@ impl Services {
                 fact_rules: &fact_rules,
                 require_viewed_files: r.require_viewed_files,
                 class_rules: &class_rules_json,
+                tiers: &tiers_json,
             },
         )
         .await?;
@@ -521,7 +547,106 @@ impl Services {
                 "fact_rules": fact_rules,
                 "require_viewed_files": r.require_viewed_files,
                 "class_rules": class_rules_json,
+                "tiers": tiers_json,
             }),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// Checks the tiers a form or the API sent ([`slath_core::tiers::validate`],
+    /// status contexts, and reporters), with reporters as user IDs.
+    async fn check_tiers(
+        &self,
+        input: &[slath_core::tiers::Tier],
+        required_approvals: u8,
+    ) -> Result<Vec<slath_core::tiers::Tier>> {
+        let invalid = |m: String| ServiceError::invalid("tiers", "invalid", m);
+        slath_core::tiers::validate(input, required_approvals)
+            .map_err(|e| invalid(e.to_string()))?;
+        // Stored with `standard` in its place, so evaluation never depends
+        // on other rules' approvals.
+        let mut out = slath_core::tiers::ordered(input, required_approvals);
+        for t in &mut out {
+            for ctx in t.reported.iter().chain(t.checks.iter().map(|c| &c.context)) {
+                if !valid_context(ctx) {
+                    return Err(invalid(format!(
+                        "{}: “{ctx}” isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -",
+                        t.name
+                    )));
+                }
+            }
+            for c in &mut t.checks {
+                let mut ids = Vec::new();
+                for n in c.reporters.iter().map(|n| n.trim().trim_start_matches('@')) {
+                    match slath_db::orgs::resolve_namespace(&self.pool, n).await? {
+                        Some((_, _, slath_db::orgs::NamespaceKind::User(u))) => {
+                            ids.push(u.to_string());
+                        }
+                        _ => return Err(invalid(format!("{n} isn't a user or bot."))),
+                    }
+                }
+                c.reporters = ids;
+            }
+        }
+        Ok(out)
+    }
+
+    /// A rule's tiers with reporters by name.
+    pub async fn tier_names(&self, p: &Protection) -> Result<Vec<slath_core::tiers::Tier>> {
+        let mut out = tiers_of(p);
+        for t in &mut out {
+            for c in &mut t.checks {
+                let mut names = Vec::new();
+                for id in &c.reporters {
+                    let Ok(u) = id.parse::<uuid::Uuid>() else {
+                        continue;
+                    };
+                    if let Some(user) =
+                        slath_db::users::get(&self.pool, UserId::from_uuid(u)).await?
+                    {
+                        names.push(user.name);
+                    }
+                }
+                c.reporters = names;
+            }
+        }
+        Ok(out)
+    }
+
+    /// Lets review tiers that need no approvals apply, or not (repository
+    /// admins; bots can't turn it on). Audited.
+    pub async fn set_allow_tier_without_review(
+        &self,
+        subject: &Subject,
+        a: &crate::repos::RepoAccess,
+        allow: bool,
+    ) -> Result<()> {
+        self.authorize(subject, a, Action::RepoSettings)?;
+        if allow
+            && matches!(
+                subject,
+                Subject::User {
+                    kind: slath_core::authz::UserKind::Bot,
+                    ..
+                }
+            )
+        {
+            return Err(ServiceError::invalid(
+                "allow_tier_without_review",
+                "bot",
+                "Bots can't allow tiers without human review.",
+            ));
+        }
+        if a.repo.allow_tier_without_review == allow {
+            return Ok(());
+        }
+        slath_db::repos::set_allow_tier_without_review(&self.pool, a.repo.id, allow).await?;
+        self.audit(
+            subject,
+            "repo.allow_tier_without_review",
+            crate::audit::Target::repo(*a.repo.id.as_uuid()),
+            serde_json::json!({ "allow_tier_without_review": allow }),
         )
         .await;
         Ok(())
@@ -727,6 +852,7 @@ mod tests {
             fact_rules: Vec::new(),
             require_viewed_files: false,
             class_rules: serde_json::json!([]),
+            tiers: serde_json::json!([]),
             created_at: time::OffsetDateTime::UNIX_EPOCH,
         }
     }

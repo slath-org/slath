@@ -41,7 +41,7 @@
       <td data-label="Direct pushes">{% if r.push_role == "nobody" %}Nobody (merge requests only){% else if r.require_mr %}Merge requests required (admins may bypass){% else %}{{ r.push_role }} role and up{% endif %}</td>
       <td data-label="Force pushes">{% if r.block_force_push %}Blocked{% else %}Allowed{% endif %}</td>
       <td data-label="Deletion">{% if r.block_deletion %}Blocked{% else %}Allowed{% endif %}</td>
-      <td data-label="Merge requests">{{ r.required_approvals }} approval{% if r.required_approvals != 1 %}s{% endif %}{% if r.dismiss_approvals_on_new_revision %}, every new revision dismisses them{% else if r.dismiss_stale_approvals %}, new changes dismiss them{% endif %}{% if r.require_resolved_threads %}, threads resolved{% endif %}{% if r.require_up_to_date %}, up to date{% endif %}{% if r.bots_count_as_approvers %}, bots count{% endif %}{% if !r.ready_waits_for_checks %}, bots' merge requests don't wait for checks{% endif %}{% if r.single_maintainer %}, one-maintainer policy{% endif %}{% if !fact_rules[loop.index0].is_empty() %}, a person approves when it {{ fact_rules[loop.index0] }}{% endif %}{% if r.require_viewed_files %}, every changed file viewed by an approver{% endif %}{% if !class_rules[loop.index0].is_empty() %}, path classes: {{ class_rules[loop.index0] }}{% endif %}{% if !bot_mergers[loop.index0].is_empty() %}, bots that may merge: {{ bot_mergers[loop.index0] }}{% endif %}</td>
+      <td data-label="Merge requests">{{ r.required_approvals }} approval{% if r.required_approvals != 1 %}s{% endif %}{% if r.dismiss_approvals_on_new_revision %}, every new revision dismisses them{% else if r.dismiss_stale_approvals %}, new changes dismiss them{% endif %}{% if r.require_resolved_threads %}, threads resolved{% endif %}{% if r.require_up_to_date %}, up to date{% endif %}{% if r.bots_count_as_approvers %}, bots count{% endif %}{% if !r.ready_waits_for_checks %}, bots' merge requests don't wait for checks{% endif %}{% if r.single_maintainer %}, one-maintainer policy{% endif %}{% if !fact_rules[loop.index0].is_empty() %}, a person approves when it {{ fact_rules[loop.index0] }}{% endif %}{% if r.require_viewed_files %}, every changed file viewed by an approver{% endif %}{% if !class_rules[loop.index0].is_empty() %}, path classes: {{ class_rules[loop.index0] }}{% endif %}{% if !tiers[loop.index0].is_empty() %}, review tiers: {{ tiers[loop.index0] }}{% endif %}{% if !bot_mergers[loop.index0].is_empty() %}, bots that may merge: {{ bot_mergers[loop.index0] }}{% endif %}</td>
       <td data-label="Required checks">{% if checks[loop.index0].is_empty() %}None{% else %}{{ checks[loop.index0] }}{% endif %}</td>
       <td class="table-actions">
         <a class="button" href="{{ base }}/protections?edit={{ r.id }}#add-rule-heading">Change<span class="visually-hidden"> rule {{ r.pattern }}</span></a>
@@ -109,6 +109,19 @@
       <p id="class_rules-hint" class="hint">One <a href="{{ base }}/path-classes">path class</a> per line with the people or teams one of whom must approve its changes, for example <code>migration by alice, {{ header.namespace }}/ops</code>.</p>
       {%- if let Some(e) = self.error("class_rules") %}
       <p id="class_rules-error" class="field-error">{{ e }}</p>
+      {%- endif %}
+    </div>
+  {%- endcall %}
+  {%- call d::disclosure(ctx, "Review tiers", self.error("tiers").is_some() || !form.tiers.is_empty()) %}
+    <div class="field">
+      <label for="tiers">One tier per line <span class="text-secondary">(optional)</span></label>
+      <textarea id="tiers" name="tiers" rows="4" autocapitalize="none" spellcheck="false"{% call f::described("tiers", "x", self.error("tiers").unwrap_or_default()) %}{% endcall %}>{{ form.tiers }}</textarea>
+      <p id="tiers-hint" class="hint">How much review a change needs, from what it changes. The most demanding tier first; <code>standard</code> stands for the settings above. For example <code>high: changes dependencies, migration; needs 2 approvals</code>, then <code>docs: only docs; needs 0 approvals</code>. <a href="/-/docs/user/merge-requests.html#review-tiers">Conditions and requirements</a></p>
+      {%- if let Some(e) = self.error("tiers") %}
+      <p id="tiers-error" class="field-error">{{ e }}</p>
+      {%- endif %}
+      {%- if !allow_tier_without_review && form.tier_without_review() %}
+      {%- call msg::notice() %}<p>Tiers needing no approvals apply only when an administrator allows tiers without human review in the <a href="{{ base }}/general#mr-settings-heading">repository settings</a>.</p>{% endcall %}
       {%- endif %}
     </div>
   {%- endcall %}

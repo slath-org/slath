@@ -18591,6 +18591,13 @@
           },
           "statuses_on_head_ok": {
             "type": "boolean"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierBody"
+            },
+            "description": "Review tiers, most demanding first, with `standard` for this rule's\nown requirements (last when left out); at most 10. Each tier needs\nat least as many approvals as those below it; tiers below\n`standard` can't use `reported`. Problems are 422 `tiers`."
           }
         }
       },
@@ -18684,7 +18691,8 @@
           "single_maintainer",
           "fact_rules",
           "require_viewed_files",
-          "class_rules"
+          "class_rules",
+          "tiers"
         ],
         "properties": {
           "block_deletion": {
@@ -18786,6 +18794,13 @@
           "statuses_on_head_ok": {
             "type": "boolean",
             "description": "Statuses on the head also count for rebase and merge commits."
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierBody"
+            },
+            "description": "Review tiers, most demanding first; `standard` stands for this\nrule's own requirements (last when it isn't listed). Empty: no tiers."
           }
         }
       },
@@ -18955,6 +18970,7 @@
           "work_order_plan",
           "ai_disclosure",
           "claim_media",
+          "allow_tier_without_review",
           "clone_urls",
           "created_at",
           "updated_at"
@@ -18963,6 +18979,10 @@
           "ai_disclosure": {
             "type": "string",
             "description": "Which merge requests need a disclosure of AI involvement before\nthey merge: `optional` (none), `outside` (outside contributors'),\nor `everyone`."
+          },
+          "allow_tier_without_review": {
+            "type": "boolean",
+            "description": "Review tiers that need no approvals may apply."
           },
           "archived": {
             "type": "boolean"
@@ -19925,6 +19945,100 @@
           }
         }
       },
+      "TierBody": {
+        "type": "object",
+        "description": "A review tier, or the `standard` marker (a name and nothing else).\nTiers above `standard` match when any condition holds, tiers below only\nwhen all hold.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "approvals": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Counting approvals each change of the tier needs (0–20); required\nexcept for `standard`.",
+            "minimum": 0
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Kinds of author: `person`, `bot`, `work_order`,\n`outside_contributor`, `first_time_contributor`."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Facts (`sensitive_paths`, `outside_scope`, `dependencies`,\n`deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`, `bot_sign_offs`) and path classes;\nany of them."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierCheckBody"
+            },
+            "description": "Status contexts required on the commit that lands, each with the\nuser or bot names whose statuses count (empty: anyone allowed)."
+          },
+          "every_file_viewed": {
+            "type": "boolean"
+          },
+          "lines_at_most": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "lines_over": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "1–40 of `a-z`, `0-9`, and `-`, starting with a letter."
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Path classes every changed path is in one of."
+          },
+          "reported": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Status contexts reported as failing (tiers above `standard` only)."
+          }
+        }
+      },
+      "TierCheckBody": {
+        "type": "object",
+        "description": "A status context a tier requires, and whose statuses count.",
+        "required": [
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "reporters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Token": {
         "type": "object",
         "required": [
@@ -20214,6 +20328,13 @@
               "null"
             ],
             "description": "Which merge requests need a disclosure of AI involvement:\n`optional`, `outside` (outside contributors'), or `everyone`."
+          },
+          "allow_tier_without_review": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Review tiers that need no approvals may apply (bots can't turn it\non)."
           },
           "archived": {
             "type": [

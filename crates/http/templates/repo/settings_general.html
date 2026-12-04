@@ -75,6 +75,7 @@
   {%- call f::option("radio", "aid-outside", "ai_disclosure", "outside", "Required from outside contributors", ai_disclosure == "outside", "People without a role in this repository or its organization.") %}{% endcall %}
   {%- call f::option("radio", "aid-everyone", "ai_disclosure", "everyone", "Required from everyone", ai_disclosure == "everyone") %}{% endcall %}
   {%- endcall %}
+  {%- call f::option("checkbox", "allow_tier_without_review", "allow_tier_without_review", "1", "Allow review tiers without human review", allow_tier_without_review, "Review tiers in branch protection that need no approvals apply only with this, and never to changes of sensitive paths, files outside a work order's scope, or hidden characters.") %}{% endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save merge request settings</button>{% endcall %}
 </form>
 </section>

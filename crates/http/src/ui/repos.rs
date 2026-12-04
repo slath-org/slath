@@ -480,6 +480,8 @@ struct GeneralSettings<'a> {
     work_order_plan: String,
     /// Which merge requests need a disclosure of AI involvement.
     ai_disclosure: String,
+    /// Review tiers needing no approvals may apply.
+    allow_tier_without_review: bool,
     /// Who may show images in brief items.
     claim_media: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
@@ -578,6 +580,7 @@ fn general_page<'a>(
         context_entire_import: a.repo.context_entire_import,
         work_order_plan: a.repo.work_order_plan.clone(),
         ai_disclosure: a.repo.ai_disclosure.clone(),
+        allow_tier_without_review: a.repo.allow_tier_without_review,
         claim_media: a.repo.claim_media.clone(),
         plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
@@ -682,6 +685,8 @@ struct MergeRequestSettingsForm {
     change_source_prefix: Option<String>,
     /// Likewise.
     ai_disclosure: Option<String>,
+    /// Checkbox: review tiers needing no approvals may apply.
+    allow_tier_without_review: Option<String>,
 }
 
 async fn save_merge_request_settings(
@@ -705,6 +710,13 @@ async fn save_merge_request_settings(
     let saved = match (saved, &f.ai_disclosure) {
         (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
         (r, _) => r,
+    };
+    let saved = match saved {
+        Ok(()) => {
+            svc.set_allow_tier_without_review(&s.subject, &a, f.allow_tier_without_review.is_some())
+                .await
+        }
+        r => r,
     };
     match saved {
         Ok(()) => Ok(
@@ -1319,6 +1331,10 @@ struct ProtectionsSettings<'a> {
     fact_rules: Vec<String>,
     /// Per rule: its class rules as text ("migration by alice, acme/ops").
     class_rules: Vec<String>,
+    /// Per rule: its tiers' names ("high, standard, docs"), empty without.
+    tiers: Vec<String>,
+    /// Tiers needing no approvals may apply in this repository.
+    allow_tier_without_review: bool,
     message: Option<&'a str>,
     errors: Vec<FieldError>,
     /// What the rule form shows.
@@ -1363,6 +1379,8 @@ struct RuleValues {
     require_viewed_files: bool,
     /// One per line, `class by name, name`, as typed.
     class_rules: String,
+    /// One tier per line, as typed.
+    tiers: String,
     single_maintainer: bool,
     bot_merge_allowlist: String,
     /// One per line, as typed.
@@ -1389,6 +1407,7 @@ impl Default for RuleValues {
             fact_rules: Vec::new(),
             require_viewed_files: false,
             class_rules: String::new(),
+            tiers: String::new(),
             single_maintainer: false,
             bot_merge_allowlist: String::new(),
             required_checks: String::new(),
@@ -1406,6 +1425,7 @@ impl RuleValues {
         checks: &[String],
         bots: &str,
         classes: &[String],
+        tiers: &str,
     ) -> Self {
         Self {
             editing: Some(r.pattern.clone()),
@@ -1423,6 +1443,7 @@ impl RuleValues {
             fact_rules: r.fact_rules.clone(),
             require_viewed_files: r.require_viewed_files,
             class_rules: classes.join("\n"),
+            tiers: tiers.to_owned(),
             single_maintainer: r.single_maintainer,
             bot_merge_allowlist: bots.to_owned(),
             required_checks: checks.join("\n"),
@@ -1449,6 +1470,7 @@ impl RuleValues {
             fact_rules: facts,
             require_viewed_files: f.require_viewed_files.is_some(),
             class_rules: f.class_rules.clone(),
+            tiers: f.tiers.clone(),
             single_maintainer: f.single_maintainer.is_some(),
             bot_merge_allowlist: f.bot_merge_allowlist.clone(),
             required_checks: f.required_checks.clone(),
@@ -1461,6 +1483,12 @@ impl RuleValues {
         self.fact_rules.iter().any(|f| f == rule)
     }
 
+    /// Whether a tier needs no approvals.
+    fn tier_without_review(&self) -> bool {
+        slath_core::tiers::parse(&self.tiers)
+            .is_ok_and(|t| t.iter().any(|t| t.approvals == Some(0)))
+    }
+
     /// Whether the stricter review it asks for is shown unfolded.
     fn stricter(&self) -> bool {
         !self.fact_rules.is_empty() || self.require_viewed_files || !self.class_rules.is_empty()
@@ -1470,7 +1498,7 @@ impl RuleValues {
 /// The form's state: a saved rule to change (by ID), or what was sent.
 enum RuleState {
     Edit(Option<String>),
-    Sent(RuleValues),
+    Sent(Box<RuleValues>),
 }
 
 async fn protections_page(
@@ -1511,7 +1539,18 @@ async fn protections_page(
         })
         .collect();
     let mut class_lines: Vec<Vec<String>> = Vec::new();
+    let mut tier_lines: Vec<String> = Vec::new();
+    let mut tier_names: Vec<String> = Vec::new();
     for r in &rules {
+        let tiers = state.services.tier_names(r).await?;
+        tier_names.push(
+            slath_core::tiers::ordered(&tiers, 0)
+                .iter()
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+        tier_lines.push(slath_core::tiers::format(&tiers));
         class_lines.push(
             state
                 .services
@@ -1535,10 +1574,18 @@ async fn protections_page(
     }
     let checks = check_lines.iter().map(|l| l.join("; ")).collect();
     let form = match rule {
-        RuleState::Sent(v) => v,
+        RuleState::Sent(v) => *v,
         RuleState::Edit(id) => id
             .and_then(|id| rules.iter().position(|r| r.id.to_string() == id))
-            .map(|i| RuleValues::of(&rules[i], &check_lines[i], &bot_mergers[i], &class_lines[i]))
+            .map(|i| {
+                RuleValues::of(
+                    &rules[i],
+                    &check_lines[i],
+                    &bot_mergers[i],
+                    &class_lines[i],
+                    &tier_lines[i],
+                )
+            })
             .unwrap_or_default(),
     };
     let (alone, dead_ends) = state.services.protection_dead_ends(a, &rules).await?;
@@ -1551,6 +1598,8 @@ async fn protections_page(
         bot_mergers,
         fact_rules,
         class_rules: class_lines.iter().map(|l| l.join("; ")).collect(),
+        tiers: tier_names,
+        allow_tier_without_review: a.repo.allow_tier_without_review,
         rules,
         message,
         errors,
@@ -1627,6 +1676,9 @@ struct RuleForm {
     /// One per line: `class by name, name`.
     #[serde(default)]
     class_rules: String,
+    /// One tier per line (`slath_core::tiers::parse`).
+    #[serde(default)]
+    tiers: String,
     /// Bot names, separated by commas or spaces.
     #[serde(default)]
     bot_merge_allowlist: String,
@@ -1673,6 +1725,18 @@ async fn save_protection(
     .filter(|(_, v)| v.is_some())
     .map(|(n, _)| n.to_owned())
     .collect();
+    let tiers = match slath_core::tiers::parse(&f.tiers) {
+        Ok(t) => t,
+        Err(e) => {
+            let sent = RuleState::Sent(Box::new(RuleValues::sent(&f, facts)));
+            let errors = vec![FieldError {
+                field: "tiers".to_owned(),
+                code: "invalid".to_owned(),
+                message: e.to_string(),
+            }];
+            return protections_page(&state, ctx, &s.subject, &a, None, errors, (sent, None)).await;
+        }
+    };
     match state
         .services
         .set_protection(
@@ -1703,6 +1767,7 @@ async fn save_protection(
                 fact_rules: facts.clone(),
                 require_viewed_files: f.require_viewed_files.is_some(),
                 class_rules: parse_checks(&f.class_rules),
+                tiers,
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())
@@ -1717,7 +1782,7 @@ async fn save_protection(
             Redirect::to(&repo_url(&a, "/settings/protections?status=rule-saved")).into_response(),
         ),
         Err(ServiceError::Invalid(errors)) => {
-            let sent = RuleState::Sent(RuleValues::sent(&f, facts));
+            let sent = RuleState::Sent(Box::new(RuleValues::sent(&f, facts)));
             protections_page(&state, ctx, &s.subject, &a, None, errors, (sent, None)).await
         }
         Err(e) => Err(e.into()),

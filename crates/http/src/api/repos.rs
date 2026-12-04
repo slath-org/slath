@@ -74,6 +74,8 @@ pub struct Repo {
     pub ai_disclosure: String,
     /// Who may show images in brief items: `everyone`, `people`, or `off`.
     pub claim_media: String,
+    /// Review tiers that need no approvals may apply.
+    pub allow_tier_without_review: bool,
     /// Days agent context records are kept; `null` keeps them.
     pub context_retention_days: Option<i32>,
     pub clone_urls: CloneUrls,
@@ -103,6 +105,7 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         work_order_plan: r.work_order_plan.clone(),
         ai_disclosure: r.ai_disclosure.clone(),
         claim_media: r.claim_media.clone(),
+        allow_tier_without_review: r.allow_tier_without_review,
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
         created_at: ts(r.created_at),
@@ -248,6 +251,9 @@ pub struct UpdateRepo {
     /// Who may show images in brief items: `everyone` (the default),
     /// `people` (bots' briefs with images are refused), or `off`.
     pub claim_media: Option<String>,
+    /// Review tiers that need no approvals may apply (bots can't turn it
+    /// on).
+    pub allow_tier_without_review: Option<bool>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
@@ -314,6 +320,9 @@ pub async fn update_repo(
     }
     if let Some(v) = &u.ai_disclosure {
         svc.set_ai_disclosure_setting(&subject, &a, v).await?;
+    }
+    if let Some(v) = u.allow_tier_without_review {
+        svc.set_allow_tier_without_review(&subject, &a, v).await?;
     }
     if let Some(v) = &u.visibility {
         svc.set_repo_visibility(&subject, false, &a, visibility(v)?)
@@ -965,6 +974,104 @@ pub struct ProtectionRule {
     /// Path classes whose changes need an approval by one of the listed
     /// users or members of the listed teams (`org/team`).
     pub class_rules: Vec<ClassRuleBody>,
+    /// Review tiers, most demanding first; `standard` stands for this
+    /// rule's own requirements (last when it isn't listed). Empty: no tiers.
+    pub tiers: Vec<TierBody>,
+}
+
+/// A review tier, or the `standard` marker (a name and nothing else).
+/// Tiers above `standard` match when any condition holds, tiers below only
+/// when all hold.
+#[derive(Serialize, Deserialize, ToSchema, Default)]
+pub struct TierBody {
+    /// 1–40 of `a-z`, `0-9`, and `-`, starting with a letter.
+    pub name: String,
+    /// Facts (`sensitive_paths`, `outside_scope`, `dependencies`,
+    /// `deleted_tests`, `added_binaries`, `mode_changes`,
+    /// `hidden_characters`, `secrets`, `bot_sign_offs`) and path classes;
+    /// any of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<String>,
+    /// Path classes every changed path is in one of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
+    /// Kinds of author: `person`, `bot`, `work_order`,
+    /// `outside_contributor`, `first_time_contributor`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by: Vec<String>,
+    /// Status contexts reported as failing (tiers above `standard` only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reported: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines_over: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines_at_most: Option<u32>,
+    /// Counting approvals each change of the tier needs (0–20); required
+    /// except for `standard`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approvals: Option<u8>,
+    /// Status contexts required on the commit that lands, each with the
+    /// user or bot names whose statuses count (empty: anyone allowed).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<TierCheckBody>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub every_file_viewed: bool,
+}
+
+/// A status context a tier requires, and whose statuses count.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct TierCheckBody {
+    pub context: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reporters: Vec<String>,
+}
+
+impl From<slath_core::tiers::Tier> for TierBody {
+    fn from(t: slath_core::tiers::Tier) -> Self {
+        Self {
+            name: t.name,
+            changes: t.changes,
+            only: t.only,
+            by: t.by,
+            reported: t.reported,
+            lines_over: t.lines_over,
+            lines_at_most: t.lines_at_most,
+            approvals: t.approvals,
+            checks: t
+                .checks
+                .into_iter()
+                .map(|c| TierCheckBody {
+                    context: c.context,
+                    reporters: c.reporters,
+                })
+                .collect(),
+            every_file_viewed: t.every_file_viewed,
+        }
+    }
+}
+
+impl From<TierBody> for slath_core::tiers::Tier {
+    fn from(t: TierBody) -> Self {
+        Self {
+            name: t.name,
+            changes: t.changes,
+            only: t.only,
+            by: t.by,
+            reported: t.reported,
+            lines_over: t.lines_over,
+            lines_at_most: t.lines_at_most,
+            approvals: t.approvals,
+            checks: t
+                .checks
+                .into_iter()
+                .map(|c| slath_core::tiers::Check {
+                    context: c.context,
+                    reporters: c.reporters,
+                })
+                .collect(),
+            every_file_viewed: t.every_file_viewed,
+        }
+    }
 }
 
 /// A path class and who must approve changes to it: one of these users,
@@ -989,10 +1096,18 @@ impl ProtectionRule {
             .into_iter()
             .map(|(class, approvers)| ClassRuleBody { class, approvers })
             .collect();
+        let tiers = state
+            .services
+            .tier_names(&p)
+            .await?
+            .into_iter()
+            .map(TierBody::from)
+            .collect();
         Ok(Self {
             status_reporters,
             bot_merge_allowlist,
             class_rules,
+            tiers,
             ..p.into()
         })
     }
@@ -1011,6 +1126,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             fact_rules: p.fact_rules.clone(),
             require_viewed_files: p.require_viewed_files,
             class_rules: Vec::new(),
+            tiers: Vec::new(),
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1365,6 +1481,12 @@ pub struct PostProtection {
     /// doesn't define yet is accepted, and blocks merging until it does.
     #[serde(default)]
     pub class_rules: Vec<ClassRuleBody>,
+    /// Review tiers, most demanding first, with `standard` for this rule's
+    /// own requirements (last when left out); at most 10. Each tier needs
+    /// at least as many approvals as those below it; tiers below
+    /// `standard` can't use `reported`. Problems are 422 `tiers`.
+    #[serde(default)]
+    pub tiers: Vec<TierBody>,
 }
 
 const fn one() -> i32 {
@@ -1428,6 +1550,7 @@ pub async fn post_protection(
                     .into_iter()
                     .map(|c| (c.class, c.approvers))
                     .collect(),
+                tiers: p.tiers.into_iter().map(Into::into).collect(),
             },
         )
         .await?;
