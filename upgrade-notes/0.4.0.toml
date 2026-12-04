@@ -37,3 +37,8 @@ text = "Images attached from now on are stored without their metadata, which is 
 id = "unchecked-facts"
 severity = "recommended"
 text = "Branch protection rules on facts now apply when a limit kept a fact from being checked: a diff over 64 MiB, a secret scan cut by [limits] secret_scan_push_max_bytes, or more commits than [limits] review_max_commits for bot sign-offs. Large open merge requests into such branches may need a person's approval they didn't need before."
+
+[[action]]
+id = "globs-in-every-directory"
+severity = "recommended"
+text = "Path globs with a * after **/ (such as **/*.pem) now match files in every directory, as documented; before, they matched only at the repository root. Repository sensitive paths written that way now also refuse bot pushes to files in subdirectories, path classes such as the built-in containers class gain those files, and secret-scan allowlist entries allow them. Check your repositories' sensitive paths and .slath/secret-scan.toml if bots push to such files."

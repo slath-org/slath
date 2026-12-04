@@ -620,9 +620,21 @@ pub fn glob_match(pattern: &[u8], path: &[u8]) -> bool {
         Segments,
     }
     // Iterative matching with backtracking points for `*` and `**`, linear
-    // in practice and without recursion.
+    // in practice and without recursion. A `*` can't cross a `/`; when it
+    // runs into one, the last `**` before it takes over, so `**/*.sql`
+    // matches `a/b/q.sql`.
+    let advance = |(sp, ss, kind): (usize, usize, Star)| -> Option<(usize, usize, Star)> {
+        let resume = match kind {
+            Star::Segment if path[ss] == b'/' => return None,
+            Star::Segment | Star::Deep => ss + 1,
+            // Skip to the start of the next segment.
+            Star::Segments => ss + path[ss..].iter().position(|&b| b == b'/')? + 1,
+        };
+        Some((sp, resume, kind))
+    };
     let (mut p, mut s) = (0, 0);
     let mut star: Option<(usize, usize, Star)> = None;
+    let mut deep: Option<(usize, usize, Star)> = None;
     while s < path.len() {
         if p + 1 < pattern.len() && pattern[p] == b'*' && pattern[p + 1] == b'*' {
             let mut next = p + 2;
@@ -632,6 +644,7 @@ pub fn glob_match(pattern: &[u8], path: &[u8]) -> bool {
                 kind = Star::Segments;
             }
             star = Some((next, s, kind));
+            deep = star;
             p = next;
         } else if p < pattern.len() && pattern[p] == b'*' {
             star = Some((p + 1, s, Star::Segment));
@@ -641,21 +654,22 @@ pub fn glob_match(pattern: &[u8], path: &[u8]) -> bool {
         {
             p += 1;
             s += 1;
-        } else if let Some((sp, ss, kind)) = star {
-            let resume = match kind {
-                Star::Segment if path[ss] == b'/' => return false,
-                Star::Segment | Star::Deep => ss + 1,
-                // Skip to the start of the next segment.
-                Star::Segments => match path[ss..].iter().position(|&b| b == b'/') {
-                    Some(i) => ss + i + 1,
-                    None => return false,
-                },
+        } else {
+            let next = match star.and_then(advance) {
+                Some(n) => Some(n),
+                // A `*` stuck at a `/`: back to the last `**`.
+                None if star.is_some_and(|(_, _, k)| k == Star::Segment) => deep.and_then(advance),
+                None => None,
+            };
+            let Some((sp, resume, kind)) = next else {
+                return false;
             };
             p = sp;
             s = resume;
             star = Some((sp, resume, kind));
-        } else {
-            return false;
+            if kind != Star::Segment {
+                deep = star;
+            }
         }
     }
     while p < pattern.len() && pattern[p] == b'*' {
@@ -690,5 +704,16 @@ mod glob_tests {
         assert!(m("**/x", "a/b/x"));
         assert!(!m("**/x", "a/bx"));
         assert!(m("a**", "abc/d"));
+        // A `*` after `**/` reaches files in any directory.
+        assert!(m("**/*.sql", "q.sql"));
+        assert!(m("**/*.sql", "web/q.sql"));
+        assert!(m("**/*.sql", "a/b/c/q.sql"));
+        assert!(!m("**/*.sql", "a/b/q.sqlx"));
+        assert!(m("**/*.Dockerfile", "deploy/web.Dockerfile"));
+        assert!(m("src/**/*_test.go", "src/a/b/x_test.go"));
+        assert!(!m("src/**/*_test.go", "lib/a/x_test.go"));
+        assert!(m("**/gen/**", "web/gen/a.ts"));
+        assert!(m("a/*/c/**/*.rs", "a/b/c/d/e.rs"));
+        assert!(!m("a/*/c/**/*.rs", "a/b/x/c/e.rs"));
     }
 }

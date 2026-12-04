@@ -187,6 +187,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Security
 
+- Path globs like `**/*.pem` now match files in every directory, not only at the root: in sensitive paths, path classes, and the secret-scan allowlist.
 - Attached images are stored without their metadata (EXIF, XMP, comments, text chunks, data after the image), keeping only what showing them needs.
 - An attached image's metadata is scanned for secrets first; where push protection blocks, a secret refuses the upload, other findings are warnings.
 - Animated images are attached as downloads, never shown inline, and images over `[limits] image_max_pixels` are refused.
