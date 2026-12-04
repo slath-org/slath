@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The person accountable for a bot's merge request can record that they reviewed the bot's work; review tiers can ask for it with `needs accountable review`.
+- Under the one-maintainer policy, a merge request that adds hidden characters needs the maintainer to have viewed every file.
 - Opening a merge request, and each revision that touches a new area, asks the area's owners to review.
 - Branch protection can require the owners of every area a merge request touches, from `OWNERS.toml` files on the default branch, with an optional team that may approve for any owner.
 - The merge box lists each touched area with its owners and whether it's approved; review tiers can ask for owners with `needs owners`.

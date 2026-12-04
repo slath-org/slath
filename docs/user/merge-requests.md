@@ -489,6 +489,23 @@ with nobody), and takes the steps as
 `POST …/merge-requests/{n}/accountable/{step}` with `take`, `handover`
 (`{"to": "bob"}`), `accept`, `decline`, or `withdraw`.
 
+#### Reviewing a bot's work
+
+When you answer for a bot's merge request (you own the bot, or you
+delegated its work order), choose **Review as the accountable person**
+in the review form to record that you reviewed what the bot did; the API
+takes `{"verdict": "accountable_review"}`. It's offered only where a
+bot made a change: pushed by the bot or its work order, or written by
+Slath for the bot. A change you pushed yourself is your own work, and
+reviewing it yourself would be approving it.
+
+It isn't an approval and counts for no approvals requirement. It counts
+where a [review tier](#review-tiers) says `needs accountable review`,
+for each of the bot's changes while its patch is the one you reviewed;
+a change you added in between needs someone's approval instead. A merge
+it let through without other approvals is recorded with the kind of
+review `accountable`.
+
 ### Working alone
 
 On your own repository you can push to `main` directly, and merge
@@ -504,9 +521,9 @@ Review the changes, then choose **Review as the only maintainer** in the
 review form and submit it; the readiness card's **Review** leads there.
 The API takes `{"verdict": "accountable_review"}`. It counts
 for the revision you reviewed: after a new push, even a plain rebase,
-review again. For a change to a sensitive path it counts once you've
-marked every file viewed before submitting it. Bots still can't push
-sensitive paths.
+review again. For a change to a sensitive path, or one that adds hidden
+characters, it counts once you've marked every file viewed before
+submitting it. Bots still can't push sensitive paths.
 
 Required checks never count a status you report yourself: an agent
 working with your token could otherwise claim its own success. Under the
@@ -1241,7 +1258,9 @@ Requirements: `needs N approvals` (on every line but `standard`),
 the commit that lands, `every file viewed`, and `needs owners` (the
 [owners](#owners) of every touched area approve; tiers above `standard`
 keep it when protection asks for owners, tiers below need it only when
-they say so).
+they say so), and `needs accountable review` (the person accountable for
+a bot's merge request [reviews the bot's work](#reviewing-a-bots-work);
+a person's change in it needs an approval instead).
 
 A tier above `standard` applies when **any** of its conditions holds, a
 tier below it only when **all** of them do, so tiers that ask for more catch

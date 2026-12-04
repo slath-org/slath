@@ -402,6 +402,9 @@
     {%- endcall %}
     {%- call f::option("radio", "verdict-request_changes", "verdict", "request_changes", "Request changes", verdict.as_str() == "request_changes") %}{% endcall %}
     {%- endif %}
+    {%- if h.bot_review %}
+    {%- call f::option("radio", "verdict-accountable_review", "verdict", "accountable_review", "Review as the accountable person", verdict.as_str() == "accountable_review", "You answer for the bot's work here. Your review isn't an approval: it counts where a review tier asks for the accountable person's review.") %}{% endcall %}
+    {%- endif %}
     {%- if h.alone %}
     {%- call f::option("radio", "verdict-accountable_review", "verdict", "accountable_review", "Review as the only maintainer", verdict.as_str() == "accountable_review", "You're this repository's only maintainer, so your review of this revision counts in place of approvals. It isn't an approval. For sensitive paths, mark every file viewed first.") %}{% endcall %}
     {%- endif %}

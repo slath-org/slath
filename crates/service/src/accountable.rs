@@ -457,3 +457,184 @@ pub struct AccountableActions {
     /// Accept or decline the handover offered to them.
     pub answer: bool,
 }
+
+/// Only the accountable person records a review of a bot's work.
+pub(crate) const ONLY_ACCOUNTABLE: &str =
+    "Only the person accountable for it can record that review, for changes a bot made.";
+
+impl Services {
+    /// Which of `units` a bot made: a change version whose commit a bot's
+    /// push brought in or Slath wrote for a bot; a revision reviewed as a
+    /// whole when every commit of its range is such a commit (past
+    /// `limits.review_max_commits`, it isn't).
+    pub(crate) async fn bot_made(
+        &self,
+        m: &MergeRequest,
+        units: &[crate::tiers::Unit],
+    ) -> Result<std::collections::HashMap<Option<uuid::Uuid>, bool>> {
+        let dir = self.repo_path(m.repo_id);
+        let mut out = std::collections::HashMap::new();
+        for u in units {
+            let oids: Vec<String> = if u.id.is_some() {
+                vec![u.head.as_str().to_owned()]
+            } else {
+                let max = self.config.limits.review_max_commits;
+                let commits = slath_git::browse::messages_range(
+                    &self.runner,
+                    &dir,
+                    u.base.as_ref(),
+                    &u.head,
+                    max + 1,
+                )
+                .await
+                .map_err(ServiceError::internal)?;
+                if commits.is_empty() || commits.len() > max {
+                    out.insert(u.id, false);
+                    continue;
+                }
+                commits.iter().map(|(o, _)| o.as_str().to_owned()).collect()
+            };
+            let arrivals = slath_db::bot_commits::arrivals(&self.pool, m.repo_id, &oids).await?;
+            out.insert(
+                u.id,
+                oids.iter().all(|o| arrivals.iter().any(|a| &a.oid == o)),
+            );
+        }
+        Ok(out)
+    }
+
+    /// Whether `me` may record an accountable review of `m`'s bot work.
+    pub async fn offers_accountable_review(&self, m: &MergeRequest, me: UserId) -> Result<bool> {
+        if m.state != "open" {
+            return Ok(false);
+        }
+        match self.check_accountable_review(m, me, None).await {
+            Ok(()) => Ok(true),
+            Err(ServiceError::Invalid(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Refuses an accountable review unless the subject is the merge
+    /// request's accountable person and its current revision has a version
+    /// a bot made, for the whole merge request.
+    pub(crate) async fn check_accountable_review(
+        &self,
+        m: &MergeRequest,
+        me: UserId,
+        change: Option<&str>,
+    ) -> Result<()> {
+        if change.is_some_and(|c| !c.trim().is_empty()) {
+            return Err(ServiceError::invalid(
+                "change",
+                "accountable_review",
+                "The accountable person's review covers the whole merge request.",
+            ));
+        }
+        let refuse = || ServiceError::invalid("verdict", "accountable_review", ONLY_ACCOUNTABLE);
+        if self.accountable(m).await?.id() != Some(me) {
+            return Err(refuse());
+        }
+        let units = self.landing_units(m, m, None).await?;
+        if !self.bot_made(m, &units).await?.values().any(|b| *b) {
+            return Err(refuse());
+        }
+        Ok(())
+    }
+
+    /// The `accountable_review` requirement for the changes `needs` says
+    /// need it (bot-made ones; the tiers make person-made ones need an
+    /// approval instead), and whether the accountable person's review met
+    /// it; `None` when no change needs it.
+    pub(crate) async fn accountable_review_requirement(
+        &self,
+        m: &MergeRequest,
+        lands: &MergeRequest,
+        upto: Option<usize>,
+        needs: &(dyn Fn(Option<uuid::Uuid>) -> bool + Sync),
+        policy: Option<&crate::one_maintainer::PolicyReview>,
+    ) -> Result<Option<(crate::mr_reviews::Requirement, bool)>> {
+        use crate::mr_reviews::{met, unmet};
+        let units: Vec<_> = self
+            .landing_units(m, lands, upto)
+            .await?
+            .into_iter()
+            .filter(|u| needs(u.id))
+            .collect();
+        if units.is_empty() {
+            return Ok(None);
+        }
+        if let Some(p) = policy.filter(|p| p.review.is_some()) {
+            return Ok(Some((
+                met(
+                    "accountable_review",
+                    format!(
+                        "Reviewed by {} under the one-maintainer policy, for the bot's changes.",
+                        p.name
+                    ),
+                ),
+                false,
+            )));
+        }
+        let acc = self.accountable(m).await?;
+        let Some(who) = acc.id() else {
+            return Ok(Some((
+                unmet(
+                    "accountable_review",
+                    "Needs the accountable person's review of the bot's changes; nobody is accountable for it.",
+                    "Take responsibility",
+                ),
+                false,
+            )));
+        };
+        let name = acc.json()["name"].as_str().unwrap_or_default().to_owned();
+        let reviews = slath_db::mr_reviews::list(&self.pool, m.id).await?;
+        let latest = reviews
+            .iter()
+            .rev()
+            .find(|r| r.reviewer_id == Some(who) && r.verdict == "accountable_review");
+        let mut h = self.history(m, m.revisions).await?;
+        h.dismiss_stale = true;
+        let missing: Vec<String> = units
+            .iter()
+            .filter(|u| {
+                !latest.is_some_and(|r| match u.id {
+                    Some(k) => h.change_carried(r.revision_seq, k),
+                    None => h.carried_pub(r.revision_seq),
+                })
+            })
+            .map(|u| u.label.clone().unwrap_or_default())
+            .collect();
+        Ok(Some(if missing.is_empty() {
+            (
+                met(
+                    "accountable_review",
+                    format!("{name} reviewed the bot's changes as the accountable person."),
+                ),
+                true,
+            )
+        } else {
+            let on = missing
+                .iter()
+                .filter(|l| !l.is_empty())
+                .cloned()
+                .collect::<Vec<_>>();
+            // Changes are named only in a stack.
+            let tail = if on.is_empty() || units.len() == 1 {
+                String::new()
+            } else {
+                format!(": {}", on.join(", "))
+            };
+            (
+                unmet(
+                    "accountable_review",
+                    format!(
+                        "Needs {name}'s review as the accountable person for the bot's changes{tail}."
+                    ),
+                    "Review it as the accountable person",
+                ),
+                false,
+            )
+        }))
+    }
+}

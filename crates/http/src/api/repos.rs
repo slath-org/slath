@@ -1024,6 +1024,9 @@ pub struct TierBody {
     /// The owners of every touched area approve.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owners: bool,
+    /// The accountable person reviews a bot's work (never an approval).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accountable_review: bool,
 }
 
 /// A status context a tier requires, and whose statuses count.
@@ -1055,6 +1058,7 @@ impl From<slath_core::tiers::Tier> for TierBody {
                 .collect(),
             every_file_viewed: t.every_file_viewed,
             owners: t.owners,
+            accountable_review: t.accountable_review,
         }
     }
 }
@@ -1080,6 +1084,7 @@ impl From<TierBody> for slath_core::tiers::Tier {
                 .collect(),
             every_file_viewed: t.every_file_viewed,
             owners: t.owners,
+            accountable_review: t.accountable_review,
         }
     }
 }

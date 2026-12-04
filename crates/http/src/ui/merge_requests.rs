@@ -1527,6 +1527,9 @@ struct MrHeading {
     /// The viewer is the repository's one maintainer, the policy applies,
     /// and it's their own merge request: they may review it themselves.
     alone: bool,
+    /// The viewer is accountable for a bot's work here and may record
+    /// their review of it.
+    bot_review: bool,
 }
 
 /// The viewer's tool for command blocks: preselected when known (setting
@@ -1745,7 +1748,9 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
             href: None,
             form: Some((format!("{base}/draft"), "draft", "false")),
         }),
-        "approvals" | "changes_requested" | "sensitive_paths" if v.review && !v.reviewed => {
+        "approvals" | "changes_requested" | "sensitive_paths" | "accountable_review"
+            if v.review && !v.reviewed =>
+        {
             link("Review", "eye", "#review-form")
         }
         "approvals" if v.enable_policy.is_some() => Some(NextAction {
@@ -1818,6 +1823,11 @@ async fn heading(
             .one_maintainer
             .as_ref()
             .is_some_and(|o| o.applies && o.maintainer.as_ref().map(|(u, _)| *u) == me);
+    let bot_review = !alone
+        && match me {
+            Some(u) => state.services.offers_accountable_review(&m, u).await?,
+            None => false,
+        };
     let acts = state
         .services
         .accountable_actions(subject, a, &m, &mb.accountable)
@@ -1827,7 +1837,9 @@ async fn heading(
         author: me.is_some() && m.author_id == me,
         edit: perms.edit,
         merge: a.can(subject, Action::MrMerge),
-        review: (me.is_some() && a.can(subject, Action::MrReview) && m.author_id != me) || alone,
+        review: (me.is_some() && a.can(subject, Action::MrReview) && m.author_id != me)
+            || alone
+            || bot_review,
         push: a.can(subject, Action::RepoPush),
         update: state.services.may_update_branch(subject, a, &m).await,
         reviewed,
@@ -1952,6 +1964,7 @@ async fn heading(
     };
     Ok(MrHeading {
         alone,
+        bot_review,
         facts,
         commits,
         files,
@@ -2374,6 +2387,7 @@ async fn mr_page_showing(
         .render_markdown(subject, Some(&rc), &m.description)
         .await?;
     let summaries = state.services.revision_summaries(&m).await?;
+    let accountable_id = state.services.accountable(&m).await?.id();
     // Only those who may write a brief need to know whether it's a stack.
     let may_brief = slath_service::Services::may_write_brief(subject, &a, &m);
     let changes = if may_brief {
@@ -2452,6 +2466,9 @@ async fn mr_page_showing(
                     "approve" if v.review.deferred => ("approved", "users"),
                     "approve" => ("approved", "circle-check"),
                     "request_changes" => ("requested changes", "circle-x"),
+                    "accountable_review" if v.review.reviewer_id == accountable_id => {
+                        ("reviewed as the accountable person", "shield")
+                    }
                     "accountable_review" => ("reviewed as the only maintainer", "shield"),
                     _ => ("reviewed", "message-square"),
                 };

@@ -20147,6 +20147,10 @@
           "name"
         ],
         "properties": {
+          "accountable_review": {
+            "type": "boolean",
+            "description": "The accountable person reviews a bot's work (never an approval)."
+          },
           "approvals": {
             "type": [
               "integer",

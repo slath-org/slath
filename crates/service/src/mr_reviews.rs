@@ -209,6 +209,8 @@ pub(crate) fn unmet(key: &'static str, reason: impl Into<String>, fix: &str) -> 
                 | "facts"
                 | "viewed_files"
                 | "path_classes"
+                | "owners"
+                | "accountable_review"
         ) {
             "waiting"
         } else {
@@ -255,6 +257,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "path_classes" => "Path class approval required".to_owned(),
         "owners" if r.tone == "blocking" => "Owner files have errors".to_owned(),
         "owners" => "Owner approval required".to_owned(),
+        "accountable_review" => "Accountable review required".to_owned(),
         "tier" => "Review tiers can't be applied".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
@@ -379,6 +382,11 @@ impl History {
             }
             _ => false,
         }
+    }
+
+    /// [`Self::carried`], for other modules.
+    pub(crate) fn carried_pub(&self, seq: i32) -> bool {
+        self.carried(seq)
     }
 
     fn counts(&self, r: &Review) -> bool {
@@ -540,7 +548,23 @@ impl Services {
             )
         })?;
         if verdict == Verdict::AccountableReview {
-            self.check_one_maintainer(&a, &m, *me, change).await?;
+            // The one maintainer under the policy, or the accountable
+            // person for a bot's work.
+            if let Err(policy) = self.check_one_maintainer(&a, &m, *me, change).await
+                && let Err(own) = self.check_accountable_review(&m, *me, change).await
+            {
+                // The policy's message, unless a bot's work is what the
+                // reviewer may answer for.
+                let bots = self.landing_units(&m, &m, None).await?;
+                let bot_work = self.bot_made(&m, &bots).await?.values().any(|b| *b);
+                return Err(
+                    if self.effective_for(&m).await?.single_maintainer || !bot_work {
+                        policy
+                    } else {
+                        own
+                    },
+                );
+            }
         } else if verdict != Verdict::Comment && m.author_id == Some(*me) {
             return Err(ServiceError::invalid(
                 "verdict",
@@ -1316,13 +1340,7 @@ impl Services {
         let review = self
             .review_requirements(a, m, &eff, prefix.map(|p| p.len), &|id| applied.needed(id))
             .await?;
-        let review_kind = if review.by_policy {
-            "accountable"
-        } else if review.every_change_approved {
-            "independent"
-        } else {
-            "none"
-        };
+
         let coverage = review.coverage;
         let approvals_stuck = review.stuck;
         let mut by_policy = Vec::new();
@@ -1336,6 +1354,31 @@ impl Services {
             reqs.push(up_req);
         }
         let facts = self.mr_landing_facts(&a.repo, lands).await?;
+        // Under the one-maintainer policy, added hidden characters need
+        // the maintainer to have viewed every file before their review
+        // stands in for approvals.
+        if review.by_policy
+            && let Some(p) = review.policy.as_ref().filter(|p| !p.complete())
+            && facts.as_ref().is_some_and(|f| {
+                !f.hidden_characters.is_empty() || f.unchecked.contains(&"hidden_characters")
+            })
+            && let Some(r) = reqs.iter_mut().find(|r| r.key == "approvals")
+        {
+            let viewed = p
+                .review
+                .as_ref()
+                .map(|(_, c)| format!(": {} of {} are", c.files_viewed, c.files_total))
+                .unwrap_or_default();
+            *r = unmet(
+                "approvals",
+                format!(
+                    "Under the one-maintainer policy, {}'s review needs every file viewed, as it adds hidden characters{viewed}.",
+                    p.name
+                ),
+                "Review every file",
+            );
+            by_policy.retain(|k| *k != "approvals");
+        }
         if eff.protected
             && let Some((r, policy)) = self
                 .sensitive_requirement(lands, &review.maintainers, review.policy.as_ref())
@@ -1401,6 +1444,21 @@ impl Services {
             }
             reqs.push(o.requirement.clone());
         }
+        let mut by_accountable = false;
+        if !applied.accountable.is_empty()
+            && let Some((r, met_by_review)) = self
+                .accountable_review_requirement(
+                    m,
+                    lands,
+                    prefix.map(|p| p.len),
+                    &|id| applied.accountable.get(&id).copied().unwrap_or(false),
+                    review.policy.as_ref(),
+                )
+                .await?
+        {
+            by_accountable = met_by_review;
+            reqs.push(r);
+        }
         if eff.protected && eff.require_viewed_files {
             let (r, policy) =
                 crate::fact_rules::viewed_requirement(coverage.as_ref(), review.policy.as_ref());
@@ -1465,6 +1523,13 @@ impl Services {
         } else {
             met("identity", "Every commit belongs to one change.")
         });
+        let review_kind = if review.every_change_approved && !review.by_policy {
+            "independent"
+        } else if review.by_policy || by_accountable {
+            "accountable"
+        } else {
+            "none"
+        };
         Ok(Mergeability {
             mergeable: reqs.iter().all(|r| r.state == "met"),
             requirements: reqs,

@@ -52,6 +52,12 @@ pub(crate) struct Applied {
     /// Whether each change needs its owners' approvals, by change ID;
     /// changes not listed follow the protection.
     pub owners: HashMap<Option<uuid::Uuid>, bool>,
+    /// The bot-made changes whose tier needs the accountable person's
+    /// review, by change ID.
+    pub accountable: HashMap<Option<uuid::Uuid>, bool>,
+    /// The tiers made people's changes need an approval in place of the
+    /// accountable person's review.
+    pub person_made: Vec<String>,
     /// The `tier` requirement; `None` without tiers.
     pub requirement: Option<Requirement>,
 }
@@ -364,6 +370,8 @@ impl Services {
             eff: eff.clone(),
             needed: HashMap::new(),
             owners: HashMap::new(),
+            accountable: HashMap::new(),
+            person_made: Vec::new(),
             requirement: None,
         };
         if !eff.protected || eff.tiers.is_empty() {
@@ -408,6 +416,13 @@ impl Services {
             .collect();
         let by = self.author_kinds(m).await?;
         let units = self.landing_units(m, lands, upto).await?;
+        // Who made each change matters only where a tier asks for the
+        // accountable person's review.
+        let bot_made = if list.iter().any(|t| t.accountable_review) {
+            self.bot_made(m, &units).await?
+        } else {
+            HashMap::new()
+        };
         let mut selected: Vec<(Option<String>, Selected)> = Vec::new();
         let mut top: Option<Selected> = None;
         let required = usize::try_from(eff.required_approvals).unwrap_or(0);
@@ -437,6 +452,21 @@ impl Services {
                 None => required,
                 Some(k) if above => usize::from(k).max(required),
                 Some(k) => usize::from(k),
+            };
+            // The accountable person's review is for a bot's work; a
+            // person's own change needs an approval in its place.
+            let needed = if tier.accountable_review {
+                if bot_made.get(&id).copied().unwrap_or(false) {
+                    applied.accountable.insert(id, true);
+                    needed
+                } else {
+                    if let Some(l) = &label {
+                        applied.person_made.push(l.clone());
+                    }
+                    needed.max(1)
+                }
+            } else {
+                needed
             };
             applied.needed.insert(id, needed);
             // Tiers above standard keep the protection's owners; those

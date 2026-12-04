@@ -92,6 +92,9 @@ pub struct Tier {
     /// The owners of every touched area approve.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub owners: bool,
+    /// The accountable person reviews a bot's work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accountable_review: bool,
 }
 
 impl Tier {
@@ -204,6 +207,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
                 || !t.checks.is_empty()
                 || t.every_file_viewed
                 || t.owners
+                || t.accountable_review
             {
                 return Err(err(
                     None,
@@ -524,6 +528,10 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
                 t.every_file_viewed = true;
                 continue;
             }
+            if lower == "needs accountable review" {
+                t.accountable_review = true;
+                continue;
+            }
             if lower == "needs owners" {
                 t.owners = true;
                 continue;
@@ -553,7 +561,7 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
                 return Err(err(
                     n,
                     format!(
-                        "“{clause}” isn't a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, needs owners, checks, or every file viewed."
+                        "“{clause}” isn't a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, needs owners, needs accountable review, checks, or every file viewed."
                     ),
                 ));
             }
@@ -647,6 +655,9 @@ pub fn format_line(t: &Tier) -> String {
     if t.owners {
         parts.push("needs owners".to_owned());
     }
+    if t.accountable_review {
+        parts.push("needs accountable review".to_owned());
+    }
     if t.every_file_viewed {
         parts.push("every file viewed".to_owned());
     }
@@ -733,6 +744,17 @@ mod tests {
             "bot-deps: only dependencies; by bot; needs 0 approvals"
         );
         assert!(validate(&t, 1).is_ok());
+    }
+
+    #[test]
+    fn a_tier_can_need_the_accountable_persons_review() {
+        let t = parse("bot-docs: by bot; only docs; needs 0 approvals; needs accountable review")
+            .unwrap();
+        assert!(t[0].accountable_review);
+        assert_eq!(
+            format(&t),
+            "bot-docs: only docs; by bot; needs 0 approvals; needs accountable review"
+        );
     }
 
     #[test]
