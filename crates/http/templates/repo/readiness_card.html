@@ -38,9 +38,9 @@
         <summary>{% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
         {%- if let Some(f) = r.fix %}<p class="requirement-fix">{{ f }}.</p>{% endif %}
         {%- if areas %}
-        <ul class="requirement-fix plain-list" aria-label="Areas">
+        <ul class="requirement-fix requirement-parts" aria-label="Areas">
         {%- for a in h.card.owner_areas %}
-          <li>{% call m::tone_icon(ctx, a.tone()) %}{% endcall %}<span><code>{{ a.area }}</code>: {{ a.describe() }}</span></li>
+          <li class="requirement-part tone-{{ a.tone() }}">{% call m::tone_icon(ctx, a.tone()) %}{% endcall %}<span><code>{{ a.area }}</code>: {{ a.describe() }}</span></li>
         {%- endfor %}
         </ul>
         {%- endif %}

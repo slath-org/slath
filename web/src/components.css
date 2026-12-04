@@ -1589,6 +1589,18 @@ h1 > bdi code,
 .requirement-files > ul {
   margin-block-start: var(--space-1);
 }
+/* A requirement's parts, such as owner areas: status lines of their own,
+   each an icon and its words. */
+.requirement-parts {
+  list-style: none;
+  padding: 0;
+}
+.requirement-part {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-block: var(--space-1);
+}
 /* The tones: icon and words, the color only adds to them. */
 .tone-done > svg,
 .tone-done > details > summary > svg,
