@@ -432,6 +432,10 @@ fn conf_agent_04_private_read_rows_of_the_matrix_agree_with_the_api() {
     replay("private");
 }
 
+/// A matrix row to replay: the line, the token (none: anonymous), and the
+/// status the policy expects of `get_repo`.
+type Row<'a> = (&'a str, Option<&'a str>, u16);
+
 /// Replays the matrix's `repo.read` rows for one visibility through every
 /// tool and its REST operation (one test per visibility, so they run in
 /// parallel).
@@ -457,11 +461,10 @@ fn replay(visibility: &str) {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/core/tests/matrix.csv"),
     )
     .unwrap();
-    let mut c = s.client();
-    let mut failures = Vec::new();
-    let mut rows = 0;
+    // The rows to replay, grouped by the repository's state: rows of one
+    // state differ only in their token, so they run in parallel.
+    let mut groups: Vec<((&str, &str), Vec<Row<'_>>)> = Vec::new();
     let mut task_rows = 0;
-    let mut allowed = 0;
     for line in matrix.lines().filter(|l| l.starts_with("repo.read,")) {
         let cols: Vec<&str> = line.split(',').collect();
         let (vis, state, subject, role, credential, expect) =
@@ -476,9 +479,6 @@ fn replay(visibility: &str) {
         {
             continue;
         }
-        s.db.execute(&format!(
-            "UPDATE repositories SET visibility = '{vis}', state = '{state}' WHERE name = 'proj'"
-        ));
         let token = match subject {
             "anon" => None,
             _ => Some(
@@ -489,28 +489,65 @@ fn replay(visibility: &str) {
                     .unwrap_or_else(|| panic!("no token for {line}")),
             ),
         };
-        rows += 1;
         task_rows += usize::from(credential.starts_with("task"));
         let want = match expect {
             "allow" => 200,
             "deny_hidden" => 404,
             _ => 403,
         };
-        for (tool, args, rest) in &calls {
-            let r = c.api("GET", rest, token, None);
-            let api = outcome(r.status, &r.body);
-            let mcp = tool_outcome(&mut c, token, tool, args);
-            if api != mcp {
-                failures.push(format!("{line} {tool}: API {api:?}, MCP {mcp:?}"));
-            }
-            if *tool == "get_repo" {
-                if mcp.0 == 200 {
-                    allowed += 1;
-                }
-                if mcp.0 != want {
-                    failures.push(format!("{line} {tool}: got {}, policy {want}", mcp.0));
-                }
-            }
+        match groups.iter_mut().find(|(k, _)| *k == (vis, state)) {
+            Some((_, g)) => g.push((line, token, want)),
+            None => groups.push(((vis, state), vec![(line, token, want)])),
+        }
+    }
+    let rows: usize = groups.iter().map(|(_, g)| g.len()).sum();
+    let mut failures = Vec::new();
+    let mut allowed = 0;
+    for ((vis, state), group) in &groups {
+        s.db.execute(&format!(
+            "UPDATE repositories SET visibility = '{vis}', state = '{state}' WHERE name = 'proj'"
+        ));
+        let results: Vec<(Vec<String>, usize)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = group
+                .chunks(group.len().div_ceil(8).max(1))
+                .map(|chunk| {
+                    let calls = &calls;
+                    let s = &s;
+                    scope.spawn(move || {
+                        let mut c = s.client();
+                        let mut failures = Vec::new();
+                        let mut allowed = 0;
+                        for (line, token, want) in chunk {
+                            for (tool, args, rest) in calls {
+                                let r = c.api("GET", rest, *token, None);
+                                let api = outcome(r.status, &r.body);
+                                let mcp = tool_outcome(&mut c, *token, tool, args);
+                                if api != mcp {
+                                    failures
+                                        .push(format!("{line} {tool}: API {api:?}, MCP {mcp:?}"));
+                                }
+                                if *tool == "get_repo" {
+                                    if mcp.0 == 200 {
+                                        allowed += 1;
+                                    }
+                                    if mcp.0 != *want {
+                                        failures.push(format!(
+                                            "{line} {tool}: got {}, policy {want}",
+                                            mcp.0
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                        (failures, allowed)
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for (f, a) in results {
+            failures.extend(f);
+            allowed += a;
         }
     }
     assert!(rows >= 12, "only {rows} matrix rows replayed");
