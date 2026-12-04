@@ -18606,6 +18606,13 @@
             },
             "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`, `bot_sign_offs`; others are 422\n`fact_rules`."
           },
+          "owners_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`org/team` of the repository's organization whose members may\napprove for any owner; unknown teams are 422 `owners_override`."
+          },
           "pattern": {
             "type": "string"
           },
@@ -18619,6 +18626,10 @@
           },
           "require_mr": {
             "type": "boolean"
+          },
+          "require_owners": {
+            "type": "boolean",
+            "description": "The owners of every area a merge request touches approve."
           },
           "require_resolved_threads": {
             "type": "boolean"
@@ -18761,7 +18772,8 @@
           "fact_rules",
           "require_viewed_files",
           "class_rules",
-          "tiers"
+          "tiers",
+          "require_owners"
         ],
         "properties": {
           "block_deletion": {
@@ -18805,6 +18817,13 @@
           "id": {
             "type": "string"
           },
+          "owners_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`org/team` whose members may approve for any owner; null for none."
+          },
           "pattern": {
             "type": "string",
             "description": "Glob on the short branch name (`*` doesn't cross `/`)."
@@ -18819,6 +18838,10 @@
           },
           "require_mr": {
             "type": "boolean"
+          },
+          "require_owners": {
+            "type": "boolean",
+            "description": "The owners of every area a merge request touches approve\n(`OWNERS.toml` files on the default branch)."
           },
           "require_resolved_threads": {
             "type": "boolean"
@@ -20080,6 +20103,10 @@
               "type": "string"
             },
             "description": "Path classes every changed path is in one of."
+          },
+          "owners": {
+            "type": "boolean",
+            "description": "The owners of every touched area approve."
           },
           "reported": {
             "type": "array",

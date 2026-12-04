@@ -18,6 +18,7 @@ test("a protection rule opens in the form to change it", async ({ page }, info) 
   await tapOrClick(page, page.getByRole("checkbox", { name: "Require resolved threads" }));
   await tapOrClick(page, page.getByText("Stricter review for some changes"));
   await tapOrClick(page, page.getByRole("checkbox", { name: "Deletes tests" }));
+  await tapOrClick(page, page.getByRole("checkbox", { name: "Owners of every touched area approve" }));
   await page.getByLabel(/Required status checks/).fill("ci/build by alice\nlint");
   await tapOrClick(page, page.getByRole("button", { name: "Save rule" }));
   await expectConfirmed(page);
@@ -32,6 +33,7 @@ test("a protection rule opens in the form to change it", async ({ page }, info) 
   await expect(page.getByRole("checkbox", { name: "Require merge requests" })).not.toBeChecked();
   // The stricter review it asks for shows unfolded.
   await expect(page.getByRole("checkbox", { name: "Deletes tests" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Owners of every touched area approve" })).toBeChecked();
   await expect(page.getByLabel(/Required status checks/)).toHaveValue("ci/build by alice\nlint");
   await expectAccessible(page);
 
@@ -42,6 +44,7 @@ test("a protection rule opens in the form to change it", async ({ page }, info) 
   await expect(row).toContainText("2 approvals");
   await expect(row).not.toContainText("threads resolved");
   await expect(row).toContainText("a person approves when it deletes tests");
+  await expect(row).toContainText("owners of every touched area approve");
   await expect(row).toContainText("ci/build by alice; lint");
 
   await tapOrClick(page, row.getByRole("button", { name: `Remove rule ${pattern}` }));

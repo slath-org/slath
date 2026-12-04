@@ -1333,6 +1333,8 @@ struct ProtectionsSettings<'a> {
     class_rules: Vec<String>,
     /// Per rule: its tiers' names ("high, standard, docs"), empty without.
     tiers: Vec<String>,
+    /// Per rule: the team that may approve for any owner, empty without.
+    owners_overrides: Vec<String>,
     /// Tiers needing no approvals may apply in this repository.
     allow_tier_without_review: bool,
     message: Option<&'a str>,
@@ -1381,6 +1383,9 @@ struct RuleValues {
     class_rules: String,
     /// One tier per line, as typed.
     tiers: String,
+    require_owners: bool,
+    /// `org/team`, as typed.
+    owners_override: String,
     single_maintainer: bool,
     bot_merge_allowlist: String,
     /// One per line, as typed.
@@ -1408,6 +1413,8 @@ impl Default for RuleValues {
             require_viewed_files: false,
             class_rules: String::new(),
             tiers: String::new(),
+            require_owners: false,
+            owners_override: String::new(),
             single_maintainer: false,
             bot_merge_allowlist: String::new(),
             required_checks: String::new(),
@@ -1425,7 +1432,7 @@ impl RuleValues {
         checks: &[String],
         bots: &str,
         classes: &[String],
-        tiers: &str,
+        (tiers, owners_override): (&str, &str),
     ) -> Self {
         Self {
             editing: Some(r.pattern.clone()),
@@ -1444,6 +1451,8 @@ impl RuleValues {
             require_viewed_files: r.require_viewed_files,
             class_rules: classes.join("\n"),
             tiers: tiers.to_owned(),
+            require_owners: r.require_owners,
+            owners_override: owners_override.to_owned(),
             single_maintainer: r.single_maintainer,
             bot_merge_allowlist: bots.to_owned(),
             required_checks: checks.join("\n"),
@@ -1471,6 +1480,8 @@ impl RuleValues {
             require_viewed_files: f.require_viewed_files.is_some(),
             class_rules: f.class_rules.clone(),
             tiers: f.tiers.clone(),
+            require_owners: f.require_owners.is_some(),
+            owners_override: f.owners_override.clone(),
             single_maintainer: f.single_maintainer.is_some(),
             bot_merge_allowlist: f.bot_merge_allowlist.clone(),
             required_checks: f.required_checks.clone(),
@@ -1491,7 +1502,11 @@ impl RuleValues {
 
     /// Whether the stricter review it asks for is shown unfolded.
     fn stricter(&self) -> bool {
-        !self.fact_rules.is_empty() || self.require_viewed_files || !self.class_rules.is_empty()
+        !self.fact_rules.is_empty()
+            || self.require_viewed_files
+            || !self.class_rules.is_empty()
+            || self.require_owners
+            || !self.owners_override.is_empty()
     }
 }
 
@@ -1541,7 +1556,15 @@ async fn protections_page(
     let mut class_lines: Vec<Vec<String>> = Vec::new();
     let mut tier_lines: Vec<String> = Vec::new();
     let mut tier_names: Vec<String> = Vec::new();
+    let mut override_names: Vec<String> = Vec::new();
     for r in &rules {
+        override_names.push(
+            state
+                .services
+                .owners_override_name(r)
+                .await?
+                .unwrap_or_default(),
+        );
         let tiers = state.services.tier_names(r).await?;
         tier_names.push(
             slath_core::tiers::ordered(&tiers, 0)
@@ -1583,7 +1606,7 @@ async fn protections_page(
                     &check_lines[i],
                     &bot_mergers[i],
                     &class_lines[i],
-                    &tier_lines[i],
+                    (&tier_lines[i], &override_names[i]),
                 )
             })
             .unwrap_or_default(),
@@ -1599,6 +1622,7 @@ async fn protections_page(
         fact_rules,
         class_rules: class_lines.iter().map(|l| l.join("; ")).collect(),
         tiers: tier_names,
+        owners_overrides: override_names,
         allow_tier_without_review: a.repo.allow_tier_without_review,
         rules,
         message,
@@ -1679,6 +1703,10 @@ struct RuleForm {
     /// One tier per line (`slath_core::tiers::parse`).
     #[serde(default)]
     tiers: String,
+    require_owners: Option<String>,
+    /// `org/team`, or empty.
+    #[serde(default)]
+    owners_override: String,
     /// Bot names, separated by commas or spaces.
     #[serde(default)]
     bot_merge_allowlist: String,
@@ -1768,6 +1796,8 @@ async fn save_protection(
                 require_viewed_files: f.require_viewed_files.is_some(),
                 class_rules: parse_checks(&f.class_rules),
                 tiers,
+                require_owners: f.require_owners.is_some(),
+                owners_override: f.owners_override.clone(),
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())

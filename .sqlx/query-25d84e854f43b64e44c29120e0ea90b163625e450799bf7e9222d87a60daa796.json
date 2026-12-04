@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
+  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, require_owners, owners_override, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
   "describe": {
     "columns": [
       {
@@ -247,6 +247,28 @@
       },
       {
         "ordinal": 22,
+        "name": "require_owners",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "require_owners"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "owners_override",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "owners_override"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -285,8 +307,10 @@
       false,
       false,
       false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "00078162c15cdb4c66c209e88cc35db37f64d1f6fa57daa0f134093f632e0568"
+  "hash": "25d84e854f43b64e44c29120e0ea90b163625e450799bf7e9222d87a60daa796"
 }

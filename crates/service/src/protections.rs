@@ -96,6 +96,11 @@ pub struct Effective {
     /// The patterns of the matching rules that define tiers; more than one
     /// blocks merging, as tiers aren't combined.
     pub tier_rules: Vec<String>,
+    /// Any rule's: the owners of every touched area approve.
+    pub require_owners: bool,
+    /// The team whose members may approve for any owner: only one every
+    /// matching rule names.
+    pub owners_override: Option<uuid::Uuid>,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -211,6 +216,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         ..Effective::default()
     };
     let mut bots: Option<Vec<UserId>> = None;
+    let mut overrides: Option<Option<uuid::Uuid>> = None;
     for r in rules
         .iter()
         .filter(|r| glob_match(r.pattern.as_bytes(), branch))
@@ -236,6 +242,11 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         e.ready_waits_for_checks |= r.ready_waits_for_checks;
         e.single_maintainer &= r.single_maintainer;
         e.require_viewed_files |= r.require_viewed_files;
+        e.require_owners |= r.require_owners;
+        overrides = Some(match overrides {
+            None => r.owners_override,
+            Some(o) => o.filter(|t| r.owners_override == Some(*t)),
+        });
         let tiers = tiers_of(r);
         if !tiers.is_empty() {
             e.tier_rules.push(r.pattern.clone());
@@ -280,6 +291,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         }
     }
     e.bot_mergers = bots.unwrap_or_default();
+    e.owners_override = overrides.flatten();
     if !e.protected {
         e.bots_count_as_approvers = false;
         e.single_maintainer = false;
@@ -339,6 +351,10 @@ pub struct RuleInput {
     pub class_rules: Vec<(String, Vec<String>)>,
     /// Review tiers, most demanding first, with reporters by name.
     pub tiers: Vec<slath_core::tiers::Tier>,
+    /// The owners of every touched area approve.
+    pub require_owners: bool,
+    /// `org/team` whose members may approve for any owner; empty for none.
+    pub owners_override: String,
 }
 
 /// Whether `s` is a valid status context.
@@ -494,6 +510,10 @@ impl Services {
             .check_tiers(&r.tiers, u8::try_from(r.required_approvals).unwrap_or(0))
             .await?;
         let tiers_json = serde_json::to_value(&tiers).map_err(ServiceError::internal)?;
+        let owners_override = match r.owners_override.trim().trim_start_matches('@') {
+            "" => None,
+            team => Some(self.repo_team(&a, "owners_override", team).await?),
+        };
         slath_db::protections::upsert(
             &self.pool,
             a.repo.id,
@@ -519,6 +539,8 @@ impl Services {
                 require_viewed_files: r.require_viewed_files,
                 class_rules: &class_rules_json,
                 tiers: &tiers_json,
+                require_owners: r.require_owners,
+                owners_override,
             },
         )
         .await?;
@@ -548,6 +570,8 @@ impl Services {
                 "require_viewed_files": r.require_viewed_files,
                 "class_rules": class_rules_json,
                 "tiers": tiers_json,
+                "require_owners": r.require_owners,
+                "owners_override": owners_override,
             }),
         )
         .await;
@@ -590,6 +614,14 @@ impl Services {
             }
         }
         Ok(out)
+    }
+
+    /// A rule's override team as `org/team`, if it names one that exists.
+    pub async fn owners_override_name(&self, p: &Protection) -> Result<Option<String>> {
+        Ok(match p.owners_override {
+            Some(t) => slath_db::teams::full_name(&self.pool, t).await?,
+            None => None,
+        })
     }
 
     /// A rule's tiers with reporters by name.
@@ -853,6 +885,8 @@ mod tests {
             require_viewed_files: false,
             class_rules: serde_json::json!([]),
             tiers: serde_json::json!([]),
+            require_owners: false,
+            owners_override: None,
             created_at: time::OffsetDateTime::UNIX_EPOCH,
         }
     }

@@ -89,6 +89,9 @@ pub struct Tier {
     pub checks: Vec<Check>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub every_file_viewed: bool,
+    /// The owners of every touched area approve.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owners: bool,
 }
 
 impl Tier {
@@ -200,6 +203,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
                 || t.approvals.is_some()
                 || !t.checks.is_empty()
                 || t.every_file_viewed
+                || t.owners
             {
                 return Err(err(
                     None,
@@ -520,6 +524,10 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
                 t.every_file_viewed = true;
                 continue;
             }
+            if lower == "needs owners" {
+                t.owners = true;
+                continue;
+            }
             if let Some(v) = lower.strip_prefix("needs ") {
                 let Some(k) = count(v.trim(), "approval").and_then(|k| u8::try_from(k).ok()) else {
                     return Err(err(n, format!("“{clause}”: write “needs 2 approvals”.")));
@@ -545,7 +553,7 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
                 return Err(err(
                     n,
                     format!(
-                        "“{clause}” isn't a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, checks, or every file viewed."
+                        "“{clause}” isn't a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, needs owners, checks, or every file viewed."
                     ),
                 ));
             }
@@ -636,6 +644,9 @@ pub fn format_line(t: &Tier) -> String {
         }
         parts.push(s);
     }
+    if t.owners {
+        parts.push("needs owners".to_owned());
+    }
     if t.every_file_viewed {
         parts.push("every file viewed".to_owned());
     }
@@ -722,6 +733,19 @@ mod tests {
             "bot-deps: only dependencies; by bot; needs 0 approvals"
         );
         assert!(validate(&t, 1).is_ok());
+    }
+
+    #[test]
+    fn a_tier_can_need_owners() {
+        let t = parse("security: changes secrets; needs 1 approval; needs owners").unwrap();
+        assert!(t[0].owners);
+        assert_eq!(
+            format(&t),
+            "security: changes secrets; needs 1 approval; needs owners"
+        );
+        let mut s = std_();
+        s.owners = true;
+        assert!(validate(&[s], 1).is_err());
     }
 
     #[test]

@@ -977,6 +977,11 @@ pub struct ProtectionRule {
     /// Review tiers, most demanding first; `standard` stands for this
     /// rule's own requirements (last when it isn't listed). Empty: no tiers.
     pub tiers: Vec<TierBody>,
+    /// The owners of every area a merge request touches approve
+    /// (`OWNERS.toml` files on the default branch).
+    pub require_owners: bool,
+    /// `org/team` whose members may approve for any owner; null for none.
+    pub owners_override: Option<String>,
 }
 
 /// A review tier, or the `standard` marker (a name and nothing else).
@@ -1016,6 +1021,9 @@ pub struct TierBody {
     pub checks: Vec<TierCheckBody>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub every_file_viewed: bool,
+    /// The owners of every touched area approve.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owners: bool,
 }
 
 /// A status context a tier requires, and whose statuses count.
@@ -1046,6 +1054,7 @@ impl From<slath_core::tiers::Tier> for TierBody {
                 })
                 .collect(),
             every_file_viewed: t.every_file_viewed,
+            owners: t.owners,
         }
     }
 }
@@ -1070,6 +1079,7 @@ impl From<TierBody> for slath_core::tiers::Tier {
                 })
                 .collect(),
             every_file_viewed: t.every_file_viewed,
+            owners: t.owners,
         }
     }
 }
@@ -1103,11 +1113,13 @@ impl ProtectionRule {
             .into_iter()
             .map(TierBody::from)
             .collect();
+        let owners_override = state.services.owners_override_name(&p).await?;
         Ok(Self {
             status_reporters,
             bot_merge_allowlist,
             class_rules,
             tiers,
+            owners_override,
             ..p.into()
         })
     }
@@ -1127,6 +1139,8 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             require_viewed_files: p.require_viewed_files,
             class_rules: Vec::new(),
             tiers: Vec::new(),
+            require_owners: p.require_owners,
+            owners_override: None,
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1487,6 +1501,13 @@ pub struct PostProtection {
     /// `standard` can't use `reported`. Problems are 422 `tiers`.
     #[serde(default)]
     pub tiers: Vec<TierBody>,
+    /// The owners of every area a merge request touches approve.
+    #[serde(default)]
+    pub require_owners: bool,
+    /// `org/team` of the repository's organization whose members may
+    /// approve for any owner; unknown teams are 422 `owners_override`.
+    #[serde(default)]
+    pub owners_override: Option<String>,
 }
 
 const fn one() -> i32 {
@@ -1551,6 +1572,8 @@ pub async fn post_protection(
                     .map(|c| (c.class, c.approvers))
                     .collect(),
                 tiers: p.tiers.into_iter().map(Into::into).collect(),
+                require_owners: p.require_owners,
+                owners_override: p.owners_override.unwrap_or_default(),
             },
         )
         .await?;
