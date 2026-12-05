@@ -97,6 +97,19 @@ dl.facts {
   padding-inline-start: var(--space-4);
   text-indent: calc(-1 * var(--space-4));
 }
+/* An entry with a line under it, such as a path class's description,
+   keeps that line close and stands apart from the entries around it, so
+   each line goes with the entry above it. */
+.details-column dl.facts .plain-list li:has(> .item-meta) {
+  row-gap: 0;
+}
+.details-column dl.facts .plain-list li > .item-meta {
+  flex-basis: 100%;
+}
+.details-column dl.facts .plain-list li + li:has(> .item-meta),
+.details-column dl.facts .plain-list li:has(> .item-meta) + li {
+  margin-block-start: var(--space-3);
+}
 
 /* More results: buttons for the previous and next page below the list. */
 nav.pager-nav {

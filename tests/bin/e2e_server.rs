@@ -1027,12 +1027,15 @@ fn main() {
         "fn main() {\n    println!(\"hello\");\n}\n",
     )
     .unwrap();
-    // A description for the built-in dependencies class, which the facts
-    // fixture's Cargo.lock is in.
+    // Descriptions for the built-in dependencies class and a class of
+    // shell scripts, which the facts fixture's Cargo.lock and run.sh are
+    // in: two described classes in a row.
     std::fs::create_dir_all(w.join(".slath")).unwrap();
     std::fs::write(
         w.join(".slath/paths.toml"),
-        "[dependencies]\npaths = []\ndescription = \"Pin new dependencies to an exact version.\"\n",
+        "[dependencies]\npaths = []\ndescription = \"Pin new dependencies to an exact version.\"\n\n\
+         [scripts]\npaths = [\"**/*.sh\"]\n\
+         description = \"Scripts run on every developer's machine: keep them to POSIX sh.\"\n",
     )
     .unwrap();
     git.ok(w, &["add", "-A"]);

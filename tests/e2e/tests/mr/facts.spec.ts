@@ -5,7 +5,7 @@
 // merge request's page and on its change's page, with only the facts that
 // apply and the rest of a long list folded, opened by tap, click, or the
 // keyboard. Exactness is tested through the API (compat suite).
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../../fixtures";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Facts" });
@@ -32,6 +32,17 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   // the description the repository gave it, labeled as its text.
   await expect(p).toContainText("dependencies (Cargo.lock)");
   await expect(p).toContainText("From .slath/paths.toml: Pin new dependencies to an exact version.");
+  // Each description goes with the class above it: closer to it than to
+  // the next class.
+  const classes = p.getByRole("definition").filter({ hasText: "scripts (run.sh)" }).getByRole("listitem");
+  await expect(classes).toHaveCount(2);
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const first = await box(classes.nth(0).locator("span").first());
+  const description = await box(classes.nth(0).locator("p"));
+  const next = await box(classes.nth(1).locator("span").first());
+  const within = description.y - (first.y + first.height);
+  const between = next.y - (description.y + description.height);
+  expect(within).toBeLessThan(between);
   await expect(p).toContainText("Cargo.lock: added alpha 1.0.0");
   await expect(p).toContainText("run.sh: new executable file");
   // Five packages show; the other three fold in place, as the list's last
