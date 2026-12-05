@@ -313,3 +313,79 @@ fn conf_agent_14_a_lockfile_that_cant_be_read_is_named_not_guessed() {
         "{notes:?}"
     );
 }
+
+#[test]
+fn conf_agent_14_bazel_files_are_dependencies_in_any_directory() {
+    let s = TestServer::start();
+    let alice = token(&s, "alice");
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    let url = s.url(&DEMO);
+    git.ok(&w, &["init", "-q", "-b", "main"]);
+    write(&w, "MODULE.bazel", b"module(name = \"m\")\n");
+    write(&w, "src/lib.rs", b"fn a() {}\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "init"]);
+    git.ok(&w, &["push", "-q", &url, "main"]);
+    git.ok(&w, &["switch", "-q", "-c", "git-stack"]);
+    // First: the root module changes and a nested lockfile is added.
+    write(
+        &w,
+        "MODULE.bazel",
+        b"module(name = \"m\", version = \"1\")\n",
+    );
+    write(&w, "tools/MODULE.bazel.lock", b"{}\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "First"]);
+    // Second: the workspace files, and Bazel's build files, which are no
+    // dependency manifests and stay in no class.
+    write(&w, "WORKSPACE", b"\n");
+    write(&w, "third_party/WORKSPACE.bazel", b"\n");
+    write(&w, "a/b/WORKSPACE.bzlmod", b"\n");
+    write(&w, "BUILD", b"\n");
+    write(&w, "src/BUILD.bazel", b"\n");
+    write(&w, "tools/defs.bzl", b"\n");
+    write(&w, ".bazelrc", b"build --jobs=4\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Second"]);
+    git.ok(&w, &["push", "-q", &url, "git-stack"]);
+
+    let paths = [
+        "MODULE.bazel",
+        "WORKSPACE",
+        "a/b/WORKSPACE.bzlmod",
+        "third_party/WORKSPACE.bazel",
+        "tools/MODULE.bazel.lock",
+    ];
+    let deps: Vec<Value> = paths
+        .iter()
+        .map(|p| {
+            json!({"path": p, "ecosystem": "bazel", "packages": false,
+                   "added": [], "removed": [], "updated": []})
+        })
+        .collect();
+    for branch in with_jj_and_mixed(d.path(), &url, "git-stack") {
+        let r = api(
+            &s,
+            &alice,
+            "POST",
+            "/alice/demo/merge-requests",
+            Some(json!({"source_branch": branch, "title": branch})),
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+        let path = format!("/alice/demo/merge-requests/{}", r.json()["number"]);
+        eventually(&s, "no first revision", || {
+            api(&s, &alice, "GET", &path, None).json()["revisions"] == 1
+        });
+        let f = api(&s, &alice, "GET", &format!("{path}/facts"), None).json();
+        assert_eq!(f["dependencies"], json!(deps), "{branch}: {f}");
+        assert_eq!(
+            f["classes"],
+            json!([{"class": "dependencies", "paths": paths}]),
+            "{branch}: {f}"
+        );
+        assert_eq!(f["incomplete"], json!([]), "{branch}");
+    }
+}

@@ -51,6 +51,11 @@ pub const DEPENDENCIES: &[&str] = &[
     "**/build.gradle.kts",
     "**/gradle.lockfile",
     "**/flake.lock",
+    "**/MODULE.bazel",
+    "**/MODULE.bazel.lock",
+    "**/WORKSPACE",
+    "**/WORKSPACE.bazel",
+    "**/WORKSPACE.bzlmod",
 ];
 
 /// Container build and compose files; the built-in class `containers`.
@@ -427,6 +432,8 @@ mod tests {
             "requirements.txt",
             "flake.lock",
             "x/build.gradle.kts",
+            "MODULE.bazel",
+            "third_party/WORKSPACE.bzlmod",
         ] {
             assert!(crate::facts::dependency_file(f.as_bytes()).is_some());
             assert!(c.of(f.as_bytes()).contains(&"dependencies"), "{f}");

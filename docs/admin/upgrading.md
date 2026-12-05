@@ -222,6 +222,12 @@ same way, but you have to rename those yourself.
   `[limits] review_max_commits` (for sign-offs by bots). Large open merge
   requests into such branches may need a person's approval they didn't
   need before. `slath upgrade --check` lists this step.
+- **Bazel files are dependency files.** `MODULE.bazel`,
+  `MODULE.bazel.lock`, `WORKSPACE`, `WORKSPACE.bazel`, and
+  `WORKSPACE.bzlmod`, in any folder, now appear in the Dependencies fact
+  and the built-in path class `dependencies`, so branch protection rules
+  on either now also apply to changes of these files. `slath upgrade
+  --check` lists this step.
 
 ## Coming from a preview
 

@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Bazel's `MODULE.bazel`, `MODULE.bazel.lock`, and `WORKSPACE` files count as dependency files in facts and the `dependencies` path class.
 - Settings → Owners shows owner files with their errors and warnings, folders without owners, owners who can't approve, and who approved changes there recently.
 - A merge request that changes owner files shows their problems as a fact; where owners are required, errors block the merge.
 - Owner files can be proposed from a `CODEOWNERS` file: Slath opens a merge request with the converted files and a report of what doesn't convert exactly.

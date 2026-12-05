@@ -19,6 +19,7 @@ pub enum Ecosystem {
     Php,
     Java,
     Nix,
+    Bazel,
 }
 
 impl Ecosystem {
@@ -34,6 +35,7 @@ impl Ecosystem {
             Self::Php => "php",
             Self::Java => "java",
             Self::Nix => "nix",
+            Self::Bazel => "bazel",
         }
     }
 }
@@ -76,6 +78,8 @@ pub fn dependency_file(path: &[u8]) -> Option<(Ecosystem, Format)> {
             (E::Java, F::Unparsed)
         }
         "flake.lock" => (E::Nix, F::Unparsed),
+        "MODULE.bazel" | "MODULE.bazel.lock" | "WORKSPACE" | "WORKSPACE.bazel"
+        | "WORKSPACE.bzlmod" => (E::Bazel, F::Unparsed),
         _ => return None,
     })
 }
@@ -370,6 +374,22 @@ mod tests {
             dependency_file(b"web/package.json"),
             Some((Ecosystem::Npm, Format::Unparsed))
         );
+        for bazel in [
+            "MODULE.bazel",
+            "a/MODULE.bazel.lock",
+            "WORKSPACE",
+            "b/c/WORKSPACE.bazel",
+            "WORKSPACE.bzlmod",
+        ] {
+            assert_eq!(
+                dependency_file(bazel.as_bytes()),
+                Some((Ecosystem::Bazel, Format::Unparsed)),
+                "{bazel}"
+            );
+        }
+        for build in ["BUILD", "a/BUILD.bazel", "defs.bzl", ".bazelrc"] {
+            assert_eq!(dependency_file(build.as_bytes()), None, "{build}");
+        }
         assert_eq!(dependency_file(b"src/Cargo.lock.rs"), None);
         assert_eq!(dependency_file(b"cargo.lock"), None);
         assert_eq!(dependency_file(b"notes.txt"), None);

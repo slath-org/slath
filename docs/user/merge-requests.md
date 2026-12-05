@@ -1019,7 +1019,9 @@ apply; a long list shows five items and folds the rest.
   packages: `Cargo.toml`, `package.json`, `yarn.lock`, `pnpm-lock.yaml`,
   `go.sum`, `pyproject.toml`, `Pipfile`, `Pipfile.lock`, `Gemfile`,
   `Gemfile.lock`, `composer.json`, `composer.lock`, `pom.xml`,
-  `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, and `flake.lock`.
+  `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `flake.lock`,
+  and Bazel's `MODULE.bazel`, `MODULE.bazel.lock`, `WORKSPACE`,
+  `WORKSPACE.bazel`, and `WORKSPACE.bzlmod`.
 - **Deleted tests:** deleted files in a directory named `test`, `tests`,
   `__tests__`, `spec`, or `specs`, or named like a test (`*_test.*`,
   `*_tests.*`, `test_*.py`, `*.test.*`, `*.spec.*`, `*Test.java`,
@@ -1119,6 +1121,16 @@ still shows them. They're left out of review on purpose: approval
 coverage lists them as excluded by rule instead of viewed or not viewed,
 and **Every changed file viewed by an approver** doesn't ask for them. A
 sensitive path is never folded.
+
+Bazel's build files aren't dependency manifests, so they're in no
+built-in class. A repository built with Bazel can name them in a class
+of its own, for example to fold them or to have its build owners
+approve changes to them:
+
+```toml
+[bazel-build]
+paths = ["**/BUILD", "**/BUILD.bazel", "**/*.bzl", "**/.bazelrc"]
+```
 
 Class names use lowercase letters, digits, and `-`, and start with a
 letter. Paths are globs from the repository root: `**` matches any path,

@@ -47,3 +47,8 @@ text = "Path globs with a * after **/ (such as **/*.pem) now match files in ever
 id = "owner-files"
 severity = "recommended"
 text = "Files named OWNERS.toml, in any directory, are now Slath's owner files and sensitive paths: bots can't change them, and they route review requests to the owners they name. If a repository has files of that name for another purpose, rename them before upgrading."
+
+[[action]]
+id = "bazel-dependencies"
+severity = "recommended"
+text = "Bazel's MODULE.bazel, MODULE.bazel.lock, WORKSPACE, WORKSPACE.bazel, and WORKSPACE.bzlmod files, in any directory, now count as dependency files: they appear in the Dependencies fact and the built-in dependencies path class. Branch protection rules on that class now also apply to changes of these files."
