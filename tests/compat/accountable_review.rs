@@ -104,13 +104,6 @@ fn conf_review_32_the_accountable_person_reviews_a_bots_work() {
         ),
     );
     assert_eq!(r.status, 200, "{}", r.body);
-    let r = s.client().api(
-        "PATCH",
-        "/api/v1/repos/alice/demo",
-        Some(&alice),
-        Some(&json!({"allow_tier_without_review": true})),
-    );
-    assert_eq!(r.status, 200, "{}", r.body);
 
     let git = GitClient::new();
     let d = tempfile::tempdir().unwrap();

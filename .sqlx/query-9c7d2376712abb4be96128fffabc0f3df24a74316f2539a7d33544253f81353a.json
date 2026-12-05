@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.allow_tier_without_review\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE n.name = $1::citext AND r.name = $2::citext",
   "describe": {
     "columns": [
       {
@@ -278,22 +278,22 @@
             "name": "claim_media"
           }
         }
-      },
-      {
-        "ordinal": 26,
-        "name": "allow_tier_without_review",
-        "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "repositories",
-            "name": "allow_tier_without_review"
-          }
-        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        {
+          "Custom": {
+            "name": "citext",
+            "kind": "Simple"
+          }
+        },
+        {
+          "Custom": {
+            "name": "citext",
+            "kind": "Simple"
+          }
+        }
       ]
     },
     "nullable": [
@@ -322,9 +322,8 @@
       true,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "b372d829dfb27faba6bde785b18d7e0fe1f45f0f0d02932edeea9eb03614161d"
+  "hash": "9c7d2376712abb4be96128fffabc0f3df24a74316f2539a7d33544253f81353a"
 }

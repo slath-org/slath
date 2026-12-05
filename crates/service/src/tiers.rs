@@ -147,7 +147,6 @@ fn phrase(reasons: &[Reason]) -> String {
 /// Why a tier without people didn't apply.
 fn passed_over_phrase(why: &str) -> &'static str {
     match why {
-        "not_allowed" => "tiers without human review aren't allowed in this repository",
         "sensitive_paths" => "it changes sensitive paths",
         "outside_scope" => "it changes files outside its work order's scope",
         _ => "it adds hidden characters",
@@ -442,8 +441,7 @@ impl Services {
                     .unwrap_or(u64::MAX),
                 failing: self.failing(m, eff, head.as_str(), &reported).await?,
             };
-            let Some(s) = tiers::select(&eff.tiers, 0, &signals, repo.allow_tier_without_review)
-            else {
+            let Some(s) = tiers::select(&eff.tiers, 0, &signals) else {
                 continue;
             };
             let tier: &Tier = &list[s.rank];

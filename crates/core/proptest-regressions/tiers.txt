@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 342e3549969be2951f6a8da8b3cffb4e38577e4bb7ef0db6f9a30c62d2ab603c # shrinks to (tiers, req) = ([Tier { name: "standard", changes: [], only: [], by: [], reported: [], lines_over: None, lines_at_most: None, approvals: None, checks: [], every_file_viewed: false }], 0), s = Signals { facts: {}, paths: [], by: {}, lines: 0, failing: {} }, allow = false

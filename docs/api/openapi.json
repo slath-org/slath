@@ -18780,7 +18780,7 @@
             "items": {
               "$ref": "#/components/schemas/TierBody"
             },
-            "description": "Review tiers, most demanding first, with `standard` for this rule's\nown requirements (last when left out); at most 10. Each tier needs\nat least as many approvals as those below it; tiers below\n`standard` can't use `reported`. Problems are 422 `tiers`."
+            "description": "Review tiers, most demanding first, with `standard` for this rule's\nown requirements (where its approvals fit when left out); at most\n10. Each tier needs at least as many approvals as those below it;\ntiers below `standard` can't use `reported`. A tier needing no\napprovals lets changes merge without human review (never sensitive\npaths, files outside a work order's scope, or hidden characters);\nbots can't save one. Problems are 422 `tiers`."
           }
         }
       },
@@ -19165,7 +19165,6 @@
           "work_order_plan",
           "ai_disclosure",
           "claim_media",
-          "allow_tier_without_review",
           "clone_urls",
           "created_at",
           "updated_at"
@@ -19174,10 +19173,6 @@
           "ai_disclosure": {
             "type": "string",
             "description": "Which merge requests need a disclosure of AI involvement before\nthey merge: `optional` (none), `outside` (outside contributors'),\nor `everyone`."
-          },
-          "allow_tier_without_review": {
-            "type": "boolean",
-            "description": "Review tiers that need no approvals may apply."
           },
           "archived": {
             "type": "boolean"
@@ -20548,13 +20543,6 @@
               "null"
             ],
             "description": "Which merge requests need a disclosure of AI involvement:\n`optional`, `outside` (outside contributors'), or `everyone`."
-          },
-          "allow_tier_without_review": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Review tiers that need no approvals may apply (bots can't turn it\non)."
           },
           "archived": {
             "type": [

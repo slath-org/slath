@@ -55,18 +55,6 @@ fn protect(s: &TestServer, alice: &str, pattern: &str, tiers: &Value) -> slath_t
     )
 }
 
-fn allow_without_review(s: &TestServer, alice: &str, allow: bool) {
-    let r = api(
-        s,
-        alice,
-        "PATCH",
-        "/alice/demo",
-        Some(json!({"allow_tier_without_review": allow})),
-    );
-    assert_eq!(r.status, 200, "{}", r.body);
-    assert_eq!(r.json()["allow_tier_without_review"], allow);
-}
-
 fn mergeability(s: &TestServer, token: &str, path: &str, upto: Option<&str>) -> Value {
     let q = upto
         .map(|c| format!("?upto_change={c}"))
@@ -130,7 +118,6 @@ fn conf_review_20_each_change_gets_its_tier_for_every_tool() {
     let r = protect(&s, &alice, "main", &tiers);
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(r.json()["tiers"], tiers);
-    allow_without_review(&s, &alice, true);
 
     let git = GitClient::new();
     let d = tempfile::tempdir().unwrap();
@@ -265,7 +252,7 @@ fn conf_review_20_without_tiers_nothing_changes() {
 }
 
 #[test]
-fn conf_review_20_tiers_without_people_need_the_setting_and_no_sensitive_paths() {
+fn conf_review_20_tiers_without_people_never_cover_sensitive_paths() {
     let s = TestServer::start();
     let alice = token(&s, "alice");
     let bob = writer(&s, &alice, "bob");
@@ -282,16 +269,7 @@ fn conf_review_20_tiers_without_people_need_the_setting_and_no_sensitive_paths()
     stack(&git, &w, &url, "guide", &[("docs/guide.md", b"How to\n")]);
     let guide = open(&s, &bob, "guide");
 
-    // Not allowed: standard, and the reason says why.
-    let m = mergeability(&s, &alice, &guide, None);
-    assert_eq!(m["tier"]["name"], "standard");
-    assert_eq!(
-        req(&m, "tier").unwrap().1,
-        "Review tier: standard; docs would apply, but tiers without human review aren't allowed in this repository."
-    );
-    assert_eq!(req(&m, "approvals").unwrap().0, "unmet");
-
-    allow_without_review(&s, &alice, true);
+    // The tier is the opt-in: docs merge without anyone's review.
     let m = mergeability(&s, &alice, &guide, None);
     assert_eq!(m["tier"]["name"], "docs");
     assert_eq!(
@@ -455,15 +433,26 @@ fn conf_review_20_tiers_fail_closed() {
             "Several protection rules for main define tiers: ma*, main.".to_owned()
         )
     );
-    // Bots can't allow tiers without human review, even as admins.
+    // Bots can't save a tier that needs no approvals, even as admins; a
+    // tier that needs approvals they may.
     let bot = crate::one_maintainer::admin_bot(&s, &alice);
-    let r = api(
-        &s,
-        &bot,
-        "PATCH",
-        "/alice/demo",
-        Some(json!({"allow_tier_without_review": true})),
-    );
+    let rule = |tiers: Value| {
+        api(
+            &s,
+            &bot,
+            "POST",
+            "/alice/demo/protections",
+            Some(json!({"pattern": "bots/*", "required_approvals": 1, "tiers": tiers})),
+        )
+    };
+    let r = rule(json!([{"name": "docs", "only": ["docs"], "approvals": 0}]));
     assert_eq!(r.status, 422, "{}", r.body);
-    assert!(r.body.contains("allow_tier_without_review"), "{}", r.body);
+    assert!(
+        r.body
+            .contains("Bots can't save tiers that need no approvals"),
+        "{}",
+        r.body
+    );
+    let r = rule(json!([{"name": "high", "by": ["bot"], "approvals": 2}]));
+    assert_eq!(r.status, 200, "{}", r.body);
 }

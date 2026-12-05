@@ -184,11 +184,10 @@ For merging merge requests into a protected branch:
     the API: `owners_override`.
 - **Review tiers** (folded away until opened): how much review a change
   needs from what it changes, one tier per line, the most demanding first
-  (see [review tiers](../user/merge-requests.md#review-tiers)). Tiers
-  needing no approvals apply only with **Allow review tiers without human
-  review** in the repository's general settings, which only people can
-  turn on. In the API: `tiers`, and `allow_tier_without_review` on the
-  repository.
+  (see [review tiers](../user/merge-requests.md#review-tiers)). A tier
+  that needs no approvals lets its changes merge without human review;
+  only people can save one, and the rules table marks it. In the API:
+  `tiers`.
 
 - **Required status checks:** status contexts that must report `success`
   on the commit that lands, one per line (`ci/build`). Add `by` and names

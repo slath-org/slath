@@ -74,8 +74,6 @@ pub struct Repo {
     pub ai_disclosure: String,
     /// Who may show images in brief items: `everyone`, `people`, or `off`.
     pub claim_media: String,
-    /// Review tiers that need no approvals may apply.
-    pub allow_tier_without_review: bool,
     /// Days agent context records are kept; `null` keeps them.
     pub context_retention_days: Option<i32>,
     pub clone_urls: CloneUrls,
@@ -105,7 +103,6 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         work_order_plan: r.work_order_plan.clone(),
         ai_disclosure: r.ai_disclosure.clone(),
         claim_media: r.claim_media.clone(),
-        allow_tier_without_review: r.allow_tier_without_review,
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
         created_at: ts(r.created_at),
@@ -251,9 +248,6 @@ pub struct UpdateRepo {
     /// Who may show images in brief items: `everyone` (the default),
     /// `people` (bots' briefs with images are refused), or `off`.
     pub claim_media: Option<String>,
-    /// Review tiers that need no approvals may apply (bots can't turn it
-    /// on).
-    pub allow_tier_without_review: Option<bool>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
@@ -320,9 +314,6 @@ pub async fn update_repo(
     }
     if let Some(v) = &u.ai_disclosure {
         svc.set_ai_disclosure_setting(&subject, &a, v).await?;
-    }
-    if let Some(v) = u.allow_tier_without_review {
-        svc.set_allow_tier_without_review(&subject, &a, v).await?;
     }
     if let Some(v) = &u.visibility {
         svc.set_repo_visibility(&subject, false, &a, visibility(v)?)
@@ -1501,9 +1492,12 @@ pub struct PostProtection {
     #[serde(default)]
     pub class_rules: Vec<ClassRuleBody>,
     /// Review tiers, most demanding first, with `standard` for this rule's
-    /// own requirements (last when left out); at most 10. Each tier needs
-    /// at least as many approvals as those below it; tiers below
-    /// `standard` can't use `reported`. Problems are 422 `tiers`.
+    /// own requirements (where its approvals fit when left out); at most
+    /// 10. Each tier needs at least as many approvals as those below it;
+    /// tiers below `standard` can't use `reported`. A tier needing no
+    /// approvals lets changes merge without human review (never sensitive
+    /// paths, files outside a work order's scope, or hidden characters);
+    /// bots can't save one. Problems are 422 `tiers`.
     #[serde(default)]
     pub tiers: Vec<TierBody>,
     /// The owners of every area a merge request touches approve.

@@ -506,6 +506,23 @@ impl Services {
         let class_rules = self.check_class_rules(&a, &r.class_rules).await?;
         let class_rules_json =
             serde_json::to_value(&class_rules).map_err(ServiceError::internal)?;
+        // A tier needing no approvals lets changes merge without human
+        // review: only people may decide that.
+        if r.tiers.iter().any(|t| t.approvals == Some(0))
+            && matches!(
+                subject,
+                Subject::User {
+                    kind: slath_core::authz::UserKind::Bot,
+                    ..
+                }
+            )
+        {
+            return Err(ServiceError::invalid(
+                "tiers",
+                "bot",
+                "Bots can't save tiers that need no approvals: they let changes merge without human review.",
+            ));
+        }
         let tiers = self
             .check_tiers(&r.tiers, u8::try_from(r.required_approvals).unwrap_or(0))
             .await?;
@@ -644,44 +661,6 @@ impl Services {
             }
         }
         Ok(out)
-    }
-
-    /// Lets review tiers that need no approvals apply, or not (repository
-    /// admins; bots can't turn it on). Audited.
-    pub async fn set_allow_tier_without_review(
-        &self,
-        subject: &Subject,
-        a: &crate::repos::RepoAccess,
-        allow: bool,
-    ) -> Result<()> {
-        self.authorize(subject, a, Action::RepoSettings)?;
-        if allow
-            && matches!(
-                subject,
-                Subject::User {
-                    kind: slath_core::authz::UserKind::Bot,
-                    ..
-                }
-            )
-        {
-            return Err(ServiceError::invalid(
-                "allow_tier_without_review",
-                "bot",
-                "Bots can't allow tiers without human review.",
-            ));
-        }
-        if a.repo.allow_tier_without_review == allow {
-            return Ok(());
-        }
-        slath_db::repos::set_allow_tier_without_review(&self.pool, a.repo.id, allow).await?;
-        self.audit(
-            subject,
-            "repo.allow_tier_without_review",
-            crate::audit::Target::repo(*a.repo.id.as_uuid()),
-            serde_json::json!({ "allow_tier_without_review": allow }),
-        )
-        .await;
-        Ok(())
     }
 
     /// A rule's reporter lists with user names instead of IDs.

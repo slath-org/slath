@@ -7,6 +7,9 @@
 //! tiers below it lower it and match only when all of them hold, so a
 //! raising tier catches more and a lowering one less. Only raising tiers
 //! may look at reported statuses: a claim can raise a tier, never lower it.
+//! A tier needing no approvals is the repository's opt-in to merging
+//! without human review; it never covers sensitive paths, files outside a
+//! work order's scope, or hidden characters.
 //!
 //! This module holds the tiers, their validation, the line syntax of the
 //! protection form, and the selection. Nothing here does IO: the caller
@@ -423,22 +426,15 @@ pub struct Selected {
     pub name: String,
     pub reasons: Vec<Reason>,
     /// A tier without people that matched but couldn't apply, by name,
-    /// and why: `not_allowed` (the repository setting is off) or the fact
-    /// that kept it ([`NEEDS_PEOPLE`]).
+    /// and the fact that kept it ([`NEEDS_PEOPLE`]).
     pub passed_over: Option<(String, String)>,
 }
 
 /// The first tier of `tiers` (with `standard` in place) that matches `s`;
-/// `None` without tiers. A tier needing no approvals applies only with
-/// `allow_without_review` and when `s` admits it; otherwise selection goes
-/// on down the list.
+/// `None` without tiers. A tier needing no approvals applies only when `s`
+/// admits it; otherwise selection goes on down the list.
 #[must_use]
-pub fn select(
-    tiers: &[Tier],
-    required_approvals: u8,
-    s: &Signals,
-    allow_without_review: bool,
-) -> Option<Selected> {
+pub fn select(tiers: &[Tier], required_approvals: u8, s: &Signals) -> Option<Selected> {
     let list = ordered(tiers, required_approvals);
     let mut above = true;
     let mut passed_over = None;
@@ -453,19 +449,14 @@ pub fn select(
         if !matches {
             continue;
         }
-        if t.approvals == Some(0) {
-            let why = if allow_without_review {
-                NEEDS_PEOPLE
-                    .iter()
-                    .find(|f| s.facts.contains(**f))
-                    .map(|f| (*f).to_owned())
-            } else {
-                Some("not_allowed".to_owned())
-            };
-            if let Some(why) = why {
-                passed_over.get_or_insert((t.name.clone(), why));
-                continue;
-            }
+        if t.approvals == Some(0)
+            && let Some(why) = NEEDS_PEOPLE
+                .iter()
+                .find(|f| s.facts.contains(**f))
+                .map(|f| (*f).to_owned())
+        {
+            passed_over.get_or_insert((t.name.clone(), why));
+            continue;
         }
         return Some(Selected {
             rank,
@@ -840,35 +831,32 @@ mod tests {
     #[test]
     fn selection_follows_the_list() {
         let t = example();
-        let pick = |s: &Signals, allow| select(&t, 1, s, allow).unwrap();
+        let pick = |s: &Signals| select(&t, 1, s).unwrap();
         // Code by a person: standard.
         let code = signals(&[], &[&[]], &["person"], 10);
-        assert_eq!(pick(&code, true).name, "standard");
+        assert_eq!(pick(&code).name, "standard");
         // Any condition raises.
         let mig = signals(&[], &[&["migration"]], &["person"], 10);
-        let s = pick(&mig, true);
+        let s = pick(&mig);
         assert_eq!((s.name.as_str(), s.rank), ("high", 0));
         assert_eq!(describe(&s.reasons[0]), "changes migration");
         let mut risky = code.clone();
         risky.failing = set(&["risk"]);
-        assert_eq!(pick(&risky, true).name, "high");
+        assert_eq!(pick(&risky).name, "high");
         // All conditions lower: docs needs both only-docs and the size.
         let docs = signals(&[], &[&["docs"], &["docs"]], &["person"], 30);
-        assert_eq!(pick(&docs, true).name, "docs");
+        assert_eq!(pick(&docs).name, "docs");
         let big = signals(&[], &[&["docs"]], &["person"], 300);
-        assert_eq!(pick(&big, true).name, "standard");
+        assert_eq!(pick(&big).name, "standard");
         let mixed = signals(&[], &[&["docs"], &[]], &["person"], 30);
-        assert_eq!(pick(&mixed, true).name, "standard");
-        // A tier without people needs the setting and no sensitive facts.
-        let s = pick(&docs, false);
-        assert_eq!(s.name, "standard");
-        assert_eq!(s.passed_over, Some(("docs".into(), "not_allowed".into())));
+        assert_eq!(pick(&mixed).name, "standard");
+        // A tier without people never covers sensitive facts.
         let hidden = signals(&["hidden_characters"], &[&["docs"]], &["person"], 3);
-        let s = pick(&hidden, true);
+        let s = pick(&hidden);
         assert_eq!(s.name, "standard");
         assert_eq!(s.passed_over.unwrap().1, "hidden_characters");
         // No tiers: no selection.
-        assert!(select(&[], 1, &code, true).is_none());
+        assert!(select(&[], 1, &code).is_none());
     }
 
     #[test]
@@ -886,7 +874,7 @@ mod tests {
         );
         assert!(validate(&[docs.clone()], 1).is_ok());
         let docs_only = signals(&[], &[&["docs"]], &["person"], 3);
-        assert_eq!(select(&[docs], 1, &docs_only, true).unwrap().name, "docs");
+        assert_eq!(select(&[docs], 1, &docs_only).unwrap().name, "docs");
     }
 
     fn arb_tier(i: usize) -> impl Strategy<Value = Tier> {
@@ -964,8 +952,8 @@ mod tests {
 
     /// The specification, written out plainly: the first match in order,
     /// any-of above standard, all-of below, tiers without people only
-    /// when allowed and admitted.
-    fn reference(tiers: &[Tier], s: &Signals, allow: bool) -> String {
+    /// when admitted.
+    fn reference(tiers: &[Tier], s: &Signals) -> String {
         let mut above = true;
         for t in tiers {
             if t.is_standard() {
@@ -1003,8 +991,7 @@ mod tests {
                 results.iter().all(|r| *r)
             };
             let people_ok = t.approvals != Some(0)
-                || (allow
-                    && !s.facts.contains("sensitive_paths")
+                || (!s.facts.contains("sensitive_paths")
                     && !s.facts.contains("outside_scope")
                     && !s.facts.contains("hidden_characters"));
             if m && people_ok {
@@ -1017,11 +1004,11 @@ mod tests {
     proptest! {
         #[test]
         fn selection_matches_the_specification(
-            (tiers, req) in arb_list(), s in arb_signals(), allow in any::<bool>()
+            (tiers, req) in arb_list(), s in arb_signals()
         ) {
             prop_assert!(validate(&tiers, req).is_ok(), "{:?}", validate(&tiers, req));
-            let got = select(&tiers, req, &s, allow).unwrap();
-            prop_assert_eq!(&got.name, &reference(&tiers, &s, allow));
+            let got = select(&tiers, req, &s).unwrap();
+            prop_assert_eq!(&got.name, &reference(&tiers, &s));
             // Left out, standard goes to the same place.
             let implicit: Vec<Tier> = tiers.iter().filter(|t| !t.is_standard()).cloned().collect();
             if !implicit.is_empty() {
@@ -1033,11 +1020,11 @@ mod tests {
             // never more demanding.
             let mut quiet = s.clone();
             quiet.failing.clear();
-            let without = select(&tiers, req, &quiet, allow).unwrap();
+            let without = select(&tiers, req, &quiet).unwrap();
             prop_assert!(got.rank <= without.rank);
             // A tier without people never applies to sensitive facts.
             let needs = |t: &Tier| t.approvals.unwrap_or(req);
-            if !s.admits_no_review() || !allow {
+            if !s.admits_no_review() {
                 prop_assert!(list[got.rank].is_standard() || needs(&list[got.rank]) > 0);
             }
         }

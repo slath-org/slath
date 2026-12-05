@@ -480,8 +480,6 @@ struct GeneralSettings<'a> {
     work_order_plan: String,
     /// Which merge requests need a disclosure of AI involvement.
     ai_disclosure: String,
-    /// Review tiers needing no approvals may apply.
-    allow_tier_without_review: bool,
     /// Who may show images in brief items.
     claim_media: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
@@ -580,7 +578,6 @@ fn general_page<'a>(
         context_entire_import: a.repo.context_entire_import,
         work_order_plan: a.repo.work_order_plan.clone(),
         ai_disclosure: a.repo.ai_disclosure.clone(),
-        allow_tier_without_review: a.repo.allow_tier_without_review,
         claim_media: a.repo.claim_media.clone(),
         plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
@@ -685,8 +682,6 @@ struct MergeRequestSettingsForm {
     change_source_prefix: Option<String>,
     /// Likewise.
     ai_disclosure: Option<String>,
-    /// Checkbox: review tiers needing no approvals may apply.
-    allow_tier_without_review: Option<String>,
 }
 
 async fn save_merge_request_settings(
@@ -710,13 +705,6 @@ async fn save_merge_request_settings(
     let saved = match (saved, &f.ai_disclosure) {
         (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
         (r, _) => r,
-    };
-    let saved = match saved {
-        Ok(()) => {
-            svc.set_allow_tier_without_review(&s.subject, &a, f.allow_tier_without_review.is_some())
-                .await
-        }
-        r => r,
     };
     match saved {
         Ok(()) => Ok(
@@ -1335,8 +1323,6 @@ struct ProtectionsSettings<'a> {
     tiers: Vec<String>,
     /// Per rule: the team that may approve for any owner, empty without.
     owners_overrides: Vec<String>,
-    /// Tiers needing no approvals may apply in this repository.
-    allow_tier_without_review: bool,
     message: Option<&'a str>,
     errors: Vec<FieldError>,
     /// What the rule form shows.
@@ -1494,12 +1480,6 @@ impl RuleValues {
         self.fact_rules.iter().any(|f| f == rule)
     }
 
-    /// Whether a tier needs no approvals.
-    fn tier_without_review(&self) -> bool {
-        slath_core::tiers::parse(&self.tiers)
-            .is_ok_and(|t| t.iter().any(|t| t.approvals == Some(0)))
-    }
-
     /// Whether the stricter review it asks for is shown unfolded.
     fn stricter(&self) -> bool {
         !self.fact_rules.is_empty()
@@ -1569,7 +1549,13 @@ async fn protections_page(
         tier_names.push(
             slath_core::tiers::ordered(&tiers, 0)
                 .iter()
-                .map(|t| t.name.as_str())
+                .map(|t| {
+                    if t.approvals == Some(0) {
+                        format!("{} (merges without human review)", t.name)
+                    } else {
+                        t.name.clone()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(", "),
         );
@@ -1623,7 +1609,6 @@ async fn protections_page(
         class_rules: class_lines.iter().map(|l| l.join("; ")).collect(),
         tiers: tier_names,
         owners_overrides: override_names,
-        allow_tier_without_review: a.repo.allow_tier_without_review,
         rules,
         message,
         errors,

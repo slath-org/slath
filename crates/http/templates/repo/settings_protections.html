@@ -120,12 +120,9 @@
     <div class="field">
       <label for="tiers">One tier per line <span class="text-secondary">(optional)</span></label>
       <textarea id="tiers" name="tiers" rows="4" autocapitalize="none" spellcheck="false"{% call f::described("tiers", "x", self.error("tiers").unwrap_or_default()) %}{% endcall %}>{{ form.tiers }}</textarea>
-      <p id="tiers-hint" class="hint">How much review a change needs, from what it changes. The most demanding tier first; <code>standard</code> stands for the settings above. For example <code>high: changes dependencies, migration; needs 2 approvals</code>, then <code>docs: only docs; needs 0 approvals</code>. <a href="/-/docs/user/merge-requests.html#review-tiers">Conditions and requirements</a></p>
+      <p id="tiers-hint" class="hint">How much review a change needs, from what it changes. The most demanding tier first; <code>standard</code> stands for the settings above. For example <code>high: changes dependencies, migration; needs 2 approvals</code>, then <code>docs: only docs; needs 0 approvals</code>. A tier that needs no approvals lets its changes merge without human review, except for sensitive paths, files outside a work order's scope, and hidden characters. <a href="/-/docs/user/merge-requests.html#review-tiers">Conditions and requirements</a></p>
       {%- if let Some(e) = self.error("tiers") %}
       <p id="tiers-error" class="field-error">{{ e }}</p>
-      {%- endif %}
-      {%- if !allow_tier_without_review && form.tier_without_review() %}
-      {%- call msg::notice() %}<p>Tiers needing no approvals apply only when an administrator allows tiers without human review in the <a href="{{ base }}/general#mr-settings-heading">repository settings</a>.</p>{% endcall %}
       {%- endif %}
     </div>
   {%- endcall %}

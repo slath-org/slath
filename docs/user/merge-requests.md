@@ -1270,10 +1270,10 @@ approvals as those below it, and only tiers above `standard` can use
 `reported`: a status someone reports can raise a tier, never lower it.
 
 A tier with `needs 0 approvals` lets changes merge without anyone's
-review. It applies only when an administrator turns on **Allow review tiers
-without human review** under **Settings → General → Merge requests**
-(bots can't), and never to a change of a sensitive path, of files outside
-its work order's scope, or with hidden characters; such a change gets the
+review: writing it is the decision, and the rules table marks it ("docs
+(merges without human review)"). Only people can save such a tier, and
+it never applies to a change of a sensitive path, of files outside its
+work order's scope, or with hidden characters; such a change gets the
 next tier down. Everything else the rule asks for, such as approvals for
 sensitive paths, facts, and path classes, applies under every tier.
 
