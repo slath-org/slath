@@ -123,6 +123,16 @@ impl Class {
     }
 }
 
+impl Class {
+    /// Whether a path of `scope` (globs) might be in the class; see
+    /// [`sensitive_paths::globs_may_meet`].
+    #[must_use]
+    pub fn may_meet(&self, scope: &[String]) -> bool {
+        self.globs()
+            .any(|g| scope.iter().any(|s| sensitive_paths::globs_may_meet(g, s)))
+    }
+}
+
 /// What's wrong with the file, and in which class if it's one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassError {
@@ -547,6 +557,21 @@ description = 3
             Some(&*exactly)
         );
         assert!(c.errors().is_empty());
+    }
+
+    #[test]
+    fn a_scope_meets_the_classes_its_globs_may_share_paths_with() {
+        let c = PathClasses::parse(Some("[migration]\npaths = [\"db/migrations/**\"]\n"));
+        let m = c.get("migration").unwrap();
+        assert!(m.may_meet(&["db/**".to_owned()]));
+        assert!(m.may_meet(&["db/migrations/0001.sql".to_owned()]));
+        assert!(!m.may_meet(&["src/**".to_owned()]));
+        // Built-in globs in any folder meet every scope.
+        assert!(
+            c.get("dependencies")
+                .unwrap()
+                .may_meet(&["src/**".to_owned()])
+        );
     }
 
     #[test]

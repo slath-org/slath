@@ -11,6 +11,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Added
 
 - A path class in `.slath/paths.toml` can have a `description` of what to check in its files; the Facts panel and the Path classes page show it with the class.
+- Agents get the descriptions of the path classes their merge request or work order touches with their instructions, in the iteration and the state reads.
 - Bazel's `MODULE.bazel`, `MODULE.bazel.lock`, and `WORKSPACE` files count as dependency files in facts and the `dependencies` path class.
 - Settings → Owners shows owner files with their errors and warnings, folders without owners, owners who can't approve, and who approved changes there recently.
 - A merge request that changes owner files shows their problems as a fact; where owners are required, errors block the merge.

@@ -482,3 +482,199 @@ fn conf_review_15_folding_classes_leave_files_out_of_review() {
         html.body
     );
 }
+
+/// Classes with and without descriptions, one too long and one with a
+/// hidden character.
+fn described_paths_toml() -> String {
+    format!(
+        r#"
+[migration]
+paths = ["db/migrations/**"]
+description = "Drop columns in two releases."
+
+[api]
+paths = ["api/**"]
+description = "Keep old fields for a release.{zwsp}"
+
+[web]
+paths = ["web/**"]
+description = "{long}"
+
+[docs]
+paths = ["docs/**"]
+"#,
+        zwsp = '\u{200b}',
+        long = "x".repeat(1025),
+    )
+}
+
+#[test]
+fn conf_review_15_descriptions_go_where_their_classes_do() {
+    use crate::work_orders::{World, bot, wait_revisions};
+    let w = World::start();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("w");
+    std::fs::create_dir_all(&p).unwrap();
+    let url = w.s.url(&DEMO);
+    git.ok(&p, &["init", "-q", "-b", "main"]);
+    write(&p, ".slath/paths.toml", described_paths_toml().as_bytes());
+    for f in [
+        "db/migrations/0001.sql",
+        "api/a.json",
+        "web/a.ts",
+        "docs/a.md",
+    ] {
+        write(&p, f, b"a\n");
+    }
+    git.ok(&p, &["add", "-A"]);
+    git.ok(&p, &["commit", "-q", "-m", "init"]);
+    git.ok(&p, &["push", "-q", &url, "main"]);
+    let main = git.ok(&p, &["rev-parse", "HEAD"]).trim().to_owned();
+    // A release branch whose own file says something else: descriptions
+    // come from the default branch whatever the target.
+    git.ok(&p, &["switch", "-q", "-c", "release"]);
+    write(
+        &p,
+        ".slath/paths.toml",
+        b"[migration]\npaths = [\"db/migrations/**\"]\ndescription = \"Release text.\"\n",
+    );
+    git.ok(&p, &["commit", "-q", "-am", "Release"]);
+    git.ok(&p, &["push", "-q", &url, "release"]);
+    git.ok(&p, &["switch", "-q", "-c", "git-stack", "main"]);
+    write(&p, "db/migrations/0002.sql", b"b\n");
+    git.ok(&p, &["add", "-A"]);
+    git.ok(&p, &["commit", "-q", "-m", "First"]);
+    write(&p, "docs/b.md", b"b\n");
+    write(&p, "web/b.ts", b"b\n");
+    git.ok(&p, &["add", "-A"]);
+    git.ok(&p, &["commit", "-q", "-m", "Second"]);
+    git.ok(&p, &["push", "-q", &url, "git-stack"]);
+
+    let get = |token: &str, path: &str| {
+        let r = w.api(token, "GET", path, None);
+        assert_eq!(r.status, 200, "{path}: {}", r.body);
+        r.json()
+    };
+    let migration = json!({"commit": main, "classes": [
+        {"name": "migration", "description": "Drop columns in two releases."}]});
+
+    // The validation view: each description with its class; the long one
+    // is an error and its class still applies.
+    let v = get(&w.alice, "/path-classes");
+    let class = |n: &str| {
+        v["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == n)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        class("migration")["description"],
+        "Drop columns in two releases."
+    );
+    assert_eq!(class("docs")["description"], Value::Null);
+    assert_eq!(class("web")["description"], Value::Null);
+    assert_eq!(class("web")["files"], 1);
+    assert_eq!(
+        v["errors"],
+        json!([{"class": "web",
+                "message": "The description is longer than 1 KiB; the class applies without it."}])
+    );
+
+    // A merge request gets the descriptions of the classes it changes,
+    // into main or another branch, whichever tool made it.
+    let mut n = 0;
+    for branch in with_jj_and_mixed(d.path(), &url, "git-stack") {
+        for target in ["main", "release"] {
+            let r = w.api(
+                &w.bob,
+                "POST",
+                "/merge-requests",
+                Some(json!({"source_branch": branch, "target_branch": target,
+                            "title": branch})),
+            );
+            assert_eq!(r.status, 201, "{}", r.body);
+            n = r.json()["number"].as_i64().unwrap();
+            wait_revisions(&w, n, 1);
+            let i = get(&w.bob, &format!("/merge-requests/{n}/instructions"));
+            assert_eq!(i["path_classes"], migration, "{branch} into {target}");
+            let it = get(&w.bob, &format!("/merge-requests/{n}/iteration"));
+            assert_eq!(it["instructions"]["path_classes"], migration);
+            let f = get(&w.bob, &format!("/merge-requests/{n}/facts"));
+            assert_eq!(names(&f["classes"]), ["docs", "migration", "web"]);
+            assert_eq!(f["classes"][1].get("description"), None);
+        }
+    }
+
+    // The Facts panel shows it with its class, as the repository's text;
+    // the settings page with its class.
+    let mut ui = w.s.login("alice", slath_tests::server::PASSWORD);
+    let page = ui.get(&format!("/alice/demo/merge-requests/{n}"));
+    assert_eq!(page.status, 200);
+    assert_eq!(
+        page.body
+            .matches("From <code>.slath/paths.toml</code>: <q><bdi>Drop columns in two releases.</bdi></q>")
+            .count(),
+        1,
+        "{}",
+        page.body
+    );
+    assert!(!page.body.contains("Release text."));
+    let page = ui.get("/alice/demo/settings/path-classes");
+    assert!(
+        page.body
+            .contains("<bdi>Drop columns in two releases.</bdi>")
+    );
+    assert!(!page.body.contains(&"x".repeat(1025)));
+
+    // An order's task token gets the classes its scope may touch, with
+    // the hidden-character marker; people get every described class.
+    let all = get(&w.alice, "/instructions");
+    assert_eq!(names_of(&all["path_classes"]), ["api", "migration"]);
+    let claimer = bot(&w.s, "alice", "claimer", "work_orders:claim");
+    let r = w.api(
+        &w.alice,
+        "PUT",
+        "/collaborators/claimer",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let r = w.api(
+        &w.alice,
+        "POST",
+        "/work-orders",
+        Some(
+            json!({"target": {"issue": 1}, "bot": "claimer", "goal": "API",
+                    "scope": ["api/**", "README"]}),
+        ),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let r = w.api(&claimer, "POST", "/work-orders/1/claim", None);
+    assert_eq!(r.status, 201, "{}", r.body);
+    let task = r.json()["token"].as_str().unwrap().to_owned();
+    let api_only = json!({"commit": main, "classes": [
+        {"name": "api", "description": "Keep old fields for a release.\u{200b}",
+         "hidden_characters": true}]});
+    assert_eq!(get(&task, "/instructions")["path_classes"], api_only);
+    let state = get(&task, "/work-orders/1/state");
+    let delivered: Vec<&Value> = state["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["kind"] == "instructions")
+        .collect();
+    assert_eq!(delivered.len(), 1, "{state}");
+    assert_eq!(delivered[0]["value"]["path_classes"], api_only);
+}
+
+fn names_of(v: &Value) -> Vec<&str> {
+    v["classes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect()
+}

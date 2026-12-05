@@ -1287,7 +1287,7 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
         Some(
             &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
             "name": "get_merge_request_state",
-            "arguments": {"ns": "alice", "repo": "demo", "number": n, "max_bytes": 2048}}}),
+            "arguments": {"ns": "alice", "repo": "demo", "number": n, "max_bytes": 2560}}}),
         ),
         &[
             ("accept", "application/json, text/event-stream"),
@@ -1297,7 +1297,7 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
     let result = &r.json()["result"];
     assert_eq!(result["isError"], false, "{}", r.body);
     let text = result["content"][0]["text"].as_str().unwrap();
-    assert!(text.len() <= 2048, "{}", text.len());
+    assert!(text.len() <= 2560, "{}", text.len());
     assert!(
         !result["structuredContent"]["omitted"]
             .as_array()

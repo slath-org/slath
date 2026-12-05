@@ -112,6 +112,8 @@ fn conf_agent_19_instructions_come_from_the_target_branch() {
              "content": "Docs need tests.\n", "omitted": null},
         ],
         "files_cut": false,
+        // No class has a description.
+        "path_classes": {"commit": main, "classes": []},
     });
     let without_restore = |mut v: Value| {
         v.as_object_mut().unwrap().remove("restore");

@@ -14519,6 +14519,50 @@
           }
         }
       },
+      "ClassDescriptionBody": {
+        "type": "object",
+        "description": "A path class's description: what the repository asks of its files.",
+        "required": [
+          "name",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Plain text from `.slath/paths.toml`, at most 1 KiB."
+          },
+          "hidden_characters": {
+            "type": "boolean",
+            "description": "`true` when the text has a hidden character; left out otherwise."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ClassDescriptionsBody": {
+        "type": "object",
+        "description": "The descriptions of the path classes the work touches, from the\ndefault branch's `.slath/paths.toml`.",
+        "required": [
+          "classes"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassDescriptionBody"
+            },
+            "description": "Sorted by name; only classes with a description."
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The default branch's head they come from; `null` while it has none."
+          }
+        }
+      },
       "ClassRuleBody": {
         "type": "object",
         "description": "A path class and who must approve changes to it: one of these users,\nor a member of one of these teams (`org/team`).",
@@ -16152,7 +16196,8 @@
         "required": [
           "branch",
           "files",
-          "files_cut"
+          "files_cut",
+          "path_classes"
         ],
         "properties": {
           "branch": {
@@ -16175,6 +16220,10 @@
           "files_cut": {
             "type": "boolean",
             "description": "Whether there were more than `limits.instructions_max_files`."
+          },
+          "path_classes": {
+            "$ref": "#/components/schemas/ClassDescriptionsBody",
+            "description": "The descriptions of the path classes the work touches: for a\nmerge request, the classes its current revision changes; for a\nwork order's task token, those its paths may touch; otherwise all."
           },
           "restore": {
             "oneOf": [

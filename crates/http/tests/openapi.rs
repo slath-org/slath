@@ -160,6 +160,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "description",
         "Git content: from .slath/paths.toml on the default branch",
     ),
+    (
+        "ClassDescriptionBody",
+        "description",
+        "Git content: from .slath/paths.toml on the default branch, with its own hidden-character marker",
+    ),
     ("SshKey", "title", "a key's title, seen only by its owner"),
     (
         "DeployKey",

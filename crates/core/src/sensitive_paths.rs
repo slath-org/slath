@@ -118,6 +118,17 @@ pub fn glob_within(glob: &str, scope: &[String]) -> bool {
     })
 }
 
+/// Whether some path might match both globs, as far as their parts
+/// before the first wildcard tell: one of those starts with the other,
+/// ASCII case-insensitively. It errs towards yes (`src/*.rs` and
+/// `src/*.py` may meet), so it never misses globs that do meet.
+#[must_use]
+pub fn globs_may_meet(a: &str, b: &str) -> bool {
+    let literal = |g: &str| g[..g.find(['*', '?', '[']).unwrap_or(g.len())].to_ascii_lowercase();
+    let (a, b) = (literal(a), literal(b));
+    a.starts_with(&b) || b.starts_with(&a)
+}
+
 /// The defaults, the instance's globs, and a repository's own.
 #[derive(Debug, Clone, Default)]
 pub struct SensitivePaths {
@@ -163,6 +174,26 @@ impl SensitivePaths {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn globs_meet_when_one_literal_part_starts_the_other() {
+        for (a, b) in [
+            ("db/**", "db/migrations/**"),
+            ("**/Cargo.toml", "src/**"),
+            ("SRC/main.rs", "src/*.py"),
+            ("docs/api/*.json", "docs/**"),
+        ] {
+            assert!(globs_may_meet(a, b), "{a} {b}");
+            assert!(globs_may_meet(b, a), "{b} {a}");
+        }
+        for (a, b) in [
+            ("src/**", "docs/**"),
+            ("web/a.ts", "web/b*"),
+            ("db/x", "dbx/**"),
+        ] {
+            assert!(!globs_may_meet(a, b), "{a} {b}");
+        }
+    }
 
     #[test]
     fn globs_within_a_scope_are_only_those_that_surely_fit() {

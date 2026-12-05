@@ -41,6 +41,27 @@ pub struct RestoreBody {
     pub jj: String,
 }
 
+/// A path class's description: what the repository asks of its files.
+#[derive(Serialize, ToSchema)]
+pub struct ClassDescriptionBody {
+    pub name: String,
+    /// Plain text from `.slath/paths.toml`, at most 1 KiB.
+    pub description: String,
+    /// `true` when the text has a hidden character; left out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden_characters: bool,
+}
+
+/// The descriptions of the path classes the work touches, from the
+/// default branch's `.slath/paths.toml`.
+#[derive(Serialize, ToSchema)]
+pub struct ClassDescriptionsBody {
+    /// The default branch's head they come from; `null` while it has none.
+    pub commit: Option<String>,
+    /// Sorted by name; only classes with a description.
+    pub classes: Vec<ClassDescriptionBody>,
+}
+
 /// The files of the `instructions` path class on a branch's head.
 #[derive(Serialize, ToSchema)]
 pub struct InstructionsBody {
@@ -53,6 +74,10 @@ pub struct InstructionsBody {
     pub files_cut: bool,
     /// For a merge request that changes instruction files; else `null`.
     pub restore: Option<RestoreBody>,
+    /// The descriptions of the path classes the work touches: for a
+    /// merge request, the classes its current revision changes; for a
+    /// work order's task token, those its paths may touch; otherwise all.
+    pub path_classes: ClassDescriptionsBody,
 }
 
 impl From<slath_service::instructions::Instructions> for InstructionsBody {
@@ -77,6 +102,19 @@ impl From<slath_service::instructions::Instructions> for InstructionsBody {
                 git: r.git,
                 jj: r.jj,
             }),
+            path_classes: ClassDescriptionsBody {
+                commit: i.path_classes.commit,
+                classes: i
+                    .path_classes
+                    .classes
+                    .into_iter()
+                    .map(|c| ClassDescriptionBody {
+                        name: c.name,
+                        description: c.description,
+                        hidden_characters: c.hidden_characters,
+                    })
+                    .collect(),
+            },
         }
     }
 }

@@ -365,7 +365,10 @@ curl -H "Authorization: Bearer $TOKEN" \
 {"branch": "main", "commit": "3f2a1c9…",
  "files": [{"path": "AGENTS.md", "mode": "100644", "blob": "8e1b…",
             "content": "Run the tests before pushing.\n", "omitted": null}],
- "files_cut": false, "restore": null}
+ "files_cut": false, "restore": null,
+ "path_classes": {"commit": "9c04d7e…",
+                  "classes": [{"name": "migration",
+                               "description": "Must work with the previous release's code."}]}}
 ```
 
 The same object is part of the merge request's iteration endpoint
@@ -376,6 +379,15 @@ text would pass `[limits] instructions_max_bytes` (256 KiB for all of
 them together) come with `"content": null, "omitted": "too_large"`; more
 than `instructions_max_files` (100) files are cut, and `files_cut` says
 so.
+
+`path_classes` carries the [descriptions](merge-requests.md#path-classes)
+of the path classes the work touches: for a merge request, the classes
+whose files it changes; for a work order's task token reading
+`…/instructions`, the classes its scope (or approved plan's paths) may
+touch; for anyone else there, every class with a description. They come
+from `.slath/paths.toml` on the default branch, whatever branch the
+files come from, so `commit` is the default branch's. A description with
+a hidden character has `"hidden_characters": true`.
 
 When the order's task token reads them, the order records which files
 and blobs it got, once for each new set: its page shows "Instructions

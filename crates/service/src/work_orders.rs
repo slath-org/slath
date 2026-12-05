@@ -1413,12 +1413,20 @@ impl Services {
         let Some(o) = self.order_of_mr(m).await? else {
             return Ok(None);
         };
-        if let Some(plan) = self.approved_plan(&o).await?
+        self.order_paths(&o).await
+    }
+
+    /// [`Self::order_scope`] for an order already read.
+    pub(crate) async fn order_paths(
+        &self,
+        o: &slath_db::work_orders::WorkOrder,
+    ) -> Result<Option<(Vec<String>, &'static str)>> {
+        if let Some(plan) = self.approved_plan(o).await?
             && !plan.paths.is_empty()
         {
             return Ok(Some((plan.paths, "plan")));
         }
-        Ok((!o.scope.is_empty()).then_some((o.scope, "order")))
+        Ok((!o.scope.is_empty()).then_some((o.scope.clone(), "order")))
     }
 
     /// Requests the reviewers of `m`'s work order on it, in the name of the

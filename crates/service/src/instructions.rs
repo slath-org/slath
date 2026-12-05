@@ -13,7 +13,6 @@
 
 use serde::Serialize;
 use slath_core::authz::{Action, Credential, Subject};
-use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::object::{Blob, ObjectReader};
 
@@ -43,6 +42,26 @@ pub struct Restore {
     pub jj: String,
 }
 
+/// What a path class's description asks of its files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ClassDescription {
+    pub name: String,
+    pub description: String,
+    /// Whether the text has a hidden character.
+    pub hidden_characters: bool,
+}
+
+/// The descriptions of the path classes the work touches, from the
+/// default branch's `.slath/paths.toml` like the classes themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ClassDescriptions {
+    /// The default branch's head they were read from; `None` while it
+    /// has none.
+    pub commit: Option<String>,
+    /// Sorted by name; only classes with a description.
+    pub classes: Vec<ClassDescription>,
+}
+
 /// The instruction files of a branch's head.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Instructions {
@@ -54,6 +73,8 @@ pub struct Instructions {
     pub files_cut: bool,
     /// For a merge request that changes instruction files.
     pub restore: Option<Restore>,
+    /// What the repository says about the classes the work touches.
+    pub path_classes: ClassDescriptions,
 }
 
 /// How far down a stack of work-order branches delivery looks.
@@ -85,11 +106,26 @@ impl Services {
         if self.content_trust_hides_branch(subject, &branch).await? {
             return Err(ServiceError::NotFound);
         }
-        let i = self.instructions_on(&a, &branch).await?;
+        let mut i = self.instructions_on(&a, &branch).await?;
         if i.commit.is_none() && branch != a.repo.default_branch {
             // A branch that isn't there, unlike an empty default branch.
             return Err(ServiceError::NotFound);
         }
+        // An order's task token gets what its paths may touch; anyone
+        // else, the whole repository's.
+        let scope = match subject {
+            Subject::User {
+                credential: Credential::Task { order_id, .. },
+                ..
+            } => match slath_db::work_orders::get_by_id(&self.pool, *order_id).await? {
+                Some(o) if o.repo_id == a.repo.id => self.order_paths(&o).await?.map(|(p, _)| p),
+                _ => None,
+            },
+            _ => None,
+        };
+        i.path_classes = self
+            .class_descriptions(&a, |c| scope.as_ref().is_none_or(|s| c.may_meet(s)))
+            .await?;
         self.record_delivery(subject, &i).await?;
         Ok(i)
     }
@@ -114,12 +150,16 @@ impl Services {
     ) -> Result<Instructions> {
         let branch = self.trusted_branch(a, &m.target_branch).await?;
         let mut i = self.instructions_on(a, &branch).await?;
+        let changed = self.mr_changed_paths(m).await?;
         if let Some(commit) = &i.commit {
-            let paths = self.mr_changed_instructions(a, m).await?;
+            let paths = self.changed_instructions(a, &changed).await;
             if !paths.is_empty() {
                 i.restore = Some(restore(commit, paths));
             }
         }
+        i.path_classes = self
+            .class_descriptions(a, |c| changed.iter().any(|p| c.matches(p)))
+            .await?;
         self.record_delivery(subject, &i).await?;
         Ok(i)
     }
@@ -131,31 +171,66 @@ impl Services {
         a: &RepoAccess,
         m: &slath_db::merge_requests::MergeRequest,
     ) -> Result<Vec<String>> {
-        let Some(rev) = self.mr_revisions(m).await?.pop() else {
-            return Ok(Vec::new());
-        };
-        let (Some(base), Ok(head)) = (
-            rev.merge_base_oid
-                .as_deref()
-                .and_then(|b| ObjectId::parse(b).ok()),
-            ObjectId::parse(&rev.head_oid),
-        ) else {
-            return Ok(Vec::new());
-        };
+        let changed = self.mr_changed_paths(m).await?;
+        Ok(self.changed_instructions(a, &changed).await)
+    }
+
+    /// Those of `changed` that are instruction files.
+    async fn changed_instructions(&self, a: &RepoAccess, changed: &[Vec<u8>]) -> Vec<String> {
         let classes = self.path_classes(a.repo.id, &a.repo.default_branch).await;
         let Some(class) = classes.get("instructions") else {
-            return Ok(Vec::new());
+            return Vec::new();
+        };
+        changed
+            .iter()
+            .filter(|p| class.matches(p))
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect()
+    }
+
+    /// The descriptions of the default branch's path classes that
+    /// `touched` picks, labeled with its head.
+    async fn class_descriptions(
+        &self,
+        a: &RepoAccess,
+        touched: impl Fn(&slath_core::path_classes::Class) -> bool,
+    ) -> Result<ClassDescriptions> {
+        let mut out = ClassDescriptions {
+            commit: None,
+            classes: Vec::new(),
+        };
+        let Ok(name) = RefName::parse(format!("refs/heads/{}", a.repo.default_branch).as_bytes())
+        else {
+            return Ok(out);
         };
         let dir = self.repo_path(a.repo.id);
-        Ok(
-            slath_git::browse::changed_paths(&self.runner, &dir, Some(&base), &head)
-                .await
-                .map_err(ServiceError::internal)?
-                .into_iter()
-                .filter(|p| class.matches(p))
-                .map(|p| String::from_utf8_lossy(&p).into_owned())
-                .collect(),
-        )
+        let Some(head) = slath_git::refs::read(&self.runner, &dir, &name)
+            .await
+            .map_err(ServiceError::internal)?
+        else {
+            return Ok(out);
+        };
+        // The file from the commit that labels it.
+        let blob = self
+            .blob_at(a.repo.id, head.as_str(), slath_core::path_classes::FILE)
+            .await;
+        let text = blob.as_deref().map(String::from_utf8_lossy);
+        let classes = slath_core::path_classes::PathClasses::parse(text.as_deref());
+        out.commit = Some(head.as_str().to_owned());
+        out.classes = classes
+            .classes()
+            .iter()
+            .filter(|c| touched(c))
+            .filter_map(|c| {
+                let d = c.description.as_ref()?;
+                Some(ClassDescription {
+                    name: c.name.clone(),
+                    description: d.clone(),
+                    hidden_characters: slath_core::hidden_chars::any(d),
+                })
+            })
+            .collect();
+        Ok(out)
     }
 
     /// The branch whose instructions a merge request into `target` gets.
@@ -206,6 +281,10 @@ impl Services {
             files: Vec::new(),
             files_cut: false,
             restore: None,
+            path_classes: ClassDescriptions {
+                commit: None,
+                classes: Vec::new(),
+            },
         };
         let Ok(name) = RefName::parse(format!("refs/heads/{branch}").as_bytes()) else {
             return Ok(out);
