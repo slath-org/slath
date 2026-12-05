@@ -155,6 +155,9 @@ pub struct Facts {
     /// Every changed path (a rename: old and new), for review tiers.
     #[serde(skip)]
     pub paths: Vec<String>,
+    /// The issues of the owner files the diff changes, as they are at its
+    /// head.
+    pub owner_files: Vec<crate::owner_checks::OwnerIssue>,
 }
 
 /// Adds `path` to `name`'s fact, once.
@@ -652,6 +655,9 @@ impl Services {
             )
             .await?;
         facts.scope_source = scope.map(|(_, source)| source);
+        facts.owner_files = self
+            .changed_owner_file_issues(repo, &facts.paths, head)
+            .await?;
         Ok(facts)
     }
 }

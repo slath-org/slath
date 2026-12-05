@@ -201,7 +201,7 @@ fn mr_json(
     }
 }
 
-async fn render(
+pub(crate) async fn render(
     state: &AppState,
     s: &slath_core::authz::Subject,
     ns: &str,
@@ -1386,8 +1386,20 @@ pub struct FactsBody {
     /// no-reply address: agents can't certify the Developer Certificate of
     /// Origin.
     pub bot_sign_offs: Vec<FactSignOff>,
+    /// The issues of the owner files (`OWNERS.toml`) the diff changes, as
+    /// they are at its head.
+    pub owner_files: Vec<FactOwnerIssue>,
     /// What couldn't be computed exactly, in words.
     pub incomplete: Vec<String>,
+}
+
+/// An issue of an owner file.
+#[derive(Serialize, ToSchema)]
+pub struct FactOwnerIssue {
+    pub path: String,
+    /// `error` (breaks the owners requirement) or `warning`.
+    pub level: String,
+    pub message: String,
 }
 
 /// A commit signed off by a bot.
@@ -1480,6 +1492,15 @@ impl From<slath_service::facts::Facts> for FactsBody {
                 .map(|x| FactSignOff {
                     commit: x.commit,
                     bot: x.bot,
+                })
+                .collect(),
+            owner_files: f
+                .owner_files
+                .into_iter()
+                .map(|x| FactOwnerIssue {
+                    path: x.path,
+                    level: x.level.to_owned(),
+                    message: x.message,
                 })
                 .collect(),
             incomplete: f.incomplete,

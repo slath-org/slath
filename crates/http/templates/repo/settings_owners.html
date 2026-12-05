@@ -1,0 +1,96 @@
+{% extends "repo/layout.html" %}
+{% block title %}Owners · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+<div class="stack">
+{% include "repo/header.html" %}
+{% let section = "owners" %}
+{% include "repo/settings_nav.html" %}
+</div>
+<header class="page-head">
+  <div class="page-head-row"><h1>Owners</h1></div>
+  <p class="page-head-intro"><code>OWNERS.toml</code> files on <code>{{ default_branch }}</code> say who owns which files. They route review requests, and <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a> can require the owners' approval. Changing them takes a merge request a maintainer approves.</p>
+</header>
+{% include "settings/saved.html" %}
+{% include "settings/errors.html" %}
+{%- if has_errors %}
+{%- call msg::notice("warning") %}
+<p>Owner files with errors leave the areas they cover unable to merge where owners are required.</p>
+{%- endcall %}
+{%- endif %}
+<section class="section" aria-labelledby="files-heading">
+<h2 id="files-heading">Owner files</h2>
+{%- if files.is_empty() %}
+{%- call msg::empty("No owner files yet.") %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for f in files %}
+  <li class="item-row">
+    <div class="item-main">
+      <a class="item-title" href="/{{ header.namespace }}/{{ header.name }}/blob/{{ default_branch }}/{{ f.path }}"><code>{{ f.path }}</code></a>
+      {%- if f.errors.is_empty() && f.warnings.is_empty() %}
+      {%- call m::status_line(ctx, "done", "No problems.") %}{% endcall %}
+      {%- endif %}
+      {%- for e in f.errors %}
+      {%- call m::status_line(ctx, "blocking", e) %}{% endcall %}
+      {%- endfor %}
+      {%- for w in f.warnings %}
+      {%- call m::status_line(ctx, "waiting", w) %}{% endcall %}
+      {%- endfor %}
+    </div>
+  </li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+<section class="section" aria-labelledby="unowned-heading">
+<h2 id="unowned-heading">Files without owners</h2>
+{%- if unowned.is_empty() %}
+<p>Every file has an owner.</p>
+{%- else %}
+<p>Where branch protection requires owners, maintainers own these.{% if files_cut %} Counted among the first {{ max_files }} files of the tree.{% endif %}</p>
+<ul class="plain-list">
+{%- for u in unowned %}
+  <li><code>{{ u.folder }}</code> <span class="text-secondary">{{ u.files }} {% if u.files == 1 %}file{% else %}files{% endif %}</span></li>
+{%- endfor %}
+{%- if unowned_cut %}
+  <li class="text-secondary">and more folders</li>
+{%- endif %}
+</ul>
+{%- endif %}
+</section>
+{%- if !stale.is_empty() %}
+<section class="section" aria-labelledby="stale-heading">
+<h2 id="stale-heading">Owners who can't approve</h2>
+<ul class="plain-list">
+{%- for s in stale %}
+  <li>{{ s.why }} <span class="text-secondary">In {{ s.files.join(", ") }}</span></li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+{%- if !suggestions.is_empty() %}
+<section class="section" aria-labelledby="history-heading">
+<h2 id="history-heading">From review history</h2>
+<p>Who approved changes in folders without an owner file during the last 90 days. History, not rules: Slath never adds owners by itself.</p>
+<ul class="plain-list">
+{%- for s in suggestions %}
+  <li><code>{{ s.folder }}</code>: {{ s.people_text() }}</li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+{%- if let Some(c) = codeowners %}
+{%- if can_propose %}
+<section class="section" aria-labelledby="codeowners-heading">
+<h2 id="codeowners-heading">From CODEOWNERS</h2>
+<p>Slath doesn't read <code>{{ c }}</code>. It can convert it into a root <code>OWNERS.toml</code> and open a merge request with it and a report of what doesn't convert exactly.</p>
+<form method="post" action="/{{ header.namespace }}/{{ header.name }}/settings/owners/from-codeowners">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::buttons() %}<button type="submit" class="button">Propose owner files from CODEOWNERS</button>{% endcall %}
+</form>
+</section>
+{%- endif %}
+{%- endif %}
+</div>
+{% endblock %}

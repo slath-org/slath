@@ -1237,6 +1237,153 @@ async fn settings_path_classes_page(
     }))
 }
 
+#[derive(Template)]
+#[template(path = "repo/settings_owners.html")]
+struct OwnersSettings<'a> {
+    ctx: PageCtx,
+    header: RepoHeader,
+    default_branch: String,
+    files: Vec<OwnerFileRow>,
+    has_errors: bool,
+    unowned: Vec<slath_service::owner_checks::Unowned>,
+    unowned_cut: bool,
+    files_cut: bool,
+    max_files: usize,
+    stale: Vec<slath_service::owner_checks::Stale>,
+    suggestions: Vec<SuggestionRow>,
+    codeowners: Option<String>,
+    /// The viewer may propose owner files (write access, not a bot).
+    can_propose: bool,
+    message: Option<&'a str>,
+    errors: Vec<FieldError>,
+}
+
+struct OwnerFileRow {
+    path: String,
+    errors: Vec<String>,
+    warnings: Vec<String>,
+}
+
+struct SuggestionRow {
+    folder: String,
+    people: Vec<(String, usize)>,
+}
+
+impl SuggestionRow {
+    /// "alice (4), bob (1)".
+    fn people_text(&self) -> String {
+        self.people
+            .iter()
+            .map(|(n, k)| format!("{n} ({k})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+async fn owners_page(
+    state: &AppState,
+    ctx: PageCtx,
+    subject: &Subject,
+    a: &RepoAccess,
+    errors: Vec<FieldError>,
+) -> Result<Response, AppError> {
+    let v = state
+        .services
+        .repo_owners(subject, &a.repo.namespace, &a.repo.name)
+        .await?;
+    let can_propose = a.can(subject, Action::RepoPush)
+        && !matches!(
+            subject,
+            Subject::User {
+                kind: slath_core::authz::UserKind::Bot,
+                ..
+            }
+        );
+    let files: Vec<OwnerFileRow> = v
+        .files
+        .into_iter()
+        .map(|(path, issues)| OwnerFileRow {
+            path,
+            errors: issues
+                .iter()
+                .filter(|i| i.level == "error")
+                .map(|i| i.message.clone())
+                .collect(),
+            warnings: issues
+                .iter()
+                .filter(|i| i.level != "error")
+                .map(|i| i.message.clone())
+                .collect(),
+        })
+        .collect();
+    let status = if errors.is_empty() {
+        StatusCode::OK
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
+    let mut res = render(&OwnersSettings {
+        header: RepoHeader::load(state, a, subject, "settings").await,
+        ctx,
+        default_branch: a.repo.default_branch.clone(),
+        has_errors: files.iter().any(|f| !f.errors.is_empty()),
+        files,
+        unowned: v.unowned,
+        unowned_cut: v.unowned_cut,
+        files_cut: v.files_cut,
+        max_files: state.config.limits.path_classes_tree_max_files,
+        stale: v.stale,
+        suggestions: v
+            .suggestions
+            .into_iter()
+            .map(|x| SuggestionRow {
+                folder: x.folder,
+                people: x.people,
+            })
+            .collect(),
+        codeowners: v.codeowners,
+        can_propose,
+        message: None,
+        errors,
+    });
+    *res.status_mut() = status;
+    Ok(res)
+}
+
+async fn settings_owners_page(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let a = settings_access(&state, &subject, &ns, &repo).await?;
+    owners_page(&state, ctx, &subject, &a, Vec::new()).await
+}
+
+async fn propose_owners(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let a = settings_access(&state, &s.subject, &ns, &repo).await?;
+    match state
+        .services
+        .propose_owners_from_codeowners(&s.subject, &a.repo.namespace, &a.repo.name)
+        .await
+    {
+        Ok(m) => Ok(Redirect::to(&format!(
+            "/{}/{}/merge-requests/{}",
+            a.repo.namespace, a.repo.name, m.number
+        ))
+        .into_response()),
+        Err(ServiceError::Invalid(errors)) => {
+            owners_page(&state, ctx, &s.subject, &a, errors).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 async fn settings_keys_page(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -2053,6 +2200,16 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/path-classes",
             Access::Resource,
             get(settings_path_classes_page),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/owners",
+            Access::Resource,
+            get(settings_owners_page),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/owners/from-codeowners",
+            Access::Resource,
+            axum::routing::post(propose_owners),
         )
         .route_as(
             "/{ns}/{repo}/settings/sensitive-paths",

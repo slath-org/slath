@@ -116,7 +116,7 @@ fn conf_review_24_protection_requires_owners_with_an_override_team() {
     assert_eq!(r.json()["owners_override"], Value::Null);
 }
 
-const APP: slath_tests::server::TestRepo = slath_tests::server::TestRepo {
+pub(crate) const APP: slath_tests::server::TestRepo = slath_tests::server::TestRepo {
     namespace: "acme",
     name: "app",
 };
@@ -147,7 +147,7 @@ impl Org {
 
     /// Opens a merge request for `branch` as `token` and waits for its
     /// first revision; its path under the repository.
-    fn open(&self, token: &str, branch: &str) -> String {
+    pub(crate) fn open(&self, token: &str, branch: &str) -> String {
         let r = self.api(
             token,
             "POST",
@@ -162,12 +162,12 @@ impl Org {
         path
     }
 
-    fn mergeability(&self, path: &str) -> Value {
+    pub(crate) fn mergeability(&self, path: &str) -> Value {
         self.api(&self.alice, "GET", &format!("{path}/mergeability"), None)
             .json()
     }
 
-    fn approve(&self, token: &str, path: &str) {
+    pub(crate) fn approve(&self, token: &str, path: &str) {
         let r = self.api(
             token,
             "POST",
@@ -213,7 +213,7 @@ fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// A bot of alice's with write access to acme/app, its token.
-fn robo(o: &Org) -> String {
+pub(crate) fn robo(o: &Org) -> String {
     let (ok, out, err) = o.s.slath(
         &[
             "admin",

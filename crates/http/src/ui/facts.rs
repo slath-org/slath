@@ -219,6 +219,20 @@ pub fn panel(f: &Facts) -> Panel {
             .collect(),
     );
     row(
+        "Owner files",
+        f.owner_files
+            .iter()
+            .map(|x| {
+                let level = if x.level == "error" {
+                    "error"
+                } else {
+                    "warning"
+                };
+                about(&x.path, format!("{level}: {}", x.message))
+            })
+            .collect(),
+    );
+    row(
         "Not computed exactly",
         f.incomplete
             .iter()

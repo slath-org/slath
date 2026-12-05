@@ -47,6 +47,7 @@ mod mergeability;
 mod mr_groups;
 mod oidc_providers;
 mod one_maintainer;
+mod owner_checks;
 mod owners;
 mod partial_landing;
 mod path_classes;

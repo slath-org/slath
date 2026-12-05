@@ -10163,6 +10163,143 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/owners": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "The owner files of the default branch: their errors and warnings,\nunowned folders, stale owners, and suggestions from review history.",
+        "operationId": "get_owners",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnersBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/owners/from-codeowners": {
+      "post": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Converts the default branch's `CODEOWNERS` into owner files and opens\na merge request with them and a report of what doesn't convert\nexactly (people with write access, not bots). 404 without a\n`CODEOWNERS` file.",
+        "operationId": "propose_owners",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write",
+              "mrs:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/path-classes": {
       "get": {
         "tags": [
@@ -15296,6 +15433,27 @@
           }
         }
       },
+      "FactOwnerIssue": {
+        "type": "object",
+        "description": "An issue of an owner file.",
+        "required": [
+          "path",
+          "level",
+          "message"
+        ],
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "`error` (breaks the owners requirement) or `warning`."
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
       "FactPackage": {
         "type": "object",
         "description": "A package and its version (empty when the file names none).",
@@ -15419,6 +15577,7 @@
           "hidden_characters",
           "secrets",
           "bot_sign_offs",
+          "owner_files",
           "incomplete"
         ],
         "properties": {
@@ -15485,6 +15644,13 @@
               "type": "string"
             },
             "description": "Changed paths (a rename: both) that no glob of the work order's\nscope matches; null without a work order or a scope. The scope is\nthe order's approved plan's paths when it names some."
+          },
+          "owner_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactOwnerIssue"
+            },
+            "description": "The issues of the owner files (`OWNERS.toml`) the diff changes, as\nthey are at its head."
           },
           "scope_source": {
             "type": [
@@ -18457,6 +18623,49 @@
           }
         }
       },
+      "OwnerFileBody": {
+        "type": "object",
+        "required": [
+          "path",
+          "errors",
+          "warnings"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "path": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OwnerSuggestionBody": {
+        "type": "object",
+        "required": [
+          "folder",
+          "people"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedOwnerBody"
+            }
+          }
+        }
+      },
       "OwnersBody": {
         "type": "object",
         "description": "The areas of the owners requirement.",
@@ -19639,6 +19848,28 @@
           }
         }
       },
+      "StaleOwnerBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "why",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
       "StateBody": {
         "type": "object",
         "description": "A state read.",
@@ -19766,6 +19997,23 @@
           "severity": {
             "type": "string",
             "description": "`notice`, `warning`, or `failure`."
+          }
+        }
+      },
+      "SuggestedOwnerBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "integer",
+            "description": "Merged merge requests whose changes there they approved.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -20402,6 +20650,22 @@
           "type": {
             "type": "string",
             "description": "`dir`, `file`, `executable`, `symlink`, or `submodule`."
+          }
+        }
+      },
+      "UnownedBody": {
+        "type": "object",
+        "required": [
+          "folder",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "folder": {
+            "type": "string"
           }
         }
       },

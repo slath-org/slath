@@ -91,6 +91,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "Slath's own wording about the default branch's .slath/paths.toml, which is Git content",
     ),
     (
+        "FactOwnerIssue",
+        "message",
+        "Slath's own wording about an owner file, which is Git content",
+    ),
+    (
         "FactSecret",
         "description",
         "a push protection rule's description, from the built-in or the operator's rule set",

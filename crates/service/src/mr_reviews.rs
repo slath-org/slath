@@ -258,6 +258,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "owners" if r.tone == "blocking" => "Owner files have errors".to_owned(),
         "owners" => "Owner approval required".to_owned(),
         "accountable_review" => "Accountable review required".to_owned(),
+        "owner_files" => "Owner files have errors".to_owned(),
         "tier" => "Review tiers can't be applied".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
@@ -1443,6 +1444,32 @@ impl Services {
                 by_policy.push("owners");
             }
             reqs.push(o.requirement.clone());
+        }
+        // Where owners are required, owner files a merge request would
+        // leave broken weaken them after merging: that blocks.
+        if eff.protected
+            && (eff.require_owners || applied.owners.values().any(|o| *o))
+            && let Some(f) = &facts
+        {
+            let errors: Vec<&crate::owner_checks::OwnerIssue> = f
+                .owner_files
+                .iter()
+                .filter(|i| i.level == "error")
+                .collect();
+            if let Some(first) = errors.first() {
+                let more = if errors.len() > 1 {
+                    format!(" ({} more)", errors.len() - 1)
+                } else {
+                    String::new()
+                };
+                reqs.push(Requirement {
+                    key: "owner_files",
+                    state: "unmet",
+                    tone: "blocking",
+                    reason: format!("{} would have errors: {}{more}", first.path, first.message),
+                    fix: Some("Fix the owner files".to_owned()),
+                });
+            }
         }
         let mut by_accountable = false;
         if !applied.accountable.is_empty()

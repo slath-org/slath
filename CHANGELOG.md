@@ -10,6 +10,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Settings → Owners shows owner files with their errors and warnings, folders without owners, owners who can't approve, and who approved changes there recently.
+- A merge request that changes owner files shows their problems as a fact; where owners are required, errors block the merge.
+- Owner files can be proposed from a `CODEOWNERS` file: Slath opens a merge request with the converted files and a report of what doesn't convert exactly.
 - The person accountable for a bot's merge request can record that they reviewed the bot's work; review tiers can ask for it with `needs accountable review`.
 - Under the one-maintainer policy, a merge request that adds hidden characters needs the maintainer to have viewed every file.
 - Opening a merge request, and each revision that touches a new area, asks the area's owners to review.

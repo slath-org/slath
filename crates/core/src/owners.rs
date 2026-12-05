@@ -310,6 +310,11 @@ impl Rules {
         }
     }
 
+    /// The owner files that parse, by directory.
+    pub fn files(&self) -> impl Iterator<Item = &OwnerFile> {
+        self.files.values().filter_map(|f| f.as_ref().ok())
+    }
+
     /// Whether any owner file exists.
     #[must_use]
     pub fn is_empty(&self) -> bool {

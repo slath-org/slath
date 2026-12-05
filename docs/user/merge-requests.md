@@ -1213,6 +1213,35 @@ who can't read the repository aren't asked; teams are asked as teams; at
 most 20 are asked per revision, and nobody twice. The timeline says
 "requested a review from carol as an owner".
 
+**Settings → Owners** shows the owner files of the default branch with
+their problems: errors (a file that doesn't parse, a name that is no user
+or team of the organization, a bot named as an owner) and warnings (an
+owner without write access, an empty team, a `[[files]]` table that
+matches no file). It lists the folders whose files have no owner, owners
+who can't approve anymore, and, from review history, who approved changes
+in folders without an owner file during the last 90 days; that list is a
+hint, never a rule. The API has the same as `GET …/owners`.
+
+A merge request that changes owner files shows their problems in its
+Facts panel. Where branch protection requires owners, errors block the
+merge, since the files would leave the owners requirement unable to tell
+who must approve; warnings never block.
+
+#### Moving from GitHub
+
+Slath doesn't read `CODEOWNERS`. On **Settings → Owners**, **Propose
+owner files from CODEOWNERS** converts `.github/CODEOWNERS`, `CODEOWNERS`,
+or `docs/CODEOWNERS` from the default branch into a root `OWNERS.toml` and
+opens a merge request with it (the API: `POST …/owners/from-codeowners`).
+Each line becomes a `[[files]]` table, in reverse order, since the last
+matching line wins there and the first matching table wins here. The
+merge request's description lists what doesn't convert exactly: email
+owners, names that aren't users or teams of the organization, patterns
+with character ranges, and lines left without owners. Matching ignores
+letter case, and each touched area needs its own approval where GitHub
+asked one code owner per file. Review the result like any change to
+owner files; the `CODEOWNERS` file stays as it is.
+
 The merge box lists each area as done, waiting, or blocking, with its
 owners and files: "1 of 2 touched areas needs its owners: db/ **/*.sql
 needs 2 approvals by acme/dba (1 so far)." An owner file with errors

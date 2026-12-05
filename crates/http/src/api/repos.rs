@@ -1388,6 +1388,152 @@ pub async fn get_path_classes(
     ))
 }
 
+/// The owner files of the default branch and what they cover.
+#[derive(Serialize, ToSchema)]
+pub struct OwnersBody {
+    /// Every owner file with its errors (which break the owners
+    /// requirement) and warnings.
+    pub files: Vec<OwnerFileBody>,
+    /// Folders whose files no owner file covers, with their numbers of
+    /// files; at most 100.
+    pub unowned: Vec<UnownedBody>,
+    /// More folders are unowned than listed.
+    pub unowned_cut: bool,
+    /// The tree had more files than were looked at.
+    pub files_cut: bool,
+    /// Named owners who can't approve anymore.
+    pub stale: Vec<StaleOwnerBody>,
+    /// From review history, not rules: per top-level folder without an
+    /// owner file, the people whose approvals counted on merged changes
+    /// there in the last 90 days.
+    pub suggestions: Vec<OwnerSuggestionBody>,
+    /// The default branch's `CODEOWNERS` file, which can be converted;
+    /// null without one.
+    pub codeowners: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct OwnerFileBody {
+    pub path: String,
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct UnownedBody {
+    pub folder: String,
+    pub files: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct StaleOwnerBody {
+    pub name: String,
+    pub why: String,
+    pub files: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct OwnerSuggestionBody {
+    pub folder: String,
+    pub people: Vec<SuggestedOwnerBody>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SuggestedOwnerBody {
+    pub name: String,
+    /// Merged merge requests whose changes there they approved.
+    pub approvals: usize,
+}
+
+impl From<slath_service::owner_checks::OwnersView> for OwnersBody {
+    fn from(v: slath_service::owner_checks::OwnersView) -> Self {
+        Self {
+            files: v
+                .files
+                .into_iter()
+                .map(|(path, issues)| OwnerFileBody {
+                    path,
+                    errors: issues
+                        .iter()
+                        .filter(|i| i.level == "error")
+                        .map(|i| i.message.clone())
+                        .collect(),
+                    warnings: issues
+                        .iter()
+                        .filter(|i| i.level != "error")
+                        .map(|i| i.message.clone())
+                        .collect(),
+                })
+                .collect(),
+            unowned: v
+                .unowned
+                .into_iter()
+                .map(|u| UnownedBody {
+                    folder: u.folder,
+                    files: u.files,
+                })
+                .collect(),
+            unowned_cut: v.unowned_cut,
+            files_cut: v.files_cut,
+            stale: v
+                .stale
+                .into_iter()
+                .map(|x| StaleOwnerBody {
+                    name: x.name,
+                    why: x.why,
+                    files: x.files,
+                })
+                .collect(),
+            suggestions: v
+                .suggestions
+                .into_iter()
+                .map(|x| OwnerSuggestionBody {
+                    folder: x.folder,
+                    people: x
+                        .people
+                        .into_iter()
+                        .map(|(name, approvals)| SuggestedOwnerBody { name, approvals })
+                        .collect(),
+                })
+                .collect(),
+            codeowners: v.codeowners,
+        }
+    }
+}
+
+/// The owner files of the default branch: their errors and warnings,
+/// unowned folders, stale owners, and suggestions from review history.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/owners", tag = "repos", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 200, body = OwnersBody), (status = 404, body = super::Problem)))]
+pub async fn get_owners(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Json<OwnersBody>, AppError> {
+    Ok(Json(
+        state.services.repo_owners(&s, &ns, &repo).await?.into(),
+    ))
+}
+
+/// Converts the default branch's `CODEOWNERS` into owner files and opens
+/// a merge request with them and a report of what doesn't convert
+/// exactly (people with write access, not bots). 404 without a
+/// `CODEOWNERS` file.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/owners/from-codeowners", tag = "repos", security(("token" = ["repo:write", "mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 201, body = super::merge_requests::MergeRequest), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn propose_owners(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<(StatusCode, Json<super::merge_requests::MergeRequest>), AppError> {
+    let m = state
+        .services
+        .propose_owners_from_codeowners(&s, &ns, &repo)
+        .await?;
+    let body = super::merge_requests::render(&state, &s, &ns, &repo, m).await?;
+    Ok((StatusCode::CREATED, Json(body)))
+}
+
 /// The repository's own sensitive paths to set.
 #[derive(Deserialize, ToSchema)]
 pub struct PutSensitivePaths {
@@ -1832,6 +1978,16 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/path-classes",
             Access::Resource,
             get(get_path_classes),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/owners",
+            Access::Resource,
+            get(get_owners),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/owners/from-codeowners",
+            Access::Resource,
+            axum::routing::post(propose_owners),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/sensitive-paths",
