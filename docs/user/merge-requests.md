@@ -1106,6 +1106,7 @@ A repository adds its own classes, and paths to the built-in ones, in
 ```toml
 [migration]
 paths = ["db/migrations/**", "db/schema.sql"]
+description = "Must work with the previous release's code: drop columns in two releases."
 
 [ci]
 paths = ["build/pipeline.yml"]   # adds to the built-in class
@@ -1122,6 +1123,14 @@ coverage lists them as excluded by rule instead of viewed or not viewed,
 and **Every changed file viewed by an approver** doesn't ask for them. A
 sensitive path is never folded.
 
+A `description` (plain text, at most 1 KiB) says what to check in the
+class's files. Reviewers see it with the class in the merge request's
+Facts panel ("From .slath/paths.toml: …") and on the Path classes page,
+and agents get it with their [instructions](agents.md#instructions-come-from-the-target-branch)
+when their work touches the class. It's advice: it changes no
+requirement. Checks, path class rules, and owners enforce. A longer one
+is reported as an error, and the class applies without it.
+
 Bazel's build files aren't dependency manifests, so they're in no
 built-in class. A repository built with Bazel can name them in a class
 of its own, for example to fold them or to have its build owners
@@ -1130,6 +1139,7 @@ approve changes to them:
 ```toml
 [bazel-build]
 paths = ["**/BUILD", "**/BUILD.bazel", "**/*.bzl", "**/.bazelrc"]
+description = "Keep visibility as narrow as the targets allow; new external dependencies go in MODULE.bazel."
 ```
 
 Class names use lowercase letters, digits, and `-`, and start with a

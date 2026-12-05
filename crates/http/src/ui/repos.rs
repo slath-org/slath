@@ -1171,6 +1171,8 @@ struct ClassRow {
     fold: bool,
     built_in_globs: Vec<String>,
     file_globs: Vec<String>,
+    /// With hidden characters revealed.
+    description: Option<String>,
     files: usize,
 }
 
@@ -1226,6 +1228,11 @@ async fn settings_path_classes_page(
                 fold: c.class.fold,
                 built_in_globs: c.class.built_in_globs,
                 file_globs: c.class.file_globs,
+                description: c
+                    .class
+                    .description
+                    .as_deref()
+                    .map(|d| slath_markup::reveal_hidden(d).into_owned()),
                 files: c.files,
             })
             .collect(),

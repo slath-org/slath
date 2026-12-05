@@ -119,6 +119,10 @@ pub const HIDDEN_MAX: usize = 200;
 pub struct ClassFact {
     pub class: String,
     pub paths: Vec<String>,
+    /// The class's description on the default branch, for the page; the
+    /// API serves it with the classes, not with each diff's facts.
+    #[serde(skip)]
+    pub description: Option<String>,
 }
 
 /// The facts of one diff.
@@ -168,6 +172,7 @@ fn add_class_path(classes: &mut Vec<ClassFact>, name: &str, path: &str) {
         None => classes.push(ClassFact {
             class: name.to_owned(),
             paths: vec![path.to_owned()],
+            description: None,
         }),
     }
 }
@@ -341,6 +346,9 @@ impl Services {
                     .filter(|(x, print)| !allowlist.allows(Some(&x.path), print))
                     .map(|(x, _)| x.clone()),
             );
+        }
+        for c in &mut facts.classes {
+            c.description = classes.get(&c.class).and_then(|k| k.description.clone());
         }
         facts.outside_scope = scope.map(|_| outside);
         facts.classes.sort_by(|a, b| a.class.cmp(&b.class));

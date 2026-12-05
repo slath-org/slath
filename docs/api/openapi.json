@@ -18704,6 +18704,13 @@
             },
             "description": "Its built-in globs."
           },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a reviewer should check in its files (at most 1 KiB of plain\ntext from `.slath/paths.toml`); nothing enforces it."
+          },
           "file_globs": {
             "type": "array",
             "items": {

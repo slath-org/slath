@@ -22,6 +22,8 @@ pub const MAX_CLASSES: usize = 50;
 pub const MAX_GLOBS: usize = 100;
 /// Longest class name.
 pub const MAX_NAME: usize = 40;
+/// Longest description of a class, in bytes.
+pub const MAX_DESCRIPTION: usize = 1024;
 
 /// The manifests and lockfiles of the dependency fact, as globs; the
 /// built-in class `dependencies`. A test keeps them equal to the files
@@ -97,6 +99,9 @@ pub struct Class {
     pub file_globs: Vec<String>,
     /// Whether its files fold in diffs.
     pub fold: bool,
+    /// What a reviewer should check in its files: the repository's
+    /// text, which nothing enforces.
+    pub description: Option<String>,
 }
 
 impl Class {
@@ -159,8 +164,17 @@ pub fn invalid_name(name: &str) -> Option<&'static str> {
     None
 }
 
+/// One class table of the file.
+struct Table {
+    globs: Vec<String>,
+    fold: bool,
+    description: Option<String>,
+    /// Why the description was left out, when it was.
+    description_error: Option<String>,
+}
+
 /// One class table of the file, or why it's refused.
-fn parse_table(name: &str, value: &toml::Value) -> Result<(Vec<String>, bool), String> {
+fn parse_table(name: &str, value: &toml::Value) -> Result<Table, String> {
     if let Some(why) = invalid_name(name) {
         return Err(format!("The class name {why}."));
     }
@@ -169,6 +183,8 @@ fn parse_table(name: &str, value: &toml::Value) -> Result<(Vec<String>, bool), S
     };
     let mut globs = Vec::new();
     let mut fold = false;
+    let mut description = None;
+    let mut description_error = None;
     for (key, v) in table {
         match key.as_str() {
             "paths" => {
@@ -193,13 +209,38 @@ fn parse_table(name: &str, value: &toml::Value) -> Result<(Vec<String>, bool), S
                     .as_bool()
                     .ok_or_else(|| "fold must be true or false.".to_owned())?;
             }
-            other => return Err(format!("Unknown key {other:?}; use paths and fold.")),
+            // A description only informs, so a bad one is left out and
+            // the class still applies.
+            "description" => match v.as_str() {
+                Some(d) if d.len() > MAX_DESCRIPTION => {
+                    description_error = Some(format!(
+                        "The description is longer than {} KiB; the class applies without it.",
+                        MAX_DESCRIPTION / 1024
+                    ));
+                }
+                Some(d) if d.trim().is_empty() => {}
+                Some(d) => description = Some(d.trim().to_owned()),
+                None => {
+                    description_error =
+                        Some("description must be text; the class applies without it.".to_owned());
+                }
+            },
+            other => {
+                return Err(format!(
+                    "Unknown key {other:?}; use paths, fold, and description."
+                ));
+            }
         }
     }
     if globs.is_empty() && !table.contains_key("paths") {
         return Err("Needs paths = [...].".to_owned());
     }
-    Ok((globs, fold))
+    Ok(Table {
+        globs,
+        fold,
+        description,
+        description_error,
+    })
 }
 
 impl PathClasses {
@@ -218,6 +259,7 @@ impl PathClasses {
                         built_in_globs: globs.into_iter().map(str::to_owned).collect(),
                         file_globs: Vec::new(),
                         fold: false,
+                        description: None,
                     },
                 )
             })
@@ -270,16 +312,24 @@ impl PathClasses {
         }
         for (name, value) in &table {
             match parse_table(name, value) {
-                Ok((globs, fold)) => {
+                Ok(t) => {
                     let class = map.entry(name.clone()).or_insert_with(|| Class {
                         name: name.clone(),
                         built_in: false,
                         built_in_globs: Vec::new(),
                         file_globs: Vec::new(),
                         fold: false,
+                        description: None,
                     });
-                    class.file_globs = globs;
-                    class.fold = fold;
+                    class.file_globs = t.globs;
+                    class.fold = t.fold;
+                    class.description = t.description;
+                    if let Some(message) = t.description_error {
+                        self.errors.push(ClassError {
+                            class: Some(name.clone()),
+                            message,
+                        });
+                    }
                 }
                 Err(message) => {
                     self.errors.push(ClassError {
@@ -441,6 +491,65 @@ mod tests {
     }
 
     #[test]
+    fn descriptions_are_read_and_a_bad_one_leaves_the_class_applying() {
+        let long = "x".repeat(MAX_DESCRIPTION + 1);
+        let c = PathClasses::parse(Some(&format!(
+            r#"
+[migration]
+paths = ["db/migrations/**"]
+description = "  Drop columns in two releases.\n"
+
+[ci]
+paths = []
+description = "Pin actions by hash."
+
+[api]
+paths = ["api/**"]
+description = "{long}"
+
+[web]
+paths = ["web/**"]
+description = 3
+"#
+        )));
+        let d = |n: &str| c.get(n).and_then(|c| c.description.as_deref());
+        assert_eq!(d("migration"), Some("Drop columns in two releases."));
+        assert_eq!(d("ci"), Some("Pin actions by hash."));
+        assert_eq!(d("api"), None);
+        assert_eq!(d("web"), None);
+        assert_eq!(c.of(b"api/x.json"), ["api"]);
+        assert_eq!(c.of(b"web/a.ts"), ["web"]);
+        let errors: Vec<_> = c
+            .errors()
+            .iter()
+            .map(|e| (e.class.as_deref(), e.message.as_str()))
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                (
+                    Some("api"),
+                    "The description is longer than 1 KiB; the class applies without it."
+                ),
+                (
+                    Some("web"),
+                    "description must be text; the class applies without it."
+                ),
+            ]
+        );
+        assert!(!c.is_broken("api") && !c.is_broken("web"));
+        let exactly = "y".repeat(MAX_DESCRIPTION);
+        let c = PathClasses::parse(Some(&format!(
+            "[api]\npaths = [\"api/**\"]\ndescription = \"{exactly}\"\n"
+        )));
+        assert_eq!(
+            c.get("api").unwrap().description.as_deref(),
+            Some(&*exactly)
+        );
+        assert!(c.errors().is_empty());
+    }
+
+    #[test]
     fn the_file_adds_classes_and_extends_built_in_ones() {
         let c = PathClasses::parse(Some(
             r#"
@@ -506,7 +615,10 @@ owners = ["alice"]
                     Some("deploy"),
                     "The path \"/abs\" must not start or end with /."
                 ),
-                (Some("extra"), "Unknown key \"owners\"; use paths and fold."),
+                (
+                    Some("extra"),
+                    "Unknown key \"owners\"; use paths, fold, and description."
+                ),
             ]
         );
         assert!(c.get("deploy").is_none() && c.is_broken("deploy"));
@@ -560,5 +672,80 @@ owners = ["alice"]
         let has = PathClasses::parse(Some("[migration]\npaths = [\"db/**\"]\n"));
         assert_eq!(proposals(tree.iter().copied(), &has).len(), 1);
         assert!(proposals([b"src/main.rs".as_slice()], &none).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const NAMES: &[&str] = &["migration", "ci", "api", "dependencies", "Bad"];
+    const GLOBS: &[&str] = &["db/**", "api/*.json", "**/x", "/bad", "web/?.ts", "**"];
+    const PATHS: &[&str] = &[
+        "db/m/1.sql",
+        "api/a.json",
+        "x",
+        "a/x",
+        "web/a.ts",
+        "Cargo.toml",
+        "README",
+    ];
+
+    fn file(tables: &[(usize, Vec<usize>, bool, Option<usize>)], with: bool) -> String {
+        let mut out = String::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for (name, globs, fold, description) in tables {
+            if !seen.insert(*name) {
+                continue;
+            }
+            let globs: Vec<String> = globs.iter().map(|g| format!("{:?}", GLOBS[*g])).collect();
+            out.push_str(&format!(
+                "[{}]\npaths = [{}]\nfold = {fold}\n",
+                NAMES[*name],
+                globs.join(", ")
+            ));
+            if let (true, Some(len)) = (with, description) {
+                out.push_str(&format!("description = {:?}\n", "d".repeat(*len)));
+            }
+        }
+        out
+    }
+
+    proptest! {
+        /// Descriptions only inform: with or without them, every path is
+        /// in the same classes, folds the same, and the same classes are
+        /// broken, so no requirement can change.
+        #[test]
+        fn descriptions_change_no_class_a_requirement_reads(
+            tables in prop::collection::vec(
+                (0..NAMES.len(), prop::collection::vec(0..GLOBS.len(), 0..3),
+                 any::<bool>(), prop::option::of(0..1100usize)),
+                0..5,
+            )
+        ) {
+            let with = PathClasses::parse(Some(&file(&tables, true)));
+            let without = PathClasses::parse(Some(&file(&tables, false)));
+            for p in PATHS {
+                prop_assert_eq!(with.of(p.as_bytes()), without.of(p.as_bytes()));
+                prop_assert_eq!(with.folding(p.as_bytes()), without.folding(p.as_bytes()));
+            }
+            for n in NAMES {
+                prop_assert_eq!(with.is_broken(n), without.is_broken(n));
+                prop_assert_eq!(
+                    with.get(n).map(Class::globs).map(Iterator::count),
+                    without.get(n).map(Class::globs).map(Iterator::count)
+                );
+            }
+            let other = |c: &PathClasses| {
+                c.errors()
+                    .iter()
+                    .filter(|e| !e.message.contains("description"))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            prop_assert_eq!(other(&with), other(&without));
+        }
     }
 }

@@ -15,12 +15,16 @@ const SHOWN: usize = 5;
 pub struct Item {
     pub path: Option<String>,
     pub note: Option<String>,
+    /// A path class's description: the repository's text, shown below,
+    /// with hidden characters revealed.
+    pub description: Option<String>,
 }
 
 fn path(p: &str) -> Item {
     Item {
         path: Some(p.to_owned()),
         note: None,
+        description: None,
     }
 }
 
@@ -28,6 +32,7 @@ fn about(p: &str, note: String) -> Item {
     Item {
         path: Some(p.to_owned()),
         note: Some(note),
+        description: None,
     }
 }
 
@@ -144,6 +149,10 @@ pub fn panel(f: &Facts) -> Panel {
                     [one] => format!("{} ({one})", c.class),
                     many => format!("{} ({} files)", c.class, many.len()),
                 }),
+                description: c
+                    .description
+                    .as_deref()
+                    .map(|d| slath_markup::reveal_hidden(d).into_owned()),
             })
             .collect(),
     );
@@ -215,6 +224,7 @@ pub fn panel(f: &Facts) -> Panel {
                     x.commit.get(..8).unwrap_or(&x.commit),
                     x.bot
                 )),
+                description: None,
             })
             .collect(),
     );
@@ -239,6 +249,7 @@ pub fn panel(f: &Facts) -> Panel {
             .map(|n| Item {
                 path: None,
                 note: Some(n.clone()),
+                description: None,
             })
             .collect(),
     );
@@ -289,10 +300,12 @@ mod tests {
                 slath_service::facts::ClassFact {
                     class: "ci".into(),
                     paths: vec![".github/workflows/a.yml".into()],
+                    description: None,
                 },
                 slath_service::facts::ClassFact {
                     class: "migration".into(),
                     paths: vec!["m/1.sql".into(), "m/2.sql".into()],
+                    description: Some("Two\u{200b} releases.".into()),
                 },
             ],
             ..Facts::default()
@@ -308,6 +321,14 @@ mod tests {
             notes,
             ["ci (.github/workflows/a.yml)", "migration (2 files)"]
         );
+        // The description goes with its class, its hidden characters
+        // revealed.
+        assert_eq!(p.rows[0].items[0].description, None);
+        let d = p.rows[0].items[1].description.as_deref().unwrap();
+        assert!(
+            d.starts_with("Two") && d.ends_with(" releases.") && !d.contains('\u{200b}'),
+            "{d}"
+        );
     }
 
     #[test]
@@ -318,10 +339,12 @@ mod tests {
                 slath_service::facts::ClassFact {
                     class: "instructions".into(),
                     paths: vec!["AGENTS.md".into()],
+                    description: None,
                 },
                 slath_service::facts::ClassFact {
                     class: "ci".into(),
                     paths: vec![".github/workflows/a.yml".into()],
+                    description: None,
                 },
             ],
             ..Facts::default()

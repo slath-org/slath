@@ -155,6 +155,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "description",
         "profile text: belongs to no repository",
     ),
+    (
+        "PathClassBody",
+        "description",
+        "Git content: from .slath/paths.toml on the default branch",
+    ),
     ("SshKey", "title", "a key's title, seen only by its owner"),
     (
         "DeployKey",

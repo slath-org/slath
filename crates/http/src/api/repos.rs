@@ -1299,6 +1299,9 @@ pub struct PathClassBody {
     pub file_globs: Vec<String>,
     /// Whether its files fold in diffs.
     pub fold: bool,
+    /// What a reviewer should check in its files (at most 1 KiB of plain
+    /// text from `.slath/paths.toml`); nothing enforces it.
+    pub description: Option<String>,
     /// Files of the default branch's tree in the class.
     pub files: usize,
 }
@@ -1345,6 +1348,7 @@ impl From<slath_service::path_classes::PathClassesView> for PathClassesBody {
                     built_in_globs: c.class.built_in_globs,
                     file_globs: c.class.file_globs,
                     fold: c.class.fold,
+                    description: c.class.description,
                     files: c.files,
                 })
                 .collect(),
