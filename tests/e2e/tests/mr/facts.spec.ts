@@ -28,8 +28,10 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   // a class.
   await expect(p.getByRole("definition").first()).toHaveText("AGENTS.md");
   await expect(p).toContainText("AGENTS.md: line 1: U+202E, in agent instructions");
-  // Cargo.lock is in the built-in class of manifests and lockfiles.
+  // Cargo.lock is in the built-in class of manifests and lockfiles, with
+  // the description the repository gave it, labeled as its text.
   await expect(p).toContainText("dependencies (Cargo.lock)");
+  await expect(p).toContainText("From .slath/paths.toml: Pin new dependencies to an exact version.");
   await expect(p).toContainText("Cargo.lock: added alpha 1.0.0");
   await expect(p).toContainText("run.sh: new executable file");
   // Five packages show; the other three fold in place, as the list's last

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The path classes page in repository settings lists the classes in
-// effect, with each built-in class's paths folded under a disclosure that
+// effect with their descriptions, each built-in class's paths folded under a disclosure that
 // opens by tap or click and with the keyboard. The protection form links
 // to it from its path class field. Errors and proposals of
 // .slath/paths.toml are tested in the compat suite, which can push one.
@@ -19,6 +19,8 @@ test("conf_review_15_the_path_classes_page_lists_the_classes_in_effect", async (
   for (const name of ["ci", "containers", "dependencies", "instructions", "owners"]) {
     await expect(table.getByRole("row", { name: new RegExp(`^${name}\\b`) })).toBeVisible();
   }
+  // A class shows the description .slath/paths.toml gives it.
+  await expect(table.getByRole("row", { name: /^dependencies\b/ })).toContainText("Pin new dependencies to an exact version.");
   const ci = table.getByRole("row", { name: /^ci\b/ });
   await expect(ci.getByText(".github/workflows/**")).toBeHidden();
   await tapOrClick(page, ci.getByText("Built-in paths (4)"));

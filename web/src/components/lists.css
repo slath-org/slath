@@ -49,6 +49,10 @@
     font-weight: var(--weight-semibold);
     color: var(--text);
   }
+  /* A line under the title, such as a description, stays plain text. */
+  .table-records :is(td, th):first-child .item-meta {
+    font-weight: var(--weight-regular);
+  }
   .table-records :is(td, th):first-child::before,
   .table-records td.table-actions::before {
     content: none;

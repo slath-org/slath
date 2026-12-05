@@ -33,7 +33,7 @@
   <tbody>
   {%- for c in classes %}
     <tr>
-      <td data-label="Class"><code>{{ c.name }}</code>{% if c.fold %} <span class="text-secondary">folded in review</span>{% endif %}{% if let Some(d) = c.description %}<p class="hint"><bdi>{{ d }}</bdi></p>{% endif %}</td>
+      <td data-label="Class"><code>{{ c.name }}</code>{% if c.fold %} <span class="text-secondary">folded in review</span>{% endif %}{% if let Some(d) = c.description %}<p class="item-meta text-secondary"><bdi>{{ d }}</bdi></p>{% endif %}</td>
       <td data-label="Paths">
         {%- if !c.file_globs.is_empty() %}
         <ul class="plain-list">

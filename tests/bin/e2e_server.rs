@@ -1027,6 +1027,14 @@ fn main() {
         "fn main() {\n    println!(\"hello\");\n}\n",
     )
     .unwrap();
+    // A description for the built-in dependencies class, which the facts
+    // fixture's Cargo.lock is in.
+    std::fs::create_dir_all(w.join(".slath")).unwrap();
+    std::fs::write(
+        w.join(".slath/paths.toml"),
+        "[dependencies]\npaths = []\ndescription = \"Pin new dependencies to an exact version.\"\n",
+    )
+    .unwrap();
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["commit", "-q", "-m", "Initial commit"]);
     std::fs::write(
