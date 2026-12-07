@@ -125,6 +125,13 @@ pub struct ClassFact {
     pub description: Option<String>,
 }
 
+/// A project the diff touches, with its changed paths.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ProjectFact {
+    pub project: String,
+    pub paths: Vec<String>,
+}
+
 /// The facts of one diff.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Facts {
@@ -138,6 +145,8 @@ pub struct Facts {
     pub sensitive_paths: Vec<String>,
     /// The path classes with a changed path, by class name.
     pub classes: Vec<ClassFact>,
+    /// The projects with a changed path, by name.
+    pub projects: Vec<ProjectFact>,
     pub dependencies: Vec<DependencyFact>,
     pub deleted_tests: Vec<String>,
     pub added_binaries: Vec<String>,
@@ -292,6 +301,7 @@ impl Services {
         let git = self.git_facts(repo, base, head).await?;
         let sensitive = self.sensitive_paths(repo).await?;
         let classes = self.path_classes(repo, default_branch).await;
+        let projects = self.projects_at(repo, default_branch).await?;
         // A repository's own `tests` class replaces the built-in guess.
         let tests = classes.get("tests");
         let is_test =
@@ -333,6 +343,16 @@ impl Services {
                 for name in classes.of(p.as_bytes()) {
                     add_class_path(&mut facts.classes, name, p);
                 }
+                for name in projects.projects.of(p.as_bytes()) {
+                    match facts.projects.iter_mut().find(|x| x.project == name) {
+                        Some(x) if !x.paths.contains(p) => x.paths.push(p.clone()),
+                        Some(_) => {}
+                        None => facts.projects.push(ProjectFact {
+                            project: name.to_owned(),
+                            paths: vec![p.clone()],
+                        }),
+                    }
+                }
             }
             facts
                 .deleted_tests
@@ -352,6 +372,7 @@ impl Services {
         }
         facts.outside_scope = scope.map(|_| outside);
         facts.classes.sort_by(|a, b| a.class.cmp(&b.class));
+        facts.projects.sort_by(|a, b| a.project.cmp(&b.project));
         // Instruction files first; otherwise in diff order.
         facts.hidden_characters.sort_by_key(|h| !h.instructions);
         let owners = self

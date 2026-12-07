@@ -42,6 +42,16 @@ owners, and its description, and above them what's wrong with the file
 default branch in its folder (**All commits** for the rest), and the
 README of its folder.
 
+## In merge requests
+
+A changed file touches a project when it's in the project's folder or
+below, ignoring letter case; a renamed file touches by its old and its
+new path. The **Facts** panel of a merge request and of each change says
+which projects it touches ("Projects: engine (1 file)"), each linking to
+its page, and the facts API has them as `projects`. Projects come from
+the default branch, so a merge request that edits
+`.slath/projects.toml` is still read with the default branch's projects.
+
 ## Naming projects: `.slath/projects.toml`
 
 To name a project, describe it, or leave detection out, add

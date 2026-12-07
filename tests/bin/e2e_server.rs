@@ -905,6 +905,38 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
         name: "mono",
     });
     git.ok(w, &["push", "-q", &url, "main"]);
+    // "Simplify the evaluator" (!1): touches engine.
+    git.ok(w, &["switch", "-q", "-c", "simplify"]);
+    std::fs::write(
+        w.join("crates/core/src/lib.rs"),
+        "pub fn parse() {}\npub fn eval() -> i64 { 0 }\n",
+    )
+    .unwrap();
+    git.ok(w, &["commit", "-qam", "Simplify the evaluator"]);
+    git.ok(w, &["push", "-q", &url, "simplify"]);
+    let token = slath_tests::http::create_token(&mut alice, "mono", &["repo:write", "mrs:write"]);
+    let mut api = server.client();
+    let r = api.api(
+        "POST",
+        "/api/v1/repos/alice/mono/merge-requests",
+        Some(&token),
+        Some(&serde_json::json!({"source_branch": "simplify", "title": "Simplify the evaluator"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let start = std::time::Instant::now();
+    while api
+        .api(
+            "GET",
+            "/api/v1/repos/alice/mono/merge-requests/1",
+            Some(&token),
+            None,
+        )
+        .json()["revisions"]
+        != 1
+    {
+        assert!(start.elapsed().as_secs() < 30, "no first revision");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
 
 /// "Facts fixture": a merge request whose one change adds a lockfile with

@@ -42,3 +42,13 @@ test("conf_review_27_the_projects_tab_lists_a_repositorys_projects", async ({ pa
   await tapOrClick(page, page.getByRole("link", { name: "crates/core/" }));
   await expect(page).toHaveURL(/\/alice\/mono\/tree\/main\/crates\/core$/);
 });
+
+test("conf_review_27_the_facts_panel_links_the_projects_a_merge_request_touches", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/merge-requests/1");
+  const facts = page.getByRole("region", { name: "Facts" });
+  await expect(facts.getByText("Projects", { exact: true })).toBeVisible();
+  await expect(facts.getByText("(1 file)")).toBeVisible();
+  await tapOrClick(page, facts.getByRole("link", { name: "engine", exact: true }));
+  await expect(page.getByRole("heading", { level: 1, name: "engine", exact: true })).toBeVisible();
+});

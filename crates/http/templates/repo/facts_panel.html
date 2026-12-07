@@ -15,14 +15,14 @@
     <dd>
       <ul class="plain-list">
       {%- for i in r.shown() %}
-        <li><span>{% if let Some(x) = i.path %}{% call c::path(x) %}{% endcall %}{% endif %}{% if i.path.is_some() && i.note.is_some() %}: {% endif %}{% if let Some(n) = i.note %}<bdi>{{ n }}</bdi>{% endif %}</span>{% if let Some(d) = i.description %}<p class="item-meta text-secondary">From <code>.slath/paths.toml</code>: <q><bdi>{{ d }}</bdi></q></p>{% endif %}</li>
+        <li><span>{% if let Some(pr) = i.project %}<a href="/{{ header.namespace }}/{{ header.name }}/projects/{{ pr }}">{{ pr }}</a> {% endif %}{% if let Some(x) = i.path %}{% call c::path(x) %}{% endcall %}{% endif %}{% if i.path.is_some() && i.note.is_some() %}: {% endif %}{% if let Some(n) = i.note %}<bdi>{{ n }}</bdi>{% endif %}</span>{% if let Some(d) = i.description %}<p class="item-meta text-secondary">From <code>.slath/paths.toml</code>: <q><bdi>{{ d }}</bdi></q></p>{% endif %}</li>
       {%- endfor %}
       {%- if !r.rest().is_empty() %}
         <li class="more-in-place">
           {%- call d::disclosure(ctx, r.more_label()) %}
           <ul class="plain-list">
           {%- for i in r.rest() %}
-            <li><span>{% if let Some(x) = i.path %}{% call c::path(x) %}{% endcall %}{% endif %}{% if i.path.is_some() && i.note.is_some() %}: {% endif %}{% if let Some(n) = i.note %}<bdi>{{ n }}</bdi>{% endif %}</span>{% if let Some(d) = i.description %}<p class="item-meta text-secondary">From <code>.slath/paths.toml</code>: <q><bdi>{{ d }}</bdi></q></p>{% endif %}</li>
+            <li><span>{% if let Some(pr) = i.project %}<a href="/{{ header.namespace }}/{{ header.name }}/projects/{{ pr }}">{{ pr }}</a> {% endif %}{% if let Some(x) = i.path %}{% call c::path(x) %}{% endcall %}{% endif %}{% if i.path.is_some() && i.note.is_some() %}: {% endif %}{% if let Some(n) = i.note %}<bdi>{{ n }}</bdi>{% endif %}</span>{% if let Some(d) = i.description %}<p class="item-meta text-secondary">From <code>.slath/paths.toml</code>: <q><bdi>{{ d }}</bdi></q></p>{% endif %}</li>
           {%- endfor %}
           </ul>
           {%- endcall %}

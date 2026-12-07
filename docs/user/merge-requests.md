@@ -1012,6 +1012,8 @@ apply; a long list shows five items and folds the rest.
   [sensitive path list](bots.md#sensitive-paths).
 - **Path classes:** the [path classes](#path-classes) with changed files,
   each with its one file or how many.
+- **Projects:** the [projects](projects.md) with changed files, each with
+  how many and a link to its page.
 - **Dependencies:** changed manifests and lockfiles. For `Cargo.lock`,
   `poetry.lock`, `uv.lock`, `package-lock.json`, `npm-shrinkwrap.json`,
   `go.mod`, and `requirements*.txt`, also the packages added, removed, and

@@ -130,6 +130,7 @@ fn whole() -> Value {
              "paths": ["Cargo.lock", "package.json", "requirements.txt"]},
             {"class": "instructions", "paths": ["AGENTS.md"]},
         ],
+        "projects": [],
         "dependencies": [
             {"path": "Cargo.lock", "ecosystem": "cargo", "packages": true,
              "added": [{"name": "rand", "version": "0.9.0"}],

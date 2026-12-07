@@ -15652,6 +15652,26 @@
           }
         }
       },
+      "FactProject": {
+        "type": "object",
+        "description": "A project the diff touches: a folder named in `.slath/projects.toml`\nor detected from a workspace on the default branch.",
+        "required": [
+          "project",
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its changed paths (a rename: both)."
+          },
+          "project": {
+            "type": "string"
+          }
+        }
+      },
       "FactSecret": {
         "type": "object",
         "description": "A possible secret on an added line. Its text is never included.",
@@ -15732,6 +15752,7 @@
           "size",
           "sensitive_paths",
           "classes",
+          "projects",
           "dependencies",
           "deleted_tests",
           "added_binaries",
@@ -15813,6 +15834,13 @@
               "$ref": "#/components/schemas/FactOwnerIssue"
             },
             "description": "The issues of the owner files (`OWNERS.toml`) the diff changes, as\nthey are at its head."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactProject"
+            },
+            "description": "The projects the diff touches, by name."
           },
           "scope_source": {
             "type": [

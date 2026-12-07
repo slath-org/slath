@@ -214,3 +214,66 @@ fn conf_review_27_projects_come_from_the_default_branch_and_readers_see_them() {
     assert_eq!(r.status, 404, "{}", r.body);
     assert_eq!(o.api(&eve, "GET", "/projects/web", None).status, 404);
 }
+
+/// The names in a `projects` fact.
+fn touched(v: &Value) -> Vec<&str> {
+    v.as_array()
+        .unwrap_or_else(|| panic!("no projects in {v}"))
+        .iter()
+        .map(|p| p["project"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn conf_review_27_merge_requests_touch_projects_for_every_tool() {
+    use crate::facts::with_jj_and_mixed;
+    let o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    seed(&o, &git, &w);
+    git.ok(&w, &["switch", "-q", "-c", "git-stack"]);
+    // First: below two nested roots, and a rename out of engine into
+    // http; second: the root folder and a file that only looks like web.
+    write(&w, "apps/web/admin/new.ts", b"new\n");
+    git.ok(
+        &w,
+        &["mv", "crates/core/Cargo.toml", "crates/http/Core.toml"],
+    );
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "First"]);
+    write(&w, "README", b"app, changed\n");
+    write(&w, "apps/website.txt", b"not web\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Second"]);
+    git.ok(&w, &["push", "-q", &o.s.url(&APP), "git-stack"]);
+
+    for branch in with_jj_and_mixed(d.path(), &o.s.url(&APP), "git-stack") {
+        let path = o.open(&o.alice, &branch);
+        let f = o
+            .api(&o.alice, "GET", &format!("{path}/facts"), None)
+            .json();
+        assert_eq!(
+            f["projects"],
+            json!([
+                {"project": "admin", "paths": ["apps/web/admin/new.ts"]},
+                {"project": "engine", "paths": ["crates/core/Cargo.toml"]},
+                {"project": "http", "paths": ["crates/http/Core.toml"]},
+                {"project": "web", "paths": ["apps/web/admin/new.ts"]},
+            ]),
+            "{branch}: {f}"
+        );
+        let stack = o
+            .api(&o.alice, "GET", &format!("{path}/stack"), None)
+            .json();
+        let top = stack["entries"][1]["commit_oid"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let f = o
+            .api(&o.alice, "GET", &format!("{path}/facts?commit={top}"), None)
+            .json();
+        assert!(touched(&f["projects"]).is_empty(), "{branch}: {f}");
+    }
+}

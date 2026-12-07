@@ -18,6 +18,8 @@ pub struct Item {
     /// A path class's description: the repository's text, shown below,
     /// with hidden characters revealed.
     pub description: Option<String>,
+    /// A project's name, which links to its page.
+    pub project: Option<String>,
 }
 
 fn path(p: &str) -> Item {
@@ -25,6 +27,7 @@ fn path(p: &str) -> Item {
         path: Some(p.to_owned()),
         note: None,
         description: None,
+        project: None,
     }
 }
 
@@ -33,6 +36,7 @@ fn about(p: &str, note: String) -> Item {
         path: Some(p.to_owned()),
         note: Some(note),
         description: None,
+        project: None,
     }
 }
 
@@ -153,6 +157,22 @@ pub fn panel(f: &Facts) -> Panel {
                     .description
                     .as_deref()
                     .map(|d| slath_markup::reveal_hidden(d).into_owned()),
+                project: None,
+            })
+            .collect(),
+    );
+    row(
+        "Projects",
+        f.projects
+            .iter()
+            .map(|p| Item {
+                path: None,
+                note: Some(match p.paths.as_slice() {
+                    [_] => "(1 file)".to_owned(),
+                    many => format!("({} files)", many.len()),
+                }),
+                description: None,
+                project: Some(p.project.clone()),
             })
             .collect(),
     );
@@ -225,6 +245,7 @@ pub fn panel(f: &Facts) -> Panel {
                     x.bot
                 )),
                 description: None,
+                project: None,
             })
             .collect(),
     );
@@ -250,6 +271,7 @@ pub fn panel(f: &Facts) -> Panel {
                 path: None,
                 note: Some(n.clone()),
                 description: None,
+                project: None,
             })
             .collect(),
     );
@@ -291,6 +313,37 @@ mod tests {
         assert_eq!(panel(&f).rows[0].label, "Outside the work order's scope");
         f.scope_source = Some("plan");
         assert_eq!(panel(&f).rows[0].label, "Outside the approved plan");
+    }
+
+    #[test]
+    fn projects_link_their_pages_and_count_files() {
+        let f = Facts {
+            projects: vec![
+                slath_service::facts::ProjectFact {
+                    project: "api".into(),
+                    paths: vec!["apps/api/main.go".into()],
+                },
+                slath_service::facts::ProjectFact {
+                    project: "web".into(),
+                    paths: vec!["apps/web/a.ts".into(), "apps/web/b.ts".into()],
+                },
+            ],
+            ..Facts::default()
+        };
+        let p = panel(&f);
+        assert_eq!(p.rows[0].label, "Projects");
+        let items: Vec<_> = p.rows[0]
+            .items
+            .iter()
+            .map(|i| (i.project.as_deref(), i.note.as_deref()))
+            .collect();
+        assert_eq!(
+            items,
+            [
+                (Some("api"), Some("(1 file)")),
+                (Some("web"), Some("(2 files)"))
+            ]
+        );
     }
 
     #[test]

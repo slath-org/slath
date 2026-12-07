@@ -1355,6 +1355,15 @@ pub struct FactClass {
     pub paths: Vec<String>,
 }
 
+/// A project the diff touches: a folder named in `.slath/projects.toml`
+/// or detected from a workspace on the default branch.
+#[derive(Serialize, ToSchema)]
+pub struct FactProject {
+    pub project: String,
+    /// Its changed paths (a rename: both).
+    pub paths: Vec<String>,
+}
+
 /// What Slath itself sees in a diff (evidence class `observed`), computed
 /// from Git on every read. A list is empty when nothing applies.
 #[derive(Serialize, ToSchema)]
@@ -1370,6 +1379,8 @@ pub struct FactsBody {
     pub sensitive_paths: Vec<String>,
     /// The path classes the diff touches, by class name.
     pub classes: Vec<FactClass>,
+    /// The projects the diff touches, by name.
+    pub projects: Vec<FactProject>,
     pub dependencies: Vec<FactDependency>,
     /// Deleted files that look like tests, or of the repository's path
     /// class `tests` if it defines one.
@@ -1431,6 +1442,14 @@ impl From<slath_service::facts::Facts> for FactsBody {
                 .map(|c| FactClass {
                     class: c.class,
                     paths: c.paths,
+                })
+                .collect(),
+            projects: f
+                .projects
+                .into_iter()
+                .map(|p| FactProject {
+                    project: p.project,
+                    paths: p.paths,
                 })
                 .collect(),
             dependencies: f
