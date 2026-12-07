@@ -505,6 +505,22 @@ fn conf_review_27_a_projects_page_counts_its_open_work() {
     assert!(page.contains("Broken layout"), "{page}");
     assert!(page.contains("/acme/app/issues/new?project=web"), "{page}");
 
+    // The Projects tab counts the same per project: web's row has a bar
+    // and its issue, engine's neither.
+    let tab = o.s.login("alice", PASSWORD).get("/acme/app/projects").body;
+    let row = |name: &str| -> String {
+        let start = tab
+            .find(&format!("/acme/app/projects/{name}\""))
+            .unwrap_or_else(|| panic!("no row for {name}: {tab}"));
+        let end = tab[start..].find("</li>").unwrap() + start;
+        tab[start..end].to_owned()
+    };
+    assert!(row("web").contains("readiness-bar"), "{}", row("web"));
+    assert!(row("web").contains("1 open issue<"), "{}", row("web"));
+    assert!(row("http").contains("readiness-bar"), "{}", row("http"));
+    assert!(!row("http").contains("open issue"), "{}", row("http"));
+    assert!(!row("engine").contains("project-work"), "{}", row("engine"));
+
     // Without issues, there's no issue section.
     o.s.db
         .execute("UPDATE repositories SET issues_enabled = false");

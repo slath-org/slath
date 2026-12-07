@@ -304,7 +304,7 @@ impl Services {
     /// Computes the outdated snapshots of the open merge requests matching
     /// `f` again, a few at a time, at most
     /// `limits.mr_list_readiness_rebuilds` of them.
-    async fn refresh_readiness(
+    pub(crate) async fn refresh_readiness(
         &self,
         a: &RepoAccess,
         f: &slath_db::issues::Filter,

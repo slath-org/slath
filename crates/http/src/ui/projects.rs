@@ -50,6 +50,14 @@ impl ProjectRow {
     }
 }
 
+/// A project of the Projects tab with what's open in it.
+struct ListRow {
+    row: ProjectRow,
+    /// Its open merge requests by readiness; no segments without any.
+    bar: ReadinessBar,
+    open_issues: i64,
+}
+
 #[derive(Template)]
 #[template(path = "repo/projects.html")]
 struct ProjectsPage {
@@ -58,7 +66,7 @@ struct ProjectsPage {
     default_branch: String,
     /// The file on the default branch, if it's there.
     file_href: Option<String>,
-    rows: Vec<ProjectRow>,
+    rows: Vec<ListRow>,
     errors: Vec<Issue>,
     notices: Vec<Issue>,
 }
@@ -78,6 +86,8 @@ async fn projects_page(
         .services
         .repo_projects(&subject, &a.repo.namespace, &a.repo.name)
         .await?;
+    let names: Vec<String> = v.projects.iter().map(|p| p.project.name.clone()).collect();
+    let counts = state.services.project_counts(&a, &names).await?;
     let file_href = v.has_file.then(|| {
         format!(
             "/{}/{}/blob/{}/{}",
@@ -92,7 +102,16 @@ async fn projects_page(
         ctx,
         default_branch: a.repo.default_branch.clone(),
         file_href,
-        rows: v.projects.into_iter().map(ProjectRow::new).collect(),
+        rows: v
+            .projects
+            .into_iter()
+            .zip(counts)
+            .map(|(p, c)| ListRow {
+                row: ProjectRow::new(p),
+                bar: ReadinessBar::new(c.merge_requests),
+                open_issues: c.issues,
+            })
+            .collect(),
         errors: v.errors,
         notices: v.notices,
     }))

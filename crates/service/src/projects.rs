@@ -198,6 +198,65 @@ impl Services {
     }
 }
 
+/// What's open in each project of a repository, for the Projects tab.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ProjectCounts {
+    /// Open merge requests whose current revision touches it, by readiness.
+    pub merge_requests: ReadinessCounts,
+    /// Open issues naming it.
+    pub issues: i64,
+}
+
+impl Services {
+    /// What's open in each of `names`, in the same order: merge requests
+    /// as the filtered lists count them (by the folders their current
+    /// revision changes), issues by the name they store.
+    pub async fn project_counts(
+        &self,
+        a: &crate::repos::RepoAccess,
+        names: &[String],
+    ) -> Result<Vec<ProjectCounts>> {
+        let loaded = self.projects_of(&a.repo).await?;
+        // As the open list does: outdated readiness first, a few at most.
+        let open = slath_db::issues::Filter {
+            state: Some("open".to_owned()),
+            ..Default::default()
+        };
+        self.refresh_readiness(a, &open, &Default::default())
+            .await?;
+        let mrs = slath_db::merge_requests::open_tones_and_dirs(&self.pool, a.repo.id).await?;
+        let issues: HashMap<String, i64> =
+            if slath_db::repos::issues_enabled(&self.pool, a.repo.id).await? {
+                slath_db::issues::open_by_project(&self.pool, a.repo.id)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                HashMap::new()
+            };
+        Ok(names
+            .iter()
+            .map(|name| {
+                let mut c = ProjectCounts {
+                    issues: issues.get(name).copied().unwrap_or(0),
+                    ..ProjectCounts::default()
+                };
+                if let Some(p) = loaded.projects.get(name) {
+                    for (tone, dirs) in &mrs {
+                        if dirs
+                            .as_deref()
+                            .is_some_and(|d| slath_core::projects::dirs_touch(d, &p.root))
+                        {
+                            c.merge_requests.add(tone.as_deref(), 1);
+                        }
+                    }
+                }
+                c
+            })
+            .collect())
+    }
+}
+
 /// What a project's page shows besides the project.
 #[derive(Debug, Clone)]
 pub struct ProjectPage {
@@ -431,3 +490,4 @@ impl Services {
             .unwrap_or(false)
     }
 }
+

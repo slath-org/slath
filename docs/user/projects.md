@@ -38,7 +38,9 @@ of `packages` is read.
 A repository with projects has a **Projects** tab next to its files. It
 lists each project with its folder, where it was detected from, its
 owners, and its description, and above them what's wrong with the file
-(see below). A project's page shows the same and what's open in the
+(see below). A project with open work also shows a small bar of its open
+merge requests by readiness and how many open issues name it. A
+project's page shows the same and what's open in the
 project:
 
 - its open merge requests, those whose current revision changes a file

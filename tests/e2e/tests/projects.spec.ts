@@ -28,6 +28,9 @@ test("conf_review_27_the_projects_tab_lists_a_repositorys_projects", async ({ pa
   await expect(rows.nth(1)).toContainText("owned by alice");
   await expect(rows.nth(1)).toContainText("Keep it free of IO.");
   await expect(rows.nth(1)).not.toContainText("detected");
+  // engine's open merge request shows as a bar with its words.
+  await expect(rows.nth(1).locator(".readiness-bar-legend")).toContainText(/1 (ready|blocking|waiting|not checked yet)/);
+  await expect(rows.nth(0).locator(".readiness-bar")).toHaveCount(0);
   await expectAccessible(page);
 
   await tapOrClick(page, page.getByRole("link", { name: "engine", exact: true }));

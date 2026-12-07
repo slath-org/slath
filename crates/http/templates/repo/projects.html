@@ -30,13 +30,22 @@
 {%- call msg::empty("No projects yet.") %}{% endcall %}
 {%- else %}
 <ul class="item-list">
-{%- for r in rows %}
+{%- for lr in rows %}
+{%- let r = lr.row %}
   <li class="item-row">
     <div class="item-main">
       <a class="item-title" href="/{{ header.namespace }}/{{ header.name }}/projects/{{ r.name }}">{{ r.name }}</a>
       <p class="item-meta text-secondary"><a href="/{{ header.namespace }}/{{ header.name }}/tree/{{ default_branch }}/{{ r.root }}"><code><bdi>{{ r.root }}/</bdi></code></a>{% if let Some(d) = r.detected %} · {{ d }}{% endif %}{% if !r.owners.is_empty() %} · owned by {{ r.owners.join(", ") }}{% endif %}</p>
       {%- if let Some(d) = r.description %}
       <p class="item-meta text-secondary"><bdi>{{ d }}</bdi></p>
+      {%- endif %}
+      {%- if !lr.bar.segments.is_empty() || lr.open_issues > 0 %}
+      <div class="item-meta project-work">
+        {%- if !lr.bar.segments.is_empty() %}{% call m::readiness_bar(ctx, lr.bar) %}{% endcall %}{% endif %}
+        {%- if lr.open_issues > 0 %}
+        <a class="status-line status-inline" href="/{{ header.namespace }}/{{ header.name }}/issues?state=open&amp;project={{ r.name }}">{% call m::icon(ctx, "circle-dot") %}{% endcall %}<span>{{ lr.open_issues }} open {% if lr.open_issues == 1 %}issue{% else %}issues{% endif %}</span></a>
+        {%- endif %}
+      </div>
       {%- endif %}
     </div>
   </li>

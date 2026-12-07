@@ -1344,3 +1344,25 @@ pub async fn recently_merged(
     .await?;
     Ok(rows.into_iter().map(|r| to_mr!(r)).collect())
 }
+
+/// The open merge requests of a repository as project counts need them:
+/// the tone of each one's current readiness (`None` while not computed)
+/// and the folders its current revision changes (`None` while not known).
+pub async fn open_tones_and_dirs(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+) -> Result<Vec<(Option<String>, Option<Vec<String>>)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT r.tone AS "tone?",
+                  (SELECT v.dirs FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS dirs
+           FROM merge_requests m
+           LEFT JOIN mr_readiness r ON r.mr_id = m.id
+             AND r.built_generation = r.generation AND r.built_format = $2
+           WHERE m.repo_id = $1 AND m.state = 'open'"#,
+        repo.as_uuid(),
+        crate::mr_readiness::FORMAT,
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.tone, r.dirs)).collect())
+}
