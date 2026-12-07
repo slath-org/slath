@@ -74,3 +74,28 @@ test("conf_review_27_the_merge_request_list_filters_by_project", async ({ page }
   await page.goto("/alice/mono/merge-requests?state=open&project=gone");
   await expect(page.getByText("gone isn't a project of this repository.")).toBeVisible();
 });
+
+test("conf_review_27_an_issue_names_a_project", async ({ page }) => {
+  const title = `Parser crash ${test.info().project.name} ${Date.now()}`;
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/issues/new");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Project").selectOption("engine");
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("button", { name: "Open issue" }));
+  const side = page.getByRole("region", { name: "Project" });
+  await expect(side.getByRole("link", { name: "engine", exact: true })).toBeVisible();
+  await expectAccessible(page);
+
+  await side.getByLabel("Set project").selectOption("cli");
+  await tapOrClick(page, side.getByRole("button", { name: "Save project" }));
+  await expect(side.getByRole("link", { name: "cli", exact: true })).toBeVisible();
+  await expect(page.getByText("moved this from the project engine to cli")).toBeVisible();
+
+  await page.goto("/alice/mono/issues");
+  await tapOrClick(page, page.getByText("Filters", { exact: true }));
+  await page.getByLabel("Project").selectOption("cli");
+  await tapOrClick(page, page.getByRole("button", { name: "Apply filters" }));
+  await expect(page).toHaveURL(/project=cli/);
+  await expect(page.getByRole("link", { name: title })).toBeVisible();
+});

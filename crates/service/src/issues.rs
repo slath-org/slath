@@ -142,6 +142,21 @@ impl Services {
         title: &str,
         body: &str,
     ) -> Result<Issue> {
+        self.create_issue_in(subject, ns, repo, title, body, None)
+            .await
+    }
+
+    /// Opens an issue that names `project` (a project of the default
+    /// branch now; 422 `project` otherwise), with that project's labels.
+    pub async fn create_issue_in(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        title: &str,
+        body: &str,
+        project: Option<&str>,
+    ) -> Result<Issue> {
         let a = self
             .issues_access(subject, ns, repo, Action::IssueCreate)
             .await?;
@@ -149,11 +164,22 @@ impl Services {
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         let title = check_title(title)?;
         self.check_body("body", body)?;
+        let project = match project.map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => Some(self.known_project(&a, p).await?),
+            None => None,
+        };
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
         slath_db::issues::insert(&mut tx, a.repo.id, number, author, &title, body, origin).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        if let Some(p) = &project {
+            let id = slath_db::issues::get(&self.pool, a.repo.id, number)
+                .await?
+                .ok_or(ServiceError::NotFound)?
+                .id;
+            self.start_issue_project(subject, &a, id, p).await?;
+        }
         let issue = slath_db::issues::get(&self.pool, a.repo.id, number)
             .await?
             .ok_or(ServiceError::NotFound)?;

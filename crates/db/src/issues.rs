@@ -25,6 +25,8 @@ pub struct Issue {
     pub state: String,
     pub state_reason: Option<String>,
     pub milestone_id: Option<uuid::Uuid>,
+    /// The project it names, as stored (it may have gone away since).
+    pub project: Option<String>,
     pub comments: i64,
     pub closed_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
@@ -45,6 +47,7 @@ macro_rules! to_issue {
             state: $r.state,
             state_reason: $r.state_reason,
             milestone_id: $r.milestone_id,
+            project: $r.project,
             comments: $r.comments,
             closed_at: $r.closed_at,
             created_at: $r.created_at,
@@ -100,7 +103,7 @@ pub async fn get(
 ) -> Result<Option<Issue>, DbError> {
     let r = sqlx::query!(
         r#"SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,
-                  i.state_reason, i.milestone_id, i.closed_at, i.created_at, i.updated_at,
+                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id
                      AND c.deleted_at IS NULL) AS "comments!"
            FROM issues i LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'
@@ -121,7 +124,7 @@ pub async fn get_by_id(
 ) -> Result<Option<Issue>, DbError> {
     let r = sqlx::query!(
         r#"SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,
-                  i.state_reason, i.milestone_id, i.closed_at, i.created_at, i.updated_at,
+                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id
                      AND c.deleted_at IS NULL) AS "comments!"
            FROM issues i LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'
@@ -144,6 +147,8 @@ pub struct Filter {
     /// Every one of these labels.
     pub labels: Vec<uuid::Uuid>,
     pub milestone: Option<uuid::Uuid>,
+    /// Issues naming this project (issue lists only).
+    pub project: Option<String>,
     /// `created` (default) or `updated`, newest first.
     pub sort_updated: bool,
 }
@@ -157,7 +162,7 @@ pub async fn list(
 ) -> Result<Vec<Issue>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,
-                  i.state_reason, i.milestone_id, i.closed_at, i.created_at, i.updated_at,
+                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id
                      AND c.deleted_at IS NULL) AS "comments!"
            FROM issues i LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'
@@ -168,6 +173,7 @@ pub async fn list(
              AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.user_id = $4))
              AND (SELECT count(*) FROM issue_labels l WHERE l.issue_id = i.id AND l.label_id = ANY($5)) = cardinality($5)
              AND ($6::uuid IS NULL OR i.milestone_id = $6)
+             AND ($10::text IS NULL OR i.project = $10)
            ORDER BY CASE WHEN $7 THEN i.updated_at ELSE i.created_at END DESC, i.number DESC
            OFFSET $8 LIMIT $9"#,
         repo.as_uuid(),
@@ -178,7 +184,8 @@ pub async fn list(
         f.milestone,
         f.sort_updated,
         offset,
-        limit
+        limit,
+        f.project
     )
     .fetch_all(exec)
     .await?;
@@ -198,12 +205,14 @@ pub async fn counts(
              AND ($2::uuid IS NULL OR i.author_id = $2)
              AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND a.user_id = $3))
              AND (SELECT count(*) FROM issue_labels l WHERE l.issue_id = i.id AND l.label_id = ANY($4)) = cardinality($4)
-             AND ($5::uuid IS NULL OR i.milestone_id = $5)"#,
+             AND ($5::uuid IS NULL OR i.milestone_id = $5)
+             AND ($6::text IS NULL OR i.project = $6)"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),
         &f.labels,
-        f.milestone
+        f.milestone,
+        f.project
     )
     .fetch_one(exec)
     .await?;
@@ -506,4 +515,36 @@ pub async fn events(
             created_at: r.created_at,
         })
         .collect())
+}
+
+/// Sets or clears the project an issue names.
+pub async fn set_project(
+    exec: impl PgExecutor<'_>,
+    id: uuid::Uuid,
+    project: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE issues SET project = $2, updated_at = now() WHERE id = $1",
+        id,
+        project
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// How many open issues of a repository name each project.
+pub async fn open_by_project(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+) -> Result<Vec<(String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT project AS "project!", count(*) AS "n!" FROM issues
+            WHERE repo_id = $1 AND state = 'open' AND project IS NOT NULL
+            GROUP BY project"#,
+        repo.as_uuid()
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.project, r.n)).collect())
 }

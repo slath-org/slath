@@ -87,4 +87,32 @@
     </form>
     {%- endif %}
   </section>
+  {%- if !projects.is_empty() || issue.project.is_some() %}
+  <section class="details-section" aria-labelledby="side-project">
+    <h2 id="side-project" class="details-heading">Project</h2>
+    {%- if let Some(pr) = issue.project %}
+    {%- if projects.contains(pr) %}
+    <p><a href="/{{ header.namespace }}/{{ header.name }}/projects/{{ pr }}">{{ pr }}</a></p>
+    {%- else %}
+    <p>{{ pr }} <span class="text-secondary">(no longer a project)</span></p>
+    {%- endif %}
+    {%- else %}
+    {%- call msg::empty("No project.") %}{% endcall %}
+    {%- endif %}
+    {%- if perms.triage && !projects.is_empty() %}
+    <form method="post" action="{{ triage }}/triage/project" class="form-layout">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      {%- call f::field("project", "Set project") %}
+      <select id="project" name="project">
+        <option value="">None</option>
+        {%- for pr in projects %}
+        <option value="{{ pr }}"{% if issue.project.as_deref() == Some(pr.as_str()) %} selected{% endif %}>{{ pr }}</option>
+        {%- endfor %}
+      </select>
+      {%- endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save project</button>{% endcall %}
+    </form>
+    {%- endif %}
+  </section>
+  {%- endif %}
 </aside>

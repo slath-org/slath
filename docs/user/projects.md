@@ -59,6 +59,20 @@ defines the project now. The API takes the same as `project=<name>` on
 `GET …/merge-requests`; a name that isn't a project is an error there,
 and in the list a notice says so.
 
+## In issues
+
+An issue can name one project. Choose it under **Project** when you open
+the issue; the issue then starts with the labels the project names in
+`.slath/projects.toml`. Those who may set an issue's milestone can change
+or remove its project in the issue's sidebar, and the timeline records
+each change. The issue list's **Filters** have a **Project** field in a
+repository with projects, and the API takes `project` when opening,
+editing (an empty name removes it), and listing issues.
+
+An issue keeps its project's name when the project goes away later: the
+sidebar then shows the name without a link, and the list still finds the
+issue by it.
+
 ## Naming projects: `.slath/projects.toml`
 
 To name a project, describe it, or leave detection out, add

@@ -315,10 +315,10 @@ fn conf_review_27_lists_filter_merge_requests_by_project() {
             .map(|m| format!("/merge-requests/{}", m["number"]))
             .collect()
     };
-    assert_eq!(numbers(&o, "project=web"), [admin.clone()]);
-    assert_eq!(numbers(&o, "project=admin"), [admin.clone()]);
+    assert_eq!(numbers(&o, "project=web"), [admin.as_str()]);
+    assert_eq!(numbers(&o, "project=admin"), [admin.as_str()]);
     // Folders match ignoring case, as path classes do.
-    assert_eq!(numbers(&o, "project=http"), [http.clone()]);
+    assert_eq!(numbers(&o, "project=http"), [http.as_str()]);
     assert!(numbers(&o, "project=engine").is_empty());
     let r = o.api(&o.alice, "GET", "/merge-requests?project=nope", None);
     assert_eq!(r.status, 422, "{}", r.body);
@@ -341,7 +341,105 @@ fn conf_review_27_lists_filter_merge_requests_by_project() {
     assert!(numbers(&o, "project=web").is_empty());
     o.s.start_again(&slath_tests::server::slath_bin()).unwrap();
     crate::fork_merge_requests::eventually(&o.s, "folders not filled in", || {
-        numbers(&o, "project=web") == [admin.clone()]
+        numbers(&o, "project=web") == [admin.as_str()]
     });
-    assert_eq!(numbers(&o, "project=http"), [http.clone()]);
+    assert_eq!(numbers(&o, "project=http"), [http.as_str()]);
+}
+
+#[test]
+fn conf_review_27_issues_name_a_project_and_keep_it() {
+    let o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    seed(&o, &git, &w);
+    let alice = create_token(
+        &mut o.s.login("alice", PASSWORD),
+        "alice-triage",
+        &["issues:write", "repo:read"],
+    );
+    let open = |project: Value| {
+        o.api(
+            &alice,
+            "POST",
+            "/issues",
+            Some(json!({"title": "t", "project": project})),
+        )
+    };
+    // A new issue starts with its project's labels; unknown ones stay out.
+    let r = open(json!("web"));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let web = r.json();
+    assert_eq!(web["project"], "web");
+    assert_eq!(web["labels"], json!(["frontend"]), "{web}");
+    let n = web["number"].as_i64().unwrap();
+    let r = open(json!("nope"));
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("project"), "{}", r.body);
+    let other = open(Value::Null).json();
+    assert_eq!(other["project"], Value::Null);
+
+    // Triagers move it to another project, which the timeline says.
+    let path = format!("/issues/{n}");
+    let r = o.api(&alice, "PATCH", &path, Some(json!({"project": "engine"})));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["project"], "engine");
+    let r = o.api(&alice, "PATCH", &path, Some(json!({"project": "x-y"})));
+    assert_eq!(r.status, 422, "{}", r.body);
+    let page =
+        o.s.login("alice", PASSWORD)
+            .get(&format!("/acme/app/issues/{n}"))
+            .body;
+    assert!(
+        page.contains("moved this from the project web to engine"),
+        "{page}"
+    );
+    let numbers = |q: &str| -> Vec<i64> {
+        let r = o.api(&alice, "GET", &format!("/issues?state=all&{q}"), None);
+        assert_eq!(r.status, 200, "{q}: {}", r.body);
+        r.json()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["number"].as_i64().unwrap())
+            .collect()
+    };
+    assert_eq!(numbers("project=engine"), [n]);
+    assert!(numbers("project=web").is_empty());
+
+    // Outsiders can't see or set it.
+    o.s.create_user("eve", PASSWORD, false);
+    let eve = create_token(
+        &mut o.s.login("eve", PASSWORD),
+        "eve",
+        &["issues:write", "repo:read"],
+    );
+    let r = o.api(&eve, "PATCH", &path, Some(json!({"project": "web"})));
+    assert_eq!(r.status, 404, "{}", r.body);
+    assert_eq!(
+        o.api(&eve, "GET", "/issues?project=engine", None).status,
+        404
+    );
+
+    // When the project goes away, the issue keeps its name and the list
+    // still finds it; the page shows it without a link.
+    write(
+        &w,
+        ".slath/projects.toml",
+        b"detect = []\n[web]\nroot = \"apps/web\"\n",
+    );
+    git.ok(&w, &["commit", "-q", "-am", "drop engine"]);
+    git.ok(&w, &["push", "-q", &o.s.url(&APP), "main"]);
+    assert_eq!(numbers("project=engine"), [n]);
+    let page =
+        o.s.login("alice", PASSWORD)
+            .get(&format!("/acme/app/issues/{n}"))
+            .body;
+    assert!(page.contains("no longer a project"), "{page}");
+    assert!(!page.contains("/acme/app/projects/engine"), "{page}");
+    // Clearing it with an empty name.
+    let r = o.api(&alice, "PATCH", &path, Some(json!({"project": ""})));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["project"], Value::Null);
 }

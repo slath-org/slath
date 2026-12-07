@@ -201,9 +201,16 @@ async fn list(
     let (_, ms) = state.services.milestones(&subject, &ns, &repo).await?;
     let query = q.query();
     let filters = q.filters();
+    // Issues keep the name of a project that went away; it stays a choice
+    // while the list filters by it.
+    let mut projects = state.services.project_names(&a).await;
+    let chosen = q.project.trim();
+    if !chosen.is_empty() && !projects.iter().any(|p| p == chosen) {
+        projects.push(chosen.to_owned());
+    }
     Ok(render(&ListPage {
         milestones: ms.into_iter().map(|m| m.title).collect(),
-        projects: Vec::new(),
+        projects,
         filtered: !filters.is_empty(),
         filters,
         header: RepoHeader::load(&state, &a, &subject, "issues").await,
@@ -244,6 +251,10 @@ struct NewPage {
     header: RepoHeader,
     title: String,
     body: String,
+    /// The repository's projects; empty hides the field.
+    projects: Vec<String>,
+    /// The project chosen (from `?project=` or the form).
+    project: String,
     errors: Vec<FieldError>,
 }
 
@@ -253,11 +264,19 @@ impl NewPage {
     }
 }
 
+#[derive(Deserialize, Default)]
+struct NewQuery {
+    /// The project the issue starts with, as the project's page links.
+    #[serde(default)]
+    project: String,
+}
+
 async fn new_page(
     State(state): State<AppState>,
     ctx: PageCtx,
     RequireSession(s): RequireSession,
     Path((ns, repo)): Path<(String, String)>,
+    Query(q): Query<NewQuery>,
 ) -> Result<Response, AppError> {
     let a = state
         .services
@@ -271,6 +290,8 @@ async fn new_page(
         ctx,
         title: String::new(),
         body: String::new(),
+        projects: state.services.project_names(&a).await,
+        project: q.project,
         errors: Vec::new(),
     }))
 }
@@ -281,6 +302,8 @@ struct IssueForm {
     title: String,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    project: String,
 }
 
 async fn create(
@@ -292,7 +315,14 @@ async fn create(
 ) -> Result<Response, AppError> {
     match state
         .services
-        .create_issue(&s.subject, &ns, &repo, &f.title, &f.body)
+        .create_issue_in(
+            &s.subject,
+            &ns,
+            &repo,
+            &f.title,
+            &f.body,
+            Some(f.project.as_str()),
+        )
         .await
     {
         Ok(issue) => {
@@ -308,6 +338,8 @@ async fn create(
                 ctx,
                 title: f.title,
                 body: f.body,
+                projects: state.services.project_names(&a).await,
+                project: f.project,
                 errors,
             });
             *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
@@ -436,6 +468,16 @@ fn event_view(
             None,
             String::new(),
         ),
+        "project_changed" => (
+            "folder",
+            match (str_of("from"), str_of("to")) {
+                (f, t) if f.is_empty() => format!("added this to the project {t}"),
+                (f, t) if t.is_empty() => format!("removed this from the project {f}"),
+                (f, t) => format!("moved this from the project {f} to {t}"),
+            },
+            None,
+            String::new(),
+        ),
         _ => return None,
     };
     Some(EventView {
@@ -472,6 +514,9 @@ struct IssuePage {
     /// For triagers: every label of the repository and whether it's set.
     label_choices: Vec<(slath_db::labels::Label, bool)>,
     milestone_choices: Vec<String>,
+    /// The repository's projects now: the sidebar's choices, and whether
+    /// the issue's project still is one (then it links to its page).
+    projects: Vec<String>,
     /// The viewer gets notifications about this issue (signed-in viewers only).
     subscribed: Option<bool>,
     /// Its work order, or the link to delegate it.
@@ -559,6 +604,7 @@ pub(super) async fn issue_page(
     } else {
         (Vec::new(), Vec::new())
     };
+    let projects = state.services.project_names(&a).await;
     let subscribed = if matches!(subject, Subject::Anonymous) {
         None
     } else {
@@ -582,6 +628,7 @@ pub(super) async fn issue_page(
         milestone,
         label_choices,
         milestone_choices,
+        projects,
         perms,
         updated: (issue.updated_at - issue.created_at > time::Duration::minutes(1))
             .then(|| issue.updated_at.into()),

@@ -4605,6 +4605,15 @@
             }
           },
           {
+            "name": "project",
+            "in": "query",
+            "description": "Issues naming this project.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Items per page (1 to the instance's maximum, default 30).",
@@ -16566,6 +16575,13 @@
             "$ref": "#/components/schemas/TextOrigin",
             "description": "Who wrote it."
           },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project of the repository it names; kept when the project goes\naway later."
+          },
           "state": {
             "type": "string",
             "description": "`open` or `closed`."
@@ -17767,6 +17783,13 @@
         "properties": {
           "body": {
             "type": "string"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project of the repository; the issue starts with its labels."
           },
           "title": {
             "type": "string"
@@ -21081,6 +21104,13 @@
               "null"
             ],
             "description": "Milestone title; an empty string removes it (triage)."
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A project's name; an empty string removes it (triage)."
           },
           "state": {
             "type": [

@@ -18,6 +18,16 @@
   <textarea id="body" name="body" rows="12" autocomplete="off"{% call f::described("body", "x", self.error("body").unwrap_or_default()) %}{% endcall %}>{{ body }}</textarea>
   </slath-editor>
   {%- endcall %}
+  {%- if !projects.is_empty() %}
+  {%- call f::field("project", "Project", "Optional. The issue starts with the project's labels.", self.error("project").unwrap_or_default()) %}
+  <select id="project" name="project"{% call f::described("project", "x", self.error("project").unwrap_or_default()) %}{% endcall %}>
+    <option value="">None</option>
+    {%- for pr in projects %}
+    <option value="{{ pr }}"{% if pr.as_str() == project.as_str() %} selected{% endif %}>{{ pr }}</option>
+    {%- endfor %}
+  </select>
+  {%- endcall %}
+  {%- endif %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Open issue</button>{% endcall %}
 </form>
 </div>

@@ -423,7 +423,8 @@ fn issue_number(s: &str) -> Result<i32, AppError> {
         .ok_or_else(AppError::not_found)
 }
 
-/// Applies labels, assignees, or a milestone from the issue sidebar.
+/// Applies labels, assignees, a milestone, or a project from the issue
+/// sidebar.
 async fn triage(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -463,6 +464,13 @@ async fn triage(
             state
                 .services
                 .set_issue_milestone(&s.subject, &ns, &repo, n, m.as_deref())
+                .await
+        }
+        "project" => {
+            let p = all("project").into_iter().next();
+            state
+                .services
+                .set_issue_project(&s.subject, &ns, &repo, n, p.as_deref())
                 .await
         }
         _ => return Err(AppError::not_found()),

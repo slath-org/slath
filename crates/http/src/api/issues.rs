@@ -47,6 +47,9 @@ pub struct Issue {
     pub assignees: Vec<String>,
     /// Milestone title.
     pub milestone: Option<String>,
+    /// The project of the repository it names; kept when the project goes
+    /// away later.
+    pub project: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub closed_at: Option<String>,
@@ -101,6 +104,7 @@ fn issue_json(i: slath_db::issues::Issue, body_html: String) -> Issue {
         labels: Vec::new(),
         assignees: Vec::new(),
         milestone: None,
+        project: i.project,
         number: i.number,
         title: i.title,
         body: i.body,
@@ -136,6 +140,8 @@ pub struct IssueQuery {
     pub author: Option<String>,
     /// Milestone title.
     pub milestone: Option<String>,
+    /// Issues naming this project.
+    pub project: Option<String>,
 }
 
 /// A repository's issues, newest first.
@@ -163,7 +169,7 @@ pub async fn list_issues(
         assignee: q.assignee,
         author: q.author,
         milestone: q.milestone,
-        project: None,
+        project: q.project,
     };
     let (a, items, _) = state
         .services
@@ -192,6 +198,8 @@ pub struct NewIssue {
     pub title: String,
     #[serde(default)]
     pub body: String,
+    /// A project of the repository; the issue starts with its labels.
+    pub project: Option<String>,
 }
 
 /// Opens an issue.
@@ -205,7 +213,7 @@ pub async fn create_issue(
 ) -> Result<(StatusCode, Json<Issue>), AppError> {
     let i = state
         .services
-        .create_issue(&s, &ns, &repo, &b.title, &b.body)
+        .create_issue_in(&s, &ns, &repo, &b.title, &b.body, b.project.as_deref())
         .await?;
     let ctx = RefContext {
         ns: ns.clone(),
@@ -215,7 +223,9 @@ pub async fn create_issue(
         .services
         .render_markdown(&s, Some(&ctx), &i.body)
         .await?;
-    Ok((StatusCode::CREATED, Json(issue_json(i, html))))
+    // A project gives it labels from the start.
+    let mut meta = Meta::load(&state, &s, (&ns, &repo), &[i.id]).await?;
+    Ok((StatusCode::CREATED, Json(meta.json(i, html))))
 }
 
 /// One issue.
@@ -253,6 +263,8 @@ pub struct UpdateIssue {
     pub assignees: Option<Vec<String>>,
     /// Milestone title; an empty string removes it (triage).
     pub milestone: Option<String>,
+    /// A project's name; an empty string removes it (triage).
+    pub project: Option<String>,
 }
 
 /// Edits an issue, or closes or reopens it (author or triage).
@@ -307,6 +319,12 @@ pub async fn update_issue(
         state
             .services
             .set_issue_milestone(&s, &ns, &repo, number, Some(m))
+            .await?;
+    }
+    if let Some(p) = &b.project {
+        state
+            .services
+            .set_issue_project(&s, &ns, &repo, number, Some(p))
             .await?;
     }
     get_issue(State(state), ApiSubject(s), Path((ns, repo, number))).await

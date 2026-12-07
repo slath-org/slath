@@ -367,6 +367,12 @@ impl Services {
             assignee: user(&f.assignee).await?,
             labels,
             milestone,
+            project: f
+                .project
+                .as_deref()
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned),
             sort_updated: f.sort_updated,
         })
     }
@@ -629,6 +635,85 @@ impl Services {
                     subject,
                     "demilestoned",
                     serde_json::json!({"milestone": old}),
+                )
+                .await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Services {
+    /// Sets or clears the project an issue names (those who may set its
+    /// milestone). A name must be a project of the default branch now.
+    pub async fn set_issue_project(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+        name: Option<&str>,
+    ) -> Result<()> {
+        let (a, issue) = self.triage_issue(subject, ns, repo, number).await?;
+        let new = match name.map(str::trim).filter(|n| !n.is_empty()) {
+            None => None,
+            Some(n) => Some(self.known_project(&a, n).await?),
+        };
+        if new == issue.project {
+            return Ok(());
+        }
+        slath_db::issues::set_project(&self.pool, issue.id, new.as_deref()).await?;
+        self.event(
+            &a,
+            issue.id,
+            subject,
+            "project_changed",
+            serde_json::json!({"from": issue.project, "to": new}),
+        )
+        .await
+    }
+
+    /// `name` if it's a project of the repository now; 422 `project`
+    /// otherwise.
+    pub(crate) async fn known_project(&self, a: &RepoAccess, name: &str) -> Result<String> {
+        let loaded = self.projects_of(&a.repo).await?;
+        loaded
+            .projects
+            .get(name)
+            .map(|p| p.name.clone())
+            .ok_or_else(|| {
+                ServiceError::invalid(
+                    "project",
+                    "unknown",
+                    format!("There's no project “{name}”."),
+                )
+            })
+    }
+
+    /// Gives a new issue the project its creator chose, and that project's
+    /// labels: the repository's file names them for its new issues, so
+    /// they apply whoever files the issue.
+    pub(crate) async fn start_issue_project(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        issue: uuid::Uuid,
+        name: &str,
+    ) -> Result<()> {
+        let loaded = self.projects_of(&a.repo).await?;
+        let Some(p) = loaded.projects.get(name) else {
+            return Ok(());
+        };
+        slath_db::issues::set_project(&self.pool, issue, Some(&p.name)).await?;
+        let found = slath_db::labels::labels_by_name(&self.pool, a.repo.id, &p.labels).await?;
+        for l in &found {
+            if slath_db::labels::add_issue_label(&self.pool, issue, l.id).await? {
+                self.event(
+                    a,
+                    issue,
+                    subject,
+                    "labeled",
+                    serde_json::json!({"label": l.name}),
                 )
                 .await?;
             }
