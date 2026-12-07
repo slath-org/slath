@@ -108,3 +108,18 @@ test("conf_review_27_an_issue_names_a_project", async ({ page }) => {
   await expect(page).toHaveURL(/project=cli/);
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 });
+
+test("conf_review_27_a_project_can_be_watched", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/projects/cli");
+  // Other cells may have toggled it: start from whichever it shows.
+  const watch = page.getByRole("button", { name: "Watch", exact: true });
+  const stop = page.getByRole("button", { name: "Stop watching" });
+  await expect(watch.or(stop)).toBeVisible();
+  if (await stop.isVisible()) await tapOrClick(page, stop);
+  await tapOrClick(page, watch);
+  await expect(stop).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, stop);
+  await expect(watch).toBeVisible();
+});

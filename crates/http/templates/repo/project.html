@@ -7,6 +7,16 @@
 <header class="page-head">
   <div class="page-head-row">
     <h1>{{ project.name }}</h1>
+    {%- if let Some(w) = watching %}
+    <form method="post" action="{{ base }}/projects/{{ project.name }}/subscription" class="inline-form page-head-actions">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      {%- if *w %}
+      <button type="submit" name="state" value="default" class="button" data-tip="Stop getting notifications about this project">{% call m::icon(ctx, "eye-off") %}{% endcall %}Stop watching</button>
+      {%- else %}
+      <button type="submit" name="state" value="watching" class="button" data-tip="Get notifications about merge requests touching this project and issues naming it">{% call m::icon(ctx, "eye") %}{% endcall %}Watch</button>
+      {%- endif %}
+    </form>
+    {%- endif %}
   </div>
   <p class="page-head-intro text-secondary"><a href="{{ base }}/tree/{{ default_branch }}/{{ project.root }}"><code><bdi>{{ project.root }}/</bdi></code></a>{% if let Some(d) = project.detected %} · {{ d }}{% endif %}{% if !project.owners.is_empty() %} · owned by {{ project.owners.join(", ") }}{% endif %}{% if !labels.is_empty() %} · labels {{ labels.join(", ") }}{% endif %}</p>
   {%- if let Some(d) = project.description %}

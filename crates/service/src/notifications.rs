@@ -398,7 +398,8 @@ impl Services {
 
         // Who, and why (the strongest reason wins).
         let mut who = Recipients::default();
-        self.add_watchers(&mut who, repo_id, "issue", issue.id)
+        let projects: Vec<String> = issue.project.iter().cloned().collect();
+        self.add_watchers(&mut who, repo_id, ("issue", issue.id), &projects)
             .await
             .map_err(retry)?;
         for u in slath_db::notifications::commenters(&self.pool, "issue", issue.id)
@@ -626,9 +627,15 @@ impl Services {
                 }
             }
         } else {
-            self.add_watchers(&mut who, repo_id, "merge_request", *m.id.as_uuid())
-                .await
-                .map_err(retry)?;
+            let projects = self.mr_projects(&repo, m.id).await;
+            self.add_watchers(
+                &mut who,
+                repo_id,
+                ("merge_request", *m.id.as_uuid()),
+                &projects,
+            )
+            .await
+            .map_err(retry)?;
             for u in
                 slath_db::notifications::commenters(&self.pool, "merge_request", *m.id.as_uuid())
                     .await
@@ -688,14 +695,20 @@ impl Services {
         .await
     }
 
-    /// Adds who watches the repository or the thread.
+    /// Adds who watches the repository, the thread `(kind, id)`, or one
+    /// of the thread's `projects`.
     async fn add_watchers(
         &self,
         who: &mut Recipients,
         repo: RepoId,
-        kind: &str,
-        id: uuid::Uuid,
+        (kind, id): (&str, uuid::Uuid),
+        projects: &[String],
     ) -> std::result::Result<(), slath_db::DbError> {
+        if !projects.is_empty() {
+            for u in slath_db::notifications::project_watchers(&self.pool, repo, projects).await? {
+                who.add(u, "watching");
+            }
+        }
         for u in
             slath_db::notifications::subscribers(&self.pool, "repo", *repo.as_uuid(), "watching")
                 .await?
@@ -706,6 +719,36 @@ impl Services {
             who.add(u, "watching");
         }
         Ok(())
+    }
+
+    /// The projects a merge request's current revision touches, as the
+    /// default branch defines them now; none when that can't be read.
+    async fn mr_projects(
+        &self,
+        repo: &slath_db::repos::Repo,
+        mr: slath_core::ids::MergeRequestId,
+    ) -> Vec<String> {
+        let dirs = match slath_db::merge_requests::current_dirs(&self.pool, mr).await {
+            Ok(Some(d)) => d,
+            Ok(None) => return Vec::new(),
+            Err(e) => {
+                tracing::warn!(error = %e, "reading a merge request's folders failed");
+                return Vec::new();
+            }
+        };
+        match self.projects_of(repo).await {
+            Ok(loaded) => loaded
+                .projects
+                .projects()
+                .iter()
+                .filter(|p| slath_core::projects::dirs_touch(&dirs, &p.root))
+                .map(|p| p.name.clone())
+                .collect(),
+            Err(e) => {
+                tracing::warn!(error = %e, "reading a repository's projects failed");
+                Vec::new()
+            }
+        }
     }
 
     async fn actor_name(

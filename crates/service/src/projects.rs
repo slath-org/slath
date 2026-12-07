@@ -268,6 +268,9 @@ pub struct ProjectPage {
     pub readme: Option<(String, Vec<u8>)>,
     /// Its open merge requests and issues.
     pub work: ProjectWork,
+    /// Whether the viewer watches it; `None` for viewers without an
+    /// account.
+    pub watching: Option<bool>,
 }
 
 /// Open merge requests by the tone of their readiness.
@@ -362,7 +365,20 @@ impl Services {
             }
         }
         let work = self.project_work(subject, &a, &view.project.name).await?;
+        let watching = match subject {
+            Subject::User { id, .. } => Some(
+                slath_db::notifications::watches_project(
+                    &self.pool,
+                    *id,
+                    a.repo.id,
+                    &view.project.name,
+                )
+                .await?,
+            ),
+            _ => None,
+        };
         Ok(ProjectPage {
+            watching,
             view,
             default_branch: a.repo.default_branch.clone(),
             commits,
@@ -491,3 +507,36 @@ impl Services {
     }
 }
 
+impl Services {
+    /// Starts or stops the subject watching project `name` of a repository
+    /// they can read: they then hear, as watchers of the repository do, of
+    /// merge requests touching it and issues naming it. Starting needs a
+    /// project of the default branch now (404 otherwise); stopping works
+    /// for any name, so a watch outliving its project can end.
+    pub async fn set_project_watch(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        name: &str,
+        watching: bool,
+    ) -> Result<()> {
+        let user = crate::tokens::user_with_scope(subject, slath_core::authz::Scope::UserWrite)?;
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        if watching
+            && self
+                .projects_of(&a.repo)
+                .await?
+                .projects
+                .get(name)
+                .is_none()
+        {
+            return Err(ServiceError::NotFound);
+        }
+        slath_db::notifications::set_project_watch(&self.pool, user, a.repo.id, name, watching)
+            .await?;
+        Ok(())
+    }
+}

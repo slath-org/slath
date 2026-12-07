@@ -4,11 +4,12 @@
 //! default branch defines them.
 
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::ApiSubject;
+use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -103,6 +104,8 @@ pub struct ProjectDetailBody {
     /// Open issues naming the project; null while the repository's issues
     /// are off.
     pub open_issues: Option<ProjectIssuesBody>,
+    /// Whether the caller watches the project; null without an account.
+    pub watching: Option<bool>,
 }
 
 /// How many open merge requests touch a project, by readiness, and the
@@ -166,6 +169,7 @@ pub async fn get_project(
     let p = state.services.repo_project(&s, &ns, &repo, &name).await?;
     let w = p.work;
     Ok(Json(ProjectDetailBody {
+        watching: p.watching,
         open_merge_requests: ProjectMergeRequestsBody {
             count: w.readiness.total(),
             ready: w.readiness.ready,
@@ -214,6 +218,53 @@ pub async fn get_project(
     }))
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct ProjectSubscriptionBody {
+    /// `watching`.
+    pub state: String,
+}
+
+/// Watches a project: the caller then hears of merge requests touching it
+/// and issues naming it, as watchers of the repository do. 404 for a name
+/// that isn't a project now.
+#[utoipa::path(put, path = "/api/v1/repos/{ns}/{repo}/projects/{name}/subscription", tag = "repos", security(("token" = ["user:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("name" = String, Path)), request_body = ProjectSubscriptionBody,
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn watch_project(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, name)): Path<(String, String, String)>,
+    Json(b): Json<ProjectSubscriptionBody>,
+) -> Result<StatusCode, AppError> {
+    if b.state != "watching" {
+        return Err(slath_service::ServiceError::invalid(
+            "state",
+            "unknown",
+            "Use watching, or DELETE to stop watching.",
+        )
+        .into());
+    }
+    state
+        .services
+        .set_project_watch(&s, &ns, &repo, &name, true)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stops watching a project, also one that went away.
+#[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/projects/{name}/subscription", tag = "repos", security(("token" = ["user:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("name" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn unwatch_project(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, name)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    state
+        .services
+        .set_project_watch(&s, &ns, &repo, &name, false)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::get;
     Router::new()
@@ -226,5 +277,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/projects/{name}",
             Access::Resource,
             get(get_project),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/projects/{name}/subscription",
+            Access::Resource,
+            axum::routing::put(watch_project).delete(unwatch_project),
         )
 }

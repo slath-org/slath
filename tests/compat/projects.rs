@@ -528,3 +528,147 @@ fn conf_review_27_a_projects_page_counts_its_open_work() {
     assert_eq!(p["open_issues"], Value::Null, "{p}");
     assert_eq!(p["open_merge_requests"]["count"], 1, "{p}");
 }
+
+#[test]
+fn conf_review_27_watchers_hear_of_their_projects() {
+    // Owners get review requests, a stronger reason than watching, so
+    // the watchers here own nothing they watch (dave owns everything,
+    // carol apps/web), and only notifications for watching count.
+    let o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    seed(&o, &git, &w);
+    let token = |user: &str| {
+        create_token(
+            &mut o.s.login(user, PASSWORD),
+            &format!("{user}-watch"),
+            &["user:write", "repo:read"],
+        )
+    };
+    let (bob, carol) = (token("bob"), token("carol"));
+    let watch = |t: &str, name: &str| {
+        o.api(
+            t,
+            "PUT",
+            &format!("/projects/{name}/subscription"),
+            Some(json!({"state": "watching"})),
+        )
+        .status
+    };
+    // bob watches web, carol http.
+    assert_eq!(watch(&bob, "web"), 204);
+    assert_eq!(watch(&carol, "http"), 204);
+    assert_eq!(watch(&bob, "nope"), 404);
+    let r = o.api(
+        &bob,
+        "PUT",
+        "/projects/web/subscription",
+        Some(json!({"state": "ignoring"})),
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    let watching = |t: &str, name: &str| {
+        o.api(t, "GET", &format!("/projects/{name}"), None).json()["watching"].clone()
+    };
+    assert_eq!(watching(&bob, "web"), true);
+    assert_eq!(watching(&carol, "web"), false);
+    // Outsiders can't watch.
+    o.s.create_user("eve", PASSWORD, false);
+    assert_eq!(watch(&token("eve"), "web"), 404);
+
+    let settle = || {
+        crate::fork_merge_requests::eventually(&o.s, "jobs left", || {
+            o.s.db.query_one(
+                "SELECT count(*)::text FROM jobs
+                  WHERE kind IN ('mr.sync', 'notify.fanout', 'email.send')
+                    AND state IN ('ready', 'running')",
+            ) == "0"
+        });
+    };
+    // What `t` heard about as a watcher.
+    let heard = |t: &str| -> Vec<(String, i64, String)> {
+        settle();
+        let r =
+            o.s.client()
+                .api("GET", "/api/v1/notifications?all=true", Some(t), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        let mut v: Vec<_> = r.json()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["reason"] == "watching")
+            .map(|i| {
+                (
+                    i["subject_type"].as_str().unwrap().to_owned(),
+                    i["number"].as_i64().unwrap(),
+                    i["reason"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let push = |branch: &str, path: &str| {
+        git.ok(&w, &["switch", "-q", "-c", branch, "main"]);
+        write(&w, path, b"x\n");
+        git.ok(&w, &["add", "-A"]);
+        git.ok(&w, &["commit", "-q", "-m", branch]);
+        git.ok(&w, &["push", "-q", &o.s.url(&APP), branch]);
+        let p = o.open(&o.alice, branch);
+        p.rsplit('/').next().unwrap().parse::<i64>().unwrap()
+    };
+
+    // An issue naming web reaches web's watcher only.
+    let issues = create_token(
+        &mut o.s.login("alice", PASSWORD),
+        "alice-issues-w",
+        &["issues:write", "repo:read"],
+    );
+    let r = o.api(
+        &issues,
+        "POST",
+        "/issues",
+        Some(json!({"title": "Broken layout", "project": "web"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let issue = r.json()["number"].as_i64().unwrap();
+    assert_eq!(heard(&bob), [("issue".into(), issue, "watching".into())]);
+    assert!(heard(&carol).is_empty());
+
+    // A merge request changing apps/web/admin touches web (and admin);
+    // one changing crates/http touches http.
+    let web_mr = push("to-admin", "apps/web/admin/x.ts");
+    let http_mr = push("to-http", "crates/http/x.rs");
+    assert_eq!(
+        heard(&bob),
+        [
+            ("issue".into(), issue, "watching".into()),
+            ("merge_request".into(), web_mr, "watching".into()),
+        ]
+    );
+    assert_eq!(
+        heard(&carol),
+        [("merge_request".into(), http_mr, "watching".into())]
+    );
+
+    // Ignoring the repository wins over watching a project.
+    o.s.db.execute(
+        "INSERT INTO subscriptions (user_id, subject_kind, subject_id, repo_id, state)
+         SELECT u.id, 'repo', r.id, r.id, 'ignoring' FROM users u
+           JOIN namespaces n ON n.id = u.namespace_id, repositories r
+          WHERE n.name = 'carol' AND r.name = 'app'",
+    );
+    push("to-http-2", "crates/http/y.rs");
+    assert_eq!(
+        heard(&carol),
+        [("merge_request".into(), http_mr, "watching".into())]
+    );
+
+    // Stopping works, also for a name that isn't a project.
+    let r = o.api(&bob, "DELETE", "/projects/web/subscription", None);
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(watching(&bob, "web"), false);
+    let r = o.api(&bob, "DELETE", "/projects/gone/subscription", None);
+    assert_eq!(r.status, 204, "{}", r.body);
+}

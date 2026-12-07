@@ -4,9 +4,10 @@
 //! defines them, with what's wrong in `.slath/projects.toml`.
 
 use askama::Template;
+use axum::Form;
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use slath_core::authz::Action;
 use slath_core::projects::Issue;
 
@@ -14,7 +15,7 @@ use super::browse::{Readme, render_readme};
 use super::repos::RepoHeader;
 use super::{PageCtx, Time, render};
 use crate::AppState;
-use crate::auth::MaybeSession;
+use crate::auth::{MaybeSession, RequireSession};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
@@ -188,6 +189,8 @@ struct ProjectPage {
     issues: Option<Vec<super::issues::IssueRow>>,
     open_issues: i64,
     can_create_issue: bool,
+    /// Whether the viewer watches it; `None` signed out.
+    watching: Option<bool>,
     /// Rows aren't grouped by readiness here (`repo/merge_request_row.html`).
     grouped: bool,
 }
@@ -236,6 +239,7 @@ async fn project_page(
         issues,
         open_issues: work.open_issues,
         can_create_issue: a.can(&subject, Action::IssueCreate),
+        watching: p.watching,
         grouped: false,
         header: RepoHeader::load(&state, &a, &subject, "projects").await,
         ctx,
@@ -257,8 +261,34 @@ async fn project_page(
     }))
 }
 
+#[derive(serde::Deserialize)]
+struct WatchForm {
+    /// `watching`, or `default` to stop.
+    state: String,
+}
+
+async fn project_subscription(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, name)): Path<(String, String, String)>,
+    Form(f): Form<WatchForm>,
+) -> Result<Response, AppError> {
+    let watching = match f.state.as_str() {
+        "watching" => true,
+        "default" => false,
+        _ => return Err(AppError::bad_request("Unknown subscription state.")),
+    };
+    state
+        .services
+        .set_project_watch(&s.subject, &ns, &repo, &name, watching)
+        .await?;
+    // The name may be any text when stopping, so it's encoded.
+    let to = format!("/{ns}/{repo}/projects/{}", super::issues::enc(&name));
+    Ok(Redirect::to(&to).into_response())
+}
+
 pub fn router() -> Router<AppState> {
-    use axum::routing::get;
+    use axum::routing::{get, post};
     Router::new()
         .route_as(
             "/{ns}/{repo}/projects",
@@ -269,6 +299,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/projects/{name}",
             Access::Resource,
             get(project_page),
+        )
+        .route_as(
+            "/{ns}/{repo}/projects/{name}/subscription",
+            Access::Resource,
+            post(project_subscription),
         )
 }
 

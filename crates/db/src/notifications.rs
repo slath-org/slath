@@ -345,3 +345,70 @@ pub async fn issue_number(
         .await?;
     Ok(r.map(|r| (RepoId::from_uuid(r.repo_id), r.number)))
 }
+
+/// Who watches any of `projects` of a repository.
+pub async fn project_watchers(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    projects: &[String],
+) -> Result<Vec<UserId>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT DISTINCT user_id FROM project_watches WHERE repo_id = $1 AND project = ANY($2)",
+        repo.as_uuid(),
+        projects
+    )
+    .fetch_all(exec)
+    .await?
+    .into_iter()
+    .map(UserId::from_uuid)
+    .collect())
+}
+
+/// Whether `user` watches project `name` of a repository.
+pub async fn watches_project(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    repo: RepoId,
+    name: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM project_watches
+             WHERE user_id = $1 AND repo_id = $2 AND project = $3) AS "x!""#,
+        user.as_uuid(),
+        repo.as_uuid(),
+        name
+    )
+    .fetch_one(exec)
+    .await?)
+}
+
+/// Starts or stops `user` watching project `name` of a repository.
+pub async fn set_project_watch(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    repo: RepoId,
+    name: &str,
+    watching: bool,
+) -> Result<(), DbError> {
+    if watching {
+        sqlx::query!(
+            "INSERT INTO project_watches (user_id, repo_id, project) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
+            user.as_uuid(),
+            repo.as_uuid(),
+            name
+        )
+        .execute(exec)
+        .await?;
+    } else {
+        sqlx::query!(
+            "DELETE FROM project_watches WHERE user_id = $1 AND repo_id = $2 AND project = $3",
+            user.as_uuid(),
+            repo.as_uuid(),
+            name
+        )
+        .execute(exec)
+        .await?;
+    }
+    Ok(())
+}

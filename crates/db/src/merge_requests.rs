@@ -1366,3 +1366,18 @@ pub async fn open_tones_and_dirs(
     .await?;
     Ok(rows.into_iter().map(|r| (r.tone, r.dirs)).collect())
 }
+
+/// The folders a merge request's current revision changes; `None` while
+/// not known.
+pub async fn current_dirs(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+) -> Result<Option<Vec<String>>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT dirs FROM mr_revisions WHERE mr_id = $1 ORDER BY seq DESC LIMIT 1",
+        mr.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?
+    .flatten())
+}

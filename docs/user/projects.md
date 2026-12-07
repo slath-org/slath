@@ -69,6 +69,18 @@ defines the project now. The API takes the same as `project=<name>` on
 `GET …/merge-requests`; a name that isn't a project is an error there,
 and in the list a notice says so.
 
+## Watching a project
+
+**Watch** on a project's page notifies you, as watching the repository
+would, of merge requests whose current revision changes a file in the
+project's folder and of issues that name the project; **Stop watching**
+ends it. Ignoring the repository or a thread still wins, and you hear
+only of what you can read. A watch is kept by the project's name: when
+the project goes away it notifies of nothing, and it applies again if a
+project of that name comes back. The API has the same as
+`PUT /api/v1/repos/{ns}/{repo}/projects/{name}/subscription` with
+`{"state": "watching"}`, and `DELETE` to stop.
+
 ## In issues
 
 An issue can name one project. Choose it under **Project** when you open

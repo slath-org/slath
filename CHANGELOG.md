@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- People can watch a project of a repository to hear of merge requests touching it and issues naming it.
 - A project's page shows its open merge requests as a bar by readiness, the first of them, and its open issues.
 - The Projects tab shows each project's open merge requests as a small bar by readiness and its number of open issues.
 - An issue can name a project of its repository: it starts with the project's labels, and issue lists filter by project.
