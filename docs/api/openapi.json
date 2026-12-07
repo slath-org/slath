@@ -10355,6 +10355,124 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/projects": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "The repository's projects as its default branch defines them, with the\nerrors and notices of `.slath/projects.toml` and the workspace\nmanifests.",
+        "operationId": "list_projects",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectsBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/projects/{name}": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "One project of the repository; 404 for a name that isn't a project on\nthe default branch now.",
+        "operationId": "get_project",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/protections": {
       "get": {
         "tags": [
@@ -19113,6 +19231,155 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ProjectBody": {
+        "type": "object",
+        "description": "A project: a named directory of the repository.",
+        "required": [
+          "name",
+          "root",
+          "labels",
+          "owners"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "From `.slath/projects.toml` on the default branch."
+          },
+          "detected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace it was detected from (`cargo`, `pnpm`, `uv`, `go`);\nnull for a project of `.slath/projects.toml`."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels a new issue for the project starts with."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The owners of its root's directory in the owner files."
+          },
+          "root": {
+            "type": "string",
+            "description": "Its directory from the repository's root."
+          }
+        }
+      },
+      "ProjectCommitBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "author_name",
+          "author_time"
+        ],
+        "properties": {
+          "author_name": {
+            "type": "string"
+          },
+          "author_time": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
+      "ProjectDetailBody": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectBody"
+          },
+          {
+            "type": "object",
+            "required": [
+              "recent_commits"
+            ],
+            "properties": {
+              "recent_commits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProjectCommitBody"
+                },
+                "description": "The newest commits (at most 10) of the default branch that touch\nthe project's root."
+              }
+            }
+          }
+        ],
+        "description": "A project with the newest commits of the default branch in its root."
+      },
+      "ProjectIssueBody": {
+        "type": "object",
+        "description": "An error or notice about the projects, with the project it's about.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProjectsBody": {
+        "type": "object",
+        "required": [
+          "projects",
+          "errors",
+          "notices",
+          "has_file"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectIssueBody"
+            },
+            "description": "Entries that don't apply, and why."
+          },
+          "has_file": {
+            "type": "boolean",
+            "description": "Whether the default branch has `.slath/projects.toml`."
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectIssueBody"
+            },
+            "description": "What's worth knowing but changes nothing: nested roots, roots that\ndon't exist yet, unknown labels."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectBody"
+            },
+            "description": "By name."
           }
         }
       },

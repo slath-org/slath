@@ -72,6 +72,7 @@ pub mod partial_landing;
 pub mod passkeys;
 pub mod path_classes;
 pub mod plans;
+pub mod projects;
 pub mod protections;
 pub mod push;
 pub mod push_protection;
@@ -149,6 +150,7 @@ pub struct Services {
     /// What Git says about recent diffs, for their facts.
     pub facts_cache: Arc<facts::FactsCache>,
     pub owners_cache: Arc<owners::OwnersCache>,
+    pub projects_cache: Arc<projects::ProjectsCache>,
 }
 
 /// One person's name as typed, pasted, or left by a picker: without
@@ -204,6 +206,7 @@ impl Services {
             image_decodes,
             facts_cache: Arc::default(),
             owners_cache: Arc::default(),
+            projects_cache: Arc::default(),
             scan_rules,
             pool,
             config,

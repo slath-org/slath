@@ -22,6 +22,7 @@ pub mod mr_iteration;
 pub mod mr_revisions;
 pub mod mr_threads;
 pub mod orgs;
+pub mod projects;
 pub mod repos;
 pub mod state;
 pub mod statuses;
@@ -227,7 +228,7 @@ impl utoipa::Modify for SecurityAddon {
         repos::create_fork, repos::get_fork, repos::sync_fork,
         repos::list_branches, repos::list_tags, repos::list_commits, repos::get_commit, repos::get_commit_diff, repos::get_commit_patch, repos::get_tree, repos::get_blob,
         repos::list_collaborators, repos::put_collaborator, repos::delete_collaborator,
-        repos::list_protections, repos::post_protection, repos::delete_protection, repos::get_sensitive_paths, repos::put_sensitive_paths, repos::get_path_classes, repos::get_owners, repos::propose_owners,
+        repos::list_protections, repos::post_protection, repos::delete_protection, repos::get_sensitive_paths, repos::put_sensitive_paths, repos::get_path_classes, projects::list_projects, projects::get_project, repos::get_owners, repos::propose_owners,
         repos::list_deploy_keys, repos::add_deploy_key, repos::remove_deploy_key,
         issues::list_issues, issues::create_issue, issues::get_issue, issues::update_issue,
         issues::list_comments, issues::create_comment, issues::update_comment, issues::delete_comment,
@@ -283,6 +284,7 @@ pub fn router() -> Router<AppState> {
         .merge(bot_freeze::router())
         .merge(orgs::router())
         .merge(repos::router())
+        .merge(projects::router())
         .merge(issues::router())
         .merge(merge_requests::router())
         .merge(statuses::router())

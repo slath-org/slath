@@ -52,6 +52,7 @@ mod owners;
 mod partial_landing;
 mod path_classes;
 mod people_leaving;
+mod projects;
 mod readiness;
 mod reserved_refs;
 mod reviews;

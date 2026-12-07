@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Projects inside a repository: named directories from
+//! `.slath/projects.toml` and the workspace manifests of the default
+//! branch, read once per default-branch head (nothing is stored), and the
+//! views that list them.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use slath_core::authz::{Action, Subject};
+use slath_core::ids::RepoId;
+use slath_core::projects::{Detected, FILE, Issue, Project, Projects, Tree};
+use slath_db::repos::Repo;
+use slath_git::args::RefName;
+
+use crate::Services;
+use crate::error::{Result, ServiceError};
+
+/// Projects by repository and default-branch head; heads never change
+/// what they name, so an entry never goes stale.
+#[derive(Default)]
+pub struct ProjectsCache {
+    entries: Mutex<HashMap<(RepoId, String), Arc<Loaded>>>,
+}
+
+/// Heads kept per instance.
+const CACHE_ENTRIES: usize = 64;
+
+/// The projects of one default-branch head.
+#[derive(Debug, Default)]
+pub(crate) struct Loaded {
+    pub projects: Projects,
+    /// Whether the head has `.slath/projects.toml`.
+    pub has_file: bool,
+}
+
+/// One project as the Projects page shows it.
+#[derive(Debug, Clone)]
+pub struct ProjectView {
+    pub project: Project,
+    /// The owners of its root's directory in the owner files.
+    pub owners: Vec<String>,
+}
+
+/// What the Projects page shows.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectsView {
+    pub projects: Vec<ProjectView>,
+    pub errors: Vec<Issue>,
+    pub notices: Vec<Issue>,
+    pub has_file: bool,
+}
+
+impl Services {
+    /// The projects of `repo`'s default branch, read once per head; none
+    /// for an empty repository.
+    pub(crate) async fn projects_of(&self, repo: &Repo) -> Result<Arc<Loaded>> {
+        let dir = self.repo_path(repo.id);
+        let Ok(name) = RefName::branch(repo.default_branch.as_bytes()) else {
+            return Ok(Arc::default());
+        };
+        let Some(head) = slath_git::refs::read(&self.runner, &dir, &name)
+            .await
+            .map_err(ServiceError::internal)?
+        else {
+            return Ok(Arc::default());
+        };
+        let key = (repo.id, head.as_str().to_owned());
+        if let Some(hit) = self
+            .projects_cache
+            .entries
+            .lock()
+            .ok()
+            .and_then(|e| e.get(&key).cloned())
+        {
+            return Ok(hit);
+        }
+        let text = |b: Option<Vec<u8>>| b.map(|b| String::from_utf8_lossy(&b).into_owned());
+        let file = text(self.blob_at(repo.id, head.as_str(), FILE).await);
+        let mut workspaces = Vec::new();
+        for kind in Detected::ALL {
+            if let Some(t) = text(
+                self.blob_at(repo.id, head.as_str(), kind.workspace_file())
+                    .await,
+            ) {
+                workspaces.push((kind, t));
+            }
+        }
+        // The tree is listed only when something needs it: members of a
+        // workspace, or the file's roots.
+        let mut files = Vec::new();
+        let mut cut = false;
+        if file.is_some() || !workspaces.is_empty() {
+            files = slath_git::browse::tree_files(&self.runner, &dir, &head)
+                .await
+                .map_err(ServiceError::internal)?
+                .into_iter()
+                .map(|f| f.path)
+                .collect();
+            let max = self.config.limits.path_classes_tree_max_files;
+            cut = files.len() > max;
+            files.truncate(max);
+        }
+        let projects = Projects::build(
+            file.as_deref(),
+            &Tree {
+                workspaces: workspaces.iter().map(|(k, t)| (*k, t.as_str())).collect(),
+                files: &files,
+                cut,
+            },
+        );
+        let loaded = Arc::new(Loaded {
+            projects,
+            has_file: file.is_some(),
+        });
+        if let Ok(mut e) = self.projects_cache.entries.lock() {
+            if e.len() >= CACHE_ENTRIES {
+                e.clear();
+            }
+            e.insert(key, loaded.clone());
+        }
+        Ok(loaded)
+    }
+
+    /// The Projects page of a repository, for whoever can read it.
+    pub async fn repo_projects(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+    ) -> Result<ProjectsView> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        self.projects_view(&a.repo).await
+    }
+
+    /// Whether a readable repository has projects to show: one in effect,
+    /// or the file (whose errors then need showing). Failures count as none.
+    pub async fn repo_has_projects(&self, a: &crate::repos::RepoAccess) -> bool {
+        self.projects_of(&a.repo)
+            .await
+            .is_ok_and(|l| l.has_file || !l.projects.projects().is_empty())
+    }
+
+    /// The projects of `repo` with their owners, and labels that aren't
+    /// the repository's as notices.
+    pub(crate) async fn projects_view(&self, repo: &Repo) -> Result<ProjectsView> {
+        let loaded = self.projects_of(repo).await?;
+        let rules = self.owner_rules(repo).await?;
+        let labels = slath_db::labels::labels(&self.pool, repo.id).await?;
+        let mut notices = loaded.projects.notices().to_vec();
+        let projects = loaded
+            .projects
+            .projects()
+            .iter()
+            .map(|p| {
+                let mut project = p.clone();
+                project.labels.retain(|l| {
+                    let known = labels.iter().any(|x| x.name == *l);
+                    if !known {
+                        notices.push(Issue {
+                            project: Some(p.name.clone()),
+                            message: format!(
+                                "The label {l} isn't one of the repository's; it's left out."
+                            ),
+                        });
+                    }
+                    known
+                });
+                ProjectView {
+                    owners: if rules.too_many {
+                        Vec::new()
+                    } else {
+                        rules.rules.directory_owners(&p.root)
+                    },
+                    project,
+                }
+            })
+            .collect();
+        Ok(ProjectsView {
+            projects,
+            errors: loaded.projects.errors().to_vec(),
+            notices,
+            has_file: loaded.has_file,
+        })
+    }
+}
+
+/// What a project's page shows besides the project.
+#[derive(Debug, Clone)]
+pub struct ProjectPage {
+    pub view: ProjectView,
+    pub default_branch: String,
+    /// The newest commits of the default branch that touch its root.
+    pub commits: Vec<slath_git::browse::LogEntry>,
+    /// The README of its root: its file name and bytes.
+    pub readme: Option<(String, Vec<u8>)>,
+}
+
+/// Commits a project's page lists.
+const PAGE_COMMITS: usize = 10;
+
+/// README names looked for in a project's root, in this order.
+const README_NAMES: [&str; 4] = ["README.md", "README", "README.txt", "readme.md"];
+
+impl Services {
+    /// A project's page, for whoever can read the repository; 404 for a
+    /// name that isn't a project now.
+    pub async fn repo_project(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        name: &str,
+    ) -> Result<ProjectPage> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        let view = self
+            .projects_view(&a.repo)
+            .await?
+            .projects
+            .into_iter()
+            .find(|p| p.project.name == name)
+            .ok_or(ServiceError::NotFound)?;
+        let dir = self.repo_path(a.repo.id);
+        let branch = RefName::branch(a.repo.default_branch.as_bytes())
+            .map_err(|_| ServiceError::NotFound)?;
+        let mut commits = Vec::new();
+        let mut readme = None;
+        if let Some(head) = slath_git::refs::read(&self.runner, &dir, &branch)
+            .await
+            .map_err(ServiceError::internal)?
+        {
+            let path = slath_git::args::RepoPath::parse(view.project.root.as_bytes())
+                .map_err(ServiceError::internal)?;
+            commits = slath_git::browse::log(&self.runner, &dir, &head, &path, 0, PAGE_COMMITS)
+                .await
+                .map_err(ServiceError::internal)?;
+            for n in README_NAMES {
+                let p = format!("{}/{n}", view.project.root);
+                if let Some(b) = self.blob_at(a.repo.id, head.as_str(), &p).await {
+                    readme = Some((n.to_owned(), b));
+                    break;
+                }
+            }
+        }
+        Ok(ProjectPage {
+            view,
+            default_branch: a.repo.default_branch.clone(),
+            commits,
+            readme,
+        })
+    }
+}

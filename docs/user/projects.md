@@ -1,0 +1,84 @@
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+# Projects
+
+A repository can hold several projects: a web front end, an API, a few
+libraries. In Slath a project is a named folder of the repository, its
+**root**. Projects come from the default branch, like
+[path classes](merge-requests.md#path-classes) and
+[owner files](merge-requests.md#owners), so a merge request can't move
+itself into or out of a project, and merge requests made with Git, with
+jj, or with both see the same projects.
+
+## Without setup: workspaces
+
+A workspace repository gets its projects without any file. Slath reads
+the workspace manifests in the default branch's root folder and makes a
+project of each member folder:
+
+| Workspace | Read from | A member is a folder with |
+|---|---|---|
+| Cargo | `Cargo.toml`: `[workspace] members`, without `exclude` | `Cargo.toml` |
+| pnpm | `pnpm-workspace.yaml`: `packages` (`!` excludes) | `package.json` |
+| uv | `pyproject.toml`: `[tool.uv.workspace] members`, without `exclude` | `pyproject.toml` |
+| Go | `go.work`: `use` | `go.mod` |
+
+A detected project is named after its folder, in lowercase, with
+characters other than letters, digits, and `-` as `-`: `crates/core`
+becomes `core`, `py/my_lib` becomes `my-lib`. It's labeled with where it
+was detected from ("Detected from Cargo.toml"). The repository's root
+folder is never a project. From `pnpm-workspace.yaml`, only a plain list
+of `packages` is read.
+
+## Naming projects: `.slath/projects.toml`
+
+To name a project, describe it, or leave detection out, add
+`.slath/projects.toml` to the default branch:
+
+```toml
+detect = ["cargo"]           # workspaces to read: cargo, pnpm, uv, go (default all; [] for none)
+
+[web]
+root = "apps/web"
+description = "The web front end."
+labels = ["frontend"]        # labels a new issue for the project starts with
+
+[engine]
+root = "crates/core"         # replaces the project detected for this folder
+```
+
+Names have 1 to 40 lowercase letters, digits, and `-`, and start with a
+letter. `root` is a folder from the repository's root, such as
+`apps/web`; it doesn't have to exist yet. The description is plain text
+of at most 1 KiB. Labels must be labels of the repository; others are
+left out. A project's **owners** are the owners of its root folder in the
+[owner files](merge-requests.md#owners), so the file has no owners of
+its own. The file is under `.slath/`, so it's a sensitive path: bots
+can't change it, and a change to it needs a maintainer's approval.
+
+A file holds at most 500 projects. A file change takes effect when it
+reaches the default branch.
+
+## What's wrong with the file
+
+Slath reports every entry it can't use, and an entry with an error
+doesn't apply while the others do:
+
+- the file isn't TOML (then only detected projects apply), a key Slath
+  doesn't know, a bad name, or a bad root;
+- two projects with the same root: the one whose name sorts later
+  doesn't apply, and a detected one gives way to the file's;
+- a detected name that another project has, or a folder whose name makes
+  no valid one: name it in the file;
+- a workspace manifest that doesn't parse.
+
+Notices change nothing: a root that isn't a folder on the default branch
+yet, an unknown label, and **nested roots**. A project inside another
+one's root is allowed; a change there touches both.
+
+The API lists the projects with their errors and notices:
+`GET /api/v1/repos/{ns}/{repo}/projects`. Anyone who can read the
+repository can read them.
