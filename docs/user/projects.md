@@ -38,9 +38,17 @@ of `packages` is read.
 A repository with projects has a **Projects** tab next to its files. It
 lists each project with its folder, where it was detected from, its
 owners, and its description, and above them what's wrong with the file
-(see below). A project's page shows the same, the newest commits of the
-default branch in its folder (**All commits** for the rest), and the
-README of its folder.
+(see below). A project's page shows the same and what's open in the
+project:
+
+- its open merge requests, those whose current revision changes a file
+  in its folder: a bar shows at a glance how many are ready, blocking,
+  or waiting, and below it the first ten, ready ones first (**All N**
+  opens the merge request list filtered by the project);
+- its open issues, those that name it, with **New issue**, which starts
+  an issue with the project chosen;
+- the newest commits of the default branch in its folder (**All
+  commits** for the rest), and the README of its folder.
 
 ## In merge requests
 
@@ -121,6 +129,7 @@ one's root is allowed; a change there touches both.
 
 The Projects tab shows the errors and notices above the list. The API
 lists the projects with them, `GET /api/v1/repos/{ns}/{repo}/projects`,
-and shows one project with its newest commits,
+and shows one project with its newest commits and its open merge
+requests (counted by readiness) and issues,
 `GET /api/v1/repos/{ns}/{repo}/projects/{name}`. Anyone who can read the
 repository can read them.

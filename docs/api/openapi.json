@@ -19374,9 +19374,25 @@
           {
             "type": "object",
             "required": [
-              "recent_commits"
+              "recent_commits",
+              "open_merge_requests"
             ],
             "properties": {
+              "open_issues": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProjectIssuesBody",
+                    "description": "Open issues naming the project; null while the repository's issues\nare off."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "open_merge_requests": {
+                "$ref": "#/components/schemas/ProjectMergeRequestsBody",
+                "description": "Open merge requests whose current revision touches the project."
+              },
               "recent_commits": {
                 "type": "array",
                 "items": {
@@ -19387,7 +19403,7 @@
             }
           }
         ],
-        "description": "A project with the newest commits of the default branch in its root."
+        "description": "A project with the newest commits of the default branch in its root\nand its open work."
       },
       "ProjectIssueBody": {
         "type": "object",
@@ -19404,6 +19420,105 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ProjectIssuesBody": {
+        "type": "object",
+        "description": "How many open issues name a project, and the first 10, newest first.",
+        "required": [
+          "count",
+          "items"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectItemBody"
+            }
+          }
+        }
+      },
+      "ProjectItemBody": {
+        "type": "object",
+        "description": "A merge request or issue of a project.",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "number",
+          "title"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Who wrote the title."
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadinessToneBody",
+                "description": "For merge requests: the readiness's tone (`done`, `blocking`,\n`waiting`) and headline, null while not computed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always true: the title is user text."
+          }
+        }
+      },
+      "ProjectMergeRequestsBody": {
+        "type": "object",
+        "description": "How many open merge requests touch a project, by readiness, and the\nfirst 10 in the list's order (by readiness, newest first).",
+        "required": [
+          "count",
+          "ready",
+          "blocking",
+          "waiting",
+          "not_computed",
+          "items"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectItemBody"
+            }
+          },
+          "not_computed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Whose readiness isn't computed yet."
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -19650,6 +19765,21 @@
           "delivery_id": {
             "type": "string",
             "description": "The new delivery's ID."
+          }
+        }
+      },
+      "ReadinessToneBody": {
+        "type": "object",
+        "required": [
+          "tone",
+          "headline"
+        ],
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string"
           }
         }
       },

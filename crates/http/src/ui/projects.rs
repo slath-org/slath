@@ -98,6 +98,50 @@ async fn projects_page(
     }))
 }
 
+/// One segment of a readiness bar and its legend entry.
+pub(crate) struct BarSegment {
+    /// `done`, `blocking`, `waiting`, or `unknown`.
+    pub tone: &'static str,
+    /// Where it starts and how wide it is, in percent of the bar.
+    pub x: String,
+    pub width: String,
+    /// "2 ready".
+    pub words: String,
+}
+
+/// Open merge requests by readiness, as a bar (`m::readiness_bar`).
+pub(crate) struct ReadinessBar {
+    pub segments: Vec<BarSegment>,
+}
+
+impl ReadinessBar {
+    /// The bar of `c`; no segments when nothing is open.
+    pub(crate) fn new(c: slath_service::projects::ReadinessCounts) -> Self {
+        let total = c.total();
+        let mut segments = Vec::new();
+        let mut x = 0.0;
+        for (tone, n, what) in [
+            ("done", c.ready, "ready"),
+            ("blocking", c.blocking, "blocking"),
+            ("waiting", c.waiting, "waiting"),
+            ("unknown", c.unknown, "not checked yet"),
+        ] {
+            if n <= 0 || total <= 0 {
+                continue;
+            }
+            let width = n as f64 * 100.0 / total as f64;
+            segments.push(BarSegment {
+                tone,
+                x: format!("{x:.3}"),
+                width: format!("{width:.3}"),
+                words: format!("{n} {what}"),
+            });
+            x += width;
+        }
+        Self { segments }
+    }
+}
+
 /// A commit of a project's page.
 struct CommitRow {
     oid: String,
@@ -117,6 +161,26 @@ struct ProjectPage {
     labels: Vec<String>,
     commits: Vec<CommitRow>,
     readme: Option<Readme>,
+    /// The first open merge requests touching it, all of them as a bar.
+    mrs: Vec<super::merge_requests::MrRow>,
+    bar: ReadinessBar,
+    open_mrs: i64,
+    /// The first open issues naming it; `None` while issues are off.
+    issues: Option<Vec<super::issues::IssueRow>>,
+    open_issues: i64,
+    can_create_issue: bool,
+    /// Rows aren't grouped by readiness here (`repo/merge_request_row.html`).
+    grouped: bool,
+}
+
+impl ProjectPage {
+    fn label_href(&self, name: &str) -> String {
+        super::labels::filter_href(&self.header.namespace, &self.header.name, "labels", name)
+    }
+
+    fn mr_label_href(&self, name: &str) -> String {
+        super::merge_requests::mr_label_href(&self.header, name)
+    }
 }
 
 async fn project_page(
@@ -139,7 +203,21 @@ async fn project_page(
         Some((name, data)) if data.len() <= limit => render_readme(&state, name, &data).await,
         _ => None,
     };
+    let work = p.work;
+    let ids: Vec<uuid::Uuid> = work.issues.iter().flatten().map(|i| i.id).collect();
+    let mut meta = state.services.issue_meta(&ids).await?;
+    let issues = work
+        .issues
+        .map(|items| super::issues::issue_rows(items, &mut meta));
+    let mrs = super::merge_requests::mr_rows(&state, &a, work.merge_requests).await?;
     Ok(render(&ProjectPage {
+        open_mrs: work.readiness.total(),
+        bar: ReadinessBar::new(work.readiness),
+        mrs,
+        issues,
+        open_issues: work.open_issues,
+        can_create_issue: a.can(&subject, Action::IssueCreate),
+        grouped: false,
         header: RepoHeader::load(&state, &a, &subject, "projects").await,
         ctx,
         default_branch: p.default_branch,
@@ -173,4 +251,38 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             get(project_page),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReadinessBar;
+    use slath_service::projects::ReadinessCounts;
+
+    #[test]
+    fn a_readiness_bar_splits_by_share_and_leaves_out_empty_states() {
+        let bar = ReadinessBar::new(ReadinessCounts {
+            ready: 1,
+            blocking: 0,
+            waiting: 2,
+            unknown: 1,
+        });
+        let got: Vec<_> = bar
+            .segments
+            .iter()
+            .map(|s| (s.tone, s.x.as_str(), s.width.as_str(), s.words.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("done", "0.000", "25.000", "1 ready"),
+                ("waiting", "25.000", "50.000", "2 waiting"),
+                ("unknown", "75.000", "25.000", "1 not checked yet"),
+            ]
+        );
+        assert!(
+            ReadinessBar::new(ReadinessCounts::default())
+                .segments
+                .is_empty()
+        );
+    }
 }

@@ -148,6 +148,7 @@ struct DisclosureFamily {
 #[template(path = "design/lists.html")]
 struct ListsFamily {
     ctx: PageCtx,
+    demo_bar: super::projects::ReadinessBar,
 }
 
 /// The people family: avatars, account names, Git identities.
@@ -222,7 +223,17 @@ async fn family(
         "messages" => Ok(render(&MessagesFamily { ctx })),
         "forms" => Ok(render(&FormsFamily { ctx })),
         "disclosure" => Ok(render(&DisclosureFamily { ctx })),
-        "lists" => Ok(render(&ListsFamily { ctx })),
+        "lists" => Ok(render(&ListsFamily {
+            ctx,
+            demo_bar: super::projects::ReadinessBar::new(
+                slath_service::projects::ReadinessCounts {
+                    ready: 2,
+                    blocking: 1,
+                    waiting: 2,
+                    unknown: 1,
+                },
+            ),
+        })),
         "controls" => {
             let now = time::OffsetDateTime::now_utc();
             Ok(render(&ControlsFamily {

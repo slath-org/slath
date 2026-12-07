@@ -89,7 +89,8 @@ pub async fn list_projects(
     }))
 }
 
-/// A project with the newest commits of the default branch in its root.
+/// A project with the newest commits of the default branch in its root
+/// and its open work.
 #[derive(Serialize, ToSchema)]
 pub struct ProjectDetailBody {
     #[serde(flatten)]
@@ -97,6 +98,51 @@ pub struct ProjectDetailBody {
     /// The newest commits (at most 10) of the default branch that touch
     /// the project's root.
     pub recent_commits: Vec<ProjectCommitBody>,
+    /// Open merge requests whose current revision touches the project.
+    pub open_merge_requests: ProjectMergeRequestsBody,
+    /// Open issues naming the project; null while the repository's issues
+    /// are off.
+    pub open_issues: Option<ProjectIssuesBody>,
+}
+
+/// How many open merge requests touch a project, by readiness, and the
+/// first 10 in the list's order (by readiness, newest first).
+#[derive(Serialize, ToSchema)]
+pub struct ProjectMergeRequestsBody {
+    pub count: i64,
+    pub ready: i64,
+    pub blocking: i64,
+    pub waiting: i64,
+    /// Whose readiness isn't computed yet.
+    pub not_computed: i64,
+    pub items: Vec<ProjectItemBody>,
+}
+
+/// How many open issues name a project, and the first 10, newest first.
+#[derive(Serialize, ToSchema)]
+pub struct ProjectIssuesBody {
+    pub count: i64,
+    pub items: Vec<ProjectItemBody>,
+}
+
+/// A merge request or issue of a project.
+#[derive(Serialize, ToSchema)]
+pub struct ProjectItemBody {
+    /// Always true: the title is user text.
+    pub untrusted_content: bool,
+    /// Who wrote the title.
+    pub origin: super::TextOrigin,
+    pub number: i32,
+    pub title: String,
+    /// For merge requests: the readiness's tone (`done`, `blocking`,
+    /// `waiting`) and headline, null while not computed.
+    pub readiness: Option<ReadinessToneBody>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReadinessToneBody {
+    pub tone: String,
+    pub headline: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -118,7 +164,42 @@ pub async fn get_project(
     Path((ns, repo, name)): Path<(String, String, String)>,
 ) -> Result<Json<ProjectDetailBody>, AppError> {
     let p = state.services.repo_project(&s, &ns, &repo, &name).await?;
+    let w = p.work;
     Ok(Json(ProjectDetailBody {
+        open_merge_requests: ProjectMergeRequestsBody {
+            count: w.readiness.total(),
+            ready: w.readiness.ready,
+            blocking: w.readiness.blocking,
+            waiting: w.readiness.waiting,
+            not_computed: w.readiness.unknown,
+            items: w
+                .merge_requests
+                .into_iter()
+                .map(|(m, r)| ProjectItemBody {
+                    untrusted_content: true,
+                    origin: m.origin.into(),
+                    number: m.number,
+                    title: m.title,
+                    readiness: r.map(|r| ReadinessToneBody {
+                        tone: r.tone,
+                        headline: r.headline,
+                    }),
+                })
+                .collect(),
+        },
+        open_issues: w.issues.map(|items| ProjectIssuesBody {
+            count: w.open_issues,
+            items: items
+                .into_iter()
+                .map(|i| ProjectItemBody {
+                    untrusted_content: true,
+                    origin: i.origin.into(),
+                    number: i.number,
+                    title: i.title,
+                    readiness: None,
+                })
+                .collect(),
+        }),
         project: project_body(p.view),
         recent_commits: p
             .commits

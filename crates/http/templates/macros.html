@@ -17,6 +17,21 @@
 {%- macro tone_icon(ctx, tone) -%}
 {%- if tone == "done" %}{% call icon(ctx, "circle-check") %}{% endcall %}<span class="visually-hidden">Done: </span>{% else if tone == "waiting" %}{% call icon(ctx, "clock") %}{% endcall %}<span class="visually-hidden">Waiting: </span>{% else %}{% call icon(ctx, "circle-x") %}{% endcall %}<span class="visually-hidden">Blocking: </span>{% endif -%}
 {%- endmacro -%}
+{#- Open merge requests by readiness (Weave: ReadinessBar): a bar whose
+    segments run ready, blocking, waiting, not checked, and beside it each
+    count with its tone's icon and words, so color only adds to them. -#}
+{%- macro readiness_bar(ctx, bar) -%}
+<div class="readiness-bar">
+  <svg class="readiness-bar-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    {%- for sg in bar.segments %}<rect class="tone-{{ sg.tone }}" x="{{ sg.x }}" y="-1" width="{{ sg.width }}" height="3"></rect>{% endfor -%}
+  </svg>
+  <p class="readiness-bar-legend">
+    {%- for sg in bar.segments %}
+    <span class="status-line status-inline tone-{{ sg.tone }}">{% if sg.tone == "unknown" %}{% call icon(ctx, "circle-dashed") %}{% endcall %}{% else %}{% call tone_icon(ctx, sg.tone) %}{% endcall %}{% endif %}<span>{{ sg.words }}</span></span>
+    {%- endfor %}
+  </p>
+</div>
+{%- endmacro -%}
 {#- A status in one line of its own (Weave: StatusLine): the tone's icon,
     then the words. -#}
 {%- macro status_line(ctx, tone, text) -%}

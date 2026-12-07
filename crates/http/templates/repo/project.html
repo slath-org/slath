@@ -13,6 +13,49 @@
   <p class="page-head-intro"><bdi>{{ d }}</bdi></p>
   {%- endif %}
 </header>
+{%- let pq = "state=open&project=" ~ project.name %}
+<section class="section" aria-labelledby="mrs-heading">
+<div class="section-head">
+  <h2 id="mrs-heading">Open merge requests <span class="count">{{ open_mrs }}</span></h2>
+  {%- if open_mrs > mrs.len() as i64 %}
+  <a href="{{ base }}/merge-requests?{{ pq }}">All {{ open_mrs }}</a>
+  {%- endif %}
+</div>
+{%- if mrs.is_empty() %}
+{%- call msg::empty("No open merge request touches this project.") %}{% endcall %}
+{%- else %}
+{%- call m::readiness_bar(ctx, bar) %}{% endcall %}
+<ul class="item-list">
+{%- for i in mrs %}
+{% include "repo/merge_request_row.html" %}
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{%- if let Some(issues) = issues %}
+<section class="section" aria-labelledby="issues-heading">
+<div class="section-head">
+  <h2 id="issues-heading">Open issues <span class="count">{{ open_issues }}</span></h2>
+  <div class="cluster">
+    {%- if open_issues > issues.len() as i64 %}
+    <a href="{{ base }}/issues?{{ pq }}">All {{ open_issues }}</a>
+    {%- endif %}
+    {%- if can_create_issue %}
+    <a class="button" href="{{ base }}/issues/new?project={{ project.name }}">New issue</a>
+    {%- endif %}
+  </div>
+</div>
+{%- if issues.is_empty() %}
+{%- call msg::empty("No open issue names this project.") %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for i in issues %}
+{% include "repo/issue_row.html" %}
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+{%- endif %}
 <section class="section" aria-labelledby="commits-heading">
 <div class="section-head">
   <h2 id="commits-heading">Recent commits on {{ default_branch }}</h2>

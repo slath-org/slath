@@ -148,6 +148,18 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("readiness-bar", "Readiness bar", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>How the open merge requests of a part of a repository stand at a glance, such as a project's: one bar split by readiness, ready first, then blocking, waiting, and not checked yet.</dd>
+  <dt>Markup</dt><dd><code>div.readiness-bar</code> with an <code>svg.readiness-bar-track</code> of one <code>rect.tone-*</code> per state that has merge requests, its width the state's share, then <code>p.readiness-bar-legend</code>: each state as an inline status line with its count ("2 ready"). The server computes the widths, so it needs no script and no inline style.</dd>
+  <dt>Accessibility</dt><dd>The bar is decorative and hidden from screen readers; the legend says the same with icons and words, so color only adds to it.</dd>
+  <dt>Not for</dt><dd>One merge request's readiness (the readiness card); progress toward a goal (a milestone's <code>progress</code>).</dd>
+</dl>
+{%- call cat::example("Six open merge requests: two ready, one blocking, two waiting, one not checked yet.") %}
+{%- call m::readiness_bar(ctx, demo_bar) %}{% endcall %}
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("table", "Table of records", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Records compared by column: tokens, keys, sessions, members, users, deliveries. Below 40 rem of page width each row becomes a block: the first cell as its title, the others as labelled lines, the row's actions at its end, so no value or action is off screen.</dd>

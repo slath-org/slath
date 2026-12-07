@@ -16,6 +16,7 @@ use slath_git::args::RefName;
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
+use crate::readiness::Readiness;
 
 /// Projects by repository and default-branch head; heads never change
 /// what they name, so an entry never goes stale.
@@ -206,7 +207,52 @@ pub struct ProjectPage {
     pub commits: Vec<slath_git::browse::LogEntry>,
     /// The README of its root: its file name and bytes.
     pub readme: Option<(String, Vec<u8>)>,
+    /// Its open merge requests and issues.
+    pub work: ProjectWork,
 }
+
+/// Open merge requests by the tone of their readiness.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ReadinessCounts {
+    pub ready: i64,
+    pub blocking: i64,
+    pub waiting: i64,
+    /// Not computed yet.
+    pub unknown: i64,
+}
+
+impl ReadinessCounts {
+    pub fn total(&self) -> i64 {
+        self.ready + self.blocking + self.waiting + self.unknown
+    }
+
+    /// Counts `n` merge requests of readiness tone `tone` (`None`: not
+    /// computed yet).
+    pub fn add(&mut self, tone: Option<&str>, n: i64) {
+        match tone {
+            Some("done") => self.ready += n,
+            Some("blocking") => self.blocking += n,
+            Some("waiting") => self.waiting += n,
+            _ => self.unknown += n,
+        }
+    }
+}
+
+/// The open work of a project: merge requests whose current revision
+/// touches it and issues that name it, the first of each.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectWork {
+    /// In the merge request list's order: by readiness, newest first.
+    pub merge_requests: Vec<(slath_db::merge_requests::MergeRequest, Option<Readiness>)>,
+    /// All of them, by readiness.
+    pub readiness: ReadinessCounts,
+    /// Newest first; `None` while the repository's issues are off.
+    pub issues: Option<Vec<slath_db::issues::Issue>>,
+    pub open_issues: i64,
+}
+
+/// Merge requests and issues a project's page lists.
+const PAGE_ITEMS: i64 = 10;
 
 /// Commits a project's page lists.
 const PAGE_COMMITS: usize = 10;
@@ -256,11 +302,59 @@ impl Services {
                 }
             }
         }
+        let work = self.project_work(subject, &a, &view.project.name).await?;
         Ok(ProjectPage {
             view,
             default_branch: a.repo.default_branch.clone(),
             commits,
             readme,
+            work,
+        })
+    }
+
+    /// The open merge requests touching project `name` and the open issues
+    /// naming it, as the lists filtered by it show them.
+    async fn project_work(
+        &self,
+        subject: &Subject,
+        a: &crate::repos::RepoAccess,
+        name: &str,
+    ) -> Result<ProjectWork> {
+        let (ns, repo) = (a.repo.namespace.as_str(), a.repo.name.as_str());
+        let filter = crate::labels::FilterInput {
+            state: Some("open".to_owned()),
+            project: Some(name.to_owned()),
+            ..Default::default()
+        };
+        let page = self
+            .mr_list_page(
+                subject,
+                ns,
+                repo,
+                &filter,
+                crate::readiness::View::All,
+                (0, PAGE_ITEMS),
+            )
+            .await?;
+        let mut readiness = ReadinessCounts::default();
+        for (key, n) in page.groups.unwrap_or_default() {
+            readiness.add(key.as_ref().map(|(t, _)| t.as_str()), n);
+        }
+        // Counted apart from the groups: what they miss isn't computed.
+        readiness.unknown += (page.counts.0 - readiness.total()).max(0);
+        let (issues, open_issues) = match self
+            .issue_list(subject, ns, repo, &filter, 0, PAGE_ITEMS)
+            .await
+        {
+            Ok((_, items, (open, _))) => (Some(items), open),
+            Err(ServiceError::NotFound) => (None, 0),
+            Err(e) => return Err(e),
+        };
+        Ok(ProjectWork {
+            merge_requests: page.items,
+            readiness,
+            issues,
+            open_issues,
         })
     }
 }

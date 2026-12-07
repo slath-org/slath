@@ -443,3 +443,72 @@ fn conf_review_27_issues_name_a_project_and_keep_it() {
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(r.json()["project"], Value::Null);
 }
+
+#[test]
+fn conf_review_27_a_projects_page_counts_its_open_work() {
+    let o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    seed(&o, &git, &w);
+    let url = o.s.url(&APP);
+    for (branch, path) in [("to-web", "apps/web/x.ts"), ("to-http", "crates/http/x.rs")] {
+        git.ok(&w, &["switch", "-q", "-c", branch, "main"]);
+        write(&w, path, b"x\n");
+        git.ok(&w, &["add", "-A"]);
+        git.ok(&w, &["commit", "-q", "-m", branch]);
+        git.ok(&w, &["push", "-q", &url, branch]);
+    }
+    let web_mr = o.open(&o.alice, "to-web");
+    o.open(&o.alice, "to-http");
+    let issues = create_token(
+        &mut o.s.login("alice", PASSWORD),
+        "alice-work",
+        &["issues:write", "repo:read"],
+    );
+    let r = o.api(
+        &issues,
+        "POST",
+        "/issues",
+        Some(json!({"title": "Broken layout", "project": "web"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+
+    let p = o.api(&o.alice, "GET", "/projects/web", None).json();
+    let mrs = &p["open_merge_requests"];
+    assert_eq!(mrs["count"], 1, "{p}");
+    assert_eq!(mrs["not_computed"], 0, "{p}");
+    let by_tone: i64 = ["ready", "blocking", "waiting"]
+        .iter()
+        .map(|k| mrs[k].as_i64().unwrap())
+        .sum();
+    assert_eq!(by_tone, 1, "{p}");
+    assert_eq!(
+        format!("/merge-requests/{}", mrs["items"][0]["number"]),
+        web_mr
+    );
+    assert!(mrs["items"][0]["readiness"]["tone"].is_string(), "{p}");
+    assert_eq!(p["open_issues"]["count"], 1, "{p}");
+    assert_eq!(p["open_issues"]["items"][0]["title"], "Broken layout");
+    // Nothing touches or names engine.
+    let e = o.api(&o.alice, "GET", "/projects/engine", None).json();
+    assert_eq!(e["open_merge_requests"]["count"], 0, "{e}");
+    assert_eq!(e["open_issues"]["count"], 0, "{e}");
+
+    // The page shows the same: a bar and the rows, and the issue.
+    let page =
+        o.s.login("alice", PASSWORD)
+            .get("/acme/app/projects/web")
+            .body;
+    assert!(page.contains("readiness-bar"), "{page}");
+    assert!(page.contains("Broken layout"), "{page}");
+    assert!(page.contains("/acme/app/issues/new?project=web"), "{page}");
+
+    // Without issues, there's no issue section.
+    o.s.db
+        .execute("UPDATE repositories SET issues_enabled = false");
+    let p = o.api(&o.alice, "GET", "/projects/web", None).json();
+    assert_eq!(p["open_issues"], Value::Null, "{p}");
+    assert_eq!(p["open_merge_requests"]["count"], 1, "{p}");
+}

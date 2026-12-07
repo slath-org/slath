@@ -38,6 +38,12 @@ test("conf_review_27_the_projects_tab_lists_a_repositorys_projects", async ({ pa
   await expect(commits.getByRole("link", { name: "Start the workspace" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible();
   await expect(page.getByText("Parses and evaluates expressions.")).toBeVisible();
+  // Its open merge requests as a readiness bar with words beside it.
+  const mrs = page.getByRole("region", { name: /Open merge requests/ });
+  await expect(mrs.locator(".readiness-bar-legend")).toContainText(/1 (ready|blocking|waiting|not checked yet)/);
+  await expect(mrs.getByRole("link", { name: "Simplify the evaluator" })).toBeVisible();
+  const issues = page.getByRole("region", { name: /Open issues/ });
+  await expect(issues.getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/alice/mono/issues/new?project=engine");
   await expectAccessible(page);
   await tapOrClick(page, page.getByRole("link", { name: "crates/core/" }));
   await expect(page).toHaveURL(/\/alice\/mono\/tree\/main\/crates\/core$/);

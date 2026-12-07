@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- A project's page shows its open merge requests as a bar by readiness, the first of them, and its open issues.
 - An issue can name a project of its repository: it starts with the project's labels, and issue lists filter by project.
 - Merge request lists filter by project, in the web list's filters and with `project=` in the API.
 - The Facts panel and the facts API list the projects a merge request or change touches, each linking to its page.
