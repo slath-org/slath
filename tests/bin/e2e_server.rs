@@ -856,6 +856,57 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
     assert_eq!(r.status, 201, "{}", r.body);
 }
 
+/// The private repository alice/mono: a Cargo workspace with two members,
+/// one renamed and described in `.slath/projects.toml`, and an owner file,
+/// for the Projects pages. Its own work tree, so alice/demo's stays as it
+/// is.
+fn seed_projects(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    assert_eq!(
+        slath_tests::http::create_repo(&mut alice, "alice", "mono", "private").status,
+        303
+    );
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    for (path, text) in [
+        (
+            ".slath/projects.toml",
+            "[engine]\nroot = \"crates/core\"\n\
+             description = \"The parser and the evaluator. Keep it free of IO.\"\n\n\
+             [web]\nroot = \"apps/web\"\ndescription = \"The web front end.\"\n",
+        ),
+        ("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+        ("crates/core/Cargo.toml", "[package]\nname = \"core\"\n"),
+        ("crates/core/src/lib.rs", "pub fn parse() {}\n"),
+        (
+            "crates/core/README.md",
+            "# Engine\n\nParses and evaluates expressions.\n",
+        ),
+        ("crates/cli/Cargo.toml", "[package]\nname = \"cli\"\n"),
+        ("crates/cli/src/main.rs", "fn main() {}\n"),
+        ("apps/web/index.html", "<!doctype html>\n"),
+        ("OWNERS.toml", "owners = [\"alice\"]\n"),
+    ] {
+        let p = w.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Start the workspace"]);
+    std::fs::write(
+        w.join("crates/core/src/lib.rs"),
+        "pub fn parse() {}\npub fn eval() {}\n",
+    )
+    .unwrap();
+    git.ok(w, &["commit", "-qam", "Evaluate expressions"]);
+    let url = server.url(&slath_tests::server::TestRepo {
+        namespace: "alice",
+        name: "mono",
+    });
+    git.ok(w, &["push", "-q", &url, "main"]);
+}
+
 /// "Facts fixture": a merge request whose one change adds a lockfile with
 /// eight packages, an executable script, and an agent instruction file
 /// with a hidden text-direction override, for the Facts panel. It runs
@@ -1072,6 +1123,7 @@ fn main() {
         seed_outside_contribution(&server, &git)
     });
     timed("facts", || seed_facts(&server, &git, w, &url));
+    timed("projects", || seed_projects(&server, &git));
     timed("org bot fixture", || {
         seed_org_bot_mr(&server, &git, w, &org_bot)
     });

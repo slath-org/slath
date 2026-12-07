@@ -29,9 +29,18 @@ project of each member folder:
 A detected project is named after its folder, in lowercase, with
 characters other than letters, digits, and `-` as `-`: `crates/core`
 becomes `core`, `py/my_lib` becomes `my-lib`. It's labeled with where it
-was detected from ("Detected from Cargo.toml"). The repository's root
+was detected from ("detected from Cargo.toml"). The repository's root
 folder is never a project. From `pnpm-workspace.yaml`, only a plain list
 of `packages` is read.
+
+## The Projects tab
+
+A repository with projects has a **Projects** tab next to its files. It
+lists each project with its folder, where it was detected from, its
+owners, and its description, and above them what's wrong with the file
+(see below). A project's page shows the same, the newest commits of the
+default branch in its folder (**All commits** for the rest), and the
+README of its folder.
 
 ## Naming projects: `.slath/projects.toml`
 
@@ -79,6 +88,8 @@ Notices change nothing: a root that isn't a folder on the default branch
 yet, an unknown label, and **nested roots**. A project inside another
 one's root is allowed; a change there touches both.
 
-The API lists the projects with their errors and notices:
-`GET /api/v1/repos/{ns}/{repo}/projects`. Anyone who can read the
+The Projects tab shows the errors and notices above the list. The API
+lists the projects with them, `GET /api/v1/repos/{ns}/{repo}/projects`,
+and shows one project with its newest commits,
+`GET /api/v1/repos/{ns}/{repo}/projects/{name}`. Anyone who can read the
 repository can read them.

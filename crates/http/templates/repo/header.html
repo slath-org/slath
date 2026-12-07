@@ -36,6 +36,9 @@
 {%- let code_tabs_base = "/" ~ header.namespace ~ "/" ~ header.name %}
 {%- call m::tabs("Code") %}
 {%- call m::tab(code_tabs_base, "Files", header.tab == "code", "") %}{% endcall %}
+{%- if header.projects %}
+{%- call m::tab(code_tabs_base ~ "/projects", "Projects", header.tab == "projects", "") %}{% endcall %}
+{%- endif %}
 {%- call m::tab(code_tabs_base ~ "/commits", "Commits", header.tab == "commits", "") %}{% endcall %}
 {%- call m::tab(code_tabs_base ~ "/branches", "Branches", header.tab == "branches", "") %}{% endcall %}
 {%- call m::tab(code_tabs_base ~ "/tags", "Tags", header.tab == "tags", "") %}{% endcall %}

@@ -94,7 +94,7 @@ pub struct RepoHeader {
     /// The repository has merge requests.
     pub merge_requests: bool,
     /// The page's section: `code` (files), `commits`, `branches`, `tags`,
-    /// `forks`, `fork`, `push`, `issues`, `merge-requests`, or `settings`.
+    /// `forks`, `fork`, `projects`, `push`, `issues`, `merge-requests`, or `settings`.
     pub tab: &'static str,
     /// The viewer's subscription (`watching`, `ignoring`, `default`), shown
     /// to signed-in viewers on every repository page.
@@ -114,6 +114,8 @@ pub struct RepoHeader {
     pub fork_compare: Option<slath_service::forks::BranchCompare>,
     /// The viewer may sync the fork's branches.
     pub can_sync: bool,
+    /// The repository has projects (code area only): show their tab.
+    pub projects: bool,
 }
 
 /// An import as the front page shows it.
@@ -171,6 +173,7 @@ impl RepoHeader {
             can_fork: false,
             fork_compare: None,
             can_sync: a.can(subject, Action::RepoPush),
+            projects: false,
         }
     }
 
@@ -183,6 +186,9 @@ impl RepoHeader {
     ) -> Self {
         let mut header = Self::new(a, subject, tab);
         header.merge_requests = state.services.mrs_enabled(a).await;
+        if header.area() == "code" {
+            header.projects = state.services.repo_has_projects(a).await;
+        }
         match state.services.fork_status(subject, a).await {
             Ok(f) => header.fork = f,
             Err(e) => tracing::warn!(error = %e, "looking up the fork's parent failed"),

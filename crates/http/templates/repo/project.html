@@ -1,0 +1,49 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ project.name }} · Projects · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
+<div class="page">
+{% include "repo/header.html" %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1>{{ project.name }}</h1>
+  </div>
+  <p class="page-head-intro text-secondary"><a href="{{ base }}/tree/{{ default_branch }}/{{ project.root }}"><code><bdi>{{ project.root }}/</bdi></code></a>{% if let Some(d) = project.detected %} · {{ d }}{% endif %}{% if !project.owners.is_empty() %} · owned by {{ project.owners.join(", ") }}{% endif %}{% if !labels.is_empty() %} · labels {{ labels.join(", ") }}{% endif %}</p>
+  {%- if let Some(d) = project.description %}
+  <p class="page-head-intro"><bdi>{{ d }}</bdi></p>
+  {%- endif %}
+</header>
+<section class="section" aria-labelledby="commits-heading">
+<div class="section-head">
+  <h2 id="commits-heading">Recent commits on {{ default_branch }}</h2>
+  <a href="{{ base }}/commits/{{ default_branch }}/{{ project.root }}">All commits</a>
+</div>
+{%- if commits.is_empty() %}
+{%- call msg::empty("No commits in this folder yet.") %}{% endcall %}
+{%- else %}
+<ol class="item-list">
+{%- for cm in commits %}
+  <li class="item-row">
+    <div class="item-main">
+      <a class="item-title" href="{{ base }}/commit/{{ cm.oid }}">{{ cm.subject }}</a>
+      <p class="item-meta text-secondary"><bdi>{{ cm.author }}</bdi> · {% call c::time(cm.time) %}{% endcall %} · <code>{{ cm.short }}</code></p>
+    </div>
+  </li>
+{%- endfor %}
+</ol>
+{%- endif %}
+</section>
+{%- if let Some(r) = readme %}
+<section class="section readme" aria-labelledby="readme-heading">
+  <h2 id="readme-heading" class="readme-name">{% call m::icon(ctx, "file") %}{% endcall %}{{ r.name }}</h2>
+  <div class="readme-body">
+  {%- if let Some(html) = r.html %}
+  <div class="markdown" hx-ignore>{{ html }}</div>
+  {%- else %}
+  <pre class="code-view" tabindex="0">{{ r.text }}</pre>
+  {%- endif %}
+  </div>
+</section>
+{%- endif %}
+</div>
+{% endblock %}

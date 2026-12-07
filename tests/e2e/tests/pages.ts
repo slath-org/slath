@@ -35,6 +35,8 @@ export const MIGRATED = [
   "/alice/demo/branches",
   "/alice/demo/tags",
   "/alice/demo/forks",
+  "/alice/mono/projects",
+  "/alice/mono/projects/engine",
   "/alice/demo/fork",
   "/alice/demo/sync?branch=main",
   "/-/new",

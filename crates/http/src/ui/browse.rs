@@ -262,11 +262,11 @@ struct TreePage {
 }
 
 /// A README rendered below the tree.
-struct Readme {
-    name: String,
+pub(crate) struct Readme {
+    pub name: String,
     /// Sanitized HTML (Markdown) or `None` for plain text.
-    html: Option<MarkupHtml>,
-    text: String,
+    pub html: Option<MarkupHtml>,
+    pub text: String,
 }
 
 const README_NAMES: [&[u8]; 4] = [b"README.md", b"README", b"README.txt", b"readme.md"];
@@ -285,11 +285,16 @@ async fn readme(
     let Ok(Blob::Data(data)) = reader.read_blob(&e.oid, limit).await else {
         return None;
     };
-    if slath_markup::is_binary(&data) {
+    render_readme(state, lossy(&e.name), &data).await
+}
+
+/// A README's bytes rendered: Markdown when its name says so, otherwise
+/// plain text; `None` for binary content.
+pub(crate) async fn render_readme(state: &AppState, name: String, data: &[u8]) -> Option<Readme> {
+    if slath_markup::is_binary(data) {
         return None;
     }
-    let text = String::from_utf8_lossy(&data).into_owned();
-    let name = lossy(&e.name);
+    let text = String::from_utf8_lossy(data).into_owned();
     let html = if name.to_ascii_lowercase().ends_with(".md") {
         let opts = slath_markup::MarkdownOptions {
             external_images: state.config.ui.external_images,

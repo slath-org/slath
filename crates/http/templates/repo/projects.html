@@ -1,0 +1,47 @@
+{% extends "repo/layout.html" %}
+{% block title %}Projects · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Projects</h1></div>
+  <p class="page-head-intro">Projects are folders of this repository with a name. They come from the workspaces on <code>{{ default_branch }}</code> and from {% if let Some(href) = file_href %}<a href="{{ href }}"><code>.slath/projects.toml</code></a>{% else %}<code>.slath/projects.toml</code>{% endif %}. <a href="/-/docs/user/projects.html">How projects work</a></p>
+</header>
+{%- if !errors.is_empty() %}
+{%- call msg::notice("warning") %}
+<p>These entries don't apply:</p>
+<ul>
+  {%- for e in errors %}
+  <li>{% if let Some(p) = e.project %}<code>{{ p }}</code>: {% endif %}{{ e.message }}</li>
+  {%- endfor %}
+</ul>
+{%- endcall %}
+{%- endif %}
+{%- if !notices.is_empty() %}
+{%- call msg::notice() %}
+<ul class="plain-list">
+  {%- for e in notices %}
+  <li>{{ e.message }}</li>
+  {%- endfor %}
+</ul>
+{%- endcall %}
+{%- endif %}
+{%- if rows.is_empty() %}
+{%- call msg::empty("No projects yet.") %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for r in rows %}
+  <li class="item-row">
+    <div class="item-main">
+      <a class="item-title" href="/{{ header.namespace }}/{{ header.name }}/projects/{{ r.name }}">{{ r.name }}</a>
+      <p class="item-meta text-secondary"><a href="/{{ header.namespace }}/{{ header.name }}/tree/{{ default_branch }}/{{ r.root }}"><code><bdi>{{ r.root }}/</bdi></code></a>{% if let Some(d) = r.detected %} · {{ d }}{% endif %}{% if !r.owners.is_empty() %} · owned by {{ r.owners.join(", ") }}{% endif %}</p>
+      {%- if let Some(d) = r.description %}
+      <p class="item-meta text-secondary"><bdi>{{ d }}</bdi></p>
+      {%- endif %}
+    </div>
+  </li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</div>
+{% endblock %}

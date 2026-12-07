@@ -56,8 +56,17 @@ impl Services {
     /// The projects of `repo`'s default branch, read once per head; none
     /// for an empty repository.
     pub(crate) async fn projects_of(&self, repo: &Repo) -> Result<Arc<Loaded>> {
-        let dir = self.repo_path(repo.id);
-        let Ok(name) = RefName::branch(repo.default_branch.as_bytes()) else {
+        self.projects_at(repo.id, &repo.default_branch).await
+    }
+
+    /// The projects of `repo` whose default branch is `default_branch`.
+    pub(crate) async fn projects_at(
+        &self,
+        repo: RepoId,
+        default_branch: &str,
+    ) -> Result<Arc<Loaded>> {
+        let dir = self.repo_path(repo);
+        let Ok(name) = RefName::branch(default_branch.as_bytes()) else {
             return Ok(Arc::default());
         };
         let Some(head) = slath_git::refs::read(&self.runner, &dir, &name)
@@ -66,7 +75,7 @@ impl Services {
         else {
             return Ok(Arc::default());
         };
-        let key = (repo.id, head.as_str().to_owned());
+        let key = (repo, head.as_str().to_owned());
         if let Some(hit) = self
             .projects_cache
             .entries
@@ -77,11 +86,11 @@ impl Services {
             return Ok(hit);
         }
         let text = |b: Option<Vec<u8>>| b.map(|b| String::from_utf8_lossy(&b).into_owned());
-        let file = text(self.blob_at(repo.id, head.as_str(), FILE).await);
+        let file = text(self.blob_at(repo, head.as_str(), FILE).await);
         let mut workspaces = Vec::new();
         for kind in Detected::ALL {
             if let Some(t) = text(
-                self.blob_at(repo.id, head.as_str(), kind.workspace_file())
+                self.blob_at(repo, head.as_str(), kind.workspace_file())
                     .await,
             ) {
                 workspaces.push((kind, t));

@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- A repository with projects has a Projects tab; each project's page shows its folder, owners, recent commits, and README.
 - Repositories have projects: folders named in `.slath/projects.toml` or detected from Cargo, pnpm, uv, and Go workspaces, listed with their problems by `GET …/projects`.
 - A path class in `.slath/paths.toml` can have a `description` of what to check in its files; the Facts panel and the Path classes page show it with the class.
 - Agents get the descriptions of the path classes their merge request or work order touches with their instructions, in the iteration and the state reads.

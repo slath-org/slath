@@ -1,0 +1,44 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The Projects tab of a repository with projects (alice/mono: a Cargo
+// workspace, one member named in .slath/projects.toml) lists them, the
+// detected one labeled, and a project's page shows its folder, owners,
+// recent commits, and README. A repository without projects has no tab.
+// Errors and notices of .slath/projects.toml are tested in the compat
+// suite, which can push one.
+import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
+
+test("conf_review_27_the_projects_tab_lists_a_repositorys_projects", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo");
+  await expect(page.getByRole("link", { name: "Files", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Projects", exact: true })).toHaveCount(0);
+
+  await page.goto("/alice/mono");
+  await tapOrClick(page, page.getByRole("link", { name: "Projects", exact: true }));
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Projects", exact: true })).toHaveAttribute("aria-current", "page");
+  const rows = page.locator(".item-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("cli");
+  await expect(rows.nth(0)).toContainText("detected from Cargo.toml");
+  await expect(rows.nth(1)).toContainText("engine");
+  await expect(rows.nth(1)).toContainText("crates/core/");
+  await expect(rows.nth(1)).toContainText("owned by alice");
+  await expect(rows.nth(1)).toContainText("Keep it free of IO.");
+  await expect(rows.nth(1)).not.toContainText("detected");
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByRole("link", { name: "engine", exact: true }));
+  await expect(page.getByRole("heading", { level: 1, name: "engine", exact: true })).toBeVisible();
+  await expect(page.getByText("The parser and the evaluator. Keep it free of IO.")).toBeVisible();
+  const commits = page.getByRole("region", { name: "Recent commits on main" });
+  await expect(commits.getByRole("link", { name: "Evaluate expressions" })).toBeVisible();
+  await expect(commits.getByRole("link", { name: "Start the workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible();
+  await expect(page.getByText("Parses and evaluates expressions.")).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("link", { name: "crates/core/" }));
+  await expect(page).toHaveURL(/\/alice\/mono\/tree\/main\/crates\/core$/);
+});
