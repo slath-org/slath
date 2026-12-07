@@ -8,7 +8,7 @@
     {%- if !i.labels.is_empty() %}
     <span class="item-labels">
       {%- for l in i.labels %}
-      <a class="label-chip" href="{{ self.label_href(l.name) }}">{% include "repo/label_swatch.html" %}<bdi>{{ l.name }}</bdi></a>
+      <a class="label-chip" href="{{ self.mr_label_href(l.name) }}">{% include "repo/label_swatch.html" %}<bdi>{{ l.name }}</bdi></a>
       {%- endfor %}
     </span>
     {%- endif %}

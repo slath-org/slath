@@ -37,16 +37,43 @@ fn ref_ctx(a: &RepoAccess) -> RefContext {
     }
 }
 
-struct IssueRow {
-    labels: Vec<slath_db::labels::Label>,
-    assignees: Vec<String>,
-    number: i32,
-    title: String,
-    state: String,
-    icon: &'static str,
-    author: Option<String>,
-    created: Time,
-    comments: i64,
+/// An issue in a list (`repo/issue_row.html`).
+pub(super) struct IssueRow {
+    pub(super) labels: Vec<slath_db::labels::Label>,
+    pub(super) assignees: Vec<String>,
+    pub(super) number: i32,
+    pub(super) title: String,
+    pub(super) state: String,
+    pub(super) icon: &'static str,
+    pub(super) author: Option<String>,
+    pub(super) created: Time,
+    pub(super) comments: i64,
+}
+
+/// The rows of issues for a list, with their labels and assignees from
+/// `meta`.
+pub(super) fn issue_rows(
+    items: Vec<slath_db::issues::Issue>,
+    meta: &mut slath_service::labels::IssueMeta,
+) -> Vec<IssueRow> {
+    items
+        .into_iter()
+        .map(|i| IssueRow {
+            icon: if i.state == "open" {
+                "circle-dot"
+            } else {
+                "circle-check"
+            },
+            labels: meta.labels.remove(&i.id).unwrap_or_default(),
+            assignees: meta.assignees.remove(&i.id).unwrap_or_default(),
+            number: i.number,
+            title: i.title,
+            state: i.state,
+            author: i.author,
+            created: i.created_at.into(),
+            comments: i.comments,
+        })
+        .collect()
 }
 
 #[derive(Template)]
@@ -215,25 +242,10 @@ async fn list(
         filters,
         header: RepoHeader::load(&state, &a, &subject, "issues").await,
         can_create: a.can(&subject, Action::IssueCreate),
-        issues: items
-            .into_iter()
-            .take(PER_PAGE as usize)
-            .map(|i| IssueRow {
-                icon: if i.state == "open" {
-                    "circle-dot"
-                } else {
-                    "circle-check"
-                },
-                labels: meta.labels.remove(&i.id).unwrap_or_default(),
-                assignees: meta.assignees.remove(&i.id).unwrap_or_default(),
-                number: i.number,
-                title: i.title,
-                state: i.state,
-                author: i.author,
-                created: i.created_at.into(),
-                comments: i.comments,
-            })
-            .collect(),
+        issues: issue_rows(
+            items.into_iter().take(PER_PAGE as usize).collect(),
+            &mut meta,
+        ),
         state: st.to_owned(),
         open,
         closed,

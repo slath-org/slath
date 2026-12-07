@@ -112,26 +112,57 @@ async fn commit_rows(
 
 // ---------------------------------------------------------------- list
 
-struct MrRow {
-    labels: Vec<slath_db::labels::Label>,
-    number: i32,
-    title: String,
-    state: &'static str,
-    state_text: &'static str,
-    icon: &'static str,
-    author: Option<String>,
-    created: Time,
-    comments: i64,
-    source: String,
+/// The rows of merge requests with their readiness, for a list.
+pub(super) async fn mr_rows(
+    state: &AppState,
+    a: &RepoAccess,
+    items: Vec<(MergeRequest, Option<slath_service::readiness::Readiness>)>,
+) -> Result<Vec<MrRow>, AppError> {
+    let mut rows = Vec::new();
+    for (m, readiness) in items {
+        let (_, reviewers, labels, _) = state.services.mr_details(&m).await?;
+        let (icon, s, text) = state_view(&m);
+        rows.push(MrRow {
+            readiness,
+            labels,
+            reviewers: reviewers.into_iter().map(|(n, _)| n).collect(),
+            number: m.number,
+            icon,
+            state: s,
+            state_text: text,
+            source_change: source_change(&a.repo, &m),
+            source: m.source_branch(),
+            target: m.target_branch.clone(),
+            title: m.title,
+            author: m.author,
+            created: m.created_at.into(),
+            comments: m.comments,
+        });
+    }
+    Ok(rows)
+}
+
+/// A merge request in a list (`repo/merge_request_row.html`).
+pub(super) struct MrRow {
+    pub(super) labels: Vec<slath_db::labels::Label>,
+    pub(super) number: i32,
+    pub(super) title: String,
+    pub(super) state: &'static str,
+    pub(super) state_text: &'static str,
+    pub(super) icon: &'static str,
+    pub(super) author: Option<String>,
+    pub(super) created: Time,
+    pub(super) comments: i64,
+    pub(super) source: String,
     /// The change a change source is named by, shown instead of the branch.
-    source_change: Option<String>,
-    target: String,
+    pub(super) source_change: Option<String>,
+    pub(super) target: String,
     /// Its readiness as the merge request's readiness card has it (the
     /// tone and headline), with its check and approval states; `None` when
     /// not open.
-    readiness: Option<slath_service::readiness::Readiness>,
+    pub(super) readiness: Option<slath_service::readiness::Readiness>,
     /// Who is asked to review it, or reviewed it.
-    reviewers: Vec<String>,
+    pub(super) reviewers: Vec<String>,
 }
 
 /// The first 8 characters of the change ID a merge request's source is
@@ -296,14 +327,19 @@ impl ListPage {
         format!("?state={}{}{view}", self.state, self.base_query)
     }
 
-    fn label_href(&self, name: &str) -> String {
-        format!(
-            "/{}/{}/merge-requests?state=open&labels={}",
-            self.header.namespace,
-            self.header.name,
-            enc(name)
-        )
+    fn mr_label_href(&self, name: &str) -> String {
+        mr_label_href(&self.header, name)
     }
+}
+
+/// The open merge requests with label `name`.
+pub(super) fn mr_label_href(header: &RepoHeader, name: &str) -> String {
+    format!(
+        "/{}/{}/merge-requests?state=open&labels={}",
+        header.namespace,
+        header.name,
+        enc(name)
+    )
 }
 
 async fn list(
@@ -365,27 +401,7 @@ async fn list_page(
     if groups.is_some() {
         slath_service::readiness::group_order(&mut items);
     }
-    let mut rows = Vec::new();
-    for (m, readiness) in items {
-        let (_, reviewers, labels, _) = state.services.mr_details(&m).await?;
-        let (icon, s, text) = state_view(&m);
-        rows.push(MrRow {
-            readiness,
-            labels,
-            reviewers: reviewers.into_iter().map(|(n, _)| n).collect(),
-            number: m.number,
-            icon,
-            state: s,
-            state_text: text,
-            source_change: source_change(&a.repo, &m),
-            source: m.source_branch(),
-            target: m.target_branch.clone(),
-            title: m.title,
-            author: m.author,
-            created: m.created_at.into(),
-            comments: m.comments,
-        });
-    }
+    let rows = mr_rows(state, &a, items).await?;
     let base_query = q.query();
     let filtered = !q.filters().is_empty();
     let in_view = if q.view.is_empty() {

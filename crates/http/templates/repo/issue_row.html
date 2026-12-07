@@ -1,0 +1,18 @@
+{#- One issue in a list (Weave: List rows). -#}
+<li class="item-row">
+  <span class="item-state item-state-{{ i.state }}">{% call m::icon(ctx, i.icon) %}{% endcall %}<span class="visually-hidden">{{ i.state }}</span></span>
+  <div class="item-main">
+    <a class="item-title" href="{{ base }}/issues/{{ i.number }}"><bdi>{{ crate::ui::title_html(i.title.as_str()) }}</bdi></a>
+    {%- if !i.labels.is_empty() %}
+    <span class="item-labels">
+      {%- for l in i.labels %}
+      <a class="label-chip" href="{{ self.label_href(l.name) }}">{% include "repo/label_swatch.html" %}<bdi>{{ l.name }}</bdi></a>
+      {%- endfor %}
+    </span>
+    {%- endif %}
+    <p class="item-meta text-secondary">#{{ i.number }} opened {% call c::time(i.created) %}{% endcall %} by {% if let Some(a) = i.author %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx) %}{% endcall %}{% endif %}{% if !i.assignees.is_empty() %} · assigned to {% for u in i.assignees %}{% if !loop.first %}, {% endif %}{% call p::account(ctx, u) %}{% endcall %}{% endfor %}{% endif %}</p>
+  </div>
+  {%- if i.comments > 0 %}
+  <span class="item-count text-secondary">{% call m::icon(ctx, "message-square") %}{% endcall %}{{ i.comments }}<span class="visually-hidden"> comments</span></span>
+  {%- endif %}
+</li>
