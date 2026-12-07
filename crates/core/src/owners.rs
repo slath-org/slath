@@ -328,6 +328,37 @@ impl Rules {
             .filter_map(|(d, f)| f.as_ref().err().map(|e| (file_path(d), e.as_str())))
     }
 
+    /// The owners of the directory `dir` itself (not of its `[[files]]`
+    /// tables): those of its nearest owner file and the parents', up to the
+    /// first that doesn't inherit. Empty when no owner file covers it or one
+    /// it depends on has errors.
+    #[must_use]
+    pub fn directory_owners(&self, dir: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut d = dir;
+        loop {
+            match self.files.get(d) {
+                Some(Ok(f)) => {
+                    for o in &f.owners {
+                        if !out.contains(o) {
+                            out.push(o.clone());
+                        }
+                    }
+                    if !f.inherit {
+                        break;
+                    }
+                }
+                Some(Err(_)) => return Vec::new(),
+                None => {}
+            }
+            if d.is_empty() {
+                break;
+            }
+            d = d.rsplit_once('/').map_or("", |(p, _)| p);
+        }
+        out
+    }
+
     /// What owns `path` (from the root). `classes` are the path classes it's
     /// in, `folded` whether one of them folds.
     #[must_use]
@@ -448,6 +479,24 @@ mod tests {
             Resolved::Owned(a) => a,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn directory_owners_inherit_up_to_a_stop() {
+        let r = rules(&[
+            ("OWNERS.toml", "owners = [\"root\"]"),
+            ("apps/OWNERS.toml", "owners = [\"alice\", \"root\"]"),
+            (
+                "apps/web/OWNERS.toml",
+                "owners = [\"wendy\"]\ninherit = false",
+            ),
+        ]);
+        assert_eq!(r.directory_owners("apps/api"), vec!["alice", "root"]);
+        assert_eq!(r.directory_owners("apps/web/admin"), vec!["wendy"]);
+        assert_eq!(r.directory_owners("lib"), vec!["root"]);
+        assert!(Rules::default().directory_owners("lib").is_empty());
+        let broken = rules(&[("OWNERS.toml", "owners = 1")]);
+        assert!(broken.directory_owners("lib").is_empty());
     }
 
     #[test]

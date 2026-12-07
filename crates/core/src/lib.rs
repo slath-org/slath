@@ -24,6 +24,7 @@ pub mod net;
 pub mod origin;
 pub mod owners;
 pub mod path_classes;
+pub mod projects;
 pub mod secret;
 pub mod secret_scan;
 pub mod sensitive_paths;
