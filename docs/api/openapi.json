@@ -5851,6 +5851,15 @@
             }
           },
           {
+            "name": "project",
+            "in": "query",
+            "description": "A project's name: merge requests whose current revision changes a\nfile in its folder, as the default branch defines it now. An\nunknown name is 422.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "observed",
             "in": "query",
             "description": "`yes` or `no`: with or without AI involvement that Slath observed\n(a bot's commits in the current revision, or context records you\ncan see). Merge requests whose current revision predates Slath\n0.4.0 match neither.",

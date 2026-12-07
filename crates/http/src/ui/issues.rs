@@ -66,6 +66,8 @@ struct ListPage {
     /// The filter alone, without the order.
     filters: String,
     milestones: Vec<String>,
+    /// The repository's projects, for the filter; empty hides it.
+    projects: Vec<String>,
     filtered: bool,
 }
 
@@ -90,6 +92,9 @@ pub(super) struct ListQuery {
     pub(super) author: String,
     #[serde(default)]
     pub(super) milestone: String,
+    /// A project's name.
+    #[serde(default)]
+    pub(super) project: String,
     /// `created` (default) or `updated`.
     #[serde(default)]
     pub(super) sort: String,
@@ -120,6 +125,7 @@ impl ListQuery {
             assignee: Some(self.assignee.clone()),
             author: Some(self.author.clone()),
             milestone: Some(self.milestone.clone()),
+            project: Some(self.project.clone()),
             sort_updated: self.sort == "updated",
         }
     }
@@ -141,6 +147,7 @@ impl ListQuery {
             ("assignee", &self.assignee),
             ("author", &self.author),
             ("milestone", &self.milestone),
+            ("project", &self.project),
         ]
         .iter()
         .filter(|(_, v)| !v.trim().is_empty())
@@ -196,6 +203,7 @@ async fn list(
     let filters = q.filters();
     Ok(render(&ListPage {
         milestones: ms.into_iter().map(|m| m.title).collect(),
+        projects: Vec::new(),
         filtered: !filters.is_empty(),
         filters,
         header: RepoHeader::load(&state, &a, &subject, "issues").await,

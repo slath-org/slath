@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Merge request lists filter by project, in the web list's filters and with `project=` in the API.
 - The Facts panel and the facts API list the projects a merge request or change touches, each linking to its page.
 - A repository with projects has a Projects tab; each project's page shows its folder, owners, recent commits, and README.
 - Repositories have projects: folders named in `.slath/projects.toml` or detected from Cargo, pnpm, uv, and Go workspaces, listed with their problems by `GET …/projects`.

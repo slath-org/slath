@@ -52,3 +52,25 @@ test("conf_review_27_the_facts_panel_links_the_projects_a_merge_request_touches"
   await tapOrClick(page, facts.getByRole("link", { name: "engine", exact: true }));
   await expect(page.getByRole("heading", { level: 1, name: "engine", exact: true })).toBeVisible();
 });
+
+test("conf_review_27_the_merge_request_list_filters_by_project", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  // Without projects, no Project field.
+  await page.goto("/alice/demo/merge-requests");
+  await tapOrClick(page, page.getByText("Filters", { exact: true }));
+  await expect(page.getByLabel("Milestone")).toBeVisible();
+  await expect(page.getByLabel("Project")).toHaveCount(0);
+
+  await page.goto("/alice/mono/merge-requests");
+  await tapOrClick(page, page.getByText("Filters", { exact: true }));
+  await page.getByLabel("Project").selectOption("web");
+  await tapOrClick(page, page.getByRole("button", { name: "Apply filters" }));
+  await expect(page).toHaveURL(/project=web/);
+  await expect(page.getByText("No merge requests match these filters.")).toBeVisible();
+  await page.goto("/alice/mono/merge-requests?state=open&project=engine");
+  await expect(page.getByRole("link", { name: "Simplify the evaluator" })).toBeVisible();
+  await expectAccessible(page);
+  // A project that isn't one any more says so.
+  await page.goto("/alice/mono/merge-requests?state=open&project=gone");
+  await expect(page.getByText("gone isn't a project of this repository.")).toBeVisible();
+});

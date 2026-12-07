@@ -228,6 +228,13 @@ same way, but you have to rename those yourself.
   and the built-in path class `dependencies`, so branch protection rules
   on either now also apply to changes of these files. `slath upgrade
   --check` lists this step.
+- **Merge requests are filtered by project after a background
+  migration.** Each revision now records the folders it changes, so lists
+  can filter by [project](../user/projects.md). The background migration
+  `mr_revision_dirs` records them for older revisions; until it finishes,
+  a project filter may miss older merge requests, and the list says so.
+  Workspace repositories (Cargo, pnpm, uv, Go) get projects without
+  setup; nothing else changes for them. Nothing to do.
 
 ## Coming from a preview
 

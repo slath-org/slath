@@ -250,6 +250,7 @@ impl Services {
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
         let mut o = view.options(subject, a.repo.stalled_after_days)?;
         o.with_context = self.sees_all_context(subject, &a);
+        o.touches = self.project_filter(&a, filter.project.as_deref()).await?;
         o.grouped = f.state.as_deref() == Some("open");
         if o.grouped || o.ready.is_some() {
             self.refresh_readiness(&a, &f, &o).await?;

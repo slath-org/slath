@@ -163,6 +163,7 @@ pub async fn list_issues(
         assignee: q.assignee,
         author: q.author,
         milestone: q.milestone,
+        project: None,
     };
     let (a, items, _) = state
         .services

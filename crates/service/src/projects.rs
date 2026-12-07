@@ -264,3 +264,76 @@ impl Services {
         })
     }
 }
+
+impl Services {
+    /// The folders `base..head` changes (from the empty tree without a
+    /// base), for recording with a revision; `None` when Git can't say.
+    pub(crate) async fn changed_dirs(
+        &self,
+        dir: &std::path::Path,
+        base: Option<&slath_git::ObjectId>,
+        head: &slath_git::ObjectId,
+    ) -> Option<Vec<String>> {
+        match slath_git::browse::changed_paths(&self.runner, dir, base, head).await {
+            Ok(paths) => {
+                let paths: Vec<String> = paths
+                    .iter()
+                    .map(|p| String::from_utf8_lossy(p).into_owned())
+                    .collect();
+                Some(slath_core::projects::dirs(paths.iter().map(String::as_str)))
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "reading the folders a revision changes failed");
+                None
+            }
+        }
+    }
+}
+
+impl Services {
+    /// What a merge request list's project filter matches: the project's
+    /// root in lowercase, `Some("")` (nothing) for a name that isn't a
+    /// project now, `None` without a filter.
+    pub(crate) async fn project_filter(
+        &self,
+        a: &crate::repos::RepoAccess,
+        name: Option<&str>,
+    ) -> Result<Option<String>> {
+        let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) else {
+            return Ok(None);
+        };
+        let loaded = self.projects_of(&a.repo).await?;
+        Ok(Some(
+            loaded
+                .projects
+                .get(name)
+                .map(|p| p.root.to_ascii_lowercase())
+                .unwrap_or_default(),
+        ))
+    }
+
+    /// The names of a readable repository's projects, for filter fields;
+    /// none when they can't be read.
+    pub async fn project_names(&self, a: &crate::repos::RepoAccess) -> Vec<String> {
+        self.projects_of(&a.repo).await.map_or_else(
+            |_| Vec::new(),
+            |l| {
+                l.projects
+                    .projects()
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .collect()
+            },
+        )
+    }
+
+    /// Whether the background migration that records the folders of older
+    /// revisions is still running, so project filters may miss merge
+    /// requests.
+    pub async fn project_filters_computing(&self) -> bool {
+        !self
+            .background_migration_done(crate::bgmigrations::REVISION_DIRS)
+            .await
+            .unwrap_or(false)
+    }
+}

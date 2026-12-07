@@ -294,6 +294,9 @@ pub struct ListOptions {
     /// Whether bound context records count as observed: the viewer sees
     /// all of the repository's records.
     pub with_context: bool,
+    /// The current revision changes a file below this folder (a project's
+    /// root, lowercase).
+    pub touches: Option<String>,
 }
 
 /// Merge requests of a repository matching an issue-style filter (state
@@ -337,6 +340,7 @@ pub async fn list(
              AND ($12::text IS NULL OR m.state = $12)
              AND ($17::bool IS NULL OR slath_mr_ai_observed(m.id, $19) = $17)
              AND ($18::bool IS NULL OR slath_mr_ai_claimed(m.id) = $18)
+             AND ($20::text IS NULL OR slath_mr_touches(m.id, $20))
            ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2
                          WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,
                     CASE WHEN $16 THEN r.headline END,
@@ -360,7 +364,8 @@ pub async fn list(
         o.grouped,
         o.observed,
         o.claimed,
-        o.with_context
+        o.with_context,
+        o.touches.as_deref()
     )
     .fetch_all(exec)
     .await?;
@@ -398,6 +403,7 @@ pub async fn outdated_readiness(
              AND (r.mr_id IS NULL OR r.built_generation IS DISTINCT FROM r.generation OR r.built_format <> $11)
              AND ($13::bool IS NULL OR slath_mr_ai_observed(m.id, $15) = $13)
              AND ($14::bool IS NULL OR slath_mr_ai_claimed(m.id) = $14)
+             AND ($16::text IS NULL OR slath_mr_touches(m.id, $16))
            ORDER BY m.number DESC
            LIMIT $12"#,
         repo.as_uuid(),
@@ -414,7 +420,8 @@ pub async fn outdated_readiness(
         limit,
         o.observed,
         o.claimed,
-        o.with_context
+        o.with_context,
+        o.touches.as_deref()
     )
     .fetch_all(exec)
     .await?;
@@ -456,6 +463,7 @@ pub async fn readiness_groups(
              AND m.state = 'open'
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
+             AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
            GROUP BY r.tone, r.headline"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
@@ -470,7 +478,8 @@ pub async fn readiness_groups(
         crate::mr_readiness::FORMAT,
         o.observed,
         o.claimed,
-        o.with_context
+        o.with_context,
+        o.touches.as_deref()
     )
     .fetch_all(exec)
     .await?;
@@ -508,7 +517,8 @@ pub async fn counts(
                   AND rr.built_generation = rr.generation AND rr.built_format = $11
                   AND rr.tone = 'done' AND rr.headline = $10)))
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
-             AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)"#,
+             AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
+             AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),
@@ -522,7 +532,8 @@ pub async fn counts(
         crate::mr_readiness::FORMAT,
         o.observed,
         o.claimed,
-        o.with_context
+        o.with_context,
+        o.touches.as_deref()
     )
     .fetch_one(exec)
     .await?;
@@ -701,6 +712,9 @@ pub struct NewRevision<'a> {
     /// agent took part (for list filters).
     pub observed_commits: i32,
     pub claimed_commits: i32,
+    /// The folders its whole diff changes; `None` when they couldn't be
+    /// read.
+    pub dirs: Option<Vec<String>>,
 }
 
 pub async fn insert_revision(
@@ -710,8 +724,8 @@ pub async fn insert_revision(
     let id = uuid::Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO mr_revisions (id, mr_id, seq, base_oid, merge_base_oid, head_oid, pushed_by,
-             commit_count, mode, mode_reason, observed_commits, claimed_commits)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             commit_count, mode, mode_reason, observed_commits, claimed_commits, dirs)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         id,
         r.mr.as_uuid(),
         r.seq,
@@ -723,7 +737,8 @@ pub async fn insert_revision(
         r.mode,
         r.mode_reason,
         r.observed_commits,
-        r.claimed_commits
+        r.claimed_commits,
+        r.dirs.as_deref()
     )
     .execute(exec)
     .await?;

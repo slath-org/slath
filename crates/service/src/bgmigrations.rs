@@ -108,6 +108,112 @@ impl BackgroundMigration for RepoConfigRefresh {
     }
 }
 
+/// Records the folders each revision's whole diff changes for revisions
+/// made before revisions recorded them, so project filters see them. A
+/// revision Git can't diff anymore gets an empty list and touches no
+/// project. Writing the same list again is harmless.
+pub struct RevisionDirs {
+    data_dir: std::path::PathBuf,
+    runner: slath_git::Runner,
+}
+
+/// The name project filters wait for.
+pub const REVISION_DIRS: &str = "mr_revision_dirs";
+
+impl RevisionDirs {
+    #[must_use]
+    pub fn new(data_dir: std::path::PathBuf, runner: slath_git::Runner) -> Self {
+        Self { data_dir, runner }
+    }
+}
+
+impl BackgroundMigration for RevisionDirs {
+    fn name(&self) -> &'static str {
+        REVISION_DIRS
+    }
+
+    fn introduced_in(&self) -> &'static str {
+        "0.4.0"
+    }
+
+    fn estimate<'a>(&'a self, pool: &'a sqlx::PgPool) -> bg::EstimateFuture<'a> {
+        Box::pin(async move {
+            sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM mr_revisions WHERE dirs IS NULL"#)
+                .fetch_one(pool)
+                .await
+                .map(Some)
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    fn run_batch<'a>(
+        &'a self,
+        tx: &'a mut sqlx::PgConnection,
+        cursor: Option<&'a serde_json::Value>,
+        limit: i64,
+    ) -> bg::BatchFuture<'a> {
+        Box::pin(async move {
+            let after = cursor
+                .and_then(serde_json::Value::as_str)
+                .and_then(|s| s.parse::<uuid::Uuid>().ok());
+            let rows = sqlx::query!(
+                "SELECT v.id, m.repo_id, v.merge_base_oid, v.head_oid
+                   FROM mr_revisions v JOIN merge_requests m ON m.id = v.mr_id
+                  WHERE v.dirs IS NULL AND ($1::uuid IS NULL OR v.id > $1)
+                  ORDER BY v.id LIMIT $2",
+                after,
+                limit
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            for r in &rows {
+                let dir = slath_git::storage::repo_path(
+                    &self.data_dir,
+                    slath_core::ids::RepoId::from_uuid(r.repo_id),
+                );
+                let base = r
+                    .merge_base_oid
+                    .as_deref()
+                    .and_then(|o| slath_git::ObjectId::parse(o.as_bytes()).ok());
+                let dirs = match slath_git::ObjectId::parse(r.head_oid.as_bytes()) {
+                    Ok(head) => {
+                        slath_git::browse::changed_paths(&self.runner, &dir, base.as_ref(), &head)
+                            .await
+                            .map(|paths| {
+                                let paths: Vec<String> = paths
+                                    .iter()
+                                    .map(|p| String::from_utf8_lossy(p).into_owned())
+                                    .collect();
+                                slath_core::projects::dirs(paths.iter().map(String::as_str))
+                            })
+                            .unwrap_or_default()
+                    }
+                    Err(_) => Vec::new(),
+                };
+                sqlx::query!(
+                    "UPDATE mr_revisions SET dirs = $2 WHERE id = $1",
+                    r.id,
+                    &dirs
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+            let processed = i64::try_from(rows.len()).unwrap_or(i64::MAX);
+            Ok(bg::Batch {
+                cursor: (processed == limit)
+                    .then(|| {
+                        rows.last()
+                            .map(|r| serde_json::Value::from(r.id.to_string()))
+                    })
+                    .flatten(),
+                processed,
+            })
+        })
+    }
+}
+
 fn admin_or_system(svc: &Services, subject: &Subject) -> Result<()> {
     match subject {
         Subject::System => Ok(()),

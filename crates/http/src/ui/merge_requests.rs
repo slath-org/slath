@@ -243,6 +243,12 @@ struct ListPage {
     /// The filter alone, without the order.
     filters: String,
     milestones: Vec<String>,
+    /// The repository's projects, for the filter; empty hides it.
+    projects: Vec<String>,
+    /// The project filter names no project of the repository.
+    unknown_project: bool,
+    /// Older merge requests' folders are still being recorded.
+    projects_computing: bool,
     filtered: bool,
     /// The viewer's saved views of this list.
     saved: Vec<slath_service::saved_views::SavedView>,
@@ -354,6 +360,7 @@ async fn list_page(
         .await?;
     let more = items.len() as i64 > PER_PAGE;
     let (_, ms) = state.services.milestones(subject, ns, repo).await?;
+    let projects = state.services.project_names(&a).await;
     let mut items: Vec<_> = items.into_iter().take(PER_PAGE as usize).collect();
     if groups.is_some() {
         slath_service::readiness::group_order(&mut items);
@@ -405,6 +412,11 @@ async fn list_page(
         signed_in,
         saving,
         milestones: ms.into_iter().map(|m| m.title).collect(),
+        unknown_project: !q.project.trim().is_empty()
+            && !projects.iter().any(|p| p == q.project.trim()),
+        projects_computing: !q.project.trim().is_empty()
+            && state.services.project_filters_computing().await,
+        projects,
         filtered,
         filters,
         base_query,

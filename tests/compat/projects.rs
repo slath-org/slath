@@ -277,3 +277,71 @@ fn conf_review_27_merge_requests_touch_projects_for_every_tool() {
         assert!(touched(&f["projects"]).is_empty(), "{branch}: {f}");
     }
 }
+
+#[test]
+fn conf_review_27_lists_filter_merge_requests_by_project() {
+    let mut o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    seed(&o, &git, &w);
+    let url = o.s.url(&APP);
+    // web (inside admin too) and http, each on its own branch.
+    for (branch, path) in [
+        ("to-admin", "apps/web/admin/x.ts"),
+        ("to-http", "crates/HTTP/x.rs"),
+    ] {
+        git.ok(&w, &["switch", "-q", "-c", branch, "main"]);
+        write(&w, path, b"x\n");
+        git.ok(&w, &["add", "-A"]);
+        git.ok(&w, &["commit", "-q", "-m", branch]);
+        git.ok(&w, &["push", "-q", &url, branch]);
+    }
+    let admin = o.open(&o.alice, "to-admin");
+    let http = o.open(&o.alice, "to-http");
+    let numbers = |o: &Org, q: &str| -> Vec<String> {
+        let r = o.api(
+            &o.alice,
+            "GET",
+            &format!("/merge-requests?state=all&{q}"),
+            None,
+        );
+        assert_eq!(r.status, 200, "{q}: {}", r.body);
+        r.json()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| format!("/merge-requests/{}", m["number"]))
+            .collect()
+    };
+    assert_eq!(numbers(&o, "project=web"), [admin.clone()]);
+    assert_eq!(numbers(&o, "project=admin"), [admin.clone()]);
+    // Folders match ignoring case, as path classes do.
+    assert_eq!(numbers(&o, "project=http"), [http.clone()]);
+    assert!(numbers(&o, "project=engine").is_empty());
+    let r = o.api(&o.alice, "GET", "/merge-requests?project=nope", None);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("project"), "{}", r.body);
+    o.s.create_user("eve", PASSWORD, false);
+    let eve = o.token("eve");
+    assert_eq!(
+        o.api(&eve, "GET", "/merge-requests?project=web", None)
+            .status,
+        404
+    );
+
+    // Revisions from before folders were recorded match no project until
+    // the background migration fills them in.
+    o.s.db.execute(
+        "UPDATE mr_revisions SET dirs = NULL;
+         UPDATE background_migrations SET state = 'pending', cursor = NULL, processed = 0,
+                finished_at = NULL WHERE name = 'mr_revision_dirs'",
+    );
+    assert!(numbers(&o, "project=web").is_empty());
+    o.s.start_again(&slath_tests::server::slath_bin()).unwrap();
+    crate::fork_merge_requests::eventually(&o.s, "folders not filled in", || {
+        numbers(&o, "project=web") == [admin.clone()]
+    });
+    assert_eq!(numbers(&o, "project=http"), [http.clone()]);
+}

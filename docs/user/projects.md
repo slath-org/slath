@@ -52,6 +52,13 @@ its page, and the facts API has them as `projects`. Projects come from
 the default branch, so a merge request that edits
 `.slath/projects.toml` is still read with the default branch's projects.
 
+The merge request list's **Filters** have a **Project** field in a
+repository with projects: it shows the merge requests whose current
+revision changes a file in the project's folder, as the default branch
+defines the project now. The API takes the same as `project=<name>` on
+`GET …/merge-requests`; a name that isn't a project is an error there,
+and in the list a notice says so.
+
 ## Naming projects: `.slath/projects.toml`
 
 To name a project, describe it, or leave detection out, add

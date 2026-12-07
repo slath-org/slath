@@ -33,6 +33,8 @@ pub struct FilterInput {
     pub assignee: Option<String>,
     pub author: Option<String>,
     pub milestone: Option<String>,
+    /// A project of the repository, by name.
+    pub project: Option<String>,
     pub sort_updated: bool,
 }
 

@@ -250,6 +250,10 @@ pub struct MrQuery {
     pub author: Option<String>,
     /// Milestone title.
     pub milestone: Option<String>,
+    /// A project's name: merge requests whose current revision changes a
+    /// file in its folder, as the default branch defines it now. An
+    /// unknown name is 422.
+    pub project: Option<String>,
     /// `yes` or `no`: with or without AI involvement that Slath observed
     /// (a bot's commits in the current revision, or context records you
     /// can see). Merge requests whose current revision predates Slath
@@ -298,6 +302,7 @@ pub async fn list_mrs(
         assignee: q.assignee,
         author: q.author,
         milestone: q.milestone,
+        project: q.project,
     };
     let involvement = (
         yes_no("observed", q.observed.as_deref())?,

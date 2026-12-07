@@ -1,6 +1,6 @@
 {#- The filters of an issue or merge request list, as a disclosure; the
     page sets `list_path`, `noun` ("issues", "merge requests"), `state`,
-    `filtered`, `q`, and `milestones`. -#}
+    `filtered`, `q`, `milestones`, and `projects`. -#}
 {%- let filter_summary %}Filters{% if filtered %} (active){% endif %}{% endlet %}
 {%- call d::disclosure(ctx, filter_summary, filtered) %}
   <form method="get" {% call m::swap_region(ctx, "list-view") %}{% endcall %} action="{{ list_path }}" class="form-layout">
@@ -25,6 +25,16 @@
       {%- endfor %}
     </select>
     {%- endcall %}
+    {%- if !projects.is_empty() %}
+    {%- call f::field("f-project", "Project") %}
+    <select id="f-project" name="project">
+      <option value="">Any</option>
+      {%- for pr in projects %}
+      <option value="{{ pr }}"{% if pr.as_str() == q.project.trim() %} selected{% endif %}>{{ pr }}</option>
+      {%- endfor %}
+    </select>
+    {%- endcall %}
+    {%- endif %}
     {%- call f::buttons() %}
       <button type="submit" class="button">Apply filters</button>
       {%- if filtered %}

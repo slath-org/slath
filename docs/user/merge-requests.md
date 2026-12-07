@@ -594,6 +594,10 @@ filters:
 Review requests and Mine need you to be signed in. A view only ever shows
 merge requests you can read.
 
+In a repository with [projects](projects.md), **Filters** also has
+**Project**: merge requests whose current revision changes a file in the
+project's folder.
+
 To keep a list you use often, such as your open merge requests with the
 label `bug`, pick its state, filters, view, and order, then open **Save
 this view** below the filters and name it. Saved views are yours alone

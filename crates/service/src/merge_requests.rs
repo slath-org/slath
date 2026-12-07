@@ -650,10 +650,19 @@ impl Services {
         limit: i64,
     ) -> Result<(RepoAccess, Vec<MergeRequest>, (i64, i64, i64))> {
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
+        let touches = self.project_filter(&a, filter.project.as_deref()).await?;
+        if touches.as_deref() == Some("") {
+            return Err(ServiceError::invalid(
+                "project",
+                "unknown",
+                "No project of this repository has this name.",
+            ));
+        }
         let o = slath_db::merge_requests::ListOptions {
             observed,
             claimed,
             with_context: self.sees_all_context(subject, &a),
+            touches,
             ..Default::default()
         };
         let items =
@@ -1281,6 +1290,7 @@ impl Services {
         let (observed_commits, claimed_commits) = self
             .involvement_counts(m.repo_id, &dir, merge_base.as_ref(), &head)
             .await?;
+        let dirs = self.changed_dirs(&dir, merge_base.as_ref(), &head).await;
         let seq = m.revisions + 1;
         let seq_u = u32::try_from(seq).map_err(ServiceError::internal)?;
         // Pin first: a dangling pin is harmless, an unpinned revision isn't.
@@ -1302,6 +1312,7 @@ impl Services {
                 mode_reason: reason,
                 observed_commits,
                 claimed_commits,
+                dirs,
             },
         )
         .await;

@@ -57,6 +57,11 @@
 {%- endcall %}
 {%- endif %}
 {%- endif %}
+{%- if unknown_project %}
+{%- call msg::notice("warning") %}<p><bdi>{{ q.project.trim() }}</bdi> isn't a project of this repository.</p>{% endcall %}
+{%- else if projects_computing %}
+{%- call msg::notice() %}<p>Still computing which older merge requests touch projects; some may be missing.</p>{% endcall %}
+{%- endif %}
 {%- if groups.is_empty() %}
 {%- let empty_text %}{% if filtered %}No merge requests match these filters.{% else if view == View::ReviewRequests %}Nobody is waiting for your review here.{% else if view == View::Mine %}No merge requests of yours{% if state == "open" %} are open{% else if state == "all" %} yet{% else %} are {{ state }}{% endif %}.{% else if view == View::Stalled %}No open merge request has gone {{ stalled_days }} {% if stalled_days == 1 %}day{% else %}days{% endif %} without activity.{% else if view == View::Ready %}No merge request is ready to merge.{% else if state == "merged" %}No merged merge requests.{% else if state == "closed" %}No closed merge requests.{% else if state == "all" %}No merge requests yet.{% else %}No open merge requests.{% endif %}{% endlet %}
 {%- call msg::empty(empty_text) %}{% endcall %}
