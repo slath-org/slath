@@ -26,6 +26,9 @@
   </tbody>
 </table>
 </div>
+{%- if let Some((n, find)) = files.more %}
+<p class="text-secondary">{{ n }} more entries. <a href="{{ find }}">Find a file</a> in this folder.</p>
+{%- endif %}
 {%- if let Some((None, page)) = files.computing %}
 <p class="text-secondary">The last changes take longer than usual. <a href="{{ page }}">Reload</a></p>
 {%- else if let Some((Some(_), page)) = files.computing %}

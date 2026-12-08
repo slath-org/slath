@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Find file (or `t`) searches a folder and below by path; folders with more than 1,000 entries list the first 1,000.
 - Folders show the commit that last changed each file and folder, and when; slow ones fill in by themselves.
 - Every folder shows its own README, with relative links and images that work from that folder.
 - `slath doctor` warns about repositories whose maintenance failed or left many packs or loose objects; metrics show maintenance results.

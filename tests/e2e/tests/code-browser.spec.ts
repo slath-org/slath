@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The code browser in a monorepo (alice/mono): every folder shows its
+// README and the commit that last changed each entry; Find file (button or
+// t) searches the folder and below; a folder of 3,000 files lists its first
+// 1,000 within the page budget. What the last changes say is tested against Git in the
+// compat suite.
+import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
+
+test("conf_git_11_a_folder_shows_its_readme_and_last_changes", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/tree/main/crates/core");
+  await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible();
+  await expect(page.getByText("Parses and evaluates expressions.")).toBeVisible();
+  const files = page.getByRole("region", { name: "Files" });
+  await expect(files.getByRole("columnheader", { name: "Last change" })).toBeVisible();
+  const src = files.getByRole("row", { name: /src/ });
+  await expect(src.getByRole("link", { name: "Evaluate expressions" })).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, src.getByRole("link", { name: "Evaluate expressions" }));
+  await expect(page).toHaveURL(/\/alice\/mono\/commit\/[0-9a-f]{40}$/);
+});
+
+test("conf_git_11_find_file_searches_the_folder", async ({ page }, info) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/tree/main/crates");
+  if (info.project.use.hasTouch) {
+    await tapOrClick(page, page.getByRole("link", { name: "Find file" }));
+  } else {
+    await page.keyboard.press("t");
+  }
+  await expect(page).toHaveURL(/\/alice\/mono\/find\/main\/crates$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Find a file in crates" })).toBeVisible();
+  await page.getByLabel("Part of the path").fill("CORE lib");
+  await tapOrClick(page, page.getByRole("button", { name: "Find" }));
+  const found = page.getByRole("region", { name: "1 file" });
+  await expect(found.getByRole("link", { name: "core/src/lib.rs" })).toBeVisible();
+  await expect(page.getByText("assets/")).toHaveCount(0);
+  await expectAccessible(page);
+  await tapOrClick(page, found.getByRole("link", { name: "core/src/lib.rs" }));
+  await expect(page).toHaveURL(/\/alice\/mono\/blob\/main\/crates\/core\/src\/lib\.rs$/);
+});
+
+test("conf_git_11_a_folder_of_3000_files_renders_within_the_budget", async ({ page }, info) => {
+  // One measurement is enough; the budget holds for the server.
+  test.skip(info.project.name !== "chromium-light-desktop", "measured once");
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/tree/main/assets");
+  // The first 1,000, and Find file for the rest.
+  await expect(page.getByRole("link", { name: /icon-0999\.svg/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /icon-1000\.svg/ })).toHaveCount(0);
+  await expect(page.getByText("2000 more entries.")).toBeVisible();
+  const budget = Number(process.env.SLATH_E2E_RENDER_BUDGET_MS ?? 300);
+  const times: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    const start = Date.now();
+    const r = await page.request.get("/alice/mono/tree/main/assets");
+    expect(r.status()).toBe(200);
+    await r.body();
+    times.push(Date.now() - start);
+  }
+  times.sort((a, b) => a - b);
+  const p95 = times[Math.ceil(times.length * 0.95) - 1];
+  console.log(`tree of 3000 files: p95 ${p95} ms (${times.join(", ")})`);
+  expect(p95, `p95 ${p95} ms`).toBeLessThan(budget);
+});

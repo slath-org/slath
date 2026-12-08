@@ -177,6 +177,9 @@ struct LastView {
 /// Reload link.
 const LAST_CHANGE_POLLS: u32 = 30;
 
+/// Entries a tree view lists; Find file reaches the rest.
+const TREE_SHOWN: usize = 1000;
+
 fn entry_views(a: &RepoAccess, r: &RefPath, entries: &[TreeEntry]) -> Vec<EntryView> {
     entries
         .iter()
@@ -275,12 +278,15 @@ struct TreePage {
     files: FileView,
     readme: Option<Readme>,
     commits_href: String,
+    find_href: String,
 }
 
 /// A tree view's table of entries, also served alone while its last
 /// changes are computed.
 struct FileView {
     entries: Vec<EntryView>,
+    /// Entries past [`TREE_SHOWN`], and Find file's link for them.
+    more: Option<(usize, String)>,
     /// While the last changes are computed: the table's own URL for the
     /// next reload (`None` once the reloads are used up) and the page's.
     computing: Option<(Option<String>, String)>,
@@ -394,7 +400,10 @@ async fn tree_page(
         }
         None => return Err(AppError::not_found()),
     };
-    let mut views = entry_views(a, &r, &entries);
+    // A folder of thousands of files isn't read row by row: the first
+    // ones, and Find file for the rest.
+    let more = entries.len().saturating_sub(TREE_SHOWN);
+    let mut views = entry_views(a, &r, &entries[..entries.len().min(TREE_SHOWN)]);
     let computing = match state
         .services
         .tree_last_changes(a, &r.commit, &r.path)
@@ -430,6 +439,7 @@ async fn tree_page(
     };
     let files = FileView {
         entries: views,
+        more: (more > 0).then(|| (more, link(a, "find", &r, r.path.as_bytes()))),
         computing,
     };
     if hx.partial && poll > 0 {
@@ -475,6 +485,7 @@ async fn tree_page(
         files,
         readme,
         commits_href: link(a, "commits", &r, r.path.as_bytes()),
+        find_href: link(a, "find", &r, r.path.as_bytes()),
         ctx,
     }))
 }
@@ -1451,10 +1462,128 @@ async fn archive(
     Ok(res)
 }
 
+/// Files a Find file page lists, at most.
+const FIND_SHOWN: usize = 100;
+
+/// The paths (relative to the directory) that contain every word of `q`,
+/// ASCII case-insensitively: those whose file name matches a word first,
+/// then shorter paths, then by path. The second value counts all matches.
+fn find_matches(paths: &[String], q: &str) -> (Vec<String>, usize) {
+    let words: Vec<String> = q.split_whitespace().map(str::to_ascii_lowercase).collect();
+    if words.is_empty() {
+        return (Vec::new(), 0);
+    }
+    let mut hits: Vec<(bool, usize, &String)> = paths
+        .iter()
+        .filter_map(|p| {
+            let lower = p.to_ascii_lowercase();
+            if !words.iter().all(|w| lower.contains(w.as_str())) {
+                return None;
+            }
+            let name = lower.rsplit('/').next().unwrap_or(&lower);
+            let in_name = words.iter().any(|w| name.contains(w.as_str()));
+            Some((!in_name, p.len(), p))
+        })
+        .collect();
+    hits.sort();
+    let total = hits.len();
+    (
+        hits.into_iter()
+            .take(FIND_SHOWN)
+            .map(|(_, _, p)| p.clone())
+            .collect(),
+        total,
+    )
+}
+
+#[derive(Template)]
+#[template(path = "repo/find.html")]
+struct FindPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    reference: RefView,
+    crumbs: Vec<Crumb>,
+    /// The directory, from the repository's root; empty for the root.
+    dir: String,
+    action: String,
+    q: String,
+    /// (relative path, link) of the files shown.
+    found: Vec<(String, String)>,
+    total: usize,
+    /// The search covered only the first files of the directory.
+    cut: Option<usize>,
+}
+
+#[derive(Deserialize, Default)]
+struct FindQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn find(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    Query(fq): Query<FindQuery>,
+    raw: RawRepoPath,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let (ns, repo, rest) = params(&raw);
+    let a = access(&state, &subject, &ns, &repo).await?;
+    let r = resolve(&state, &a, &rest).await?;
+    let q: String = fq.q.trim().chars().take(200).collect();
+    let max = state.config.limits.path_classes_tree_max_files;
+    let (files, cut) = browse::dir_files(
+        &state.runner,
+        &state.services.repo_path(a.repo.id),
+        &r.commit,
+        &r.path,
+        max,
+    )
+    .await
+    .map_err(|e| git_err(&e))?;
+    let skip = if r.path.is_root() {
+        0
+    } else {
+        r.path.as_bytes().len() + 1
+    };
+    let relative: Vec<String> = files
+        .iter()
+        .filter_map(|f| f.get(skip..))
+        .map(lossy)
+        .collect();
+    let (shown, total) = find_matches(&relative, &q);
+    let found = shown
+        .into_iter()
+        .map(|p| {
+            let mut full = r.path.as_bytes().to_vec();
+            if !full.is_empty() {
+                full.push(b'/');
+            }
+            full.extend_from_slice(p.as_bytes());
+            let href = link(&a, "blob", &r, &full);
+            (p, href)
+        })
+        .collect();
+    Ok(render(&FindPage {
+        header: RepoHeader::load(&state, &a, &subject, "code").await,
+        reference: ref_view(&state, &a, &r, "find").await,
+        crumbs: crumbs(&a, &r),
+        dir: lossy(r.path.as_bytes()),
+        action: link(&a, "find", &r, r.path.as_bytes()),
+        q,
+        found,
+        total,
+        cut: cut.then_some(max),
+        ctx,
+    }))
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::get;
     Router::new()
         .route_as("/{ns}/{repo}/tree/{*rest}", Access::Resource, get(tree))
+        .route_as("/{ns}/{repo}/find/{*rest}", Access::Resource, get(find))
         .route_as("/{ns}/{repo}/blob/{*rest}", Access::Resource, get(blob))
         .route_as("/{ns}/{repo}/raw/{*rest}", Access::Resource, get(raw))
         .route_as("/{ns}/{repo}/blame/{*rest}", Access::Resource, get(blame))
@@ -1488,6 +1617,34 @@ pub fn router() -> Router<AppState> {
                 },
             ),
         )
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::find_matches;
+
+    #[test]
+    fn every_word_matches_and_names_come_first() {
+        let paths: Vec<String> = [
+            "src/parser/lib.rs",
+            "docs/parser.md",
+            "src/lib.rs",
+            "Parser/README",
+            "tests/other.rs",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        let (found, total) = find_matches(&paths, "PARSER");
+        assert_eq!(total, 3);
+        assert_eq!(
+            found,
+            ["docs/parser.md", "Parser/README", "src/parser/lib.rs"]
+        );
+        let (found, _) = find_matches(&paths, "src lib");
+        assert_eq!(found, ["src/lib.rs", "src/parser/lib.rs"]);
+        assert_eq!(find_matches(&paths, "  "), (Vec::new(), 0));
+    }
 }
 
 #[cfg(test)]

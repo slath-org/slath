@@ -859,7 +859,7 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
 /// The private repository alice/mono: a Cargo workspace with two members,
 /// one renamed and described in `.slath/projects.toml`, an owner file, and
 /// a required check per project, for the Projects pages and conditional
-/// checks. Its own work tree, so alice/demo's stays as it
+/// checks, and a folder of 3,000 files for the tree view's page budget. Its own work tree, so alice/demo's stays as it
 /// is.
 fn seed_projects(server: &TestServer, git: &GitClient) {
     let mut alice = server.login("alice", PASSWORD);
@@ -892,6 +892,16 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
         let p = w.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
+    }
+    // A folder of 3,000 files, for the tree view's page budget.
+    let assets = w.join("assets");
+    std::fs::create_dir_all(&assets).unwrap();
+    for i in 0..3000 {
+        std::fs::write(
+            assets.join(format!("icon-{i:04}.svg")),
+            format!("<svg>{i}</svg>\n"),
+        )
+        .unwrap();
     }
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["commit", "-q", "-m", "Start the workspace"]);

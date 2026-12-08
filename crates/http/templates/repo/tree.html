@@ -8,7 +8,7 @@
 {% include "repo/ref_line.html" %}
 {% include "repo/crumbs.html" %}
 {% include "repo/tree_files.html" %}
-<p class="button-row"><a class="button" href="{{ commits_href }}">{% call m::icon(ctx, "history") %}{% endcall %}History</a></p>
+<p class="button-row"><a class="button" href="{{ find_href }}" data-find-file aria-keyshortcuts="t" data-tip="Find file (t)">{% call m::icon(ctx, "search") %}{% endcall %}Find file</a> <a class="button" href="{{ commits_href }}">{% call m::icon(ctx, "history") %}{% endcall %}History</a></p>
 </div>
 {%- if let Some(r) = readme %}
 <section class="section readme" aria-labelledby="readme-heading">

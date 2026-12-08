@@ -87,6 +87,13 @@ result (`slath_repo_maintenance_last{result}`, where `result` is `ran`,
 measurement across repositories (`slath_repo_health{signal}`), refreshed
 hourly, without repository names.
 
+**Folders.** The commit that last changed each entry of a folder is
+computed once per commit and folder and kept in the database (at most
+2,000 folders per repository; `slath fsck --reconcile` drops them, and
+they're computed again). A folder that takes longer than
+`[limits] tree_last_change_timeout` (2 s) is finished in the background
+while the page says so.
+
 **Partial clones.** Clients may clone with `--filter=blob:none`,
 `--filter=blob:limit=<size>`, or `--filter=tree:0`, and combine them
 with `git sparse-checkout`. `sparse:oid` filters are refused: they make

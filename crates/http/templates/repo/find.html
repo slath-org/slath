@@ -1,0 +1,42 @@
+{% extends "repo/layout.html" %}
+{% block title %}Find a file · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Find a file{% if !dir.is_empty() %} in <code>{{ dir }}</code>{% endif %}</h1></div>
+</header>
+<div class="stack">
+{% include "repo/ref_line.html" %}
+{% include "repo/crumbs.html" %}
+<form method="get" action="{{ action }}" class="form-layout" role="search">
+  {%- call f::field("q", "Part of the path", "Words in any order; each must be in the file's path below this folder.") %}
+  <div class="input-with-button">
+    <input id="q" name="q" type="search" value="{{ q }}" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("q", "x", "") %}{% endcall %}>
+    <button type="submit" class="button button-primary">{% call m::icon(ctx, "search") %}{% endcall %}Find</button>
+  </div>
+  {%- endcall %}
+</form>
+{%- if let Some(n) = cut %}
+{%- call msg::notice("info") %}<p>The search covered the first {{ n }} files of this folder.</p>{% endcall %}
+{%- endif %}
+{%- if q.is_empty() %}
+{%- call msg::empty("Enter part of a file's path.") %}{% endcall %}
+{%- else if found.is_empty() %}
+<p class="empty-state">No file below this folder matches “<bdi>{{ q }}</bdi>”.</p>
+{%- else %}
+<section class="section" aria-labelledby="found-heading">
+  <h2 id="found-heading">{{ total }} file{% if total != 1 %}s{% endif %}</h2>
+  <ul class="plain-list">
+  {%- for (path, href) in found %}
+    <li><a href="{{ href }}">{% call m::icon(ctx, "file") %}{% endcall %} <bdi>{{ path }}</bdi></a></li>
+  {%- endfor %}
+  </ul>
+  {%- if total > found.len() %}
+  <p class="text-secondary">{{ total - found.len() }} more; add a word to narrow it down.</p>
+  {%- endif %}
+</section>
+{%- endif %}
+</div>
+</div>
+{% endblock %}

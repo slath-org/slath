@@ -1227,3 +1227,40 @@ pub async fn last_changes(
         })
         .collect())
 }
+
+/// The files (blobs and symbolic links) in `dir` and below at `commit`,
+/// as paths from the repository's root, at most `max`; `true` when there
+/// were more.
+pub async fn dir_files(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+    dir: &RepoPath,
+    max: usize,
+) -> Result<(Vec<Vec<u8>>, bool), GitError> {
+    let mut inv = runner.repo(git_dir).args([
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        "--full-tree",
+        "--end-of-options",
+        commit.as_str(),
+    ]);
+    if !dir.is_root() {
+        let mut spec = b":(literal)".to_vec();
+        spec.extend_from_slice(dir.as_bytes());
+        spec.push(b'/');
+        inv = inv.arg("--").arg_bytes(&spec);
+    }
+    let out = inv.run().await?;
+    let mut files: Vec<Vec<u8>> = out
+        .stdout
+        .split(|&b| b == 0)
+        .filter(|r| !r.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect();
+    let cut = files.len() > max;
+    files.truncate(max);
+    Ok((files, cut))
+}

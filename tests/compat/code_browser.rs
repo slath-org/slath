@@ -4,7 +4,7 @@
 //! README with links into its own folder; tree views show the commit that
 //! last changed each entry, as `git log -1 -- <entry>` says, from a cache
 //! that reconciling drops; path history is the same with and without
-//! changed-path Bloom filters.
+//! changed-path Bloom filters; Find file lists only the directory's files.
 
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
@@ -209,6 +209,39 @@ fn conf_git_11_history_is_the_same_with_and_without_bloom_filters() {
         );
         assert_eq!(blame, blame_free);
     }
+}
+
+#[test]
+fn conf_git_11_find_file_lists_only_the_directory() {
+    let s = TestServer::start();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    seed(&s, &git, d.path());
+    let mut alice = s.login("alice", PASSWORD);
+    let page = alice.get("/alice/demo/find/main/apps/web?q=md").body;
+    for want in ["README.md", "docs/guide.md", "übersicht.md"] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+    assert!(page.contains("3 files"), "{page}");
+    // Only the directory's files; the root README isn't below apps/web.
+    let api = alice.get("/alice/demo/find/main/apps/api?q=md").body;
+    assert!(api.contains("No file below this folder"), "{api}");
+    // Words in any order, case-insensitive.
+    let page = alice.get("/alice/demo/find/main?q=GUIDE+web").body;
+    assert!(page.contains("apps/web/docs/guide.md"), "{page}");
+    assert!(page.contains("1 file<"), "{page}");
+    // Nobody else sees a private repository's files.
+    let r = s.client().api(
+        "PATCH",
+        "/api/v1/repos/alice/demo",
+        Some(&crate::fork_merge_requests::token(&s, "alice")),
+        Some(&serde_json::json!({"visibility": "private"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    s.create_user("mallory", PASSWORD, false);
+    let mut mallory = s.login("mallory", PASSWORD);
+    assert_eq!(mallory.get("/alice/demo/find/main?q=md").status, 404);
+    assert_eq!(mallory.get("/alice/demo/tree/main/apps").status, 404);
 }
 
 #[test]
