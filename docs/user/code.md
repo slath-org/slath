@@ -17,8 +17,9 @@ repository that may take a moment the first time: the column then says
 "Computing…" and fills in by itself (or after **Reload** without
 scripts). Later visits are instant.
 
-A folder with more than 1,000 entries lists the first 1,000 and says how
-many more there are; **Find file** reaches every one.
+A folder with more than 150 entries lists the first 100 and says how
+many there are in all; **Load 100 more** below the list adds the next
+ones, and **Find file** reaches any of them directly.
 
 If a folder has a `README.md`, `README`, `README.txt`, or `readme.md`,
 it's shown below the list, Markdown rendered. Its relative links and

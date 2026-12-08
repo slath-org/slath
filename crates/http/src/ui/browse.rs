@@ -177,8 +177,19 @@ struct LastView {
 /// Reload link.
 const LAST_CHANGE_POLLS: u32 = 30;
 
-/// Entries a tree view lists; Find file reaches the rest.
-const TREE_SHOWN: usize = 1000;
+/// Entries a tree view lists at first, and adds per "Load more"; folders
+/// with at most half as many again are listed whole.
+const TREE_PAGE: usize = 100;
+
+/// The entries a tree view lists: all of a short folder, else the first
+/// `show` (at least one page).
+fn tree_shown(total: usize, show: Option<usize>) -> usize {
+    if total <= TREE_PAGE + TREE_PAGE / 2 {
+        total
+    } else {
+        show.unwrap_or(TREE_PAGE).clamp(TREE_PAGE, total)
+    }
+}
 
 fn entry_views(a: &RepoAccess, r: &RefPath, entries: &[TreeEntry]) -> Vec<EntryView> {
     entries
@@ -285,8 +296,9 @@ struct TreePage {
 /// changes are computed.
 struct FileView {
     entries: Vec<EntryView>,
-    /// Entries past [`TREE_SHOWN`], and Find file's link for them.
-    more: Option<(usize, String)>,
+    /// While not every entry is listed: "100 of 1,200 entries", the
+    /// button's label, and its link.
+    more: Option<(String, String, String)>,
     /// While the last changes are computed: the table's own URL for the
     /// next reload (`None` once the reloads are used up) and the page's.
     computing: Option<(Option<String>, String)>,
@@ -305,6 +317,8 @@ pub(crate) struct TreeQuery {
     /// How often a computing table has reloaded itself.
     #[serde(default)]
     poll: u32,
+    /// How many entries to list (Load more).
+    show: Option<usize>,
 }
 
 /// A README rendered below the tree.
@@ -385,7 +399,7 @@ async fn tree_page(
     subject: &Subject,
     a: &RepoAccess,
     r: RefPath,
-    (home, hx, poll): (bool, HxRequest, u32),
+    (home, hx, poll, show): (bool, HxRequest, u32, Option<usize>),
 ) -> Result<Response, AppError> {
     let mut reader = ObjectReader::open(&state.runner, &state.services.repo_path(a.repo.id))
         .await
@@ -400,10 +414,10 @@ async fn tree_page(
         }
         None => return Err(AppError::not_found()),
     };
-    // A folder of thousands of files isn't read row by row: the first
-    // ones, and Find file for the rest.
-    let more = entries.len().saturating_sub(TREE_SHOWN);
-    let mut views = entry_views(a, &r, &entries[..entries.len().min(TREE_SHOWN)]);
+    // A long folder lists a page of entries and loads more on request.
+    let shown = tree_shown(entries.len(), show);
+    let here = link(a, "tree", &r, r.path.as_bytes());
+    let mut views = entry_views(a, &r, &entries[..shown]);
     let computing = match state
         .services
         .tree_last_changes(a, &r.commit, &r.path)
@@ -432,17 +446,34 @@ async fn tree_page(
             None
         }
         LastChanges::Computing => {
-            let here = link(a, "tree", &r, r.path.as_bytes());
-            let next = (poll < LAST_CHANGE_POLLS).then(|| format!("{here}?poll={}", poll + 1));
-            Some((next, here))
+            let next = (poll < LAST_CHANGE_POLLS).then(|| {
+                if shown > TREE_PAGE && shown < entries.len() {
+                    format!("{here}?show={shown}&poll={}", poll + 1)
+                } else {
+                    format!("{here}?poll={}", poll + 1)
+                }
+            });
+            Some((next, here.clone()))
         }
     };
     let files = FileView {
         entries: views,
-        more: (more > 0).then(|| (more, link(a, "find", &r, r.path.as_bytes()))),
+        more: (shown < entries.len()).then(|| {
+            let total = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+            let next = TREE_PAGE.min(entries.len() - shown);
+            (
+                format!(
+                    "{} of {} entries",
+                    super::bots::grouped(u32::try_from(shown).unwrap_or(u32::MAX)),
+                    super::bots::grouped(total)
+                ),
+                format!("Load {next} more"),
+                format!("{here}?show={}", shown + next),
+            )
+        }),
         computing,
     };
-    if hx.partial && poll > 0 {
+    if hx.partial && (poll > 0 || show.is_some()) {
         let table = FileTable {
             ctx: &ctx,
             files: &files,
@@ -523,7 +554,7 @@ pub async fn repo_home_with_content(
         &subject,
         &a,
         r,
-        (true, HxRequest::default(), 0),
+        (true, HxRequest::default(), 0, None),
     )
     .await
 }
@@ -540,7 +571,7 @@ async fn tree(
     let (ns, repo, rest) = params(&raw);
     let a = access(&state, &subject, &ns, &repo).await?;
     let r = resolve(&state, &a, &rest).await?;
-    tree_page(&state, ctx, &subject, &a, r, (false, hx, q.poll)).await
+    tree_page(&state, ctx, &subject, &a, r, (false, hx, q.poll, q.show)).await
 }
 
 /// One line of a file view.

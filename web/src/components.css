@@ -673,6 +673,13 @@ main > .repo-context {
   justify-content: center;
   align-items: center;
 }
+/* The time of an entry's last change closes the row, so the commit
+   title takes the room in between. */
+.file-list td:last-child {
+  inline-size: 1%;
+  text-align: end;
+  white-space: nowrap;
+}
 .file-list a {
   display: inline-flex;
   align-items: center;

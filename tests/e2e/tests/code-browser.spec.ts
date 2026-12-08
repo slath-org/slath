@@ -3,8 +3,8 @@
 //
 // The code browser in a monorepo (alice/mono): every folder shows its
 // README and the commit that last changed each entry; Find file (button or
-// t) searches the folder and below; a folder of 3,000 files lists its first
-// 1,000 within the page budget. What the last changes say is tested against Git in the
+// t) searches the folder and below; a folder of 3,000 files lists 100 at a
+// time with its total, within the page budget. What the last changes say is tested against Git in the
 // compat suite.
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
 
@@ -42,15 +42,19 @@ test("conf_git_11_find_file_searches_the_folder", async ({ page }, info) => {
   await expect(page).toHaveURL(/\/alice\/mono\/blob\/main\/crates\/core\/src\/lib\.rs$/);
 });
 
-test("conf_git_11_a_folder_of_3000_files_renders_within_the_budget", async ({ page }, info) => {
-  // One measurement is enough; the budget holds for the server.
-  test.skip(info.project.name !== "chromium-light-desktop", "measured once");
+test("conf_git_11_a_long_folder_loads_more_on_request_within_the_budget", async ({ page }, info) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/mono/tree/main/assets");
-  // The first 1,000, and Find file for the rest.
-  await expect(page.getByRole("link", { name: /icon-0999\.svg/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /icon-1000\.svg/ })).toHaveCount(0);
-  await expect(page.getByText("2000 more entries.")).toBeVisible();
+  // The first 100, the total, and the next 100 on request.
+  await expect(page.getByRole("link", { name: /icon-0099\.svg/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /icon-0100\.svg/ })).toHaveCount(0);
+  await expect(page.getByText("100 of 3,000 entries")).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("link", { name: "Load 100 more" }));
+  await expect(page.getByRole("link", { name: /icon-0199\.svg/ })).toBeVisible();
+  await expect(page.getByText("200 of 3,000 entries")).toBeVisible();
+  // One measurement is enough; the budget holds for the server.
+  if (info.project.name !== "chromium-light-desktop") return;
   const budget = Number(process.env.SLATH_E2E_RENDER_BUDGET_MS ?? 300);
   const times: number[] = [];
   for (let i = 0; i < 20; i++) {

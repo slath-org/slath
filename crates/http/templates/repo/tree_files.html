@@ -26,8 +26,11 @@
   </tbody>
 </table>
 </div>
-{%- if let Some((n, find)) = files.more %}
-<p class="text-secondary">{{ n }} more entries. <a href="{{ find }}">Find a file</a> in this folder.</p>
+{%- if let Some((count, label, href)) = files.more %}
+<div class="button-row">
+  <a id="files-more" class="button" href="{{ href }}" hx-get="{{ href }}" hx-target="#files" hx-swap="outerHTML" {% call m::hx(ctx.nonce) %}{% endcall %}>{% call m::icon(ctx, "chevron-down") %}{% endcall %}{{ label }}</a>
+  <span class="text-secondary">{{ count }}</span>
+</div>
 {%- endif %}
 {%- if let Some((None, page)) = files.computing %}
 <p class="text-secondary">The last changes take longer than usual. <a href="{{ page }}">Reload</a></p>
