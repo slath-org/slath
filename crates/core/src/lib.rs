@@ -9,6 +9,7 @@
 pub mod authz;
 pub mod change_identity;
 pub mod change_source;
+pub mod check_scope;
 pub mod codeowners;
 pub mod config;
 pub mod content_trust;
