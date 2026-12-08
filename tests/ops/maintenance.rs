@@ -457,3 +457,78 @@ fn conf_git_13_maintenance_stays_within_its_time_limit() {
         "true"
     );
 }
+
+#[test]
+fn conf_git_13_forks_and_clones_work_while_packs_are_replaced() {
+    let s = TestServer::start();
+    let (git, work) = setup(&s);
+    let src = work.path().join("src");
+    push_many(&git, &src, &s.url(&DEMO), 20);
+    let repo = s.repo_path(&DEMO);
+    let mut alice = s.login("alice", slath_tests::server::PASSWORD);
+    let token = slath_tests::http::create_token(&mut alice, "fork", &["repo:write"]);
+    // Packs come and go the whole time, as a repack leaves them.
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let churn = {
+        let (repo, stop) = (repo.clone(), std::sync::Arc::clone(&stop));
+        std::thread::spawn(move || {
+            let git = GitClient::new();
+            let mut i = 0;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let args: &[&str] = if i % 2 == 0 {
+                    &[
+                        "repack",
+                        "-a",
+                        "-d",
+                        "-q",
+                        "--write-midx",
+                        "--write-bitmap-index",
+                    ]
+                } else {
+                    &["repack", "-d", "-q", "--geometric=2", "--write-midx"]
+                };
+                git.ok(&repo, args);
+                i += 1;
+            }
+        })
+    };
+    let d = tempfile::tempdir().unwrap();
+    for n in 0..3 {
+        let r = s.client().api(
+            "POST",
+            "/api/v1/repos/alice/demo/forks",
+            Some(&token),
+            Some(&serde_json::json!({"namespace": "alice", "name": format!("copy{n}")})),
+        );
+        assert_eq!(r.status, 202, "{}", r.body);
+        git.ok(
+            d.path(),
+            &[
+                "clone",
+                "-q",
+                "--filter=blob:none",
+                &s.url(&DEMO),
+                &format!("c{n}"),
+            ],
+        );
+    }
+    wait_for(
+        &s,
+        "SELECT count(*)::text FROM repositories WHERE state = 'active'",
+        "4",
+    );
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    churn.join().unwrap();
+    for n in 0..3 {
+        let name: &'static str = Box::leak(format!("copy{n}").into_boxed_str());
+        let fork = s.repo_path(&slath_tests::server::TestRepo {
+            namespace: "alice",
+            name,
+        });
+        git.ok(&fork, &["fsck", "--connectivity-only", "--no-dangling"]);
+        assert_eq!(
+            git.ok(&fork, &["rev-parse", "refs/heads/main"]),
+            git.ok(&repo, &["rev-parse", "refs/heads/main"])
+        );
+    }
+}
