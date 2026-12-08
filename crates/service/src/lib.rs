@@ -96,6 +96,7 @@ pub mod teams;
 pub mod tiers;
 pub mod tokens;
 pub mod tools;
+pub mod tree_last_changes;
 pub mod update_branch;
 pub mod updates;
 pub mod webhooks;

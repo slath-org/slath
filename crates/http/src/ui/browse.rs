@@ -23,11 +23,12 @@ use slath_service::git_identities::CommitIdent;
 use slath_service::repos::RepoAccess;
 
 use super::repos::{RepoHeader, clone_urls};
-use super::{MarkupHtml, PageCtx, Time, render};
+use super::{HxRequest, MarkupHtml, PageCtx, Time, render};
 use crate::AppState;
 use crate::auth::MaybeSession;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
+use slath_service::tree_last_changes::LastChanges;
 
 /// Percent-encodes a path for URLs, keeping `/` and unreserved characters.
 #[must_use]
@@ -160,7 +161,21 @@ struct EntryView {
     href: String,
     kind: &'static str,
     icon: &'static str,
+    /// The commit that last changed it, when known.
+    last: Option<LastView>,
 }
+
+/// The commit that last changed an entry.
+#[derive(Clone)]
+struct LastView {
+    subject: String,
+    href: String,
+    when: Time,
+}
+
+/// Times a computing table reloads itself before it leaves it to a
+/// Reload link.
+const LAST_CHANGE_POLLS: u32 = 30;
 
 fn entry_views(a: &RepoAccess, r: &RefPath, entries: &[TreeEntry]) -> Vec<EntryView> {
     entries
@@ -183,6 +198,7 @@ fn entry_views(a: &RepoAccess, r: &RefPath, entries: &[TreeEntry]) -> Vec<EntryV
                 href: link(a, view, r, &path),
                 kind,
                 icon,
+                last: None,
             }
         })
         .collect()
@@ -256,9 +272,33 @@ struct TreePage {
     title: String,
     reference: RefView,
     crumbs: Vec<Crumb>,
-    entries: Vec<EntryView>,
+    files: FileView,
     readme: Option<Readme>,
     commits_href: String,
+}
+
+/// A tree view's table of entries, also served alone while its last
+/// changes are computed.
+struct FileView {
+    entries: Vec<EntryView>,
+    /// While the last changes are computed: the table's own URL for the
+    /// next reload (`None` once the reloads are used up) and the page's.
+    computing: Option<(Option<String>, String)>,
+}
+
+/// The table alone, for a computing table's reload.
+#[derive(Template)]
+#[template(path = "repo/tree_files.html")]
+struct FileTable<'a> {
+    ctx: &'a PageCtx,
+    files: &'a FileView,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct TreeQuery {
+    /// How often a computing table has reloaded itself.
+    #[serde(default)]
+    poll: u32,
 }
 
 /// A README rendered below the tree.
@@ -339,7 +379,7 @@ async fn tree_page(
     subject: &Subject,
     a: &RepoAccess,
     r: RefPath,
-    home: bool,
+    (home, hx, poll): (bool, HxRequest, u32),
 ) -> Result<Response, AppError> {
     let mut reader = ObjectReader::open(&state.runner, &state.services.repo_path(a.repo.id))
         .await
@@ -354,6 +394,51 @@ async fn tree_page(
         }
         None => return Err(AppError::not_found()),
     };
+    let mut views = entry_views(a, &r, &entries);
+    let computing = match state
+        .services
+        .tree_last_changes(a, &r.commit, &r.path)
+        .await?
+    {
+        LastChanges::Ready(list) => {
+            // Many entries share a commit: its link and time once each.
+            let mut commits: std::collections::HashMap<&str, LastView> =
+                std::collections::HashMap::new();
+            for c in &list {
+                commits
+                    .entry(c.commit.as_str())
+                    .or_insert_with(|| LastView {
+                        subject: c.subject.clone(),
+                        href: format!("/{}/{}/commit/{}", a.repo.namespace, a.repo.name, c.commit),
+                        when: time(c.time),
+                    });
+            }
+            let by_name: std::collections::HashMap<String, &str> = list
+                .iter()
+                .map(|c| (lossy(&c.name), c.commit.as_str()))
+                .collect();
+            for e in &mut views {
+                e.last = by_name.get(&e.name).and_then(|c| commits.get(c)).cloned();
+            }
+            None
+        }
+        LastChanges::Computing => {
+            let here = link(a, "tree", &r, r.path.as_bytes());
+            let next = (poll < LAST_CHANGE_POLLS).then(|| format!("{here}?poll={}", poll + 1));
+            Some((next, here))
+        }
+    };
+    let files = FileView {
+        entries: views,
+        computing,
+    };
+    if hx.partial && poll > 0 {
+        let table = FileTable {
+            ctx: &ctx,
+            files: &files,
+        };
+        return Ok(super::render_hx(hx, &table, &table));
+    }
     // Every directory's README, not only the root's.
     let base = relative_base(a, &r, r.path.as_bytes());
     let readme = readme(state, &mut reader, &entries, base).await;
@@ -387,7 +472,7 @@ async fn tree_page(
             ..ref_view(state, a, &r, "tree").await
         },
         crumbs: crumbs(a, &r),
-        entries: entry_views(a, &r, &entries),
+        files,
         readme,
         commits_href: link(a, "commits", &r, r.path.as_bytes()),
         ctx,
@@ -421,20 +506,30 @@ pub async fn repo_home_with_content(
     let Some(r) = r else {
         return Err(AppError::not_found());
     };
-    tree_page(&state, ctx, &subject, &a, r, true).await
+    tree_page(
+        &state,
+        ctx,
+        &subject,
+        &a,
+        r,
+        (true, HxRequest::default(), 0),
+    )
+    .await
 }
 
 async fn tree(
     State(state): State<AppState>,
     ctx: PageCtx,
     session: MaybeSession,
+    hx: HxRequest,
+    Query(q): Query<TreeQuery>,
     raw: RawRepoPath,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let (ns, repo, rest) = params(&raw);
     let a = access(&state, &subject, &ns, &repo).await?;
     let r = resolve(&state, &a, &rest).await?;
-    tree_page(&state, ctx, &subject, &a, r, false).await
+    tree_page(&state, ctx, &subject, &a, r, (false, hx, q.poll)).await
 }
 
 /// One line of a file view.

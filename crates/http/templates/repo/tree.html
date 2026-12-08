@@ -7,21 +7,8 @@
 <div class="stack">
 {% include "repo/ref_line.html" %}
 {% include "repo/crumbs.html" %}
-<div class="table-wrap table-boxed" tabindex="0" role="region" aria-label="Files">
-<table class="table file-list">
-  <caption class="visually-hidden">Files and directories</caption>
-  <thead><tr><th scope="col">Name</th><th scope="col">Type</th></tr></thead>
-  <tbody>
-  {%- for e in entries %}
-    <tr>
-      <td><a href="{{ e.href }}">{% call m::icon(ctx, e.icon) %}{% endcall %} {{ e.name }}</a></td>
-      <td class="text-secondary">{{ e.kind }}</td>
-    </tr>
-  {%- endfor %}
-  </tbody>
-</table>
-</div>
-<p><a href="{{ commits_href }}">History</a></p>
+{% include "repo/tree_files.html" %}
+<p class="button-row"><a class="button" href="{{ commits_href }}">{% call m::icon(ctx, "history") %}{% endcall %}History</a></p>
 </div>
 {%- if let Some(r) = readme %}
 <section class="section readme" aria-labelledby="readme-heading">

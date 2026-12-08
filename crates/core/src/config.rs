@@ -426,6 +426,9 @@ pub struct Limits {
     /// The longest one repository maintenance run may take, regular or
     /// deep; also its lease.
     pub repo_maintenance_timeout: Dur,
+    /// Computing a tree view's last change per entry in the request; past
+    /// it a background job finishes it.
+    pub tree_last_change_timeout: Dur,
     /// Outdated readiness snapshots one merge request list view computes
     /// before grouping; any more are grouped as not computed yet.
     pub mr_list_readiness_rebuilds: usize,
@@ -533,6 +536,7 @@ impl Default for Limits {
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
             repo_maintenance_timeout: Dur::secs(3600),
+            tree_last_change_timeout: Dur::secs(2),
             mr_list_readiness_rebuilds: 100,
             saved_views_per_repo: 20,
             mr_group_members: 10,

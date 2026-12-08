@@ -128,6 +128,10 @@ impl Services {
         }
         self.check_revision_pins(id, repair, &mut check).await?;
         check.readiness_differences = self.check_readiness(id, repair).await?;
+        // Derived data that's simply computed again.
+        if repair {
+            slath_db::tree_last_changes::delete_repo(&self.pool, id).await?;
+        }
         if repair && check.readiness_differences > 0 {
             check.repaired = true;
         }

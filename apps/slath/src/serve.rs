@@ -221,6 +221,9 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                             Ok(_) => {}
                             Err(e) => tracing::warn!(error = %e, "deleting expired context records failed"),
                         }
+                        if let Err(e) = svc.prune_tree_last_changes().await {
+                            tracing::warn!(error = %e, "pruning cached last changes failed");
+                        }
                         match svc.collect_blobs().await {
                             Ok(c) if c.blobs + c.orphans > 0 => {
                                 tracing::info!(blobs = c.blobs, orphans = c.orphans, "deleted unused files");

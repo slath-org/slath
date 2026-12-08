@@ -1,0 +1,34 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{#- A tree view's entries with the commit that last changed each (Weave:
+    table). While those are computed, the table reloads itself with htmx;
+    without scripts, a Reload link does it. -#}
+<div id="files" class="stack"
+  {%- if let Some((Some(url), _)) = files.computing %} hx-get="{{ url }}" hx-trigger="load delay:2s" hx-target="this" hx-swap="outerHTML" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+<div class="table-wrap table-boxed" tabindex="0" role="region" aria-label="Files"{% if files.computing.is_some() %} aria-busy="true"{% endif %}>
+<table class="table file-list">
+  <caption class="visually-hidden">Files and directories</caption>
+  <thead><tr><th scope="col">Name</th><th scope="col">Last change</th><th scope="col"><span class="visually-hidden">When</span></th></tr></thead>
+  <tbody>
+  {%- for e in files.entries %}
+    <tr>
+      <td><a href="{{ e.href }}">{% call m::icon(ctx, e.icon) %}{% endcall %}<span class="visually-hidden">{{ e.kind }}: </span>{{ e.name }}</a></td>
+      {%- if let Some(l) = e.last %}
+      <td><a class="text-secondary" href="{{ l.href }}">{{ l.subject }}</a></td>
+      <td class="text-secondary">{% call c::time(l.when) %}{% endcall %}</td>
+      {%- else if files.computing.is_some() %}
+      <td class="text-secondary">Computing…</td><td></td>
+      {%- else %}
+      <td></td><td></td>
+      {%- endif %}
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- if let Some((None, page)) = files.computing %}
+<p class="text-secondary">The last changes take longer than usual. <a href="{{ page }}">Reload</a></p>
+{%- else if let Some((Some(_), page)) = files.computing %}
+<noscript><p class="text-secondary">The last changes are being computed. <a href="{{ page }}">Reload</a></p></noscript>
+{%- endif %}
+</div>

@@ -113,6 +113,13 @@ impl Services {
                 async move { s.run_import(&job).await }
             }
         })
+        .handle(crate::tree_last_changes::TREE_LAST_CHANGES, {
+            let s = self.clone();
+            move |job: LeasedJob| {
+                let s = s.clone();
+                async move { s.run_tree_last_changes(&job).await }
+            }
+        })
         .handle(REPO_MAINTENANCE, {
             let s = self.clone();
             move |job: LeasedJob| {

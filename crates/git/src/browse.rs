@@ -1113,3 +1113,117 @@ mod tree_file_tests {
         assert!(super::parse_tree_files(b"garbage\0").is_err());
     }
 }
+
+/// The commit that last changed an entry of a directory, with its subject
+/// and committer time.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LastChange {
+    /// The entry's name in the directory.
+    #[serde(with = "serde_bytes_b64")]
+    pub name: Vec<u8>,
+    pub commit: String,
+    pub subject: String,
+    /// Committer time, Unix seconds.
+    pub time: i64,
+}
+
+/// Entry names are bytes; JSON keeps them as base64.
+mod serde_bytes_b64 {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+
+    pub fn serialize<S: serde::Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(b))
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let s: String = serde::Deserialize::deserialize(d)?;
+        STANDARD.decode(s).map_err(serde::de::Error::custom)
+    }
+}
+
+/// The commit that last changed each entry of `dir` at `commit`
+/// (`git last-modified`), with subjects and times, within `timeout`.
+/// Entries come back in Git's order; the caller sorts.
+pub async fn last_changes(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+    dir: &RepoPath,
+    timeout: std::time::Duration,
+) -> Result<Vec<LastChange>, GitError> {
+    let started = std::time::Instant::now();
+    let mut inv = runner
+        .repo(git_dir)
+        .args(["last-modified", "-z", "--end-of-options", commit.as_str()])
+        .timeout(timeout);
+    let prefix_len = if dir.is_root() {
+        0
+    } else {
+        let mut spec = b":(literal)".to_vec();
+        spec.extend_from_slice(dir.as_bytes());
+        spec.push(b'/');
+        inv = inv.arg("--").arg_bytes(&spec);
+        dir.as_bytes().len() + 1
+    };
+    let out = inv.run().await?;
+    let mut found: Vec<(Vec<u8>, String)> = Vec::new();
+    for rec in out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty()) {
+        let Some(tab) = rec.iter().position(|b| *b == b'\t') else {
+            continue;
+        };
+        let (oid, path) = (&rec[..tab], &rec[tab + 1..]);
+        let Some(name) = path.get(prefix_len..) else {
+            continue;
+        };
+        found.push((name.to_vec(), String::from_utf8_lossy(oid).into_owned()));
+    }
+    // One read for every distinct commit's subject and time.
+    let mut oids: Vec<&str> = found.iter().map(|(_, c)| c.as_str()).collect();
+    oids.sort_unstable();
+    oids.dedup();
+    let mut info = std::collections::HashMap::new();
+    if !oids.is_empty() {
+        let stdin: Vec<u8> = oids
+            .iter()
+            .flat_map(|o| [o.as_bytes(), b"\n"].concat())
+            .collect();
+        let out = runner
+            .repo(git_dir)
+            .args([
+                "log",
+                "--no-walk=unsorted",
+                "--stdin",
+                "-z",
+                "--format=%H%x00%ct%x00%s",
+            ])
+            .stdin(stdin)
+            .timeout(timeout.saturating_sub(started.elapsed()))
+            .run()
+            .await?;
+        let fields: Vec<&[u8]> = out.stdout.split(|b| *b == 0).collect();
+        for c in fields.chunks(3) {
+            if let [h, t, s] = c {
+                let time = std::str::from_utf8(t)
+                    .ok()
+                    .and_then(|t| t.trim().parse().ok());
+                info.insert(
+                    String::from_utf8_lossy(h).trim().to_owned(),
+                    (time.unwrap_or(0), String::from_utf8_lossy(s).into_owned()),
+                );
+            }
+        }
+    }
+    Ok(found
+        .into_iter()
+        .map(|(name, commit)| {
+            let (time, subject) = info.get(&commit).cloned().unwrap_or_default();
+            LastChange {
+                name,
+                commit,
+                subject,
+                time,
+            }
+        })
+        .collect())
+}

@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Folders show the commit that last changed each file and folder, and when; slow ones fill in by themselves.
 - Every folder shows its own README, with relative links and images that work from that folder.
 - `slath doctor` warns about repositories whose maintenance failed or left many packs or loose objects; metrics show maintenance results.
 - A required check can apply to some projects, path classes, or globs (`ci/web when web, docs/**`); elsewhere it isn't required.
