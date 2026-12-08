@@ -42,7 +42,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>At the top of a decision page and again where the person acts: a headline, a reason, one primary action chosen for the viewer, and the requirements as status lines. A requirement that isn't done opens in place to its fix and its evidence.</dd>
   <dt>Markup</dt><dd><code>section.readiness.tone-*</code> with <code>.readiness-head</code> (icon, <code>h2.readiness-title</code>, reason, action) and <code>ul.requirements</code> of <code>li.requirement</code>; an open one is a <code>details</code> whose summary ends with the turning chevron.</dd>
-  <dt>Variants</dt><dd>The three tones; with or without an action (no action in the merge box's copy). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines.</dd>
+  <dt>Variants</dt><dd>The three tones; with or without an action (no action in the merge box's copy). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines. Required checks that don't apply fold into one last, muted row, <code>li.requirement.tone-skipped</code> with a dashed circle, that opens to the reason for each.</dd>
   <dt>Accessibility</dt><dd>A section named by its headline (the card headline, 18 px, keeps its <code>h2</code> level). No progress bars: they rely on color and hide which item failed.</dd>
   <dt>Not for</dt><dd>Pages where nothing is decided.</dd>
 </dl>
@@ -83,6 +83,15 @@
       <details>
         <summary>{% call m::tone_icon(ctx, "blocking") %}{% endcall %}<span>The check build failed.<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
         <p class="requirement-fix">Fix the failure and push again.</p>
+      </details>
+    </li>
+    <li class="requirement tone-skipped">
+      <details>
+        <summary>{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Not required: </span><span>Not required here: ci/docs, ci/web<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
+        <ul class="requirement-fix plain-list" aria-label="Checks not required">
+          <li>ci/docs: not required, as nothing in docs/** changed.</li>
+          <li>ci/web: not required, as nothing in web changed.</li>
+        </ul>
       </details>
     </li>
   </ul>
