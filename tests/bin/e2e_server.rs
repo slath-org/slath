@@ -857,8 +857,9 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
 }
 
 /// The private repository alice/mono: a Cargo workspace with two members,
-/// one renamed and described in `.slath/projects.toml`, and an owner file,
-/// for the Projects pages. Its own work tree, so alice/demo's stays as it
+/// one renamed and described in `.slath/projects.toml`, an owner file, and
+/// a required check per project, for the Projects pages and conditional
+/// checks. Its own work tree, so alice/demo's stays as it
 /// is.
 fn seed_projects(server: &TestServer, git: &GitClient) {
     let mut alice = server.login("alice", PASSWORD);
@@ -905,6 +906,24 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
         name: "mono",
     });
     git.ok(w, &["push", "-q", &url, "main"]);
+    let token = slath_tests::http::create_token(&mut alice, "mono", &["repo:write", "mrs:write"]);
+    let mut api = server.client();
+    // Checks for one project each: !1 needs ci/engine, not ci/web.
+    let r = api.api(
+        "POST",
+        "/api/v1/repos/alice/mono/protections",
+        Some(&token),
+        Some(&serde_json::json!({
+            "pattern": "main",
+            "required_approvals": 0,
+            "required_status_contexts": ["ci/engine", "ci/web"],
+            "status_applies_to": {
+                "ci/engine": {"projects": ["engine"]},
+                "ci/web": {"projects": ["web"]},
+            },
+        })),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
     // "Simplify the evaluator" (!1): touches engine.
     git.ok(w, &["switch", "-q", "-c", "simplify"]);
     std::fs::write(
@@ -914,8 +933,6 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
     .unwrap();
     git.ok(w, &["commit", "-qam", "Simplify the evaluator"]);
     git.ok(w, &["push", "-q", &url, "simplify"]);
-    let token = slath_tests::http::create_token(&mut alice, "mono", &["repo:write", "mrs:write"]);
-    let mut api = server.client();
     let r = api.api(
         "POST",
         "/api/v1/repos/alice/mono/merge-requests",

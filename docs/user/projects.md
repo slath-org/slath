@@ -69,6 +69,10 @@ defines the project now. The API takes the same as `project=<name>` on
 `GET …/merge-requests`; a name that isn't a project is an error there,
 and in the list a notice says so.
 
+Branch protection can require a check only for merge requests that touch
+a project: `ci/web when web` in its **Required status checks** (see
+[Checks for one part of a repository](merge-requests.md#checks-for-one-part-of-a-repository)).
+
 ## Watching a project
 
 **Watch** on a project's page notifies you, as watching the repository

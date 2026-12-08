@@ -106,7 +106,8 @@ pub struct Requirement {
     pub state: &'static str,
     /// How the merge box shows it: `done`, `waiting` (normal, nothing is
     /// wrong yet: a draft, missing approvals, checks running), or
-    /// `blocking` (something must change).
+    /// `blocking` (something must change); `skipped` for a required check
+    /// that doesn't apply here (met).
     pub tone: &'static str,
     pub reason: String,
     /// What fixes it, in words (e.g. "Mark as ready").
@@ -502,6 +503,7 @@ impl Services {
                     context,
                     reporters: None,
                     applies_to: None,
+                    why: None,
                 }),
             }
         }
@@ -509,15 +511,12 @@ impl Services {
         Ok(e)
     }
 
-    /// The status contexts the target branch requires.
+    /// The status contexts the target branch requires of the merge
+    /// request, those its diff doesn't need left out.
     pub async fn mr_required_contexts(&self, m: &MergeRequest) -> Result<Vec<String>> {
-        Ok(self
-            .effective_for(m)
-            .await?
-            .required_checks
-            .into_iter()
-            .map(|c| c.context)
-            .collect())
+        let mut eff = self.effective_for(m).await?;
+        self.scope_checks_of(m, &mut eff).await?;
+        Ok(eff.required_checks.into_iter().map(|c| c.context).collect())
     }
 
     /// Submits a review of the current revision, or with `change` (its
@@ -1339,7 +1338,10 @@ impl Services {
         if let Some(r) = applied.requirement.clone() {
             reqs.push(r);
         }
-        let eff = applied.eff.clone();
+        let mut eff = applied.eff.clone();
+        let not_required = self
+            .scope_checks(&a.repo, (m, lands, prefix.map(|p| p.len)), &mut eff)
+            .await?;
         let one_maintainer = self.one_maintainer(&a.repo, &eff).await?;
         let review = self
             .review_requirements(a, m, &eff, prefix.map(|p| p.len), &|id| applied.needed(id))
@@ -1502,6 +1504,7 @@ impl Services {
             by_policy.push("statuses");
         }
         reqs.extend(checks);
+        reqs.extend(not_required);
         if eff.require_resolved_threads {
             let (open, later) = self
                 .unresolved_threads_upto(m, prefix.map(|p| p.changes.as_slice()))

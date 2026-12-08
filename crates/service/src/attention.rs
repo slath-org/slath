@@ -33,8 +33,10 @@ impl Services {
         if m.head_oid.is_none() {
             return Ok(false);
         }
+        let mut eff = eff.clone();
+        self.scope_checks_of(m, &mut eff).await?;
         Ok(self
-            .check_requirements(m, eff, true)
+            .check_requirements(m, &eff, true)
             .await?
             .iter()
             .all(|r| r.state == "met"))

@@ -5,6 +5,8 @@
 //! check ran), and which reports satisfy a merge request's required checks
 //! (spec/07 commit statuses, spec/05 verdicts and requirements).
 
+use std::fmt::Write as _;
+
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::UserId;
 use slath_db::merge_requests::MergeRequest;
@@ -584,6 +586,13 @@ impl Services {
                     }),
                 },
             });
+        }
+        // A check its entry would leave out, required as a name it lists
+        // isn't in effect, says so.
+        for (r, c) in out.iter_mut().zip(&eff.required_checks) {
+            if let Some(why) = &c.why {
+                let _ = write!(r.reason, " Required, as {why}.");
+            }
         }
         Ok((out, by_policy))
     }

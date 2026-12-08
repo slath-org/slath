@@ -15,7 +15,7 @@ const PATHS_TOML: &[u8] =
     b"[migration]\npaths = [\"db/migrations/**\"]\n\n[docs]\npaths = [\"docs/**\"]\n";
 
 /// Opens a merge request for `branch` and waits for its first revision.
-fn open(s: &TestServer, token: &str, branch: &str) -> String {
+pub(crate) fn open(s: &TestServer, token: &str, branch: &str) -> String {
     let r = api(
         s,
         token,
@@ -55,7 +55,7 @@ fn protect(s: &TestServer, alice: &str, pattern: &str, tiers: &Value) -> slath_t
     )
 }
 
-fn mergeability(s: &TestServer, token: &str, path: &str, upto: Option<&str>) -> Value {
+pub(crate) fn mergeability(s: &TestServer, token: &str, path: &str, upto: Option<&str>) -> Value {
     let q = upto
         .map(|c| format!("?upto_change={c}"))
         .unwrap_or_default();
@@ -92,7 +92,13 @@ fn repo(s: &TestServer, git: &GitClient, d: &std::path::Path) -> (std::path::Pat
 }
 
 /// A branch off main with one commit per `(path, contents)`.
-fn stack(git: &GitClient, w: &std::path::Path, url: &str, branch: &str, files: &[(&str, &[u8])]) {
+pub(crate) fn stack(
+    git: &GitClient,
+    w: &std::path::Path,
+    url: &str,
+    branch: &str,
+    files: &[(&str, &[u8])],
+) {
     git.ok(w, &["switch", "-q", "-C", branch, "main"]);
     for (i, (path, body)) in files.iter().enumerate() {
         write(w, path, body);

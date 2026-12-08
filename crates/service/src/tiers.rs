@@ -229,6 +229,7 @@ fn add_checks(eff: &mut Effective, checks: &[tiers::Check]) {
                 context: c.context.clone(),
                 reporters: list,
                 applies_to: None,
+                why: None,
             }),
         }
     }
@@ -288,6 +289,7 @@ impl Services {
                     context: (*ctx).to_owned(),
                     reporters: None,
                     applies_to: None,
+                    why: None,
                 });
             for s in all.iter().filter(|s| s.context == *ctx) {
                 if self.not_counting(m, &check, s.reporter_id).await?.is_none() {

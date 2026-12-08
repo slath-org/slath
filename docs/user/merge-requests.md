@@ -941,6 +941,35 @@ shows it, with the reporter and why a status didn't count:
 - never the author's own statuses, or those of bots the author owns;
 - if the rule lists reporters for the context, only theirs.
 
+### Checks for one part of a repository
+
+In a repository with several projects, a check often covers only one
+of them. Branch protection can say so after `when`, in the **Required
+status checks** field:
+
+```text
+ci/web when web, docs/**
+ci/api by ci-bot when api
+```
+
+Each word is a [project](projects.md) or a [path class](#path-classes) of
+the default branch, or else a glob such as `docs/**`. Saving refuses a
+name that's neither; for a directory, write a glob. The check is then
+required only when the merge request changes a file there: in its whole
+diff, or in one of its changes, so a change that a later one undoes still
+counts. Otherwise the merge box says "ci/web: not required, as nothing in
+web or docs/** changed.", and a status of that check, even a failing one,
+doesn't hold the merge request up. Landing part of a stack asks only what
+that part changes.
+
+Projects and classes are read from the default branch, so a merge
+request can't move itself out of a check. If the default branch no
+longer defines one the rule names, the check is required everywhere,
+and the merge box says why. A check that another rule for the branch, a
+review tier, or a work order requires without `when` is always
+required. The API takes the same as `status_applies_to`, with
+`projects`, `classes`, and `paths` per context.
+
 A status can point at code with up to 50 line annotations (findings), for
 example a linter's warnings or an evaluator's comments:
 

@@ -1632,9 +1632,23 @@ struct Card {
     unviewed_href: String,
     /// The areas of the owners requirement, for its row.
     owner_areas: Vec<slath_service::owners::OwnerArea>,
+    /// Required checks that don't apply here, each with why: one folded
+    /// row, so a monorepo's many checks don't crowd the card.
+    skipped: Vec<String>,
 }
 
 impl Card {
+    /// The folded row of the checks that don't apply: "Not required here:
+    /// ci/db, ci/web".
+    fn skipped_summary(&self) -> String {
+        let names: Vec<&str> = self
+            .skipped
+            .iter()
+            .filter_map(|r| r.split_once(": ").map(|(c, _)| c))
+            .collect();
+        format!("Not required here: {}", names.join(", "))
+    }
+
     /// The files not viewed by an approver that the card names.
     fn unviewed_shown(&self) -> &[String] {
         // "and 1 more" would take the place of the one file it hides.
@@ -1676,7 +1690,18 @@ struct Viewer {
     take: bool,
 }
 
-fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, base: &str) -> Card {
+fn card(
+    m: &MergeRequest,
+    mut mb: Mergeability,
+    v: &Viewer,
+    since: Option<usize>,
+    base: &str,
+) -> Card {
+    let (skipped, rows): (Vec<_>, Vec<_>) = std::mem::take(&mut mb.requirements)
+        .into_iter()
+        .partition(|r| r.tone == "skipped");
+    mb.requirements = rows;
+    let skipped: Vec<String> = skipped.into_iter().map(|r| r.reason).collect();
     let link = |label, icon, anchor: &str| {
         Some(NextAction {
             label,
@@ -1711,6 +1736,7 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
         all_unviewed: false,
         unviewed_href: unviewed_href.clone(),
         owner_areas: owner_areas.clone(),
+        skipped: skipped.clone(),
     };
     match m.state.as_str() {
         "merged" => {
@@ -1808,6 +1834,7 @@ fn card(m: &MergeRequest, mb: Mergeability, v: &Viewer, since: Option<usize>, ba
         all_unviewed: false,
         unviewed_href,
         owner_areas,
+        skipped,
     }
 }
 
@@ -5305,6 +5332,7 @@ mod tests {
             all_unviewed: all,
             unviewed_href: String::new(),
             owner_areas: Vec::new(),
+            skipped: Vec::new(),
         }
     }
 

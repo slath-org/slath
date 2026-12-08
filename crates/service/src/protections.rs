@@ -24,6 +24,9 @@ pub struct RequiredCheck {
     pub reporters: Option<Vec<UserId>>,
     /// What it applies to; `None`: always required.
     pub applies_to: Option<AppliesTo>,
+    /// Why it's required though its entry limits it: a name the entry
+    /// lists isn't in effect on the default branch.
+    pub why: Option<String>,
 }
 
 /// A path class whose changes need an approval by one of `users` or a
@@ -312,6 +315,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
                     context: ctx.clone(),
                     reporters: list,
                     applies_to: scope,
+                    why: None,
                 }),
             }
         }

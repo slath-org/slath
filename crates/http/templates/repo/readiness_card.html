@@ -25,7 +25,7 @@
     {%- endif %}
     {%- endif %}
   </div>
-  {%- if !h.card.rows.is_empty() %}
+  {%- if !h.card.rows.is_empty() || !h.card.skipped.is_empty() %}
   <ul class="requirements">
   {%- for r in h.card.rows %}
     {%- let coverage = r.key == "approvals" && !h.card.unviewed.is_empty() %}
@@ -61,6 +61,18 @@
       {%- endif %}
     </li>
   {%- endfor %}
+  {%- if !h.card.skipped.is_empty() %}
+    <li class="requirement tone-skipped">
+      <details>
+        <summary>{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Not required: </span><span>{{ h.card.skipped_summary() }}<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
+        <ul class="requirement-fix plain-list" aria-label="Checks not required">
+        {%- for s in h.card.skipped %}
+          <li>{{ s }}</li>
+        {%- endfor %}
+        </ul>
+      </details>
+    </li>
+  {%- endif %}
   </ul>
   {%- endif %}
 </section>
