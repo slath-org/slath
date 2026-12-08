@@ -26,13 +26,16 @@ pub const REPO_CONFIG: &[(&str, &str)] = &[
     ("transfer.hideRefs", "refs/slath"),
     ("gc.auto", "0"),
     ("uploadpack.allowFilter", "true"),
+    // Partial clones by `blob:none`, `blob:limit`, and `tree:0`, but not by
+    // `sparse:oid`, which makes the server read a blob the client names.
+    ("uploadpackfilter.sparse:oid.allow", "false"),
     ("uploadpack.allowAnySHA1InWant", "false"),
 ];
 
 /// Version of [`REPO_CONFIG`]. Bump it when the config changes: a
 /// background migration named after it re-applies the config to every
 /// existing repository (`slath.configVersion` records what a repository has).
-pub const REPO_CONFIG_VERSION: u32 = 1;
+pub const REPO_CONFIG_VERSION: u32 = 2;
 
 /// Writes [`REPO_CONFIG`] and the config version into a repository unless
 /// it already has the current version. Returns whether it wrote anything.

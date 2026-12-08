@@ -42,6 +42,7 @@ mod jj_prediction;
 mod landed;
 mod ledger;
 mod lessons;
+mod maintenance;
 mod merge;
 mod merge_requests;
 mod mergeability;

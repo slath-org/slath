@@ -54,5 +54,9 @@ severity = "recommended"
 text = "Bazel's MODULE.bazel, MODULE.bazel.lock, WORKSPACE, WORKSPACE.bazel, and WORKSPACE.bzlmod files, in any directory, now count as dependency files: they appear in the Dependencies fact and the built-in dependencies path class. Branch protection rules on that class now also apply to changes of these files."
 
 [[background_migration]]
+name = "repo_config_v2"
+impact = "Repositories it hasn't reached yet still serve partial clones with sparse:oid filters"
+
+[[background_migration]]
 name = "mr_revision_dirs"
 impact = "Filtering merge requests by project misses older merge requests until it finishes; the list says so meanwhile"

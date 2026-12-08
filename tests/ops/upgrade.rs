@@ -234,7 +234,7 @@ fn conf_ops_07_upgrade_then_restore_the_pre_upgrade_backup() {
     let start = std::time::Instant::now();
     while srv
         .db
-        .query_one("SELECT state FROM background_migrations WHERE name = 'repo_config_v1'")
+        .query_one("SELECT state FROM background_migrations WHERE name = 'repo_config_v2'")
         != "done"
     {
         assert!(start.elapsed().as_secs() < 90, "{}", srv.log());

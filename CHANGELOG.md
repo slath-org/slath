@@ -175,6 +175,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Partial clones with a `sparse:oid` filter are refused; `blob:none`, `blob:limit`, and `tree:0` clones keep working.
 - Explore lists internal repositories and those you belong to when you're signed in, not only public ones; site administrators see what their own access gives them.
 - Text a work order's content trust withholds now says why in its placeholder, `"reason": "content_trust"`, as withheld merge requests and images do.
 - Context records whose initiating person was deleted show a deleted user instead of the name.

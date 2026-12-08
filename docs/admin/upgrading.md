@@ -228,6 +228,12 @@ same way, but you have to rename those yourself.
   and the built-in path class `dependencies`, so branch protection rules
   on either now also apply to changes of these files. `slath upgrade
   --check` lists this step.
+- **Partial clones with `sparse:oid` filters are refused.** They make the
+  server read a file the client names as a sparse-checkout definition.
+  `blob:none`, `blob:limit`, and `tree:0` keep working, and so does
+  `git sparse-checkout` on a blobless clone. The background migration
+  `repo_config_v2` updates the configuration of existing repositories.
+  Nothing to do.
 - **Merge requests are filtered by project after a background
   migration.** Each revision now records the folders it changes, so lists
   can filter by [project](../user/projects.md). The background migration

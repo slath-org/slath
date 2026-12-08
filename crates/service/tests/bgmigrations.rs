@@ -63,7 +63,7 @@ async fn conf_ops_07_dependent_feature_shows_computing_until_done(pool: PgPool) 
     ));
     assert_eq!(
         svc.register_background_migrations().await.unwrap(),
-        vec!["repo_config_v1", "mr_revision_dirs", "test_counter"]
+        vec!["repo_config_v2", "mr_revision_dirs", "test_counter"]
     );
     assert!(
         svc.register_background_migrations()
@@ -86,7 +86,7 @@ async fn conf_ops_07_dependent_feature_shows_computing_until_done(pool: PgPool) 
     assert_eq!(counter.percent(), Some(100));
     // The repository config refresh (no repositories here) finished too.
     assert!(
-        svc.background_migration_done("repo_config_v1")
+        svc.background_migration_done("repo_config_v2")
             .await
             .unwrap()
     );
