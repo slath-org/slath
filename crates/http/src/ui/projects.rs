@@ -273,14 +273,9 @@ async fn project_subscription(
     Path((ns, repo, name)): Path<(String, String, String)>,
     Form(f): Form<WatchForm>,
 ) -> Result<Response, AppError> {
-    let watching = match f.state.as_str() {
-        "watching" => true,
-        "default" => false,
-        _ => return Err(AppError::bad_request("Unknown subscription state.")),
-    };
     state
         .services
-        .set_project_watch(&s.subject, &ns, &repo, &name, watching)
+        .set_project_watch(&s.subject, &ns, &repo, &name, &f.state)
         .await?;
     // The name may be any text when stopping, so it's encoded.
     let to = format!("/{ns}/{repo}/projects/{}", super::issues::enc(&name));

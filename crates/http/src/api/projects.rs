@@ -220,7 +220,8 @@ pub async fn get_project(
 
 #[derive(Deserialize, ToSchema)]
 pub struct ProjectSubscriptionBody {
-    /// `watching`.
+    /// `watching`; anything else is 422, after the checks of who may ask.
+    #[serde(default)]
     pub state: String,
 }
 
@@ -235,17 +236,15 @@ pub async fn watch_project(
     Path((ns, repo, name)): Path<(String, String, String)>,
     Json(b): Json<ProjectSubscriptionBody>,
 ) -> Result<StatusCode, AppError> {
-    if b.state != "watching" {
-        return Err(slath_service::ServiceError::invalid(
-            "state",
-            "unknown",
-            "Use watching, or DELETE to stop watching.",
-        )
-        .into());
-    }
+    // `default` is what DELETE does.
+    let to = if b.state == "watching" {
+        "watching"
+    } else {
+        ""
+    };
     state
         .services
-        .set_project_watch(&s, &ns, &repo, &name, true)
+        .set_project_watch(&s, &ns, &repo, &name, to)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -260,7 +259,7 @@ pub async fn unwatch_project(
 ) -> Result<StatusCode, AppError> {
     state
         .services
-        .set_project_watch(&s, &ns, &repo, &name, false)
+        .set_project_watch(&s, &ns, &repo, &name, "default")
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

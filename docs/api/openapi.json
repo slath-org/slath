@@ -19692,13 +19692,10 @@
       },
       "ProjectSubscriptionBody": {
         "type": "object",
-        "required": [
-          "state"
-        ],
         "properties": {
           "state": {
             "type": "string",
-            "description": "`watching`."
+            "description": "`watching`; anything else is 422, after the checks of who may ask."
           }
         }
       },

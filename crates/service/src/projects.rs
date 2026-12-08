@@ -508,23 +508,36 @@ impl Services {
 }
 
 impl Services {
-    /// Starts or stops the subject watching project `name` of a repository
-    /// they can read: they then hear, as watchers of the repository do, of
-    /// merge requests touching it and issues naming it. Starting needs a
-    /// project of the default branch now (404 otherwise); stopping works
-    /// for any name, so a watch outliving its project can end.
+    /// Starts (`state` `watching`) or stops (`default`) the subject
+    /// watching project `name` of a repository they can read: they then
+    /// hear, as watchers of the repository do, of merge requests touching
+    /// it and issues naming it. Starting needs a project of the default
+    /// branch now (404 otherwise); stopping works for any name, so a watch
+    /// outliving its project can end. Another state is 422 `state`, after
+    /// the checks of who may ask.
     pub async fn set_project_watch(
         &self,
         subject: &Subject,
         ns: &str,
         repo: &str,
         name: &str,
-        watching: bool,
+        state: &str,
     ) -> Result<()> {
         let user = crate::tokens::user_with_scope(subject, slath_core::authz::Scope::UserWrite)?;
         let a = self
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
+        let watching = match state {
+            "watching" => true,
+            "default" => false,
+            _ => {
+                return Err(ServiceError::invalid(
+                    "state",
+                    "unknown",
+                    "Use watching, or stop watching.",
+                ));
+            }
+        };
         if watching
             && self
                 .projects_of(&a.repo)
