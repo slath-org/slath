@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET maintenance_runs = maintenance_runs + 1,\n                maintenance_lease_until = NULL, health = $2\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb5ebbec170e1598e35c4fa6d7f43de39df02f3f3381047a4b7099935061cb86"
+}

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Repository maintenance: gc after pushes, size accounting, soft quota.
+//! Repository maintenance: the geometric strategy after pushes, full
+//! repacks on their schedule (GIT-13), size and health accounting, soft
+//! quota.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -45,7 +47,7 @@ fn setup(s: &TestServer) -> (GitClient, tempfile::TempDir) {
 }
 
 #[test]
-fn maintenance_runs_after_fifty_pushes_and_keeps_internal_refs() {
+fn conf_git_13_a_deep_repack_after_fifty_pushes_keeps_internal_refs() {
     let s = TestServer::start();
     let (git, work) = setup(&s);
     let src = work.path().join("src");
@@ -100,8 +102,14 @@ fn maintenance_runs_after_fifty_pushes_and_keeps_internal_refs() {
         .status()
         .unwrap();
     assert!(status.success());
+    // A full repack is due: it removes what nothing reaches.
+    s.db.execute("UPDATE repositories SET deep_repacked_at = now() - interval '60 days'");
     push_many(&git, &src, &s.url(&DEMO), 1);
     wait_for(&s, "SELECT maintenance_runs::text FROM repositories", "1");
+    assert_eq!(
+        s.db.query_one("SELECT health->>'result' FROM repositories"),
+        "deep"
+    );
     let gone = git
         .cmd(&repo)
         .args(["cat-file", "-e", &orphan])
@@ -242,4 +250,210 @@ fn pushes_during_maintenance_succeed() {
         "true",
     );
     git.ok(&s.repo_path(&DEMO), &["fsck", "--no-dangling"]);
+}
+
+/// The files of the object store: names under `objects/pack`, and the
+/// commit-graph chain's graph files.
+fn pack_files(repo: &Path) -> Vec<String> {
+    std::fs::read_dir(repo.join("objects/pack"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// The Bloom filter version of each graph of the split commit-graph
+/// (`BDAT` chunk's first word); `None` for a graph without filters.
+fn bloom_versions(repo: &Path) -> Vec<Option<u32>> {
+    let dir = repo.join("objects/info/commit-graphs");
+    let chain =
+        std::fs::read_to_string(dir.join("commit-graph-chain")).expect("a split commit-graph");
+    chain
+        .lines()
+        .map(|h| {
+            let g = std::fs::read(dir.join(format!("graph-{h}.graph"))).unwrap();
+            assert_eq!(&g[..4], b"CGPH");
+            let chunks = usize::from(g[6]);
+            (0..chunks).find_map(|i| {
+                let at = 8 + i * 12;
+                (&g[at..at + 4] == b"BDAT").then(|| {
+                    let off =
+                        usize::try_from(u64::from_be_bytes(g[at + 4..at + 12].try_into().unwrap()))
+                            .unwrap();
+                    u32::from_be_bytes(g[off..off + 4].try_into().unwrap())
+                })
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn conf_git_13_regular_maintenance_writes_bitmaps_and_bloom_filters() {
+    let s = TestServer::start();
+    let (git, work) = setup(&s);
+    let src = work.path().join("src");
+    let repo = s.repo_path(&DEMO);
+    push_many(&git, &src, &s.url(&DEMO), 49);
+    wait_for(&s, "SELECT maintenance_runs::text FROM repositories", "1");
+    assert_eq!(
+        s.db.query_one("SELECT health->>'result' FROM repositories"),
+        "ran",
+        "{}",
+        s.log()
+    );
+    let files = pack_files(&repo);
+    assert!(files.iter().any(|f| f == "multi-pack-index"), "{files:?}");
+    assert!(
+        files
+            .iter()
+            .any(|f| f.starts_with("multi-pack-index-") && f.ends_with(".bitmap")),
+        "{files:?}"
+    );
+    let versions = bloom_versions(&repo);
+    assert!(!versions.is_empty());
+    assert!(versions.iter().all(|v| *v == Some(2)), "{versions:?}");
+    // The health record says the same.
+    assert_eq!(
+        s.db.query_one(
+            "SELECT concat_ws(' ', health->>'bitmap', ((health->>'loose_objects')::bigint = 0)::text, \
+             ((health->>'refs')::bigint >= 1)::text, (health->>'commit_graph_age_s' IS NOT NULL)::text) FROM repositories"
+        ),
+        "true true true true"
+    );
+    // Served as before: full and partial clones, and a push.
+    let d = tempfile::tempdir().unwrap();
+    for (i, filter) in [
+        "",
+        "--filter=blob:none",
+        "--filter=blob:limit=1",
+        "--filter=tree:0",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let dir = d.path().join(format!("c{i}"));
+        let mut args = vec!["clone", "-q"];
+        if !filter.is_empty() {
+            args.push(filter);
+        }
+        let url = s.url(&DEMO);
+        args.extend([url.as_str(), dir.to_str().unwrap()]);
+        git.ok(d.path(), &args);
+    }
+    push_many(&git, &src, &s.url(&DEMO), 1);
+    git.ok(&repo, &["fsck", "--connectivity-only", "--no-dangling"]);
+}
+
+#[test]
+fn conf_git_13_a_deep_repack_keeps_forks_and_recent_unreachable_objects() {
+    let s = TestServer::start();
+    let (git, work) = setup(&s);
+    let src = work.path().join("src");
+    let repo = s.repo_path(&DEMO);
+    push_many(&git, &src, &s.url(&DEMO), 5);
+    // A fork that hardlinks the parent's packs.
+    let mut alice = s.login("alice", slath_tests::server::PASSWORD);
+    let token = slath_tests::http::create_token(&mut alice, "fork", &["repo:write"]);
+    let r = s.client().api(
+        "POST",
+        "/api/v1/repos/alice/demo/forks",
+        Some(&token),
+        Some(&serde_json::json!({"namespace": "alice", "name": "copy"})),
+    );
+    assert_eq!(r.status, 202, "{}", r.body);
+    wait_for(
+        &s,
+        "SELECT count(*)::text FROM repositories WHERE state = 'active'",
+        "2",
+    );
+    // A recent unreachable object: kept, in a cruft pack.
+    git.ok(&src, &["checkout", "-q", "-b", "gone"]);
+    std::fs::write(src.join("gone.txt"), "soon unreachable\n").unwrap();
+    git.ok(&src, &["add", "."]);
+    git.ok(&src, &["commit", "-q", "-m", "gone"]);
+    let gone = git.ok(&src, &["rev-parse", "HEAD"]).trim().to_owned();
+    git.ok(&src, &["push", "-q", &s.url(&DEMO), "HEAD:refs/heads/gone"]);
+    git.ok(&src, &["push", "-q", &s.url(&DEMO), ":refs/heads/gone"]);
+    git.ok(&src, &["checkout", "-q", "main"]);
+    // Reflogs would keep it reachable.
+    git.ok(&repo, &["reflog", "expire", "--expire=now", "--all"]);
+    let parent =
+        s.db.query_one("SELECT id::text FROM repositories WHERE name = 'demo'");
+    s.db.execute(&format!(
+        "UPDATE repositories SET deep_repacked_at = now() - interval '60 days' WHERE id = '{parent}'"
+    ));
+    let runs = format!("SELECT maintenance_runs::text FROM repositories WHERE id = '{parent}'");
+    let before = s.db.query_one(&runs);
+    // 8 pushes so far: 42 more start maintenance.
+    push_many(&git, &src, &s.url(&DEMO), 42);
+    wait_for(&s, &runs, &(before.parse::<i32>().unwrap() + 1).to_string());
+    assert_eq!(
+        s.db.query_one(&format!(
+            "SELECT health->>'result' FROM repositories WHERE id = '{parent}'"
+        )),
+        "deep",
+        "{}",
+        s.log()
+    );
+    assert!(pack_files(&repo).iter().any(|f| f.ends_with(".mtimes")));
+    git.ok(&repo, &["cat-file", "-e", &gone]);
+    assert_ne!(
+        s.db.query_one(&format!(
+            "SELECT health->>'cruft_bytes' FROM repositories WHERE id = '{parent}'"
+        )),
+        "0"
+    );
+    git.ok(&repo, &["fsck", "--connectivity-only", "--no-dangling"]);
+    // The fork's hardlinked packs survive the parent's repack.
+    let fork = s.repo_path(&slath_tests::server::TestRepo {
+        namespace: "alice",
+        name: "copy",
+    });
+    git.ok(&fork, &["fsck", "--connectivity-only", "--no-dangling"]);
+    let d = tempfile::tempdir().unwrap();
+    let url = s.url(&slath_tests::server::TestRepo {
+        namespace: "alice",
+        name: "copy",
+    });
+    git.ok(d.path(), &["clone", "-q", &url, "c"]);
+    // A fork made after the repack links the new packs.
+    let r = s.client().api(
+        "POST",
+        "/api/v1/repos/alice/demo/forks",
+        Some(&token),
+        Some(&serde_json::json!({"namespace": "alice", "name": "later"})),
+    );
+    assert_eq!(r.status, 202, "{}", r.body);
+    wait_for(
+        &s,
+        "SELECT count(*)::text FROM repositories WHERE state = 'active'",
+        "3",
+    );
+    let later = s.repo_path(&slath_tests::server::TestRepo {
+        namespace: "alice",
+        name: "later",
+    });
+    git.ok(&later, &["fsck", "--connectivity-only", "--no-dangling"]);
+}
+
+#[test]
+fn conf_git_13_maintenance_stays_within_its_time_limit() {
+    let s = TestServer::start_full(&[DEMO], "[limits]\nrepo_maintenance_timeout = \"1ms\"\n");
+    let (git, work) = setup(&s);
+    let src = work.path().join("src");
+    let repo = s.repo_path(&DEMO);
+    s.db.execute("UPDATE repositories SET deep_repacked_at = now() - interval '60 days'");
+    push_many(&git, &src, &s.url(&DEMO), 49);
+    wait_for(&s, "SELECT maintenance_runs::text FROM repositories", "1");
+    assert_eq!(
+        s.db.query_one("SELECT health->>'result' FROM repositories"),
+        "failed"
+    );
+    // Nothing was lost, and the next run is a full repack again.
+    git.ok(&repo, &["fsck", "--connectivity-only", "--no-dangling"]);
+    assert_eq!(
+        s.db.query_one(
+            "SELECT (deep_repacked_at < now() - interval '30 days')::text FROM repositories"
+        ),
+        "true"
+    );
 }

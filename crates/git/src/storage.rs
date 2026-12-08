@@ -443,29 +443,208 @@ pub async fn maintenance_lock(
     .await
 }
 
-/// Repacks and prunes like `git gc`. Objects reachable from any ref,
-/// including Slath's internal `refs/slath/*`, are kept; unreachable ones
-/// only after two weeks.
+/// What a maintenance run did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Maintained {
+    /// `git maintenance is-needed` said there was nothing to do; the push
+    /// lock wasn't taken.
+    NotNeeded,
+    /// Pushes kept running for longer than the wait; nothing was done.
+    Busy,
+    /// The geometric run.
+    Ran,
+    /// The full repack.
+    Deep,
+}
+
+/// The tasks of a regular run.
+const TASKS: [&str; 4] = [
+    "--task=geometric-repack",
+    "--task=commit-graph",
+    "--task=pack-refs",
+    "--task=reflog-expire",
+];
+
+/// Git's settings for maintenance: bitmaps with the multi-pack index,
+/// changed-path Bloom filters (version 2) in the commit-graph, and
+/// unreachable objects kept for two weeks. The thresholds suit a server
+/// rather than Git's client defaults: a repack once 100 loose objects
+/// wait (Git: 6700), and the commit-graph for every new commit (Git:
+/// 100), so path-limited history always has its Bloom filters.
+fn maintenance_config(cmd: crate::runner::Invocation) -> crate::runner::Invocation {
+    cmd.config("maintenance.geometric-repack.auto", "100")
+        .config("maintenance.commit-graph.auto", "1")
+        .config("repack.writeBitmaps", "true")
+        .config("commitGraph.changedPaths", "true")
+        .config("commitGraph.changedPathsVersion", "2")
+        .config("gc.pruneExpire", "2.weeks.ago")
+}
+
+/// Maintains a repository for serving: with `deep`, a full repack with
+/// path-walk packing and cruft packs; otherwise the geometric strategy,
+/// only where `git maintenance is-needed` says so. Both keep a multi-pack
+/// index with a bitmap and a split commit-graph. Objects reachable from
+/// any ref, including Slath's internal `refs/slath/*`, are kept;
+/// unreachable ones only for two weeks.
 ///
-/// Runs only while no push does (see [`push_lock`]): `Ok(false)` when
-/// pushes kept running for longer than `wait`, and nothing was done.
+/// Runs only while no push does (see [`push_lock`]): [`Maintained::Busy`]
+/// when pushes kept running for longer than `wait`.
 pub async fn maintain(
     runner: &Runner,
     git_dir: &Path,
+    deep: bool,
     timeout: std::time::Duration,
     wait: std::time::Duration,
-) -> Result<bool, GitError> {
+) -> Result<Maintained, GitError> {
+    if !deep {
+        let needed = maintenance_config(runner.repo(git_dir))
+            .args(["maintenance", "is-needed", "--auto"])
+            .args(TASKS)
+            .timeout(timeout)
+            .output()
+            .await?
+            .status
+            .success();
+        if !needed {
+            return Ok(Maintained::NotNeeded);
+        }
+    }
     let Some(_lock) = maintenance_lock(git_dir, wait).await? else {
-        return Ok(false);
+        return Ok(Maintained::Busy);
     };
-    runner
+    let started = std::time::Instant::now();
+    if deep {
+        maintenance_config(runner.repo(git_dir))
+            .args([
+                "repack",
+                "-a",
+                "-d",
+                "-f",
+                "-q",
+                "--cruft",
+                "--cruft-expiration=2.weeks.ago",
+                "--path-walk",
+                "--write-midx",
+                "--write-bitmap-index",
+            ])
+            .timeout(timeout)
+            .run()
+            .await?;
+        // The repack expires packed objects; loose ones that nothing
+        // reaches go here, as `git gc` does.
+        runner
+            .repo(git_dir)
+            .args(["prune", "--expire=2.weeks.ago"])
+            .timeout(timeout.saturating_sub(started.elapsed()))
+            .run()
+            .await?;
+    }
+    let rest = timeout.saturating_sub(started.elapsed());
+    let mut run = maintenance_config(runner.repo(git_dir)).args(["maintenance", "run", "--quiet"]);
+    // Each task is incremental, so once `is-needed` says there is work
+    // they all run: Git's `--auto` estimates loose objects from one of
+    // 256 directories, which misses the few hundred a server collects
+    // between runs. After a full repack, only the other tasks.
+    run = if deep {
+        run.args(&TASKS[1..])
+    } else {
+        run.args(TASKS)
+    };
+    run.timeout(rest).run().await?;
+    Ok(if deep {
+        Maintained::Deep
+    } else {
+        Maintained::Ran
+    })
+}
+
+/// What a repository's object store looks like, for operators.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Health {
+    pub packs: u64,
+    pub loose_objects: u64,
+    /// Bytes of cruft packs (unreachable objects waiting to expire).
+    pub cruft_bytes: u64,
+    pub refs: u64,
+    /// The multi-pack index has a bitmap.
+    pub bitmap: bool,
+    /// Seconds since the commit-graph was written; `None` without one.
+    pub commit_graph_age_s: Option<u64>,
+    /// Seconds since the bitmap was written; `None` without one.
+    pub bitmap_age_s: Option<u64>,
+}
+
+/// Seconds since `path` was modified, if it exists.
+fn age(path: &Path) -> Option<u64> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    Some(modified.elapsed().map_or(0, |d| d.as_secs()))
+}
+
+/// The files of the object store that [`Health`] reads: cruft bytes,
+/// bitmap, bitmap age, commit-graph age.
+fn store_files(objects: &Path) -> (u64, bool, Option<u64>, Option<u64>) {
+    let pack = objects.join("pack");
+    let mut cruft = 0;
+    let mut bitmap_age: Option<u64> = None;
+    let mut midx_bitmap = false;
+    if let Ok(entries) = std::fs::read_dir(&pack) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if path.extension().is_some_and(|e| e == "mtimes") {
+                cruft += std::fs::metadata(path.with_extension("pack")).map_or(0, |m| m.len());
+            } else if name.starts_with("multi-pack-index-") && name.ends_with(".bitmap") {
+                midx_bitmap = true;
+                bitmap_age = age(&path);
+            }
+        }
+    }
+    let graph = [
+        objects.join("info/commit-graphs/commit-graph-chain"),
+        objects.join("info/commit-graph"),
+    ]
+    .iter()
+    .find_map(|p| age(p));
+    (cruft, midx_bitmap, bitmap_age, graph)
+}
+
+/// Measures a repository's object store.
+pub async fn health(runner: &Runner, git_dir: &Path) -> Result<Health, GitError> {
+    let counted = runner
         .repo(git_dir)
-        .config("gc.pruneExpire", "2.weeks.ago")
-        .args(["maintenance", "run", "--task=gc", "--quiet"])
-        .timeout(timeout)
+        .args(["count-objects", "-v"])
         .run()
         .await?;
-    Ok(true)
+    let text = String::from_utf8_lossy(&counted.stdout);
+    let value = |key: &str| {
+        text.lines()
+            .filter_map(|l| l.split_once(": "))
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let refs = runner
+        .repo(git_dir)
+        .args(["for-each-ref", "--format=."])
+        .run()
+        .await?
+        .stdout
+        .iter()
+        .filter(|b| **b == b'.')
+        .count();
+    let objects = git_dir.join("objects");
+    let (cruft_bytes, bitmap, bitmap_age_s, commit_graph_age_s) =
+        blocking(move || Ok(store_files(&objects))).await?;
+    Ok(Health {
+        packs: value("packs"),
+        loose_objects: value("count"),
+        cruft_bytes,
+        refs: u64::try_from(refs).unwrap_or(u64::MAX),
+        bitmap,
+        commit_graph_age_s,
+        bitmap_age_s,
+    })
 }
 
 /// Bytes on disk used by objects (`git count-objects -v`: loose, packed,

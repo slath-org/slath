@@ -423,6 +423,9 @@ pub struct Limits {
     /// The longest interdiff a merge request iteration response carries;
     /// the plain-text interdiff serves longer ones.
     pub iteration_interdiff_max_bytes: Bytes,
+    /// The longest one repository maintenance run may take, regular or
+    /// deep; also its lease.
+    pub repo_maintenance_timeout: Dur,
     /// Outdated readiness snapshots one merge request list view computes
     /// before grouping; any more are grouped as not computed yet.
     pub mr_list_readiness_rebuilds: usize,
@@ -529,6 +532,7 @@ impl Default for Limits {
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
+            repo_maintenance_timeout: Dur::secs(3600),
             mr_list_readiness_rebuilds: 100,
             saved_views_per_repo: 20,
             mr_group_members: 10,
@@ -622,6 +626,14 @@ pub struct Maintenance {
     pub deleted_repo_days: u32,
     #[serde(default = "default_audit_retention_days")]
     pub audit_retention_days: u32,
+    /// Days between full repacks of a repository with path-walk packing;
+    /// 0: never.
+    #[serde(default = "default_deep_repack_days")]
+    pub deep_repack_days: u32,
+}
+
+const fn default_deep_repack_days() -> u32 {
+    30
 }
 
 const fn default_reconcile_interval() -> Dur {
@@ -642,6 +654,7 @@ impl Default for Maintenance {
             reconcile_interval: default_reconcile_interval(),
             deleted_repo_days: default_deleted_repo_days(),
             audit_retention_days: default_audit_retention_days(),
+            deep_repack_days: default_deep_repack_days(),
         }
     }
 }

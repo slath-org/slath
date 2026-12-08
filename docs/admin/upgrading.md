@@ -228,6 +228,16 @@ same way, but you have to rename those yourself.
   and the built-in path class `dependencies`, so branch protection rules
   on either now also apply to changes of these files. `slath upgrade
   --check` lists this step.
+- **Repository maintenance changes strategy.** In place of `git gc`,
+  maintenance now merges packs step by step, keeps a multi-pack index
+  with a bitmap and a commit-graph with changed-path Bloom filters, and
+  repacks everything every 30 days (`[maintenance] deep_repack_days`).
+  Each repository's 30 days start with its first run after the upgrade,
+  so full repacks don't all happen at once. Unreachable objects can now
+  stay up to `deep_repack_days` plus two weeks, instead of two weeks.
+  The time limit of one run is `[limits] repo_maintenance_timeout`
+  (1 hour, as before). `slath doctor` reports repositories whose
+  maintenance needs a look (`repo.health`). Nothing to do.
 - **Partial clones with `sparse:oid` filters are refused.** They make the
   server read a file the client names as a sparse-checkout definition.
   `blob:none`, `blob:limit`, and `tree:0` keep working, and so does

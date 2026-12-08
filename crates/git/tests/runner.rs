@@ -399,3 +399,81 @@ async fn create_bare_is_atomic_under_cancellation() {
         }
     }
 }
+
+/// A commit with one file on `main`, from plumbing.
+async fn commit_on_main(f: &Fixture, text: &str) {
+    let blob = hash_object(f, "blob", text.as_bytes()).await;
+    let tree = f
+        .runner
+        .repo(&f.repo)
+        .args(["mktree"])
+        .stdin(format!("100644 blob {}\tfile\n", blob.as_str()).into_bytes())
+        .run()
+        .await
+        .unwrap();
+    let tree = String::from_utf8(tree.stdout).unwrap().trim().to_owned();
+    let parent = f
+        .runner
+        .repo(&f.repo)
+        .args(["rev-parse", "--verify", "--quiet", "refs/heads/main"])
+        .output()
+        .await
+        .unwrap();
+    let parent = String::from_utf8(parent.stdout).unwrap().trim().to_owned();
+    let mut cmd = f
+        .runner
+        .repo(&f.repo)
+        .config("user.name", "T")
+        .config("user.email", "t@example.org")
+        .args(["commit-tree", &tree, "-m", text]);
+    if !parent.is_empty() {
+        cmd = cmd.args(["-p", &parent]);
+    }
+    let commit = cmd.run().await.unwrap();
+    let commit = String::from_utf8(commit.stdout).unwrap().trim().to_owned();
+    f.runner
+        .repo(&f.repo)
+        .args(["update-ref", "refs/heads/main", &commit])
+        .run()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn maintenance_runs_only_when_git_says_it_is_needed() {
+    use slath_git::storage::{Maintained, health, maintain};
+    let f = fixture().await;
+    let (timeout, wait) = (Duration::from_secs(60), Duration::from_secs(5));
+    assert_eq!(
+        maintain(&f.runner, &f.repo, false, timeout, wait)
+            .await
+            .unwrap(),
+        Maintained::NotNeeded,
+        "an empty repository needs nothing"
+    );
+    for i in 0..3 {
+        commit_on_main(&f, &format!("change {i}")).await;
+    }
+    assert_eq!(
+        maintain(&f.runner, &f.repo, false, timeout, wait)
+            .await
+            .unwrap(),
+        Maintained::Ran
+    );
+    let h = health(&f.runner, &f.repo).await.unwrap();
+    assert_eq!((h.loose_objects, h.refs), (0, 1), "{h:?}");
+    assert!(h.bitmap && h.commit_graph_age_s.is_some(), "{h:?}");
+    // Nothing new: nothing to do.
+    assert_eq!(
+        maintain(&f.runner, &f.repo, false, timeout, wait)
+            .await
+            .unwrap(),
+        Maintained::NotNeeded
+    );
+    assert_eq!(
+        maintain(&f.runner, &f.repo, true, timeout, wait)
+            .await
+            .unwrap(),
+        Maintained::Deep
+    );
+}

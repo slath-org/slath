@@ -40,15 +40,50 @@ and, for administrators, the result.
 
 ## Maintenance
 
-Slath packs a repository's objects and removes unreachable ones older than
-two weeks (`git gc`) after every 50 pushes, and once a day if there were
-pushes. Pushes to a repository never run at the same time as its
-maintenance: a push that arrives meanwhile waits until it's done, which
-takes seconds for most repositories. Maintenance waits up to a minute for
-running pushes to finish; if they don't, it runs after the next pushes
-instead. The two lock files this uses, `slath-push.lock` and
-`slath-push-gate.lock` in each repository's directory, are empty and are
-safe to back up or leave in place.
+After every 50 pushes, and once a day if there were pushes, Slath tidies
+a repository's objects so it stays fast to serve, also when it's large:
+
+- Small packs are merged step by step (Git's geometric repacking), not
+  all into one each time, with a multi-pack index and its bitmap for
+  fast clones and fetches.
+- The commit-graph is updated in layers, with changed-path Bloom
+  filters, so history and blame for a path stay fast.
+- Every 30 days, the next run repacks everything with path-walk packing,
+  which finds better deltas in trees with many similar files.
+- Objects nothing references anymore are kept in a cruft pack for two
+  weeks, then removed by the next run that packs everything: at most
+  the full-repack interval plus two weeks after they became unreachable.
+  Objects reachable from any branch, tag, or merge request are never
+  removed.
+
+A run first asks Git whether there is anything to do, and when there
+isn't, it ends without holding up pushes. Otherwise pushes to the
+repository wait while it runs, which takes seconds for most
+repositories. Maintenance waits up to a minute for running pushes to
+finish; if they don't, it runs after the next pushes instead. The two
+lock files this uses, `slath-push.lock` and `slath-push-gate.lock` in
+each repository's directory, are empty and are safe to back up or leave
+in place.
+
+```toml
+[maintenance]
+deep_repack_days = 30              # full repack with path-walk packing; 0 never
+
+[limits]
+repo_maintenance_timeout = "1h"    # one run; past it the run stops and counts as failed
+```
+
+A run that stops at its time limit loses nothing: Git writes new packs
+before it removes old ones.
+
+**Health.** Each run measures the repository: packs, loose objects,
+cruft pack size, refs, whether there's a bitmap, the age of the bitmap
+and the commit-graph, and the run's result and duration.
+
+**Partial clones.** Clients may clone with `--filter=blob:none`,
+`--filter=blob:limit=<size>`, or `--filter=tree:0`, and combine them
+with `git sparse-checkout`. `sparse:oid` filters are refused: they make
+the server read a file the client names.
 
 ## Webhooks
 

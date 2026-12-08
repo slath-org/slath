@@ -685,24 +685,31 @@ pub async fn take_maintenance_lease(
     .await?)
 }
 
-/// Records a finished maintenance run and releases the lease. Pushes that
-/// arrived during the run stay counted.
+/// Records a finished maintenance run (also one that found nothing to do
+/// or failed) with its measurement, and releases the lease. Pushes that
+/// arrived during the run stay counted. `deep`: it was a full repack. The
+/// first run starts the schedule of full repacks.
 pub async fn finish_maintenance(
     exec: impl PgExecutor<'_>,
     id: RepoId,
-    counted: i32,
+    (counted, deep): (i32, bool),
     size_bytes: Option<i64>,
+    health: &serde_json::Value,
 ) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE repositories SET maintained_at = now(),
                 maintenance_runs = maintenance_runs + 1,
                 pushes_since_maintenance = greatest(pushes_since_maintenance - $2, 0),
                 size_bytes = coalesce($3, size_bytes),
-                maintenance_lease_until = NULL
+                maintenance_lease_until = NULL,
+                health = $4,
+                deep_repacked_at = CASE WHEN $5 THEN now() ELSE coalesce(deep_repacked_at, now()) END
          WHERE id = $1",
         id.as_uuid(),
         counted,
-        size_bytes
+        size_bytes,
+        health,
+        deep
     )
     .execute(exec)
     .await?;
@@ -712,17 +719,44 @@ pub async fn finish_maintenance(
 /// Ends a maintenance run that didn't get to run, because pushes kept
 /// going: releases the lease and counts the run, so the next push (or the
 /// daily schedule) enqueues a new one; pushes stay counted and
-/// `maintained_at` stays as it was.
-pub async fn skip_maintenance(exec: impl PgExecutor<'_>, id: RepoId) -> Result<(), DbError> {
+/// `maintained_at` stays as it was. The measurement is stored.
+pub async fn skip_maintenance(
+    exec: impl PgExecutor<'_>,
+    id: RepoId,
+    health: &serde_json::Value,
+) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE repositories SET maintenance_runs = maintenance_runs + 1,
-                maintenance_lease_until = NULL
+                maintenance_lease_until = NULL, health = $2
          WHERE id = $1",
-        id.as_uuid()
+        id.as_uuid(),
+        health
     )
     .execute(exec)
     .await?;
     Ok(())
+}
+
+/// Whether the repository's next maintenance run is a full repack: its
+/// last one is older than `days` (never: the schedule starts with the
+/// first run).
+pub async fn deep_repack_due(
+    exec: impl PgExecutor<'_>,
+    id: RepoId,
+    days: u32,
+) -> Result<bool, DbError> {
+    if days == 0 {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar!(
+        r#"SELECT coalesce(deep_repacked_at < now() - make_interval(days => $2), false) AS "due!"
+           FROM repositories WHERE id = $1"#,
+        id.as_uuid(),
+        i32::try_from(days).unwrap_or(i32::MAX)
+    )
+    .fetch_optional(exec)
+    .await?
+    .unwrap_or(false))
 }
 
 /// Stores a repository's measured size.

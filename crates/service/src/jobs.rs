@@ -18,8 +18,6 @@ pub const REPO_MAINTENANCE: &str = "repo.maintenance";
 
 /// Pushes after which a repository is maintained without waiting a day.
 pub const MAINTENANCE_PUSHES: i32 = 50;
-/// The longest a maintenance run may take; also its lease.
-const MAINTENANCE_TIMEOUT_SECS: u32 = 3600;
 
 fn repo_id(job: &LeasedJob) -> Result<RepoId, JobError> {
     job.payload
@@ -152,39 +150,55 @@ impl Services {
         Ok(n)
     }
 
-    /// Runs `git gc` on a repository and records its size. Never overlaps
-    /// with another run on the same repository (a lease in the database)
-    /// or with a push (a lock in the repository); returns `false` if
-    /// another run is in progress or pushes kept running. Git failures are
-    /// logged and end the run, which is retried after the next pushes.
+    /// Maintains a repository and records its health and size: the
+    /// geometric strategy where Git says it's needed, or a full repack when
+    /// one is due. Never overlaps with another run on the same repository
+    /// (a lease in the database) or with a push (a lock in the
+    /// repository); returns `false` if another run is in progress or
+    /// pushes kept running. Git failures are logged, measured, and end the
+    /// run, which is retried after the next pushes.
     pub async fn maintain_repo(&self, id: RepoId) -> Result<bool, JobError> {
-        let Some(counted) =
-            slath_db::repos::take_maintenance_lease(&self.pool, id, MAINTENANCE_TIMEOUT_SECS)
-                .await
-                .map_err(|e| JobError::Retry(e.to_string()))?
+        let timeout = self.config.limits.repo_maintenance_timeout.get();
+        let lease = u32::try_from(timeout.as_secs()).unwrap_or(u32::MAX).max(1);
+        let retry = |e: slath_db::DbError| JobError::Retry(e.to_string());
+        let Some(counted) = slath_db::repos::take_maintenance_lease(&self.pool, id, lease)
+            .await
+            .map_err(retry)?
         else {
             return Ok(false);
         };
+        let deep = slath_db::repos::deep_repack_due(
+            &self.pool,
+            id,
+            self.config.maintenance.deep_repack_days,
+        )
+        .await
+        .map_err(retry)?;
         let path = self.repo_path(id);
-        let timeout = std::time::Duration::from_secs(u64::from(MAINTENANCE_TIMEOUT_SECS));
-        tracing::info!(repo = %id, "repository maintenance started");
+        tracing::info!(repo = %id, deep, "repository maintenance started");
         let started = std::time::Instant::now();
         // Pushes finish within their idle timeout; new ones wait meanwhile.
         let wait = std::time::Duration::from_secs(60);
-        match slath_git::storage::maintain(&self.runner, &path, timeout, wait).await {
-            Ok(false) => {
-                tracing::info!(repo = %id, "repository maintenance skipped: pushes kept running");
-                slath_db::repos::skip_maintenance(&self.pool, id)
-                    .await
-                    .map_err(|e| JobError::Retry(e.to_string()))?;
-                return Ok(false);
-            }
-            Ok(true) => tracing::info!(
-                repo = %id,
-                ms = started.elapsed().as_millis(),
-                "repository maintenance finished"
-            ),
-            Err(e) => tracing::warn!(error = %e, repo = %id, "repository maintenance failed"),
+        use slath_git::storage::Maintained;
+        let outcome = slath_git::storage::maintain(&self.runner, &path, deep, timeout, wait).await;
+        let result = match &outcome {
+            Ok(Maintained::NotNeeded) => "not_needed",
+            Ok(Maintained::Busy) => "busy",
+            Ok(Maintained::Ran) => "ran",
+            Ok(Maintained::Deep) => "deep",
+            Err(_) => "failed",
+        };
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match &outcome {
+            Ok(_) => tracing::info!(repo = %id, result, ms, "repository maintenance finished"),
+            Err(e) => tracing::warn!(error = %e, repo = %id, ms, "repository maintenance failed"),
+        }
+        let health = self.health_record(id, &path, result, ms).await;
+        if matches!(outcome, Ok(Maintained::Busy)) {
+            slath_db::repos::skip_maintenance(&self.pool, id, &health)
+                .await
+                .map_err(retry)?;
+            return Ok(false);
         }
         let size = match slath_git::storage::disk_usage(&self.runner, &path).await {
             Ok(b) => Some(i64::try_from(b).unwrap_or(i64::MAX)),
@@ -193,10 +207,41 @@ impl Services {
                 None
             }
         };
-        slath_db::repos::finish_maintenance(&self.pool, id, counted, size)
+        let deep_done = matches!(outcome, Ok(Maintained::Deep));
+        slath_db::repos::finish_maintenance(&self.pool, id, (counted, deep_done), size, &health)
             .await
-            .map_err(|e| JobError::Retry(e.to_string()))?;
+            .map_err(retry)?;
         Ok(true)
+    }
+
+    /// The health record of a run: the object store as measured, with the
+    /// run's result and duration (`ms`).
+    async fn health_record(
+        &self,
+        id: RepoId,
+        path: &std::path::Path,
+        result: &str,
+        ms: u64,
+    ) -> serde_json::Value {
+        let mut health = match slath_git::storage::health(&self.runner, path).await {
+            Ok(h) => serde_json::to_value(h).unwrap_or_else(|_| serde_json::json!({})),
+            Err(e) => {
+                tracing::warn!(error = %e, repo = %id, "measuring the repository's health failed");
+                serde_json::json!({})
+            }
+        };
+        if let Some(o) = health.as_object_mut() {
+            o.insert("result".into(), result.into());
+            o.insert("duration_ms".into(), ms.into());
+            o.insert(
+                "measured_at".into(),
+                time::OffsetDateTime::now_utc()
+                    .format(&time::format_description::well_known::Rfc3339)
+                    .unwrap_or_default()
+                    .into(),
+            );
+        }
+        health
     }
 
     async fn trash_repo(&self, id: RepoId) -> Result<(), JobError> {
