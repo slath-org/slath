@@ -207,6 +207,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Security
 
+- Updates serde_json to 1.0.157, which fixes JSON nested through raw values overflowing the stack and raw values skipping validation (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
 - Path globs like `**/*.pem` now match files in every directory, not only at the root: in sensitive paths, path classes, and the secret-scan allowlist.
 - Attached images are stored without their metadata (EXIF, XMP, comments, text chunks, data after the image), keeping only what showing them needs.
 - An attached image's metadata is scanned for secrets first; where push protection blocks, a secret refuses the upload, other findings are warnings.
