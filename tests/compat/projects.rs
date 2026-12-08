@@ -379,6 +379,21 @@ fn conf_review_27_issues_name_a_project_and_keep_it() {
     assert!(r.body.contains("project"), "{}", r.body);
     let other = open(Value::Null).json();
     assert_eq!(other["project"], Value::Null);
+    // Opening needs only issues:write, with a project too.
+    let writer = create_token(
+        &mut o.s.login("alice", PASSWORD),
+        "alice-issues-only",
+        &["issues:write"],
+    );
+    let r = o.api(
+        &writer,
+        "POST",
+        "/issues",
+        Some(json!({"title": "t", "project": "web"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    assert_eq!(r.json()["labels"], json!(["frontend"]));
+    let still_web = r.json()["number"].as_i64().unwrap();
 
     // Triagers move it to another project, which the timeline says.
     let path = format!("/issues/{n}");
@@ -406,7 +421,7 @@ fn conf_review_27_issues_name_a_project_and_keep_it() {
             .collect()
     };
     assert_eq!(numbers("project=engine"), [n]);
-    assert!(numbers("project=web").is_empty());
+    assert_eq!(numbers("project=web"), [still_web]);
 
     // Outsiders can't see or set it.
     o.s.create_user("eve", PASSWORD, false);

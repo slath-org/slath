@@ -223,9 +223,14 @@ pub async fn create_issue(
         .services
         .render_markdown(&s, Some(&ctx), &i.body)
         .await?;
-    // A project gives it labels from the start.
-    let mut meta = Meta::load(&state, &s, (&ns, &repo), &[i.id]).await?;
-    Ok((StatusCode::CREATED, Json(meta.json(i, html))))
+    // A project gives it labels from the start. Only its labels are read:
+    // a new issue has no assignees or milestone, and creating needs no
+    // scope to read the repository's milestones.
+    let mut meta = state.services.issue_meta(&[i.id]).await?;
+    let labels = meta.labels.remove(&i.id).unwrap_or_default();
+    let mut j = issue_json(i, html);
+    j.labels = labels.into_iter().map(|l| l.name).collect();
+    Ok((StatusCode::CREATED, Json(j)))
 }
 
 /// One issue.
