@@ -1969,19 +1969,12 @@ a.label-chip:hover {
   margin: 0;
   font-size: var(--text-sm);
 }
-/* A project's open work in the Projects tab: its merge requests' bar,
-   then its issues, wrapping when narrow. */
-.project-work {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-}
-.project-work .readiness-bar-track {
+/* In a list row (a project's open work), the bar stays short. */
+.item-meta .readiness-bar-track {
   max-inline-size: 12rem;
 }
-/* The issue count is a link of its own, so a full target. */
-.project-work > a {
+/* A count that is a link of its own beside it gets a full target. */
+.item-meta.cluster > a.status-inline {
   min-block-size: var(--target-min);
   align-items: center;
 }

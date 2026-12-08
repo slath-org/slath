@@ -40,7 +40,7 @@
       <p class="item-meta text-secondary"><bdi>{{ d }}</bdi></p>
       {%- endif %}
       {%- if !lr.bar.segments.is_empty() || lr.open_issues > 0 %}
-      <div class="item-meta project-work">
+      <div class="item-meta cluster">
         {%- if !lr.bar.segments.is_empty() %}{% call m::readiness_bar(ctx, lr.bar) %}{% endcall %}{% endif %}
         {%- if lr.open_issues > 0 %}
         <a class="status-line status-inline" href="/{{ header.namespace }}/{{ header.name }}/issues?state=open&amp;project={{ r.name }}">{% call m::icon(ctx, "circle-dot") %}{% endcall %}<span>{{ lr.open_issues }} open {% if lr.open_issues == 1 %}issue{% else %}issues{% endif %}</span></a>
