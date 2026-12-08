@@ -222,7 +222,24 @@ async fn project_page(
         .await?;
     let limit = state.config.limits.render_max_file_bytes.as_usize();
     let readme = match p.readme {
-        Some((name, data)) if data.len() <= limit => render_readme(&state, name, &data).await,
+        Some((name, data)) if data.len() <= limit => {
+            // Relative links point into the project's root on the default
+            // branch.
+            let prefix = |kind: &str| {
+                format!(
+                    "/{}/{}/{kind}/{}",
+                    a.repo.namespace,
+                    a.repo.name,
+                    super::browse::pct(a.repo.default_branch.as_bytes())
+                )
+            };
+            let base = slath_markup::RelativeBase {
+                tree: prefix("tree"),
+                raw: prefix("raw"),
+                dir: p.view.project.root.clone(),
+            };
+            render_readme(&state, name, &data, Some(base)).await
+        }
         _ => None,
     };
     let work = p.work;

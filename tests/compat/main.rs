@@ -15,6 +15,7 @@ mod change_identity;
 mod change_outcomes;
 mod change_reviews;
 mod change_sources;
+mod code_browser;
 mod conditional_checks;
 mod content_trust;
 mod context_records;

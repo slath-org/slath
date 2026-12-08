@@ -56,6 +56,53 @@ impl Default for MarkdownOptions {
     }
 }
 
+/// Where a document's relative links and images point: the document's
+/// directory in a repository. Links go to `tree` (which shows a file or a
+/// directory), images to `raw`; both are URL prefixes without a trailing
+/// `/` (`/alice/demo/tree/main`), and `dir` is the directory from the
+/// repository's root (`docs/api`, empty for the root).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RelativeBase {
+    pub tree: String,
+    pub raw: String,
+    pub dir: String,
+}
+
+/// Whether `url` is relative to the document: not absolute, not from the
+/// site's root, not only a fragment or query.
+fn is_document_relative(url: &str) -> bool {
+    let u = url.trim_start();
+    !(u.is_empty()
+        || is_external(u)
+        || u.starts_with('/')
+        || u.starts_with('#')
+        || u.starts_with('?'))
+}
+
+/// `dir` joined with `url`'s path, `.` and `..` resolved and never above
+/// the root, with its query and fragment kept.
+#[must_use]
+pub fn resolve_relative(dir: &str, url: &str) -> String {
+    let split = url.find(['?', '#']).unwrap_or(url.len());
+    let (path, rest) = url.split_at(split);
+    let mut parts: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            s => parts.push(s),
+        }
+    }
+    let mut out = parts.join("/");
+    if path.ends_with('/') && !out.is_empty() {
+        out.push('/');
+    }
+    out.push_str(rest);
+    out
+}
+
 fn comrak_options() -> comrak::Options<'static> {
     let mut o = comrak::Options::default();
     o.extension.strikethrough = true;
@@ -250,10 +297,35 @@ fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> S
 /// Renders untrusted Markdown to sanitized HTML.
 #[must_use]
 pub fn render_markdown(src: &str, opts: MarkdownOptions) -> String {
+    render_markdown_at(src, opts, None)
+}
+
+/// [`render_markdown`] for a document in a repository: relative links and
+/// images resolve against its directory (`base`).
+#[must_use]
+pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBase>) -> String {
     let src = reveal_hidden(src);
     let options = comrak_options();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
+    if let Some(b) = base {
+        for node in root.descendants() {
+            let mut data = node.data_mut();
+            let (link, prefix) = match &mut data.value {
+                comrak::nodes::NodeValue::Link(l) => (l, &b.tree),
+                comrak::nodes::NodeValue::Image(l) => (l, &b.raw),
+                _ => continue,
+            };
+            if is_document_relative(&link.url) {
+                let target = resolve_relative(&b.dir, link.url.trim_start());
+                link.url = if target.is_empty() || target.starts_with(['?', '#']) {
+                    format!("{prefix}{target}")
+                } else {
+                    format!("{prefix}/{target}")
+                };
+            }
+        }
+    }
     if !opts.external_images {
         for node in root.descendants() {
             let mut data = node.data_mut();
@@ -275,6 +347,44 @@ pub fn render_markdown(src: &str, opts: MarkdownOptions) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relative_links_resolve_against_the_directory() {
+        assert_eq!(
+            resolve_relative("docs/api", "guide.md#top"),
+            "docs/api/guide.md#top"
+        );
+        assert_eq!(
+            resolve_relative("docs/api", "../img/a.png"),
+            "docs/img/a.png"
+        );
+        assert_eq!(
+            resolve_relative("docs", "../../../x"),
+            "x",
+            "never above the root"
+        );
+        assert_eq!(resolve_relative("", "./src/"), "src/");
+        let base = RelativeBase {
+            tree: "/a/r/tree/main".into(),
+            raw: "/a/r/raw/main".into(),
+            dir: "docs".into(),
+        };
+        let html = render_markdown_at(
+            "[g](guide.md) [up](..) [abs](/x) [web](https://e.org) [f](#a) ![i](img/a.png)",
+            MarkdownOptions::default(),
+            Some(&base),
+        );
+        for want in [
+            r#"href="/a/r/tree/main/docs/guide.md""#,
+            r#"href="/a/r/tree/main""#,
+            r#"href="/x""#,
+            r#"href="https://e.org""#,
+            r##"href="#a""##,
+            r#"src="/a/r/raw/main/docs/img/a.png""#,
+        ] {
+            assert!(html.contains(want), "{want} in {html}");
+        }
+    }
 
     #[test]
     fn binary_detection() {

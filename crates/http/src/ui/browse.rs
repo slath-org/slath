@@ -271,10 +271,12 @@ pub(crate) struct Readme {
 
 const README_NAMES: [&[u8]; 4] = [b"README.md", b"README", b"README.txt", b"readme.md"];
 
+/// The README of a directory, with relative links resolving against it.
 async fn readme(
     state: &AppState,
     reader: &mut ObjectReader,
     entries: &[TreeEntry],
+    base: slath_markup::RelativeBase,
 ) -> Option<Readme> {
     let e = README_NAMES.iter().find_map(|n| {
         entries.iter().find(|e| {
@@ -285,12 +287,26 @@ async fn readme(
     let Ok(Blob::Data(data)) = reader.read_blob(&e.oid, limit).await else {
         return None;
     };
-    render_readme(state, lossy(&e.name), &data).await
+    render_readme(state, lossy(&e.name), &data, Some(base)).await
+}
+
+/// Where relative links of a document in `dir` of `r` point.
+pub(crate) fn relative_base(a: &RepoAccess, r: &RefPath, dir: &[u8]) -> slath_markup::RelativeBase {
+    slath_markup::RelativeBase {
+        tree: link(a, "tree", r, b""),
+        raw: link(a, "raw", r, b""),
+        dir: lossy(dir),
+    }
 }
 
 /// A README's bytes rendered: Markdown when its name says so, otherwise
 /// plain text; `None` for binary content.
-pub(crate) async fn render_readme(state: &AppState, name: String, data: &[u8]) -> Option<Readme> {
+pub(crate) async fn render_readme(
+    state: &AppState,
+    name: String,
+    data: &[u8],
+    base: Option<slath_markup::RelativeBase>,
+) -> Option<Readme> {
     if slath_markup::is_binary(data) {
         return None;
     }
@@ -302,7 +318,9 @@ pub(crate) async fn render_readme(state: &AppState, name: String, data: &[u8]) -
         let src = text.clone();
         let rendered = tokio::time::timeout(
             Duration::from_secs(2),
-            tokio::task::spawn_blocking(move || slath_markup::render_markdown(&src, opts)),
+            tokio::task::spawn_blocking(move || {
+                slath_markup::render_markdown_at(&src, opts, base.as_ref())
+            }),
         )
         .await;
         match rendered {
@@ -336,11 +354,9 @@ async fn tree_page(
         }
         None => return Err(AppError::not_found()),
     };
-    let readme = if r.path.is_root() {
-        readme(state, &mut reader, &entries).await
-    } else {
-        None
-    };
+    // Every directory's README, not only the root's.
+    let base = relative_base(a, &r, r.path.as_bytes());
+    let readme = readme(state, &mut reader, &entries, base).await;
     let title = if r.path.is_root() {
         format!("{}/{}", a.repo.namespace, a.repo.name)
     } else {

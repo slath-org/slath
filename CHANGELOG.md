@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Every folder shows its own README, with relative links and images that work from that folder.
 - `slath doctor` warns about repositories whose maintenance failed or left many packs or loose objects; metrics show maintenance results.
 - A required check can apply to some projects, path classes, or globs (`ci/web when web, docs/**`); elsewhere it isn't required.
 - The merge box folds the required checks that don't apply to a merge request into one row that says why for each.
