@@ -251,7 +251,9 @@ fn conf_ops_07_upgrade_then_restore_the_pre_upgrade_backup() {
     )
     .unwrap();
     assert!(
-        cfg.contains("configVersion = 1") && cfg.contains("fsckObjects = true"),
+        cfg.contains("configVersion = 2")
+            && cfg.contains("fsckObjects = true")
+            && cfg.contains("[uploadpackfilter \"sparse:oid\"]"),
         "{cfg}"
     );
 
