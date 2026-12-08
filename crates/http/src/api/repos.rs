@@ -943,6 +943,9 @@ pub struct ProtectionRule {
     /// Per context, the users or bots whose statuses count (none listed:
     /// anyone allowed, except the author and the author's bots).
     pub status_reporters: std::collections::BTreeMap<String, Vec<String>>,
+    /// Per context, what it applies to; a context without an entry is
+    /// always required.
+    pub status_applies_to: std::collections::BTreeMap<String, AppliesToBody>,
     /// Statuses on the head also count for rebase and merge commits.
     pub statuses_on_head_ok: bool,
     /// Any new revision makes earlier approvals stale, even a rebase.
@@ -1080,6 +1083,41 @@ impl From<TierBody> for slath_core::tiers::Tier {
     }
 }
 
+/// What a required context applies to: it's required only when what
+/// would land changes a path in one of these projects or path classes (as
+/// the default branch defines them), or matching one of these globs. A
+/// name the default branch doesn't define keeps the context required.
+#[derive(Serialize, Deserialize, ToSchema, Default)]
+pub struct AppliesToBody {
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub classes: Vec<String>,
+    /// Globs of the sensitive-path syntax (`**`, `*`, `?`).
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
+impl From<slath_core::check_scope::AppliesTo> for AppliesToBody {
+    fn from(a: slath_core::check_scope::AppliesTo) -> Self {
+        Self {
+            projects: a.projects,
+            classes: a.classes,
+            paths: a.paths,
+        }
+    }
+}
+
+impl From<AppliesToBody> for slath_core::check_scope::AppliesTo {
+    fn from(a: AppliesToBody) -> Self {
+        Self {
+            projects: a.projects,
+            classes: a.classes,
+            paths: a.paths,
+        }
+    }
+}
+
 /// A path class and who must approve changes to it: one of these users,
 /// or a member of one of these teams (`org/team`).
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -1110,8 +1148,13 @@ impl ProtectionRule {
             .map(TierBody::from)
             .collect();
         let owners_override = state.services.owners_override_name(&p).await?;
+        let status_applies_to = slath_service::protections::applies_to_of(&p)
+            .into_iter()
+            .map(|(c, a)| (c, a.into()))
+            .collect();
         Ok(Self {
             status_reporters,
+            status_applies_to,
             bot_merge_allowlist,
             class_rules,
             tiers,
@@ -1126,6 +1169,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
         Self {
             required_status_contexts: p.required_status_contexts.clone(),
             status_reporters: std::collections::BTreeMap::new(),
+            status_applies_to: std::collections::BTreeMap::new(),
             bot_merge_allowlist: Vec::new(),
             statuses_on_head_ok: p.statuses_on_head_ok,
             dismiss_approvals_on_new_revision: p.dismiss_approvals_on_new_revision,
@@ -1611,6 +1655,13 @@ pub struct PostProtection {
     /// Per context, user or bot names whose statuses count.
     #[serde(default)]
     pub status_reporters: std::collections::BTreeMap<String, Vec<String>>,
+    /// Per required context, what it applies to: at most 20 projects,
+    /// path classes, and globs together. An entry for a context that
+    /// isn't required, a bad name, or a bad glob is 422
+    /// `status_applies_to`. Names the default branch doesn't define are
+    /// accepted and keep the context required until it does.
+    #[serde(default)]
+    pub status_applies_to: std::collections::BTreeMap<String, AppliesToBody>,
     #[serde(default = "yes")]
     pub statuses_on_head_ok: bool,
     #[serde(default)]
@@ -1678,9 +1729,24 @@ pub async fn post_protection(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
-    Json(p): Json<PostProtection>,
+    Json(mut p): Json<PostProtection>,
 ) -> Result<Json<ProtectionRule>, AppError> {
     let pattern = p.pattern.trim().to_owned();
+    // Access first: a repository the caller can't manage answers the
+    // same whatever the body.
+    state.services.protections(&s, &ns, &repo).await?;
+    if let Some(ctx) = p
+        .status_applies_to
+        .keys()
+        .find(|c| !p.required_status_contexts.contains(c))
+    {
+        return Err(slath_service::ServiceError::invalid(
+            "status_applies_to",
+            "unknown",
+            format!("{ctx} isn't a required status context of this rule."),
+        )
+        .into());
+    }
     state
         .services
         .set_protection(
@@ -1701,11 +1767,15 @@ pub async fn post_protection(
                 required_checks: p
                     .required_status_contexts
                     .iter()
-                    .map(|c| {
-                        (
-                            c.clone(),
-                            p.status_reporters.get(c).cloned().unwrap_or_default(),
-                        )
+                    .map(|c| slath_service::protections::CheckInput {
+                        context: c.clone(),
+                        reporters: p.status_reporters.get(c).cloned().unwrap_or_default(),
+                        applies_to: p
+                            .status_applies_to
+                            .remove(c)
+                            .map(Into::into)
+                            .unwrap_or_default(),
+                        when: Vec::new(),
                     })
                     .collect(),
                 statuses_on_head_ok: p.statuses_on_head_ok,

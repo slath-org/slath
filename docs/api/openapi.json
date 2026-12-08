@@ -13852,6 +13852,31 @@
           }
         }
       },
+      "AppliesToBody": {
+        "type": "object",
+        "description": "What a required context applies to: it's required only when what\nwould land changes a path in one of these projects or path classes (as\nthe default branch defines them), or matching one of these globs. A\nname the default branch doesn't define keeps the context required.",
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Globs of the sensitive-path syntax (`**`, `*`, `?`)."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ApplySuggestionsBody": {
         "type": "object",
         "description": "Every field is optional in the JSON so that authorization runs first.",
@@ -19363,6 +19388,16 @@
             "type": "boolean",
             "description": "The one-maintainer policy (people only; bots can't turn it on)."
           },
+          "status_applies_to": {
+            "type": "object",
+            "description": "Per required context, what it applies to: at most 20 projects,\npath classes, and globs together. An entry for a context that\nisn't required, a bad name, or a bad glob is 422\n`status_applies_to`. Names the default branch doesn't define are\naccepted and keep the context required until it does.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AppliesToBody"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "status_reporters": {
             "type": "object",
             "description": "Per context, user or bot names whose statuses count.",
@@ -19751,6 +19786,7 @@
           "bots_count_as_approvers",
           "required_status_contexts",
           "status_reporters",
+          "status_applies_to",
           "statuses_on_head_ok",
           "dismiss_approvals_on_new_revision",
           "bot_merge_allowlist",
@@ -19856,6 +19892,16 @@
           "single_maintainer": {
             "type": "boolean",
             "description": "The one-maintainer policy: while exactly one person has write\naccess, their review of the exact head counts in place of approvals."
+          },
+          "status_applies_to": {
+            "type": "object",
+            "description": "Per context, what it applies to; a context without an entry is\nalways required.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AppliesToBody"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "status_reporters": {
             "type": "object",

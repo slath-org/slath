@@ -8,6 +8,7 @@
 //! a branch, the strictest value of each setting applies.
 
 use slath_core::authz::{Action, Role, Subject};
+use slath_core::check_scope::{self, AppliesTo};
 use slath_core::ids::UserId;
 use slath_db::protections::{NewProtection, Protection};
 
@@ -21,6 +22,8 @@ pub struct RequiredCheck {
     /// `None`: anyone allowed to report statuses (but never the merge
     /// request's author or their bots).
     pub reporters: Option<Vec<UserId>>,
+    /// What it applies to; `None`: always required.
+    pub applies_to: Option<AppliesTo>,
 }
 
 /// A path class whose changes need an approval by one of `users` or a
@@ -170,6 +173,24 @@ pub(crate) fn reporters_of(p: &Protection) -> std::collections::HashMap<String, 
     out
 }
 
+/// What a rule's required contexts apply to: context -> entry; entries
+/// that don't parse are left out (the service writes them, so there are
+/// none).
+#[must_use]
+pub fn applies_to_of(p: &Protection) -> std::collections::HashMap<String, AppliesTo> {
+    serde_json::from_value(p.status_applies_to.clone()).unwrap_or_default()
+}
+
+/// What a rule's required contexts apply to, as the form writes it:
+/// context -> its words.
+#[must_use]
+pub fn applies_to_words(p: &Protection) -> std::collections::HashMap<String, Vec<String>> {
+    applies_to_of(p)
+        .into_iter()
+        .map(|(c, a)| (c, a.words()))
+        .collect()
+}
+
 /// Glob match of `pattern` on a short branch name.
 #[must_use]
 pub fn glob_match(pattern: &[u8], name: &[u8]) -> bool {
@@ -265,8 +286,10 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
             }
         }
         let lists = reporters_of(r);
+        let scopes = applies_to_of(r);
         for ctx in &r.required_status_contexts {
             let list = lists.get(ctx).filter(|l| !l.is_empty()).cloned();
+            let scope = scopes.get(ctx).filter(|s| !s.is_empty()).cloned();
             match e.required_checks.iter_mut().find(|c| c.context == *ctx) {
                 Some(c) => {
                     c.reporters = match (c.reporters.take(), list) {
@@ -275,10 +298,20 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
                         }
                         (a, b) => a.or(b),
                     };
+                    // Always required if one rule says so; else where any
+                    // rule says.
+                    c.applies_to = match (c.applies_to.take(), scope) {
+                        (Some(mut a), Some(b)) => {
+                            a.join(&b);
+                            Some(a)
+                        }
+                        _ => None,
+                    };
                 }
                 None => e.required_checks.push(RequiredCheck {
                     context: ctx.clone(),
                     reporters: list,
+                    applies_to: scope,
                 }),
             }
         }
@@ -335,8 +368,8 @@ pub struct RuleInput {
     pub require_up_to_date: bool,
     pub bots_count_as_approvers: bool,
     /// Required contexts, each with the names of the users or bots whose
-    /// statuses count (empty: anyone allowed).
-    pub required_checks: Vec<(String, Vec<String>)>,
+    /// statuses count (empty: anyone allowed) and what it applies to.
+    pub required_checks: Vec<CheckInput>,
     pub statuses_on_head_ok: bool,
     pub dismiss_approvals_on_new_revision: bool,
     /// Names of the bots that may merge into and push to matching branches.
@@ -355,6 +388,20 @@ pub struct RuleInput {
     pub require_owners: bool,
     /// `org/team` whose members may approve for any owner; empty for none.
     pub owners_override: String,
+}
+
+/// A required context as the form or the API sends it.
+#[derive(Debug, Clone, Default)]
+pub struct CheckInput {
+    pub context: String,
+    /// Names of the users or bots whose statuses count; empty: anyone
+    /// allowed.
+    pub reporters: Vec<String>,
+    /// What it applies to, as the API names it.
+    pub applies_to: AppliesTo,
+    /// What it applies to, as the form's `when` writes it: names of
+    /// projects or path classes of the default branch, and globs.
+    pub when: Vec<String>,
 }
 
 /// Whether `s` is a valid status context.
@@ -447,7 +494,14 @@ impl Services {
         }
         let mut contexts = Vec::new();
         let mut reporters = serde_json::Map::new();
-        for (ctx, names) in &r.required_checks {
+        let mut scopes = serde_json::Map::new();
+        for CheckInput {
+            context: ctx,
+            reporters: names,
+            applies_to,
+            when,
+        } in &r.required_checks
+        {
             let ctx = ctx.trim();
             if !valid_context(ctx) {
                 return Err(ServiceError::invalid(
@@ -483,8 +537,26 @@ impl Services {
             if !ids.is_empty() {
                 reporters.insert(ctx.to_owned(), serde_json::Value::Array(ids));
             }
+            let mut scope = applies_to.clone();
+            scope.join(&self.resolve_when(&a, when).await?);
+            // The form's field, or the API's.
+            let field = if when.is_empty() {
+                "status_applies_to"
+            } else {
+                "required_checks"
+            };
+            scope
+                .validate()
+                .map_err(|m| ServiceError::invalid(field, "invalid", format!("{ctx}: {m}")))?;
+            if !scope.is_empty() {
+                scopes.insert(
+                    ctx.to_owned(),
+                    serde_json::to_value(&scope).map_err(ServiceError::internal)?,
+                );
+            }
         }
         let reporters = serde_json::Value::Object(reporters);
+        let scopes = serde_json::Value::Object(scopes);
         let mut bot_mergers: Vec<uuid::Uuid> = Vec::new();
         for n in r
             .bot_merge_allowlist
@@ -548,6 +620,7 @@ impl Services {
                 required_status_contexts: &contexts,
                 statuses_on_head_ok: r.statuses_on_head_ok,
                 status_reporters: &reporters,
+                status_applies_to: &scopes,
                 dismiss_approvals_on_new_revision: r.dismiss_approvals_on_new_revision,
                 bot_merge_allowlist: &bot_mergers,
                 ready_waits_for_checks: r.ready_waits_for_checks,
@@ -578,6 +651,7 @@ impl Services {
                 "bots_count_as_approvers": r.bots_count_as_approvers,
                 "required_status_contexts": contexts,
                 "status_reporters": reporters,
+                "status_applies_to": scopes,
                 "statuses_on_head_ok": r.statuses_on_head_ok,
                 "dismiss_approvals_on_new_revision": r.dismiss_approvals_on_new_revision,
                 "bot_merge_allowlist": bot_mergers,
@@ -593,6 +667,56 @@ impl Services {
         )
         .await;
         Ok(())
+    }
+
+    /// What the form's `when` words name: a word of the name syntax is a
+    /// project or path class of the default branch (both when both have
+    /// it), and refused when it's neither; anything else is a glob.
+    async fn resolve_when(
+        &self,
+        a: &crate::repos::RepoAccess,
+        words: &[String],
+    ) -> Result<AppliesTo> {
+        let mut out = AppliesTo::default();
+        if words.is_empty() {
+            return Ok(out);
+        }
+        let classes = self.path_classes(a.repo.id, &a.repo.default_branch).await;
+        let projects = self.projects_at(a.repo.id, &a.repo.default_branch).await?;
+        for w in words.iter().map(|w| w.trim()).filter(|w| !w.is_empty()) {
+            match check_scope::word(w) {
+                check_scope::Word::Name(n) => {
+                    let project = projects.projects.get(n).is_some();
+                    let class = classes.get(n).is_some();
+                    if !project && !class {
+                        return Err(ServiceError::invalid(
+                            "required_checks",
+                            "unknown",
+                            format!(
+                                "{n} is neither a project nor a path class on the default branch; for a directory, write {n}/**."
+                            ),
+                        ));
+                    }
+                    if project {
+                        out.join(&AppliesTo {
+                            projects: vec![n.to_owned()],
+                            ..AppliesTo::default()
+                        });
+                    }
+                    if class {
+                        out.join(&AppliesTo {
+                            classes: vec![n.to_owned()],
+                            ..AppliesTo::default()
+                        });
+                    }
+                }
+                check_scope::Word::Glob(g) => out.join(&AppliesTo {
+                    paths: vec![g.to_owned()],
+                    ..AppliesTo::default()
+                }),
+            }
+        }
+        Ok(out)
     }
 
     /// Checks the tiers a form or the API sent ([`slath_core::tiers::validate`],
@@ -856,6 +980,7 @@ mod tests {
             required_status_contexts: Vec::new(),
             statuses_on_head_ok: true,
             status_reporters: serde_json::json!({}),
+            status_applies_to: serde_json::json!({}),
             dismiss_approvals_on_new_revision: false,
             bot_merge_allowlist: Vec::new(),
             ready_waits_for_checks: true,
@@ -937,6 +1062,34 @@ mod tests {
         assert_eq!(
             (none.required_approvals, none.bots_count_as_approvers),
             (0, false)
+        );
+    }
+
+    #[test]
+    fn conditional_checks_combine_where_any_rule_applies() {
+        let scoped = |pattern: &str, ctx: &str, entry: serde_json::Value| {
+            let mut r = rule(pattern, false, false, false, "write");
+            r.required_status_contexts = vec![ctx.to_owned()];
+            r.status_applies_to = serde_json::json!({ ctx: entry });
+            r
+        };
+        let web = scoped("main", "ci/web", serde_json::json!({"projects": ["web"]}));
+        let docs = scoped("*", "ci/web", serde_json::json!({"paths": ["docs/**"]}));
+        let e = effective(&[web.clone(), docs], b"main");
+        assert_eq!(
+            e.required_checks[0].applies_to,
+            Some(AppliesTo {
+                projects: vec!["web".into()],
+                paths: vec!["docs/**".into()],
+                ..AppliesTo::default()
+            })
+        );
+        // One rule requiring it without an entry: always required.
+        let mut always = rule("*", false, false, false, "write");
+        always.required_status_contexts = vec!["ci/web".into()];
+        assert_eq!(
+            effective(&[web, always], b"main").required_checks[0].applies_to,
+            None
         );
     }
 

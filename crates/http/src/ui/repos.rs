@@ -1731,12 +1731,19 @@ async fn protections_page(
         );
         bot_mergers.push(state.services.bot_merger_names(r).await?.join(", "));
         let names = state.services.reporter_names(r).await?;
+        let scopes = slath_service::protections::applies_to_words(r);
         check_lines.push(
             r.required_status_contexts
                 .iter()
-                .map(|c| match names.get(c).filter(|n| !n.is_empty()) {
-                    Some(n) => format!("{c} by {}", n.join(", ")),
-                    None => c.clone(),
+                .map(|c| {
+                    let mut line = c.clone();
+                    if let Some(n) = names.get(c).filter(|n| !n.is_empty()) {
+                        line = format!("{line} by {}", n.join(", "));
+                    }
+                    if let Some(w) = scopes.get(c).filter(|w| !w.is_empty()) {
+                        line = format!("{line} when {}", w.join(", "));
+                    }
+                    line
                 })
                 .collect::<Vec<_>>(),
         );
@@ -1824,7 +1831,8 @@ struct RuleForm {
     require_resolved_threads: Option<String>,
     require_up_to_date: Option<String>,
     bots_count_as_approvers: Option<String>,
-    /// One per line: `context` or `context by name, name`.
+    /// One per line: `context`, optionally followed by `by name, name`
+    /// and `when name, glob`.
     #[serde(default)]
     required_checks: String,
     statuses_on_head_ok: Option<String>,
@@ -1857,8 +1865,33 @@ struct RuleForm {
     bot_merge_allowlist: String,
 }
 
-/// Parses the required checks and path class fields: one per line,
-/// `context` or `context by name, name`.
+/// Parses the required checks field: one per line, `context`, optionally
+/// with `by name, name` and then `when name, glob`.
+fn parse_required_checks(text: &str) -> Vec<slath_service::protections::CheckInput> {
+    let list = |s: &str| -> Vec<String> {
+        s.split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| {
+            let (head, when) = l.split_once(" when ").unwrap_or((l, ""));
+            let (context, by) = head.split_once(" by ").unwrap_or((head, ""));
+            slath_service::protections::CheckInput {
+                context: context.trim().to_owned(),
+                reporters: list(by),
+                when: list(when),
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+
+/// Parses the path class field: one per line, `class by name, name`.
 fn parse_checks(text: &str) -> Vec<(String, Vec<String>)> {
     text.lines()
         .map(str::trim)
@@ -1932,7 +1965,7 @@ async fn save_protection(
                 require_resolved_threads: f.require_resolved_threads.is_some(),
                 require_up_to_date: f.require_up_to_date.is_some(),
                 bots_count_as_approvers: f.bots_count_as_approvers.is_some(),
-                required_checks: parse_checks(&f.required_checks),
+                required_checks: parse_required_checks(&f.required_checks),
                 statuses_on_head_ok: f.statuses_on_head_ok.is_some(),
                 dismiss_approvals_on_new_revision: f.dismiss_approvals_on_new_revision.is_some(),
                 ready_waits_for_checks: f.ready_waits_for_checks.is_some(),

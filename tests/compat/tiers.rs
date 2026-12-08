@@ -31,7 +31,7 @@ fn open(s: &TestServer, token: &str, branch: &str) -> String {
     path
 }
 
-fn writer(s: &TestServer, alice: &str, name: &str) -> String {
+pub(crate) fn writer(s: &TestServer, alice: &str, name: &str) -> String {
     s.create_user(name, slath_tests::server::PASSWORD, false);
     let r = api(
         s,

@@ -222,10 +222,13 @@ fn add_checks(eff: &mut Effective, checks: &[tiers::Check]) {
                     (Some(a), Some(b)) => Some(a.into_iter().filter(|u| b.contains(u)).collect()),
                     (a, b) => a.or(b),
                 };
+                // The tier requires it, whatever the protection limits it to.
+                x.applies_to = None;
             }
             None => eff.required_checks.push(RequiredCheck {
                 context: c.context.clone(),
                 reporters: list,
+                applies_to: None,
             }),
         }
     }
@@ -284,6 +287,7 @@ impl Services {
                 .unwrap_or_else(|| RequiredCheck {
                     context: (*ctx).to_owned(),
                     reporters: None,
+                    applies_to: None,
                 });
             for s in all.iter().filter(|s| s.context == *ctx) {
                 if self.not_counting(m, &check, s.reporter_id).await?.is_none() {

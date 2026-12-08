@@ -495,11 +495,14 @@ impl Services {
         // A work order's merge request also needs the order's checks; none
         // that protection requires is removed.
         for context in self.order_required_checks(m).await? {
-            if !e.required_checks.iter().any(|c| c.context == context) {
-                e.required_checks.push(crate::protections::RequiredCheck {
+            match e.required_checks.iter_mut().find(|c| c.context == context) {
+                // The order requires it, whatever protection limits it to.
+                Some(c) => c.applies_to = None,
+                None => e.required_checks.push(crate::protections::RequiredCheck {
                     context,
                     reporters: None,
-                });
+                    applies_to: None,
+                }),
             }
         }
         e.required_checks.sort_by(|a, b| a.context.cmp(&b.context));
