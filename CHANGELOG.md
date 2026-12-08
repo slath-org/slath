@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- `slath doctor` warns about repositories whose maintenance failed or left many packs or loose objects; metrics show maintenance results.
 - A required check can apply to some projects, path classes, or globs (`ci/web when web, docs/**`); elsewhere it isn't required.
 - The merge box folds the required checks that don't apply to a merge request into one row that says why for each.
 - People can watch a project of a repository to hear of merge requests touching it and issues naming it.

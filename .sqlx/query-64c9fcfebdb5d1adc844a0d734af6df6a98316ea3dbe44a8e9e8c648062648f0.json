@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.name::text || '/' || r.name::text AS \"full!\", r.health AS \"health!\"\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state = 'active' AND r.health IS NOT NULL\n             AND (r.health->>'result' = 'failed'\n                  OR (r.health->>'packs')::bigint > $1\n                  OR (r.health->>'loose_objects')::bigint > $2)\n           ORDER BY n.name, r.name LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "full!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "health!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "health"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      true
+    ]
+  },
+  "hash": "64c9fcfebdb5d1adc844a0d734af6df6a98316ea3dbe44a8e9e8c648062648f0"
+}

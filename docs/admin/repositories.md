@@ -78,7 +78,14 @@ before it removes old ones.
 
 **Health.** Each run measures the repository: packs, loose objects,
 cruft pack size, refs, whether there's a bitmap, the age of the bitmap
-and the commit-graph, and the run's result and duration.
+and the commit-graph, and the run's result and duration. `slath doctor`
+warns about repositories whose last run failed or that have more than 50
+packs or 10,000 loose objects (`repo.health`, naming up to 10). The
+metrics endpoint has the number of repositories by their last run's
+result (`slath_repo_maintenance_last{result}`, where `result` is `ran`,
+`deep`, `not_needed`, `busy`, or `failed`) and the largest value of each
+measurement across repositories (`slath_repo_health{signal}`), refreshed
+hourly, without repository names.
 
 **Partial clones.** Clients may clone with `--filter=blob:none`,
 `--filter=blob:limit=<size>`, or `--filter=tree:0`, and combine them

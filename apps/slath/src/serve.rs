@@ -172,6 +172,7 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
         // schedule repository maintenance;
         // delete attachment and avatar files unused for the grace period.
         let svc = state.services.clone();
+        let metrics = Arc::clone(&state.metrics);
         let mut stop = stop_tx.subscribe();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
@@ -186,6 +187,22 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                         }
                         if let Err(e) = svc.schedule_maintenance().await {
                             tracing::warn!(error = %e, "scheduling repository maintenance failed");
+                        }
+                        match svc.maintenance_gauges().await {
+                            Ok((results, maxima)) => {
+                                // The results are a fixed set; one missing
+                                // now reads 0.
+                                for r in ["ran", "deep", "not_needed", "busy", "failed"] {
+                                    let n = results.iter().find(|(x, _)| x == r).map_or(0, |(_, n)| *n);
+                                    metrics.set_gauge("slath_repo_maintenance_last", &format!("result=\"{r}\""), n);
+                                }
+                                for (signal, v) in &maxima {
+                                    if matches!(signal.as_str(), "packs" | "loose_objects" | "cruft_bytes" | "refs" | "duration_ms") {
+                                        metrics.set_gauge("slath_repo_health", &format!("signal=\"{signal}\""), *v);
+                                    }
+                                }
+                            }
+                            Err(e) => tracing::warn!(error = %e, "reading repository health failed"),
                         }
                         if let Err(e) = svc.purge_oidc().await {
                             tracing::warn!(error = %e, "purging expired sign-in states failed");

@@ -759,6 +759,58 @@ pub async fn deep_repack_due(
     .unwrap_or(false))
 }
 
+/// Repositories whose health needs an operator's look: the last run
+/// failed, or more than `packs` packs or `loose` loose objects. At most
+/// `limit`, as `namespace/name` with the health JSON.
+pub async fn unhealthy(
+    exec: impl PgExecutor<'_>,
+    (packs, loose): (i64, i64),
+    limit: i64,
+) -> Result<Vec<(String, serde_json::Value)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT n.name::text || '/' || r.name::text AS "full!", r.health AS "health!"
+           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
+           WHERE r.state = 'active' AND r.health IS NOT NULL
+             AND (r.health->>'result' = 'failed'
+                  OR (r.health->>'packs')::bigint > $1
+                  OR (r.health->>'loose_objects')::bigint > $2)
+           ORDER BY n.name, r.name LIMIT $3"#,
+        packs,
+        loose,
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.full, r.health)).collect())
+}
+
+/// The largest value of each health signal over all repositories, by
+/// name (`packs`, `loose_objects`, `cruft_bytes`, `refs`, `duration_ms`).
+pub async fn health_maxima(exec: impl PgExecutor<'_>) -> Result<Vec<(String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT s AS "signal!", coalesce(max((r.health->>s)::bigint), 0) AS "max!"
+           FROM unnest(ARRAY['packs', 'loose_objects', 'cruft_bytes', 'refs', 'duration_ms']) s
+           LEFT JOIN repositories r ON r.state = 'active' AND r.health IS NOT NULL
+           GROUP BY s ORDER BY s"#
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.signal, r.max)).collect())
+}
+
+/// How many live repositories each last maintenance result has.
+pub async fn maintenance_results(exec: impl PgExecutor<'_>) -> Result<Vec<(String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT health->>'result' AS "result!", count(*) AS "n!"
+           FROM repositories
+           WHERE state = 'active' AND health->>'result' IS NOT NULL
+           GROUP BY 1 ORDER BY 1"#
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.result, r.n)).collect())
+}
+
 /// Stores a repository's measured size.
 pub async fn set_size(
     exec: impl PgExecutor<'_>,

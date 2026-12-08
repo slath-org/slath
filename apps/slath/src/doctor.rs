@@ -397,6 +397,42 @@ fn run_checks(path: &Path) -> Vec<Finding> {
 }
 
 /// Schema state and the update preflight, if the database is reachable.
+/// Packs and loose objects past which a repository's maintenance needs a
+/// look.
+const HEALTH_PACKS: i64 = 50;
+const HEALTH_LOOSE: i64 = 10_000;
+
+/// `repo.health` from the repositories whose last maintenance run failed
+/// or left too many packs or loose objects (at most 10, by name).
+fn repo_health_finding(list: &[(String, serde_json::Value)]) -> Finding {
+    if list.is_empty() {
+        return Finding::ok(
+            "repo.health",
+            "every repository's last maintenance run went well",
+        );
+    }
+    let names: Vec<String> = list
+        .iter()
+        .map(|(name, h)| {
+            let why = if h["result"] == "failed" {
+                "maintenance failed".to_owned()
+            } else {
+                format!(
+                    "{} packs, {} loose objects",
+                    h["packs"].as_u64().unwrap_or(0),
+                    h["loose_objects"].as_u64().unwrap_or(0)
+                )
+            };
+            format!("{name} ({why})")
+        })
+        .collect();
+    Finding::warn(
+        "repo.health",
+        format!("repositories need a look: {}", names.join(", ")),
+        "see the server log for the failed runs; push or wait a day for the next run, and see docs/admin/repositories.md#maintenance",
+    )
+}
+
 fn schema_and_update(cfg: &Loaded) -> Vec<Finding> {
     let result = (|| {
         let rt = runtime()?;
@@ -434,6 +470,10 @@ fn schema_and_update(cfg: &Loaded) -> Vec<Finding> {
                         "fix the cause (often disk space or permissions on <data_dir>/backups); the next run retries",
                     ),
                 });
+            }
+            match slath_db::repos::unhealthy(&pool, (HEALTH_PACKS, HEALTH_LOOSE), 10).await {
+                Ok(list) => out.push(repo_health_finding(&list)),
+                Err(e) => tracing::warn!(error = %e, "reading repository health failed"),
             }
             for (item, failed, detail) in crate::upgrade::preflight_problems(cfg, &pool).await? {
                 let fix = "see `slath upgrade --check`";
@@ -503,6 +543,23 @@ mod tests {
         assert_eq!(disk_finding(10 * GIB, 100 * GIB).status, Status::Warn);
         assert_eq!(disk_finding(GIB / 2, 100 * GIB).status, Status::Fail);
         assert_eq!(disk_finding(4 * GIB, 100 * GIB).status, Status::Fail);
+    }
+
+    #[test]
+    fn repo_health() {
+        assert_eq!(repo_health_finding(&[]).status, Status::Ok);
+        let f = repo_health_finding(&[
+            ("alice/a".into(), serde_json::json!({"result": "failed"})),
+            (
+                "alice/b".into(),
+                serde_json::json!({"result": "ran", "packs": 60, "loose_objects": 3}),
+            ),
+        ]);
+        assert_eq!(f.status, Status::Warn);
+        assert_eq!(
+            f.detail,
+            "repositories need a look: alice/a (maintenance failed), alice/b (60 packs, 3 loose objects)"
+        );
     }
 
     #[test]

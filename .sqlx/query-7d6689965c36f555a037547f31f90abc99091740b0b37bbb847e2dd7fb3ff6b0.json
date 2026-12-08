@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s AS \"signal!\", coalesce(max((r.health->>s)::bigint), 0) AS \"max!\"\n           FROM unnest(ARRAY['packs', 'loose_objects', 'cruft_bytes', 'refs', 'duration_ms']) s\n           LEFT JOIN repositories r ON r.state = 'active' AND r.health IS NOT NULL\n           GROUP BY s ORDER BY s",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "signal!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "max!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7d6689965c36f555a037547f31f90abc99091740b0b37bbb847e2dd7fb3ff6b0"
+}

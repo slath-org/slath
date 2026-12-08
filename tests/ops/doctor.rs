@@ -71,6 +71,16 @@ fn conf_ops_11_doctor_finds_each_fault_with_its_code() {
     assert!(!ok);
     assert_eq!(status(&v, "schema.state"), vec!["fail"], "{v}");
 
+    // A repository whose maintenance failed, another with too many packs.
+    assert_eq!(status(&v, "repo.health"), vec!["ok"], "{v}");
+    s.db.execute(
+        "UPDATE repositories SET health = '{\"result\": \"failed\", \"packs\": 1, \"loose_objects\": 0}'",
+    );
+    let (_, v, text) = doctor(&s);
+    s.db.execute("UPDATE repositories SET health = NULL");
+    assert_eq!(status(&v, "repo.health"), vec!["warn"], "{v}");
+    assert!(text.contains("alice/demo (maintenance failed)"), "{text}");
+
     // A backup makes backup.none go away.
     let backup = s.dir.path().join("data/backups/manual");
     let (ok, out, err) = s.slath(

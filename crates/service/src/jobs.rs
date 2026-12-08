@@ -133,6 +133,17 @@ impl Services {
         .dedupe_key(format!("{REPO_MAINTENANCE}:{id}:{runs}"))
     }
 
+    /// The maintenance gauges: live repositories by their last run's
+    /// result, and the largest of each health signal.
+    pub async fn maintenance_gauges(
+        &self,
+    ) -> Result<(Vec<(String, i64)>, Vec<(String, i64)>), crate::ServiceError> {
+        Ok((
+            slath_db::repos::maintenance_results(&self.pool).await?,
+            slath_db::repos::health_maxima(&self.pool).await?,
+        ))
+    }
+
     /// Enqueues maintenance for repositories with pushes whose last run is
     /// more than a day old. Run periodically; returns the number enqueued.
     pub async fn schedule_maintenance(&self) -> Result<usize, crate::ServiceError> {

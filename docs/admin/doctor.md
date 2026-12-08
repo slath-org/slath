@@ -32,6 +32,7 @@ list of checks with `code`, `status` (`ok`, `warn`, `fail`), `detail`, and
 | `keys.unreadable` | The master key (and old keys) load |
 | `disk.low` | Free space on the data directory's file system (warning below 15%, failure below 5% or 1 GiB) |
 | `backup.none`, `backup.stale` | A backup exists in the backup directory and is at most a week old |
+| `repo.health` | No repository's last maintenance run failed or left more than 50 packs or 10,000 loose objects (a warning naming at most 10; see [Maintenance](repositories.md#maintenance)) |
 | `tzdb.stale` | The time zone database built into Slath isn't older than the host's (a warning: a newer host database means some zone's rules changed; Slath never uses the host's, so update Slath). `slath serve` logs the same warning at start |
 | `schema.state` | The database schema matches this version (behind: a restart updates it) |
 | `postgres.superuser` | Slath's database role isn't a superuser (warning): it should only own Slath's database |
