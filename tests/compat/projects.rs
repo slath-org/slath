@@ -534,7 +534,11 @@ fn conf_review_27_a_projects_page_counts_its_open_work() {
     assert!(row("web").contains("1 open issue<"), "{}", row("web"));
     assert!(row("http").contains("readiness-bar"), "{}", row("http"));
     assert!(!row("http").contains("open issue"), "{}", row("http"));
-    assert!(!row("engine").contains("readiness-bar"), "{}", row("engine"));
+    assert!(
+        !row("engine").contains("readiness-bar"),
+        "{}",
+        row("engine")
+    );
 
     // Without issues, there's no issue section.
     o.s.db
