@@ -11,11 +11,22 @@
   <a href="{{ raw_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>Raw</a> · <a href="{{ self.blame_href() }}">Blame</a> · <a href="{{ commits_href }}">History</a> · <a href="{{ permalink }}">Permalink</a>
   {%- if !language.is_empty() %} · <span class="text-secondary">{{ language }}, {{ lines.len() }} lines</span>{% endif %}
 </p>
+{%- if let Some((rendered_href, source_href, rendered_current)) = views %}
+{%- call m::tabs("View") %}
+{%- call m::tab(rendered_href, "Rendered", rendered_current, "") %}{% endcall %}
+{%- call m::tab(source_href, "Source", !rendered_current, "") %}{% endcall %}
+{%- endcall %}
+{%- endif %}
 {%- if let Some(n) = notice %}
 {%- call msg::notice() %}<p>{{ n }} <a href="{{ raw_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>Download the raw file</a>.</p>{% endcall %}
 {%- endif %}
 {%- if let Some(s) = special %}
 <p><code>{{ s }}</code></p>
+{%- endif %}
+{%- if let Some(html) = rendered %}
+<div class="readme-body" data-rendered-doc="{{ self.source_href() }}">
+  <div class="markdown" hx-ignore>{{ html }}</div>
+</div>
 {%- endif %}
 {%- if !lines.is_empty() %}
 <div class="code-wrap" tabindex="0" role="region" aria-label="File contents">

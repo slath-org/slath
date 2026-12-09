@@ -329,7 +329,55 @@ pub(crate) struct Readme {
     pub text: String,
 }
 
-const README_NAMES: [&[u8]; 4] = [b"README.md", b"README", b"README.txt", b"readme.md"];
+const README_NAMES: [&[u8]; 5] = [
+    b"README.md",
+    b"README.rst",
+    b"README",
+    b"README.txt",
+    b"readme.md",
+];
+
+/// A document format the code browser renders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DocKind {
+    Markdown,
+    Rst,
+}
+
+/// The format of a file by its name's extension (ASCII case-insensitive).
+fn doc_kind(name: &str) -> Option<DocKind> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    match ext.as_str() {
+        "md" | "markdown" => Some(DocKind::Markdown),
+        "rst" | "rest" => Some(DocKind::Rst),
+        _ => None,
+    }
+}
+
+/// A document rendered as sanitized HTML, within two seconds; `None` past
+/// them.
+async fn render_document(
+    state: &AppState,
+    kind: DocKind,
+    text: String,
+    base: Option<slath_markup::RelativeBase>,
+) -> Option<MarkupHtml> {
+    let opts = slath_markup::MarkdownOptions {
+        external_images: state.config.ui.external_images,
+    };
+    let rendered = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::task::spawn_blocking(move || match kind {
+            DocKind::Markdown => slath_markup::render_markdown_at(&text, opts, base.as_ref()),
+            DocKind::Rst => slath_markup::rst::render_rst_at(&text, opts, base.as_ref()),
+        }),
+    )
+    .await;
+    match rendered {
+        Ok(Ok(h)) => Some(MarkupHtml::from_markup(h)),
+        _ => None,
+    }
+}
 
 /// The README of a directory, with relative links resolving against it.
 async fn readme(
@@ -359,8 +407,8 @@ pub(crate) fn relative_base(a: &RepoAccess, r: &RefPath, dir: &[u8]) -> slath_ma
     }
 }
 
-/// A README's bytes rendered: Markdown when its name says so, otherwise
-/// plain text; `None` for binary content.
+/// A README's bytes rendered: Markdown or reStructuredText when its name
+/// says so, otherwise plain text; `None` for binary content.
 pub(crate) async fn render_readme(
     state: &AppState,
     name: String,
@@ -371,24 +419,9 @@ pub(crate) async fn render_readme(
         return None;
     }
     let text = String::from_utf8_lossy(data).into_owned();
-    let html = if name.to_ascii_lowercase().ends_with(".md") {
-        let opts = slath_markup::MarkdownOptions {
-            external_images: state.config.ui.external_images,
-        };
-        let src = text.clone();
-        let rendered = tokio::time::timeout(
-            Duration::from_secs(2),
-            tokio::task::spawn_blocking(move || {
-                slath_markup::render_markdown_at(&src, opts, base.as_ref())
-            }),
-        )
-        .await;
-        match rendered {
-            Ok(Ok(h)) => Some(MarkupHtml::from_markup(h)),
-            _ => None,
-        }
-    } else {
-        None
+    let html = match doc_kind(&name) {
+        Some(kind) => render_document(state, kind, text.clone(), base).await,
+        None => None,
     };
     Some(Readme { name, html, text })
 }
@@ -598,9 +631,26 @@ struct BlobPage {
     lines: Vec<CodeLine>,
     language: String,
     size: u64,
+    /// For a document: the links to its rendered view and its source, and
+    /// whether the rendered one is shown.
+    views: Option<(String, String, bool)>,
+    /// The rendered document, when it's shown.
+    rendered: Option<MarkupHtml>,
+}
+
+#[derive(Deserialize, Default)]
+struct BlobQuery {
+    /// `source` shows a document's source.
+    #[serde(default)]
+    view: String,
 }
 
 impl BlobPage {
+    /// The document's source view, for line links in its rendered view.
+    fn source_href(&self) -> &str {
+        self.views.as_ref().map_or("", |v| v.1.as_str())
+    }
+
     fn blame_href(&self) -> String {
         self.raw_href.replacen("/raw/", "/blame/", 1)
     }
@@ -610,6 +660,7 @@ async fn blob(
     State(state): State<AppState>,
     ctx: PageCtx,
     session: MaybeSession,
+    Query(q): Query<BlobQuery>,
     raw: RawRepoPath,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
@@ -631,6 +682,9 @@ async fn blob(
     };
     let limit = state.config.limits.render_max_file_bytes.as_usize();
     let path_str = String::from_utf8_lossy(r.path.as_bytes()).into_owned();
+    let here = link(&a, "blob", &r, r.path.as_bytes());
+    let kind = doc_kind(&lossy(&entry.name));
+    let want_rendered = kind.is_some() && q.view != "source";
     let mut page = BlobPage {
         header: RepoHeader::load(&state, &a, &subject, "code").await,
         title: format!(
@@ -655,6 +709,8 @@ async fn blob(
         lines: Vec::new(),
         language: String::new(),
         size: 0,
+        views: kind.map(|_| (here.clone(), format!("{here}?view=source"), want_rendered)),
+        rendered: None,
         ctx,
     };
     match entry.kind() {
@@ -682,6 +738,26 @@ async fn blob(
                     page.notice = Some("This is a binary file.".to_owned());
                 } else {
                     let text = String::from_utf8_lossy(&data).into_owned();
+                    if let Some(kind) = kind.filter(|_| want_rendered) {
+                        let dir = r.path.as_bytes();
+                        let dir = &dir[..dir.iter().rposition(|b| *b == b'/').unwrap_or(0)];
+                        let base = relative_base(&a, &r, dir);
+                        match render_document(&state, kind, text.clone(), Some(base)).await {
+                            Some(html) => {
+                                page.rendered = Some(html);
+                                return Ok(render(&page));
+                            }
+                            None => {
+                                page.notice = Some(
+                                    "This document is too large to render; showing its source."
+                                        .to_owned(),
+                                );
+                                if let Some(v) = &mut page.views {
+                                    v.2 = false;
+                                }
+                            }
+                        }
+                    }
                     let p = path_str.clone();
                     let t2 = text.clone();
                     let h = match tokio::time::timeout(

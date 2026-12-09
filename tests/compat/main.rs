@@ -57,6 +57,7 @@ mod path_classes;
 mod people_leaving;
 mod projects;
 mod readiness;
+mod rendered_docs;
 mod reserved_refs;
 mod reviews;
 mod saved_views;

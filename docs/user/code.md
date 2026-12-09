@@ -21,10 +21,27 @@ A folder with more than 150 entries lists the first 100 and says how
 many there are in all; **Load 100 more** below the list adds the next
 ones, and **Find file** reaches any of them directly.
 
-If a folder has a `README.md`, `README`, `README.txt`, or `readme.md`,
-it's shown below the list, Markdown rendered. Its relative links and
+If a folder has a `README.md`, `README.rst`, `README`, `README.txt`, or
+`readme.md`, it's shown below the list: Markdown and reStructuredText
+rendered, the others as text. With both a `README.md` and a
+`README.rst`, the Markdown one is shown. Its relative links and
 images work from that folder: `[guide](docs/guide.md)` in
 `apps/web/README.md` opens `apps/web/docs/guide.md`.
+
+## Documents
+
+A Markdown (`.md`, `.markdown`) or reStructuredText (`.rst`, `.rest`)
+file opens **Rendered**. **Source** above it shows the text with line
+numbers, for line links, **Blame**, and copying; a link to a line of a
+document opens its source.
+
+reStructuredText supports the directives and roles of docutils and the
+common ones of Sphinx, such as `code-block`, `note`, and `versionadded`,
+in one file: references to other documents (`:doc:`, `:ref:`) show as
+text, and `include` and `raw` aren't available. Admonitions such as
+`.. note::` and `.. warning::` show as notices, and so do Markdown's
+alerts (`> [!NOTE]`). A document too large to render in time shows its
+source with a notice.
 
 ## Finding a file
 

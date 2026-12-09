@@ -888,6 +888,15 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
         ("crates/cli/src/main.rs", "fn main() {}\n"),
         ("apps/web/index.html", "<!doctype html>\n"),
         ("OWNERS.toml", "owners = [\"alice\"]\n"),
+        (
+            "docs/README.rst",
+            "Documentation\n=============\n\nStart with the `guide <guide.rst>`_.\n",
+        ),
+        (
+            "docs/guide.rst",
+            "Guide\n=====\n\nHow the *engine* evaluates expressions.\n\n.. note::\n\n   \
+             Keep it free of IO.\n\n.. code-block:: rust\n\n   pub fn eval() {}\n",
+        ),
     ] {
         let p = w.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
