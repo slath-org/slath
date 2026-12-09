@@ -3131,6 +3131,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "rstx"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "362108a7a129088c96b032585a159a85afd2873cd554fbf09263deed17743249"
+dependencies = [
+ "rstx-core",
+ "rstx-render",
+ "rstx-sphinx",
+]
+
+[[package]]
+name = "rstx-core"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33a7b90340cd36e42851b984e31136727f43402f7a51e66caf040c10df5faec3"
+
+[[package]]
+name = "rstx-render"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "153d44e6e321eebaf3606133828318f475f3c0ec69bdc631c6530af4942acb9a"
+dependencies = [
+ "rstx-core",
+]
+
+[[package]]
+name = "rstx-sphinx"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62f6cea83df26fcd8f388567859a18a5dbaf62615fa4708aca8a5d62235c6209"
+dependencies = [
+ "rstx-core",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3708,6 +3743,7 @@ dependencies = [
  "comrak",
  "proptest",
  "roxmltree",
+ "rstx",
  "serde_json",
  "sha2 0.11.1",
  "slath-core",

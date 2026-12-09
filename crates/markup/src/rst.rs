@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! reStructuredText, rendered with rstx: the Sphinx subset of directives
+//! and roles, no file insertion, no `raw`, rstx's resource limits. A
+//! transform resolves relative links and images against the document's
+//! folder and turns other origins' images into links when they're off,
+//! as Markdown does; the HTML then goes through the same sanitizer.
+
+use rstx::extension::{DocumentTransform, Extensions, TransformContext};
+use rstx::{AttrValue, NodeId, NodeKind};
+
+use crate::{MarkdownOptions, RelativeBase, is_document_relative, is_external, resolve_relative};
+
+/// After docutils' and Sphinx's own transforms, which set the URIs.
+const LINKS_PRIORITY: u32 = 990;
+
+/// Resolves relative URIs and replaces external images when they're off.
+struct Links {
+    base: Option<RelativeBase>,
+    external_images: bool,
+}
+
+/// `prefix` + the target of `url` from `dir`.
+fn resolved(prefix: &str, dir: &str, url: &str) -> String {
+    let target = resolve_relative(dir, url.trim_start());
+    if target.is_empty() || target.starts_with(['?', '#']) {
+        format!("{prefix}{target}")
+    } else {
+        format!("{prefix}/{target}")
+    }
+}
+
+impl DocumentTransform for Links {
+    fn priority(&self) -> u32 {
+        LINKS_PRIORITY
+    }
+
+    fn apply(&self, cx: &mut TransformContext<'_>) {
+        let doc = cx.document();
+        let mut links: Vec<(NodeId, String)> = Vec::new();
+        let mut images: Vec<(NodeId, String, String)> = Vec::new();
+        let mut stack = vec![doc.root()];
+        while let Some(id) = stack.pop() {
+            let Some(node) = doc.get(id) else {
+                continue;
+            };
+            let str_attr = |name: &str| match node.attr(name) {
+                Some(AttrValue::Str(s)) => Some(s.clone()),
+                _ => None,
+            };
+            match node.kind() {
+                NodeKind::Reference => {
+                    if let Some(uri) = str_attr("refuri") {
+                        links.push((id, uri));
+                    }
+                }
+                NodeKind::Image => {
+                    if let Some(uri) = str_attr("uri") {
+                        images.push((id, uri, str_attr("alt").unwrap_or_default()));
+                    }
+                }
+                _ => {}
+            }
+            stack.extend(doc.children(id));
+        }
+        for (id, uri) in links {
+            if let Some(b) = &self.base
+                && is_document_relative(&uri)
+            {
+                cx.set_attr(
+                    id,
+                    "refuri",
+                    AttrValue::Str(resolved(&b.tree, &b.dir, &uri)),
+                );
+            }
+        }
+        for (id, uri, alt) in images {
+            if !self.external_images && is_external(&uri) {
+                // A link to the image in its place, as for Markdown.
+                let Some(span) = cx.document().get(id).map(rstx::Node::span) else {
+                    continue;
+                };
+                let label = if alt.is_empty() { uri.clone() } else { alt };
+                let (Some(link), Some(text)) = (
+                    cx.new_element(NodeKind::Reference, span),
+                    cx.new_text(&label, span),
+                ) else {
+                    continue;
+                };
+                cx.set_attr(link, "refuri", AttrValue::Str(uri));
+                cx.append_child(link, text);
+                cx.insert_before(id, link);
+                cx.remove(id);
+            } else if let Some(b) = &self.base
+                && is_document_relative(&uri)
+            {
+                cx.set_attr(id, "uri", AttrValue::Str(resolved(&b.raw, &b.dir, &uri)));
+            }
+        }
+    }
+}
+
+/// A reStructuredText document as sanitized HTML: its title, bibliographic
+/// fields, and body. Hidden characters are revealed in the source first.
+/// Input rstx refuses (over its limits) renders as nothing.
+#[must_use]
+pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBase>) -> String {
+    let src = crate::reveal_hidden(src);
+    let mut parse = rstx::ParseOptions::default();
+    parse.dialect = rstx::Dialect::SphinxSubset;
+    parse.file_insertion_enabled = false;
+    parse.raw_enabled = false;
+    let mut extensions = Extensions::new();
+    extensions.add_transform(Links {
+        base: base.cloned(),
+        external_images: opts.external_images,
+    });
+    let mut host = rstx::Host::default();
+    host.extensions = Some(&extensions);
+    let Ok(doc) = rstx::parse_with(&src, &parse, &host) else {
+        return String::new();
+    };
+    let html = rstx::html::parts(&doc, &rstx::html::HtmlOptions::default());
+    crate::sanitizer().clean(&html.html_body).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base() -> RelativeBase {
+        RelativeBase {
+            tree: "/a/r/tree/main".into(),
+            raw: "/a/r/raw/main".into(),
+            dir: "docs".into(),
+        }
+    }
+
+    #[test]
+    fn renders_with_sphinx_directives_and_local_links() {
+        let html = render_rst_at(
+            "Title\n=====\n\nSee `the guide <guide.rst>`_ and `up <../README.rst>`_.\n\n\
+             .. image:: img/logo.png\n   :alt: Logo\n\n.. note::\n\n   Careful.\n\n\
+             .. code-block:: python\n\n   print(1)\n",
+            MarkdownOptions::default(),
+            Some(&base()),
+        );
+        for want in [
+            ">Title</h1>",
+            r#"href="/a/r/tree/main/docs/guide.rst""#,
+            r#"href="/a/r/tree/main/README.rst""#,
+            r#"src="/a/r/raw/main/docs/img/logo.png""#,
+            "Careful.",
+            "print(1)",
+        ] {
+            assert!(html.contains(want), "{want} in {html}");
+        }
+    }
+
+    #[test]
+    fn hostile_input_stays_inert() {
+        let html = render_rst_at(
+            ".. raw:: html\n\n   <script>alert(1)</script>\n\n\
+             .. include:: /etc/passwd\n\n\
+             `x <javascript:alert(1)>`_\n\n\
+             .. image:: https://evil.example/track.png\n   :alt: tracker\n",
+            MarkdownOptions {
+                external_images: false,
+            },
+            Some(&base()),
+        );
+        assert!(!html.contains("<script"), "{html}");
+        assert!(!html.contains("alert(1)</"), "{html}");
+        assert!(!html.contains("root:"), "{html}");
+        assert!(!html.contains("javascript:"), "{html}");
+        assert!(!html.contains("<img"), "{html}");
+        assert!(
+            html.contains(r#"href="https://evil.example/track.png""#)
+                && html.contains("tracker</a>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn admonitions_keep_one_class_set_in_both_formats() {
+        let rst = render_rst_at(
+            ".. note::\n\n   A.\n\n.. danger:: B.\n\n.. admonition:: Own\n\n   C.\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        for want in [
+            r#"<aside class="admonition admonition-note">"#,
+            r#"<aside class="admonition admonition-danger">"#,
+            r#"<aside class="admonition">"#,
+            r#"<p class="admonition-title">Own</p>"#,
+        ] {
+            assert!(rst.contains(want), "{want}: {rst}");
+        }
+        let md = crate::render_markdown("> [!WARNING]\n> Hot.\n", MarkdownOptions::default());
+        assert!(
+            md.contains(r#"<div class="admonition admonition-warning">"#)
+                && md.contains(r#"<p class="admonition-title">"#),
+            "{md}"
+        );
+        // Other classes go.
+        let other = crate::sanitize_html(r#"<div class="evil">x</div><p class="x">y</p>"#);
+        assert!(!other.contains("class"), "{other}");
+    }
+
+    #[test]
+    fn hidden_characters_are_revealed() {
+        let html = render_rst_at("a\u{202e}b\n", MarkdownOptions::default(), None);
+        assert!(html.contains("[U+202E]"), "{html}");
+    }
+}

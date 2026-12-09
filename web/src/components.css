@@ -675,6 +675,35 @@ main > .repo-context {
 }
 /* The time of an entry's last change closes the row, so the commit
    title takes the room in between. */
+/* Admonitions in rendered documents (reStructuredText's note, warning,
+   and their kinds; Markdown's alerts): a notice, its tone from its kind,
+   the title in bold. */
+.markdown .admonition {
+  padding: var(--space-3) var(--space-4);
+  margin: 0 0 var(--space-4);
+  border: var(--border-width) solid var(--info);
+  border-inline-start-width: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--info-bg);
+}
+.markdown .admonition-warning,
+.markdown .admonition-caution,
+.markdown .admonition-attention {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+.markdown .admonition-danger,
+.markdown .admonition-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.markdown .admonition-title {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+.markdown .admonition > :last-child {
+  margin-bottom: 0;
+}
 .file-list td:last-child {
   inline-size: 1%;
   text-align: end;

@@ -508,6 +508,8 @@ Issue descriptions and comments use the Markdown editor:
   Tab always leaves the editor. Typing `@`, `#`, `~`, `%`, or `owner/repo#`
   offers people, issues, labels, and milestones.
 - **Preview** shows the text as it will be published.
+- An alert stands out as a notice: start a quote with `[!NOTE]`, `[!TIP]`,
+  `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` on its own line.
 - Ctrl+Enter sends the form. In a comment, Ctrl+Shift+Enter comments and
   closes the issue (or reopens a closed one); without text it only changes
   the state.

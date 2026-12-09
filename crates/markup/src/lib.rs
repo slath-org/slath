@@ -15,6 +15,7 @@ pub mod docs;
 mod highlight;
 pub mod intraline;
 pub mod refs;
+pub mod rst;
 pub mod suggestion;
 pub mod svg;
 mod title;
@@ -70,7 +71,7 @@ pub struct RelativeBase {
 
 /// Whether `url` is relative to the document: not absolute, not from the
 /// site's root, not only a fragment or query.
-fn is_document_relative(url: &str) -> bool {
+pub(crate) fn is_document_relative(url: &str) -> bool {
     let u = url.trim_start();
     !(u.is_empty()
         || is_external(u)
@@ -110,12 +111,15 @@ fn comrak_options() -> comrak::Options<'static> {
     o.extension.autolink = true;
     o.extension.tasklist = true;
     o.extension.footnotes = true;
+    // `> [!NOTE]` and its kinds, rendered like reStructuredText's
+    // admonitions.
+    o.extension.alerts = true;
     // Raw HTML is never passed through; it renders as an omission marker.
     o.render.r#unsafe = false;
     o
 }
 
-fn is_external(url: &str) -> bool {
+pub(crate) fn is_external(url: &str) -> bool {
     let u = url.trim_start().to_ascii_lowercase();
     u.starts_with("//") || u.contains(':')
 }
@@ -124,6 +128,7 @@ fn allowlist() -> ammonia::Builder<'static> {
     let tags: HashSet<&str> = [
         "a",
         "abbr",
+        "aside",
         "b",
         "blockquote",
         "br",
@@ -190,6 +195,9 @@ fn allowlist() -> ammonia::Builder<'static> {
         .add_tag_attributes("li", ["id"].iter())
         .add_tag_attributes("sup", ["class"].iter())
         .add_tag_attributes("section", ["class"].iter())
+        .add_tag_attributes("aside", ["class"].iter())
+        .add_tag_attributes("div", ["class"].iter())
+        .add_tag_attributes("p", ["class"].iter())
         .add_tag_attributes("h1", ["id"].iter())
         .add_tag_attributes("h2", ["id"].iter())
         .add_tag_attributes("h3", ["id"].iter())
@@ -201,7 +209,7 @@ fn allowlist() -> ammonia::Builder<'static> {
     b
 }
 
-fn sanitizer() -> ammonia::Builder<'static> {
+pub(crate) fn sanitizer() -> ammonia::Builder<'static> {
     let mut b = allowlist();
     b.link_rel(Some("nofollow noopener noreferrer"))
         .attribute_filter(|element, attribute, value| match (element, attribute) {
@@ -210,6 +218,9 @@ fn sanitizer() -> ammonia::Builder<'static> {
             ("sup" | "section", "class") => {
                 matches!(value, "footnote-ref" | "footnotes").then(|| value.into())
             }
+            ("aside" | "div", "class") => admonition_class(value).map(Into::into),
+            ("p", "class") => matches!(value, "admonition-title" | "markdown-alert-title")
+                .then(|| "admonition-title".into()),
             // Task list checkboxes only, always disabled.
             ("input", "type") => (value == "checkbox").then(|| value.into()),
             // Fragment IDs from content are prefixed, so they can't collide with the page's.
@@ -223,6 +234,43 @@ fn sanitizer() -> ammonia::Builder<'static> {
 /// attribute filter: its headings keep their plain anchors).
 pub(crate) fn sanitizer_for_docs() -> ammonia::Builder<'static> {
     allowlist()
+}
+
+/// The kinds of admonitions, as reStructuredText names them; Markdown's
+/// alerts (`note`, `tip`, `important`, `warning`, `caution`) are among
+/// them.
+const ADMONITIONS: [&str; 10] = [
+    "attention",
+    "caution",
+    "danger",
+    "error",
+    "hint",
+    "important",
+    "note",
+    "seealso",
+    "tip",
+    "warning",
+];
+
+/// The one class set an admonition keeps, from either format:
+/// `admonition admonition-<kind>`, or `admonition` for one with its own
+/// title. Anything else loses its class.
+fn admonition_class(value: &str) -> Option<String> {
+    let words: Vec<&str> = value.split_ascii_whitespace().collect();
+    let kind = if words.contains(&"admonition") {
+        words.iter().find(|w| ADMONITIONS.contains(w)).copied()
+    } else if words.contains(&"markdown-alert") {
+        words
+            .iter()
+            .filter_map(|w| w.strip_prefix("markdown-alert-"))
+            .find(|k| ADMONITIONS.contains(k))
+    } else {
+        return None;
+    };
+    Some(kind.map_or_else(
+        || "admonition".to_owned(),
+        |k| format!("admonition admonition-{k}"),
+    ))
 }
 
 fn valid_class(value: &str, prefix: &str) -> bool {

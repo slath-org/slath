@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Markdown alerts (`> [!NOTE]`, `[!WARNING]`, and the others) and reStructuredText admonitions show as notices.
 - Find file (or `t`) searches a folder and below by path as you type; long folders list 100 entries at first, with Load more and the total.
 - Folders show the commit that last changed each file and folder, and when; slow ones fill in by themselves.
 - Every folder shows its own README, with relative links and images that work from that folder.

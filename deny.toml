@@ -38,6 +38,11 @@ allow = [
     # MIT without the attribution clause (fluent-uri via jsonschema, tests only).
     "MIT-0",
     "MPL-2.0",
+    # Python Software Foundation License 2.0: permissive and GPL-compatible.
+    # rstx-sphinx (reStructuredText rendering) carries a port of Python's
+    # difflib under it, used only by literalinclude's :diff:, which reads
+    # files and so never runs in Slath.
+    "PSF-2.0",
     "Unicode-3.0",
     # Unicode data tables (finl_unicode via comrak); permissive, like Unicode-3.0.
     "Unicode-DFS-2016",
