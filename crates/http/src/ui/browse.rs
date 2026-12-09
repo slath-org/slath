@@ -1527,42 +1527,37 @@ fn find_matches(paths: &[String], q: &str) -> (Vec<String>, usize) {
     )
 }
 
-#[derive(Template)]
-#[template(path = "repo/find.html")]
-struct FindPage {
-    ctx: PageCtx,
-    header: RepoHeader,
-    reference: RefView,
-    crumbs: Vec<Crumb>,
-    /// The directory, from the repository's root; empty for the root.
-    dir: String,
-    action: String,
-    q: String,
-    /// (relative path, link) of the files shown.
-    found: Vec<(String, String)>,
-    total: usize,
-    /// The search covered only the first files of the directory.
-    cut: Option<usize>,
+/// The paths (relative to the folder) Find file searches, per repository,
+/// commit, and folder: a commit never changes, so a listing stays right.
+/// Kept for the last few folders, at most [`FIND_CACHE_PATHS`] paths in
+/// all, so typing doesn't list the tree again on every key.
+struct FindListing {
+    key: (slath_core::ids::RepoId, String, Vec<u8>),
+    paths: std::sync::Arc<Vec<String>>,
+    cut: bool,
 }
 
-#[derive(Deserialize, Default)]
-struct FindQuery {
-    #[serde(default)]
-    q: String,
-}
+const FIND_CACHE_PATHS: usize = 400_000;
 
-async fn find(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    session: MaybeSession,
-    Query(fq): Query<FindQuery>,
-    raw: RawRepoPath,
-) -> Result<Response, AppError> {
-    let subject = session.subject();
-    let (ns, repo, rest) = params(&raw);
-    let a = access(&state, &subject, &ns, &repo).await?;
-    let r = resolve(&state, &a, &rest).await?;
-    let q: String = fq.q.trim().chars().take(200).collect();
+static FIND_CACHE: std::sync::Mutex<std::collections::VecDeque<FindListing>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// The folder's files for Find file, from the cache or Git.
+async fn find_listing(
+    state: &AppState,
+    a: &RepoAccess,
+    r: &RefPath,
+) -> Result<(std::sync::Arc<Vec<String>>, bool), AppError> {
+    let key = (
+        a.repo.id,
+        r.commit.as_str().to_owned(),
+        r.path.as_bytes().to_vec(),
+    );
+    if let Ok(cache) = FIND_CACHE.lock()
+        && let Some(l) = cache.iter().find(|l| l.key == key)
+    {
+        return Ok((std::sync::Arc::clone(&l.paths), l.cut));
+    }
     let max = state.config.limits.path_classes_tree_max_files;
     let (files, cut) = browse::dir_files(
         &state.runner,
@@ -1578,12 +1573,97 @@ async fn find(
     } else {
         r.path.as_bytes().len() + 1
     };
-    let relative: Vec<String> = files
-        .iter()
-        .filter_map(|f| f.get(skip..))
-        .map(lossy)
-        .collect();
-    let (shown, total) = find_matches(&relative, &q);
+    let paths: std::sync::Arc<Vec<String>> = std::sync::Arc::new(
+        files
+            .iter()
+            .filter_map(|f| f.get(skip..))
+            .map(lossy)
+            .collect(),
+    );
+    if let Ok(mut cache) = FIND_CACHE.lock() {
+        cache.push_front(FindListing {
+            key,
+            paths: std::sync::Arc::clone(&paths),
+            cut,
+        });
+        let mut total = 0;
+        cache.retain(|l| {
+            total += l.paths.len();
+            total <= FIND_CACHE_PATHS
+        });
+    }
+    Ok((paths, cut))
+}
+
+/// Find file's results, also served alone while someone types.
+struct FindResults {
+    q: String,
+    /// (relative path, link) of the files shown.
+    found: Vec<(String, String)>,
+    total: usize,
+}
+
+impl FindResults {
+    /// The count in words, for the heading and screen readers.
+    fn summary(&self) -> String {
+        if self.q.is_empty() {
+            String::new()
+        } else if self.total == 1 {
+            "1 file".to_owned()
+        } else {
+            format!("{} files", self.total)
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "repo/find.html")]
+struct FindPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    reference: RefView,
+    crumbs: Vec<Crumb>,
+    /// The directory, from the repository's root; empty for the root.
+    dir: String,
+    action: String,
+    results: FindResults,
+    /// The search covered only the first files of the directory.
+    cut: Option<usize>,
+    /// The status line swaps out of band only in the fragment: in a page
+    /// that htmx loads (boosted links), it would be dropped.
+    oob: bool,
+}
+
+/// The results alone, for a search while typing.
+#[derive(Template)]
+#[template(path = "repo/find_results.html")]
+struct FindFragment<'a> {
+    ctx: &'a PageCtx,
+    results: &'a FindResults,
+    oob: bool,
+}
+
+#[derive(Deserialize, Default)]
+struct FindQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn find(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    hx: HxRequest,
+    Query(fq): Query<FindQuery>,
+    raw: RawRepoPath,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let (ns, repo, rest) = params(&raw);
+    let a = access(&state, &subject, &ns, &repo).await?;
+    let r = resolve(&state, &a, &rest).await?;
+    let q: String = fq.q.trim().chars().take(200).collect();
+    let (paths, cut) = find_listing(&state, &a, &r).await?;
+    let (shown, total) = find_matches(&paths, &q);
     let found = shown
         .into_iter()
         .map(|p| {
@@ -1596,16 +1676,24 @@ async fn find(
             (p, href)
         })
         .collect();
+    let results = FindResults { q, found, total };
+    if hx.partial {
+        let fragment = FindFragment {
+            ctx: &ctx,
+            results: &results,
+            oob: true,
+        };
+        return Ok(super::render_hx(hx, &fragment, &fragment));
+    }
     Ok(render(&FindPage {
         header: RepoHeader::load(&state, &a, &subject, "code").await,
         reference: ref_view(&state, &a, &r, "find").await,
         crumbs: crumbs(&a, &r),
         dir: lossy(r.path.as_bytes()),
         action: link(&a, "find", &r, r.path.as_bytes()),
-        q,
-        found,
-        total,
-        cut: cut.then_some(max),
+        results,
+        cut: cut.then_some(state.config.limits.path_classes_tree_max_files),
+        oob: false,
         ctx,
     }))
 }

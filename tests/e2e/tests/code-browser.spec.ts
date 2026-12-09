@@ -32,13 +32,30 @@ test("conf_git_11_find_file_searches_the_folder", async ({ page }, info) => {
   }
   await expect(page).toHaveURL(/\/alice\/mono\/find\/main\/crates$/);
   await expect(page.getByRole("heading", { level: 1, name: "Find a file in crates" })).toBeVisible();
-  await page.getByLabel("Part of the path").fill("CORE lib");
-  await tapOrClick(page, page.getByRole("button", { name: "Find" }));
-  const found = page.getByRole("region", { name: "1 file" });
+  // Results follow typing, without submitting; the count is announced.
+  const field = page.getByLabel("Part of the path");
+  await field.fill("CORE lib");
+  await expect(page.locator("#find-status")).toHaveText("1 file");
+  const found = page.getByRole("list", { name: "Files found" });
   await expect(found.getByRole("link", { name: "core/src/lib.rs" })).toBeVisible();
+  await expect(page).toHaveURL(/q=CORE(\+|%20)lib/);
+  await expect(field).toBeFocused();
+  await field.fill("rs");
+  await expect(page.locator("#find-status")).toHaveText("2 files");
   await expect(page.getByText("assets/")).toHaveCount(0);
   await expectAccessible(page);
-  await tapOrClick(page, found.getByRole("link", { name: "core/src/lib.rs" }));
+  if (info.project.use.hasTouch) {
+    await tapOrClick(page, found.getByRole("link", { name: "core/src/lib.rs" }));
+  } else {
+    // ↓ into the results, ↑ back to the field, Enter opens the first.
+    await page.keyboard.press("ArrowDown");
+    await expect(found.getByRole("link").first()).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(field).toBeFocused();
+    await field.fill("CORE lib");
+    await expect(page.locator("#find-status")).toHaveText("1 file");
+    await page.keyboard.press("Enter");
+  }
   await expect(page).toHaveURL(/\/alice\/mono\/blob\/main\/crates\/core\/src\/lib\.rs$/);
 });
 

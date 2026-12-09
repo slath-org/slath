@@ -33,7 +33,8 @@ folder and below by their path. Type parts of the path in any order:
 `web test` finds `apps/web/tests/cart.test.ts`. Files whose name
 matches come first, then shorter paths. The search never leaves the
 folder, so starting it in a project's folder searches only that
-project. It shows up to 100 files; add a word to narrow it down.
+project. It shows up to 100 files; add a word to narrow it down. Results follow
+as you type; ↓ moves into them, and Enter opens the first.
 
 ## History and blame
 

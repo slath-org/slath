@@ -1,0 +1,22 @@
+{%- import "macros.html" as m -%}
+{%- import "components/messages.html" as msg -%}
+{#- Find file's results. While someone types, htmx replaces them and the
+    status line above them (out of band), which screen readers announce
+    politely; focus stays in the field. -#}
+<p id="find-status" class="text-secondary" role="status"{% if oob %} hx-swap-oob="true" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>{{ results.summary() }}</p>
+<div id="find-results" class="stack">
+{%- if results.q.is_empty() %}
+{%- call msg::empty("Type part of a file's path.") %}{% endcall %}
+{%- else if results.found.is_empty() %}
+<p class="empty-state">No file below this folder matches “<bdi>{{ results.q }}</bdi>”.</p>
+{%- else %}
+<ul class="plain-list file-list" aria-label="Files found" data-find-results="{{ results.q }}">
+{%- for (path, href) in results.found %}
+  <li><a href="{{ href }}">{% call m::icon(ctx, "file") %}{% endcall %}<bdi>{{ path }}</bdi></a></li>
+{%- endfor %}
+</ul>
+{%- if results.total > results.found.len() %}
+<p class="text-secondary">{{ results.total - results.found.len() }} more; add a word to narrow it down.</p>
+{%- endif %}
+{%- endif %}
+</div>
