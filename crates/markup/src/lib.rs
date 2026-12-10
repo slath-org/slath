@@ -26,7 +26,7 @@ pub use highlight::{Highlighted, emphasize, highlight, plain};
 pub use title::title_html;
 
 /// Bumped whenever rendering output changes, so cached renders are discarded.
-pub const RENDERER_VERSION: u32 = 1;
+pub const RENDERER_VERSION: u32 = 2;
 
 /// How many leading bytes [`is_binary`] inspects.
 pub const BINARY_SNIFF: usize = 8 * 1024;
@@ -117,6 +117,52 @@ fn comrak_options() -> comrak::Options<'static> {
     // Raw HTML is never passed through; it renders as an omission marker.
     o.render.r#unsafe = false;
     o
+}
+
+/// Highlights fenced code blocks that name a language, as the code view
+/// highlights files; others stay as comrak writes them.
+struct CodeBlocks;
+
+impl comrak::adapters::SyntaxHighlighterAdapter for CodeBlocks {
+    fn write_highlighted(
+        &self,
+        output: &mut dyn std::fmt::Write,
+        lang: Option<&str>,
+        code: &str,
+    ) -> std::fmt::Result {
+        match lang.and_then(|l| highlight::code_block(l, code)) {
+            Some(html) => output.write_str(&html),
+            None => comrak::html::escape(output, code),
+        }
+    }
+
+    fn write_pre_tag(
+        &self,
+        output: &mut dyn std::fmt::Write,
+        attributes: std::collections::HashMap<&'static str, std::borrow::Cow<'_, str>>,
+    ) -> std::fmt::Result {
+        comrak::html::write_opening_tag(output, "pre", attributes)
+    }
+
+    fn write_code_tag(
+        &self,
+        output: &mut dyn std::fmt::Write,
+        attributes: std::collections::HashMap<&'static str, std::borrow::Cow<'_, str>>,
+    ) -> std::fmt::Result {
+        comrak::html::write_opening_tag(output, "code", attributes)
+    }
+}
+
+/// comrak's HTML of a parsed document, code blocks highlighted.
+fn format_html<'a>(
+    root: &'a comrak::nodes::AstNode<'a>,
+    options: &comrak::Options<'_>,
+) -> Option<String> {
+    let mut plugins = comrak::options::Plugins::default();
+    plugins.render.codefence_syntax_highlighter = Some(&CodeBlocks);
+    let mut html = String::new();
+    comrak::format_html_with_plugins(root, options, &mut html, &plugins).ok()?;
+    Some(html)
 }
 
 pub(crate) fn is_external(url: &str) -> bool {
@@ -212,6 +258,11 @@ fn allowlist() -> ammonia::Builder<'static> {
 pub(crate) fn sanitizer() -> ammonia::Builder<'static> {
     let mut b = allowlist();
     b.link_rel(Some("nofollow noopener noreferrer"))
+        // Highlighted code (the documentation site's code isn't).
+        .add_tag_attributes("span", ["class"].iter())
+        // A code block scrolls sideways when its lines are too long for
+        // the screen: keyboard users reach it to scroll it.
+        .set_tag_attribute_value("pre", "tabindex", "0")
         .attribute_filter(|element, attribute, value| match (element, attribute) {
             // Only "language-…" classes on code and footnote classes survive.
             ("code", "class") => valid_class(value, "language-").then(|| value.into()),
@@ -219,6 +270,8 @@ pub(crate) fn sanitizer() -> ammonia::Builder<'static> {
                 matches!(value, "footnote-ref" | "footnotes").then(|| value.into())
             }
             ("aside" | "div", "class") => admonition_class(value).map(Into::into),
+            // Highlighted code's tokens only.
+            ("span", "class") => highlight::token_classes(value).map(Into::into),
             ("p", "class") => matches!(value, "admonition-title" | "markdown-alert-title")
                 .then(|| "admonition-title".into()),
             // Task list checkboxes only, always disabled.
@@ -335,10 +388,9 @@ fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> S
         }
     }
     refs::mark(&arena, root, ctx);
-    let mut html = String::new();
-    if comrak::format_html(root, &options, &mut html).is_err() {
+    let Some(html) = format_html(root, &options) else {
         return String::new();
-    }
+    };
     sanitizer().clean(&html).to_string()
 }
 
@@ -385,10 +437,9 @@ pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&Relati
             }
         }
     }
-    let mut html = String::new();
-    if comrak::format_html(root, &options, &mut html).is_err() {
+    let Some(html) = format_html(root, &options) else {
         return String::new();
-    }
+    };
     sanitizer().clean(&html).to_string()
 }
 
@@ -464,6 +515,45 @@ mod tests {
         ] {
             assert!(!clean.contains(bad), "{bad} in {clean}");
         }
+    }
+
+    #[test]
+    fn fenced_code_is_highlighted_with_token_classes() {
+        let html = render_markdown(
+            "```rust\nlet s = \"<b>\";\n```\n\n```\nplain <i>\n```\n\n\
+             ```nosuchlanguage\nfn x\n```\n\n```py\n\nprint(1)\n```\n",
+            MarkdownOptions::default(),
+        );
+        for want in [
+            r#"<pre tabindex="0"><code class="language-rust"><span class="syn-kd">let</span>"#,
+            r#"<span class="syn-s">"&lt;b&gt;"</span>"#,
+            "<pre tabindex=\"0\"><code>plain &lt;i&gt;\n</code></pre>",
+            r#"<code class="language-nosuchlanguage">fn x"#,
+            // Blank lines at the start stay.
+            "<code class=\"language-py\">\n<span class=\"syn-nb\">print</span>",
+        ] {
+            assert!(html.contains(want), "{want} in {html}");
+        }
+        // Comments and issues too, through the cached path.
+        let refs = render_with_refs("```toml\n[a]\n```\n", MarkdownOptions::default(), None);
+        assert!(refs.contains("syn-"), "{refs}");
+    }
+
+    #[test]
+    fn code_blocks_take_focus_and_nothing_else_does() {
+        let html = sanitize_html(r#"<pre tabindex="-1"><code>x</code></pre><p tabindex="0">y</p>"#);
+        assert_eq!(html, r#"<pre tabindex="0"><code>x</code></pre><p>y</p>"#);
+    }
+
+    #[test]
+    fn span_classes_are_token_classes_only() {
+        let clean = sanitize_html(
+            r#"<span class="k syn-s2 evil x-9 hidden-char">a</span><span class="nope">b</span><span class="m-Attribute">c</span>"#,
+        );
+        assert_eq!(
+            clean,
+            r#"<span class="syn-k syn-s2">a</span><span>b</span><span class="syn-m-Attribute">c</span>"#
+        );
     }
 
     #[test]

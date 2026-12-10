@@ -510,6 +510,9 @@ Issue descriptions and comments use the Markdown editor:
 - **Preview** shows the text as it will be published.
 - An alert stands out as a notice: start a quote with `[!NOTE]`, `[!TIP]`,
   `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` on its own line.
+- A code block that names its language after the opening fence
+  (```` ```rust ````, ```` ```py ````) is highlighted as in the code view;
+  the names are Pygments' names and aliases of the languages it knows.
 - Ctrl+Enter sends the form. In a comment, Ctrl+Shift+Enter comments and
   closes the issue (or reopens a closed one); without text it only changes
   the state.

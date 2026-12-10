@@ -53,8 +53,11 @@ common ones of Sphinx, such as `code-block`, `note`, and `versionadded`,
 in one file: references to other documents (`:doc:`, `:ref:`) show as
 text, and `include` and `raw` aren't available. Admonitions such as
 `.. note::` and `.. warning::` show as notices, and so do Markdown's
-alerts (`> [!NOTE]`). A document too large to render in time shows its
-source with a notice.
+alerts (`> [!NOTE]`). Code blocks are highlighted as in the code view:
+in Markdown those that name their language (```` ```rust ````), in
+reStructuredText `code-block`, `code`, and `sourcecode` (in Python when
+they name no language, as in Sphinx). A document too
+large to render in time shows its source with a notice.
 
 ## Finding a file
 

@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Markdown code blocks that name their language (```` ```rust ````) are highlighted as in the code view, in comments, issues, READMEs, and documents.
+- reStructuredText code blocks (`code-block`, `code`, `sourcecode`) are highlighted as in the code view.
 - Markdown and reStructuredText files open rendered in the file view, with their source one tab away; `README.rst` renders in its folder.
 - Markdown alerts (`> [!NOTE]`, `[!WARNING]`, and the others) and reStructuredText admonitions show as notices.
 - Find file (or `t`) searches a folder and below by path as you type; long folders list 100 entries at first, with Load more and the total.
@@ -204,6 +206,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Code blocks in rendered Markdown and reStructuredText that are wider than the screen can be focused and scrolled with the keyboard.
 - Iteration and state reads with `max_bytes` return a withheld merge request's placeholder unchanged instead of adding empty parts to it.
 - Git over HTTPS tells a token without the `repo:read` scope that it needs it, instead of saying it may not push.
 - A push no longer fails with "unable to migrate objects to permanent storage" when repository maintenance runs at the same moment; pushes wait for it.

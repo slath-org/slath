@@ -897,6 +897,11 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
             "Guide\n=====\n\nHow the *engine* evaluates expressions.\n\n.. note::\n\n   \
              Keep it free of IO.\n\n.. code-block:: rust\n\n   pub fn eval() {}\n",
         ),
+        (
+            "docs/usage.md",
+            "# Usage\n\nEvaluate an expression:\n\n```rust\n// Errors are values.\n\
+             let value: i64 = engine::eval(\"1 + 2\")?;\nassert_eq!(value, 3);\n```\n",
+        ),
     ] {
         let p = w.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();

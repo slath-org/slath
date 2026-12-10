@@ -135,6 +135,39 @@ pub fn plain(text: &str) -> Highlighted {
     }
 }
 
+/// Calls `f` with the pieces of `text` in order, each with its token's
+/// short class (empty for plain text), so that the pieces make up `text`
+/// exactly. The lexer drops a byte order mark and the line ends at the
+/// start and the end, and reads a lone carriage return as a line end:
+/// those stay plain pieces where they are. False (and `f` has seen part
+/// of the text) if the tokens don't match the text.
+pub(crate) fn tokens(lexer: Lexer, text: &str, mut f: impl FnMut(&'static str, &str)) -> bool {
+    // As a space, a carriage return keeps every byte where it is.
+    let lexed: Cow<'_, str> = if text.contains('\r') {
+        Cow::Owned(text.replace('\r', " "))
+    } else {
+        Cow::Borrowed(text)
+    };
+    let body = lexed.strip_prefix('\u{feff}').unwrap_or(&lexed);
+    let start = lexed.len() - body.trim_start_matches('\n').len();
+    f("", text.get(..start).unwrap_or_default());
+    let mut pos = start;
+    for (token, piece) in lexer.highlight(&lexed).iter() {
+        let end = pos + piece.len();
+        if lexed.get(pos..end) != Some(piece) {
+            return false;
+        }
+        let class = match token.short_name() {
+            "w" => "",
+            class => class,
+        };
+        f(class, text.get(pos..end).unwrap_or_default());
+        pos = end;
+    }
+    f("", text.get(pos..).unwrap_or_default());
+    true
+}
+
 /// Highlights `text` for the file at `path`. Falls back to plain text when
 /// no lexer fits the file. The lines are those of `str::lines`, whatever
 /// the lexer makes of blank lines at the ends, a byte order mark, or
@@ -149,38 +182,60 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
         return plain(text);
     }
     let shown = lines.join("\n");
-    // The lexer reads a lone carriage return as a line end; as a space, it
-    // keeps every byte where it is.
-    let lexed: Cow<'_, str> = if shown.contains('\r') {
-        Cow::Owned(shown.replace('\r', " "))
-    } else {
-        Cow::Borrowed(&shown)
-    };
-    // It drops a byte order mark and the line ends at the start (and the
-    // end): its tokens cover what's left.
-    let body = lexed.strip_prefix('\u{feff}').unwrap_or(&lexed);
-    let start = lexed.len() - body.trim_start_matches('\n').len();
     let mut out = LineWriter::default();
-    out.push("", &shown[..start]);
-    let mut pos = start;
-    for (token, piece) in lexer.highlight(&lexed).iter() {
-        let end = pos + piece.len();
-        // Each token is the next piece of the text, or nothing is trusted.
-        if lexed.get(pos..end) != Some(piece) {
-            return plain(text);
-        }
-        let class = match token.short_name() {
-            "w" => "",
-            class => class,
-        };
-        out.push(class, shown.get(pos..end).unwrap_or_default());
-        pos = end;
+    if !tokens(lexer, &shown, |class, piece| out.push(class, piece)) {
+        return plain(text);
     }
-    out.push("", shown.get(pos..).unwrap_or_default());
     Highlighted {
         lines: out.finish(),
         language: lexer.name().to_owned(),
     }
+}
+
+/// A code block of a rendered document, by the language its author named
+/// (Pygments' names and aliases): the contents of its `code` element,
+/// escaped, with each token in a classed span. None if no lexer knows the
+/// language.
+pub(crate) fn code_block(language: &str, code: &str) -> Option<String> {
+    let lexer = Lexer::by_name(language.trim())?;
+    let mut out = String::with_capacity(code.len() * 2);
+    let ok = tokens(lexer, code, |class, piece| {
+        if class.is_empty() {
+            escape(piece, &mut out);
+        } else {
+            out.push_str("<span class=\"");
+            out.push_str(CLASS_PREFIX);
+            out.push_str(class);
+            out.push_str("\">");
+            escape(piece, &mut out);
+            out.push_str("</span>");
+        }
+    });
+    ok.then_some(out)
+}
+
+/// The classes of a highlighted span from a document (Pygments' short
+/// token classes, with or without `syn-`), each behind `syn-`; other
+/// classes go. None if none is left.
+pub(crate) fn token_classes(value: &str) -> Option<String> {
+    let short = |c: &str| {
+        let mut parts = c.split('-');
+        let head = parts.next().unwrap_or_default();
+        (1..=3).contains(&head.len())
+            && head.starts_with(|c: char| c.is_ascii_lowercase())
+            && head
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && parts
+                .all(|p| (1..=20).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()))
+    };
+    let classes: Vec<String> = value
+        .split_ascii_whitespace()
+        .map(|c| c.strip_prefix(CLASS_PREFIX).unwrap_or(c))
+        .filter(|c| short(c))
+        .map(|c| format!("{CLASS_PREFIX}{c}"))
+        .collect();
+    (!classes.is_empty()).then(|| classes.join(" "))
 }
 
 /// Marks character ranges of a highlighted line: `ranges` are

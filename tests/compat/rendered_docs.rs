@@ -55,7 +55,8 @@ fn conf_git_15_documents_render_with_local_links_and_keep_their_source() {
         r#"href="/alice/demo/blob/main/docs/guide.rst?view=source">Source</a>"#,
         ">Guide</h1>",
         "Read this first.",
-        "print(1)",
+        // The code block is highlighted as in the code view.
+        r#"<span class="syn-nb">print</span><span class="syn-p">(</span>"#,
         r#"href="/alice/demo/tree/main/api/index.rst""#,
         r#"href="/alice/demo/tree/main/docs/intro.md""#,
         r#"src="/alice/demo/raw/main/docs/img/logo.png""#,

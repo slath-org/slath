@@ -4,7 +4,8 @@
 //! and roles, no file insertion, no `raw`, rstx's resource limits. A
 //! transform resolves relative links and images against the document's
 //! folder and turns other origins' images into links when they're off,
-//! as Markdown does; the HTML then goes through the same sanitizer.
+//! as Markdown does; the HTML then goes through the same sanitizer. Code
+//! blocks are highlighted by rstx with rubricator's lexers.
 
 use rstx::extension::{DocumentTransform, Extensions, TransformContext};
 use rstx::{AttrValue, NodeId, NodeKind};
@@ -110,6 +111,9 @@ pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBas
     parse.dialect = rstx::Dialect::SphinxSubset;
     parse.file_insertion_enabled = false;
     parse.raw_enabled = false;
+    // Code blocks get Pygments' short token classes, which the sanitizer
+    // keeps behind `syn-`, as the code view writes them.
+    parse.syntax_highlight = rstx::SyntaxHighlight::Short;
     let mut extensions = Extensions::new();
     extensions.add_transform(Links {
         base: base.cloned(),
@@ -151,7 +155,7 @@ mod tests {
             r#"href="/a/r/tree/main/README.rst""#,
             r#"src="/a/r/raw/main/docs/img/logo.png""#,
             "Careful.",
-            "print(1)",
+            r#"<span class="syn-nb">print</span><span class="syn-p">(</span>"#,
         ] {
             assert!(html.contains(want), "{want} in {html}");
         }
@@ -205,6 +209,45 @@ mod tests {
         // Other classes go.
         let other = crate::sanitize_html(r#"<div class="evil">x</div><p class="x">y</p>"#);
         assert!(!other.contains("class"), "{other}");
+    }
+
+    #[test]
+    fn code_is_highlighted_with_token_classes() {
+        let html = render_rst_at(
+            ".. code-block:: python\n\n   import os  # <x>\n\n\
+             .. code:: rust\n\n   let s = \"a\";\n\n\
+             .. sourcecode:: no-such-language\n\n   plain <i>\n\n\
+             .. role:: py(code)\n   :language: python\n\n:py:`print(1)`\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        for want in [
+            r#"<span class="syn-kn">import</span>"#,
+            r#"<span class="syn-c1"># &lt;x&gt;</span>"#,
+            r#"<span class="syn-kd">let</span>"#,
+            "plain &lt;i&gt;",
+        ] {
+            assert!(html.contains(want), "{want} in {html}");
+        }
+        // rstx highlights inline code only in its Sphinx flavor, which
+        // Slath doesn't write: the role stays plain code.
+        assert!(html.contains("<code>print(1)</code>"), "{html}");
+        // Pygments' bare classes don't survive without the prefix.
+        assert!(!html.contains(r#"class="kn""#), "{html}");
+    }
+
+    #[test]
+    fn only_token_classes_survive_on_spans() {
+        let html = render_rst_at(
+            ".. role:: custom\n   :class: kd evil\n\n:custom:`text` and ``pre``\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        assert!(
+            html.contains(r#"<span class="syn-kd">text</span>"#),
+            "{html}"
+        );
+        assert!(!html.contains("evil"), "{html}");
     }
 
     #[test]
