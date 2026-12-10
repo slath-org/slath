@@ -100,6 +100,7 @@ pub mod tools;
 pub mod tree_last_changes;
 pub mod update_branch;
 pub mod updates;
+pub mod waiting;
 pub mod webhooks;
 pub mod work_orders;
 

@@ -929,6 +929,23 @@ pub struct MergeabilityBody {
     /// the default branch); null when the requirement `owners` doesn't
     /// apply.
     pub owners: Option<OwnersBody>,
+    /// Whom it waits on, oldest first: pending reviewers since they were
+    /// asked, and the author since the newest request for changes while
+    /// one blocks it. Empty for a draft or a merge request that isn't open.
+    pub waiting_on: Vec<WaitingOnBody>,
+}
+
+/// A person or team a merge request waits on.
+#[derive(Serialize, ToSchema)]
+pub struct WaitingOnBody {
+    /// `reviewer` or `author`.
+    pub kind: String,
+    /// The user's name; null for a team.
+    pub user: Option<String>,
+    /// The team as `org/team`; null for a user.
+    pub team: Option<String>,
+    /// Since when (RFC 3339).
+    pub since: String,
 }
 
 /// The areas of the owners requirement.
@@ -1079,6 +1096,16 @@ pub async fn get_mergeability(
 impl From<slath_service::mr_reviews::Mergeability> for MergeabilityBody {
     fn from(mb: slath_service::mr_reviews::Mergeability) -> Self {
         MergeabilityBody {
+            waiting_on: mb
+                .waiting_on
+                .iter()
+                .map(|w| WaitingOnBody {
+                    kind: w.kind.to_owned(),
+                    user: w.user.map(|_| w.name.clone()),
+                    team: w.team.map(|_| w.name.clone()),
+                    since: crate::ui::Time::from(w.since).iso,
+                })
+                .collect(),
             mergeable: mb.mergeable,
             up_to_date: mb.up_to_date,
             facts: mb.facts.map(Into::into),

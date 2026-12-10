@@ -413,6 +413,14 @@ people and the organization's teams as you type. Requested reviewers find
 the merge request under **Review requests** (the icon next to
 notifications) until they review it.
 
+**Waiting on.** Under its reason, the readiness card shows whom the merge
+request waits on: each requested reviewer who hasn't reviewed yet, and
+the author while a request for changes blocks it. Each comes with how
+long ("3 days") and a small bar of that time against a week, so the
+longest wait stands out; it turns amber once the week has passed. Removing someone and asking them again starts their time again. A
+draft waits on nobody. The mergeability API returns the same as
+`waiting_on`, with `since` for each.
+
 If you'd approve but someone else should decide, choose **Approve, but
 let someone else decide** and name them under **Who decides** (a username
 or `organization/team`; it suggests people and the organization's teams as

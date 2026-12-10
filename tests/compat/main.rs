@@ -70,5 +70,6 @@ mod two_machines;
 mod update_branch;
 mod user_guide;
 mod viewed_hunks;
+mod waiting_on;
 mod work_order_plans;
 mod work_orders;

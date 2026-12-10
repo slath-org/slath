@@ -1562,6 +1562,67 @@ main > .repo-context {
 .readiness-since {
   margin: var(--space-1) 0 0;
 }
+/* Whom a merge request waits on (Weave: WaitChip): each name with how
+   long in words, over a bar of that time against a scale (ticks mark
+   points on it). The words carry it; the bar lets the longest wait stand
+   out at a glance. */
+.waiting-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-2);
+}
+.waiting-on-label {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.wait-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wait-chip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 7rem;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+.wait-chip-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  align-items: baseline;
+}
+.wait-chip-time {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+.wait-bar {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--control-border);
+  overflow: hidden;
+}
+.wait-bar-fill {
+  fill: var(--text-secondary);
+}
+.wait-overdue .wait-bar-fill {
+  fill: var(--warning);
+}
+.wait-bar-tick {
+  fill: var(--surface);
+}
 .readiness-action {
   align-self: center;
 }

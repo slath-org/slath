@@ -52,6 +52,7 @@ pub mod tokens;
 pub mod tree_last_changes;
 pub mod user_emails;
 pub mod users;
+pub mod waiting;
 pub mod webhooks;
 pub mod work_orders;
 pub mod worker;
@@ -65,7 +66,7 @@ pub use sqlx::{PgPool, Postgres, Transaction};
 /// Schema version this binary was built for: the number of the newest file
 /// in `migrations/`. `serve` refuses to start on a mismatch unless it's told
 /// to migrate.
-pub const REQUIRED_SCHEMA: i32 = 187;
+pub const REQUIRED_SCHEMA: i32 = 188;
 
 /// A stored origin label; the column's check allows only known ones, and
 /// anything else would count as the least trusted.

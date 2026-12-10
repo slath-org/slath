@@ -8,6 +8,19 @@
       {%- if let Some(n) = h.card.since %}
       <p class="readiness-since"><a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}#since">{{ n }} new since your review</a></p>
       {%- endif %}
+      {%- if card_top && !h.card.waiting.is_empty() %}
+      <div class="waiting-on">
+        <span class="waiting-on-label" id="{{ card_id }}-waiting">Waiting on</span>
+        <ul class="wait-chips" aria-labelledby="{{ card_id }}-waiting">
+        {%- for w in h.card.waiting %}
+          <li class="wait-chip{% if w.overdue %} wait-overdue{% endif %}">
+            <span class="wait-chip-text"><a href="{{ w.href }}">{{ w.name }}</a>{% if w.author %} <span class="text-secondary">(author)</span>{% endif %}<span class="wait-chip-time">{{ w.wait }}</span></span>
+            <svg class="wait-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wait-bar-fill" x="0" y="0" width="{{ w.fill }}" height="4"></rect>{% for t in w.ticks %}<rect class="wait-bar-tick" x="{{ t }}" y="0" width="1" height="4"></rect>{% endfor %}</svg>
+          </li>
+        {%- endfor %}
+        </ul>
+      </div>
+      {%- endif %}
     </div>
     {%- if card_top %}
     {%- if let Some(act) = h.card.action %}

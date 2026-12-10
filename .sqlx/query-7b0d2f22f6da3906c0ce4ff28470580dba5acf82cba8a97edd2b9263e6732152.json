@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mr_reviewers (id, mr_id, team_id, requested_by) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (mr_id, team_id) WHERE team_id IS NOT NULL DO UPDATE SET state = 'requested',\n             requested_at = CASE WHEN mr_reviewers.state = 'requested' THEN mr_reviewers.requested_at ELSE now() END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b0d2f22f6da3906c0ce4ff28470580dba5acf82cba8a97edd2b9263e6732152"
+}

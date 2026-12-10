@@ -240,7 +240,8 @@ pub async fn request_team(
 ) -> Result<(), DbError> {
     sqlx::query!(
         "INSERT INTO mr_reviewers (id, mr_id, team_id, requested_by) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (mr_id, team_id) WHERE team_id IS NOT NULL DO UPDATE SET state = 'requested'",
+         ON CONFLICT (mr_id, team_id) WHERE team_id IS NOT NULL DO UPDATE SET state = 'requested',
+             requested_at = CASE WHEN mr_reviewers.state = 'requested' THEN mr_reviewers.requested_at ELSE now() END",
         uuid::Uuid::now_v7(),
         mr.as_uuid(),
         team,

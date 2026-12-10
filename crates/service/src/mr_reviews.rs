@@ -145,6 +145,9 @@ pub struct Mergeability {
     /// The owners of the areas it touches; `None` where no change needs
     /// them.
     pub owners: Option<crate::owners::Owners>,
+    /// Whom it waits on, oldest first; empty for a draft or one that
+    /// isn't open.
+    pub waiting_on: Vec<crate::waiting::WaitingOn>,
 }
 
 /// One counting approval's coverage snapshot.
@@ -1563,7 +1566,9 @@ impl Services {
         } else {
             "none"
         };
+        let waiting_on = self.waiting_on(m, &reqs).await?;
         Ok(Mergeability {
+            waiting_on,
             mergeable: reqs.iter().all(|r| r.state == "met"),
             requirements: reqs,
             up_to_date,

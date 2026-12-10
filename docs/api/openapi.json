@@ -17538,7 +17538,8 @@
           "mergeable",
           "requirements",
           "up_to_date",
-          "review"
+          "review",
+          "waiting_on"
         ],
         "properties": {
           "accountable": {
@@ -17623,6 +17624,13 @@
           "up_to_date": {
             "type": "boolean",
             "description": "The source contains the target's head; if not, `update-branch`\nbrings it up to date."
+          },
+          "waiting_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingOnBody"
+            },
+            "description": "Whom it waits on, oldest first: pending reviewers since they were\nasked, and the author since the newest request for changes while\none blocks it. Empty for a draft or a merge request that isn't open."
           }
         }
       },
@@ -21881,6 +21889,38 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "WaitingOnBody": {
+        "type": "object",
+        "description": "A person or team a merge request waits on.",
+        "required": [
+          "kind",
+          "since"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`reviewer` or `author`."
+          },
+          "since": {
+            "type": "string",
+            "description": "Since when (RFC 3339)."
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The team as `org/team`; null for a user."
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user's name; null for a team."
           }
         }
       },

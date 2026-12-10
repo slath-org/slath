@@ -1635,6 +1635,58 @@ struct Card {
     /// Required checks that don't apply here, each with why: one folded
     /// row, so a monorepo's many checks don't crowd the card.
     skipped: Vec<String>,
+    /// Whom it waits on, oldest first (Weave: WaitChip).
+    waiting: Vec<WaitChip>,
+}
+
+/// One party a merge request waits on, with how long as words and as a
+/// bar against a scale.
+struct WaitChip {
+    name: String,
+    href: String,
+    author: bool,
+    /// "3 days".
+    wait: String,
+    /// How full the bar is, 0 to 100.
+    fill: u8,
+    /// Where the earlier reminder ages fall on the bar, 0 to 100.
+    ticks: Vec<u8>,
+    /// Past the last reminder age.
+    overdue: bool,
+}
+
+/// The parties of `waiting`, each with its bar: the time waited against
+/// the last of `ages` (a week without any), with ticks at the others.
+fn wait_chips(
+    waiting: &[slath_service::waiting::WaitingOn],
+    ages: &[i16],
+    now: time::OffsetDateTime,
+) -> Vec<WaitChip> {
+    let last = ages.last().map_or(7.0, |d| f64::from(*d));
+    let pct = |days: f64| (days / last * 100.0).clamp(0.0, 100.0).round() as u8;
+    waiting
+        .iter()
+        .map(|w| {
+            let days = (now - w.since).as_seconds_f64() / 86_400.0;
+            let href = match w.name.split_once('/') {
+                Some((org, team)) if w.team.is_some() => format!("/{org}/-/teams/{team}"),
+                _ => format!("/{}", w.name),
+            };
+            WaitChip {
+                name: w.name.clone(),
+                href,
+                author: w.kind == "author",
+                wait: slath_service::waiting::waited(w.since, now),
+                fill: pct(days),
+                ticks: ages
+                    .iter()
+                    .take(ages.len().saturating_sub(1))
+                    .map(|d| pct(f64::from(*d)))
+                    .collect(),
+                overdue: days >= last,
+            }
+        })
+        .collect()
 }
 
 impl Card {
@@ -1737,6 +1789,7 @@ fn card(
         unviewed_href: unviewed_href.clone(),
         owner_areas: owner_areas.clone(),
         skipped: skipped.clone(),
+        waiting: Vec::new(),
     };
     match m.state.as_str() {
         "merged" => {
@@ -1835,6 +1888,7 @@ fn card(
         unviewed_href,
         owner_areas,
         skipped,
+        waiting: Vec::new(),
     }
 }
 
@@ -1920,7 +1974,9 @@ async fn heading(
         .filter(|n| *n > 0);
     let base = mr_url(&a.repo.namespace, &a.repo.name, m.number, "");
     let facts = mb.facts.as_ref().map(super::facts::panel);
+    let waiting = wait_chips(&mb.waiting_on, &[], time::OffsetDateTime::now_utc());
     let mut card = card(&m, mb, &viewer, since, &base);
+    card.waiting = waiting;
     // A linked merge request merges with its group, in the group's box.
     if let Some(act) = card.action.as_mut()
         && act.href.as_deref() == Some(&format!("{base}#merge-form"))
@@ -5333,6 +5389,7 @@ mod tests {
             unviewed_href: String::new(),
             owner_areas: Vec::new(),
             skipped: Vec::new(),
+            waiting: Vec::new(),
         }
     }
 

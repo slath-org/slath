@@ -1116,6 +1116,55 @@ fn seed_org_bot_mr(server: &TestServer, git: &GitClient, w: &Path, bot_token: &s
 
 /// Runs one seeding step and reports its time on stderr, so a slow start
 /// of the browser tests shows which step to look at.
+/// "Waiting fixture": a merge request waiting on two reviewers, one of
+/// them past the last reminder age, for the readiness card's wait chips.
+fn seed_waiting(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
+    server.create_user("e2e-rhea", PASSWORD, false);
+    server.create_user("e2e-sam", PASSWORD, false);
+    // Readers, so alice stays the only one with write access (the
+    // one-maintainer tests rely on it).
+    git.ok(w, &["switch", "-q", "-c", "waiting", "main"]);
+    std::fs::write(w.join("waiting.md"), "Waiting.\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Add waiting notes"]);
+    git.ok(w, &["push", "-q", url, "waiting"]);
+    let mut alice = server.login("alice", PASSWORD);
+    let token =
+        slath_tests::http::create_token(&mut alice, "waiting", &["repo:write", "mrs:write"]);
+    let mut api = server.client();
+    for who in ["e2e-rhea", "e2e-sam"] {
+        let r = api.api(
+            "PUT",
+            &format!("/api/v1/repos/alice/demo/collaborators/{who}"),
+            Some(&token),
+            Some(&serde_json::json!({"role": "read"})),
+        );
+        assert!(r.status < 300, "{}", r.body);
+    }
+    let r = api.api(
+        "POST",
+        "/api/v1/repos/alice/demo/merge-requests",
+        Some(&token),
+        Some(&serde_json::json!({"source_branch": "waiting", "title": "Waiting fixture"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    let r = api.api(
+        "PUT",
+        &format!("/api/v1/repos/alice/demo/merge-requests/{n}/reviewers"),
+        Some(&token),
+        Some(&serde_json::json!({"reviewers": ["e2e-rhea", "e2e-sam"]})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    // Rhea for 9 days (past the last age, 7), Sam for 3.
+    server.db.execute(
+        "UPDATE mr_reviewers r SET requested_at = now() - CASE s.name
+             WHEN 'e2e-rhea' THEN interval '9 days' ELSE interval '3 days' END
+         FROM users u JOIN namespaces s ON s.id = u.namespace_id
+         WHERE u.id = r.user_id AND s.name IN ('e2e-rhea', 'e2e-sam')",
+    );
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -1200,6 +1249,7 @@ fn main() {
     timed("org bot fixture", || {
         seed_org_bot_mr(&server, &git, w, &org_bot)
     });
+    timed("waiting", || seed_waiting(&server, &git, w, &url));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

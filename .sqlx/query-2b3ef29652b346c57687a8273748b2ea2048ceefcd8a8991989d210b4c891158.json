@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.user_id, r.team_id,\n                  COALESCE(un.name::text, tn.name::text || '/' || t.name::text) AS \"name!\",\n                  COALESCE(r.requested_at, r.created_at) AS \"since!\"\n           FROM mr_reviewers r\n           LEFT JOIN users u ON u.id = r.user_id\n           LEFT JOIN namespaces un ON un.id = u.namespace_id\n           LEFT JOIN teams t ON t.id = r.team_id\n           LEFT JOIN organizations o ON o.id = t.org_id\n           LEFT JOIN namespaces tn ON tn.id = o.namespace_id\n           WHERE r.mr_id = $1 AND r.state = 'requested'\n             AND (un.name IS NOT NULL OR tn.name IS NOT NULL)\n           ORDER BY 4, 3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_reviewers",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_reviewers",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "since!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "2b3ef29652b346c57687a8273748b2ea2048ceefcd8a8991989d210b4c891158"
+}
