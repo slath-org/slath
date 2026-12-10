@@ -350,6 +350,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             format!("{r}/work-orders/1/plans"),
         ),
         (
+            "get_work_order_tree",
+            repo(json!({"number": 1})),
+            format!("{r}/work-orders/1/tree"),
+        ),
+        (
             "get_merge_request_state",
             mr(json!({})),
             format!("{r}/merge-requests/1/state"),
