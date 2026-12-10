@@ -53,6 +53,13 @@ pub struct IterationBody {
     /// The agent instruction files on the target branch, as
     /// `…/merge-requests/{n}/instructions` returns them.
     pub instructions: super::instructions::InstructionsBody,
+    /// With `scope_tree=true`: the files of the head in the scope of the
+    /// merge request's work order, as `…/work-orders/{k}/tree?ref=<head>`
+    /// returns them; `null` for a merge request of no order or before its
+    /// first revision. Absent without the parameter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<super::work_orders::ScopeTreeBody>)]
+    pub scope_tree: Option<Option<super::work_orders::ScopeTreeBody>>,
     /// What was left out, each with the endpoint that returns all of it;
     /// `[]` when nothing was.
     pub omitted: Vec<Omitted>,
@@ -61,8 +68,8 @@ pub struct IterationBody {
 /// A part of an agent read that was left out.
 #[derive(Serialize, ToSchema)]
 pub struct Omitted {
-    /// `failing_checks`, `threads`, or `interdiff` in the iteration; an
-    /// item kind in the state reads.
+    /// `failing_checks`, `threads`, `interdiff`, or `scope_tree` in the
+    /// iteration; an item kind in the state reads.
     pub section: String,
     /// How many items were returned (lists only).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +95,10 @@ pub struct IterationQuery {
     /// by whole items, and `omitted` lists what was cut.
     #[param(value_type = Option<u64>, minimum = 1024)]
     pub max_bytes: Option<String>,
+    /// Adds `scope_tree`: the head's files in the work order's path scope
+    /// (filled after the interdiff under `max_bytes`).
+    #[serde(default)]
+    pub scope_tree: bool,
 }
 
 /// The current revision, the interdiff since `since`, failing required
@@ -105,10 +116,10 @@ pub async fn get_iteration(
     super::budget::max_bytes(q.max_bytes.map(|v| format!("max_bytes={v}")).as_deref())?;
     let it = state
         .services
-        .mr_iteration(&s, (&ns, &repo, number), q.since)
+        .mr_iteration(&s, (&ns, &repo, number), q.since, q.scope_tree)
         .await?;
     let base = format!("/api/v1/repos/{ns}/{repo}/merge-requests/{number}");
-    let omitted = it
+    let mut omitted: Vec<Omitted> = it
         .interdiff
         .as_ref()
         .filter(|d| d.too_large)
@@ -121,6 +132,24 @@ pub async fn get_iteration(
         })
         .into_iter()
         .collect();
+    if let (Some(t), Some(o)) = (&it.scope_tree, &it.work_order)
+        && t.cut
+    {
+        omitted.push(Omitted {
+            section: "scope_tree".to_owned(),
+            returned: Some(t.paths.len()),
+            total: Some(t.total),
+            reason: "limit",
+            next: format!(
+                "/api/v1/repos/{ns}/{repo}/work-orders/{}/tree?ref={}",
+                o.order.number, t.commit
+            ),
+        });
+    }
+    let scope_tree = q.scope_tree.then(|| {
+        it.scope_tree
+            .map(|t| super::work_orders::ScopeTreeBody::new(t.commit.clone(), t))
+    });
     Ok(Json(IterationBody {
         revision: it.revision.map(Into::into),
         interdiff: it.interdiff.map(|d| IterationInterdiff {
@@ -134,6 +163,7 @@ pub async fn get_iteration(
         mergeability: it.mergeability.into(),
         work_order: it.work_order.map(Into::into),
         instructions: it.instructions.into(),
+        scope_tree,
         omitted,
     }))
 }

@@ -76,6 +76,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("list_work_order_events", "list_events"),
     ("get_work_order_state", "get_order_state"),
     ("list_work_order_plans", "list_plans"),
+    ("get_work_order_tree", "get_order_tree"),
     ("get_merge_request_state", "get_mr_state"),
 ];
 

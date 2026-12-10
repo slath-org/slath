@@ -260,7 +260,7 @@ impl Services {
     /// of the open merge request from it, until a branch outside every
     /// order's; the default branch when the stack ends on an order's branch
     /// or is longer than [`STACK_MAX`].
-    async fn trusted_branch(&self, a: &RepoAccess, target: &str) -> Result<String> {
+    pub(crate) async fn trusted_branch(&self, a: &RepoAccess, target: &str) -> Result<String> {
         let mut branch = target.to_owned();
         for _ in 0..STACK_MAX {
             let Some(n) = order_number(&branch) else {

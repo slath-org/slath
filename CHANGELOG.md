@@ -12,6 +12,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 - A work order with a path scope gets only the instruction files on the way to its scope, root first.
 - Work orders offer Git and jj sparse-checkout commands that check out only their scope.
+- A work order lists the files of its scope (`…/work-orders/{n}/tree`, MCP, and the iteration with `scope_tree=true`).
 - Markdown code blocks that name their language (```` ```rust ````) are highlighted as in the code view, in comments, issues, READMEs, and documents.
 - reStructuredText code blocks (`code-block`, `code`, `sourcecode`) are highlighted as in the code view.
 - Markdown and reStructuredText files open rendered in the file view, with their source one tab away; `README.rst` renders in its folder.

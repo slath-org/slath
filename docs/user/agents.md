@@ -444,6 +444,12 @@ agent gets the context of that part only.
   the way, so `AGENTS.md` and `apps/AGENTS.md` stay; jj keeps only the
   folders, so a jj agent reads the delivered copies. It's `null` when the
   scope reaches the root folder (`*.md`, `**/*.rs`).
+- **File list:** `GET …/work-orders/{n}/tree` (MCP
+  `get_work_order_tree`) lists the scope's files on the branch the
+  instructions come from, or at `?ref=`; `?path=apps/web/src` narrows it.
+  The iteration endpoint adds the same for the merge request's head with
+  `?scope_tree=true`. Past `[limits] scope_tree_max_paths` (10,000) the
+  list stops, `cut` is `true`, and `total` says how many there are.
 
 Nothing checks what an agent checks out or reads: the scope says where
 the work belongs, and the fact **Outside the work order's scope** shows

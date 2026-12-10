@@ -452,7 +452,7 @@ fn unix(t: i64) -> String {
     ts(time::OffsetDateTime::from_unix_timestamp(t).unwrap_or(time::OffsetDateTime::UNIX_EPOCH))
 }
 
-async fn resolve(
+pub(super) async fn resolve(
     state: &AppState,
     s: &Subject,
     a: &RepoAccess,
@@ -497,7 +497,7 @@ async fn readable_commit(
     Ok(())
 }
 
-fn repo_path(path: Option<&str>) -> Result<RepoPath, AppError> {
+pub(super) fn repo_path(path: Option<&str>) -> Result<RepoPath, AppError> {
     RepoPath::parse(path.unwrap_or("").trim_matches('/').as_bytes().to_vec())
         .map_err(|_| AppError::not_found())
 }

@@ -85,6 +85,7 @@ pub mod registration;
 pub mod repos;
 mod review_requirements;
 pub mod saved_views;
+pub mod scope_tree;
 pub mod search;
 pub mod secrets;
 pub mod sensitive_paths;

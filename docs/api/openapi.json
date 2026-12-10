@@ -8115,6 +8115,15 @@
               "format": "int64",
               "minimum": 1024
             }
+          },
+          {
+            "name": "scope_tree",
+            "in": "query",
+            "description": "Adds `scope_tree`: the head's files in the work order's path scope\n(filled after the interdiff under `max_bytes`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -13081,6 +13090,97 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/work-orders/{number}/tree": {
+      "get": {
+        "tags": [
+          "work orders"
+        ],
+        "summary": "The files of a commit inside the order's path scope, so an agent sees\nwhat it may work on without a checkout.",
+        "operationId": "get_order_tree",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "description": "Branch, tag, or commit ID (default: the branch the order's\ninstructions come from).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "A folder: only files under it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeTreeBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/search/issues": {
       "get": {
         "tags": [
@@ -16980,6 +17080,17 @@
               }
             ]
           },
+          "scope_tree": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScopeTreeBody",
+                "description": "With `scope_tree=true`: the files of the head in the scope of the\nmerge request's work order, as `…/work-orders/{k}/tree?ref=<head>`\nreturns them; `null` for a merge request of no order or before its\nfirst revision. Absent without the parameter."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "threads": {
             "type": "array",
             "items": {
@@ -18563,7 +18674,7 @@
           },
           "section": {
             "type": "string",
-            "description": "`failing_checks`, `threads`, or `interdiff` in the iteration; an\nitem kind in the state reads."
+            "description": "`failing_checks`, `threads`, `interdiff`, or `scope_tree` in the\niteration; an item kind in the state reads."
           },
           "total": {
             "type": [
@@ -20420,6 +20531,50 @@
             "type": "integer",
             "format": "int32",
             "description": "1 for the first revision, counting up."
+          }
+        }
+      },
+      "ScopeTreeBody": {
+        "type": "object",
+        "description": "The files of a commit in a work order's path scope.",
+        "required": [
+          "ref",
+          "commit",
+          "scope",
+          "paths",
+          "total",
+          "cut"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "Whether `paths` stops at the limit; narrow it with `path`."
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files (blobs and symbolic links) as paths from the root, sorted;\nat most `limits.scope_tree_max_paths`."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The ref read, as given or defaulted."
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The globs applied: the approved plan's paths when they name some,\nelse the order's scope; `[]` without either, when every file counts."
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many files the scope (and `path`) holds.",
+            "minimum": 0
           }
         }
       },

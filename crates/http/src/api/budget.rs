@@ -132,8 +132,8 @@ struct Element {
     part: Option<usize>,
 }
 
-/// A body taken apart: its lists (by field), the text that may be cut,
-/// and the parts in the order they fill the budget.
+/// A body taken apart: its lists (by JSON pointer), the text that may be
+/// cut, and the parts in the order they fill the budget.
 struct Model {
     body: Value,
     lists: Vec<(&'static str, Vec<Element>)>,
@@ -149,12 +149,12 @@ impl Model {
         let head = body["revision"]["head_oid"].as_str().unwrap_or_default();
         let repo = base.split("/merge-requests/").next().unwrap_or_default();
         for (field, next) in [
-            ("failing_checks", format!("{repo}/commits/{head}/statuses")),
-            ("threads", format!("{base}/threads?resolved=false")),
+            ("/failing_checks", format!("{repo}/commits/{head}/statuses")),
+            ("/threads", format!("{base}/threads?resolved=false")),
         ] {
             let items = take_array(&mut body, field);
             parts.push(Part {
-                names: named("section", field),
+                names: named("section", &field[1..]),
                 next,
                 total: Some(items.len()),
             });
@@ -180,6 +180,32 @@ impl Model {
             });
             text = Some((d["text"].take(), parts.len() - 1));
         }
+        // The scoped tree's paths come last: an agent with a checkout has
+        // them anyway.
+        if body["scope_tree"]["paths"].is_array() {
+            let order = body["work_order"]["number"].as_i64().unwrap_or_default();
+            let commit = body["scope_tree"]["commit"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let items = take_array(&mut body, "/scope_tree/paths");
+            parts.push(Part {
+                names: named("section", "scope_tree"),
+                next: format!("{repo}/work-orders/{order}/tree?ref={commit}"),
+                total: Some(items.len()),
+            });
+            let p = parts.len() - 1;
+            lists.push((
+                "/scope_tree/paths",
+                items
+                    .into_iter()
+                    .map(|value| Element {
+                        value,
+                        part: Some(p),
+                    })
+                    .collect(),
+            ));
+        }
         Self {
             body,
             lists,
@@ -189,7 +215,7 @@ impl Model {
     }
 
     fn state(mut body: Value) -> Self {
-        let items = take_array(&mut body, "items");
+        let items = take_array(&mut body, "/items");
         // Each item's key: its kind's rank in the fill order, the merge
         // request it belongs to (the items of one follow its
         // `merge_request` item), and its record.
@@ -246,7 +272,7 @@ impl Model {
             .collect();
         Self {
             body,
-            lists: vec![("items", elements)],
+            lists: vec![("/items", elements)],
             text: None,
             parts,
         }
@@ -300,7 +326,9 @@ impl Model {
                     .filter(|(_, k)| **k)
                     .map(|(e, _)| e.value.clone())
                     .collect();
-                body[*field] = Value::Array(kept);
+                if let Some(slot) = body.pointer_mut(field) {
+                    *slot = Value::Array(kept);
+                }
             }
             if let Some((t, _)) = &text {
                 body["interdiff"]["text"] = if text_kept { t.clone() } else { Value::Null };
@@ -371,9 +399,13 @@ fn named(name: &str, value: &str) -> Map<String, Value> {
     m
 }
 
-/// Takes the array `field` out of `body` (empty if it has none).
+/// Takes the array at the JSON pointer `field` out of `body`, leaving an
+/// empty one (none if it has none).
 fn take_array(body: &mut Value, field: &str) -> Vec<Value> {
-    match body.get_mut(field).map(Value::take) {
+    match body
+        .pointer_mut(field)
+        .map(|v| std::mem::replace(v, Value::Array(Vec::new())))
+    {
         Some(Value::Array(a)) => a,
         _ => Vec::new(),
     }
@@ -460,6 +492,36 @@ mod tests {
             .unwrap();
         assert_eq!(interdiff["next"], format!("{base}/interdiff?from=1"));
         assert!(interdiff.get("total").is_none());
+    }
+
+    #[test]
+    fn the_scoped_tree_fills_after_the_interdiff() {
+        let mut full = iteration(1, 1, 200);
+        full["work_order"] = json!({"number": 4});
+        let paths: Vec<String> = (0..200).map(|i| format!("apps/web/f{i:03}.ts")).collect();
+        full["scope_tree"] = json!({"ref": "h", "commit": "h", "scope": ["apps/web/**"],
+                                    "paths": paths, "total": 200, "cut": false});
+        let base = "/api/v1/repos/a/b/merge-requests/7";
+        let out = fit(full.clone(), base, 2000).unwrap();
+        // Everything before it is whole; the paths are a prefix.
+        assert_eq!(out["threads"], full["threads"]);
+        assert!(out["interdiff"]["text"].is_string());
+        let kept = out["scope_tree"]["paths"].as_array().unwrap();
+        assert!(!kept.is_empty() && kept.len() < 200);
+        assert_eq!(
+            kept[..],
+            full["scope_tree"]["paths"].as_array().unwrap()[..kept.len()]
+        );
+        let o = &out["omitted"][0];
+        assert_eq!(o["section"], "scope_tree");
+        assert_eq!(
+            (o["returned"].as_u64(), o["total"].as_u64()),
+            (Some(kept.len() as u64), Some(200))
+        );
+        assert_eq!(o["next"], "/api/v1/repos/a/b/work-orders/4/tree?ref=h");
+        // Without it, nothing changes shape.
+        let out = fit(iteration(1, 1, 10), base, 100_000).unwrap();
+        assert!(out.get("scope_tree").is_none());
     }
 
     #[test]

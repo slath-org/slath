@@ -514,6 +514,78 @@ pub async fn claim_order(
         .into_response())
 }
 
+/// Where to read an order's scoped tree.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OrderTreeQuery {
+    /// Branch, tag, or commit ID (default: the branch the order's
+    /// instructions come from).
+    #[serde(rename = "ref")]
+    #[param(rename = "ref")]
+    pub reference: Option<String>,
+    /// A folder: only files under it.
+    pub path: Option<String>,
+}
+
+/// The files of a commit in a work order's path scope.
+#[derive(Serialize, ToSchema)]
+pub struct ScopeTreeBody {
+    /// The ref read, as given or defaulted.
+    #[serde(rename = "ref")]
+    #[schema(rename = "ref")]
+    pub reference: String,
+    pub commit: String,
+    /// The globs applied: the approved plan's paths when they name some,
+    /// else the order's scope; `[]` without either, when every file counts.
+    pub scope: Vec<String>,
+    /// Files (blobs and symbolic links) as paths from the root, sorted;
+    /// at most `limits.scope_tree_max_paths`.
+    pub paths: Vec<String>,
+    /// How many files the scope (and `path`) holds.
+    pub total: usize,
+    /// Whether `paths` stops at the limit; narrow it with `path`.
+    pub cut: bool,
+}
+
+impl ScopeTreeBody {
+    pub fn new(reference: String, t: slath_service::scope_tree::ScopeTree) -> Self {
+        Self {
+            reference,
+            commit: t.commit,
+            scope: t.scope,
+            paths: t.paths,
+            total: t.total,
+            cut: t.cut,
+        }
+    }
+}
+
+/// The files of a commit inside the order's path scope, so an agent sees
+/// what it may work on without a checkout.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/tree", tag = "work orders", security((), ("token" = ["repo:read"])),
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), OrderTreeQuery),
+    responses((status = 200, body = ScopeTreeBody), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn get_order_tree(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Query(q): Query<OrderTreeQuery>,
+) -> Result<axum::Json<ScopeTreeBody>, AppError> {
+    let (a, order, base) = state
+        .services
+        .work_order_tree_target(&s, (&ns, &repo), number)
+        .await?;
+    let reference = q.reference.unwrap_or(base);
+    let r = super::repos::resolve(&state, &s, &a, &reference).await?;
+    let folder = super::repos::repo_path(q.path.as_deref())?;
+    let folder = String::from_utf8_lossy(folder.as_bytes()).into_owned();
+    let t = state
+        .services
+        .scope_tree(&a, &order, &r.commit, Some(&folder))
+        .await?;
+    Ok(axum::Json(ScopeTreeBody::new(reference, t)))
+}
+
 /// The open work orders assigned to the calling bot, oldest first, in the
 /// repositories its token names (the pull API).
 #[utoipa::path(get, path = "/api/v1/user/work-orders", tag = "work orders", security(("token" = ["work_orders:claim"])),
@@ -537,6 +609,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/work-orders/{number}",
             Access::Resource,
             get(get_order),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/work-orders/{number}/tree",
+            Access::Resource,
+            get(get_order_tree),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/work-orders/{number}/stop",

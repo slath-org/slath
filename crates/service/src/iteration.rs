@@ -42,16 +42,22 @@ pub struct Iteration {
     pub work_order: Option<crate::work_orders::OrderView>,
     /// The agent instruction files on the target branch.
     pub instructions: crate::instructions::Instructions,
+    /// When asked for: the files of the head in the scope of the merge
+    /// request's work order (`None` for a merge request of no order, or
+    /// before its first revision).
+    pub scope_tree: Option<crate::scope_tree::ScopeTree>,
 }
 
 impl Services {
     /// The iteration view of a merge request (whoever may read it).
-    /// `since` must name one of its revisions.
+    /// `since` must name one of its revisions. With `scope_tree`, it adds
+    /// the scoped tree of the head for a merge request of a work order.
     pub async fn mr_iteration(
         &self,
         subject: &Subject,
         (ns, repo, number): (&str, &str, i32),
         since: Option<i32>,
+        scope_tree: bool,
     ) -> Result<Iteration> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if let Some(k) = since
@@ -104,7 +110,16 @@ impl Services {
             None => None,
         };
         let instructions = self.delivered_for_mr(subject, &a, &m).await?;
+        let scope_tree = match (&work_order, &revision) {
+            (Some(o), Some(r)) if scope_tree => {
+                let head =
+                    slath_git::ObjectId::parse(&r.head_oid).map_err(ServiceError::internal)?;
+                Some(self.scope_tree(&a, &o.order, &head, None).await?)
+            }
+            _ => None,
+        };
         Ok(Iteration {
+            scope_tree,
             instructions,
             revision,
             interdiff,

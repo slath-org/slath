@@ -693,6 +693,10 @@
           "repo": {
             "type": "string"
           },
+          "scope_tree": {
+            "description": "Adds `scope_tree`: the head's files in the work order's path scope\n(filled after the interdiff under `max_bytes`).",
+            "type": "boolean"
+          },
           "since": {
             "description": "The revision you last worked on; adds the interdiff since then.",
             "format": "int32",
@@ -1315,6 +1319,42 @@
         "type": "object"
       },
       "name": "list_work_order_plans"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "The files of a commit inside the order's path scope, so an agent sees\nwhat it may work on without a checkout.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/work-orders/{number}/tree`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "path": {
+            "description": "A folder: only files under it.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Branch, tag, or commit ID (default: the branch the order's\ninstructions come from).",
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
+      "name": "get_work_order_tree"
     },
     {
       "annotations": {

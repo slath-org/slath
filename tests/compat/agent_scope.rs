@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Agent context scoped to a part of a monorepo: a work order with a path
 //! scope gets the instruction files on the way from the root to its
-//! scope, from the root down, and its sparse-checkout commands select the
-//! scope with Git and with jj.
+//! scope, from the root down; its tree lists only the scope's files; and
+//! its sparse-checkout commands select the scope with Git and with jj.
 
 use std::path::Path;
 
@@ -168,6 +168,121 @@ fn conf_agent_24_a_scoped_order_gets_the_instructions_on_the_way_to_its_scope() 
     assert_eq!(
         get(&w2, &task2, "/work-orders/1")["sparse_checkout"],
         Value::Null
+    );
+}
+
+#[test]
+fn conf_agent_24_scoped_trees_list_only_the_scope() {
+    let w = World::start_with("[limits]\nscope_tree_max_paths = 2\n");
+    let git = GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    monorepo(&w, &git, p);
+    let (claimer, task) = order(&w, json!({"scope": ["apps/web/**", "libs/*.rs"]}));
+    let main = git.ok(p, &["rev-parse", "main"]).trim().to_owned();
+
+    // Cut at the limit, with the total; `path` narrows it.
+    let t = get(&w, &task, "/work-orders/1/tree");
+    assert_eq!(
+        t,
+        json!({"ref": "main", "commit": main, "scope": ["apps/web/**", "libs/*.rs"],
+               "paths": ["apps/web/AGENTS.md", "apps/web/package.json"],
+               "total": 6, "cut": true})
+    );
+    let t = get(&w, &task, "/work-orders/1/tree?path=apps/web/src");
+    assert_eq!(
+        t["paths"],
+        json!(["apps/web/src/CLAUDE.md", "apps/web/src/main.ts"])
+    );
+    assert_eq!((t["total"].as_u64(), &t["cut"]), (Some(3), &json!(true)));
+    let t = get(&w, &task, "/work-orders/1/tree?path=libs");
+    assert_eq!(t["paths"], json!(["libs/util.rs"]));
+    assert_eq!(t["cut"], false);
+    // Folders that aren't there, refs that aren't, are not found.
+    for path in [
+        "/work-orders/1/tree?path=nope",
+        "/work-orders/1/tree?path=README",
+        "/work-orders/1/tree?ref=nope",
+    ] {
+        assert_eq!(w.api(&task, "GET", path, None).status, 404, "{path}");
+    }
+    // The bot's claim token reads the order, not the repository's files.
+    assert_eq!(w.api(&claimer, "GET", "/work-orders/1", None).status, 200);
+    assert_eq!(
+        w.api(&claimer, "GET", "/work-orders/1/tree", None).status,
+        403
+    );
+
+    // The iteration, asked for it: the head's scoped tree, with the cut
+    // listed in `omitted`; absent without the parameter.
+    let url = url_with(&w, &task);
+    git.ok(p, &["switch", "-q", "-c", "wo/1/lib"]);
+    write(p, "libs/more.rs", b"more\n");
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "More"]);
+    git.ok(p, &["push", "-q", &url, "wo/1/lib"]);
+    let head = git.ok(p, &["rev-parse", "HEAD"]).trim().to_owned();
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/lib", "title": "More"})),
+    );
+    let n = r.json()["number"].as_i64().unwrap();
+    wait_revisions(&w, n, 1);
+    let it = get(&w, &task, &format!("/merge-requests/{n}/iteration"));
+    assert!(it.get("scope_tree").is_none(), "{it}");
+    let it = get(
+        &w,
+        &task,
+        &format!("/merge-requests/{n}/iteration?scope_tree=true"),
+    );
+    let tree = get(&w, &task, &format!("/work-orders/1/tree?ref={head}"));
+    assert_eq!(it["scope_tree"], tree);
+    assert_eq!(tree["total"], 7);
+    assert_eq!(
+        it["omitted"],
+        json!([{"section": "scope_tree", "returned": 2, "total": 7, "reason": "limit",
+                "next": format!("/api/v1/repos/alice/demo/work-orders/1/tree?ref={head}")}])
+    );
+    // A merge request of no order has none.
+    git.ok(p, &["switch", "-q", "-c", "topic", "main"]);
+    write(p, "README", b"topic\n");
+    git.ok(p, &["commit", "-q", "-am", "Topic"]);
+    git.ok(p, &["push", "-q", &w.s.url(&DEMO), "topic"]);
+    let r = w.api(
+        &w.alice,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "topic", "title": "Topic"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let other = r.json()["number"].as_i64().unwrap();
+    wait_revisions(&w, other, 1);
+    let it = get(
+        &w,
+        &w.alice,
+        &format!("/merge-requests/{other}/iteration?scope_tree=true"),
+    );
+    assert_eq!(it["scope_tree"], Value::Null, "{it}");
+
+    // MCP serves the same.
+    let r = w.s.client().api_with(
+        "POST",
+        "/api/mcp",
+        Some(&task),
+        Some(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": {"name": "get_work_order_tree",
+                                "arguments": {"ns": "alice", "repo": "demo", "number": 1}}})),
+        &[
+            ("accept", "application/json, text/event-stream"),
+            ("mcp-protocol-version", "2025-11-25"),
+        ],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(
+        r.json()["result"]["structuredContent"],
+        get(&w, &task, "/work-orders/1/tree")
     );
 }
 
