@@ -15,7 +15,8 @@ use crate::{MarkdownOptions, RelativeBase, is_document_relative, is_external, re
 /// After docutils' and Sphinx's own transforms, which set the URIs.
 const LINKS_PRIORITY: u32 = 990;
 
-/// Resolves relative URIs and replaces external images when they're off.
+/// Resolves relative URIs, replaces external images when they're off, and
+/// makes inline literals `<code>`.
 struct Links {
     base: Option<RelativeBase>,
     external_images: bool,
@@ -40,6 +41,7 @@ impl DocumentTransform for Links {
         let doc = cx.document();
         let mut links: Vec<(NodeId, String)> = Vec::new();
         let mut images: Vec<(NodeId, String, String)> = Vec::new();
+        let mut literals: Vec<NodeId> = Vec::new();
         let mut stack = vec![doc.root()];
         while let Some(id) = stack.pop() {
             let Some(node) = doc.get(id) else {
@@ -50,6 +52,10 @@ impl DocumentTransform for Links {
                 _ => None,
             };
             match node.kind() {
+                // Inline literals as `<code>`, as Markdown's are: docutils
+                // writes those with the class `code` that way (as the
+                // `code` role does), others as unstyled spans.
+                NodeKind::Literal => literals.push(id),
                 NodeKind::Reference => {
                     if let Some(uri) = str_attr("refuri") {
                         links.push((id, uri));
@@ -63,6 +69,11 @@ impl DocumentTransform for Links {
                 _ => {}
             }
             stack.extend(doc.children(id));
+        }
+        for id in literals {
+            // A second `code` (from the role) is harmless: the writer
+            // takes one as the tag, the sanitizer drops the other.
+            cx.add_class(id, "code");
         }
         for (id, uri) in links {
             if let Some(b) = &self.base
@@ -234,6 +245,22 @@ mod tests {
         assert!(html.contains("<code>print(1)</code>"), "{html}");
         // Pygments' bare classes don't survive without the prefix.
         assert!(!html.contains(r#"class="kn""#), "{html}");
+    }
+
+    #[test]
+    fn inline_literals_are_code_like_markdowns() {
+        let html = render_rst_at(
+            "Run ``total([1,  2])`` and ``x``.\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        assert!(html.contains("<code>total([1,  2])</code>"), "{html}");
+        assert!(html.contains("<code>x</code>"), "{html}");
+        // docutils' word-wrapping spans and their class are gone.
+        assert!(!html.contains("pre"), "{html}");
+        // The same element as Markdown's inline code, so it looks the same.
+        let md = crate::render_markdown("Run `total([1,  2])`.\n", MarkdownOptions::default());
+        assert!(md.contains("<code>total([1,  2])</code>"), "{md}");
     }
 
     #[test]

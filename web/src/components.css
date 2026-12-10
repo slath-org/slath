@@ -823,6 +823,13 @@ main > .repo-context {
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
 }
+/* Inline code on the code blocks' background, so it reads as code in
+   both Markdown and reStructuredText. */
+.markdown :not(pre) > code {
+  padding: 0 var(--space-1);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+}
 .markdown table {
   border-collapse: collapse;
 }

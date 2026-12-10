@@ -56,8 +56,10 @@ text, and `include` and `raw` aren't available. Admonitions such as
 alerts (`> [!NOTE]`). Code blocks are highlighted as in the code view:
 in Markdown those that name their language (```` ```rust ````), in
 reStructuredText `code-block`, `code`, and `sourcecode` (in Python when
-they name no language, as in Sphinx). A document too
-large to render in time shows its source with a notice.
+they name no language, as in Sphinx). Inline code (``` ``like this`` ```
+in reStructuredText, `` `like this` `` in Markdown) shows in the code
+font, unhighlighted. A document too large to render in time shows its
+source with a notice.
 
 ## Finding a file
 

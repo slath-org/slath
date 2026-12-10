@@ -214,18 +214,25 @@ pub(crate) fn code_block(language: &str, code: &str) -> Option<String> {
     ok.then_some(out)
 }
 
+/// Pygments' standard short token classes (`pygments.token.STANDARD_TYPES`
+/// without plain text). A lexer's own subtype adds `-` and the rest of its
+/// name to its nearest standard one (`s-Multiline`).
+const SHORT_TOKENS: &[&str] = &[
+    "bp", "c", "c1", "ch", "cm", "cp", "cpf", "cs", "dl", "err", "esc", "fm", "g", "gd", "ge",
+    "ges", "gh", "gi", "go", "gp", "gr", "gs", "gt", "gu", "il", "k", "kc", "kd", "kn", "kp", "kr",
+    "kt", "l", "ld", "m", "mb", "mf", "mh", "mi", "mo", "n", "na", "nb", "nc", "nd", "ne", "nf",
+    "ni", "nl", "nn", "no", "nt", "nv", "nx", "o", "ow", "p", "pm", "py", "s", "s1", "s2", "sa",
+    "sb", "sc", "sd", "se", "sh", "si", "sr", "ss", "sx", "vc", "vg", "vi", "vm", "w", "x",
+];
+
 /// The classes of a highlighted span from a document (Pygments' short
 /// token classes, with or without `hl-`), each behind `hl-`; other
-/// classes go. None if none is left.
+/// classes, such as docutils' own (`pre`, `ln`), go. None if none is left.
 pub(crate) fn token_classes(value: &str) -> Option<String> {
     let short = |c: &str| {
         let mut parts = c.split('-');
         let head = parts.next().unwrap_or_default();
-        (1..=3).contains(&head.len())
-            && head.starts_with(|c: char| c.is_ascii_lowercase())
-            && head
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        SHORT_TOKENS.contains(&head)
             && parts
                 .all(|p| (1..=20).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()))
     };
@@ -493,5 +500,19 @@ mod tests {
         };
         assert_eq!(strip(&e), strip(&h));
         assert_eq!(e.matches("<ins>").count(), e.matches("</ins>").count());
+    }
+
+    #[test]
+    fn only_pygments_token_classes_pass() {
+        assert_eq!(token_classes("kd"), Some("hl-kd".to_owned()));
+        assert_eq!(token_classes("hl-s2 nb"), Some("hl-s2 hl-nb".to_owned()));
+        assert_eq!(
+            token_classes("s-Multiline"),
+            Some("hl-s-Multiline".to_owned())
+        );
+        // docutils' own classes and anything else go.
+        for other in ["pre", "ln", "docutils literal", "evil", "hl-pre", "kd-1"] {
+            assert_eq!(token_classes(other), None, "{other}");
+        }
     }
 }

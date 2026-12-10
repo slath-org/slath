@@ -895,12 +895,14 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
         (
             "docs/guide.rst",
             "Guide\n=====\n\nHow the *engine* evaluates expressions.\n\n.. note::\n\n   \
-             Keep it free of IO.\n\n.. code-block:: rust\n\n   pub fn eval() {}\n",
+             Keep it free of IO.\n\n.. code-block:: rust\n\n   pub fn eval() {}\n\n\
+             Call ``eval()`` once per expression.\n",
         ),
         (
             "docs/usage.md",
             "# Usage\n\nEvaluate an expression:\n\n```rust\n// Errors are values.\n\
-             let value: i64 = engine::eval(\"1 + 2\")?;\nassert_eq!(value, 3);\n```\n",
+             let value: i64 = engine::eval(\"1 + 2\")?;\nassert_eq!(value, 3);\n```\n\n\
+             Call `eval` once per expression.\n",
         ),
     ] {
         let p = w.join(path);

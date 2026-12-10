@@ -44,3 +44,20 @@ test("conf_git_15_code_blocks_are_highlighted_in_rendered_documents", async ({ p
   await expect(code.locator("span.hl-s")).toHaveText('"1 + 2"');
   await expectAccessible(page);
 });
+
+test("conf_git_15_inline_code_looks_alike_in_both_formats", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  const looks: string[] = [];
+  for (const [doc, text] of [["usage.md", "eval"], ["guide.rst", "eval()"]]) {
+    await page.goto(`/alice/mono/blob/main/docs/${doc}`);
+    // Inline code is code, in the code font, on the code blocks' background.
+    const inline = page.locator(".markdown p > code", { hasText: text });
+    await expect(inline).toHaveText(text);
+    const block = page.locator(".markdown pre").first();
+    const [font, background] = await inline.evaluate((e) => [getComputedStyle(e).fontFamily, getComputedStyle(e).backgroundColor]);
+    expect(background).toBe(await block.evaluate((e) => getComputedStyle(e).backgroundColor));
+    looks.push(`${font} ${background}`);
+  }
+  expect(looks[0]).toBe(looks[1]);
+  await expectAccessible(page);
+});
