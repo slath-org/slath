@@ -1,55 +1,105 @@
 /* SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Syntax highlighting: syntect's scope classes (prefixed "syn-") mapped to
-   the theme's syntax tokens, so every theme recolors code. More specific
-   rules come later. */
-.syn-comment {
+/* Syntax highlighting: Pygments' short token classes (prefixed "syn-",
+   from rubricator in code views and diffs, from rstx and rubricator in
+   rendered documents) mapped to the theme's syntax tokens, so every theme
+   recolors code. Pygments' subtypes are listed with their type; the ones
+   not listed (names, variables, plain text) keep the text color. */
+.syn-c,
+.syn-ch,
+.syn-cm,
+.syn-c1,
+.syn-cs {
   color: var(--syn-comment);
   font-style: italic;
 }
-.syn-keyword,
-.syn-storage {
+.syn-k,
+.syn-kd,
+.syn-kn,
+.syn-kp,
+.syn-kr,
+.syn-ow,
+.syn-cp,
+.syn-gp {
   color: var(--syn-keyword);
 }
-.syn-string {
+.syn-s,
+.syn-sa,
+.syn-sb,
+.syn-sc,
+.syn-dl,
+.syn-sd,
+.syn-s2,
+.syn-sh,
+.syn-si,
+.syn-sx,
+.syn-sr,
+.syn-s1,
+.syn-ss,
+.syn-s-Multiline,
+.syn-cpf {
   color: var(--syn-string);
 }
-.syn-constant {
+.syn-l,
+.syn-kc,
+.syn-se,
+.syn-esc,
+.syn-no,
+.syn-bp,
+.syn-ni {
   color: var(--syn-constant);
 }
-.syn-constant.syn-numeric {
+.syn-m,
+.syn-mb,
+.syn-mf,
+.syn-mh,
+.syn-mi,
+.syn-il,
+.syn-mo,
+.syn-m-Attribute,
+.syn-ld {
   color: var(--syn-number);
 }
-.syn-entity.syn-name.syn-function,
-.syn-support.syn-function,
-.syn-variable.syn-function {
+.syn-nf,
+.syn-fm,
+.syn-nb {
   color: var(--syn-function);
 }
-.syn-entity.syn-name.syn-type,
-.syn-entity.syn-name.syn-class,
-.syn-storage.syn-type,
-.syn-support.syn-type,
-.syn-support.syn-class {
+.syn-kt,
+.syn-nc,
+.syn-ne {
   color: var(--syn-type);
 }
-.syn-entity.syn-name.syn-tag {
+.syn-nt,
+.syn-gt,
+.syn-gr {
   color: var(--syn-tag);
 }
-.syn-entity.syn-other.syn-attribute-name {
+.syn-na,
+.syn-nd {
   color: var(--syn-attribute);
 }
-.syn-punctuation {
+.syn-p,
+.syn-pm,
+.syn-p-Indicator,
+.syn-o {
   color: var(--syn-punctuation);
 }
-.syn-markup.syn-inserted {
+.syn-gi {
   background: var(--diff-add-bg);
 }
-.syn-markup.syn-deleted {
+.syn-gd {
   background: var(--diff-del-bg);
 }
-.syn-markup.syn-heading,
-.syn-markup.syn-bold {
+.syn-gh,
+.syn-gu,
+.syn-gs,
+.syn-ges {
   font-weight: var(--weight-semibold);
+}
+.syn-ge,
+.syn-ges {
+  font-style: italic;
 }
 /* Hidden characters (text-direction controls, zero-width and tag
    characters) are shown, never applied. */

@@ -48,7 +48,8 @@ proptest = "1.12"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-perl"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ring = "0.17"
-rstx = { version = "0.3", default-features = false, features = ["sphinx"] }
+rstx = { version = "0.3.4", default-features = false, features = ["sphinx"] }
+rubricator = "0.1"
 rustix = { version = "1.1", default-features = false, features = ["std", "net"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rust-embed = { version = "8.13", features = ["debug-embed", "include-exclude"] }
@@ -56,7 +57,6 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
 subtle = "2.6"
-syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "parsing", "html", "regex-fancy"] }
 sqlx = { version = "0.9", default-features = false, features = ["json", "macros", "migrate", "postgres", "runtime-tokio", "time", "tls-rustls-ring-webpki", "uuid"] }
 tempfile = "3.27"
 thiserror = "2.0"

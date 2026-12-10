@@ -1,39 +1,94 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Syntax highlighting with syntect: classed HTML (no inline styles), one
-//! string per source line. Callers cap the input size and run this on a
-//! blocking thread with a timeout.
+//! Syntax highlighting with rubricator (Pygments' lexers, compiled to
+//! Rust): classed HTML (no inline styles), one string per source line.
+//! Lexing takes time linear in the code on any input; callers still cap
+//! the input size and run this on a blocking thread with a timeout.
 
-use std::sync::OnceLock;
+use std::borrow::Cow;
 
-use syntect::html::{ClassStyle, line_tokens_to_classed_spans};
-use syntect::parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet};
-use syntect::util::LinesWithEndings;
+use rubricator::Lexer;
 
-/// Class prefix of highlighted spans (`syn-keyword`, `syn-string`, …).
+/// Class prefix of highlighted spans, before Pygments' short token class
+/// (`syn-kd`, `syn-s2`).
 pub const CLASS_PREFIX: &str = "syn-";
 
-fn syntaxes() -> &'static SyntaxSet {
-    static SET: OnceLock<SyntaxSet> = OnceLock::new();
-    SET.get_or_init(SyntaxSet::load_defaults_newlines)
-}
+/// The language shown for code that isn't highlighted.
+const PLAIN_TEXT: &str = "Plain Text";
 
 /// Highlighted code: one HTML fragment per line (without the newline).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Highlighted {
     pub lines: Vec<String>,
-    /// The syntax used, e.g. "Rust"; "Plain Text" when unknown.
+    /// The language, by Pygments' name ("Rust"); "Plain Text" when unknown.
     pub language: String,
 }
 
-fn syntax_for(path: &str, first_line: &str) -> &'static SyntaxReference {
-    let set = syntaxes();
+/// The lexer for the file at `path`: by its name as Pygments picks it,
+/// else by the interpreter of a `#!` first line.
+fn lexer_for(path: &str, first_line: &str) -> Option<Lexer> {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let ext = name.rsplit_once('.').map(|(_, e)| e);
-    ext.and_then(|e| set.find_syntax_by_extension(e))
-        .or_else(|| set.find_syntax_by_extension(name))
-        .or_else(|| set.find_syntax_by_first_line(first_line))
-        .unwrap_or_else(|| set.find_syntax_plain_text())
+    (!name.is_empty())
+        .then(|| Lexer::for_filename(name))
+        .flatten()
+        .or_else(|| shebang(first_line))
+}
+
+/// The lexer for a script's interpreter (`#!/usr/bin/env python3`,
+/// `#!/bin/sh -e`), if rubricator has one.
+fn shebang(line: &str) -> Option<Lexer> {
+    let line = line.strip_prefix('\u{feff}').unwrap_or(line);
+    let mut words = line.strip_prefix("#!")?.split_ascii_whitespace();
+    let mut program = words.next()?.rsplit('/').next()?;
+    if program == "env" {
+        // `env -S python3 -u`, `env LANG=C bash`
+        program = words.find(|w| !w.starts_with('-') && !w.contains('='))?;
+    }
+    // `python3.12` as `python3`, then `python`.
+    let base = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    let alias = match base {
+        "node" | "nodejs" | "deno" | "bun" => "javascript",
+        "dash" | "ash" | "mksh" => "bash",
+        other => other,
+    };
+    Lexer::by_name(program).or_else(|| Lexer::by_name(alias))
+}
+
+/// Writes HTML lines from pieces of text, each piece in one class (or
+/// none): a piece that spans lines is closed at each line's end and opened
+/// again on the next, so every line is well-formed on its own.
+#[derive(Default)]
+struct LineWriter {
+    lines: Vec<String>,
+    current: String,
+}
+
+impl LineWriter {
+    fn push(&mut self, class: &str, text: &str) {
+        for (i, piece) in text.split('\n').enumerate() {
+            if i > 0 {
+                self.lines.push(std::mem::take(&mut self.current));
+            }
+            if piece.is_empty() {
+                continue;
+            }
+            if class.is_empty() {
+                escape(piece, &mut self.current);
+            } else {
+                self.current.push_str("<span class=\"");
+                self.current.push_str(CLASS_PREFIX);
+                self.current.push_str(class);
+                self.current.push_str("\">");
+                escape(piece, &mut self.current);
+                self.current.push_str("</span>");
+            }
+        }
+    }
+
+    fn finish(mut self) -> Vec<String> {
+        self.lines.push(self.current);
+        self.lines
+    }
 }
 
 fn escape(s: &str, out: &mut String) {
@@ -76,93 +131,56 @@ pub fn plain(text: &str) -> Highlighted {
                 s
             })
             .collect(),
-        language: "Plain Text".to_owned(),
+        language: PLAIN_TEXT.to_owned(),
     }
 }
 
 /// Highlights `text` for the file at `path`. Falls back to plain text when
-/// the syntax is unknown or a line can't be parsed.
+/// no lexer fits the file. The lines are those of `str::lines`, whatever
+/// the lexer makes of blank lines at the ends, a byte order mark, or
+/// carriage returns.
 #[must_use]
 pub fn highlight(path: &str, text: &str) -> Highlighted {
-    let syntax = syntax_for(path, text.lines().next().unwrap_or(""));
-    if syntax.name == "Plain Text" {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(lexer) = lexer_for(path, lines.first().copied().unwrap_or("")) else {
+        return plain(text);
+    };
+    if lines.is_empty() {
         return plain(text);
     }
-    let set = syntaxes();
-    let mut state = ParseState::new(syntax);
-    let mut stack = ScopeStack::new();
-    let mut lines = Vec::new();
-    for line in LinesWithEndings::from(text) {
-        let Ok(ops) = state.parse_line(line, set) else {
+    let shown = lines.join("\n");
+    // The lexer reads a lone carriage return as a line end; as a space, it
+    // keeps every byte where it is.
+    let lexed: Cow<'_, str> = if shown.contains('\r') {
+        Cow::Owned(shown.replace('\r', " "))
+    } else {
+        Cow::Borrowed(&shown)
+    };
+    // It drops a byte order mark and the line ends at the start (and the
+    // end): its tokens cover what's left.
+    let body = lexed.strip_prefix('\u{feff}').unwrap_or(&lexed);
+    let start = lexed.len() - body.trim_start_matches('\n').len();
+    let mut out = LineWriter::default();
+    out.push("", &shown[..start]);
+    let mut pos = start;
+    for (token, piece) in lexer.highlight(&lexed).iter() {
+        let end = pos + piece.len();
+        // Each token is the next piece of the text, or nothing is trusted.
+        if lexed.get(pos..end) != Some(piece) {
             return plain(text);
+        }
+        let class = match token.short_name() {
+            "w" => "",
+            class => class,
         };
-        // Escape the text pieces ourselves (also revealing hidden characters),
-        // then let syntect wrap them in classed spans.
-        let Ok((html, _)) = line_tokens_to_classed_spans(
-            line,
-            &ops,
-            ClassStyle::SpacedPrefixed {
-                prefix: CLASS_PREFIX,
-            },
-            &mut stack,
-        ) else {
-            return plain(text);
-        };
-        let html = reveal_hidden_html(&html);
-        lines.push(html.trim_end_matches(['\n', '\r']).to_owned());
+        out.push(class, shown.get(pos..end).unwrap_or_default());
+        pos = end;
     }
-    // Close spans left open at the end of a line on the next line's start:
-    // each line must be well-formed on its own.
-    let lines = balance(lines);
+    out.push("", shown.get(pos..).unwrap_or_default());
     Highlighted {
-        lines,
-        language: syntax.name.clone(),
+        lines: out.finish(),
+        language: lexer.name().to_owned(),
     }
-}
-
-/// syntect escapes `&<>"'`; this additionally makes hidden characters
-/// visible.
-fn reveal_hidden_html(html: &str) -> String {
-    if !slath_core::hidden_chars::any(html) {
-        return html.to_owned();
-    }
-    let mut out = String::with_capacity(html.len() + 64);
-    slath_core::hidden_chars::split(html, |p| match p {
-        slath_core::hidden_chars::Piece::Text(t) => out.push_str(t),
-        slath_core::hidden_chars::Piece::Hidden(c) => out.push_str(&revealed(c)),
-    });
-    out
-}
-
-/// Makes every line self-contained: spans still open at the end of a line
-/// are closed there and reopened at the start of the next.
-fn balance(lines: Vec<String>) -> Vec<String> {
-    let mut open: Vec<String> = Vec::new();
-    lines
-        .into_iter()
-        .map(|line| {
-            let mut out: String = open.concat();
-            let mut rest = line.as_str();
-            while let Some(i) = rest.find('<') {
-                out.push_str(&rest[..i]);
-                rest = &rest[i..];
-                let end = rest.find('>').map_or(rest.len(), |e| e + 1);
-                let tag = &rest[..end];
-                if tag.starts_with("</span") {
-                    open.pop();
-                } else if tag.starts_with("<span") && !tag.starts_with(HIDDEN) {
-                    open.push(tag.to_owned());
-                }
-                out.push_str(tag);
-                rest = &rest[end..];
-            }
-            out.push_str(rest);
-            for _ in &open {
-                out.push_str("</span>");
-            }
-            out
-        })
-        .collect()
 }
 
 /// Marks character ranges of a highlighted line: `ranges` are
@@ -238,15 +256,27 @@ pub fn emphasize(
 mod tests {
     use super::*;
 
-    #[test]
-    fn highlights_with_classes_only() {
-        let h = highlight("src/main.rs", "fn main() {\n    let s = \"<b>\";\n}\n");
-        assert_eq!(h.language, "Rust");
-        assert_eq!(h.lines.len(), 3);
-        assert!(h.lines[0].contains("class=\"syn-"), "{:?}", h.lines);
-        assert!(h.lines[1].contains("&lt;b&gt;"), "{:?}", h.lines);
-        assert!(!h.lines.concat().contains("style="));
-        for l in &h.lines {
+    /// The text of highlighted HTML: tags dropped, entities decoded.
+    fn text_of(html: &str) -> String {
+        let mut out = String::new();
+        let mut tag = false;
+        for c in html.chars() {
+            match c {
+                '<' => tag = true,
+                '>' => tag = false,
+                c if !tag => out.push(c),
+                _ => {}
+            }
+        }
+        out.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+    }
+
+    fn balanced(lines: &[String]) {
+        for l in lines {
             assert_eq!(
                 l.matches("<span").count(),
                 l.matches("</span>").count(),
@@ -256,10 +286,86 @@ mod tests {
     }
 
     #[test]
+    fn highlights_with_classes_only() {
+        let h = highlight("src/main.rs", "fn main() {\n    let s = \"<b>\";\n}\n");
+        assert_eq!(h.language, "Rust");
+        assert_eq!(h.lines.len(), 3);
+        assert!(
+            h.lines[0].starts_with(r#"<span class="syn-k">fn</span>"#),
+            "{:?}",
+            h.lines
+        );
+        assert!(h.lines[1].contains("&lt;b&gt;"), "{:?}", h.lines);
+        assert!(h.lines[1].contains(r#"class="syn-s""#), "{:?}", h.lines);
+        assert!(!h.lines.concat().contains("style="));
+        balanced(&h.lines);
+    }
+
+    #[test]
+    fn lines_match_the_source() {
+        // Blank lines at both ends, CRLF, a byte order mark, a lone CR,
+        // and a comment over several lines.
+        let src = "\u{feff}\n\n/* a\r\n b */\r\nlet x = 'c';\rlet y = 1;\n\n\n";
+        let h = highlight("x.rs", src);
+        assert_eq!(h.language, "Rust");
+        let want: Vec<&str> = src.lines().collect();
+        assert_eq!(h.lines.len(), want.len(), "{:?}", h.lines);
+        for (html, line) in h.lines.iter().zip(&want) {
+            assert_eq!(&text_of(html), line, "{html}");
+        }
+        balanced(&h.lines);
+        // The comment is one token, opened again on its second line.
+        assert!(
+            h.lines[3].starts_with(r#"<span class="syn-cm">"#),
+            "{:?}",
+            h.lines
+        );
+        assert!(
+            h.lines[4].contains(r#"<span class="syn-kd">let</span>"#),
+            "{:?}",
+            h.lines
+        );
+        assert!(highlight("x.rs", "").lines.is_empty());
+    }
+
+    #[test]
+    fn languages_by_name_and_shebang() {
+        let lang = |p: &str, t: &str| highlight(p, t).language;
+        assert_eq!(lang("web/app.ts", "let a = 1;"), "TypeScript");
+        assert_eq!(lang("Dockerfile", "FROM x"), "Docker");
+        assert_eq!(lang("Cargo.toml", "[a]"), "TOML");
+        assert_eq!(
+            lang("bin/run", "#!/usr/bin/env python3\nprint(1)"),
+            "Python"
+        );
+        assert_eq!(
+            lang("bin/run", "#!/usr/bin/env -S python3.12 -u\n"),
+            "Python"
+        );
+        assert_eq!(lang("hook", "#!/bin/sh -e\nexit 0"), "Bash");
+        assert_eq!(lang("cli", "#!/usr/bin/env node\n"), "JavaScript");
+        assert_eq!(lang("cli", "\u{feff}#!/bin/bash\n"), "Bash");
+        // A file name wins over the first line; no lexer is plain text.
+        assert_eq!(lang("a.rs", "#!/bin/sh\n"), "Rust");
+        assert_eq!(lang("a.pl", "#!/usr/bin/perl\n"), "Plain Text");
+        assert_eq!(lang("notes", "#!\n"), "Plain Text");
+    }
+
+    #[test]
     fn unknown_files_are_plain_and_escaped() {
         let h = highlight("notes.unknownext", "<script>x</script>\n");
         assert_eq!(h.language, "Plain Text");
         assert_eq!(h.lines, vec!["&lt;script&gt;x&lt;/script&gt;"]);
+    }
+
+    #[test]
+    fn hostile_input_stays_linear_and_escaped() {
+        // Unclosed constructs over many lines.
+        let src = format!("{}\n", "\"<x>/* '".repeat(20_000));
+        let h = highlight("a.js", &src);
+        assert_eq!(h.lines.len(), 1);
+        assert!(!h.lines[0].contains("<x>"));
+        assert_eq!(text_of(&h.lines[0]), src.trim_end());
     }
 
     #[test]

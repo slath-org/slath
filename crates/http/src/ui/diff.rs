@@ -1467,7 +1467,7 @@ mod tests {
         // The comment's second line is a comment, though its start is
         // outside the hunk.
         let ctx = lit[0].lines[0].html.as_ref().unwrap().to_string();
-        assert!(ctx.contains("syn-comment"), "{ctx}");
+        assert!(ctx.contains("syn-cm"), "{ctx}");
         // Sides that don't fit the line numbers leave the file plain.
         let short = Sides::Lines {
             old: Vec::new(),

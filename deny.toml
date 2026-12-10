@@ -9,9 +9,6 @@ all-features = true
 version = 2
 yanked = "deny"
 ignore = [
-    # bincode is unmaintained. syntect uses it only to load its own syntax
-    # definitions, embedded at compile time; no untrusted input reaches it.
-    { id = "RUSTSEC-2025-0141", reason = "only deserializes syntect's built-in syntax dumps" },
     # Marvin attack on RSA private-key operations. The rsa crate comes in through
     # webauthn-rs, which only verifies RS256 signatures with public keys.
     { id = "RUSTSEC-2023-0071", reason = "rsa is used only to verify WebAuthn signatures (public-key operations)" },

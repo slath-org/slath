@@ -57,12 +57,9 @@ fn conf_design_01_diffs_are_highlighted_from_whole_files() {
             .next()
             .and_then(|before| before.rsplit("<code>").next())
             .unwrap_or_default();
-        assert!(line.contains("syn-comment"), "{split}: {line}");
+        assert!(line.contains("syn-cm"), "{split}: {line}");
         // Code is highlighted, and the emphasis is on top of it.
-        assert!(
-            page.contains("syn-keyword") || page.contains("syn-storage"),
-            "{split}"
-        );
+        assert!(page.contains(r#"<span class="syn-k">fn</span>"#), "{split}");
         assert!(
             page.contains("<ins><span class=\"visually-hidden\">changed: </span>"),
             "{split}"
@@ -103,6 +100,6 @@ fn conf_design_01_diffs_are_highlighted_from_whole_files() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     let changes = alice.get("/alice/demo/merge-requests/1/files").body;
-    assert!(changes.contains("syn-comment"), "MR changes");
+    assert!(changes.contains("syn-cm"), "MR changes");
     assert!(changes.contains("Shown without highlighting"), "MR changes");
 }

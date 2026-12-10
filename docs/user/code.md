@@ -28,6 +28,19 @@ rendered, the others as text. With both a `README.md` and a
 images work from that folder: `[guide](docs/guide.md)` in
 `apps/web/README.md` opens `apps/web/docs/guide.md`.
 
+## Files
+
+A file shows its text with line numbers, highlighted by its language,
+as Pygments would highlight it. The language comes from the file's name
+(`main.rs`, `Dockerfile`, `CMakeLists.txt`) or, for a script without an
+extension, from the interpreter on its `#!` line. Highlighting covers
+the common languages: C, C++, C#, CSS, Go, Groovy, HTML, Java,
+JavaScript, JSX, JSON, Kotlin, Lua, Makefiles and Dockerfiles, Markdown,
+PHP, Python, reStructuredText, Ruby, Rust, shell scripts and sessions,
+SQL, Swift, TeX, TypeScript, XML, YAML, Zig, INI, TOML, CMake, diffs,
+gettext catalogs, and Django/Jinja and Handlebars templates. Files in
+other languages show as plain text. Diffs are highlighted the same way.
+
 ## Documents
 
 A Markdown (`.md`, `.markdown`) or reStructuredText (`.rst`, `.rest`)
