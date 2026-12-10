@@ -18731,6 +18731,17 @@
             },
             "description": "Path globs the work is meant to stay in (recorded, not enforced)."
           },
+          "sparse_checkout": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SparseCheckoutBody",
+                "description": "Commands that check out only the scope (the approved plan's paths\nwhen they name some, else `scope`), run in the checkout's root;\n`null` without a scope or when it reaches the root folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "type": "string",
             "description": "`open` or `ended`."
@@ -20441,6 +20452,32 @@
               "type": "string"
             },
             "description": "The repository's own globs (`**`, `*`, `?`)."
+          }
+        }
+      },
+      "SparseCheckoutBody": {
+        "type": "object",
+        "description": "Commands that check out only an order's scope.",
+        "required": [
+          "directories",
+          "git",
+          "jj"
+        ],
+        "properties": {
+          "directories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scope's directories, without those inside another."
+          },
+          "git": {
+            "type": "string",
+            "description": "`git sparse-checkout set --cone -- <directories>`; cone mode also\nkeeps the files directly in the root and in the folders on the way."
+          },
+          "jj": {
+            "type": "string",
+            "description": "`jj sparse set --clear --add <directory> …`."
           }
         }
       },

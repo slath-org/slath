@@ -1,0 +1,258 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Agent context scoped to a part of a monorepo: a work order with a path
+//! scope gets the instruction files on the way from the root to its
+//! scope, from the root down, and its sparse-checkout commands select the
+//! scope with Git and with jj.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use slath_tests::server::{DEMO, GitClient};
+
+use crate::facts::write;
+use crate::jj::{Jj, jj_binaries};
+use crate::work_orders::{World, bot, url_with, wait_revisions};
+
+fn get(w: &World, token: &str, path: &str) -> Value {
+    let r = w.api(token, "GET", path, None);
+    assert_eq!(r.status, 200, "{path}: {}", r.body);
+    r.json()
+}
+
+/// The paths of an `instructions` object, in the order delivered.
+fn delivered(i: &Value) -> Vec<String> {
+    i["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A monorepo on main with instruction files at several depths.
+fn monorepo(w: &World, git: &GitClient, p: &Path) {
+    git.ok(p, &["init", "-q", "-b", "main"]);
+    for f in [
+        "AGENTS.md",
+        ".cursor/rules/style.mdc",
+        "apps/AGENTS.md",
+        "apps/web/AGENTS.md",
+        "apps/web/src/CLAUDE.md",
+        "apps/web/src/main.ts",
+        "apps/web/src/view.ts",
+        "apps/web/package.json",
+        "apps/webby/AGENTS.md",
+        "apps/webby/x.ts",
+        "apps/api/AGENTS.md",
+        "apps/api/main.rs",
+        "libs/AGENTS.md",
+        "libs/util.rs",
+        "README",
+    ] {
+        write(p, f, format!("{f}\n").as_bytes());
+    }
+    git.ok(p, &["add", "-A"]);
+    git.ok(p, &["commit", "-q", "-m", "init"]);
+    git.ok(p, &["push", "-q", &w.s.url(&DEMO), "main"]);
+}
+
+/// Issue #1 delegated to the bot `claimer` with `extra` fields, claimed:
+/// the bot's claim token and the task token.
+fn order(w: &World, extra: Value) -> (String, String) {
+    let claimer = bot(&w.s, "alice", "claimer", "work_orders:claim");
+    let r = w.api(
+        &w.alice,
+        "PUT",
+        "/collaborators/claimer",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let r = w.delegate(&w.bob, {
+        let mut o = json!({"bot": "claimer"});
+        o.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        o
+    });
+    assert_eq!(r.status, 201, "{}", r.body);
+    let r = w.api(&claimer, "POST", "/work-orders/1/claim", None);
+    assert_eq!(r.status, 201, "{}", r.body);
+    let task = r.json()["token"].as_str().unwrap().to_owned();
+    (claimer, task)
+}
+
+#[test]
+fn conf_agent_24_a_scoped_order_gets_the_instructions_on_the_way_to_its_scope() {
+    let w = World::start();
+    let git = GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    monorepo(&w, &git, p);
+    let (_, task) = order(&w, json!({"scope": ["apps/web/**"], "plan": "optional"}));
+
+    // From the root down; nothing beside the way (apps/api, apps/webby,
+    // libs).
+    let on_the_way = [
+        ".cursor/rules/style.mdc",
+        "AGENTS.md",
+        "apps/AGENTS.md",
+        "apps/web/AGENTS.md",
+        "apps/web/src/CLAUDE.md",
+    ];
+    assert_eq!(delivered(&get(&w, &task, "/instructions")), on_the_way);
+    // A person reading the repository's gets every file, by path.
+    let all = delivered(&get(&w, &w.alice, "/instructions"));
+    assert_eq!(all.len(), 8, "{all:?}");
+    assert!(all.is_sorted(), "{all:?}");
+
+    // An approved plan's paths narrow it further.
+    let r = w.api(
+        &task,
+        "POST",
+        "/work-orders/1/plans",
+        Some(json!({"approach": "Only the view.", "paths": ["apps/web/src/view.ts"]})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let r = w.api(&w.bob, "POST", "/work-orders/1/plans/1/approve", None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(delivered(&get(&w, &task, "/instructions")), on_the_way);
+    let o = get(&w, &task, "/work-orders/1");
+    assert_eq!(
+        o["sparse_checkout"],
+        json!({"directories": ["apps/web/src"],
+               "git": "git sparse-checkout set --cone -- apps/web/src",
+               "jj": "jj sparse set --clear --add apps/web/src"})
+    );
+
+    // The order's merge request: everyone reading it sees what the agent
+    // got, in its instructions, the iteration, and the state read.
+    let url = url_with(&w, &task);
+    git.ok(p, &["switch", "-q", "-c", "wo/1/view"]);
+    write(p, "apps/web/src/view.ts", b"better\n");
+    git.ok(p, &["commit", "-q", "-am", "Better view"]);
+    git.ok(p, &["push", "-q", &url, "wo/1/view"]);
+    let r = w.api(
+        &task,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "wo/1/view", "title": "Better view"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    wait_revisions(&w, n, 1);
+    for token in [&task, &w.alice] {
+        let i = get(&w, token, &format!("/merge-requests/{n}/instructions"));
+        assert_eq!(delivered(&i), on_the_way);
+        let it = get(&w, token, &format!("/merge-requests/{n}/iteration"));
+        assert_eq!(it["instructions"], i);
+        assert_eq!(it["work_order"]["sparse_checkout"], o["sparse_checkout"]);
+        let state = get(&w, token, &format!("/merge-requests/{n}/state"));
+        let item = state["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kind"] == "instructions")
+            .unwrap()
+            .clone();
+        assert_eq!(item["value"], i);
+    }
+
+    // An order without a scope gets everything, by path, and no sparse
+    // checkout; nor does a scope that reaches the root folder.
+    let w2 = World::start();
+    let dir2 = tempfile::tempdir().unwrap();
+    monorepo(&w2, &git, dir2.path());
+    let (_, task2) = order(&w2, json!({"scope": ["*.md", "apps/web/**"]}));
+    assert_eq!(delivered(&get(&w2, &task2, "/instructions")).len(), 8);
+    assert_eq!(
+        get(&w2, &task2, "/work-orders/1")["sparse_checkout"],
+        Value::Null
+    );
+}
+
+#[test]
+fn conf_agent_24_sparse_commands_select_the_scope_for_git_and_jj() {
+    let w = World::start();
+    let git = GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    monorepo(&w, &git, p);
+    let (_, task) = order(&w, json!({"scope": ["apps/web/**", "libs/*.rs"]}));
+    let sparse = get(&w, &task, "/work-orders/1")["sparse_checkout"].clone();
+    assert_eq!(sparse["directories"], json!(["apps/web", "libs"]));
+    let url = w.s.url(&DEMO);
+    let files = |root: &Path| {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let e = e.unwrap();
+                let name = e.file_name().to_string_lossy().into_owned();
+                if d == root && (name == ".git" || name == ".jj") {
+                    continue;
+                }
+                if e.file_type().unwrap().is_dir() {
+                    stack.push(e.path());
+                } else {
+                    let rel = e.path().strip_prefix(root).unwrap().to_owned();
+                    out.push(rel.to_string_lossy().into_owned());
+                }
+            }
+        }
+        out.sort();
+        out
+    };
+
+    // Git's cone mode: the directories, plus the files directly in the
+    // root and in the folders on the way (so the instruction files there).
+    let c = dir.path().join("git-checkout");
+    git.ok(p, &["clone", "-q", &url, c.to_str().unwrap()]);
+    let out = std::process::Command::new("sh")
+        .args(["-c", sparse["git"].as_str().unwrap()])
+        .current_dir(&c)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        files(&c),
+        [
+            "AGENTS.md",
+            "README",
+            "apps/AGENTS.md",
+            "apps/web/AGENTS.md",
+            "apps/web/package.json",
+            "apps/web/src/CLAUDE.md",
+            "apps/web/src/main.ts",
+            "apps/web/src/view.ts",
+            "libs/AGENTS.md",
+            "libs/util.rs",
+        ]
+    );
+
+    // jj, every pinned version: exactly the directories.
+    for (version, bin) in jj_binaries() {
+        let jj = Jj::new(&version, &bin);
+        let j = dir.path().join(format!("jj-{version}"));
+        jj.ok(dir.path(), &["git", "clone", &url, j.to_str().unwrap()]);
+        jj.sh(&j, sparse["jj"].as_str().unwrap());
+        assert_eq!(
+            files(&j),
+            [
+                "apps/web/AGENTS.md",
+                "apps/web/package.json",
+                "apps/web/src/CLAUDE.md",
+                "apps/web/src/main.ts",
+                "apps/web/src/view.ts",
+                "libs/AGENTS.md",
+                "libs/util.rs",
+            ],
+            "{version}"
+        );
+    }
+}

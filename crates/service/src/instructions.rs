@@ -13,6 +13,7 @@
 
 use serde::Serialize;
 use slath_core::authz::{Action, Credential, Subject};
+use slath_core::work_scope::shell_quote;
 use slath_git::args::RefName;
 use slath_git::object::{Blob, ObjectReader};
 
@@ -106,23 +107,14 @@ impl Services {
         if self.content_trust_hides_branch(subject, &branch).await? {
             return Err(ServiceError::NotFound);
         }
-        let mut i = self.instructions_on(&a, &branch).await?;
+        // An order's task token gets what its paths may touch; anyone
+        // else, the whole repository's.
+        let scope = self.delivery_scope(subject, &a, None).await?;
+        let mut i = self.instructions_on(&a, &branch, scope.as_deref()).await?;
         if i.commit.is_none() && branch != a.repo.default_branch {
             // A branch that isn't there, unlike an empty default branch.
             return Err(ServiceError::NotFound);
         }
-        // An order's task token gets what its paths may touch; anyone
-        // else, the whole repository's.
-        let scope = match subject {
-            Subject::User {
-                credential: Credential::Task { order_id, .. },
-                ..
-            } => match slath_db::work_orders::get_by_id(&self.pool, *order_id).await? {
-                Some(o) if o.repo_id == a.repo.id => self.order_paths(&o).await?.map(|(p, _)| p),
-                _ => None,
-            },
-            _ => None,
-        };
         i.path_classes = self
             .class_descriptions(&a, |c| scope.as_ref().is_none_or(|s| c.may_meet(s)))
             .await?;
@@ -149,7 +141,8 @@ impl Services {
         m: &slath_db::merge_requests::MergeRequest,
     ) -> Result<Instructions> {
         let branch = self.trusted_branch(a, &m.target_branch).await?;
-        let mut i = self.instructions_on(a, &branch).await?;
+        let scope = self.delivery_scope(subject, a, Some(m)).await?;
+        let mut i = self.instructions_on(a, &branch, scope.as_deref()).await?;
         let changed = self.mr_changed_paths(m).await?;
         if let Some(commit) = &i.commit {
             let paths = self.changed_instructions(a, &changed).await;
@@ -233,6 +226,34 @@ impl Services {
         Ok(out)
     }
 
+    /// The path scope that narrows delivered instructions: that of the
+    /// merge request's order when it has one, else that of the task
+    /// token's order in this repository; `None` when neither has a scope.
+    async fn delivery_scope(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        m: Option<&slath_db::merge_requests::MergeRequest>,
+    ) -> Result<Option<Vec<String>>> {
+        if let Some(m) = m
+            && let Some(o) = self.order_of_mr(m).await?
+            && let Some((paths, _)) = self.order_paths(&o).await?
+        {
+            return Ok(Some(paths));
+        }
+        let Subject::User {
+            credential: Credential::Task { order_id, .. },
+            ..
+        } = subject
+        else {
+            return Ok(None);
+        };
+        match slath_db::work_orders::get_by_id(&self.pool, *order_id).await? {
+            Some(o) if o.repo_id == a.repo.id => Ok(self.order_paths(&o).await?.map(|(p, _)| p)),
+            _ => Ok(None),
+        }
+    }
+
     /// The branch whose instructions a merge request into `target` gets.
     /// A work order's branch (`wo/<n>/…` of an order of the repository) was
     /// written by its agent, so it's followed down the stack: to the target
@@ -269,11 +290,14 @@ impl Services {
     }
 
     /// The instruction files on `branch`'s head, with the `instructions`
-    /// class of the default branch, as everywhere.
+    /// class of the default branch, as everywhere. With a path `scope`,
+    /// only those on the way to it, from the root down; otherwise all,
+    /// sorted by path.
     pub(crate) async fn instructions_on(
         &self,
         a: &RepoAccess,
         branch: &str,
+        scope: Option<&[String]>,
     ) -> Result<Instructions> {
         let mut out = Instructions {
             branch: branch.to_owned(),
@@ -308,6 +332,17 @@ impl Services {
             .filter(|f| class.matches(&f.path))
             .collect();
         files.sort_by(|x, y| x.path.cmp(&y.path));
+        if let Some(scope) = scope {
+            let names: Vec<String> = files
+                .iter()
+                .map(|f| String::from_utf8_lossy(&f.path).into_owned())
+                .collect();
+            let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let order = slath_core::work_scope::scoped_instructions(&refs, scope);
+            let mut by_name: std::collections::HashMap<&str, _> =
+                refs.iter().copied().zip(files).collect();
+            files = order.iter().filter_map(|p| by_name.remove(p)).collect();
+        }
         let max_files = self.config.limits.instructions_max_files;
         out.files_cut = files.len() > max_files;
         files.truncate(max_files);
@@ -371,17 +406,6 @@ impl Services {
         }
         Ok(())
     }
-}
-
-/// `s` quoted for a POSIX shell.
-fn shell_quote(s: &str) -> String {
-    if !s.is_empty()
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_./=+:@%,".contains(&b))
-    {
-        return s.to_owned();
-    }
-    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 /// Commands that bring back `commit`'s versions of `paths` in a working

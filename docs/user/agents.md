@@ -418,6 +418,37 @@ A merge request that changes instruction files shows **Agent
 instructions, used after merge** in its facts, since agents get the new
 versions only once it's merged.
 
+### Working in one part of a monorepo
+
+Give a work order a `scope` (or approve a plan with `paths`), and its
+agent gets the context of that part only.
+
+- **Instructions:** the instruction files on the way from the root to the
+  scope, root first, the order agents read them in. For `apps/web/**`
+  that's `AGENTS.md`, `apps/AGENTS.md`, `apps/web/AGENTS.md`, and those
+  further down in `apps/web/`, never `apps/api/AGENTS.md`. Rules in a
+  hidden folder (`.cursor/rules/`, `.github/instructions/`) belong to the
+  folder that holds it. Everyone reading the order's merge requests sees
+  the same list as the agent.
+- **Sparse checkout:** the order's JSON has `sparse_checkout`, commands
+  that check out only the scope's folders. Run one in the checkout's
+  root:
+
+  ```json
+  "sparse_checkout": {"directories": ["apps/web"],
+                      "git": "git sparse-checkout set --cone -- apps/web",
+                      "jj": "jj sparse set --clear --add apps/web"}
+  ```
+
+  Git also keeps the files directly in the root and in each folder on
+  the way, so `AGENTS.md` and `apps/AGENTS.md` stay; jj keeps only the
+  folders, so a jj agent reads the delivered copies. It's `null` when the
+  scope reaches the root folder (`*.md`, `**/*.rs`).
+
+Nothing checks what an agent checks out or reads: the scope says where
+the work belongs, and the fact **Outside the work order's scope** shows
+when it doesn't stay there.
+
 ### Turning review comments into instructions
 
 When a review keeps telling agents the same thing, put it in their

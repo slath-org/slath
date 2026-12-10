@@ -153,7 +153,7 @@ impl Services {
         choose: bool,
     ) -> Result<LessonForm> {
         let (a, m, body, near) = self.lesson_access(subject, mr, thread).await?;
-        let found = self.instructions_on(&a, &m.target_branch).await?;
+        let found = self.instructions_on(&a, &m.target_branch, None).await?;
         let mut files: Vec<String> = found.files.iter().map(|f| f.path.clone()).collect();
         files.sort_by(|x, y| {
             shared_dirs(y, &near)

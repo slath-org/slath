@@ -105,6 +105,9 @@ pub struct OrderView {
     pub ended_by: Option<String>,
     /// Where the order's plans stand.
     pub plans: crate::plans::PlanState,
+    /// Commands that check out only the order's scope (its approved
+    /// plan's paths, else its own), when one narrows the checkout.
+    pub sparse_checkout: Option<slath_core::work_scope::SparseCheckout>,
 }
 
 impl OrderView {
@@ -742,7 +745,12 @@ impl Services {
                 reviewers.push(n);
             }
         }
+        let sparse_checkout = self
+            .order_paths(&order)
+            .await?
+            .and_then(|(paths, _)| slath_core::work_scope::sparse_checkout(&paths));
         Ok(OrderView {
+            sparse_checkout,
             namespace: a.repo.namespace.clone(),
             repo: a.repo.name.clone(),
             target_number,

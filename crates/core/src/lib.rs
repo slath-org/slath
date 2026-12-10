@@ -31,5 +31,6 @@ pub mod secret_scan;
 pub mod sensitive_paths;
 pub mod tiers;
 pub mod tz;
+pub mod work_scope;
 
 pub use secret::Secret;

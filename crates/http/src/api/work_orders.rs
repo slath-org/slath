@@ -56,6 +56,10 @@ pub struct OrderBody {
     pub instructions: Option<String>,
     /// Path globs the work is meant to stay in (recorded, not enforced).
     pub scope: Vec<String>,
+    /// Commands that check out only the scope (the approved plan's paths
+    /// when they name some, else `scope`), run in the checkout's root;
+    /// `null` without a scope or when it reaches the root folder.
+    pub sparse_checkout: Option<SparseCheckoutBody>,
     pub max_revisions: i32,
     pub max_open_mrs: i32,
     pub expires_at: String,
@@ -90,6 +94,18 @@ pub struct OrderBody {
     pub origin: super::TextOrigin,
 }
 
+/// Commands that check out only an order's scope.
+#[derive(Serialize, ToSchema)]
+pub struct SparseCheckoutBody {
+    /// The scope's directories, without those inside another.
+    pub directories: Vec<String>,
+    /// `git sparse-checkout set --cone -- <directories>`; cone mode also
+    /// keeps the files directly in the root and in the folders on the way.
+    pub git: String,
+    /// `jj sparse set --clear --add <directory> …`.
+    pub jj: String,
+}
+
 fn ts(t: time::OffsetDateTime) -> String {
     crate::ui::Time::from(t).iso
 }
@@ -114,6 +130,11 @@ impl From<OrderView> for OrderBody {
             goal: o.goal,
             instructions: o.instructions,
             scope: o.scope,
+            sparse_checkout: v.sparse_checkout.map(|s| SparseCheckoutBody {
+                directories: s.directories,
+                git: s.git,
+                jj: s.jj,
+            }),
             max_revisions: o.max_revisions,
             max_open_mrs: o.max_open_mrs,
             expires_at: ts(o.expires_at),

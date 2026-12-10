@@ -8,6 +8,7 @@ mod accountable;
 mod accountable_ledger;
 mod accountable_review;
 mod agent_integrations;
+mod agent_scope;
 mod auto_merge;
 mod brief_media;
 mod change_briefs;
