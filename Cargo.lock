@@ -3132,9 +3132,9 @@ dependencies = [
 
 [[package]]
 name = "rstx"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24257f68c0c1406cb8c76ff26c34e45c4cb12cdf7d32bf709734897044b11951"
+checksum = "87bba27c29c0a09b91d4e8b27d35d53abbadd376b50356cb36c46a3de541632d"
 dependencies = [
  "rstx-core",
  "rstx-render",
@@ -3143,27 +3143,36 @@ dependencies = [
 
 [[package]]
 name = "rstx-core"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6127d0b2792408323682481625844bf923c8074ae0af7bcf93ecd559fbd55b5a"
+checksum = "232db5b335a836320c27c5584efe57678c35064d2946e154ee4d2bdbdbc84fb3"
+dependencies = [
+ "rubricator",
+]
 
 [[package]]
 name = "rstx-render"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "813fbcc0031b8657c7ca92a0857ee6a4b43f4ae51db363755ff213dcc343750a"
+checksum = "b4541cefa486c624238f04f9bbd05ac0e60bdfdd0b102c3ee0fd4e14fcd7b07d"
 dependencies = [
  "rstx-core",
 ]
 
 [[package]]
 name = "rstx-sphinx"
-version = "0.3.3"
+version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3ed37924baf9262b5ace0ab868b3ae46303b24ea40079222626b974e25b9eb4"
+checksum = "6aa629bf6734c81daf6555ae54f0cd6a2582671da2a3d7c872f29b0e64f2e5b5"
 dependencies = [
  "rstx-core",
 ]
+
+[[package]]
+name = "rubricator"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35336e2de37ab9f41093a9d80e6ed9cc1cc60cb58d5ed71c167eee945ce54207"
 
 [[package]]
 name = "rust-embed"
