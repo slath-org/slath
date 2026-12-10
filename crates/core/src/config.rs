@@ -490,6 +490,9 @@ pub struct Limits {
     /// Paths a work order's scoped tree lists at once; past it, the list
     /// is cut and says so.
     pub scope_tree_max_paths: usize,
+    /// Merge requests one hourly sweep of review reminders looks at, those
+    /// waiting longest first; the rest wait for the next sweep.
+    pub review_reminders_per_sweep: usize,
     /// Most revisions a work order may make, over all its merge requests.
     pub work_order_max_revisions: u32,
     /// Longest a work order may run, in days.
@@ -567,6 +570,7 @@ impl Default for Limits {
             instructions_max_bytes: Bytes(256 * 1024),
             instructions_max_files: 100,
             scope_tree_max_paths: 10_000,
+            review_reminders_per_sweep: 1000,
             work_order_max_revisions: 200,
             work_order_max_days: 30,
             task_token_minutes: 60,
@@ -638,6 +642,13 @@ pub struct Maintenance {
     /// 0: never.
     #[serde(default = "default_deep_repack_days")]
     pub deep_repack_days: u32,
+    /// How often review reminders that are due go out.
+    #[serde(default = "default_review_reminder_interval")]
+    pub review_reminder_interval: Dur,
+}
+
+const fn default_review_reminder_interval() -> Dur {
+    Dur::secs(3600)
 }
 
 const fn default_deep_repack_days() -> u32 {
@@ -663,6 +674,7 @@ impl Default for Maintenance {
             deleted_repo_days: default_deleted_repo_days(),
             audit_retention_days: default_audit_retention_days(),
             deep_repack_days: default_deep_repack_days(),
+            review_reminder_interval: default_review_reminder_interval(),
         }
     }
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET review_reminder_days = $2, updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f20eea817b46fe654bb755a3b351af181d4d4e549b2f832e9f4ec32e8dd896c"
+}

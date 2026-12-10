@@ -38,3 +38,20 @@ or with **Send test message** under **Administration → Health**.
 
 Queued messages are stored encrypted with the master key until they are
 sent, because they can contain single-use links.
+
+## Review reminders
+
+Once an hour, Slath reminds reviewers who haven't answered, and the
+authors of the merge requests they hold up, once at each age a
+repository sets (2 and 7 days unless its admins change it). Reminders
+are notifications like any other: in the inbox, and by email where it's
+on. Change how often the check runs, or look at more merge requests per
+run, with:
+
+```toml
+[maintenance]
+review_reminder_interval = "1h"
+
+[limits]
+review_reminders_per_sweep = 1000   # those waiting longest first; the rest wait for the next run
+```

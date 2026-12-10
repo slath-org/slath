@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT review_reminder_days FROM repositories WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "review_reminder_days",
+        "type_info": "Int2Array",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "review_reminder_days"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "db6727ced1360f5277fc6fc21d5566ce3f28c0a2a4105bc8f5a5f39f0319e673"
+}

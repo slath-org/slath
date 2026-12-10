@@ -10,7 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
-- The readiness card shows whom a merge request waits on and for how long, with a bar against a week; the API returns it as `waiting_on`.
+- The readiness card shows whom a merge request waits on and for how long, with a bar against the reminder time; the API returns it as `waiting_on`.
+- Reviewers who haven't answered, and authors, get one reminder at each of a repository's ages (2 and 7 days unless changed under Settings).
 - A work order with a path scope gets only the instruction files on the way to its scope, root first.
 - Work orders offer Git and jj sparse-checkout commands that check out only their scope.
 - A work order lists the files of its scope (`…/work-orders/{n}/tree`, MCP, and the iteration with `scope_tree=true`).

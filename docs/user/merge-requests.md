@@ -416,10 +416,20 @@ notifications) until they review it.
 **Waiting on.** Under its reason, the readiness card shows whom the merge
 request waits on: each requested reviewer who hasn't reviewed yet, and
 the author while a request for changes blocks it. Each comes with how
-long ("3 days") and a small bar of that time against a week, so the
-longest wait stands out; it turns amber once the week has passed. Removing someone and asking them again starts their time again. A
+long ("3 days") and a small bar of that time against the repository's
+last reminder age, so the longest wait stands out; it turns amber once
+that age has passed. Removing someone and asking them again starts their time again. A
 draft waits on nobody. The mergeability API returns the same as
 `waiting_on`, with `since` for each.
+
+**Reminders.** When a reviewer hasn't answered for 2 days, they (or a
+team's members) and the author hear about it once, and again at 7 days
+(**Waiting for review**). The author hears the same while a request for
+changes waits on them. Repository admins change the ages under
+**Settings → Merge requests → Remind after (days)**: up to three, such as
+`1, 3`, or none to turn reminders off; the API takes
+`review_reminder_days`. Nobody who can't read the repository hears
+about it.
 
 If you'd approve but someone else should decide, choose **Approve, but
 let someone else decide** and name them under **Who decides** (a username
@@ -1599,6 +1609,8 @@ last revision; it needs write access to the repository.
 Your notifications list merge requests next to issues, marked `!N`. You
 hear about a merge request when:
 
+- it has waited for your review, or on you, past a reminder age
+  (**Waiting for review**; see [Reviews](#reviews));
 - you're asked to review it (**Review requested**). A draft asks no one
   yet: its requested reviewers hear about it once it's marked ready
   (**Ready for your review**). So does a bot's merge request while it's

@@ -55,6 +55,9 @@ pub struct Repo {
     /// Days without activity after which an open merge request is
     /// stalled (the merge request list's Stalled view).
     pub stalled_after_days: i16,
+    /// Ages in days at which a waiting reviewer and the author get one
+    /// reminder each; empty when off.
+    pub review_reminder_days: Vec<i16>,
     /// The prefix of change sources: branches that open a merge request
     /// when pushed (such as jj's `push-*` bookmarks) and stay out of
     /// branch lists. Empty when turned off.
@@ -96,6 +99,7 @@ fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         default_branch: r.default_branch.clone(),
         archived: r.state == RepoState::Archived,
         stalled_after_days: r.stalled_after_days,
+        review_reminder_days: r.review_reminder_days.clone(),
         change_source_prefix: r.change_source_prefix.clone(),
         context_detail: r.context_detail.clone(),
         context_entire_import: r.context_entire_import,
@@ -222,6 +226,9 @@ pub struct UpdateRepo {
     pub archived: Option<bool>,
     /// From 1 to 365.
     pub stalled_after_days: Option<i64>,
+    /// Up to 3 ages in days (1 to 60, ascending) at which a waiting
+    /// reviewer and the author get one reminder each; `[]` turns them off.
+    pub review_reminder_days: Option<Vec<i16>>,
     /// Empty turns change sources off; otherwise up to 32 letters, digits,
     /// and `-_./`, ending in `-`, `_`, or `/`.
     pub change_source_prefix: Option<String>,
@@ -291,6 +298,9 @@ pub async fn update_repo(
     }
     if let Some(days) = u.stalled_after_days {
         svc.set_mr_stalled_after_days(&subject, &a, days).await?;
+    }
+    if let Some(days) = &u.review_reminder_days {
+        svc.set_review_reminder_days(&subject, &a, days).await?;
     }
     if let Some(prefix) = &u.change_source_prefix {
         svc.set_change_source_prefix(&subject, &a, prefix).await?;

@@ -1640,7 +1640,7 @@ struct Card {
 }
 
 /// One party a merge request waits on, with how long as words and as a
-/// bar against a scale.
+/// bar against the repository's last reminder age.
 struct WaitChip {
     name: String,
     href: String,
@@ -1656,7 +1656,7 @@ struct WaitChip {
 }
 
 /// The parties of `waiting`, each with its bar: the time waited against
-/// the last of `ages` (a week without any), with ticks at the others.
+/// the last of `ages` (a week without reminders).
 fn wait_chips(
     waiting: &[slath_service::waiting::WaitingOn],
     ages: &[i16],
@@ -1974,7 +1974,11 @@ async fn heading(
         .filter(|n| *n > 0);
     let base = mr_url(&a.repo.namespace, &a.repo.name, m.number, "");
     let facts = mb.facts.as_ref().map(super::facts::panel);
-    let waiting = wait_chips(&mb.waiting_on, &[], time::OffsetDateTime::now_utc());
+    let waiting = wait_chips(
+        &mb.waiting_on,
+        &a.repo.review_reminder_days,
+        time::OffsetDateTime::now_utc(),
+    );
     let mut card = card(&m, mb, &viewer, since, &base);
     card.waiting = waiting;
     // A linked merge request merges with its group, in the group's box.

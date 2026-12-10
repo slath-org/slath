@@ -20233,6 +20233,7 @@
           "default_branch",
           "archived",
           "stalled_after_days",
+          "review_reminder_days",
           "change_source_prefix",
           "context_detail",
           "context_entire_import",
@@ -20317,6 +20318,14 @@
               "string",
               "null"
             ]
+          },
+          "review_reminder_days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Ages in days at which a waiting reviewer and the author get one\nreminder each; empty when off."
           },
           "stalled_after_days": {
             "type": "integer",
@@ -21818,6 +21827,17 @@
               "null"
             ],
             "description": "A new name; the old one keeps redirecting readers."
+          },
+          "review_reminder_days": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Up to 3 ages in days (1 to 60, ascending) at which a waiting\nreviewer and the author get one reminder each; `[]` turns them off."
           },
           "stalled_after_days": {
             "type": [

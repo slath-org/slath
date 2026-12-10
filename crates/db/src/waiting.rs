@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Whom an open merge request waits on.
+//! Whom an open merge request waits on, and the review reminders sent
+//! about it: each waiting-on entry at most once per age.
 
-use slath_core::ids::{MergeRequestId, UserId};
+use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
 
@@ -63,4 +64,95 @@ pub async fn newest_change_request(
     )
     .fetch_one(exec)
     .await?)
+}
+
+/// A repository's reminder ages in days, ascending; empty when off.
+pub async fn days(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<i16>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT review_reminder_days FROM repositories WHERE id = $1",
+        repo.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?
+    .unwrap_or_default())
+}
+
+/// Sets a repository's reminder ages (checked by the caller).
+pub async fn set_days(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    days: &[i16],
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE repositories SET review_reminder_days = $2, updated_at = now() WHERE id = $1",
+        repo.as_uuid(),
+        days
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Open merge requests that aren't drafts, in repositories with
+/// reminders, where something has waited at least the repository's
+/// first age: a pending review request or a request for changes. At
+/// most `limit`, those waiting longest first.
+pub async fn candidates(
+    exec: impl PgExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<MergeRequestId>, DbError> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT m.id AS "id!" FROM merge_requests m
+           JOIN repositories p ON p.id = m.repo_id
+           CROSS JOIN LATERAL (
+               SELECT min(COALESCE(r.requested_at, r.created_at)) AS at
+               FROM mr_reviewers r WHERE r.mr_id = m.id AND r.state = 'requested'
+               UNION ALL
+               SELECT max(v.created_at) FROM mr_reviews v
+               WHERE v.mr_id = m.id AND v.verdict = 'request_changes'
+           ) w
+           WHERE m.state = 'open' AND NOT m.draft AND p.deleted_at IS NULL
+             AND cardinality(p.review_reminder_days) > 0
+             AND w.at <= now() - make_interval(days => p.review_reminder_days[1])
+           GROUP BY m.id
+           ORDER BY min(w.at)
+           LIMIT $1"#,
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(MergeRequestId::from_uuid).collect())
+}
+
+/// Records a reminder for `entry` of `mr`, waiting since `since`, at
+/// `age` days: `false` when it was already sent.
+pub async fn record(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+    entry: &str,
+    since: OffsetDateTime,
+    age: i16,
+) -> Result<bool, DbError> {
+    let r = sqlx::query!(
+        "INSERT INTO mr_review_reminders (mr_id, entry, since, age_days) VALUES ($1, $2, $3, $4)
+         ON CONFLICT DO NOTHING",
+        mr.as_uuid(),
+        entry,
+        since,
+        age
+    )
+    .execute(exec)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// The members of a team, for a team's reminder.
+pub async fn team_members(
+    exec: impl PgExecutor<'_>,
+    team: uuid::Uuid,
+) -> Result<Vec<UserId>, DbError> {
+    let rows = sqlx::query_scalar!("SELECT user_id FROM team_members WHERE team_id = $1", team)
+        .fetch_all(exec)
+        .await?;
+    Ok(rows.into_iter().map(UserId::from_uuid).collect())
 }

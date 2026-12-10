@@ -367,6 +367,31 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
         });
     }
     {
+        // Review reminders: every maintenance.review_reminder_interval (an
+        // hour), for whatever has waited past one of its repository's ages.
+        let svc = state.services.clone();
+        let every = state
+            .config
+            .maintenance
+            .review_reminder_interval
+            .get()
+            .max(std::time::Duration::from_secs(1));
+        let mut stop = stop_tx.subscribe();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(every);
+            loop {
+                tokio::select! {
+                    _ = tick.tick() => match svc.sweep_review_reminders().await {
+                        Ok(n) if n > 0 => tracing::info!(reminded = n, "sent review reminders"),
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!(error = %e, "sending review reminders failed"),
+                    },
+                    _ = stop.changed() => return,
+                }
+            }
+        });
+    }
+    {
         // Background migrations: registered at startup, then worked through
         // batch by batch; checked again every minute (resume, retry).
         let svc = state.services.clone();

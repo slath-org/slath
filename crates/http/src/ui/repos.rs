@@ -474,6 +474,8 @@ struct GeneralSettings<'a> {
     admins_allow: bool,
     /// Days without activity that make a merge request stalled.
     stalled_after_days: i16,
+    /// The reminder ages as their field's text (`2, 7`).
+    review_reminder_days: String,
     /// The prefix of change sources; empty for none.
     change_source_prefix: String,
     /// Agent context: who sees records, what they keep, for how long,
@@ -577,6 +579,13 @@ fn general_page<'a>(
         push_protection_minimum: minimum.as_str(),
         admins_allow,
         stalled_after_days: a.repo.stalled_after_days,
+        review_reminder_days: a
+            .repo
+            .review_reminder_days
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
         change_source_prefix: a.repo.change_source_prefix.clone(),
         context_visibility: a.repo.context_visibility.clone(),
         context_detail: a.repo.context_detail.clone(),
@@ -685,6 +694,8 @@ struct MergeRequestSettingsForm {
     #[serde(default)]
     stalled_after_days: String,
     /// Left alone when the form doesn't send it.
+    review_reminder_days: Option<String>,
+    /// Likewise.
     change_source_prefix: Option<String>,
     /// Likewise.
     ai_disclosure: Option<String>,
@@ -710,6 +721,17 @@ async fn save_merge_request_settings(
     };
     let saved = match (saved, &f.ai_disclosure) {
         (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
+        (r, _) => r,
+    };
+    let saved = match (saved, &f.review_reminder_days) {
+        (Ok(()), Some(text)) => match slath_service::waiting::parse_ages(text) {
+            Ok(days) => svc.set_review_reminder_days(&s.subject, &a, &days).await,
+            Err(e) => Err(slath_service::ServiceError::invalid(
+                "review_reminder_days",
+                "invalid",
+                e,
+            )),
+        },
         (r, _) => r,
     };
     match saved {

@@ -23,6 +23,7 @@ fn reason_text(r: &str) -> &'static str {
     match r {
         "assigned" => "Assigned to you",
         "review_requested" => "Review requested",
+        "review_reminder" => "Waiting for review",
         "mr_ready" => "Ready for your review",
         "mentioned" => "You were mentioned",
         "author" => "You opened it",

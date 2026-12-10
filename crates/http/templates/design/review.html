@@ -42,7 +42,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>At the top of a decision page and again where the person acts: a headline, a reason, one primary action chosen for the viewer, and the requirements as status lines. A requirement that isn't done opens in place to its fix and its evidence.</dd>
   <dt>Markup</dt><dd><code>section.readiness.tone-*</code> with <code>.readiness-head</code> (icon, <code>h2.readiness-title</code>, reason, action) and <code>ul.requirements</code> of <code>li.requirement</code>; an open one is a <code>details</code> whose summary ends with the turning chevron.</dd>
-  <dt>Variants</dt><dd>The three tones; with or without an action (no action in the merge box's copy). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines. Required checks that don't apply fold into one last, muted row, <code>li.requirement.tone-skipped</code> with a dashed circle, that opens to the reason for each. At the top of the page, whom it waits on follows the reason: <code>div.waiting-on</code> with a label and <code>ul.wait-chips</code> of <code>li.wait-chip</code>, each a linked name, how long in words, and <code>svg.wait-bar</code>: that time against a week, <code>.wait-overdue</code> past it.</dd>
+  <dt>Variants</dt><dd>The three tones; with or without an action (no action in the merge box's copy). A requirement with parts, such as owner areas, lists them inside its row as <code>ul.requirement-parts</code> of <code>li.requirement-part.tone-*</code> status lines. Required checks that don't apply fold into one last, muted row, <code>li.requirement.tone-skipped</code> with a dashed circle, that opens to the reason for each. At the top of the page, whom it waits on follows the reason: <code>div.waiting-on</code> with a label and <code>ul.wait-chips</code> of <code>li.wait-chip</code>, each a linked name, how long in words, and <code>svg.wait-bar</code>: that time against the repository's last reminder age, with ticks at the earlier ages, <code>.wait-overdue</code> past it.</dd>
   <dt>Accessibility</dt><dd>A section named by its headline (the card headline, 18 px, keeps its <code>h2</code> level). Requirements get no progress bars: they rely on color and hide which item failed. A wait chip's bar only repeats its words and is hidden from assistive technology.</dd>
   <dt>Not for</dt><dd>Pages where nothing is decided.</dd>
 </dl>
@@ -59,11 +59,11 @@
         <ul class="wait-chips" aria-labelledby="demo-card-waiting">
           <li class="wait-chip wait-overdue">
             <span class="wait-chip-text"><a href="#readiness">carol</a><span class="wait-chip-time">8 days</span></span>
-            <svg class="wait-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wait-bar-fill" x="0" y="0" width="100" height="4"></rect></svg>
+            <svg class="wait-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wait-bar-fill" x="0" y="0" width="100" height="4"></rect><rect class="wait-bar-tick" x="29" y="0" width="1" height="4"></rect></svg>
           </li>
           <li class="wait-chip">
             <span class="wait-chip-text"><a href="#readiness">acme/dba</a><span class="wait-chip-time">3 days</span></span>
-            <svg class="wait-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wait-bar-fill" x="0" y="0" width="43" height="4"></rect></svg>
+            <svg class="wait-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="wait-bar-fill" x="0" y="0" width="43" height="4"></rect><rect class="wait-bar-tick" x="29" y="0" width="1" height="4"></rect></svg>
           </li>
         </ul>
       </div>

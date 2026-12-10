@@ -88,6 +88,11 @@ pub enum MrActivity {
     },
     /// The accountable person offered the merge request to this person.
     Handover(UserId),
+    /// A review reminder to these people, in words.
+    Reminder {
+        users: Vec<UserId>,
+        summary: String,
+    },
 }
 
 impl MrActivity {
@@ -105,15 +110,17 @@ impl MrActivity {
             Self::Revision(_) => "revision",
             Self::AutoMerge { .. } => "auto_merge",
             Self::Handover(_) => "handover",
+            Self::Reminder { .. } => "review_reminder",
         }
     }
 }
 
 /// Why someone hears about something, strongest first.
-const REASONS: [&str; 9] = [
+const REASONS: [&str; 10] = [
     "auto_merge_result",
     "assigned",
     "review_requested",
+    "review_reminder",
     "mentioned",
     "mr_ready",
     "author",
@@ -123,10 +130,11 @@ const REASONS: [&str; 9] = [
 ];
 
 /// Reasons aimed at the recipient, which get through an ignored repository.
-const AIMED: [&str; 5] = [
+const AIMED: [&str; 6] = [
     "auto_merge_result",
     "assigned",
     "review_requested",
+    "review_reminder",
     "mentioned",
     "mr_ready",
 ];
@@ -286,6 +294,9 @@ impl Services {
             MrActivity::Revision(seq) => (None, Vec::new(), Some(*seq)),
             MrActivity::AutoMerge { setter, .. } => (None, vec![setter.to_string()], None),
             MrActivity::Handover(u) => (None, vec![u.to_string()], None),
+            MrActivity::Reminder { users, .. } => {
+                (None, users.iter().map(ToString::to_string).collect(), None)
+            }
             _ => (None, Vec::new(), None),
         };
         self.webhook_mr(actor, m, &what).await;
@@ -296,6 +307,7 @@ impl Services {
         }
         let outcome = match &what {
             MrActivity::AutoMerge { outcome, .. } => Some(outcome.clone()),
+            MrActivity::Reminder { summary, .. } => Some(summary.clone()),
             _ => None,
         };
         self.queue_fanout(serde_json::json!({
@@ -527,6 +539,14 @@ impl Services {
                 format!("{actor_name} asked you to take responsibility for this merge request."),
                 String::new(),
             ),
+            "review_reminder" => (
+                job.payload
+                    .get("outcome")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("This merge request is waiting.")
+                    .to_owned(),
+                String::new(),
+            ),
             "auto_merge" => (
                 job.payload
                     .get("outcome")
@@ -606,6 +626,13 @@ impl Services {
             // Only whoever set it.
             for u in payload_users(&job.payload, "users") {
                 who.add(u, "auto_merge_result");
+            }
+        } else if activity == "review_reminder" {
+            // Only the people reminded, while it still waits.
+            if m.state == "open" && !m.draft {
+                for u in payload_users(&job.payload, "users") {
+                    who.add(u, "review_reminder");
+                }
             }
         } else if activity == "handover" {
             // Only the person it's offered to, aimed at them.

@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Waiting on (REVIEW-26): the mergeability API and the readiness card
-//! name whom a merge request waits on and since when.
+//! Waiting on, and review reminders (REVIEW-26): the mergeability API and
+//! the readiness card name whom a merge request waits on and since when;
+//! one reminder per age reaches the reviewer and the author, never twice,
+//! and never anyone who can't read the repository.
+
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use slath_tests::http::{create_repo, create_token, submit};
@@ -63,6 +67,65 @@ impl Setup {
             })
             .collect()
     }
+
+    /// `user`'s notification about the merge request: reason and unread.
+    fn notice(&self, user: &str) -> Option<(String, bool)> {
+        let row = self.s.db.query_one(&format!(
+            "SELECT coalesce((SELECT n.reason || ' ' || n.unread FROM notifications n
+                 JOIN users u ON u.id = n.user_id JOIN namespaces s ON s.id = u.namespace_id
+                 WHERE s.name = '{user}' AND n.subject_kind = 'merge_request'), '')"
+        ));
+        let (reason, unread) = row.split_once(' ')?;
+        Some((reason.to_owned(), unread == "true"))
+    }
+
+    fn reminders(&self) -> Vec<String> {
+        self.s
+            .db
+            .query_one(
+                "SELECT coalesce(string_agg(entry || '@' || age_days, ',' ORDER BY entry), '')
+                 FROM mr_review_reminders",
+            )
+            .split(',')
+            .filter(|x| !x.is_empty())
+            .map(|x| {
+                // Entries name IDs; the tests compare kinds and ages.
+                let (entry, age) = x.split_once('@').unwrap();
+                format!("{}@{age}", entry.split(':').next().unwrap())
+            })
+            .collect()
+    }
+
+    /// Moves the pending request of `who` (a user or `org/team`) back by
+    /// `days`.
+    fn backdate(&self, who: &str, days: i64) {
+        let sql = if let Some((_, team)) = who.split_once('/') {
+            format!(
+                "UPDATE mr_reviewers SET requested_at = now() - interval '{days} days'
+                 WHERE team_id = (SELECT id FROM teams WHERE name = '{team}')"
+            )
+        } else {
+            format!(
+                "UPDATE mr_reviewers SET requested_at = now() - interval '{days} days'
+                 WHERE user_id = (SELECT u.id FROM users u JOIN namespaces s
+                                  ON s.id = u.namespace_id WHERE s.name = '{who}')"
+            )
+        };
+        self.s.db.execute(&sql);
+    }
+
+    /// Marks every notification read.
+    fn read_all(&self) {
+        self.s.db.execute("UPDATE notifications SET unread = false");
+    }
+}
+
+fn eventually(s: &TestServer, what: &str, mut f: impl FnMut() -> bool) {
+    let start = std::time::Instant::now();
+    while !f() {
+        assert!(start.elapsed().as_secs() < 30, "{what}\n{}", s.log());
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn post(c: &mut slath_tests::http::Client, page: &str, action: &str, fields: &[(&str, &str)]) {
@@ -70,10 +133,14 @@ fn post(c: &mut slath_tests::http::Client, page: &str, action: &str, fields: &[(
     assert_eq!(r.status, 303, "{action}: {}", r.body);
 }
 
-/// The private repository acme/app. Bob, carol, and frank write; dave
-/// reads and is the team acme/leads. Bob opens a merge request.
+/// The private repository acme/app, reminders swept every second. Bob,
+/// carol, and frank write; dave reads and is the team acme/leads. Bob
+/// opens a merge request.
 fn setup() -> Setup {
-    let s = TestServer::start_full(&[DEMO], "");
+    let s = TestServer::start_full(
+        &[DEMO],
+        "[maintenance]\nreview_reminder_interval = \"1s\"\n",
+    );
     for u in ["bob", "carol", "dave", "frank"] {
         s.create_user(u, PASSWORD, false);
     }
@@ -223,4 +290,125 @@ fn conf_review_26_waiting_on_names_the_reviewers_and_since_when() {
         Some(json!({"draft": true})),
     );
     assert!(u.waiting_on().is_empty());
+}
+
+#[test]
+fn conf_review_26_reminders_go_once_per_age_and_only_to_readers() {
+    let u = setup();
+    u.api(
+        &u.bob,
+        "PUT",
+        &format!("/merge-requests/{}/reviewers", u.n),
+        Some(json!({"reviewers": ["carol", "frank", "acme/leads"]})),
+    );
+    // Frank can't read the repository any more when his reminder is due.
+    u.api(&u.alice, "DELETE", "/collaborators/frank", None);
+    u.read_all();
+    for who in ["carol", "frank", "acme/leads"] {
+        u.backdate(who, 3);
+    }
+    eventually(&u.s, "reminders for the 2-day age", || {
+        u.reminders() == ["team@2", "user@2", "user@2"]
+            && u.notice("carol") == Some(("review_reminder".into(), true))
+            && u.notice("dave") == Some(("review_reminder".into(), true))
+            && u.notice("bob") == Some(("review_reminder".into(), true))
+    });
+    // Frank gets no reminder (whether his review request reached him
+    // depends on when he lost access).
+    assert_ne!(
+        u.notice("frank").map(|(reason, _)| reason).as_deref(),
+        Some("review_reminder")
+    );
+    // Never twice for the same age.
+    u.read_all();
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(u.reminders(), ["team@2", "user@2", "user@2"]);
+    assert_eq!(u.notice("carol"), Some(("review_reminder".into(), false)));
+
+    // Past the last age: one more, the 7-day one.
+    u.backdate("carol", 8);
+    eventually(&u.s, "the 7-day reminder", || {
+        u.notice("carol") == Some(("review_reminder".into(), true))
+    });
+    assert_eq!(u.reminders().len(), 4, "{:?}", u.reminders());
+
+    // Reminders off: nothing more, whatever waits.
+    u.api(
+        &u.alice,
+        "PATCH",
+        "",
+        Some(json!({"review_reminder_days": []})),
+    );
+    u.read_all();
+    u.backdate("acme/leads", 9);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(u.notice("dave"), Some(("review_reminder".into(), false)));
+    assert_eq!(u.reminders().len(), 4);
+}
+
+#[test]
+fn conf_review_26_reminder_ages_are_checked() {
+    let u = setup();
+    let repo = u.api(&u.alice, "GET", "", None);
+    assert_eq!(repo["review_reminder_days"], json!([2, 7]));
+    for bad in [
+        json!([7, 2]),
+        json!([0]),
+        json!([61]),
+        json!([1, 2, 3, 4]),
+        json!([2, 2]),
+    ] {
+        let (status, body) = u.call(
+            &u.alice,
+            "PATCH",
+            "",
+            Some(json!({"review_reminder_days": bad})),
+        );
+        assert_eq!(status, 422, "{bad}: {body}");
+    }
+    // Writers don't change settings.
+    let (status, _) = u.call(
+        &u.bob,
+        "PATCH",
+        "",
+        Some(json!({"review_reminder_days": [1]})),
+    );
+    assert_eq!(status, 403);
+    let repo = u.api(
+        &u.alice,
+        "PATCH",
+        "",
+        Some(json!({"review_reminder_days": [1, 3, 30]})),
+    );
+    assert_eq!(repo["review_reminder_days"], json!([1, 3, 30]));
+
+    // The settings form takes the text, and says what's wrong.
+    let mut a = u.s.login("alice", PASSWORD);
+    let page = "/acme/app/settings/general";
+    let r = submit(
+        &mut a,
+        page,
+        "/acme/app/settings/merge-requests",
+        &[
+            ("stalled_after_days", "14"),
+            ("review_reminder_days", "2, 7"),
+        ],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(a.get(page).body.contains(r#"value="2, 7""#));
+    let r = submit(
+        &mut a,
+        page,
+        "/acme/app/settings/merge-requests",
+        &[
+            ("stalled_after_days", "14"),
+            ("review_reminder_days", "7, 2"),
+        ],
+    );
+    assert!(
+        r.body
+            .contains("List the ages from the shortest, each once."),
+        "{}",
+        r.body
+    );
 }

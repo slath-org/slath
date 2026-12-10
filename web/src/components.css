@@ -1563,9 +1563,9 @@ main > .repo-context {
   margin: var(--space-1) 0 0;
 }
 /* Whom a merge request waits on (Weave: WaitChip): each name with how
-   long in words, over a bar of that time against a scale (ticks mark
-   points on it). The words carry it; the bar lets the longest wait stand
-   out at a glance. */
+   long in words, over a bar of that time against the repository's last
+   reminder age, with ticks at the earlier ones. The words carry it; the
+   bar lets the longest wait stand out at a glance. */
 .waiting-on {
   display: flex;
   flex-wrap: wrap;

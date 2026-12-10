@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Waiting on (REVIEW-26): the readiness card names whom a merge request
-// waits on, how long in words, and a bar against a week; past it the chip
-// is marked overdue. The e2e server seeds "Waiting
+// waits on, how long in words, and a bar against the last reminder age;
+// past it the chip is marked overdue. The e2e server seeds "Waiting
 // fixture", waiting on e2e-rhea for 9 days and e2e-sam for 3.
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../../fixtures";
 
@@ -24,5 +24,9 @@ test("conf_review_26_the_card_shows_whom_it_waits_on", async ({ page }) => {
   await expect(chips.nth(1).locator("svg.wait-bar")).toHaveAttribute("aria-hidden", "true");
   // Only at the top: the merge box's copy of the card leaves it out.
   await expect(page.locator(".waiting-on")).toHaveCount(1);
+  await expectAccessible(page);
+  // The repository's ages, in its settings.
+  await page.goto("/alice/demo/settings/general");
+  await expect(page.getByLabel("Remind after (days)")).toHaveValue("2, 7");
   await expectAccessible(page);
 });

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id AS \"id!\" FROM merge_requests m\n           JOIN repositories p ON p.id = m.repo_id\n           CROSS JOIN LATERAL (\n               SELECT min(COALESCE(r.requested_at, r.created_at)) AS at\n               FROM mr_reviewers r WHERE r.mr_id = m.id AND r.state = 'requested'\n               UNION ALL\n               SELECT max(v.created_at) FROM mr_reviews v\n               WHERE v.mr_id = m.id AND v.verdict = 'request_changes'\n           ) w\n           WHERE m.state = 'open' AND NOT m.draft AND p.deleted_at IS NULL\n             AND cardinality(p.review_reminder_days) > 0\n             AND w.at <= now() - make_interval(days => p.review_reminder_days[1])\n           GROUP BY m.id\n           ORDER BY min(w.at)\n           LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "657001f5b91f60cf9b034cc7ba419c988a3a372731c146974762606736522450"
+}
