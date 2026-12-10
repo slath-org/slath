@@ -525,18 +525,18 @@ mod tests {
             MarkdownOptions::default(),
         );
         for want in [
-            r#"<pre tabindex="0"><code class="language-rust"><span class="syn-kd">let</span>"#,
-            r#"<span class="syn-s">"&lt;b&gt;"</span>"#,
+            r#"<pre tabindex="0"><code class="language-rust"><span class="hl-kd">let</span>"#,
+            r#"<span class="hl-s">"&lt;b&gt;"</span>"#,
             "<pre tabindex=\"0\"><code>plain &lt;i&gt;\n</code></pre>",
             r#"<code class="language-nosuchlanguage">fn x"#,
             // Blank lines at the start stay.
-            "<code class=\"language-py\">\n<span class=\"syn-nb\">print</span>",
+            "<code class=\"language-py\">\n<span class=\"hl-nb\">print</span>",
         ] {
             assert!(html.contains(want), "{want} in {html}");
         }
         // Comments and issues too, through the cached path.
         let refs = render_with_refs("```toml\n[a]\n```\n", MarkdownOptions::default(), None);
-        assert!(refs.contains("syn-"), "{refs}");
+        assert!(refs.contains("hl-"), "{refs}");
     }
 
     #[test]
@@ -548,11 +548,11 @@ mod tests {
     #[test]
     fn span_classes_are_token_classes_only() {
         let clean = sanitize_html(
-            r#"<span class="k syn-s2 evil x-9 hidden-char">a</span><span class="nope">b</span><span class="m-Attribute">c</span>"#,
+            r#"<span class="k hl-s2 evil x-9 hidden-char">a</span><span class="nope">b</span><span class="m-Attribute">c</span>"#,
         );
         assert_eq!(
             clean,
-            r#"<span class="syn-k syn-s2">a</span><span>b</span><span class="syn-m-Attribute">c</span>"#
+            r#"<span class="hl-k hl-s2">a</span><span>b</span><span class="hl-m-Attribute">c</span>"#
         );
     }
 

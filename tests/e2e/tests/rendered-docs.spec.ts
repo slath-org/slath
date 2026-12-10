@@ -18,7 +18,7 @@ test("conf_git_15_a_document_opens_rendered_with_its_source_one_tab_away", async
   await expect(page.getByRole("heading", { name: "Guide", exact: true })).toBeVisible();
   await expect(page.getByText("Keep it free of IO.")).toBeVisible();
   // The code block is highlighted as in the code view.
-  await expect(page.locator(".markdown pre span", { hasText: /^fn$/ })).toHaveClass(/\bsyn-k/);
+  await expect(page.locator(".markdown pre span", { hasText: /^fn$/ })).toHaveClass(/\bhl-k/);
   await expectAccessible(page);
   await tapOrClick(page, views.getByRole("link", { name: "Source" }));
   await expect(page).toHaveURL(/view=source$/);
@@ -40,7 +40,7 @@ test("conf_git_15_code_blocks_are_highlighted_in_rendered_documents", async ({ p
   const code = page.locator(".markdown pre code");
   await expect(code).toContainText('let value: i64 = engine::eval("1 + 2")?;');
   // Tokens carry the code view's classes, and so its colors.
-  await expect(code.locator("span.syn-kd", { hasText: "let" })).toBeVisible();
-  await expect(code.locator("span.syn-s")).toHaveText('"1 + 2"');
+  await expect(code.locator("span.hl-kd", { hasText: "let" })).toBeVisible();
+  await expect(code.locator("span.hl-s")).toHaveText('"1 + 2"');
   await expectAccessible(page);
 });

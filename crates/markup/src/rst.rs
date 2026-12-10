@@ -112,7 +112,7 @@ pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBas
     parse.file_insertion_enabled = false;
     parse.raw_enabled = false;
     // Code blocks get Pygments' short token classes, which the sanitizer
-    // keeps behind `syn-`, as the code view writes them.
+    // keeps behind `hl-`, as the code view writes them.
     parse.syntax_highlight = rstx::SyntaxHighlight::Short;
     let mut extensions = Extensions::new();
     extensions.add_transform(Links {
@@ -155,7 +155,7 @@ mod tests {
             r#"href="/a/r/tree/main/README.rst""#,
             r#"src="/a/r/raw/main/docs/img/logo.png""#,
             "Careful.",
-            r#"<span class="syn-nb">print</span><span class="syn-p">(</span>"#,
+            r#"<span class="hl-nb">print</span><span class="hl-p">(</span>"#,
         ] {
             assert!(html.contains(want), "{want} in {html}");
         }
@@ -222,9 +222,9 @@ mod tests {
             None,
         );
         for want in [
-            r#"<span class="syn-kn">import</span>"#,
-            r#"<span class="syn-c1"># &lt;x&gt;</span>"#,
-            r#"<span class="syn-kd">let</span>"#,
+            r#"<span class="hl-kn">import</span>"#,
+            r#"<span class="hl-c1"># &lt;x&gt;</span>"#,
+            r#"<span class="hl-kd">let</span>"#,
             "plain &lt;i&gt;",
         ] {
             assert!(html.contains(want), "{want} in {html}");
@@ -244,7 +244,7 @@ mod tests {
             None,
         );
         assert!(
-            html.contains(r#"<span class="syn-kd">text</span>"#),
+            html.contains(r#"<span class="hl-kd">text</span>"#),
             "{html}"
         );
         assert!(!html.contains("evil"), "{html}");

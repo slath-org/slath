@@ -224,7 +224,7 @@ fn conf_sec_04_user_content_is_escaped_or_sanitized() {
     );
     let code = a.get("/alice/demo/blob/main/dir/code.rs");
     assert!(code.body.contains("[U+202E]"));
-    assert!(code.body.contains("class=\"syn-"));
+    assert!(code.body.contains("class=\"hl-"));
 }
 
 #[test]

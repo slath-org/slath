@@ -10,8 +10,8 @@ use std::borrow::Cow;
 use rubricator::Lexer;
 
 /// Class prefix of highlighted spans, before Pygments' short token class
-/// (`syn-kd`, `syn-s2`).
-pub const CLASS_PREFIX: &str = "syn-";
+/// (`hl-kd`, `hl-s2`).
+pub const CLASS_PREFIX: &str = "hl-";
 
 /// The language shown for code that isn't highlighted.
 const PLAIN_TEXT: &str = "Plain Text";
@@ -215,7 +215,7 @@ pub(crate) fn code_block(language: &str, code: &str) -> Option<String> {
 }
 
 /// The classes of a highlighted span from a document (Pygments' short
-/// token classes, with or without `syn-`), each behind `syn-`; other
+/// token classes, with or without `hl-`), each behind `hl-`; other
 /// classes go. None if none is left.
 pub(crate) fn token_classes(value: &str) -> Option<String> {
     let short = |c: &str| {
@@ -346,12 +346,12 @@ mod tests {
         assert_eq!(h.language, "Rust");
         assert_eq!(h.lines.len(), 3);
         assert!(
-            h.lines[0].starts_with(r#"<span class="syn-k">fn</span>"#),
+            h.lines[0].starts_with(r#"<span class="hl-k">fn</span>"#),
             "{:?}",
             h.lines
         );
         assert!(h.lines[1].contains("&lt;b&gt;"), "{:?}", h.lines);
-        assert!(h.lines[1].contains(r#"class="syn-s""#), "{:?}", h.lines);
+        assert!(h.lines[1].contains(r#"class="hl-s""#), "{:?}", h.lines);
         assert!(!h.lines.concat().contains("style="));
         balanced(&h.lines);
     }
@@ -371,12 +371,12 @@ mod tests {
         balanced(&h.lines);
         // The comment is one token, opened again on its second line.
         assert!(
-            h.lines[3].starts_with(r#"<span class="syn-cm">"#),
+            h.lines[3].starts_with(r#"<span class="hl-cm">"#),
             "{:?}",
             h.lines
         );
         assert!(
-            h.lines[4].contains(r#"<span class="syn-kd">let</span>"#),
+            h.lines[4].contains(r#"<span class="hl-kd">let</span>"#),
             "{:?}",
             h.lines
         );
@@ -457,8 +457,8 @@ mod tests {
         );
         // Across a span boundary: closed before the tag, reopened after.
         assert_eq!(
-            m(r#"ab<span class="syn-x">cd</span>ef"#, &[(1, 5)]),
-            r#"a<ins>b</ins><span class="syn-x"><ins>cd</ins></span><ins>e</ins>f"#
+            m(r#"ab<span class="hl-x">cd</span>ef"#, &[(1, 5)]),
+            r#"a<ins>b</ins><span class="hl-x"><ins>cd</ins></span><ins>e</ins>f"#
         );
         // Entities count as one character.
         assert_eq!(m("a&lt;b", &[(1, 2)]), "a<ins>&lt;</ins>b");
