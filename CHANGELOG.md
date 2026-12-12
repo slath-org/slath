@@ -191,6 +191,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.
 - Haskell, Perl, Scala, Erlang, OCaml, Clojure, Lisp, R, Objective-C, and a few other languages show as plain text until their lexers are added.
 - Scripts without a file extension are highlighted by the interpreter on their `#!` line.
+- Highlighting code takes about a third of the memory it took (rubricator 0.4, rstx 0.3.8).
 - Repository maintenance merges packs step by step with a multi-pack bitmap and Bloom filters, and repacks fully every 30 days.
 - Partial clones with a `sparse:oid` filter are refused; `blob:none`, `blob:limit`, and `tree:0` clones keep working.
 - Explore lists internal repositories and those you belong to when you're signed in, not only public ones; site administrators see what their own access gives them.
@@ -211,6 +212,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Code parts that a language marks with kinds of its own (such as YAML's plain scalars) are colored like their kind instead of plain.
 - Landing a merge request by pushing its branch with Git no longer makes Slath show you jj commands: only commits new to the repository count.
 - Code blocks in rendered Markdown and reStructuredText that are wider than the screen can be focused and scrolled with the keyboard.
 - Iteration and state reads with `max_bytes` return a withheld merge request's placeholder unchanged instead of adding empty parts to it.

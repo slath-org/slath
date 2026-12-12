@@ -26,7 +26,7 @@ pub use highlight::{Highlighted, emphasize, highlight, plain};
 pub use title::title_html;
 
 /// Bumped whenever rendering output changes, so cached renders are discarded.
-pub const RENDERER_VERSION: u32 = 3;
+pub const RENDERER_VERSION: u32 = 4;
 
 /// How many leading bytes [`is_binary`] inspects.
 pub const BINARY_SNIFF: usize = 8 * 1024;
@@ -552,7 +552,7 @@ mod tests {
         );
         assert_eq!(
             clean,
-            r#"<span class="hl-k hl-s2">a</span><span>b</span><span class="hl-m-Attribute">c</span>"#
+            r#"<span class="hl-k hl-s2">a</span><span>b</span><span class="hl-m">c</span>"#
         );
     }
 

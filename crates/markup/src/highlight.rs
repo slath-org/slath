@@ -157,7 +157,7 @@ pub(crate) fn tokens(lexer: Lexer, text: &str, mut f: impl FnMut(&'static str, &
         if lexed.get(pos..end) != Some(piece) {
             return false;
         }
-        let class = match token.short_name() {
+        let class = match standard(token.short_name()) {
             "w" => "",
             class => class,
         };
@@ -214,9 +214,17 @@ pub(crate) fn code_block(language: &str, code: &str) -> Option<String> {
     ok.then_some(out)
 }
 
+/// The standard short class of a token's short class: a lexer's own
+/// subtype adds `-` and the rest of its name to its nearest standard type
+/// (`s-Multiline`, `nb-Clef`), and is shown as that type, as Pygments'
+/// styles show it unless they name it. So the style sheet needs no list
+/// of subtypes.
+fn standard(short: &str) -> &str {
+    short.split('-').next().unwrap_or(short)
+}
+
 /// Pygments' standard short token classes (`pygments.token.STANDARD_TYPES`
-/// without plain text). A lexer's own subtype adds `-` and the rest of its
-/// name to its nearest standard one (`s-Multiline`).
+/// without plain text).
 const SHORT_TOKENS: &[&str] = &[
     "bp", "c", "c1", "ch", "cm", "cp", "cpf", "cs", "dl", "err", "esc", "fm", "g", "gd", "ge",
     "ges", "gh", "gi", "go", "gp", "gr", "gs", "gt", "gu", "il", "k", "kc", "kd", "kn", "kp", "kr",
@@ -226,8 +234,9 @@ const SHORT_TOKENS: &[&str] = &[
 ];
 
 /// The classes of a highlighted span from a document (Pygments' short
-/// token classes, with or without `hl-`), each behind `hl-`; other
-/// classes, such as docutils' own (`pre`, `ln`), go. None if none is left.
+/// token classes, with or without `hl-`), each as its standard type behind
+/// `hl-`; other classes, such as docutils' own (`pre`, `ln`), go. None if
+/// none is left.
 pub(crate) fn token_classes(value: &str) -> Option<String> {
     let short = |c: &str| {
         let mut parts = c.split('-');
@@ -236,12 +245,17 @@ pub(crate) fn token_classes(value: &str) -> Option<String> {
             && parts
                 .all(|p| (1..=20).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphabetic()))
     };
-    let classes: Vec<String> = value
+    let mut classes: Vec<String> = Vec::new();
+    for c in value
         .split_ascii_whitespace()
         .map(|c| c.strip_prefix(CLASS_PREFIX).unwrap_or(c))
         .filter(|c| short(c))
-        .map(|c| format!("{CLASS_PREFIX}{c}"))
-        .collect();
+    {
+        let class = format!("{CLASS_PREFIX}{}", standard(c));
+        if !classes.contains(&class) {
+            classes.push(class);
+        }
+    }
     (!classes.is_empty()).then(|| classes.join(" "))
 }
 
@@ -506,9 +520,11 @@ mod tests {
     fn only_pygments_token_classes_pass() {
         assert_eq!(token_classes("kd"), Some("hl-kd".to_owned()));
         assert_eq!(token_classes("hl-s2 nb"), Some("hl-s2 hl-nb".to_owned()));
+        // A lexer's own subtypes are shown as their standard type.
+        assert_eq!(token_classes("s-Multiline"), Some("hl-s".to_owned()));
         assert_eq!(
-            token_classes("s-Multiline"),
-            Some("hl-s-Multiline".to_owned())
+            token_classes("hl-nb-Clef nb k-Word"),
+            Some("hl-nb hl-k".to_owned())
         );
         // docutils' own classes and anything else go.
         for other in ["pre", "ln", "docutils literal", "evil", "hl-pre", "kd-1"] {

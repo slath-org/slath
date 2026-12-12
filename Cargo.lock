@@ -3112,9 +3112,9 @@ dependencies = [
 
 [[package]]
 name = "rstx"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8eb0249a53ee88fb072ba0f5f16fbf022f5f340cb6598111dc361b0d9dd41150"
+checksum = "fc69941b9bae5253be49cd2cad036246f4d6cab157ea252cfe0bc5c34d5eb989"
 dependencies = [
  "rstx-core",
  "rstx-render",
@@ -3123,36 +3123,36 @@ dependencies = [
 
 [[package]]
 name = "rstx-core"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea2a925fe026c2e5dbc6d868cff1400fef10e35754036de435727d2f35e14cca"
+checksum = "09ebe4469f658e90129318565d9b3c09a03f00e1881721fc1677653fc64c2a8d"
 dependencies = [
  "rubricator",
 ]
 
 [[package]]
 name = "rstx-render"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a871daa5ac80eb99b46a85fb728a511fdda43d285c6f3ab6edf74c40be0396"
+checksum = "9bbc767204aeab171172a88876da1d1fdc5c19d8ae4a3c8b05c3ae648c15fa0f"
 dependencies = [
  "rstx-core",
 ]
 
 [[package]]
 name = "rstx-sphinx"
-version = "0.3.5"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d649f55341513aeadff3ba9fd6eb25c7f6cce57db7861029ceab7e34f5aab2c"
+checksum = "77c28ae598700ab07071a1fa294d4d8330fa110feedde8410c6814702107937c"
 dependencies = [
  "rstx-core",
 ]
 
 [[package]]
 name = "rubricator"
-version = "0.1.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35336e2de37ab9f41093a9d80e6ed9cc1cc60cb58d5ed71c167eee945ce54207"
+checksum = "92ec95e19880a70b695b754f108a9742ea9e53edfe3bb8e27b2940e325460a4f"
 
 [[package]]
 name = "rust-embed"
@@ -4156,7 +4156,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

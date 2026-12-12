@@ -48,8 +48,8 @@ proptest = "1.12"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-perl"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ring = "0.17"
-rstx = { version = "0.3.5", default-features = false, features = ["sphinx"] }
-rubricator = "0.1"
+rstx = { version = "0.3.8", default-features = false, features = ["sphinx", "highlighting"] }
+rubricator = "0.4"
 rustix = { version = "1.1", default-features = false, features = ["std", "net"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rust-embed = { version = "8.13", features = ["debug-embed", "include-exclude"] }

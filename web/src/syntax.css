@@ -3,8 +3,8 @@
 /* Syntax highlighting: Pygments' short token classes (prefixed "hl-",
    from rubricator in code views and diffs, from rstx and rubricator in
    rendered documents) mapped to the theme's syntax tokens, so every theme
-   recolors code. Pygments' subtypes are listed with their type; the ones
-   not listed (names, variables, plain text) keep the text color. */
+   recolors code. A lexer's own subtypes come as their standard type;
+   types not listed (names, variables, plain text) keep the text color. */
 .hl-c,
 .hl-ch,
 .hl-cm,
@@ -36,7 +36,6 @@
 .hl-sr,
 .hl-s1,
 .hl-ss,
-.hl-s-Multiline,
 .hl-cpf {
   color: var(--hl-string);
 }
@@ -56,7 +55,6 @@
 .hl-mi,
 .hl-il,
 .hl-mo,
-.hl-m-Attribute,
 .hl-ld {
   color: var(--hl-number);
 }
@@ -81,7 +79,6 @@
 }
 .hl-p,
 .hl-pm,
-.hl-p-Indicator,
 .hl-o {
   color: var(--hl-punctuation);
 }
