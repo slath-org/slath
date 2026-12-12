@@ -211,6 +211,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Landing a merge request by pushing its branch with Git no longer makes Slath show you jj commands: only commits new to the repository count.
 - Code blocks in rendered Markdown and reStructuredText that are wider than the screen can be focused and scrolled with the keyboard.
 - Iteration and state reads with `max_bytes` return a withheld merge request's placeholder unchanged instead of adding empty parts to it.
 - Git over HTTPS tells a token without the `repo:read` scope that it needs it, instead of saying it may not push.

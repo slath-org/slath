@@ -1523,7 +1523,10 @@ needs a token with `repo:read` for private repositories.
 each with a copy button, for Git or for jj. Slath shows your tool's: the
 one you chose under **Settings → Appearance → Commands for**, or, set to
 automatic, the one your recent pushes came from (jj writes a change ID
-into every commit, Git doesn't). Until it knows, it shows Git; switching
+into every commit, Git doesn't). Only commits a push brings count, not
+ones a branch or tag already had: landing a merge request that Slath
+rebased (which gives each commit a change ID) doesn't make you a jj user.
+Until it knows, it shows Git; switching
 to jj on the page works at any time, and your browser remembers it. Only commands differ; every page looks the
 same whichever tool made the commits. With Git, the current revision is
 always at `refs/merge-requests/<n>/head` (here merge request 12):

@@ -283,4 +283,18 @@ fn conf_jj_11_commands_follow_the_viewers_tool() {
         "{body}"
     );
     assert!(body.contains("jj, from your recent pushes."), "{body}");
+    // A Git push counts only the commits it brings: on top of the jj
+    // commit already here, one Git commit makes it Git (counting the jj
+    // commit too would keep jj).
+    git.ok(&w, &["fetch", "-q", &bob_url, "bob-jj"]);
+    git.ok(&w, &["switch", "-q", "-c", "bob-land", "FETCH_HEAD"]);
+    write(&w, "l.txt", "l\n");
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Bob with Git on jj"]);
+    git.ok(&w, &["push", "-q", &bob_url, "bob-land"]);
+    eventually(&s, "no Git detected", || {
+        web.get(settings)
+            .body
+            .contains("Git, from your recent pushes.")
+    });
 }

@@ -105,54 +105,44 @@ impl Services {
             return Ok(());
         }
         let dir = self.repo_path(repo);
-        let default = match slath_db::repos::get(&self.pool, repo).await? {
-            Some(r) => {
-                let name = slath_git::args::RefName::branch(r.default_branch.as_bytes())
-                    .map_err(ServiceError::internal)?;
-                slath_git::refs::read(&self.runner, &dir, &name)
-                    .await
-                    .map_err(ServiceError::internal)?
-            }
-            None => return Ok(()),
-        };
         let zero = |s: &str| s.bytes().all(|b| b == b'0');
-        let (mut jj, mut total) = (0, 0);
+        let (mut tips, mut known, mut branches) = (Vec::new(), Vec::new(), Vec::new());
+        for u in updates {
+            let Some(branch) = u.name.strip_prefix(b"refs/heads/") else {
+                continue;
+            };
+            branches.push(branch);
+            if !zero(&u.old) {
+                known.push(
+                    slath_git::ObjectId::parse(u.old.as_bytes()).map_err(ServiceError::internal)?,
+                );
+            }
+            if !zero(&u.new) {
+                tips.push(
+                    slath_git::ObjectId::parse(u.new.as_bytes()).map_err(ServiceError::internal)?,
+                );
+            }
+        }
+        // Only the commits the push brought: not those another branch or
+        // tag already had. Landing a merge request by pushing its branch,
+        // after Slath rebased it and gave every commit a change ID, says
+        // nothing about the pusher's tool.
+        let commits =
+            slath_git::browse::new_commits(&self.runner, &dir, &tips, &known, &branches, SAMPLE)
+                .await
+                .map_err(ServiceError::internal)?;
         let mut reader = slath_git::ObjectReader::open(&self.runner, &dir)
             .await
             .map_err(ServiceError::internal)?;
-        for u in updates {
-            if !u.name.starts_with(b"refs/heads/") || zero(&u.new) {
-                continue;
-            }
-            let new =
-                slath_git::ObjectId::parse(u.new.as_bytes()).map_err(ServiceError::internal)?;
-            // The commits the push brought: since the old tip, or for a new
-            // branch since where it left the default branch.
-            let base = if zero(&u.old) {
-                match &default {
-                    Some(d) if *d != new => {
-                        slath_git::browse::merge_base(&self.runner, &dir, d, &new)
-                            .await
-                            .map_err(ServiceError::internal)?
-                    }
-                    _ => None,
-                }
-            } else {
-                Some(slath_git::ObjectId::parse(u.old.as_bytes()).map_err(ServiceError::internal)?)
-            };
-            let commits =
-                slath_git::browse::log_range(&self.runner, &dir, base.as_ref(), &new, SAMPLE)
-                    .await
-                    .map_err(ServiceError::internal)?;
-            for c in commits {
-                let raw = reader
-                    .read_raw_commit(&c.oid)
-                    .await
-                    .map_err(ServiceError::internal)?;
-                total += 1;
-                if raw.header(b"change-id").is_some() {
-                    jj += 1;
-                }
+        let (mut jj, mut total) = (0, 0);
+        for oid in commits {
+            let raw = reader
+                .read_raw_commit(&oid)
+                .await
+                .map_err(ServiceError::internal)?;
+            total += 1;
+            if raw.header(b"change-id").is_some() {
+                jj += 1;
             }
         }
         if total > 0 {

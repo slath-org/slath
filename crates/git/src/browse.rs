@@ -379,6 +379,46 @@ pub async fn log_range(
     Ok(entries)
 }
 
+/// The commits reachable from `tips` but neither from `known` nor from any
+/// branch or tag apart from the branches named in `except` (short names,
+/// without `refs/heads/`), newest first, at most `max`. After a push that
+/// moved `except` from `known` to `tips`, these are the commits the push
+/// brought: commits another branch or tag already had (say, ones the
+/// server rewrote on a merge request branch) aren't. Internal refs outside
+/// branches and tags don't count.
+pub async fn new_commits(
+    runner: &Runner,
+    git_dir: &Path,
+    tips: &[ObjectId],
+    known: &[ObjectId],
+    except: &[&[u8]],
+    max: usize,
+) -> Result<Vec<ObjectId>, GitError> {
+    if tips.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec![
+        "rev-list".to_owned(),
+        "--topo-order".to_owned(),
+        format!("--max-count={max}"),
+    ];
+    args.extend(tips.iter().map(|t| t.as_str().to_owned()));
+    args.push("--not".to_owned());
+    args.extend(known.iter().map(|k| k.as_str().to_owned()));
+    // Branch names can't hold glob characters, so each pattern matches
+    // exactly one branch.
+    for name in except {
+        args.push(format!("--exclude={}", String::from_utf8_lossy(name)));
+    }
+    args.extend(["--branches".to_owned(), "--tags".to_owned()]);
+    let out = runner.repo(git_dir).args(args).run().await?;
+    out.stdout
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| ObjectId::parse(l).map_err(GitError::Protocol))
+        .collect()
+}
+
 /// The full messages of the commits reachable from `head` but not from
 /// `base` (all of them without a base), oldest first, at most `max` (from
 /// the newest).
