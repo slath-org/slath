@@ -49,7 +49,8 @@ done
     --entrypoint /bin/sh "$IMAGE" \
     -c 'slath admin gen-key --output /var/lib/slath/master.key && exec slath serve' >/dev/null
 for _ in $(seq 1 60); do
-    "$ENGINE" logs "$NAME-app" 2>&1 | grep -q 'listening on' && break
+    # Not `grep -q`: under pipefail the writer's SIGPIPE would fail the match.
+    "$ENGINE" logs "$NAME-app" 2>&1 | grep 'listening on' >/dev/null && break
     sleep 1
 done
 printf '%s' "$PASSWORD" | "$ENGINE" exec -i "$NAME-app" \

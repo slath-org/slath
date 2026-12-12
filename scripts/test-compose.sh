@@ -69,7 +69,9 @@ for _ in $(seq 1 120); do
     sleep 1
 done
 curl -fsS "$SLATH_PUBLIC_URL/-/readyz" >/dev/null || { compose logs slath; exit 1; }
-compose logs --no-color slath | grep -q "update applied" || { compose logs slath; exit 1; }
+# grep reads all of it: `-q` would stop early, and under pipefail the
+# writer's SIGPIPE would fail the check although the line is there.
+compose logs --no-color slath | grep "update applied" >/dev/null || { compose logs slath; exit 1; }
 backups=$(compose exec -T slath ls /var/lib/slath/backups)
 [[ "$backups" == pre-upgrade-* ]] || { echo "compose: no pre-upgrade backup: $backups" >&2; exit 1; }
 

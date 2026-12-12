@@ -54,7 +54,9 @@ seed() {
 }
 
 seed
-compose logs --no-color --no-log-prefix seed | grep -q "Slath agent sandbox" || { echo "sandbox: no greeting" >&2; exit 1; }
+# Not `grep -q` on a pipe: under pipefail the writer's SIGPIPE would fail
+# the check although the line is there.
+compose logs --no-color --no-log-prefix seed | grep "Slath agent sandbox" >/dev/null || { echo "sandbox: no greeting" >&2; exit 1; }
 for f in bot-token ada-password claim-token ada-token; do
     mode=$(stat -c %a "$DIR/secrets/$f")
     [[ "$mode" == 600 ]] || { echo "sandbox: secrets/$f has mode $mode" >&2; exit 1; }
@@ -93,6 +95,6 @@ grep -q '"step": "ready"' "$WORK/agent.log" || { cat "$WORK/agent.log" >&2; echo
 
 # Starting again changes nothing and keeps the token.
 seed
-compose logs --no-color --no-log-prefix seed | grep -qx "0 changes" || { compose logs seed >&2; echo "sandbox: the second start changed something" >&2; exit 1; }
+compose logs --no-color --no-log-prefix seed | grep -x "0 changes" >/dev/null || { compose logs seed >&2; echo "sandbox: the second start changed something" >&2; exit 1; }
 [[ "$(cat "$DIR/secrets/bot-token")" == "$TOKEN" ]] || { echo "sandbox: the token changed" >&2; exit 1; }
 echo "sandbox: ok"
