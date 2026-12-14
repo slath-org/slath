@@ -24,14 +24,16 @@ pub struct Highlighted {
     pub language: String,
 }
 
-/// The lexer for the file at `path`: by its name as Pygments picks it,
-/// else by the interpreter of a `#!` first line.
-fn lexer_for(path: &str, first_line: &str) -> Option<Lexer> {
+/// The lexer for the file at `path` with contents `text`: by its name as
+/// Pygments picks it, which asks the code when several languages share an
+/// extension (`.pl` is Perl or Prolog, `.m` MATLAB or Objective-C), else
+/// by the interpreter of a `#!` first line.
+fn lexer_for(path: &str, text: &str) -> Option<Lexer> {
     let name = path.rsplit('/').next().unwrap_or(path);
     (!name.is_empty())
-        .then(|| Lexer::for_filename(name))
+        .then(|| Lexer::for_filename_and_code(name, text))
         .flatten()
-        .or_else(|| shebang(first_line))
+        .or_else(|| shebang(text.lines().next().unwrap_or("")))
 }
 
 /// The lexer for a script's interpreter (`#!/usr/bin/env python3`,
@@ -175,7 +177,7 @@ pub(crate) fn tokens(lexer: Lexer, text: &str, mut f: impl FnMut(&'static str, &
 #[must_use]
 pub fn highlight(path: &str, text: &str) -> Highlighted {
     let lines: Vec<&str> = text.lines().collect();
-    let Some(lexer) = lexer_for(path, lines.first().copied().unwrap_or("")) else {
+    let Some(lexer) = lexer_for(path, text) else {
         return plain(text);
     };
     if lines.is_empty() {
@@ -423,7 +425,13 @@ mod tests {
         assert_eq!(lang("cli", "\u{feff}#!/bin/bash\n"), "Bash");
         // A file name wins over the first line; no lexer is plain text.
         assert_eq!(lang("a.rs", "#!/bin/sh\n"), "Rust");
-        assert_eq!(lang("a.pl", "#!/usr/bin/perl\n"), "Plain Text");
+        assert_eq!(
+            lang("a.hs", "#!/usr/bin/env runghc\nmain = pure ()\n"),
+            "Plain Text"
+        );
+        // Languages that share an extension are told apart by the code.
+        assert_eq!(lang("a.pl", "use strict;\nmy $x = 1;\n"), "Perl");
+        assert_eq!(lang("f.m", "function y = f(x)\n  y = x;\nend\n"), "Matlab");
         assert_eq!(lang("notes", "#!\n"), "Plain Text");
     }
 

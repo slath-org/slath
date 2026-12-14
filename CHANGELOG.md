@@ -189,9 +189,11 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Changed
 
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.
-- Haskell, Perl, Scala, Erlang, OCaml, Clojure, Lisp, R, Objective-C, and a few other languages show as plain text until their lexers are added.
+- Haskell, Scala, Erlang, OCaml, Clojure, Lisp, Objective-C, and a few other languages show as plain text until their lexers are added.
 - Scripts without a file extension are highlighted by the interpreter on their `#!` line.
 - Highlighting code takes about a third of the memory it took (rubricator 0.4, rstx 0.3.8).
+- Perl, R, MATLAB, PowerShell, Dart, GDScript, Nix, and Visual Basic .NET code is highlighted (rubricator 0.5, rstx 0.4).
+- Files whose extension several languages share, such as `.pl` (Perl or Prolog) and `.m` (MATLAB or Objective-C), are highlighted by what their code looks like.
 - Repository maintenance merges packs step by step with a multi-pack bitmap and Bloom filters, and repacks fully every 30 days.
 - Partial clones with a `sparse:oid` filter are refused; `blob:none`, `blob:limit`, and `tree:0` clones keep working.
 - Explore lists internal repositories and those you belong to when you're signed in, not only public ones; site administrators see what their own access gives them.

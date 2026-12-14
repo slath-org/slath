@@ -33,13 +33,17 @@ images work from that folder: `[guide](docs/guide.md)` in
 A file shows its text with line numbers, highlighted by its language,
 as Pygments would highlight it. The language comes from the file's name
 (`main.rs`, `Dockerfile`, `CMakeLists.txt`) or, for a script without an
-extension, from the interpreter on its `#!` line. Highlighting covers
-the common languages: C, C++, C#, CSS, Go, Groovy, HTML, Java,
-JavaScript, JSX, JSON, Kotlin, Lua, Makefiles and Dockerfiles, Markdown,
-PHP, Python, reStructuredText, Ruby, Rust, shell scripts and sessions,
-SQL, Swift, TeX, TypeScript, XML, YAML, Zig, INI, TOML, CMake, diffs,
-gettext catalogs, and Django/Jinja and Handlebars templates. Files in
-other languages show as plain text. Diffs are highlighted the same way.
+extension, from the interpreter on its `#!` line. Where several
+languages share an extension, such as `.pl` for Perl and Prolog or `.m`
+for MATLAB and Objective-C, the file's code decides. Highlighting covers
+the common languages: C, C++, C#, CSS, Dart, GDScript, Go, Groovy, HTML,
+Java, JavaScript, JSX, JSON, Kotlin, Lua, Makefiles and Dockerfiles,
+Markdown, MATLAB, Nix, Perl, PHP, PowerShell, Python, R,
+reStructuredText, Ruby, Rust, shell scripts and sessions, SQL, Swift,
+TeX, TypeScript, Visual Basic .NET, XML, YAML, Zig, INI, TOML, CMake,
+diffs, gettext catalogs, and Django/Jinja and Handlebars templates.
+Files in other languages show as plain text. Diffs are highlighted the
+same way.
 
 ## Documents
 
