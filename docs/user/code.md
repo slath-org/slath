@@ -35,15 +35,15 @@ as Pygments would highlight it. The language comes from the file's name
 (`main.rs`, `Dockerfile`, `CMakeLists.txt`) or, for a script without an
 extension, from the interpreter on its `#!` line. Where several
 languages share an extension, such as `.pl` for Perl and Prolog or `.m`
-for MATLAB and Objective-C, the file's code decides. Highlighting covers
-the common languages: C, C++, C#, CSS, Dart, GDScript, Go, Groovy, HTML,
-Java, JavaScript, JSX, JSON, Kotlin, Lua, Makefiles and Dockerfiles,
-Markdown, MATLAB, Nix, Perl, PHP, PowerShell, Python, R,
-reStructuredText, Ruby, Rust, shell scripts and sessions, SQL, Swift,
-TeX, TypeScript, Visual Basic .NET, XML, YAML, Zig, INI, TOML, CMake,
-diffs, gettext catalogs, and Django/Jinja and Handlebars templates.
-Files in other languages show as plain text. Diffs are highlighted the
-same way.
+for MATLAB and Objective-C, the file's code decides. Every language
+Pygments knows is highlighted, from C, Go, Java, Python, Rust, and
+TypeScript to Haskell, Elixir, OCaml, Fortran, and VHDL, along with
+configuration files (TOML, INI, YAML, Dockerfiles, CMake), templates
+(Jinja, Handlebars), shell sessions, and diffs. Where Pygments itself
+can't tell two languages apart by their code, Slath picks as Pygments
+does.
+Files in a language Pygments doesn't know show as plain text. Diffs are
+highlighted the same way.
 
 ## Documents
 

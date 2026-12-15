@@ -3847,6 +3847,36 @@ name = "rubricator"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7abc2c739a9487b334b843fbb7bbfe72d62e957f9f8cf09a97283e36a9e0abb"
+dependencies = [
+ "rubricator-data-1",
+ "rubricator-data-2",
+ "rubricator-data-3",
+ "rubricator-data-4",
+]
+
+[[package]]
+name = "rubricator-data-1"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "161dd8155ec43fad4e19916c463e91b83eeddcaedb1e656e66557a1f8f4305a6"
+
+[[package]]
+name = "rubricator-data-2"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c99ff9986d4a6bc485bdbbe6bba77ba384b63b363e39ac1f35f127c58ac54b6"
+
+[[package]]
+name = "rubricator-data-3"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c4e72421dbf86b5301114a787b01f677c3222644af7cf500b4fb8dcaf65b6da"
+
+[[package]]
+name = "rubricator-data-4"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51541734d1de2f57d958d2c84cf05e9fe4c2989feb047f75be10a1e1f1d72f59"
 
 [[package]]
 name = "rust-embed"

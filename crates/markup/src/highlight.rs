@@ -51,6 +51,7 @@ fn shebang(line: &str) -> Option<Lexer> {
     let alias = match base {
         "node" | "nodejs" | "deno" | "bun" => "javascript",
         "dash" | "ash" | "mksh" => "bash",
+        "runghc" | "runhaskell" => "haskell",
         other => other,
     };
     Lexer::by_name(program).or_else(|| Lexer::by_name(alias))
@@ -425,14 +426,60 @@ mod tests {
         assert_eq!(lang("cli", "\u{feff}#!/bin/bash\n"), "Bash");
         // A file name wins over the first line; no lexer is plain text.
         assert_eq!(lang("a.rs", "#!/bin/sh\n"), "Rust");
-        assert_eq!(
-            lang("a.hs", "#!/usr/bin/env runghc\nmain = pure ()\n"),
-            "Plain Text"
-        );
-        // Languages that share an extension are told apart by the code.
-        assert_eq!(lang("a.pl", "use strict;\nmy $x = 1;\n"), "Perl");
-        assert_eq!(lang("f.m", "function y = f(x)\n  y = x;\nend\n"), "Matlab");
+        assert_eq!(lang("notes.unknownext", "#!\n"), "Plain Text");
         assert_eq!(lang("notes", "#!\n"), "Plain Text");
+    }
+
+    #[test]
+    fn shared_extensions_pick_the_language_by_its_code() {
+        let lang = |p: &str, t: &str| highlight(p, t).language;
+        assert_eq!(lang("a.pl", "use strict;\nmy $x = 1;\n"), "Perl");
+        assert_eq!(
+            lang("a.pl", "parent(tom, bob).\nanc(X, Y) :- parent(X, Y).\n"),
+            "Prolog"
+        );
+        assert_eq!(lang("f.m", "function y = f(x)\n  y = x;\nend\n"), "Matlab");
+        assert_eq!(
+            lang(
+                "f.m",
+                "#import <Foundation/Foundation.h>\n@interface A : NSObject\n@end\n"
+            ),
+            "Objective-C"
+        );
+        assert_eq!(lang("x.inc", "<?php\necho $x;\n"), "PHP");
+        assert_eq!(
+            lang("x.inc", "#declare R = 1;\nsphere { <0,0,0>, R }\n"),
+            "POVRay"
+        );
+        assert_eq!(lang("k.cl", "(defun sq (x) (* x x))\n"), "Common Lisp");
+        // Pygments gives OpenCL kernels in `.cl` files to Visual Prolog
+        // too: Slath picks as Pygments does, not better.
+        assert_eq!(
+            lang(
+                "k.cl",
+                "implement main\n    open core\nclauses\n    run() :- succeed.\nend implement main\n"
+            ),
+            "Visual Prolog"
+        );
+    }
+
+    #[test]
+    fn languages_beyond_the_most_used_highlight() {
+        let lang = |p: &str, t: &str| highlight(p, t).language;
+        assert_eq!(lang("Main.hs", "main = pure ()\n"), "Haskell");
+        assert_eq!(
+            lang("bin/x", "#!/usr/bin/env runghc\nmain = pure ()\n"),
+            "Haskell"
+        );
+        assert_eq!(lang("lib/a.ex", "defmodule A do\nend\n"), "Elixir");
+        for (name, code) in [
+            ("haskell", "main = pure ()"),
+            ("elixir", "defmodule A do\nend"),
+            ("objective-c", "@interface A : NSObject\n@end"),
+        ] {
+            let html = code_block(name, code).unwrap_or_default();
+            assert!(html.contains("class=\"hl-"), "{name}: {html}");
+        }
     }
 
     #[test]

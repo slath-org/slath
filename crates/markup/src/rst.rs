@@ -364,6 +364,14 @@ mod tests {
         assert!(html.contains("<code>print(1)</code>"), "{html}");
         // Pygments' bare classes don't survive without the prefix.
         assert!(!html.contains(r#"class="kn""#), "{html}");
+        // Languages beyond the most used ones are highlighted too.
+        let more = render_rst_at(
+            ".. code-block:: haskell\n\n   main = pure ()\n\n\
+             .. code:: objective-c\n\n   @interface A : NSObject\n   @end\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        assert!(more.matches("<span class=\"hl-").count() >= 4, "{more}");
     }
 
     #[test]

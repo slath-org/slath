@@ -584,6 +584,19 @@ mod tests {
         // Comments and issues too, through the cached path.
         let refs = render_with_refs("```toml\n[a]\n```\n", MarkdownOptions::default(), None);
         assert!(refs.contains("hl-"), "{refs}");
+        // Languages beyond the most used ones are highlighted too.
+        let more = render_markdown(
+            "```haskell\nmain = pure ()\n```\n\n```elixir\ndefmodule A do\nend\n```\n",
+            MarkdownOptions::default(),
+        );
+        assert!(
+            more.contains("<code class=\"language-haskell\"><span class=\"hl-"),
+            "{more}"
+        );
+        assert!(
+            more.contains("<code class=\"language-elixir\"><span class=\"hl-"),
+            "{more}"
+        );
     }
 
     #[test]

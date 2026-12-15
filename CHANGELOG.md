@@ -192,7 +192,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Changed
 
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.
-- Haskell, Scala, Erlang, OCaml, Clojure, Lisp, Objective-C, and a few other languages show as plain text until their lexers are added.
+- Every language Pygments knows is highlighted, Haskell, Scala, Erlang, OCaml, Clojure, Lisp, and Objective-C among them, in files, diffs, and documents.
 - Scripts without a file extension are highlighted by the interpreter on their `#!` line.
 - Highlighting code takes about a third of the memory it took (rubricator 0.4, rstx 0.3.8).
 - Perl, R, MATLAB, PowerShell, Dart, GDScript, Nix, and Visual Basic .NET code is highlighted (rubricator 0.5, rstx 0.4).
