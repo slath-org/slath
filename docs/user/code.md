@@ -67,11 +67,14 @@ source with a notice.
 
 ### Diagrams
 
-[Mermaid](https://mermaid.js.org/) diagrams in a Markdown document are
-drawn as pictures: a code block of the language `mermaid`
-(```` ```mermaid ````). Flowcharts, sequence, class, state,
-entity-relationship, and Gantt diagrams work, as do the others Mermaid
-has, but for diagrams that need the ELK layout.
+[Mermaid](https://mermaid.js.org/) diagrams in a document are drawn as
+pictures: in Markdown a code block of the language `mermaid`
+(```` ```mermaid ````), in reStructuredText `code-block:: mermaid` or
+the `mermaid` directive of sphinxcontrib-mermaid with the diagram as
+its content (a file named after the directive isn't read). Flowcharts,
+sequence, class, state, entity-relationship, and Gantt diagrams work,
+as do the others Mermaid has, but for diagrams that need the ELK
+layout.
 
 - A diagram follows the light or dark theme. A `%%{init}%%` line can't
   change its theme, colors, or fonts.

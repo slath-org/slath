@@ -5,9 +5,16 @@
 //! transform resolves relative links and images against the document's
 //! folder and turns other origins' images into links when they're off,
 //! as Markdown does; the HTML then goes through the same sanitizer. Code
-//! blocks are highlighted by rstx with rubricator's lexers.
+//! blocks are highlighted by rstx with rubricator's lexers. Mermaid blocks
+//! (`code-block:: mermaid` and sphinxcontrib-mermaid's `mermaid`
+//! directive) become diagrams when the options ask for them.
 
-use rstx::extension::{DocumentTransform, Extensions, TransformContext};
+use std::sync::{Arc, Mutex};
+
+use rstx::extension::{
+    Directive, DirectiveContext, DirectiveError, DirectiveSpec, DocumentTransform, Extensions,
+    TransformContext,
+};
 use rstx::{AttrValue, NodeId, NodeKind};
 
 use crate::{MarkdownOptions, RelativeBase, is_document_relative, is_external, resolve_relative};
@@ -112,6 +119,104 @@ impl DocumentTransform for Links {
     }
 }
 
+/// sphinxcontrib-mermaid's `mermaid` directive: its content as a literal
+/// block of the class `mermaid`, which [`Mermaid`] draws. Its options
+/// (`alt`, `caption`, `zoom`, ...) are taken and left alone; a file named
+/// as its argument isn't read.
+struct MermaidDirective;
+
+impl Directive for MermaidDirective {
+    fn spec(&self) -> DirectiveSpec {
+        DirectiveSpec::new()
+            .arguments(0, 1)
+            .content(true)
+            .any_options(true)
+    }
+
+    fn run(&self, cx: &mut DirectiveContext<'_>) -> Result<Vec<NodeId>, DirectiveError> {
+        if !cx.arguments().is_empty() {
+            return Err(DirectiveError::new(
+                rstx::Level::Warning,
+                "Mermaid files aren't read: put the diagram in the directive's content.",
+            ));
+        }
+        let text = cx.content().join("\n");
+        let block = cx
+            .new_element(NodeKind::LiteralBlock)
+            .ok_or_else(|| DirectiveError::new(rstx::Level::Error, "Too many nodes."))?;
+        cx.add_class(block, "mermaid");
+        cx.append_text(block, &text);
+        Ok(vec![block])
+    }
+}
+
+/// Early, before other transforms see the literal blocks.
+const MERMAID_PRIORITY: u32 = 100;
+
+/// Replaces each literal block in Mermaid (`code`, `code-block`, and
+/// `sourcecode` with the language, and the directive) with a paragraph of
+/// its placeholder.
+struct Mermaid {
+    diagrams: Arc<Mutex<crate::diagram::Diagrams>>,
+}
+
+impl DocumentTransform for Mermaid {
+    fn priority(&self) -> u32 {
+        MERMAID_PRIORITY
+    }
+
+    fn apply(&self, cx: &mut TransformContext<'_>) {
+        let doc = cx.document();
+        let mut blocks: Vec<(NodeId, String)> = Vec::new();
+        let mut stack = vec![doc.root()];
+        while let Some(id) = stack.pop() {
+            let Some(node) = doc.get(id) else {
+                continue;
+            };
+            // Sphinx's code blocks name their language; docutils' `code`
+            // and the directive give it as a class.
+            let mermaid = node.kind() == NodeKind::LiteralBlock
+                && (matches!(node.attr("language"), Some(AttrValue::Str(l)) if l.eq_ignore_ascii_case("mermaid"))
+                    || matches!(node.attr("classes"), Some(AttrValue::List(c)) if c.iter().any(|c| c == "mermaid")));
+            if mermaid {
+                let mut text = String::new();
+                let mut inner = vec![id];
+                while let Some(i) = inner.pop() {
+                    if let Some(t) = doc.get(i).and_then(rstx::Node::text) {
+                        text.push_str(t);
+                    }
+                    // Children in order: the stack takes the last first.
+                    let mut kids: Vec<NodeId> = doc.children(i).collect();
+                    kids.reverse();
+                    inner.extend(kids);
+                }
+                blocks.push((id, text));
+            } else {
+                stack.extend(doc.children(id));
+            }
+        }
+        // Document order, so placeholders count up as the diagrams appear.
+        blocks.reverse();
+        let Ok(mut diagrams) = self.diagrams.lock() else {
+            return;
+        };
+        for (id, text) in blocks {
+            let Some(span) = cx.document().get(id).map(rstx::Node::span) else {
+                continue;
+            };
+            let token = diagrams.placeholder(&text);
+            let (Some(para), Some(t)) = (
+                cx.new_element(NodeKind::Paragraph, span),
+                cx.new_text(&token, span),
+            ) else {
+                continue;
+            };
+            cx.append_child(para, t);
+            cx.replace(id, &[para]);
+        }
+    }
+}
+
 /// A reStructuredText document as sanitized HTML: its title, bibliographic
 /// fields, and body. Hidden characters are revealed in the source first.
 /// Input rstx refuses (over its limits) renders as nothing.
@@ -130,13 +235,26 @@ pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBas
         base: base.cloned(),
         external_images: opts.external_images,
     });
+    let diagrams = opts
+        .diagrams
+        .map(|l| Arc::new(Mutex::new(crate::diagram::Diagrams::new(l, &src))));
+    if let Some(d) = &diagrams {
+        extensions.add_directive("mermaid", MermaidDirective);
+        extensions.add_transform(Mermaid {
+            diagrams: Arc::clone(d),
+        });
+    }
     let mut host = rstx::Host::default();
     host.extensions = Some(&extensions);
     let Ok(doc) = rstx::parse_with(&src, &parse, &host) else {
         return String::new();
     };
     let html = rstx::html::parts(&doc, &rstx::html::HtmlOptions::default());
-    crate::sanitizer().clean(&html.html_body).to_string()
+    let html = crate::sanitizer().clean(&html.html_body).to_string();
+    match diagrams.as_ref().and_then(|d| d.lock().ok()) {
+        Some(d) => d.fill(html),
+        None => html,
+    }
 }
 
 #[cfg(test)]

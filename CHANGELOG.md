@@ -10,7 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
-- Mermaid diagrams in Markdown documents in repositories are drawn as pictures that follow the light or dark theme.
+- Mermaid diagrams in Markdown and reStructuredText documents in repositories are drawn as pictures that follow the light or dark theme.
 - A diagram that can't be drawn shows as code with a note saying why; `[limits]` sets its size, how many a document draws, and their time.
 - The readiness card shows whom a merge request waits on and for how long, with a bar against the reminder time; the API returns it as `waiting_on`.
 - Reviewers who haven't answered, and authors, get one reminder at each of a repository's ages (2 and 7 days unless changed under Settings).

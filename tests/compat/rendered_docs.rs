@@ -3,8 +3,8 @@
 //! Rendered documents in the file view (GIT-15): `.md` and `.rst` files
 //! offer Rendered and Source, Rendered first, sanitized alike, with
 //! relative links from the file's folder; `README.rst` renders in its
-//! folder, after `README.md`. Mermaid blocks in Markdown documents become
-//! diagram images; in comments they stay code.
+//! folder, after `README.md`. Mermaid blocks in documents become diagram
+//! images; in comments they stay code.
 
 use slath_tests::http::create_token;
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
@@ -26,6 +26,9 @@ accTitle: Request flow\n  accDescr: A request is parsed and answered\n  \
 request[\"<img src=https://evil.example/i.png> Request\"] --> answer[Answer]\n  \
 click request \"javascript:alert(1)\"\n  click answer \"https://evil.example/\"\n```\n";
 
+const FLOW_RST: &str = "Flow\n====\n\n.. mermaid::\n\n   sequenceDiagram\n     \
+Alice->>Bob: Hello\n\n.. code-block:: mermaid\n\n   pie\n     \"Dogs\" : 3\n";
+
 fn seed(s: &TestServer, git: &GitClient, d: &std::path::Path) {
     let w = d.join("w");
     std::fs::create_dir_all(&w).unwrap();
@@ -41,6 +44,7 @@ fn seed(s: &TestServer, git: &GitClient, d: &std::path::Path) {
     write(&w, "docs/README.rst", b"Docs\n====\n\nThe *docs* folder.\n");
     write(&w, "docs/notes.txt", b"plain\n");
     write(&w, "docs/flow.md", FLOW_MD.as_bytes());
+    write(&w, "docs/flow.rst", FLOW_RST.as_bytes());
     write(
         &w,
         "diagrams/README.md",
@@ -183,6 +187,14 @@ fn conf_git_15_mermaid_in_documents_becomes_sanitized_diagrams() {
     assert!(
         md.contains("<summary>Diagram source<span class=\"disclosure-indicator\">"),
         "{md}"
+    );
+
+    let rst = alice.get("/alice/demo/blob/main/docs/flow.rst").body;
+    assert_eq!(
+        rst.matches(r#"<figure class="diagram" data-diagram>"#)
+            .count(),
+        2,
+        "{rst}"
     );
 
     let readme = alice.get("/alice/demo/tree/main/diagrams").body;

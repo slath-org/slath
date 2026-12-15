@@ -94,11 +94,11 @@ they're computed again). A folder that takes longer than
 `[limits] tree_last_change_timeout` (2 s) is finished in the background
 while the page says so.
 
-**Diagrams.** Mermaid diagrams in Markdown documents are drawn by the
-server when a document is shown (in milliseconds for ordinary diagrams),
-with merman's limits for shared services, and kept in memory for the
-next view. These limits apply per document; a diagram past them shows
-as code with a note:
+**Diagrams.** Mermaid diagrams in Markdown and reStructuredText
+documents are drawn by the server when a document is shown (in
+milliseconds for ordinary diagrams), with merman's limits for shared
+services, and kept in memory for the next view. These limits apply per
+document; a diagram past them shows as code with a note:
 
 ```toml
 [limits]

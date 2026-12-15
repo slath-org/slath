@@ -299,7 +299,7 @@ fn escape(s: &str, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MarkdownOptions, render_markdown, render_markdown_at};
+    use crate::{MarkdownOptions, render_markdown, render_markdown_at, rst::render_rst_at};
 
     fn limits() -> DiagramOptions {
         DiagramOptions {
@@ -505,6 +505,32 @@ mod tests {
         assert!(
             html.contains(&format!("<p>{other}-0</p>"))
                 && html.contains(&format!("<p>{other}-1</p>"))
+        );
+    }
+
+    #[test]
+    fn restructuredtext_code_blocks_and_the_directive_become_diagrams() {
+        let src = format!(
+            "Title\n=====\n\n.. code-block:: mermaid\n\n   {}\n.. mermaid::\n   :caption: Pets\n\n   pie\n     \"Dogs\" : 3\n\n.. mermaid:: diagram.mmd\n",
+            FLOW.trim_end().replace('\n', "\n   ")
+        );
+        let html = render_rst_at(&src, opts(limits()), None);
+        assert_eq!(
+            html.matches(r#"<figure class="diagram" data-diagram>"#)
+                .count(),
+            2,
+            "{html}"
+        );
+        assert!(
+            html.contains("A[Start] --&gt; B{Ok?}") && html.contains("&quot;Dogs&quot; : 3"),
+            "{html}"
+        );
+        // A file named by the directive isn't read: no third diagram.
+        // Without the option, code stays code.
+        let plain = render_rst_at(&src, MarkdownOptions::default(), None);
+        assert!(
+            !plain.contains("<figure") && plain.contains("A[Start]"),
+            "{plain}"
         );
     }
 
