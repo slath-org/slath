@@ -354,7 +354,8 @@ fn doc_kind(name: &str) -> Option<DocKind> {
     }
 }
 
-/// A document rendered as sanitized HTML, within two seconds; `None` past
+/// A document rendered as sanitized HTML, its Mermaid diagrams drawn,
+/// within two seconds plus the time its diagrams may take; `None` past
 /// them.
 async fn render_document(
     state: &AppState,
@@ -362,11 +363,20 @@ async fn render_document(
     text: String,
     base: Option<slath_markup::RelativeBase>,
 ) -> Option<MarkupHtml> {
+    let limits = &state.config.limits;
+    let diagrams = slath_markup::DiagramOptions {
+        max_source_bytes: limits.diagram_max_source_bytes.as_usize(),
+        per_document: limits.diagrams_per_document,
+        timeout: limits.diagram_render_timeout.0,
+        icons_url: state.assets.url("icons.svg").into(),
+    };
+    let budget = Duration::from_secs(2).saturating_add(diagrams.timeout);
     let opts = slath_markup::MarkdownOptions {
         external_images: state.config.ui.external_images,
+        diagrams: Some(diagrams),
     };
     let rendered = tokio::time::timeout(
-        Duration::from_secs(2),
+        budget,
         tokio::task::spawn_blocking(move || match kind {
             DocKind::Markdown => slath_markup::render_markdown_at(&text, opts, base.as_ref()),
             DocKind::Rst => slath_markup::rst::render_rst_at(&text, opts, base.as_ref()),

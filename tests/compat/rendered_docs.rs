@@ -3,8 +3,10 @@
 //! Rendered documents in the file view (GIT-15): `.md` and `.rst` files
 //! offer Rendered and Source, Rendered first, sanitized alike, with
 //! relative links from the file's folder; `README.rst` renders in its
-//! folder, after `README.md`.
+//! folder, after `README.md`. Mermaid blocks in Markdown documents become
+//! diagram images; in comments they stay code.
 
+use slath_tests::http::create_token;
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::facts::write;
@@ -16,6 +18,13 @@ const GUIDE_RST: &str = "Guide\n=====\n\nSee `the API <../api/index.rst>`_ and `
 const HOSTILE_RST: &str = ".. raw:: html\n\n   <script>alert(1)</script>\n\n\
 .. include:: /etc/passwd\n\n`x <javascript:alert(2)>`_\n\n\
 .. image:: https://evil.example/t.png\n   :alt: tracker\n";
+
+/// A diagram that tries to link out and load what it may not.
+const FLOW_MD: &str = "# Flow\n\n```mermaid\n%%{init: {\"securityLevel\": \"loose\", \
+\"themeCSS\": \"rect { fill: url(https://evil.example/c) }\"}}%%\nflowchart LR\n  \
+accTitle: Request flow\n  accDescr: A request is parsed and answered\n  \
+request[\"<img src=https://evil.example/i.png> Request\"] --> answer[Answer]\n  \
+click request \"javascript:alert(1)\"\n  click answer \"https://evil.example/\"\n```\n";
 
 fn seed(s: &TestServer, git: &GitClient, d: &std::path::Path) {
     let w = d.join("w");
@@ -31,6 +40,12 @@ fn seed(s: &TestServer, git: &GitClient, d: &std::path::Path) {
     write(&w, "docs/hostile.rst", HOSTILE_RST.as_bytes());
     write(&w, "docs/README.rst", b"Docs\n====\n\nThe *docs* folder.\n");
     write(&w, "docs/notes.txt", b"plain\n");
+    write(&w, "docs/flow.md", FLOW_MD.as_bytes());
+    write(
+        &w,
+        "diagrams/README.md",
+        b"# Diagrams\n\n```mermaid\nflowchart TB\n  a --> b\n```\n",
+    );
     write(&w, "both/README.md", b"# From Markdown\n");
     write(
         &w,
@@ -118,5 +133,82 @@ fn conf_git_15_hostile_documents_stay_inert() {
     assert!(
         doc.contains(r#"href="https://evil.example/t.png""#) && doc.contains("tracker</a>"),
         "{doc}"
+    );
+}
+
+/// The `<img>` tags of a page's diagrams.
+fn diagram_images(page: &str) -> Vec<&str> {
+    page.split(r#"<img class="diagram-"#)
+        .skip(1)
+        .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
+        .collect()
+}
+
+#[test]
+fn conf_git_15_mermaid_in_documents_becomes_sanitized_diagrams() {
+    let s = TestServer::start();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    seed(&s, &git, d.path());
+    let mut alice = s.login("alice", PASSWORD);
+
+    let md = alice.get("/alice/demo/blob/main/docs/flow.md").body;
+    assert_eq!(
+        md.matches(r#"<figure class="diagram" data-diagram>"#)
+            .count(),
+        1,
+        "{md}"
+    );
+    let images = diagram_images(&md);
+    assert_eq!(images.len(), 2, "one per theme: {md}");
+    assert!(images[0].starts_with(r#"light" src="data:image/svg+xml,"#));
+    assert!(images[1].starts_with(r#"dark" src="data:image/svg+xml,"#));
+    for img in &images {
+        assert!(
+            img.contains(r#"alt="Request flow: A request is parsed and answered""#),
+            "{img}"
+        );
+        // Nothing in the drawing links, scripts, or loads from elsewhere
+        // (letters stay as they are in the data URL).
+        for bad in [
+            "javascript",
+            "evil.example",
+            "%3Cscript",
+            "foreignObject",
+            "%3Ca%20",
+        ] {
+            assert!(!img.contains(bad), "{bad}: {img}");
+        }
+    }
+    assert!(
+        md.contains("<summary>Diagram source<span class=\"disclosure-indicator\">"),
+        "{md}"
+    );
+
+    let readme = alice.get("/alice/demo/tree/main/diagrams").body;
+    assert_eq!(diagram_images(&readme).len(), 2, "{readme}");
+
+    // Source stays the text.
+    let source = alice
+        .get("/alice/demo/blob/main/docs/flow.md?view=source")
+        .body;
+    assert!(!source.contains("<figure class=\"diagram\""), "{source}");
+
+    // Comments keep Mermaid as code.
+    let t = create_token(&mut alice, "t", &["repo:write", "issues:write"]);
+    let r = alice.api(
+        "POST",
+        "/api/v1/repos/alice/demo/issues",
+        Some(&t),
+        Some(&serde_json::json!({"title": "d", "body": FLOW_MD})),
+    );
+    let html = r.json()["body_html"].as_str().unwrap().to_owned();
+    assert!(
+        html.contains(r#"<code class="language-mermaid">"#),
+        "{html}"
+    );
+    assert!(
+        !html.contains("<figure") && !html.contains("data:"),
+        "{html}"
     );
 }

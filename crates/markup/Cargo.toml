@@ -13,6 +13,8 @@ publish.workspace = true
 [dependencies]
 ammonia.workspace = true
 comrak.workspace = true
+merman.workspace = true
+percent-encoding.workspace = true
 rstx.workspace = true
 roxmltree.workspace = true
 rubricator.workspace = true

@@ -429,6 +429,14 @@ pub struct Limits {
     /// Computing a tree view's last change per entry in the request; past
     /// it a background job finishes it.
     pub tree_last_change_timeout: Dur,
+    /// The source of one Mermaid diagram in a rendered document; larger
+    /// ones stay code.
+    pub diagram_max_source_bytes: Bytes,
+    /// Mermaid diagrams drawn per rendered document; the rest stay code.
+    pub diagrams_per_document: usize,
+    /// Drawing all Mermaid diagrams of one rendered document; those left
+    /// when it's over stay code.
+    pub diagram_render_timeout: Dur,
     /// Outdated readiness snapshots one merge request list view computes
     /// before grouping; any more are grouped as not computed yet.
     pub mr_list_readiness_rebuilds: usize,
@@ -543,6 +551,9 @@ impl Default for Limits {
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
             repo_maintenance_timeout: Dur::secs(3600),
             tree_last_change_timeout: Dur::secs(2),
+            diagram_max_source_bytes: Bytes(32 * 1024),
+            diagrams_per_document: 20,
+            diagram_render_timeout: Dur::secs(1),
             mr_list_readiness_rebuilds: 100,
             saved_views_per_repo: 20,
             mr_group_members: 10,

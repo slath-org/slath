@@ -11,6 +11,7 @@
 //! and text can't look different from what they are.
 #![forbid(unsafe_code)]
 
+mod diagram;
 pub mod docs;
 mod highlight;
 pub mod intraline;
@@ -22,6 +23,7 @@ mod title;
 
 use std::collections::HashSet;
 
+pub use diagram::DiagramOptions;
 pub use highlight::{Highlighted, emphasize, highlight, plain};
 pub use title::title_html;
 
@@ -42,17 +44,21 @@ pub fn is_binary(data: &[u8]) -> bool {
 pub use slath_core::hidden_chars::reveal as reveal_hidden;
 
 /// Options for [`render_markdown`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct MarkdownOptions {
     /// Allow images from other origins (`ui.external_images`). When false,
     /// such images become links.
     pub external_images: bool,
+    /// Draw Mermaid blocks as diagrams, within these limits; only
+    /// repository documents set it, so comments keep them as code.
+    pub diagrams: Option<DiagramOptions>,
 }
 
 impl Default for MarkdownOptions {
     fn default() -> Self {
         Self {
             external_images: true,
+            diagrams: None,
         }
     }
 }
@@ -437,10 +443,51 @@ pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&Relati
             }
         }
     }
+    let mut diagrams = opts.diagrams.map(|l| diagram::Diagrams::new(l, &src));
+    if let Some(d) = diagrams.as_mut() {
+        mermaid_placeholders(&arena, root, d);
+    }
     let Some(html) = format_html(root, &options) else {
         return String::new();
     };
-    sanitizer().clean(&html).to_string()
+    let html = sanitizer().clean(&html).to_string();
+    match diagrams {
+        Some(d) => d.fill(html),
+        None => html,
+    }
+}
+
+/// Replaces each fenced block of the language `mermaid` with a paragraph
+/// of its placeholder (see [`diagram`]).
+fn mermaid_placeholders<'a>(
+    arena: &'a comrak::Arena<'a>,
+    root: &'a comrak::nodes::AstNode<'a>,
+    diagrams: &mut diagram::Diagrams,
+) {
+    use comrak::nodes::NodeValue;
+    let blocks: Vec<_> = root
+        .descendants()
+        .filter(|n| match &n.data.borrow().value {
+            NodeValue::CodeBlock(cb) => {
+                cb.fenced
+                    && cb
+                        .info
+                        .split_ascii_whitespace()
+                        .next()
+                        .is_some_and(|l| l.eq_ignore_ascii_case("mermaid"))
+            }
+            _ => false,
+        })
+        .collect();
+    for node in blocks {
+        let source = match &node.data.borrow().value {
+            NodeValue::CodeBlock(cb) => cb.literal.clone(),
+            _ => continue,
+        };
+        let token = diagrams.placeholder(&source);
+        node.data.borrow_mut().value = NodeValue::Paragraph;
+        node.append(arena.alloc(NodeValue::Text(token.into()).into()));
+    }
 }
 
 #[cfg(test)]
@@ -570,6 +617,7 @@ mod tests {
             md,
             MarkdownOptions {
                 external_images: true,
+                diagrams: None,
             },
         );
         assert!(
@@ -580,6 +628,7 @@ mod tests {
             md,
             MarkdownOptions {
                 external_images: false,
+                diagrams: None,
             },
         );
         assert!(!off.contains("img.example/b.svg\" alt"), "{off}");

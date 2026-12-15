@@ -374,7 +374,10 @@ impl MarkupHtml {
     pub fn markdown(src: &str, external_images: bool) -> Self {
         Self(slath_markup::render_markdown(
             src,
-            slath_markup::MarkdownOptions { external_images },
+            slath_markup::MarkdownOptions {
+                external_images,
+                diagrams: None,
+            },
         ))
     }
 

@@ -572,6 +572,7 @@ impl Services {
     ) -> Result<String> {
         let opts = slath_markup::MarkdownOptions {
             external_images: self.config.ui.external_images,
+            diagrams: None,
         };
         let html = slath_markup::render_with_refs(src, opts, ctx);
         let refs = slath_markup::refs::references(&html);

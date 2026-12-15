@@ -94,6 +94,22 @@ they're computed again). A folder that takes longer than
 `[limits] tree_last_change_timeout` (2 s) is finished in the background
 while the page says so.
 
+**Diagrams.** Mermaid diagrams in Markdown documents are drawn by the
+server when a document is shown (in milliseconds for ordinary diagrams),
+with merman's limits for shared services, and kept in memory for the
+next view. These limits apply per document; a diagram past them shows
+as code with a note:
+
+```toml
+[limits]
+diagram_max_source_bytes = "32KiB"  # the source of one diagram
+diagrams_per_document = 20
+diagram_render_timeout = "1s"       # all diagrams of one document together
+```
+
+The drawings are checked against an allowlist and shown as images, so
+they run no scripts and load nothing. Comments never draw diagrams.
+
 **Partial clones.** Clients may clone with `--filter=blob:none`,
 `--filter=blob:limit=<size>`, or `--filter=tree:0`, and combine them
 with `git sparse-checkout`. `sparse:oid` filters are refused: they make

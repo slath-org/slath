@@ -120,12 +120,14 @@ fn corpus_matches_snapshots_and_is_safe() {
                 "html",
                 MarkdownOptions {
                     external_images: true,
+                    diagrams: None,
                 },
             ),
             (
                 "noext.html",
                 MarkdownOptions {
                     external_images: false,
+                    diagrams: None,
                 },
             ),
         ] {

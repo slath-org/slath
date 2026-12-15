@@ -669,12 +669,16 @@ impl Cache {
     }
 
     pub(crate) fn get_or(&self, key: [u8; 32], render: impl FnOnce() -> String) -> Arc<str> {
-        if let Ok(e) = self.entries.lock()
-            && let Some(v) = e.0.get(&key)
-        {
-            return Arc::clone(v);
-        }
-        let v: Arc<str> = render().into();
+        self.get(&key).unwrap_or_else(|| self.insert(key, render()))
+    }
+
+    pub(crate) fn get(&self, key: &[u8; 32]) -> Option<Arc<str>> {
+        self.entries.lock().ok()?.0.get(key).map(Arc::clone)
+    }
+
+    /// Keeps `value` under `key`, the oldest entry going when it's full.
+    pub(crate) fn insert(&self, key: [u8; 32], value: String) -> Arc<str> {
+        let v: Arc<str> = value.into();
         if let Ok(mut e) = self.entries.lock() {
             if e.0.len() >= self.capacity
                 && let Some(old) = e.1.pop_front()

@@ -181,6 +181,7 @@ mod tests {
              .. image:: https://evil.example/track.png\n   :alt: tracker\n",
             MarkdownOptions {
                 external_images: false,
+                diagrams: None,
             },
             Some(&base()),
         );

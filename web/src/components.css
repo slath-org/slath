@@ -838,6 +838,60 @@ main > .repo-context {
   border: var(--border-width) solid var(--border);
   padding: var(--space-1) var(--space-2);
 }
+/* A diagram in a rendered document: a box that scrolls when the diagram
+   is larger, the diagram drawn once per theme (the page's theme shows
+   one), and its source below. */
+.diagram {
+  margin: 0 0 var(--space-4);
+}
+.diagram-view {
+  overflow: auto;
+  max-block-size: 70vh;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+/* At its natural size, centered while it's narrower than the box. */
+.diagram-view img {
+  display: block;
+  max-inline-size: none;
+  block-size: auto;
+  margin-inline: auto;
+}
+/* One drawing per theme, picked as tokens.css picks the theme. */
+.diagram-view img.diagram-dark {
+  display: none;
+}
+:root[data-theme="dark"] .diagram-view img.diagram-light {
+  display: none;
+}
+:root[data-theme="dark"] .diagram-view img.diagram-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .diagram-view img.diagram-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .diagram-view img.diagram-dark {
+    display: block;
+  }
+}
+/* As wide as the diagram, like the document's other code blocks (a
+   disclosure is otherwise as wide as what it holds). */
+details.diagram-source {
+  display: block;
+  margin-block-start: var(--space-1);
+}
+.diagram-source pre {
+  margin: 0;
+}
+/* A diagram that couldn't be drawn: the note says why, its source follows. */
+.diagram-note {
+  margin-block-end: var(--space-2);
+  color: var(--text-secondary);
+}
+
 /* Positioned, so screen-reader-only text inside (absolutely positioned)
    stays within the scrolling box instead of widening the page. */
 .code-wrap {

@@ -65,6 +65,27 @@ in reStructuredText, `` `like this` `` in Markdown) shows in the code
 font, unhighlighted. A document too large to render in time shows its
 source with a notice.
 
+### Diagrams
+
+[Mermaid](https://mermaid.js.org/) diagrams in a Markdown document are
+drawn as pictures: a code block of the language `mermaid`
+(```` ```mermaid ````). Flowcharts, sequence, class, state,
+entity-relationship, and Gantt diagrams work, as do the others Mermaid
+has, but for diagrams that need the ELK layout.
+
+- A diagram follows the light or dark theme. A `%%{init}%%` line can't
+  change its theme, colors, or fonts.
+- Large diagrams scroll inside their box.
+- **Diagram source** below the diagram shows its text. Give a diagram
+  `accTitle` and `accDescr` to name and describe it for screen readers.
+- Links (`click`) don't work in diagrams.
+- A diagram that can't be drawn, such as one with a mistake in it, one
+  too large, or one past the twentieth in a document, shows as code with
+  a note saying why.
+
+Diagrams are drawn only in documents in repositories: issues, merge
+requests, and comments show Mermaid as code.
+
 ## Finding a file
 
 **Find file** on a folder (or the key `t`) searches the files in that
