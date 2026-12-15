@@ -899,6 +899,19 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
              Call ``eval()`` once per expression.\n",
         ),
         (
+            "docs/flows.md",
+            "# Flows\n\nHow a request moves through the engine.\n\n```mermaid\nflowchart LR\n  \
+             accTitle: Request flow\n  accDescr: A request is parsed, evaluated, and answered\n  \
+             request[Request] --> parse[Parse] --> eval[Evaluate] --> answer[Answer]\n```\n\n\
+             Every stage of a release, wider than the page:\n\n```mermaid\nflowchart LR\n  \
+             accTitle: Release stages\n  \
+             plan[Plan the release] --> branch[Cut the branch] --> freeze[Freeze features] --> \
+             test[Run the full tests] --> notes[Write the notes] --> tag[Tag the version] --> \
+             build[Build the packages] --> sign[Sign the packages] --> publish[Publish them] --> \
+             announce[Announce it]\n```\n\nA diagram with a mistake:\n\n```mermaid\nflowchart LR\n  \
+             broken -->\n```\n",
+        ),
+        (
             "docs/usage.md",
             "# Usage\n\nEvaluate an expression:\n\n```rust\n// Errors are values.\n\
              let value: i64 = engine::eval(\"1 + 2\")?;\nassert_eq!(value, 3);\n```\n\n\

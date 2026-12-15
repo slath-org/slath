@@ -52,6 +52,7 @@ lock
 log-in
 log-out
 mail
+maximize
 menu
 message-square
 monitor
@@ -80,3 +81,5 @@ users
 webhook
 wrench
 x
+zoom-in
+zoom-out

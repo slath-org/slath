@@ -69,6 +69,8 @@ ENTRY_MARKERS = {
     "thread": r"timeline-thread", "chips": r'class="badge', "brief-images": r"brief-images",
     "code-toolbar": r"repo/ref_line\.html", "file-list": r"table file-list", "code-view": r"code-table",
     "readme": r"section readme", "commit-message": r"commit-body",
+    # Drawn by the document renderer into rendered documents, not by templates.
+    "diagram": r"readme-body",
     "diff": r"diff_files\.html", "markdown": r'class="markdown', "editor": r"<slath-editor",
 }
 

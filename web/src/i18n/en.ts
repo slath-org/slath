@@ -13,6 +13,12 @@ const strings = {
   copied: "Copied to the clipboard.",
   copyFailed: "Copying failed. Select the text and copy it yourself.",
   zoneProposed: "Proposed from this device: {0}. Save to use it.",
+  diagram: "Diagram",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  fit: "Fit",
+  fullScreen: "Full screen",
+  close: "Close",
 } as const;
 
 export type Key = keyof typeof strings;

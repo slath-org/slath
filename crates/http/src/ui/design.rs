@@ -113,7 +113,16 @@ struct CodeFamily {
     ctx: PageCtx,
     diff: super::diff::DiffView,
     recent: super::Time,
+    /// A drawn diagram and one that can't be drawn, as documents show them.
+    diagrams: super::MarkupHtml,
 }
+
+/// The diagram component's examples: a flowchart, and a block Mermaid
+/// can't read.
+const DEMO_DIAGRAMS: &str = "```mermaid\nflowchart LR\n  accTitle: Sorting photos\n  \
+    accDescr: Photos are read, sorted by the day they were taken, and saved\n  \
+    read[Read photos] --> sort{Taken on one day?}\n  sort -->|yes| folder[One folder]\n  \
+    sort -->|no| days[A folder per day]\n```\n\n```mermaid\nflowchart LR\n  a -->\n```\n";
 
 /// The layout family: stack, cluster, page, section, subsection, frame.
 #[derive(Template)]
@@ -212,10 +221,25 @@ async fn family(
                 &ctx,
                 "/-/design/code".to_owned(),
             );
+            let limits = &state.config.limits;
+            let opts = slath_markup::MarkdownOptions {
+                external_images: false,
+                diagrams: Some(slath_markup::DiagramOptions {
+                    max_source_bytes: limits.diagram_max_source_bytes.as_usize(),
+                    per_document: limits.diagrams_per_document,
+                    timeout: limits.diagram_render_timeout.0,
+                    icons_url: ctx.icons_url.as_str().into(),
+                }),
+            };
             let page = CodeFamily {
                 ctx: ctx.clone(),
                 diff,
                 recent: (time::OffsetDateTime::now_utc() - time::Duration::hours(3)).into(),
+                diagrams: super::MarkupHtml::from_markup(slath_markup::render_markdown_at(
+                    DEMO_DIAGRAMS,
+                    opts,
+                    None,
+                )),
             };
             Ok(super::diff::respond(hx, &ctx, &page.diff, &page))
         }

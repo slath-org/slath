@@ -34,7 +34,7 @@ const cells = [
 const spec = (name: string) => new RegExp(`/${name}\\.spec\\.ts$`);
 
 /** Specs about what the color theme changes: every cell (the page sweep only in Chromium). */
-const THEMED = [spec("contrast"), spec("design-people")];
+const THEMED = [spec("contrast"), spec("design-people"), spec("diagrams")];
 
 /** Specs about layout: every engine and size, light theme. */
 const LAYOUT = [...THEMED, spec("weave"), spec("appearance"), spec("design(-[a-z]+)?")];

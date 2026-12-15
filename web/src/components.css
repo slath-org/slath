@@ -838,11 +838,20 @@ main > .repo-context {
   border: var(--border-width) solid var(--border);
   padding: var(--space-1) var(--space-2);
 }
-/* A diagram in a rendered document: a box that scrolls when the diagram
-   is larger, the diagram drawn once per theme (the page's theme shows
-   one), and its source below. */
+/* A diagram in a rendered document (Weave: Diagram): its controls, a box
+   that scrolls when the diagram is larger, the diagram drawn once per
+   theme (the page's theme shows one), and its source below. */
 .diagram {
   margin: 0 0 var(--space-4);
+}
+.diagram-tools {
+  margin-block-end: var(--space-2);
+}
+.diagram-level {
+  min-inline-size: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 .diagram-view {
   overflow: auto;
@@ -851,8 +860,15 @@ main > .repo-context {
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
+  /* A pinch reaches the script, which zooms the diagram, not the page. */
+  touch-action: pan-x pan-y;
 }
-/* At its natural size, centered while it's narrower than the box. */
+.diagram-view.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+/* At its natural size, centered while it's narrower than the box; the
+   script sets the size it's zoomed to. */
 .diagram-view img {
   display: block;
   max-inline-size: none;
@@ -885,6 +901,29 @@ details.diagram-source {
 }
 .diagram-source pre {
   margin: 0;
+}
+/* Full screen: the dialog takes the window, the diagram the rest of it,
+   centered while it's smaller (auto margins, which give way when it's
+   larger, so it never scrolls out of reach). */
+.dialog.diagram-dialog {
+  width: calc(100vw - 2 * var(--space-4));
+  height: calc(100dvh - 2 * var(--space-4));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
+.dialog.diagram-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.diagram-dialog .diagram-view {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  max-block-size: none;
+}
+.diagram-dialog .diagram-view img {
+  margin: auto;
 }
 /* A diagram that couldn't be drawn: the note says why, its source follows. */
 .diagram-note {

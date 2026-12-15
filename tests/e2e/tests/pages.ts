@@ -30,6 +30,7 @@ export const MIGRATED = [
   "/alice/demo/tree/main/src",
   "/alice/demo/blob/main/src/main.rs",
   "/alice/mono/blob/main/docs/usage.md", // highlighted code in a rendered document
+  "/alice/mono/blob/main/docs/flows.md", // Mermaid diagrams in a rendered document
   "/alice/demo/blame/main/src/main.rs",
   "/alice/demo/commits",
   "/alice/demo/commit/", // the newest commit, opened from the list

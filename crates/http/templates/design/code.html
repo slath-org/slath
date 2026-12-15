@@ -118,6 +118,19 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("diagram", "Diagram", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>A Mermaid diagram in a rendered document, drawn by the server: readable when it's large, by zooming or full screen, with its source one click away.</dd>
+  <dt>Markup</dt><dd>Written by the document renderer, not by templates: <code>figure.diagram[data-diagram]</code> &gt; <code>div.diagram-view</code> (a focusable scroll box named by the diagram) with <code>img.diagram-light</code> and <code>img.diagram-dark</code>, then the source in a disclosure (<code>details.disclosure.diagram-source</code>). Scripts add <code>div.diagram-tools</code> above the box and the full-screen dialog. A diagram that can't be drawn is <code>div.diagram-failed</code> &gt; <code>p.diagram-note</code> and the code.</dd>
+  <dt>Variants</dt><dd>Drawn; couldn't be drawn (the note says why).</dd>
+  <dt>Accessibility</dt><dd>The images' text and the box's name come from <code>accTitle</code> and <code>accDescr</code> ("Diagram" without them), and the source is the diagram as text. Zoom out, Zoom in, Fit, and Full screen are buttons; on the focused box <kbd>-</kbd>, <kbd>+</kbd>, and <kbd>0</kbd> do the same, as do Ctrl and the wheel or a pinch; dragging pans, as do scrolling and the arrow keys. The page's theme shows one image and hides the other.</dd>
+  <dt>Not for</dt><dd>Slath's own graphs (stacks, change graphs, pipelines), which have components of their own; comments, where Mermaid stays code.</dd>
+</dl>
+{%- call cat::example("A drawn diagram, then one that couldn't be drawn.") %}
+<div class="markdown">{{ diagrams }}</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("commit-message", "Commit message", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The body of a commit message under its subject (the page title), as written: line breaks kept, in the interface font, not interpreted as Markdown.</dd>
