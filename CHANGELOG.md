@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Tag rules say who may create, move, or delete tags matching a pattern (`v*`, `web@*`), by role or team, and can make them immutable.
+- Tag rules hold for `git push` and `jj git push` alike, and a rejected push names the rule.
 - Mermaid diagrams in Markdown and reStructuredText documents in repositories are drawn as pictures that follow the light or dark theme.
 - Large diagrams can be zoomed with buttons, keys, Ctrl and the mouse wheel, or a pinch, and shown full screen; their source stays one click away.
 - A diagram that can't be drawn shows as code with a note saying why; `[limits]` sets its size, how many a document draws, and their time.

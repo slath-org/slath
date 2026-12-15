@@ -348,6 +348,21 @@ impl Services {
             },
             None => Vec::new(),
         };
+        let tag_rules = match &access {
+            Some(a) if updates.iter().any(|u| u.name.starts_with(b"refs/tags/")) => {
+                match self.push_tag_rules(&grant.subject, a.repo.id).await {
+                    Ok(r) => r,
+                    Err(e) => {
+                        tracing::error!(error = %e, "pre-receive: loading tag rules failed");
+                        v.denied.push(DenyReason::TagMove);
+                        v.messages
+                            .push("slath: push rejected: internal error, try again".to_owned());
+                        return v;
+                    }
+                }
+            }
+            _ => PushTagRules::default(),
+        };
         let role = access.as_ref().and_then(|a| a.ctx.role);
         // Without push permission, only edits by maintainers (rule 3a).
         let edit_grants = match &access {
@@ -503,14 +518,37 @@ impl Services {
                     }
                 }
             }
-            if is_tag && !is_zero(&u.old) && !can(Action::TagMoveOrDelete) {
-                deny(
-                    DenyReason::TagMove,
-                    "moving or deleting a tag needs the maintain role",
-                );
-                continue;
-            }
             if is_tag {
+                let tag = &bytes[b"refs/tags/".len()..];
+                let act = if is_zero(&u.old) {
+                    crate::tag_rules::TagAct::Create
+                } else {
+                    crate::tag_rules::TagAct::Change
+                };
+                let ruled = tag_rules
+                    .rules
+                    .iter()
+                    .any(|r| crate::protections::glob_match(r.pattern.as_bytes(), tag));
+                if ruled {
+                    if let Some(r) = crate::tag_rules::denial(
+                        &tag_rules.rules,
+                        tag,
+                        act,
+                        role,
+                        &tag_rules.member_of,
+                    ) {
+                        let teams = self.team_names(&r.teams).await.unwrap_or_default();
+                        deny(
+                            DenyReason::TagMove,
+                            &crate::tag_rules::refusal(r, act, &teams),
+                        );
+                    }
+                } else if act == crate::tag_rules::TagAct::Change && !can(Action::TagMoveOrDelete) {
+                    deny(
+                        DenyReason::TagMove,
+                        "moving or deleting a tag needs the maintain role",
+                    );
+                }
                 continue;
             }
             // Branch protection (strictest of all matching rules).
@@ -616,6 +654,22 @@ impl Services {
             self.record_bot_commits(grant, updates, quarantine).await;
         }
         v
+    }
+
+    /// The repository's tag rules, and which of their teams the pusher is
+    /// a member of.
+    async fn push_tag_rules(&self, subject: &Subject, repo: RepoId) -> Result<PushTagRules> {
+        let rules = slath_db::tag_rules::list(&self.pool, repo).await?;
+        let mut teams: Vec<uuid::Uuid> = rules.iter().flat_map(|r| r.teams.clone()).collect();
+        teams.sort_unstable();
+        teams.dedup();
+        let member_of = match subject {
+            Subject::User { id, .. } if !teams.is_empty() => {
+                slath_db::teams::memberships_among(&self.pool, *id, &teams).await?
+            }
+            _ => Vec::new(),
+        };
+        Ok(PushTagRules { rules, member_of })
     }
 
     /// Records the commits a bot's accepted push brings, so pages show the
@@ -903,6 +957,14 @@ fn human_bytes(n: u64) -> String {
     } else {
         format!("{value:.1} {}", UNITS[unit])
     }
+}
+
+/// Tag rules as a push checks them.
+#[derive(Default)]
+struct PushTagRules {
+    rules: Vec<slath_db::tag_rules::TagRule>,
+    /// The rules' teams the pusher is a member of.
+    member_of: Vec<uuid::Uuid>,
 }
 
 #[cfg(test)]

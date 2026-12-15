@@ -306,6 +306,36 @@ A refused push changes nothing: no ref moves and nothing is recorded. Tags
 aren't affected by branch rules (moving or deleting a tag needs the
 maintain role). Changes to rules are recorded in the audit log.
 
+## Tag rules
+
+Releases are tags, and a published version shouldn't change. By default
+anyone with push permission creates tags, and maintainers and admins move
+or delete them. Tag rules change that for tags matching a pattern
+(`POST /api/v1/repos/{ns}/{repo}/tag-rules`):
+
+- **Who may create** matching tags: writers (the default), maintainers,
+  admins, or nobody (to keep a pattern free).
+- **Who may move or delete** them: maintainers (the default), admins, or
+  nobody. With nobody, matching tags are **immutable**: once pushed, not
+  even an administrator can move or delete them.
+- **Teams** of the repository's organization whose members may also do
+  what the rule allows, for example a release team that publishes
+  `web@*` tags while other writers can't. They still need push
+  permission.
+
+Patterns use the branch protection syntax: `v*`, `web@*`, `api/v*` (`*`
+doesn't match `/`). When several rules match a tag, each must allow the
+push. A rejected push names the rule:
+
+```text
+remote: slath: refs/tags/v1.0: the tag rule v* makes matching tags immutable: they can't be moved or deleted
+```
+
+The rules hold for `git push` and `jj git push` (`--tag`, `--all`, and
+tracked tags) alike, and a push with one refused tag is refused as a
+whole. Saving a pattern that has a rule replaces it; adding and removing
+rules is in the audit log.
+
 ## Deploy keys
 
 A deploy key is an SSH key of one repository, for a machine rather than a
@@ -319,8 +349,8 @@ curl -H "Authorization: Bearer $TOKEN" -d '{"key": "ssh-ed25519 AAAA… deploy@c
 ```
 
 - A key is **read-only** unless `can_push` is set. With it, the key pushes
-  like a writer: branch protection applies, it can add tags but not move or
-  delete them, and it never changes settings.
+  like a writer: branch protection and tag rules apply, it can add tags but
+  not move or delete them, and it never changes settings.
 - A key reaches **its repository only**. Every other repository, public
   ones and forks of this one included, answers "repository not found".
 - A key belongs to exactly one person or repository: one already in use

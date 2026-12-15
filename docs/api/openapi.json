@@ -11349,6 +11349,242 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/tag-rules": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "A repository's tag rules (admins).",
+        "operationId": "list_tag_rules",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagRuleBody"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Creates a tag rule, or replaces the rule for its pattern (admins).",
+        "operationId": "post_tag_rule",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostTagRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagRuleBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/tag-rules/{id}": {
+      "delete": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Removes a tag rule (admins).",
+        "operationId": "delete_tag_rule",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/tags": {
       "get": {
         "tags": [
@@ -19553,6 +19789,30 @@
           }
         }
       },
+      "PostTagRule": {
+        "type": "object",
+        "description": "Every field is optional in the JSON so that authorization runs before\nvalidation.",
+        "properties": {
+          "change_role": {
+            "type": "string",
+            "description": "`maintain` (default), `admin`, or `nobody` (immutable tags)."
+          },
+          "create_role": {
+            "type": "string",
+            "description": "`write` (default), `maintain`, `admin`, or `nobody`."
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Teams of the repository's organization, as `org/team`."
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "An RFC 9457 problem document. A `409` with a code of its own carries\nthe state it is about as extension members (for example `head_oid` and\n`revision` with `head_moved`); they name only state you may read.",
@@ -21000,6 +21260,46 @@
           "result": {
             "type": "string",
             "description": "`up_to_date`, `fast_forwarded`, `created`, `discarded`, or\n`diverged` (nothing changed; see `ahead` and `behind`)."
+          }
+        }
+      },
+      "TagRuleBody": {
+        "type": "object",
+        "description": "A tag rule.",
+        "required": [
+          "id",
+          "pattern",
+          "create_role",
+          "change_role",
+          "immutable",
+          "teams"
+        ],
+        "properties": {
+          "change_role": {
+            "type": "string",
+            "description": "Who may move or delete them: `maintain`, `admin`, or `nobody`."
+          },
+          "create_role": {
+            "type": "string",
+            "description": "Who may create matching tags: `write`, `maintain`, `admin`, or\n`nobody`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "immutable": {
+            "type": "boolean",
+            "description": "Nobody may move or delete matching tags (`change_role` is\n`nobody`)."
+          },
+          "pattern": {
+            "type": "string",
+            "description": "A glob on the short tag name: `*` matches any characters except\n`/`."
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Teams (`org/team`) whose members may also do what the roles allow\nto anyone."
           }
         }
       },

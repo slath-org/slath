@@ -247,3 +247,18 @@ pub async fn remove_repo_access(
     .await?;
     Ok(done.rows_affected() == 1)
 }
+
+/// Which of `teams` the user is a member of.
+pub async fn memberships_among(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    teams: &[uuid::Uuid],
+) -> Result<Vec<uuid::Uuid>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT team_id FROM team_members WHERE user_id = $1 AND team_id = ANY($2)",
+        user.as_uuid(),
+        teams
+    )
+    .fetch_all(exec)
+    .await?)
+}

@@ -93,6 +93,7 @@ pub mod sessions;
 pub mod settings;
 pub mod statuses;
 pub mod suggestions;
+pub mod tag_rules;
 pub mod teams;
 pub mod tiers;
 pub mod tokens;

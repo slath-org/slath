@@ -221,7 +221,7 @@ pub fn glob_match(pattern: &[u8], name: &[u8]) -> bool {
     }
 }
 
-fn push_role(s: &str) -> Option<Role> {
+pub(crate) fn push_role(s: &str) -> Option<Role> {
     match s {
         "write" => Some(Role::Write),
         "maintain" => Some(Role::Maintain),
@@ -340,15 +340,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
 }
 
 fn check_pattern(p: &str) -> Result<()> {
-    let ok = !p.is_empty()
-        && p.len() <= 255
-        && !p.starts_with('/')
-        && !p.ends_with('/')
-        && !p.contains("//")
-        && !p.contains("..")
-        && p.bytes()
-            .all(|b| b.is_ascii_graphic() && !matches!(b, b'~' | b'^' | b':' | b'\\' | b'['));
-    if ok {
+    if valid_pattern(p) {
         Ok(())
     } else {
         Err(ServiceError::invalid(
@@ -357,6 +349,18 @@ fn check_pattern(p: &str) -> Result<()> {
             "Use a branch name, optionally with * (e.g. main or release/*).",
         ))
     }
+}
+
+/// Whether `p` is a valid ref name pattern (branch or tag rules).
+pub(crate) fn valid_pattern(p: &str) -> bool {
+    !p.is_empty()
+        && p.len() <= 255
+        && !p.starts_with('/')
+        && !p.ends_with('/')
+        && !p.contains("//")
+        && !p.contains("..")
+        && p.bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'~' | b'^' | b':' | b'\\' | b'['))
 }
 
 /// A rule as the settings form submits it.
