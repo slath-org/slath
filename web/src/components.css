@@ -847,11 +847,11 @@ main > .repo-context {
 .diagram-tools {
   margin-block-end: var(--space-2);
 }
+/* The level menu: wide enough for "Fit (100%)" so it doesn't jump. */
 .diagram-level {
-  min-inline-size: 4ch;
-  text-align: center;
+  inline-size: auto;
+  min-inline-size: 11ch;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
 }
 .diagram-view {
   overflow: auto;

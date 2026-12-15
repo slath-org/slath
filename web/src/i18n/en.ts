@@ -17,6 +17,8 @@ const strings = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   fit: "Fit",
+  fitAt: "Fit ({0})",
+  zoomLevel: "Zoom level",
   fullScreen: "Full screen",
   close: "Close",
 } as const;

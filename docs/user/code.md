@@ -78,11 +78,12 @@ layout.
 
 - A diagram follows the light or dark theme. A `%%{init}%%` line can't
   change its theme, colors, or fonts.
-- Large diagrams scroll inside their box. With scripts, the buttons
-  above a diagram zoom in and out and fit it into the box, and
-  **Full screen** shows it over the page; on the focused diagram, `+`
-  and `-` zoom, `0` fits, and Ctrl and the mouse wheel or a pinch zoom
-  too.
+- Large diagrams scroll inside their box. With scripts, the controls
+  above a diagram zoom out and in, and the level menu between them
+  fits it into the box (**Fit** shows the level that is) or shows it at
+  50 % to 400 %, 100 % being its own size; **Full screen** shows it over
+  the page. On the focused diagram, `+` and `-` zoom, `0` fits, `1`
+  shows it at 100 %, and Ctrl and the mouse wheel or a pinch zoom too.
 - **Diagram source** below the diagram shows its text. Give a diagram
   `accTitle` and `accDescr` to name and describe it for screen readers.
 - Links (`click`) don't work in diagrams.

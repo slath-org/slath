@@ -5,11 +5,11 @@
 // one as an image per theme inside `.diagram-view`, a scroll box that
 // shows it at its natural size; without this script it pans by scrolling.
 // With it, the diagram starts fitted to the box (never enlarged), and
-// buttons above it zoom out, zoom in, fit, and open it full screen in a
-// dialog with the same controls. On the focused box, + and - zoom and 0
-// fits; Ctrl and the wheel, or a pinch, zoom around the pointer; dragging
-// with the mouse pans. Every gesture has a button or key that does the
-// same.
+// controls above it zoom out, choose a level (Fit, or 50 % to 400 %), zoom
+// in, and open it full screen in a dialog with the same controls. On the
+// focused box, + and - zoom, 0 fits, and 1 shows it at 100 %; Ctrl and
+// the wheel, or a pinch, zoom around the pointer; dragging with the mouse
+// pans. Every gesture has a control or key that does the same.
 import { t } from "./i18n/en";
 import { openDialog } from "./dialog";
 import { singleKey } from "./keys";
@@ -17,6 +17,8 @@ import { singleKey } from "./keys";
 const STEP = 1.25;
 const MIN = 0.1;
 const MAX = 8;
+/** The levels the level menu offers besides Fit, in percent. */
+const LEVELS = [50, 75, 100, 150, 200, 400];
 
 /** An icon from the page's sprite (the same one the server's icons use). */
 function icon(name: string): SVGSVGElement {
@@ -65,7 +67,9 @@ function textButton(label: string, keys?: string, iconName?: string): HTMLButton
 class Viewer {
   private scale = 1;
   private fitted = true;
-  private readonly level: HTMLOutputElement;
+  private readonly level: HTMLSelectElement;
+  /** Says the level after keys and gestures (the menu says it itself). */
+  private readonly said: HTMLOutputElement;
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch: { distance: number; scale: number } | null = null;
   private drag: { x: number; y: number; left: number; top: number } | null = null;
@@ -82,15 +86,23 @@ class Viewer {
     private readonly fitHeight = false,
   ) {
     const out = iconButton("zoom-out", t("zoomOut"), "-");
-    this.level = document.createElement("output");
+    this.level = document.createElement("select");
     this.level.className = "diagram-level";
-    this.level.setAttribute("aria-live", "polite");
+    this.level.setAttribute("aria-label", t("zoomLevel"));
+    this.level.dataset.tip = `${t("zoomLevel")} (0: ${t("fit")}, 1: 100%)`;
+    this.level.append(new Option(t("fit"), "fit"));
+    for (const l of LEVELS) this.level.append(new Option(`${l}%`, String(l)));
+    this.level.addEventListener("change", () => {
+      if (this.level.value === "fit") this.fit();
+      else if (this.level.value !== "other") this.zoomTo(Number(this.level.value) / 100);
+    });
+    this.said = document.createElement("output");
+    this.said.className = "visually-hidden";
+    this.said.setAttribute("aria-live", "polite");
     const into = iconButton("zoom-in", t("zoomIn"), "+");
-    const fit = textButton(t("fit"), "0");
     out.addEventListener("click", () => this.zoomBy(1 / STEP));
     into.addEventListener("click", () => this.zoomBy(STEP));
-    fit.addEventListener("click", () => this.fit());
-    tools.append(out, this.level, into, fit);
+    tools.append(out, this.level, into, this.said);
     if (fullScreen) {
       const full = textButton(t("fullScreen"), undefined, "maximize");
       full.addEventListener("click", fullScreen);
@@ -141,8 +153,13 @@ class Viewer {
     const natural = this.natural();
     let scale = room.width / natural.width;
     if (this.fitHeight) scale = Math.min(scale, room.height / natural.height);
-    this.apply(Math.min(1, Math.max(MIN, scale)));
     this.fitted = true;
+    this.apply(Math.min(1, Math.max(MIN, scale)));
+  }
+
+  /** At `scale` (1 is the natural size), around the box's middle. */
+  zoomTo(scale: number): void {
+    this.zoomBy(scale / this.scale);
   }
 
   /** Zooms by `factor` around a point of the box (its middle by default). */
@@ -154,8 +171,8 @@ class Viewer {
     // The point of the diagram under (px, py), as a share of its size.
     const fx = (v.scrollLeft + px) / Math.max(1, v.scrollWidth);
     const fy = (v.scrollTop + py) / Math.max(1, v.scrollHeight);
-    this.apply(Math.min(MAX, Math.max(MIN, this.scale * factor)));
     this.fitted = false;
+    this.apply(Math.min(MAX, Math.max(MIN, this.scale * factor)));
     v.scrollLeft = fx * v.scrollWidth - px;
     v.scrollTop = fy * v.scrollHeight - py;
   }
@@ -168,7 +185,29 @@ class Viewer {
       img.style.width = `${w * scale}px`;
       img.style.height = `${h * scale}px`;
     }
-    this.level.value = `${Math.round(scale * 100)}%`;
+    this.show(Math.round(scale * 100));
+  }
+
+  /**
+   * Shows the level in the menu: "Fit (63%)" while fitted, a listed
+   * level as itself, any other level as an entry of its own at the top.
+   */
+  private show(percent: number): void {
+    const text = `${percent}%`;
+    const fit = this.level.options[0];
+    fit.text = this.fitted ? t("fitAt", text) : t("fit");
+    const other = this.level.querySelector<HTMLOptionElement>("option[data-other]");
+    if (this.fitted || LEVELS.includes(percent)) {
+      other?.remove();
+      this.level.value = this.fitted ? "fit" : String(percent);
+    } else {
+      const o = other ?? new Option("", "other");
+      o.dataset.other = "true";
+      o.text = text;
+      if (!other) this.level.prepend(o);
+      this.level.value = "other";
+    }
+    this.said.value = text;
   }
 
   private key(e: KeyboardEvent): void {
@@ -176,6 +215,7 @@ class Viewer {
     if (e.key === "+" || e.key === "=") this.zoomBy(STEP);
     else if (e.key === "-") this.zoomBy(1 / STEP);
     else if (e.key === "0") this.fit();
+    else if (e.key === "1") this.zoomTo(1);
     else return;
     e.preventDefault();
   }

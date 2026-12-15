@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Mermaid diagrams in a rendered document (alice/mono's docs/flows.md):
-// drawn by the server in the page's theme, zoomed by buttons and keys,
-// shown full screen, with their source as text; one that can't be drawn
+// drawn by the server in the page's theme, zoomed by buttons, a level
+// menu, and keys, shown full screen, with their source as text; one that can't be drawn
 // shows as code with a note. Runs in every cell, since the theme decides
 // which drawing shows. What the drawings may contain is tested in the
 // compat suite and the markup crate.
@@ -14,7 +14,7 @@ const NAME = "Request flow: A request is parsed, evaluated, and answered";
 
 /** The zoom level a diagram's controls show, as a number of percent. */
 async function level(figure: import("@playwright/test").Locator): Promise<number> {
-  return Number((await figure.locator("output.diagram-level").textContent())?.replace("%", ""));
+  return Number((await figure.locator("output.visually-hidden").textContent())?.replace("%", ""));
 }
 
 test("conf_git_15_diagrams_show_in_the_page_theme", async ({ page }) => {
@@ -56,7 +56,8 @@ test("conf_git_15_diagrams_zoom_by_buttons_and_keys", async ({ page }) => {
   // The wide one starts fitted into its box, smaller than its natural size.
   const figure = page.locator("figure.diagram", { has: page.getByRole("group", { name: "Release stages" }) });
   const view = figure.locator(":scope > .diagram-view");
-  await expect(figure.locator("output.diagram-level")).toHaveText(/%$/);
+  const menu = figure.getByRole("combobox", { name: "Zoom level" });
+  await expect(menu.locator("option:checked")).toHaveText(/^Fit \(\d+%\)$/);
   const fitted = await level(figure);
   expect(fitted).toBeLessThan(100);
   const width = async () => (await view.locator("img:visible").boundingBox())!.width;
@@ -77,9 +78,21 @@ test("conf_git_15_diagrams_zoom_by_buttons_and_keys", async ({ page }) => {
   await expect.poll(() => level(figure)).toBeLessThan(fitted);
   await page.keyboard.press("0");
   await expect.poll(() => level(figure)).toBe(fitted);
+  // The menu: 100% shows the natural size, a level between the listed
+  // ones is an entry of its own, Fit fits again; 1 is 100% too.
+  const natural = Number(await view.locator("img:visible").getAttribute("width"));
+  await menu.selectOption("100");
+  await expect.poll(() => level(figure)).toBe(100);
+  expect(Math.round(await width())).toBe(natural);
   await tapOrClick(page, figure.getByRole("button", { name: "Zoom in" }));
-  await tapOrClick(page, figure.getByRole("button", { name: "Fit" }));
+  await expect(menu.locator("option:checked")).toHaveText("125%");
+  await menu.selectOption("fit");
   await expect.poll(() => level(figure)).toBe(fitted);
+  await expect(menu.locator("option[data-other]")).toHaveCount(0);
+  await view.focus();
+  await page.keyboard.press("1");
+  await expect.poll(() => level(figure)).toBe(100);
+  await expect(menu).toHaveValue("100");
   await expectAccessible(page);
 });
 
