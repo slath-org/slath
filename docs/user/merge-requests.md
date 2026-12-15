@@ -1494,6 +1494,15 @@ Diffs look the same on commits, the compare page, and merge requests:
   Slath says how many files are folded and how many are past the file
   limit, so nothing is left out without saying so.
 - Large diffs load as you scroll, and very large files on request.
+- Each change starts with where it is: its first line, and the function
+  it's in, such as **Line 42 in `fn parse_args(&self) {`**. Git's own
+  language rules find the function for Rust, Python (methods too), Go,
+  Java, Kotlin, C and C++, C#, Ruby, PHP, Perl, Elixir, shell scripts,
+  and more; other files get the nearest line that starts at the left
+  margin. A repository can choose the rules for its files in the
+  `.gitattributes` of its default branch (`*.inc diff=php`); changes to
+  that file in a merge request count once they're merged. The plain-text
+  diffs below carry the same function in their `@@` lines.
 - Above, between, and below a file's changes, **12 unchanged lines** (with
   the expand icon) shows the lines the diff leaves out (for longer
   stretches, **20 more lines**, from either end). The lines appear in place; without

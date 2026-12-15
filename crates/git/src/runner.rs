@@ -105,7 +105,63 @@ pub struct Runner {
     /// Another repository's `objects` directory every command also reads
     /// ([`Runner::reading_objects_of`]).
     alternate: Option<Arc<OsString>>,
+    /// The instance attributes file once written ([`ATTRIBUTES`]); `None`
+    /// when it couldn't be.
+    attributes: Arc<std::sync::OnceLock<Option<PathBuf>>>,
 }
+
+/// The instance's attributes: file names mapped to Git's built-in diff
+/// drivers, so hunk headers name the enclosing function. Only built-in
+/// drivers: none of them runs a command. `*.m` (MATLAB or Objective-C) and
+/// `*.inc` are left for repositories to choose.
+pub const ATTRIBUTES: &str = "\
+*.rs diff=rust
+*.py diff=python
+*.pyi diff=python
+*.go diff=golang
+*.java diff=java
+*.kt diff=kotlin
+*.kts diff=kotlin
+*.c diff=cpp
+*.h diff=cpp
+*.cc diff=cpp
+*.cpp diff=cpp
+*.cxx diff=cpp
+*.hpp diff=cpp
+*.hh diff=cpp
+*.hxx diff=cpp
+*.cs diff=csharp
+*.mm diff=objc
+*.rb diff=ruby
+*.php diff=php
+*.pl diff=perl
+*.pm diff=perl
+*.ex diff=elixir
+*.exs diff=elixir
+*.f diff=fortran
+*.f90 diff=fortran
+*.f95 diff=fortran
+*.f03 diff=fortran
+*.pas diff=pascal
+*.pp diff=pascal
+*.sh diff=bash
+*.bash diff=bash
+*.css diff=css
+*.scss diff=css
+*.html diff=html
+*.htm diff=html
+*.md diff=markdown
+*.markdown diff=markdown
+*.tex diff=tex
+*.bib diff=bibtex
+*.scm diff=scheme
+*.ss diff=scheme
+*.rkt diff=scheme
+*.dts diff=dts
+*.dtsi diff=dts
+*.adb diff=ada
+*.ads diff=ada
+";
 
 /// What a process is for; selects the hooks and protocol configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +184,7 @@ impl Runner {
             cfg: Arc::new(cfg),
             sem: Arc::new(Semaphore::new(permits)),
             alternate: None,
+            attributes: Arc::default(),
         })
     }
 
@@ -142,6 +199,27 @@ impl Runner {
             alternate: Some(Arc::new(objects.into_os_string())),
             ..self.clone()
         })
+    }
+
+    /// `<home>/attributes` with [`ATTRIBUTES`], written once per process
+    /// (rewritten when it differs); `None` when it can't be written, so
+    /// diffs fall back to Git's default heuristic.
+    fn attributes_file(&self) -> Option<&Path> {
+        self.attributes
+            .get_or_init(|| {
+                let path = self.cfg.home_dir.join("attributes");
+                if std::fs::read(&path).is_ok_and(|b| b == ATTRIBUTES.as_bytes()) {
+                    return Some(path);
+                }
+                match std::fs::write(&path, ATTRIBUTES) {
+                    Ok(()) => Some(path),
+                    Err(e) => {
+                        tracing::warn!(error = %e, path = %path.display(), "can't write the diff attributes; hunk headers use Git's default");
+                        None
+                    }
+                }
+            })
+            .as_deref()
     }
 
     #[must_use]
@@ -258,6 +336,20 @@ impl Invocation {
     /// Only for values Slath computes itself, never user input.
     pub fn config(self, key: &str, value: impl std::fmt::Display) -> Self {
         self.arg("-c").arg(format!("{key}={value}"))
+    }
+
+    /// The attributes a diff reads: the instance's ([`ATTRIBUTES`]), then
+    /// the repository's `.gitattributes` from the default branch (`HEAD`)
+    /// only, so a merge request's own attributes change nothing until
+    /// merged. Every command that uses it passes `--no-ext-diff` and
+    /// `--no-textconv`, so no attribute makes Git run a command.
+    pub fn diff_attributes(self) -> Self {
+        let file = self.runner.attributes_file().map(Path::to_path_buf);
+        let s = match file {
+            Some(f) => self.config("core.attributesFile", f.display()),
+            None => self,
+        };
+        s.config("attr.tree", "HEAD")
     }
 
     /// Adds a byte-string argument (ref names and paths may be non-UTF-8).

@@ -81,7 +81,16 @@ pub struct Expander {
 }
 
 pub struct HunkView {
+    /// Where it is in words, for labels ("line 10 in fn main()").
     pub head: String,
+    /// Its first line: the new side's, or the old side's in a deleted
+    /// file.
+    pub line: u32,
+    /// The function it's in, from the hunk header; empty without.
+    pub function: String,
+    /// The first lines of both sides, as in the hunk header.
+    pub old_start: u32,
+    pub new_start: u32,
     pub lines: Vec<LineView>,
     pub rows: Vec<SplitRow>,
     /// Links for the hidden lines before it.
@@ -1082,13 +1091,22 @@ pub fn view(
                                 html: None,
                             })
                             .collect();
+                        let line = if h.new_start > 0 {
+                            h.new_start
+                        } else {
+                            h.old_start
+                        };
+                        let function = lossy(&h.section).trim().to_owned();
                         HunkView {
-                            head: format!(
-                                "@@ -{} +{} @@ {}",
-                                h.old_start,
-                                h.new_start,
-                                lossy(&h.section)
-                            ),
+                            head: if function.is_empty() {
+                                format!("line {line}")
+                            } else {
+                                format!("line {line} in {function}")
+                            },
+                            line,
+                            function,
+                            old_start: h.old_start,
+                            new_start: h.new_start,
                             rows: Vec::new(),
                             lines,
                             key: key.clone(),
@@ -1389,6 +1407,10 @@ mod tests {
     fn hunk(lines: Vec<LineView>) -> HunkView {
         HunkView {
             head: String::new(),
+            line: 1,
+            function: String::new(),
+            old_start: 1,
+            new_start: 1,
             lines,
             rows: Vec::new(),
             key: String::new(),

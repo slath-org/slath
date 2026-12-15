@@ -329,9 +329,11 @@ fn mark(
     places
         .iter()
         .map(|h| {
-            let head = format!("@@ -{} +{} @@", h.old_start, h.new_start);
             let f = diff.files.iter_mut().find(|f| f.path == h.path)?;
-            let found = f.hunks.iter().position(|x| x.head.starts_with(&head));
+            let found = f
+                .hunks
+                .iter()
+                .position(|x| x.old_start == h.old_start && x.new_start == h.new_start);
             if let Some(k) = found {
                 f.hunks[k].unbriefed = true;
             }

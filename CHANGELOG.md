@@ -13,6 +13,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Tag rules say who may create, move, or delete tags matching a pattern (`v*`, `web@*`), by role or team, and can make them immutable.
 - Tag rules hold for `git push` and `jj git push` alike, and a rejected push names the rule.
 - The Tags page and API filter tags by the start of their name and by project (`web@1.2.0`, `web-v1.2.0`, `apps/web/v1.2.0`).
+- Each change in a diff names the function it's in (Rust, Python methods, Go, Java, C++, and more), also in plain-text diffs.
+- A repository's `.gitattributes` on its default branch chooses the function rules for its files; a merge request's own changes to it count once merged.
 - Mermaid diagrams in Markdown and reStructuredText documents in repositories are drawn as pictures that follow the light or dark theme.
 - Large diagrams can be zoomed with buttons, keys, Ctrl and the mouse wheel, or a pinch, and shown full screen; their source stays one click away.
 - A diagram that can't be drawn shows as code with a note saying why; `[limits]` sets its size, how many a document draws, and their time.
@@ -194,6 +196,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Diffs head each change with its line and function instead of Git's `@@ -10,4 +10,6 @@` ranges.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.
 - Every language Pygments knows is highlighted, Haskell, Scala, Erlang, OCaml, Clojure, Lisp, and Objective-C among them, in files, diffs, and documents.
 - Scripts without a file extension are highlighted by the interpreter on their `#!` line.

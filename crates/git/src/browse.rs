@@ -525,6 +525,7 @@ pub async fn diff(
     let mut cmd = runner
         .repo(git_dir)
         .config("core.quotePath", "false")
+        .diff_attributes()
         .args([
             "diff",
             "--no-color",
@@ -564,6 +565,7 @@ pub async fn format_patch(
     let mut cmd = runner
         .repo(git_dir)
         .config("core.quotePath", "false")
+        .diff_attributes()
         .args([
             "format-patch",
             "--stdout",
@@ -712,6 +714,7 @@ pub async fn shortstat(
     let base = base.map_or(EMPTY_TREE, ObjectId::as_str);
     let out = runner
         .repo(git_dir)
+        .diff_attributes()
         .args([
             "diff",
             "--no-ext-diff",
@@ -898,9 +901,12 @@ pub async fn range_diff(
     let result = runner
         .repo(git_dir)
         .config("core.quotePath", "false")
+        .diff_attributes()
         .args([
             "range-diff",
             "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
             "--no-notes",
             &format!("--creation-factor={creation_factor}"),
             "--end-of-options",
@@ -1303,4 +1309,50 @@ pub async fn dir_files(
     let cut = files.len() > max;
     files.truncate(max);
     Ok((files, cut))
+}
+
+#[cfg(test)]
+mod no_commands_tests {
+    /// Every Git command here that diffs passes `--no-ext-diff`, and every
+    /// one that shows content `--no-textconv`, so no attribute (the
+    /// repository's `.gitattributes` among them) makes Git run a command.
+    #[test]
+    fn diffing_commands_never_run_external_diffs_or_textconv() {
+        let sources = [
+            ("browse.rs", include_str!("browse.rs")),
+            ("changes.rs", include_str!("changes.rs")),
+            ("linemap.rs", include_str!("linemap.rs")),
+        ];
+        let mut seen = 0;
+        for (file, src) in sources {
+            let lines: Vec<&str> = src.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                let t = line.trim();
+                let diffs = ["\"diff\",", "\"range-diff\",", "\"format-patch\","].contains(&t)
+                    || (t == "\"log\","
+                        && lines[i..]
+                            .iter()
+                            .take(12)
+                            .any(|l| l.contains("\"--patch\"")));
+                if !diffs {
+                    continue;
+                }
+                seen += 1;
+                let next: Vec<&str> = lines[i..].iter().take(12).copied().collect();
+                let has = |o: &str| next.iter().any(|l| l.contains(o));
+                assert!(
+                    has("\"--no-ext-diff\""),
+                    "{file}:{}: no --no-ext-diff",
+                    i + 1
+                );
+                let names_only = has("\"--name-only\"") || has("\"--raw\"");
+                assert!(
+                    names_only || has("\"--no-textconv\""),
+                    "{file}:{}: no --no-textconv",
+                    i + 1
+                );
+            }
+        }
+        assert!(seen >= 8, "found only {seen} diffing commands");
+    }
 }

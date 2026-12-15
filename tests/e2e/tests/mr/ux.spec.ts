@@ -101,7 +101,7 @@ async function walk(page: Page, kind: string, project: string): Promise<Record<s
   await page.goto(`${url}/files`);
   const hunk = page.locator("#diff-1 .hunk-viewed").getByRole("button");
   await expect(hunk).toHaveAttribute("aria-pressed", "false");
-  await expect(hunk).toHaveAccessibleName(/^Mark viewed @@ .* in ux-/);
+  await expect(hunk).toHaveAccessibleName(/^Mark viewed line \d+.* in ux-/);
   await tapOrClick(page, hunk);
   await expect(page).toHaveURL(/\/files#diff-1$/);
   await expect(page.locator("#diff-1")).toContainText("You marked this file viewed");

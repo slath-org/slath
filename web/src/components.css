@@ -1011,6 +1011,19 @@ details.diagram-source {
   width: 1%;
   user-select: none;
 }
+/* A hunk's place: a quiet line number in the UI font, then the function
+   it's in, in the code face. */
+.diff-hunk-line,
+.diff-hunk-in {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.diff-hunk-fn {
+  color: var(--text);
+  background: none;
+  padding: 0;
+}
 /* A hunk's header: its range, then links to the previous and next
    change (also n and p while the diff has focus). */
 .diff-hunk-head .hunk-nav {
