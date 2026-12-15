@@ -1981,6 +1981,51 @@ h1 > bdi code,
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
+/* Who may do something, by role: filled steps for the roles that may,
+   dashed ones for those that may not, so the difference survives
+   grayscale. */
+.role-ladder {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.role-ladder-steps {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.role-step {
+  padding: 0 var(--space-2);
+  border: var(--border-width) dashed var(--control-border);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.role-step:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-end-start-radius: var(--radius-sm);
+}
+.role-step:last-child {
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
+}
+.role-step.is-on {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: var(--weight-semibold);
+}
+.role-ladder-none {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+.role-ladder-team {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
 .since-marker {
   display: flex;
   align-items: center;

@@ -76,6 +76,7 @@ export const MIGRATED = [
   "/alice/demo/settings/access",
   "/alice/demo/settings/keys",
   "/alice/demo/settings/protections",
+  "/alice/demo/settings/tags",
   "/alice/demo/settings/path-classes",
   "/alice/demo/settings/owners",
   "/alice/demo/settings/webhooks",

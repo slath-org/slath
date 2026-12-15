@@ -167,6 +167,8 @@ struct PeopleFamily {
     ctx: PageCtx,
     few: Vec<String>,
     many: Vec<String>,
+    no_teams: Vec<String>,
+    release_team: Vec<String>,
 }
 
 /// The basic controls family: links, tooltips, times, hashes, paths.
@@ -283,6 +285,8 @@ async fn family(
                 ctx,
                 few: names(&["alice", "bob"]),
                 many: names(&["alice", "bob", "carol", "dee", "eve"]),
+                no_teams: Vec::new(),
+                release_team: names(&["acme/release"]),
             }))
         }
         _ => Err(AppError::not_found()),

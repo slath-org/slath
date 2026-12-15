@@ -80,5 +80,22 @@
 <div class="cluster">{% call p::avatar_group(ctx, few, "Reviewers") %}{% endcall %}{% call p::avatar_group(ctx, many, "Reviewers") %}{% endcall %}</div>
 {%- endcall %}
 {%- endcall %}
+{%- call cat::entry("role-ladder", "Role ladder", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Who may do something, at a glance, such as who may create or move the tags of a tag rule: the roles that can push, from write to admin, each filled when it may, then the teams that may too.</dd>
+  <dt>Markup</dt><dd><code>m::role_ladder(ctx, min, teams, words)</code>: <code>min</code> is the least role (<code>write</code>, <code>maintain</code>, <code>admin</code>) or <code>nobody</code>, shown as a lock and "Nobody"; <code>words</code> says the same in a sentence.</dd>
+  <dt>Variants</dt><dd>From write; from maintain, with a team; admins only; nobody.</dd>
+  <dt>Accessibility</dt><dd>Each step names its role, and filled steps are solid while the others are dashed, so neither color nor fill carries the meaning alone. Screen readers read <code>words</code> instead of the steps.</dd>
+  <dt>Not for</dt><dd>One person's role (a plain word); access lists (a table of members).</dd>
+</dl>
+{%- call cat::example("Anyone who can push; maintainers and admins, and acme/release; admins; nobody.") %}
+<div class="stack">
+{%- call m::role_ladder(ctx, "write", no_teams, "Anyone who can push") %}{% endcall %}
+{%- call m::role_ladder(ctx, "maintain", release_team, "Maintainers and admins, and members of acme/release") %}{% endcall %}
+{%- call m::role_ladder(ctx, "admin", no_teams, "Admins") %}{% endcall %}
+{%- call m::role_ladder(ctx, "nobody", no_teams, "Nobody") %}{% endcall %}
+</div>
+{%- endcall %}
+{%- endcall %}
 </div>
 {% endblock %}

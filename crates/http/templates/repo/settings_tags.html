@@ -1,0 +1,84 @@
+{% extends "repo/layout.html" %}
+{% block title %}Tags · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/settings" %}
+<div class="page">
+<div class="stack">
+{% include "repo/header.html" %}
+{% let section = "tags" %}
+{% include "repo/settings_nav.html" %}
+</div>
+<header class="page-head">
+  <div class="page-head-row"><h1>Tags</h1></div>
+  <p class="page-head-intro">Rules decide who may create the tags matching a pattern and who may move or delete them; <code>*</code> matches any characters except <code>/</code>. Other tags: anyone who can push creates them, maintainers and admins move or delete them.</p>
+</header>
+{% include "settings/saved.html" %}
+{% include "settings/errors.html" %}
+<section class="section" aria-labelledby="rules-heading">
+<h2 id="rules-heading">Rules</h2>
+<div class="stack-groups">
+{%- if rules.is_empty() %}
+{%- call msg::empty("No tag rules.") %}{% endcall %}
+{%- else %}
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="rules-caption">
+<table class="table table-records">
+  <caption id="rules-caption" class="visually-hidden">Tag rules</caption>
+  <thead><tr><th scope="col">Tags</th><th scope="col">Create</th><th scope="col">Move or delete</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {%- for r in rules %}
+    <tr>
+      <td data-label="Tags"><code>{{ r.pattern }}</code></td>
+      <td data-label="Create">{% call m::role_ladder(ctx, r.create_role, r.teams, r.create_words) %}{% endcall %}</td>
+      <td data-label="Move or delete">{% call m::role_ladder(ctx, r.change_role, r.teams, r.change_words) %}{% endcall %}</td>
+      <td class="table-actions">
+        <a class="button" href="{{ base }}/tags?edit={{ r.id }}#rule-form-heading">Change<span class="visually-hidden"> rule {{ r.pattern }}</span></a>
+        <form method="post" action="{{ base }}/tags/{{ r.id }}/delete" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <button type="submit" class="button">Remove<span class="visually-hidden"> rule {{ r.pattern }}</span></button>
+        </form>
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}
+<section class="subsection" aria-labelledby="rule-form-heading">
+<h3 id="rule-form-heading">{% if form.editing %}Change the rule for <code>{{ form.pattern }}</code>{% else %}Add a rule{% endif %}</h3>
+<form method="post" action="{{ base }}/tags" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <div class="field">
+    <label for="pattern">Tag name or pattern</label>
+    <input id="pattern" name="pattern" type="text" value="{{ form.pattern }}" required autocapitalize="none" spellcheck="false"{% call f::described("pattern", "x", self.error("pattern").unwrap_or_default()) %}{% endcall %}>
+    <p id="pattern-hint" class="hint">For example <code>v*</code> or <code>web@*</code>. Saving a pattern that already has a rule replaces that rule.</p>
+    {%- if let Some(e) = self.error("pattern") %}
+    <p id="pattern-error" class="field-error">{{ e }}</p>
+    {%- endif %}
+  </div>
+  {%- call f::field("create_role", "Who may create matching tags") %}
+  <select id="create_role" name="create_role">
+    <option value="write"{% if form.create_role == "write" %} selected{% endif %}>Anyone who can push</option>
+    <option value="maintain"{% if form.create_role == "maintain" %} selected{% endif %}>Maintainers and admins</option>
+    <option value="admin"{% if form.create_role == "admin" %} selected{% endif %}>Admins</option>
+    <option value="nobody"{% if form.create_role == "nobody" %} selected{% endif %}>Nobody</option>
+  </select>
+  {%- endcall %}
+  {%- call f::field("change_role", "Who may move or delete them") %}
+  <select id="change_role" name="change_role">
+    <option value="maintain"{% if form.change_role == "maintain" %} selected{% endif %}>Maintainers and admins</option>
+    <option value="admin"{% if form.change_role == "admin" %} selected{% endif %}>Admins</option>
+    <option value="nobody"{% if form.change_role == "nobody" %} selected{% endif %}>Nobody: the tags are immutable</option>
+  </select>
+  {%- endcall %}
+  {%- if org %}
+  {%- call f::field("teams", "Teams that may too", "Teams of this organization, as org/team, separated by commas. Their members still need push permission.", self.error("teams").unwrap_or_default(), true) %}
+  <input id="teams" name="teams" type="text" value="{{ form.teams }}" autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("teams", "x", self.error("teams").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- endif %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save rule</button>{% endcall %}
+</form>
+</section>
+</div>
+</section>
+</div>
+{% endblock %}

@@ -36,6 +36,7 @@ pub mod repos;
 pub mod search;
 pub mod secret_scan;
 pub mod settings;
+pub mod tag_rules;
 pub mod teams;
 pub mod webhooks;
 pub mod work_orders;
@@ -771,6 +772,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(account_deletion::router())
         .merge(profiles::router())
         .merge(repos::router())
+        .merge(tag_rules::router())
         .merge(webhooks::router())
         .merge(browse::router())
         .merge(admin::router())

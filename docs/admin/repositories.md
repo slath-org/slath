@@ -310,8 +310,8 @@ maintain role). Changes to rules are recorded in the audit log.
 
 Releases are tags, and a published version shouldn't change. By default
 anyone with push permission creates tags, and maintainers and admins move
-or delete them. Tag rules change that for tags matching a pattern
-(`POST /api/v1/repos/{ns}/{repo}/tag-rules`):
+or delete them. Tag rules change that for tags matching a pattern, under
+**Settings → Tags** (or `POST /api/v1/repos/{ns}/{repo}/tag-rules`):
 
 - **Who may create** matching tags: writers (the default), maintainers,
   admins, or nobody (to keep a pattern free).
@@ -333,8 +333,10 @@ remote: slath: refs/tags/v1.0: the tag rule v* makes matching tags immutable: th
 
 The rules hold for `git push` and `jj git push` (`--tag`, `--all`, and
 tracked tags) alike, and a push with one refused tag is refused as a
-whole. Saving a pattern that has a rule replaces it; adding and removing
-rules is in the audit log.
+whole. The settings page shows each rule's roles as a row of steps,
+filled for the roles that may, and a lock where nobody may. Saving a
+pattern that has a rule replaces it; adding and removing rules is in the
+audit log.
 
 ## Deploy keys
 

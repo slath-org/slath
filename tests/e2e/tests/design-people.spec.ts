@@ -72,3 +72,20 @@ test("conf_design_03_git_identity_and_avatar_group", async ({ page }) => {
   await expect(many).not.toHaveAttribute("aria-describedby", /./);
   await expectAccessible(page);
 });
+
+test("conf_design_03_role_ladder_marks_roles_by_border_not_color_alone", async ({ page }) => {
+  await page.goto("/-/design/people");
+  const ladders = page.locator("section[aria-labelledby=role-ladder] figure .role-ladder");
+  await expect(ladders).toHaveCount(4);
+  // From maintain: write is dashed, maintain and admin are solid, so the
+  // difference survives grayscale; screen readers get the sentence.
+  const maintain = ladders.nth(1);
+  const styles = await maintain
+    .locator(".role-step")
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopStyle));
+  expect(styles).toEqual(["dashed", "solid", "solid"]);
+  await expect(maintain.locator(".role-ladder-steps")).toHaveAttribute("aria-hidden", "true");
+  await expect(maintain).toContainText("Maintainers and admins, and members of acme/release");
+  await expect(maintain.locator(".role-ladder-team")).toHaveText("+ acme/release");
+  await expect(ladders.nth(3).locator(".role-ladder-none")).toHaveText("Nobody");
+});

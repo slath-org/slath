@@ -32,6 +32,27 @@
   </p>
 </div>
 {%- endmacro -%}
+{#- Who may do something, by role (Weave: RoleLadder): the three roles
+    that can push, from write to admin, each step filled when the role may,
+    then the teams that may too. `min` is the least role ("write",
+    "maintain", "admin") or "nobody", shown as a lock and "Nobody". The
+    steps say their role in words, so the fill only adds to them; screen
+    readers get one sentence instead. -#}
+{%- macro role_ladder(ctx, min, teams, words) -%}
+<span class="role-ladder">
+  <span class="visually-hidden">{{ words }}</span>
+  {%- if min == "nobody" %}
+  <span class="role-ladder-none" aria-hidden="true">{% call icon(ctx, "lock") %}{% endcall %}Nobody</span>
+  {%- else %}
+  <span class="role-ladder-steps" aria-hidden="true">
+    <span class="role-step{% if min == "write" %} is-on{% endif %}">Write</span><span class="role-step{% if min == "write" || min == "maintain" %} is-on{% endif %}">Maintain</span><span class="role-step is-on">Admin</span>
+  </span>
+  {%- for t in teams.iter() %}
+  <span class="role-ladder-team" aria-hidden="true">+ {{ t }}</span>
+  {%- endfor %}
+  {%- endif %}
+</span>
+{%- endmacro -%}
 {#- A status in one line of its own (Weave: StatusLine): the tone's icon,
     then the words. -#}
 {%- macro status_line(ctx, tone, text) -%}
