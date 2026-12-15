@@ -84,6 +84,37 @@ pub fn refusal(rule: &TagRule, act: TagAct, teams: &[String]) -> String {
     format!("the tag rule {p} lets only {who} {verb} matching tags")
 }
 
+/// Which tags a tag list shows: those whose short name starts with a
+/// prefix, of a project.
+#[derive(Debug, Clone, Default)]
+pub struct TagFilter {
+    pub prefix: String,
+    /// The project's name and root.
+    pub project: Option<(String, String)>,
+}
+
+impl TagFilter {
+    #[must_use]
+    pub fn keeps(&self, tag: &str) -> bool {
+        tag.starts_with(&self.prefix)
+            && self
+                .project
+                .as_ref()
+                .is_none_or(|(name, root)| of_project(tag, name, root))
+    }
+}
+
+/// Whether `tag` names a release of the project `name` with root `root`:
+/// `web@1.2.0`, `web/v1.2.0`, `web-v1.2.0`, or Go's `apps/web/v1.2.0`.
+#[must_use]
+pub fn of_project(tag: &str, name: &str, root: &str) -> bool {
+    let after = |p: &str| tag.strip_prefix(p).filter(|rest| !rest.is_empty());
+    after(&format!("{name}@")).is_some()
+        || after(&format!("{name}/")).is_some()
+        || after(&format!("{name}-v")).is_some()
+        || after(&format!("{root}/")).is_some()
+}
+
 /// A rule as the settings form or the API sends it.
 #[derive(Debug, Clone, Default)]
 pub struct TagRuleInput {
@@ -219,6 +250,39 @@ impl Services {
         Ok(id)
     }
 
+    /// The filter for a readable repository's tag list; an unknown
+    /// project is invalid (`project`).
+    pub async fn tag_filter(
+        &self,
+        a: &crate::repos::RepoAccess,
+        prefix: Option<&str>,
+        project: Option<&str>,
+    ) -> Result<TagFilter> {
+        let project = match project.map(str::trim).filter(|p| !p.is_empty()) {
+            None => None,
+            Some(name) => {
+                let loaded = self.projects_of(&a.repo).await?;
+                let p = loaded
+                    .projects
+                    .projects()
+                    .iter()
+                    .find(|p| p.name == name)
+                    .ok_or_else(|| {
+                        ServiceError::invalid(
+                            "project",
+                            "unknown",
+                            format!("{name} isn't a project of this repository."),
+                        )
+                    })?;
+                Some((p.name.clone(), p.root.clone()))
+            }
+        };
+        Ok(TagFilter {
+            prefix: prefix.unwrap_or_default().to_owned(),
+            project,
+        })
+    }
+
     /// Removes a rule. Audited.
     pub async fn delete_tag_rule(
         &self,
@@ -257,6 +321,30 @@ mod tests {
             teams: teams.to_vec(),
             created_at: time::OffsetDateTime::UNIX_EPOCH,
         }
+    }
+
+    #[test]
+    fn project_tags_follow_the_usual_conventions() {
+        for tag in ["web@1.2.0", "web/v1.2.0", "web-v1.2.0", "apps/web/v1.2.0"] {
+            assert!(of_project(tag, "web", "apps/web"), "{tag}");
+        }
+        for tag in [
+            "web@",
+            "webapp@1.0",
+            "web-1.0",
+            "apps/webby/v1",
+            "v1.0",
+            "api@1.0",
+        ] {
+            assert!(!of_project(tag, "web", "apps/web"), "{tag}");
+        }
+        let f = TagFilter {
+            prefix: "web@2".to_owned(),
+            project: Some(("web".to_owned(), "apps/web".to_owned())),
+        };
+        assert!(f.keeps("web@2.0"));
+        assert!(!f.keeps("web@1.0"));
+        assert!(TagFilter::default().keeps("anything"));
     }
 
     #[test]

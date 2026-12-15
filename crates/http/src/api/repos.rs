@@ -372,11 +372,26 @@ async fn refs(
     subject: &Subject,
     ns: &str,
     repo: &str,
-    kind: RefKind,
     uri: &axum::http::Uri,
     p: &PageParams,
+    // Tags with their filter; branches without.
+    tags: Option<&TagQuery>,
 ) -> Result<Response, AppError> {
+    let kind = if tags.is_some() {
+        RefKind::Tag
+    } else {
+        RefKind::Branch
+    };
     let a = access(state, subject, ns, repo, Action::RepoRead).await?;
+    let filter = match tags {
+        Some(q) => Some(
+            state
+                .services
+                .tag_filter(&a, q.prefix.as_deref(), q.project.as_deref())
+                .await?,
+        ),
+        None => None,
+    };
     let (offset, limit) = (p.offset(state)?, p.limit(state.config.limits.api_page_max));
     let list = browse::list_refs(
         &state.runner,
@@ -396,6 +411,7 @@ async fn refs(
                     .as_ref()
                     .is_some_and(|f| f.hides_branch(&lossy(&r.name)))
         })
+        .filter(|r| filter.as_ref().is_none_or(|f| f.keeps(&lossy(&r.name))))
         .skip(offset)
         .take(limit + 1)
         .map(|r| GitRef {
@@ -416,20 +432,32 @@ pub async fn list_branches(
     OriginalUri(uri): OriginalUri,
     Query(p): Query<PageParams>,
 ) -> Result<Response, AppError> {
-    refs(&state, &s, &ns, &repo, RefKind::Branch, &uri, &p).await
+    refs(&state, &s, &ns, &repo, &uri, &p, None).await
+}
+
+/// Which tags to list.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct TagQuery {
+    /// Only tags whose name starts with this.
+    pub prefix: Option<String>,
+    /// Only tags of this project of the default branch: `<name>@…`,
+    /// `<name>/…`, `<name>-v…`, or `<root>/…`.
+    pub project: Option<String>,
 }
 
 /// Tags, newest first.
-#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/tags", tag = "repos", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), PageParams),
-    responses((status = 200, body = GitRefPage), (status = 404, body = super::Problem)))]
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/tags", tag = "repos", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), PageParams, TagQuery),
+    responses((status = 200, body = GitRefPage), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn list_tags(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     Path((ns, repo)): Path<(String, String)>,
     OriginalUri(uri): OriginalUri,
     Query(p): Query<PageParams>,
+    Query(t): Query<TagQuery>,
 ) -> Result<Response, AppError> {
-    refs(&state, &s, &ns, &repo, RefKind::Tag, &uri, &p).await
+    refs(&state, &s, &ns, &repo, &uri, &p, Some(&t)).await
 }
 
 #[derive(Serialize, ToSchema)]

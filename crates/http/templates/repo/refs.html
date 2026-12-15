@@ -6,7 +6,34 @@
 <header class="page-head">
   <div class="page-head-row"><h1>{{ heading }}</h1></div>
 </header>
-{%- if refs.is_empty() %}
+{%- if let Some(q) = tags %}
+{%- if any || filtered %}
+<form method="get" action="/{{ header.namespace }}/{{ header.name }}/tags" class="cluster filter-bar" role="search" {% call m::swap_region(ctx, "refs-list") %}{% endcall %}>
+  {%- if !projects.is_empty() %}
+  {%- call f::field("tag-project", "Project") %}
+  <select id="tag-project" name="project">
+    <option value="">Any</option>
+    {%- for pr in projects %}
+    <option value="{{ pr }}"{% if pr.as_str() == q.project.as_str() %} selected{% endif %}>{{ pr }}</option>
+    {%- endfor %}
+  </select>
+  {%- endcall %}
+  {%- endif %}
+  {%- call f::field("tag-prefix", "Name starts with") %}
+  <div class="input-with-button">
+    <input id="tag-prefix" name="prefix" type="search" value="{{ q.prefix }}" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off">
+    <button type="submit" class="button">{% call m::icon(ctx, "search") %}{% endcall %}Filter</button>
+  </div>
+  {%- endcall %}
+</form>
+{%- endif %}
+{%- endif %}
+<div id="refs-list">
+{%- if let Some(e) = filter_error %}
+{%- call msg::empty(e) %}{% endcall %}
+{%- else if refs.is_empty() && filtered %}
+{%- call msg::empty("No tags match.") %}{% endcall %}
+{%- else if refs.is_empty() %}
 {%- call msg::empty("None yet.") %}{% endcall %}
 {%- else %}
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="refs-caption">
@@ -25,5 +52,6 @@
 </table>
 </div>
 {%- endif %}
+</div>
 </div>
 {% endblock %}

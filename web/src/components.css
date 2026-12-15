@@ -1981,6 +1981,14 @@ h1 > bdi code,
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
+/* A filter bar: its fields side by side, aligned at their inputs,
+   wrapping on narrow screens. */
+.filter-bar {
+  align-items: end;
+}
+.filter-bar .field {
+  margin: 0;
+}
 /* Who may do something, by role: filled steps for the roles that may,
    dashed ones for those that may not, so the difference survives
    grayscale. */

@@ -240,3 +240,63 @@ fn conf_git_12_jj_pushes_follow_tag_rules() {
         assert!(remote.contains("refs/tags/v1.0"), "{version}: {remote}");
     }
 }
+
+#[test]
+fn conf_git_12_tag_lists_filter_by_prefix_and_project() {
+    let o = org();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    std::fs::create_dir_all(&w).unwrap();
+    crate::projects::seed(&o, &git, &w);
+    for t in [
+        "web@1.0",
+        "web@2.0",
+        "web-v3",
+        "apps/web/v1.0",
+        "webapp@1.0",
+        "engine-v1",
+        "v1.0",
+    ] {
+        git.ok(&w, &["tag", t]);
+    }
+    git.ok(&w, &["push", "-q", "--tags", &o.s.url(&APP)]);
+    let names = |q: &str| -> Vec<String> {
+        let r = o.api(&o.alice, "GET", &format!("/tags{q}"), None);
+        assert_eq!(r.status, 200, "{q}: {}", r.body);
+        let mut v: Vec<String> = r.json()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names("").len(), 7);
+    assert_eq!(
+        names("?project=web"),
+        ["apps/web/v1.0", "web-v3", "web@1.0", "web@2.0"]
+    );
+    assert_eq!(names("?prefix=web@"), ["web@1.0", "web@2.0"]);
+    assert_eq!(names("?project=web&prefix=web@2"), ["web@2.0"]);
+    assert_eq!(names("?project=engine"), ["engine-v1"]);
+    let r = o.api(&o.alice, "GET", "/tags?project=nope", None);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("project"), "{}", r.body);
+
+    // The page filters the same way, with a Project field.
+    let mut c = o.s.login("alice", PASSWORD);
+    let page = c.get("/acme/app/tags?project=web&prefix=web%40").body;
+    assert!(page.contains("id=\"tag-project\""), "{page}");
+    assert!(page.contains(">web@2.0</bdi>"), "{page}");
+    assert!(!page.contains(">web-v3</bdi>"), "{page}");
+    assert!(!page.contains(">v1.0</bdi>"), "{page}");
+    let page = c.get("/acme/app/tags?project=nope").body;
+    assert!(
+        page.contains("nope isn&#39;t a project of this repository."),
+        "{page}"
+    );
+    let page = c.get("/acme/app/tags?prefix=zzz").body;
+    assert!(page.contains("No tags match."), "{page}");
+}

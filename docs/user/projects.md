@@ -99,6 +99,19 @@ An issue keeps its project's name when the project goes away later: the
 sidebar then shows the name without a link, and the list still finds the
 issue by it.
 
+## Releases: tags
+
+Each project's releases are usually tags named after it. The **Tags**
+page's **Project** field, shown in a repository with projects, lists a
+project's tags: those named `web@1.2.0`, `web/v1.2.0`, `web-v1.2.0`, or,
+as Go does, after its root (`apps/web/v1.2.0`). **Name starts with**
+narrows the list further. The API takes the same as `project` and
+`prefix` (`GET /api/v1/repos/{ns}/{repo}/tags?project=web`).
+
+To decide who may publish a project's releases, and to keep published
+ones from moving, repository administrators add a tag rule for its tags,
+such as `web@*` (see [Tag rules](../admin/repositories.md#tag-rules)).
+
 ## Naming projects: `.slath/projects.toml`
 
 To name a project, describe it, or leave detection out, add

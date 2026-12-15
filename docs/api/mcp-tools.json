@@ -125,6 +125,14 @@
           "ns": {
             "type": "string"
           },
+          "prefix": {
+            "description": "Only tags whose name starts with this.",
+            "type": "string"
+          },
+          "project": {
+            "description": "Only tags of this project of the default branch: `<name>@…`,\n`<name>/…`, `<name>-v…`, or `<root>/…`.",
+            "type": "string"
+          },
           "repo": {
             "type": "string"
           }

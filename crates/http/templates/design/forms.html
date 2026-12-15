@@ -208,5 +208,26 @@
 {%- endcall %}
 {%- endcall %}
 {%- endcall %}
+{%- call cat::entry("filter-bar", "Filter bar", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>One or two filters above a short list, such as a repository's tags by project and by the start of their name: the fields side by side, aligned at their inputs, the button at the end of the last, wrapping on narrow screens. Only while there's something to filter.</dd>
+  <dt>Markup</dt><dd><code>form.cluster.filter-bar[role=search]</code> with <code>f::field</code> calls; the last field's input and button in <code>div.input-with-button</code>. It swaps the list's region (<code>m::swap_region</code>).</dd>
+  <dt>Accessibility</dt><dd>A search landmark; every field has its label.</dd>
+  <dt>Not for</dt><dd>Lists with many filters (the list filters' disclosure); a search across pages (the search page).</dd>
+</dl>
+{%- call cat::example("A project and the start of a name.") %}
+<form method="get" action="#" class="cluster filter-bar" role="search">
+  {%- call f::field("demo-filter-project", "Project") %}
+  <select id="demo-filter-project" name="project"><option value="">Any</option><option>web</option></select>
+  {%- endcall %}
+  {%- call f::field("demo-filter-prefix", "Name starts with") %}
+  <div class="input-with-button">
+    <input id="demo-filter-prefix" name="prefix" type="search" autocomplete="off">
+    <button type="submit" class="button">{% call m::icon(ctx, "search") %}{% endcall %}Filter</button>
+  </div>
+  {%- endcall %}
+</form>
+{%- endcall %}
+{%- endcall %}
 </div>
 {% endblock %}

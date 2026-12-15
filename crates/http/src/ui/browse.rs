@@ -19,6 +19,7 @@ use slath_core::authz::{Action, Subject, Visibility};
 use slath_git::ObjectReader;
 use slath_git::browse::{self, PathObject, RefKind, RefPath};
 use slath_git::object::{Blob, EntryKind, ObjectId, TreeEntry};
+use slath_service::ServiceError;
 use slath_service::git_identities::CommitIdent;
 use slath_service::repos::RepoAccess;
 
@@ -1417,6 +1418,30 @@ struct RefsPage {
     header: RepoHeader,
     heading: &'static str,
     refs: Vec<RefRow>,
+    /// Tags: the filter form's values and the projects to choose from.
+    tags: Option<TagsQuery>,
+    projects: Vec<String>,
+    /// Why the filter shows nothing (an unknown project).
+    filter_error: Option<String>,
+    /// A tag filter is set.
+    filtered: bool,
+    /// The repository has tags, so filtering them helps.
+    any: bool,
+}
+
+/// The filter of the Tags page.
+#[derive(Deserialize, Default, Clone)]
+pub struct TagsQuery {
+    #[serde(default)]
+    prefix: String,
+    #[serde(default)]
+    project: String,
+}
+
+impl TagsQuery {
+    fn active(&self) -> bool {
+        !self.prefix.is_empty() || !self.project.is_empty()
+    }
 }
 
 async fn refs(
@@ -1424,11 +1449,36 @@ async fn refs(
     ctx: PageCtx,
     session: MaybeSession,
     raw: RawRepoPath,
-    kind: RefKind,
+    // Tags with their filter; branches without.
+    tags: Option<TagsQuery>,
 ) -> Result<Response, AppError> {
+    let kind = if tags.is_some() {
+        RefKind::Tag
+    } else {
+        RefKind::Branch
+    };
     let subject = session.subject();
     let (ns, repo, _) = params(&raw);
     let a = access(&state, &subject, &ns, &repo).await?;
+    let (filter, filter_error) = match &tags {
+        Some(q) => match state
+            .services
+            .tag_filter(&a, Some(q.prefix.trim()), Some(&q.project))
+            .await
+        {
+            Ok(f) => (Some(f), None),
+            Err(ServiceError::Invalid(errors)) => (
+                None,
+                Some(errors.into_iter().map(|e| e.message).collect::<String>()),
+            ),
+            Err(e) => return Err(e.into()),
+        },
+        None => (None, None),
+    };
+    let projects = match &tags {
+        Some(_) => state.services.project_names(&a).await,
+        None => Vec::new(),
+    };
     let list = browse::list_refs(
         &state.runner,
         &state.services.repo_path(a.repo.id),
@@ -1438,6 +1488,7 @@ async fn refs(
     )
     .await
     .map_err(|e| git_err(&e))?;
+    let any = !list.is_empty();
     let (tab, heading) = if kind == RefKind::Branch {
         ("branches", "Branches")
     } else {
@@ -1452,6 +1503,9 @@ async fn refs(
         heading,
         refs: list
             .into_iter()
+            .filter(|r| {
+                filter_error.is_none() && filter.as_ref().is_none_or(|f| f.keeps(&lossy(&r.name)))
+            })
             .map(|r| RefRow {
                 default: kind == RefKind::Branch && r.name == a.repo.default_branch.as_bytes(),
                 href: format!(
@@ -1466,6 +1520,11 @@ async fn refs(
                 time: time(r.time),
             })
             .collect(),
+        filtered: tags.as_ref().is_some_and(TagsQuery::active),
+        any,
+        tags,
+        projects,
+        filter_error,
         ctx,
     }))
 }
@@ -1809,7 +1868,7 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             get(
                 |s: State<AppState>, c: PageCtx, m: MaybeSession, r: RawRepoPath| {
-                    refs(s.0, c, m, r, RefKind::Branch)
+                    refs(s.0, c, m, r, None)
                 },
             ),
         )
@@ -1817,9 +1876,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/tags",
             Access::Resource,
             get(
-                |s: State<AppState>, c: PageCtx, m: MaybeSession, r: RawRepoPath| {
-                    refs(s.0, c, m, r, RefKind::Tag)
-                },
+                |s: State<AppState>,
+                 c: PageCtx,
+                 m: MaybeSession,
+                 r: RawRepoPath,
+                 Query(q): Query<TagsQuery>| { refs(s.0, c, m, r, Some(q)) },
             ),
         )
 }
