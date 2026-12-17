@@ -281,9 +281,10 @@ review), or **Returned**; point at or tap it for the revision. Removed
 changes are dashed squares below the stack with the revision that removed
 them; their pages stay, with all their versions and comments.
 
-Each change's title leads to its page. It lists the change's
-versions, each with its revision, author, age, commit, size (files and
-lines added and removed), comments on it, checks, and how it was matched
+Each change's title leads to its page. It draws the change's versions as
+circles joined by a dashed line, oldest first, the shown one filled, each
+with an icon for its checks, its revision, author, age, commit, size (files and
+lines added and removed), comments on it, and how it was matched
 (by its ID, by an identical patch, by similar content, or by hand), with
 the change's history. **Compare version … with version …** compares any
 two versions:

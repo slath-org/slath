@@ -32,30 +32,27 @@
   {%- endif %}
 </nav>
 {%- endif %}
-<ol class="item-list version-list" aria-label="Versions">
+<ol class="change-graph graph-versions" aria-label="Versions">
 {%- for r in rows %}
-  <li class="item-row"{% if r.v.revision == shown.revision %} aria-current="true"{% endif %}>
-    <div class="item-main">
+  <li class="graph-node"{% if r.v.revision == shown.revision %} aria-current="true"{% endif %}>
+    {% call m::graph_mark(ctx, "commit") %}{% endcall %}
+    <div class="graph-body">
       {%- if r.v.revision == shown.revision && from.is_none() %}
-      <span class="item-title">Version {{ r.v.number }}</span>
+      <p><strong>Version {{ r.v.number }}</strong></p>
       {%- else %}
-      <a class="item-title" href="{{ self.version_href(r.v) }}">Version {{ r.v.number }}</a>
+      <p><a class="graph-title" href="{{ self.version_href(r.v) }}">Version {{ r.v.number }}</a></p>
       {%- endif %}
-      <p class="item-meta text-secondary">Revision {{ r.v.revision }}
+      <p class="graph-meta">
+        <span>{% if let Some(ch) = r.checks %}{% call m::graph_pip(ctx, "checks", ch.tone.to_string(), ch.text) %}{% endcall %} {% endif %}Revision {{ r.v.revision }}
         {%- if let Some(st) = r.stat %} · {% call p::git_identity(ctx, st.author, st.author_account) %}{% endcall %} · {% call c::time(st.time) %}{% endcall %}{% endif %} · {% call c::hash(r.v.commit_oid, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ r.v.commit_oid) %}{% endcall %}
         {%- if let Some(st) = r.stat %} · {{ st.files }} file{% if st.files != 1 %}s{% endif %}, +{{ st.added }} −{{ st.removed }}{% endif %}
         {%- if r.comments > 0 %} · {{ r.comments }} comment{% if r.comments != 1 %}s{% endif %}{% endif -%}
+        </span>
       </p>
-      {%- if let Some(ch) = r.checks %}
-      {% call m::status_line(ctx, ch.tone.to_string(), ch.text) %}{% endcall %}
-      {%- endif %}
       {%- if r.v.conflicted %}
       {% call m::status_line(ctx, "blocking", "Conflict recorded by jj") %}{% endcall %}
       {%- endif %}
-      <p class="change-note text-secondary">{{ r.matched }}.</p>
-      {%- if r.v.revision != shown.revision %}
-      <p><a href="{{ self.compare_href(r.v) }}">Compare with version {{ shown.number }}</a></p>
-      {%- endif %}
+      <p class="graph-meta">{{ r.matched }}.{% if r.v.revision != shown.revision %} <a href="{{ self.compare_href(r.v) }}">Compare with version {{ shown.number }}</a>{% endif %}</p>
     </div>
   </li>
 {%- endfor %}

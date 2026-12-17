@@ -198,6 +198,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Changed
 
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
+- A change's versions are drawn as circles on a dashed line, each with an icon for its checks.
 - The Changes tab folds the form that matches a commit to another change under Match it differently, except for unresolved commits.
 - Diffs head each change with its line and function instead of Git's `@@ -10,4 +10,6 @@` ranges.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.

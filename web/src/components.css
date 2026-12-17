@@ -2127,9 +2127,6 @@ h1 > bdi code,
 .version-picker select {
   min-height: var(--control-height);
 }
-.version-list > .item-row[aria-current="true"] {
-  background: var(--selection);
-}
 /* Change graph (Weave graph primitives): a rail of nodes, base first.
    Changes are rounded squares and commits circles, whatever tool made
    them; a solid line through the rail is ancestry, a dashed one links
@@ -2247,6 +2244,7 @@ h1 > bdi code,
 }
 .graph-pip {
   display: inline-flex;
+  vertical-align: -0.2em;
 }
 .graph-pip > .icon {
   inline-size: 1.125em;
