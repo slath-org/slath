@@ -50,8 +50,8 @@ regex = { version = "1.13", default-features = false, features = ["std", "perf",
 merman = { version = "0.12.4", default-features = false, features = ["svg", "all-diagrams", "layout-dagre", "layout-cytoscape"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ring = "0.17"
-rstx = { version = "0.4.0", default-features = false, features = ["sphinx", "all-lexers"] }
-rubricator = { version = "0.5", features = ["all"] }
+rstx = { version = "0.4.2", default-features = false, features = ["sphinx", "all-lexers"] }
+rubricator = { version = "0.7", features = ["all"] }
 rustix = { version = "1.1", default-features = false, features = ["std", "net"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rust-embed = { version = "8.13", features = ["debug-embed", "include-exclude"] }

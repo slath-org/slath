@@ -204,6 +204,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Highlighting code takes about a third of the memory it took (rubricator 0.4, rstx 0.3.8).
 - Perl, R, MATLAB, PowerShell, Dart, GDScript, Nix, and Visual Basic .NET code is highlighted (rubricator 0.5, rstx 0.4).
 - Files whose extension several languages share, such as `.pl` (Perl or Prolog) and `.m` (MATLAB or Objective-C), are highlighted by what their code looks like.
+- Terraform, BibTeX, HTTP, PostgreSQL, JSP, Smarty, and console sessions such as psql and Julia's are highlighted too (rubricator 0.7, rstx 0.4.2).
+- reStructuredText code blocks in the language `guess` are highlighted in the language their code looks like, as in Sphinx.
 - Repository maintenance merges packs step by step with a multi-pack bitmap and Bloom filters, and repacks fully every 30 days.
 - Partial clones with a `sparse:oid` filter are refused; `blob:none`, `blob:limit`, and `tree:0` clones keep working.
 - Explore lists internal repositories and those you belong to when you're signed in, not only public ones; site administrators see what their own access gives them.

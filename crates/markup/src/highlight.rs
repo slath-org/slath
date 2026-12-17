@@ -472,10 +472,16 @@ mod tests {
             "Haskell"
         );
         assert_eq!(lang("lib/a.ex", "defmodule A do\nend\n"), "Elixir");
+        assert_eq!(lang("infra/main.tf", "variable \"x\" {}\n"), "Terraform");
+        assert_eq!(lang("refs.bib", "@article{a, title = {T}}\n"), "BibTeX");
         for (name, code) in [
             ("haskell", "main = pure ()"),
             ("elixir", "defmodule A do\nend"),
             ("objective-c", "@interface A : NSObject\n@end"),
+            ("postgresql", "SELECT \"Name\" FROM t; -- x"),
+            ("http", "GET / HTTP/1.1\nHost: example.org"),
+            ("smarty", "{if $x}<b>{$x}</b>{/if}"),
+            ("psql", "postgres=# SELECT 1;\n ?column?"),
         ] {
             let html = code_block(name, code).unwrap_or_default();
             assert!(html.contains("class=\"hl-"), "{name}: {html}");

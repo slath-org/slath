@@ -372,6 +372,17 @@ mod tests {
             None,
         );
         assert!(more.matches("<span class=\"hl-").count() >= 4, "{more}");
+        // As in Sphinx, `guess` highlights in the language the code looks
+        // like.
+        let guessed = render_rst_at(
+            ".. code-block:: guess\n\n   #!/usr/bin/env python3\n   import os\n",
+            MarkdownOptions::default(),
+            None,
+        );
+        assert!(
+            guessed.contains(r#"<span class="hl-kn">import</span>"#),
+            "{guessed}"
+        );
     }
 
     #[test]
