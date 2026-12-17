@@ -598,10 +598,12 @@ fn commits_a_bot_pushes_show_the_bot() {
         botpage.contains(&format!("value=\"{noreply}\"")),
         "{botpage}"
     );
+    // The command is highlighted as shell code: compare its text.
+    let text = regex::Regex::new(r"<[^>]*>")
+        .unwrap()
+        .replace_all(&botpage, "");
     assert!(
-        botpage.contains(&format!(
-            "value=\"jj config set --repo user.email {noreply}\""
-        )),
+        text.contains(&format!("jj config set --repo user.email {noreply}")),
         "{botpage}"
     );
     let by_address = commit(3, "CI", noreply);

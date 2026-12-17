@@ -130,7 +130,7 @@ test("conf_jj_13_a_change_source_shows_as_its_change", async ({ page }) => {
   await expectAccessible(page);
   await tapOrClick(page, row.getByRole("link", { name: "Change source fixture" }));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Change source fixture");
-  const source = page.locator("code", { hasText: "kxqzlmno" }).first();
+  const source = page.locator("code[data-tip]", { hasText: "kxqzlmno" }).first();
   await expect(source).toHaveAttribute("data-tip", "push-kxqzlmnopqrs");
   await expect(page.locator("main")).toContainText("of change kxqzlmno into main");
   await expectAccessible(page);

@@ -424,6 +424,9 @@ struct BotPage {
     /// The bot's no-reply address, for the `user.email` of what commits
     /// as the bot.
     noreply: String,
+    /// The Git and jj commands that set it as a clone's address.
+    noreply_git: String,
+    noreply_jj: String,
 }
 
 impl BotPage {
@@ -529,8 +532,17 @@ async fn bot_page(
         .display_name
         .clone()
         .unwrap_or_else(|| bot.display_name.clone().unwrap_or_default());
+    let noreply = state.services.noreply_address(&bot.name);
     let mut res = render(&BotPage {
-        noreply: state.services.noreply_address(&bot.name),
+        noreply_git: format!(
+            "git config user.email {}",
+            slath_core::work_scope::shell_quote(&noreply)
+        ),
+        noreply_jj: format!(
+            "jj config set --repo user.email {}",
+            slath_core::work_scope::shell_quote(&noreply)
+        ),
+        noreply,
         bot_limit: bot_limit(state),
         has_avatar: avatar_url.ends_with(".png"),
         avatar_url,

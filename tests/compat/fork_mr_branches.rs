@@ -411,7 +411,7 @@ fn conf_jj_12_check_out_in_the_ui_adds_the_branch_to_fetches() {
         "{body}"
     );
     assert!(
-        body.contains(&format!("/-/auth/alice/demo.git&#39; mr/{n}:mr/{n}")),
+        body.contains(&format!("/-/auth/alice/demo.git mr/{n}:mr/{n}")),
         "{body}"
     );
     assert!(

@@ -398,8 +398,11 @@ struct RepoHome {
     https_url: String,
     ssh_url: String,
     empty: bool,
-    default_branch: String,
     can_push: bool,
+    /// Commands that push an existing repository here, and that start a
+    /// new one.
+    push_existing: String,
+    start_new: String,
 }
 
 /// Clone URLs: HTTPS from `public_url`, SSH from `[git]`.
@@ -441,6 +444,8 @@ pub async fn repo_home(
         return super::browse::repo_home_with_content(state, ctx, subject, a).await;
     }
     let (https_url, ssh_url) = clone_urls(&state, &a.repo.namespace, &a.repo.name);
+    let url = slath_core::work_scope::shell_quote(&https_url);
+    let branch = slath_core::work_scope::shell_quote(&a.repo.default_branch);
     Ok(render(&RepoHome {
         header: RepoHeader::load(&state, &a, &subject, "code")
             .await
@@ -449,7 +454,10 @@ pub async fn repo_home(
             .with_recent_pushes(&state, &a, &subject)
             .await,
         can_push: a.can(&subject, Action::RepoPush),
-        default_branch: a.repo.default_branch.clone(),
+        push_existing: format!("git remote add origin {url}\ngit push -u origin {branch}"),
+        start_new: format!(
+            "git init -b {branch}\ngit commit --allow-empty -m 'Initial commit'\ngit remote add origin {url}\ngit push -u origin {branch}"
+        ),
         ctx,
         https_url,
         ssh_url,
