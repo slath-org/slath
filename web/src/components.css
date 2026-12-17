@@ -2130,39 +2130,123 @@ h1 > bdi code,
 .version-list > .item-row[aria-current="true"] {
   background: var(--selection);
 }
-.stack-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-inline);
+/* Change graph (Weave graph primitives): a rail of nodes, base first.
+   Changes are rounded squares and commits circles, whatever tool made
+   them; a solid line through the rail is ancestry, a dashed one links
+   versions of one change, and the shown node is filled and its row
+   tinted. The list's order says the same in words. */
+.change-graph {
+  --graph-rail: 1rem;
+  --graph-mark: 0.75rem;
+  --graph-pad: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-/* Above the plain list's centered rows: the number stays on the
-   subject's first line. */
-.stack-list > .stack-item {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+.change-graph ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.graph-node {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--graph-rail) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0;
+  padding: var(--graph-pad) var(--space-2);
   border-radius: var(--radius-sm);
 }
-.stack-item[aria-current="true"] {
+.graph-node::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--space-2) + var(--graph-rail) / 2 - 1px);
+  inline-size: 2px;
+  background: var(--control-border);
+}
+/* The line starts at the first mark and ends at the last one. */
+.change-graph > .graph-node:first-child::before,
+.change-graph > ol:first-child > .graph-node:first-child::before {
+  inset-block-start: calc(var(--graph-pad) + 0.5lh);
+}
+.change-graph > .graph-node:last-child::before,
+.change-graph > ol:last-child > .graph-node:last-child::before {
+  inset-block-end: calc(100% - var(--graph-pad) - 0.5lh);
+}
+/* Removed changes and other loose nodes have no ancestry to draw. */
+.change-graph.graph-loose .graph-node::before {
+  content: none;
+}
+/* Versions of one change: dashed links, oldest first. */
+.change-graph.graph-versions .graph-node::before {
+  background: none;
+  border-inline-start: 2px dashed var(--control-border);
+}
+.graph-node[aria-current="true"] {
   background: var(--selection);
-  box-shadow: inset calc(var(--space-1) - 1px) 0 0 var(--accent);
 }
-.stack-position {
+.graph-mark {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  box-sizing: border-box;
+  inline-size: var(--graph-mark);
+  block-size: var(--graph-mark);
+  margin-block-start: calc((1lh - var(--graph-mark)) / 2);
+  border: 2px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--surface);
+}
+.graph-mark-commit {
+  border-radius: 50%;
+}
+.graph-node[aria-current="true"] > .graph-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.graph-removed > .graph-mark {
+  border-style: dashed;
+  background: transparent;
+}
+.graph-mark-base {
+  display: inline-flex;
+  inline-size: auto;
+  block-size: 1lh;
+  margin: 0;
+  border: 0;
+  background: none;
   color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
 }
-.stack-main {
+.graph-mark-base > .icon {
+  align-self: center;
+  background: var(--surface);
+}
+.graph-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.stack-main > p {
+.graph-body > p {
   margin: 0;
+}
+/* The second line: short ID, state icons, and outcome chips. */
+.graph-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.graph-pip {
+  display: inline-flex;
+}
+.graph-pip > .icon {
+  inline-size: 1.125em;
+  block-size: 1.125em;
 }
 .markdown a.ref-closed {
   color: var(--text-secondary);

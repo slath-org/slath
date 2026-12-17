@@ -24,7 +24,7 @@ const stack = (page: Page) => page.getByRole("region", { name: "Stack", exact: t
 
 /** The shown change's subject, as the stack marks it. */
 async function shown(page: Page): Promise<string> {
-  return (await stack(page).locator(".stack-item[aria-current=true] strong").innerText()).trim();
+  return (await stack(page).locator("li.graph-node[aria-current=true] strong").innerText()).trim();
 }
 
 /** Keyboard alone: Tab to the step buttons, then j, k, and Enter. */
@@ -32,7 +32,7 @@ async function byKeyboard(page: Page, url: string): Promise<void> {
   await page.goto(`${url}/changes`);
   const first = await page.locator("section[aria-labelledby=changes-heading] a.item-title").first().getAttribute("href");
   await page.goto(first ?? "");
-  await expect(stack(page).locator(".stack-item")).toHaveCount(5);
+  await expect(stack(page).locator("li.graph-node")).toHaveCount(5);
   expect(await shown(page)).toBe("Step 1");
   await expectAccessible(page);
   // Keys outside the change view do nothing.
@@ -46,7 +46,7 @@ async function byKeyboard(page: Page, url: string): Promise<void> {
   await expect(next).toBeFocused();
   for (const step of ["Step 2", "Step 3", "Step 4", "Step 5"]) {
     await page.keyboard.press("j");
-    await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText(step);
+    await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText(step);
   }
   // The top change has no next change; focus stays on a step button.
   await expect(page.getByRole("link", { name: "Next change" })).toHaveCount(0);
@@ -54,13 +54,13 @@ async function byKeyboard(page: Page, url: string): Promise<void> {
   await page.keyboard.press("j");
   expect(await shown(page)).toBe("Step 5");
   await page.keyboard.press("k");
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Step 4");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Step 4");
   // One version only: no version steps.
   await expect(page.locator("a[data-key='[']")).toHaveCount(0);
   // Enter on a stack link works like a click.
   await stack(page).getByRole("link", { name: "Step 1" }).focus();
   await page.keyboard.press("Enter");
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Step 1");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Step 1");
   await expectAccessible(page);
 }
 
@@ -71,12 +71,12 @@ async function byPointer(page: Page, url: string): Promise<void> {
   expect(await shown(page)).toBe("Step 1");
   for (const step of ["Step 2", "Step 3", "Step 4", "Step 5"]) {
     await tapOrClick(page, page.getByRole("link", { name: "Next change" }));
-    await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText(step);
+    await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText(step);
   }
   await tapOrClick(page, page.getByRole("link", { name: "Previous change" }));
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Step 4");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Step 4");
   await tapOrClick(page, stack(page).getByRole("link", { name: "Step 2" }));
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Step 2");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Step 2");
   // On narrow screens the stack follows the change; it's all reachable.
   await stack(page).scrollIntoViewIfNeeded();
   await expect(stack(page)).toBeInViewport();
@@ -117,7 +117,7 @@ test("conf_jj_06_outcomes_on_the_changes_tab_and_change_pages", async ({ page })
   await expectAccessible(page);
   // The returned change says so in the stack.
   await tapOrClick(page, stack(page).getByRole("link", { name: "Add beta" }));
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Returned in revision 3");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Returned in revision 3");
   await expectAccessible(page);
 });
 
@@ -135,12 +135,12 @@ test("conf_jj_07_conflicts_recorded_by_jj_on_change_pages", async ({ page }) => 
   // The frame, not the readiness card, which has the same name.
   const conflict = page.locator("#conflict");
   await expect(conflict).toContainText("can't merge until a push resolves it");
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Conflict");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Conflict");
   await expectAccessible(page);
   // The change above points at the lowest conflict, whose page shows how
   // to resolve it with either tool.
   await tapOrClick(page, conflict.getByRole("link"));
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Change shared");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Change shared");
   await expect(conflict).not.toContainText("below has a conflict too");
   await tapOrClick(page, conflict.getByLabel("jj", { exact: true }));
   await expect(conflict.locator("#conflict-jj")).toContainText("jj bookmark track jj-conflict@origin");
@@ -162,7 +162,7 @@ test("conf_review_08_land_up_to_here_from_a_change_page", async ({ page }, info)
   // The top change lands only with the whole merge request.
   await page.goto(`${url}/changes`);
   await tapOrClick(page, page.getByRole("link", { name: "Part 3" }));
-  await expect(stack(page).locator(".stack-item[aria-current=true]")).toContainText("Part 3");
+  await expect(stack(page).locator("li.graph-node[aria-current=true]")).toContainText("Part 3");
   await expect(page.getByRole("region", { name: "Land up to here" })).toHaveCount(0);
   await tapOrClick(page, stack(page).getByRole("link", { name: "Part 2" }));
   const land = page.getByRole("region", { name: "Land up to here" });

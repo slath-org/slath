@@ -197,6 +197,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- A change's page draws its stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
 - Diffs head each change with its line and function instead of Git's `@@ -10,4 +10,6 @@` ranges.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.
 - Every language Pygments knows is highlighted, Haskell, Scala, Erlang, OCaml, Clojure, Lisp, and Objective-C among them, in files, diffs, and documents.

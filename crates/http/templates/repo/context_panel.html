@@ -7,10 +7,10 @@
 <section class="details-section" aria-labelledby="side-context-heading" id="side-context">
   <h2 id="side-context-heading" class="details-heading">Context</h2>
   <p class="text-secondary">What agents say about how they made these changes. Slath doesn't check it.</p>
-  <ul class="plain-list stack-list">
+  <ul class="plain-list stack-groups">
   {%- for r in context %}
-    <li class="stack-item">
-      <div class="stack-main">
+    <li>
+      <div class="stack-inside">
         {%- if let Some((what, at)) = r.deleted %}
         <p>{% call p::who(ctx, r.uploader) %}{% endcall %} <span class="text-secondary">· <a href="{{ r.href }}">{{ what }}</a> {% call c::time(at) %}{% endcall %}</span></p>
         {%- else %}

@@ -21,7 +21,7 @@ const group = (page: Page) => page.getByRole("region", { name: "Linked merge req
 
 /** The members' references, in order. */
 async function order(page: Page): Promise<string[]> {
-  const items = group(page).locator(".stack-item");
+  const items = group(page).locator("li.graph-node");
   return (await items.locator("a, strong").allInnerTexts()).map((t) => t.trim());
 }
 
@@ -39,7 +39,7 @@ test("conf_agent_07_link_move_and_merge_a_group", async ({ page }, info) => {
   await tapOrClick(page, group(page).getByRole("button", { name: "Link", exact: true }));
   await expect(page.getByText("Linked. The group merges together, in its order.")).toBeVisible();
   expect(await order(page)).toEqual([`alice/demo!${app}`, `alice/demo!${lib}`]);
-  await expect(group(page).locator(".stack-item[aria-current=true]")).toContainText(`alice/demo!${app}`);
+  await expect(group(page).locator("li.graph-node[aria-current=true]")).toContainText(`alice/demo!${app}`);
   // The merge request's own merge form gives way to the group's.
   await expect(page.locator("#merge-form")).toHaveCount(0);
   await expectAccessible(page);
@@ -59,7 +59,7 @@ test("conf_agent_07_link_move_and_merge_a_group", async ({ page }, info) => {
   await expectAccessible(page);
   // The other member's page shows the same group, from its side.
   await page.goto(`/alice/demo/merge-requests/${lib}`);
-  await expect(group(page).locator(".stack-item[aria-current=true]")).toContainText(`alice/demo!${lib}`);
+  await expect(group(page).locator("li.graph-node[aria-current=true]")).toContainText(`alice/demo!${lib}`);
   await expect(group(page)).toContainText("Merged: every merge request landed.");
 });
 
@@ -76,7 +76,7 @@ test("conf_agent_07_link_and_unlink_with_the_keyboard", async ({ page }, info) =
   await page.keyboard.type(`alice/demo!${one}`);
   await page.keyboard.press("Enter");
   await expect(page.getByText("Linked. The group merges together, in its order.")).toBeVisible();
-  await expect(group(page).locator(".stack-item")).toHaveCount(2);
+  await expect(group(page).locator("li.graph-node")).toHaveCount(2);
   // A reference that isn't a merge request is refused in place.
   await group(page).getByText("Link a merge request").focus();
   await page.keyboard.press("Enter");

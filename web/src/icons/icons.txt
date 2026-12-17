@@ -77,6 +77,8 @@ trash-2
 triangle-alert
 unfold-vertical
 user
+user-check
+user-x
 users
 webhook
 wrench

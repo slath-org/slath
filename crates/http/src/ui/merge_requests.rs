@@ -3411,17 +3411,19 @@ struct VersionRow {
 
 /// One change in the stack column.
 struct StackRow {
-    position: usize,
     display_id: String,
     subject: String,
     href: String,
     /// The change shown on the page.
     current: bool,
-    /// Its state in words with a tone, if not simply open: landed, new in
-    /// this revision, unresolved, or conflicted.
-    flags: Vec<(&'static str, String)>,
-    /// Its verdicts that count, in words, with a tone.
-    verdicts: Option<(&'static str, String)>,
+    /// What sets it apart in this revision, as a badge: landed, new, or
+    /// returned; its word and the rest of the sentence ("in revision 3").
+    badge: Option<(&'static str, String)>,
+    /// What blocks it, in words: unresolved, or a conflict jj recorded.
+    problems: Vec<&'static str>,
+    /// Its review in a tone and words: approved, changes requested, or not
+    /// reviewed yet; `None` once it has landed or without a change ID.
+    review: Option<(&'static str, String)>,
     checks: Option<Checks>,
 }
 
@@ -3908,46 +3910,43 @@ async fn stack_rows(
     let rows = stack
         .entries
         .iter()
-        .enumerate()
-        .map(|(i, e)| {
+        .map(|e| {
             let id = e.display_id.clone().unwrap_or_default();
-            let mut flags = Vec::new();
-            if e.change_state.as_deref() == Some("merged") {
-                flags.push(("done", "Landed".to_owned()));
+            let landed = e.change_state.as_deref() == Some("merged");
+            let badge = if landed {
+                Some(("Landed", String::new()))
             } else if m.revisions > 1 {
+                let rest = format!(" in revision {}", m.revisions);
                 match e.outcome {
-                    Outcome::New => {
-                        flags.push(("waiting", format!("New in revision {}", m.revisions)));
-                    }
-                    Outcome::Returned { .. } => {
-                        flags.push(("waiting", format!("Returned in revision {}", m.revisions)));
-                    }
-                    _ => {}
+                    Outcome::New => Some(("New", rest)),
+                    Outcome::Returned { .. } => Some(("Returned", rest)),
+                    _ => None,
                 }
-            }
+            } else {
+                None
+            };
+            let mut problems = Vec::new();
             if e.binding == "unresolved" {
-                flags.push(("blocking", "Unresolved".to_owned()));
+                problems.push("Unresolved");
             }
             if e.conflicted {
-                flags.push(("blocking", "Conflict recorded by jj".to_owned()));
+                problems.push("Conflict recorded by jj");
             }
             let v = verdicts
                 .iter()
                 .find(|v| !id.is_empty() && v.display_id == id);
-            let verdicts = v.and_then(|v| {
-                if !v.blockers.is_empty() {
-                    Some((
-                        "blocking",
-                        format!("Changes requested by {}", v.blockers.join(", ")),
-                    ))
-                } else if !v.approvers.is_empty() {
+            let review = match v {
+                _ if landed || id.is_empty() => None,
+                Some(v) if !v.blockers.is_empty() => Some((
+                    "blocking",
+                    format!("Changes requested by {}", v.blockers.join(", ")),
+                )),
+                Some(v) if !v.approvers.is_empty() => {
                     Some(("done", format!("Approved by {}", v.approvers.join(", "))))
-                } else {
-                    None
                 }
-            });
+                _ => Some(("waiting", "Not reviewed yet".to_owned())),
+            };
             StackRow {
-                position: i + 1,
                 subject: subjects.get(&e.commit_oid).cloned().unwrap_or_default(),
                 href: if id.is_empty() {
                     format!("{base}/changes")
@@ -3956,8 +3955,9 @@ async fn stack_rows(
                 },
                 current: !id.is_empty() && id == shown,
                 display_id: id,
-                flags,
-                verdicts,
+                badge,
+                problems,
+                review,
                 checks: statuses.get(&e.commit_oid).and_then(|s| checks_summary(s)),
             }
         })

@@ -394,8 +394,9 @@ fn conf_review_08_the_ledger_records_each_change_approval() {
     );
 }
 
-/// The stack column of a change page: each `<li class="stack-item">`'s
-/// text with tags removed and spaces folded, bottom first.
+/// The stack column of a change page: each change's node
+/// (`<li class="graph-node">`) as text with tags removed and spaces folded,
+/// bottom first.
 fn stack_column(html: &str) -> Vec<String> {
     let tags = regex::Regex::new(r"<[^>]*>").unwrap();
     let Some(start) = html.find("aria-labelledby=\"stack-heading\"") else {
@@ -405,7 +406,7 @@ fn stack_column(html: &str) -> Vec<String> {
         .find("</ol>")
         .map_or(html.len(), |e| start + e);
     html[start..end]
-        .split("<li class=\"stack-item\"")
+        .split("<li class=\"graph-node\"")
         .skip(1)
         .map(|item| {
             tags.replace_all(&format!("<{item}"), " ")
@@ -442,7 +443,6 @@ fn conf_jj_04_change_pages_show_the_stack_bottom_first() {
         .zip(["Add a", "Add b", "Add c", "Add d"])
         .enumerate()
     {
-        assert!(row.starts_with(&format!("{}. ", i + 1)), "{row}");
         assert!(row.contains(subject), "{row}");
         assert!(row.contains(&ids[i][..8]), "{row}");
     }
@@ -452,7 +452,14 @@ fn conf_jj_04_change_pages_show_the_stack_bottom_first() {
     assert!(second.contains(&format!("<a href=\"{base}{}\">Add a</a>", ids[0])));
     assert!(!second.contains(&format!("<a href=\"{base}{}\">Add b</a>", ids[1])));
     assert!(rows[1].contains("Approved by bob"), "{}", rows[1]);
+    assert!(second.contains("#user-check"), "{second}");
+    assert!(rows[0].contains("Not reviewed yet"), "{}", rows[0]);
     assert!(!rows[0].contains("Approved"), "{}", rows[0]);
+    // The stack builds on the target branch, drawn as its base.
+    assert!(
+        second.contains("Builds on </span><code><bdi class=\"path\">main</bdi></code>"),
+        "{second}"
+    );
     // The two changes added by revision 2 are new in it.
     assert!(rows[2].contains("New in revision 2") && rows[3].contains("New in revision 2"));
     assert!(!rows[0].contains("New in"), "{}", rows[0]);

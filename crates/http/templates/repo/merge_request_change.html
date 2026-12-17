@@ -210,40 +210,42 @@
   {%- if !stack.is_empty() %}
   <section class="details-section" aria-labelledby="stack-heading">
     <h2 id="stack-heading" class="details-heading">Stack</h2>
-    <p class="text-secondary">Bottom first: each change builds on the one before.</p>
-    <ol class="plain-list stack-list">
-    {%- for r in stack %}
-      <li class="stack-item"{% if r.current %} aria-current="true"{% endif %}>
-        <span class="stack-position">{{ r.position }}.</span>
-        <div class="stack-main">
-          {%- if r.current %}
-          <strong>{% if r.subject.is_empty() %}{{ r.display_id }}{% else %}{{ r.subject }}{% endif %}</strong> <span class="visually-hidden">(shown)</span>
-          {%- else %}
-          <a href="{{ r.href }}">{% if r.subject.is_empty() %}Unresolved commit{% else %}{{ r.subject }}{% endif %}</a>
-          {%- endif %}
-          {%- if !r.display_id.is_empty() %}
-          <p class="text-secondary"><code>{{ r.display_id[..8] }}</code></p>
-          {%- endif %}
-          {%- for (tone, text) in r.flags %}
-          {% call m::status_line(ctx, tone.to_string(), text) %}{% endcall %}
-          {%- endfor %}
-          {%- if let Some((tone, text)) = r.verdicts %}
-          {% call m::status_line(ctx, tone.to_string(), text) %}{% endcall %}
-          {%- endif %}
-          {%- if let Some(ch) = r.checks %}
-          {% call m::status_line(ctx, ch.tone.to_string(), ch.text) %}{% endcall %}
-          {%- endif %}
-        </div>
-      </li>
-    {%- endfor %}
-    </ol>
+    <div class="change-graph">
+      <p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Builds on </span><code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code></span></span></p>
+      <ol aria-label="Changes, bottom first">
+      {%- for r in stack %}
+        <li class="graph-node"{% if r.current %} aria-current="true"{% endif %}>
+          {% call m::graph_mark(ctx, "change") %}{% endcall %}
+          <div class="graph-body">
+            {%- if r.current %}
+            <p><strong>{% if r.subject.is_empty() %}{{ r.display_id }}{% else %}{{ r.subject }}{% endif %}</strong> <span class="visually-hidden">(shown)</span></p>
+            {%- else %}
+            <p><a href="{{ r.href }}">{% if r.subject.is_empty() %}Unresolved commit{% else %}{{ r.subject }}{% endif %}</a></p>
+            {%- endif %}
+            <p class="graph-meta">
+              {%- if !r.display_id.is_empty() %}<code data-tip="Change {{ r.display_id }}">{{ r.display_id[..8] }}</code>{% endif %}
+              {%- if let Some((tone, text)) = r.review %}{% call m::graph_pip(ctx, "review", tone.to_string(), text) %}{% endcall %}{% endif %}
+              {%- if let Some(ch) = r.checks %}{% call m::graph_pip(ctx, "checks", ch.tone.to_string(), ch.text) %}{% endcall %}{% endif %}
+              {%- if let Some((word, rest)) = r.badge %}<span class="badge"{% if !rest.is_empty() %} data-tip="{{ word }}{{ rest }}"{% endif %}>{{ word }}{% if !rest.is_empty() %}<span class="visually-hidden">{{ rest }}</span>{% endif %}</span>{% endif -%}
+            </p>
+            {%- for pr in r.problems %}
+            {% call m::status_line(ctx, "blocking", pr) %}{% endcall %}
+            {%- endfor %}
+          </div>
+        </li>
+      {%- endfor %}
+      </ol>
+    </div>
   </section>
   {%- if !removed.is_empty() %}
   <section class="details-section" aria-labelledby="stack-removed-heading">
     <h2 id="stack-removed-heading" class="details-heading">Removed changes</h2>
-    <ul class="plain-list">
+    <ul class="change-graph graph-loose">
     {%- for dd in removed %}
-      <li>{% if dd.display_id == change.display_id %}<strong><code>{{ dd.display_id[..8] }}</code></strong> <span class="visually-hidden">(shown)</span>{% else %}<a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}/changes/{{ dd.display_id }}"><code>{{ dd.display_id[..8] }}</code></a>{% endif %} <span class="text-secondary">removed in revision {{ dd.removed_in }}</span></li>
+      <li class="graph-node graph-removed"{% if dd.display_id == change.display_id %} aria-current="true"{% endif %}>
+        {% call m::graph_mark(ctx, "change") %}{% endcall %}
+        <div class="graph-body"><p class="graph-meta">{% if dd.display_id == change.display_id %}<strong><code>{{ dd.display_id[..8] }}</code></strong> <span class="visually-hidden">(shown)</span>{% else %}<a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}/changes/{{ dd.display_id }}"><code>{{ dd.display_id[..8] }}</code></a>{% endif %} <span>removed in revision {{ dd.removed_in }}</span></p></div>
+      </li>
     {%- endfor %}
     </ul>
   </section>

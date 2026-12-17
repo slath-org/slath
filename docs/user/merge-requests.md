@@ -344,10 +344,15 @@ statuses reported for the shown version's commit, each with who reported
 it. Statuses belong to one commit: a new version starts with none, and an
 earlier version's page says its checks don't count any more.
 
-In a stack of more than one change, the change's page shows the whole
-stack beside it (below it on narrow screens), bottom first: each change's
-subject and ID, whether it landed or is new or returned in this revision, who approves
-it or asks for changes, and its checks. Above the change, the arrows next
+In a stack of more than one change, the change's page draws the whole
+stack beside it (below it on narrow screens) as a graph: the branch it
+builds on, then each change as a square on one line, bottom first, the
+shown one filled. Each change has its subject and ID, a person icon for
+its review (a check when approved, a cross when someone asks for changes,
+plain while no one has reviewed it), an icon for its checks, and a badge
+when it landed or is new or returned in this revision; point at or tap an
+icon to read it in words. A dashed square is a change that a later
+revision removed. Above the change, the arrows next
 to **Change 2 of 6** move down and up the stack, and those next to
 **Version 1 of 3** through the shown change's versions. While focus is on
 the change's page (for example after tabbing to one of these buttons), the
@@ -870,7 +875,8 @@ page, **Linked merge requests** in the details column has **Link a merge
 request**: enter another one like `acme/app!7`, or paste its address. It
 joins at the end; **Move up** and **Move down** change the order, and
 **Unlink this one** takes the page's merge request out. Every member's
-page shows the group with each one's readiness, and its merge box
+page draws the group as a line from the target branch, in merge order,
+with each one's readiness as an icon, and its merge box
 becomes **Merge the group**: once every member is ready and you may merge
 each, **Merge 2 merge requests in order** merges them. Otherwise it says
 which one isn't ready yet.

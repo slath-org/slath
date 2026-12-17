@@ -468,40 +468,41 @@
     {% call m::status_line(ctx, "blocking", why) %}{% endcall %}
     {%- endif %}
     <p class="text-secondary">They merge together, first to last.</p>
-    <ol class="plain-list stack-list">
-    {%- for x in g.members %}
-      <li class="stack-item"{% if x.current %} aria-current="true"{% endif %}>
-        <span class="stack-position">{{ loop.index }}.</span>
-        <div class="stack-main">
-          {%- if x.current %}
-          <strong>{{ x.reference }}</strong> <span class="visually-hidden">(this one)</span>
-          {%- else %}
-          <a href="{{ x.href }}">{{ x.reference }}</a>
-          {%- endif %}
-          <p class="text-secondary"><bdi>{{ crate::ui::title_html(x.title.as_str()) }}</bdi></p>
-          {% call m::status_line(ctx, x.tone.clone(), x.headline) %}{% endcall %}
-          {%- if g.can_edit && (x.up || x.down) %}
-          <div class="cluster">
-            {%- if x.up %}
-            <form method="post" action="{{ here }}/group/move" class="inline-form">
-              <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-              <input type="hidden" name="member" value="{{ x.reference }}">
-              <button type="submit" name="dir" value="up" class="button button-quiet button-icon" data-tip="Move {{ x.reference }} up">{% call m::icon(ctx, "chevron-up") %}{% endcall %}<span class="visually-hidden">Move {{ x.reference }} up</span></button>
-            </form>
-            {%- endif %}
-            {%- if x.down %}
-            <form method="post" action="{{ here }}/group/move" class="inline-form">
-              <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-              <input type="hidden" name="member" value="{{ x.reference }}">
-              <button type="submit" name="dir" value="down" class="button button-quiet button-icon" data-tip="Move {{ x.reference }} down">{% call m::icon(ctx, "chevron-down") %}{% endcall %}<span class="visually-hidden">Move {{ x.reference }} down</span></button>
-            </form>
+    <div class="change-graph">
+      <p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Into </span><code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code></span></span></p>
+      <ol>
+      {%- for x in g.members %}
+        <li class="graph-node"{% if x.current %} aria-current="true"{% endif %}>
+          {% call m::graph_mark(ctx, "change") %}{% endcall %}
+          <div class="graph-body">
+            <p class="graph-meta">
+              {%- if x.current %}<strong>{{ x.reference }}</strong><span class="visually-hidden"> (this one)</span>{% else %}<a href="{{ x.href }}">{{ x.reference }}</a>{% endif %}
+              {%- call m::graph_pip(ctx, "state", x.tone.clone(), x.headline) %}{% endcall -%}
+            </p>
+            <p><bdi>{{ crate::ui::title_html(x.title.as_str()) }}</bdi></p>
+            {%- if g.can_edit && (x.up || x.down) %}
+            <div class="cluster">
+              {%- if x.up %}
+              <form method="post" action="{{ here }}/group/move" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+                <input type="hidden" name="member" value="{{ x.reference }}">
+                <button type="submit" name="dir" value="up" class="button button-quiet button-icon" data-tip="Move {{ x.reference }} up">{% call m::icon(ctx, "chevron-up") %}{% endcall %}<span class="visually-hidden">Move {{ x.reference }} up</span></button>
+              </form>
+              {%- endif %}
+              {%- if x.down %}
+              <form method="post" action="{{ here }}/group/move" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+                <input type="hidden" name="member" value="{{ x.reference }}">
+                <button type="submit" name="dir" value="down" class="button button-quiet button-icon" data-tip="Move {{ x.reference }} down">{% call m::icon(ctx, "chevron-down") %}{% endcall %}<span class="visually-hidden">Move {{ x.reference }} down</span></button>
+              </form>
+              {%- endif %}
+            </div>
             {%- endif %}
           </div>
-          {%- endif %}
-        </div>
-      </li>
-    {%- endfor %}
-    </ol>
+        </li>
+      {%- endfor %}
+      </ol>
+    </div>
     {%- if can_link %}
     <form method="post" action="{{ here }}/group/unlink" class="form-layout">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
