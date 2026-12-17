@@ -584,10 +584,14 @@ Every merge request page opens with a **readiness card**: one headline
 (such as "Ready to merge", "Approval required", or "Conflicts with
 main"), the reason, and the one thing you can do next, chosen for you:
 **Merge**, **Review**, **Ask for review**, **Mark as ready**, or **Resolve
-conflicts**. Below it, each requirement of the target branch is a line
-marked done (✓), waiting (clock, for normal waiting such as missing
-approvals or running checks), or blocking (✗, something must change).
-Open a line to see why and what fixes it. The same card sits again above
+conflicts**. Under the reason, a strip shows each requirement of the
+target branch as a segment: met (green) first, then waiting, then
+blocking (red). Below it, each requirement that isn't met yet is a line
+marked waiting (clock, for normal waiting such as missing approvals or
+running checks) or blocking (✗, something must change); open a line to
+see why and what fixes it. The met ones fold into one line, "4 of 6
+requirements met" or "All 6 requirements are met" (✓), that opens to
+their list. The same card sits again above
 the merge and review forms at the bottom, so you don't have to scroll up.
 The list of open merge requests is grouped by their cards' headlines:
 **Ready to merge** first, so what you can merge now is at the top, then

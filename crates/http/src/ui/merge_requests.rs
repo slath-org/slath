@@ -1690,6 +1690,75 @@ fn wait_chips(
 }
 
 impl Card {
+    /// A requirement keeps a row of its own while it isn't met, or when it
+    /// has evidence to open (unviewed files, owner areas); the other met
+    /// ones fold into one row.
+    fn own_row(&self, r: &slath_service::mr_reviews::Requirement) -> bool {
+        r.tone != "done"
+            || (r.key == "approvals" && !self.unviewed.is_empty())
+            || (r.key == "owners" && !self.owner_areas.is_empty())
+    }
+
+    /// The met requirements folded into one row.
+    fn met(&self) -> Vec<&slath_service::mr_reviews::Requirement> {
+        self.rows.iter().filter(|r| !self.own_row(r)).collect()
+    }
+
+    /// The folded row's words: "All 6 requirements are met" or "4 of 6
+    /// requirements met".
+    fn met_summary(&self) -> String {
+        let (met, all) = (self.met().len(), self.rows.len());
+        if met == all {
+            format!(
+                "All {all} requirement{} met",
+                if all == 1 { " is" } else { "s are" }
+            )
+        } else {
+            format!("{met} of {all} requirements met")
+        }
+    }
+
+    /// The requirement strip (Weave: ReadinessStrip): one segment per
+    /// requirement, met first, then waiting, then blocking, as
+    /// `(tone, x, width)` in a 100-wide box with a gap between segments.
+    fn strip(&self) -> Vec<(&'static str, f64, f64)> {
+        const GAP: f64 = 1.5;
+        let n = self.rows.len();
+        if n < 2 {
+            return Vec::new();
+        }
+        #[allow(clippy::cast_precision_loss)] // a handful of requirements
+        let width = (100.0 - GAP * (n - 1) as f64) / n as f64;
+        let mut tones: Vec<&'static str> = ["done", "waiting", "blocking"]
+            .into_iter()
+            .flat_map(|t| {
+                self.rows
+                    .iter()
+                    .filter(move |r| r.tone == t)
+                    .map(move |_| t)
+            })
+            .collect();
+        tones.extend(
+            self.rows
+                .iter()
+                .filter(|r| !matches!(r.tone, "done" | "waiting" | "blocking"))
+                .map(|_| "waiting"),
+        );
+        tones
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| {
+                #[allow(clippy::cast_precision_loss)]
+                let x = i as f64 * (width + GAP);
+                (
+                    t,
+                    (x * 100.0).round() / 100.0,
+                    (width * 100.0).round() / 100.0,
+                )
+            })
+            .collect()
+    }
+
     /// The folded row of the checks that don't apply: "Not required here:
     /// ci/db, ci/web".
     fn skipped_summary(&self) -> String {

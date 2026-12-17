@@ -2316,6 +2316,25 @@ a.label-chip:hover {
 .readiness-bar-track .tone-unknown {
   fill: var(--control-border);
 }
+/* The readiness card's requirements at a glance: a segment each, met
+   first, then waiting, then blocking. It repeats the rows below, so it's
+   hidden from screen readers. */
+.readiness-strip {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 16rem;
+  block-size: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+.readiness-strip .tone-done {
+  fill: var(--success);
+}
+.readiness-strip .tone-waiting {
+  fill: var(--control-border);
+}
+.readiness-strip .tone-blocking {
+  fill: var(--error);
+}
 .readiness-bar-legend {
   display: flex;
   flex-wrap: wrap;
