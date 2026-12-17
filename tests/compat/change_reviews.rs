@@ -618,7 +618,7 @@ fn conf_review_04_change_pages_show_checks_per_version() {
     assert!(!rows[0].contains("passed"), "{}", rows[0]);
     let checks = checks_section(&now);
     assert!(
-        checks.contains("No statuses reported for version 2."),
+        checks.contains("No checks reported for version 2."),
         "{checks}"
     );
     assert!(!checks.contains("ci/build"), "{checks}");

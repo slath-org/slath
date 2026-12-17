@@ -45,7 +45,7 @@
   <li class="timeline-comment">
     <article aria-label="Description">
       <header class="comment-header">{% if let Some(a) = h.mr.author %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary">wrote {% call c::time(h.created) %}{% endcall %}</span></header>
-      <div class="markdown" hx-ignore>{% if body_empty %}<p class="empty-state">No description.</p>{% else %}{{ body_html }}{% endif %}</div>
+      <div class="markdown" hx-ignore>{% if body_empty %}{% call msg::empty("No description.") %}{% endcall %}{% else %}{{ body_html }}{% endif %}</div>
     </article>
   </li>
   {%- for item in timeline %}
@@ -443,7 +443,7 @@
   <section class="details-section" aria-labelledby="side-checks">
     <h2 id="side-checks" class="details-heading">Checks</h2>
     {%- if statuses.is_empty() %}
-    {%- call msg::empty("No statuses reported.") %}{% endcall %}
+    {%- call msg::empty("No checks reported.") %}{% endcall %}
     {%- else %}
     {% include "repo/statuses.html" %}
     {%- endif %}
@@ -541,7 +541,7 @@
     {%- if let Some((name, how)) = acc.person %}
     <p>{% call p::account(ctx, name) %}{% endcall %} <span class="text-secondary">({{ how }})</span></p>
     {%- else %}
-    <p>Nobody yet.</p>
+    {%- call msg::empty("Nobody yet.") %}{% endcall %}
     {%- endif %}
     {%- if acc.actions.answer %}
     <p>Offered to you. If you accept, you answer for it, and your approval no longer counts for it.</p>
@@ -613,7 +613,11 @@
   </section>
   <section class="details-section" aria-labelledby="side-milestone">
     <h2 id="side-milestone" class="details-heading">Milestone</h2>
-    <p{% if milestone.is_none() %} class="text-secondary"{% endif %}>{% if let Some(ms) = milestone %}{{ ms }}{% else %}None{% endif %}</p>
+    {%- if let Some(ms) = milestone %}
+    <p><a href="/{{ header.namespace }}/{{ header.name }}/milestones">{{ ms }}</a></p>
+    {%- else %}
+    {%- call msg::empty("No milestone.") %}{% endcall %}
+    {%- endif %}
   </section>
 </aside>
 </div>

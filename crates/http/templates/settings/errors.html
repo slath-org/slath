@@ -1,10 +1,8 @@
+{#- A failed form's summary from its field errors (Weave: error summary). -#}
 {%- if !errors.is_empty() %}
-<div class="error-summary" role="alert" tabindex="-1" data-error-summary>
-  <h2>There is a problem</h2>
-  <ul>
+{%- call msg::error_summary() %}
   {%- for e in errors %}
     <li><a href="#{{ e.field }}">{{ e.message }}</a></li>
   {%- endfor %}
-  </ul>
-</div>
+{%- endcall %}
 {%- endif %}

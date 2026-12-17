@@ -89,7 +89,7 @@
   <label for="{{ id }}">{{ label }}</label>
   <div class="input-with-button">
     <input id="{{ id }}" type="text" value="{{ value }}" readonly spellcheck="false" autocomplete="off">
-    <button type="button" class="button button-icon" data-copy="{{ id }}" hidden>{% call m::icon(ctx, "copy") %}{% endcall %}<span class="visually-hidden">{{ copy_label }}</span></button>
+    <button type="button" class="button button-icon" data-copy="{{ id }}" data-tip="{{ copy_label }}" hidden>{% call m::icon(ctx, "copy") %}{% endcall %}<span class="visually-hidden">{{ copy_label }}</span></button>
   </div>
 </div>
 {%- endmacro -%}

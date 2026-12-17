@@ -12,7 +12,7 @@
 {% include "bots_freeze.html" %}
 {%- endif %}
 {%- if bots.is_empty() %}
-{%- call msg::empty("No bots.") %}{% endcall %}
+{%- call msg::empty("No bots yet.") %}{% endcall %}
 {%- else %}
 {%- let admin_view = true %}
 {% include "bots_table.html" %}

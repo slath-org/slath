@@ -194,7 +194,7 @@
     <p class="hint">{% if change.state == "removed" %}On version {{ shown.number }}. This change isn't in the current revision, so they don't count.{% else %}On version {{ shown.number }}, not the current version {{ change.versions.len() }}, so they don't count.{% endif %}</p>
     {%- endif %}
     {%- if statuses.is_empty() %}
-    {%- call msg::empty("No statuses reported for version " ~ shown.number ~ ".") %}{% endcall %}
+    {%- call msg::empty("No checks reported for version " ~ shown.number ~ ".") %}{% endcall %}
     {%- else %}
     {% include "repo/statuses.html" %}
     {%- endif %}

@@ -9,7 +9,7 @@
 {%- call msg::saved(sm) %}{% endcall %}
 {%- endif %}
 {%- if repos.is_empty() %}
-{%- call msg::empty("No repositories.") %}{% endcall %}
+{%- call msg::empty("No repositories yet.") %}{% endcall %}
 {%- else %}
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="repos-caption">
 <table class="table table-records">

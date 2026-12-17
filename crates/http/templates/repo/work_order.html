@@ -115,7 +115,7 @@
 <section class="section" aria-labelledby="mrs-heading">
   <h2 id="mrs-heading">Merge requests</h2>
   {%- if mrs.is_empty() %}
-  {%- call msg::empty("None yet. The bot opens them from branches under " ~ prefix ~ ".") %}{% endcall %}
+  {%- call msg::empty("No merge requests yet. The bot opens them from branches under " ~ prefix ~ ".") %}{% endcall %}
   {%- else %}
   <ul class="item-list">
     {%- for (href, n, title, st) in mrs %}

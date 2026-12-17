@@ -34,7 +34,7 @@
 {%- else if refs.is_empty() && filtered %}
 {%- call msg::empty("No tags match.") %}{% endcall %}
 {%- else if refs.is_empty() %}
-{%- call msg::empty("None yet.") %}{% endcall %}
+{%- call msg::empty(self.none_yet()) %}{% endcall %}
 {%- else %}
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="refs-caption">
 <table class="table table-records">

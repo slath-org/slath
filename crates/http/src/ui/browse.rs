@@ -1429,6 +1429,13 @@ struct RefsPage {
     any: bool,
 }
 
+impl RefsPage {
+    /// The empty list's sentence: "No tags yet."
+    fn none_yet(&self) -> String {
+        format!("No {} yet.", self.heading.to_lowercase())
+    }
+}
+
 /// The filter of the Tags page.
 #[derive(Deserialize, Default, Clone)]
 pub struct TagsQuery {

@@ -22,7 +22,7 @@
   {%- endif %}
 </div>
 {%- if diff.truncated %}
-<div class="notice" role="note"><p>This diff is too large to show completely. Some files or lines are omitted.</p></div>
+{%- call msg::notice() %}<p>This diff is too large to show completely. Some files or lines are omitted.</p>{% endcall %}
 {%- endif %}
 {%- if let Some(_) = diff.only %}
 <p><a href="{{ diff.href }}#diff">Show all files</a></p>
