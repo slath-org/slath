@@ -251,18 +251,18 @@ fn conf_jj_06_drop_return_and_reorder_in_git() {
     };
     let tab = page("/changes");
     assert!(
-        tab.contains("Returned in revision 4, after it was removed in revision 2."),
+        tab.contains("data-tip=\"Returned in revision 4, after it was removed in revision 2\""),
         "{tab}"
     );
     assert_eq!(
-        tab.matches("Unchanged in revision 4: the same patch.")
+        tab.matches("data-tip=\"Unchanged in revision 4: the same patch\"")
             .count(),
         2,
         "{tab}"
     );
     assert!(
         tab.contains(&format!(
-            "<code>{}</code></a> <span class=\"text-secondary\">removed in revision 4</span>",
+            "<code>{}</code></a> <span>removed in revision 4</span>",
             short(&other)
         )),
         "{tab}"

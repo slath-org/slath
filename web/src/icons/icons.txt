@@ -78,6 +78,7 @@ triangle-alert
 unfold-vertical
 user
 user-check
+user-search
 user-x
 users
 webhook

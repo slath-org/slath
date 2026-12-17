@@ -220,7 +220,7 @@
             {%- if r.current %}
             <p><strong>{% if r.subject.is_empty() %}{{ r.display_id }}{% else %}{{ r.subject }}{% endif %}</strong> <span class="visually-hidden">(shown)</span></p>
             {%- else %}
-            <p><a href="{{ r.href }}">{% if r.subject.is_empty() %}Unresolved commit{% else %}{{ r.subject }}{% endif %}</a></p>
+            <p><a class="graph-title" href="{{ r.href }}">{% if r.subject.is_empty() %}Unresolved commit{% else %}{{ r.subject }}{% endif %}</a></p>
             {%- endif %}
             <p class="graph-meta">
               {%- if !r.display_id.is_empty() %}<code data-tip="Change {{ r.display_id }}">{{ r.display_id[..8] }}</code>{% endif %}

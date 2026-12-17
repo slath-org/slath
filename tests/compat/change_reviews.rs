@@ -449,8 +449,14 @@ fn conf_jj_04_change_pages_show_the_stack_bottom_first() {
     // The shown change is marked and not a link; the others are links.
     assert!(rows[1].contains("(shown)"), "{}", rows[1]);
     let base = format!("/alice/demo/merge-requests/{n}/changes/");
-    assert!(second.contains(&format!("<a href=\"{base}{}\">Add a</a>", ids[0])));
-    assert!(!second.contains(&format!("<a href=\"{base}{}\">Add b</a>", ids[1])));
+    assert!(second.contains(&format!(
+        "<a class=\"graph-title\" href=\"{base}{}\">Add a</a>",
+        ids[0]
+    )));
+    assert!(!second.contains(&format!(
+        "<a class=\"graph-title\" href=\"{base}{}\">Add b</a>",
+        ids[1]
+    )));
     assert!(rows[1].contains("Approved by bob"), "{}", rows[1]);
     assert!(second.contains("#user-check"), "{second}");
     assert!(rows[0].contains("Not reviewed yet"), "{}", rows[0]);
@@ -643,7 +649,7 @@ fn conf_jj_04_changes_and_files_tabs_and_their_old_addresses() {
     assert_eq!(stack.status, 200);
     assert!(stack.body.contains(">2 changes<"), "{}", stack.body);
     assert!(stack.body.contains(&format!(
-        "<a class=\"item-title\" href=\"{mr}/changes/{}\">Add a</a>",
+        "<a class=\"graph-title\" href=\"{mr}/changes/{}\">Add a</a>",
         ids[0]
     )));
     for (href, label) in [("changes", "Changes"), ("files", "Files")] {

@@ -43,7 +43,7 @@ test("conf_agent_27_an_effect_shows_its_after_image", async ({ page }, testInfo)
   }
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Underline links for ${p}`);
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
-  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] .item-list > li a.item-title").first());
+  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title").first());
   await tapOrClick(page, page.getByRole("link", { name: /^(Write a brief|Edit the brief)$/ }));
   await page.getByRole("group", { name: "Motivation", exact: true }).getByRole("textbox", { name: /^(Text|Motivation 1)$/ }).fill("Links were hard to see");
   await page.getByLabel("Kind", { exact: true }).selectOption("effect");

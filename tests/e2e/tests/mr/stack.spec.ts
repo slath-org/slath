@@ -30,7 +30,7 @@ async function shown(page: Page): Promise<string> {
 /** Keyboard alone: Tab to the step buttons, then j, k, and Enter. */
 async function byKeyboard(page: Page, url: string): Promise<void> {
   await page.goto(`${url}/changes`);
-  const first = await page.locator("section[aria-labelledby=changes-heading] a.item-title").first().getAttribute("href");
+  const first = await page.locator("section[aria-labelledby=changes-heading] a.graph-title").first().getAttribute("href");
   await page.goto(first ?? "");
   await expect(stack(page).locator("li.graph-node")).toHaveCount(5);
   expect(await shown(page)).toBe("Step 1");
@@ -67,7 +67,7 @@ async function byKeyboard(page: Page, url: string): Promise<void> {
 /** Taps (touch cells) or clicks on the same buttons and the stack. */
 async function byPointer(page: Page, url: string): Promise<void> {
   await page.goto(`${url}/changes`);
-  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] a.item-title").first());
+  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] a.graph-title").first());
   expect(await shown(page)).toBe("Step 1");
   for (const step of ["Step 2", "Step 3", "Step 4", "Step 5"]) {
     await tapOrClick(page, page.getByRole("link", { name: "Next change" }));
@@ -103,11 +103,11 @@ test("conf_jj_06_outcomes_on_the_changes_tab_and_change_pages", async ({ page })
   const url = new URL(page.url()).pathname;
   await page.goto(`${url}/changes`);
   const changes = page.locator("section[aria-labelledby=changes-heading]");
-  await expect(changes.locator(".item-row").nth(0)).toContainText("Unchanged in revision 3: the same patch.");
-  await expect(changes.locator(".item-row").nth(1)).toContainText(
+  await expect(changes.locator("li.graph-node").nth(0)).toContainText("Unchanged in revision 3: the same patch.");
+  await expect(changes.locator("li.graph-node").nth(1)).toContainText(
     "Returned in revision 3, after it was removed in revision 2.",
   );
-  await expect(changes.locator(".item-row").nth(2)).toContainText("New in revision 3.");
+  await expect(changes.locator("li.graph-node").nth(2)).toContainText("New in revision 3.");
   const removed = page.locator("section[aria-labelledby=removed-heading]");
   await expect(removed).toContainText("removed in revision 3");
   await expectAccessible(page);
@@ -171,7 +171,7 @@ test("conf_review_08_land_up_to_here_from_a_change_page", async ({ page }, info)
   await land.getByLabel("Land with").selectOption("rebase");
   await tapOrClick(page, land.getByRole("button", { name: "Land 2 changes" }));
   await expect(page.getByText("Landed. The rest of the stack is a new revision on the new target.")).toBeVisible();
-  await expect(page.locator("section[aria-labelledby=changes-heading] .item-row")).toHaveCount(1);
+  await expect(page.locator("section[aria-labelledby=changes-heading] li.graph-node")).toHaveCount(1);
   await expect(page.locator("section[aria-labelledby=changes-heading]")).toContainText("Part 3");
   await expectAccessible(page);
   // The timeline says what landed.
@@ -184,7 +184,7 @@ test("conf_agent_15_comparing_versions_shows_how_the_description_changed", async
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.getByRole("link", { name: "Description fixture" }));
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
-  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] .item-list > li a.item-title").first());
+  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title").first());
   await tapOrClick(page, page.getByRole("link", { name: "Compare with version 2" }));
   const section = page.getByRole("region", { name: "Description changed" });
   await expect(section).toContainText("Removed: Add notes");
@@ -209,7 +209,7 @@ test("conf_agent_15_a_brief_written_on_its_page_shows_on_the_change", async ({ p
   }
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`Add a briefed note for ${p}`);
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
-  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] .item-list > li a.item-title").first());
+  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title").first());
   // A retried test finds its first brief and edits it.
   await tapOrClick(page, page.getByRole("link", { name: /^(Write a brief|Edit the brief)$/ }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/brief .*change [k-z]{8}$/);

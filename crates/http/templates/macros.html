@@ -40,13 +40,13 @@
 {%- if kind == "base" %}<span class="graph-mark graph-mark-base">{% call icon(ctx, "git-branch") %}{% endcall %}</span>{% else %}<span class="graph-mark graph-mark-{{ kind }}" aria-hidden="true"></span>{% endif -%}
 {%- endmacro -%}
 {#- A node's review or checks state as one icon (Weave: graph pip): a
-    person for the review (approved, changes requested, not reviewed yet),
-    a circle or clock for the checks. The shapes differ by state, so color
+    person for the review (checked: approved, crossed: changes requested,
+    a magnifier: not reviewed yet), a circle or clock for the checks. The shapes differ by state, so color
     only adds to them; the words are its tooltip and, for screen readers,
     its text. -#}
 {%- macro graph_pip(ctx, what, tone, text) -%}
 <span class="graph-pip tone-{{ tone }}" data-tip="{{ text }}">
-{%- if what == "review" %}{% if tone == "done" %}{% call icon(ctx, "user-check") %}{% endcall %}{% else if tone == "blocking" %}{% call icon(ctx, "user-x") %}{% endcall %}{% else %}{% call icon(ctx, "user") %}{% endcall %}{% endif %}
+{%- if what == "review" %}{% if tone == "done" %}{% call icon(ctx, "user-check") %}{% endcall %}{% else if tone == "blocking" %}{% call icon(ctx, "user-x") %}{% endcall %}{% else %}{% call icon(ctx, "user-search") %}{% endcall %}{% endif %}
 {%- else %}{% if tone == "done" %}{% call icon(ctx, "circle-check") %}{% endcall %}{% else if tone == "blocking" %}{% call icon(ctx, "circle-x") %}{% endcall %}{% else %}{% call icon(ctx, "clock") %}{% endcall %}{% endif %}{% endif -%}
 <span class="visually-hidden">{{ text }}.</span></span>
 {%- endmacro -%}

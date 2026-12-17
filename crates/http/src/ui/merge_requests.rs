@@ -2939,20 +2939,21 @@ async fn view(
     .await
 }
 
-/// What revision `rev` did to a change, for its row: `None` for the first
-/// revision, where everything is new, and for unresolved commits, which
-/// say so themselves.
-fn outcome_text(o: Outcome, rev: i32) -> Option<String> {
+/// What revision `rev` did to a change, for its row: a word for its badge
+/// and the rest of the sentence. `None` for the first revision, where
+/// everything is new, and for unresolved commits, which say so themselves.
+fn outcome_text(o: Outcome, rev: i32) -> Option<(&'static str, String)> {
     if rev < 2 {
         return None;
     }
     Some(match o {
-        Outcome::New => format!("New in revision {rev}"),
-        Outcome::Unchanged => format!("Unchanged in revision {rev}: the same patch"),
-        Outcome::Updated => format!("Updated in revision {rev}"),
-        Outcome::Returned { removed_in } => {
-            format!("Returned in revision {rev}, after it was removed in revision {removed_in}")
-        }
+        Outcome::New => ("New", format!(" in revision {rev}")),
+        Outcome::Unchanged => ("Unchanged", format!(" in revision {rev}: the same patch")),
+        Outcome::Updated => ("Updated", format!(" in revision {rev}")),
+        Outcome::Returned { removed_in } => (
+            "Returned",
+            format!(" in revision {rev}, after it was removed in revision {removed_in}"),
+        ),
         Outcome::Unresolved => return None,
     })
 }
@@ -2962,12 +2963,41 @@ struct ChangeRow {
     commit: CommitRow,
     /// The commit's statuses in one: tone and words ("2 passed").
     checks: Option<(&'static str, String)>,
+    /// Its change's review in a tone and words, as in the stack column.
+    review: Option<(&'static str, String)>,
     entry: Option<StackEntry>,
-    /// What this revision did to its change ("Updated in revision 3").
-    outcome: Option<String>,
+    /// What this revision did to its change: the badge's word and the rest
+    /// of the sentence ("Updated", " in revision 3").
+    outcome: Option<(&'static str, String)>,
     /// What the commit can be rebound to: (value, label); `""` is a new
     /// change.
     options: Vec<(String, String)>,
+    /// Its change's page, or the commit's without a change.
+    href: String,
+}
+
+impl ChangeRow {
+    /// Its change's ID, if it has one.
+    fn change_id(&self) -> Option<&str> {
+        self.entry.as_ref().and_then(|e| e.display_id.as_deref())
+    }
+
+    /// Its commit's change is unresolved: the form that resolves it stays
+    /// open.
+    fn unresolved(&self) -> bool {
+        self.entry
+            .as_ref()
+            .is_some_and(|e| e.binding == "unresolved")
+    }
+
+    /// Its mark in the graph: a change, or a commit tracked as none.
+    fn mark(&self) -> &'static str {
+        if self.change_id().is_some() {
+            "change"
+        } else {
+            "commit"
+        }
+    }
 }
 
 #[derive(Template)]
@@ -3009,6 +3039,7 @@ async fn stack_page(
     let can = m.state == "open" && slath_service::Services::can_rebind(subject, &a, &m);
     let oids: Vec<String> = commits.iter().map(|c| c.oid.clone()).collect();
     let statuses = state.services.statuses_of_commits(&m, &oids).await?;
+    let verdicts = state.services.mr_change_verdicts(&a, &m).await?;
     let rows = commits
         .into_iter()
         .map(|c| {
@@ -3057,8 +3088,26 @@ async fn stack_page(
                     ("done", format!("{} checks passed", list.len()))
                 }
             });
+            let review = entry
+                .as_ref()
+                .and_then(|e| e.display_id.as_deref())
+                .filter(|_| {
+                    entry.as_ref().and_then(|e| e.change_state.as_deref()) != Some("merged")
+                })
+                .map(|id| review_of(verdicts.iter().find(|v| v.display_id == id)));
+            let href = match entry.as_ref().and_then(|e| e.display_id.as_deref()) {
+                Some(id) => mr_url(
+                    &a.repo.namespace,
+                    &a.repo.name,
+                    m.number,
+                    &format!("/changes/{id}"),
+                ),
+                None => format!("/{}/{}/commit/{}", a.repo.namespace, a.repo.name, c.oid),
+            };
             ChangeRow {
                 checks,
+                review,
+                href,
                 commit: c,
                 outcome: entry
                     .as_ref()
@@ -3932,20 +3981,8 @@ async fn stack_rows(
             if e.conflicted {
                 problems.push("Conflict recorded by jj");
             }
-            let v = verdicts
-                .iter()
-                .find(|v| !id.is_empty() && v.display_id == id);
-            let review = match v {
-                _ if landed || id.is_empty() => None,
-                Some(v) if !v.blockers.is_empty() => Some((
-                    "blocking",
-                    format!("Changes requested by {}", v.blockers.join(", ")),
-                )),
-                Some(v) if !v.approvers.is_empty() => {
-                    Some(("done", format!("Approved by {}", v.approvers.join(", "))))
-                }
-                _ => Some(("waiting", "Not reviewed yet".to_owned())),
-            };
+            let review = (!landed && !id.is_empty())
+                .then(|| review_of(verdicts.iter().find(|v| v.display_id == id)));
             StackRow {
                 subject: subjects.get(&e.commit_oid).cloned().unwrap_or_default(),
                 href: if id.is_empty() {
@@ -3963,6 +4000,21 @@ async fn stack_rows(
         })
         .collect();
     Ok((rows, stack.removed))
+}
+
+/// A change's review in a tone and words, from its verdicts that count:
+/// changes requested, approved, or not reviewed yet.
+fn review_of(v: Option<&slath_service::mr_reviews::ChangeVerdicts>) -> (&'static str, String) {
+    match v {
+        Some(v) if !v.blockers.is_empty() => (
+            "blocking",
+            format!("Changes requested by {}", v.blockers.join(", ")),
+        ),
+        Some(v) if !v.approvers.is_empty() => {
+            ("done", format!("Approved by {}", v.approvers.join(", ")))
+        }
+        _ => ("waiting", "Not reviewed yet".to_owned()),
+    }
 }
 
 /// The rows of a change's list of versions: author, age, and patch size

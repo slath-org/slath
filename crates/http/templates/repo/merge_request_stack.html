@@ -22,27 +22,25 @@
 {%- else %}
 <section class="section" aria-labelledby="changes-heading">
 <h2 id="changes-heading">{{ rows.len() }} {% if whole %}commit{% if rows.len() != 1 %}s{% endif %}{% else %}change{% if rows.len() != 1 %}s{% endif %}{% endif %}</h2>
-<ol class="item-list">
+<div class="change-graph change-graph-wide">
+<p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Builds on </span><code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code></span></span></p>
+<ol>
 {%- for r in rows %}
-  <li class="item-row">
-    <div class="item-main">
-      <a class="item-title" href="{% if let Some(e) = r.entry %}{% if let Some(id) = e.display_id %}{{ mr_base }}/changes/{{ id }}{% else %}/{{ header.namespace }}/{{ header.name }}/commit/{{ r.commit.oid }}{% endif %}{% else %}/{{ header.namespace }}/{{ header.name }}/commit/{{ r.commit.oid }}{% endif %}">{{ r.commit.subject }}</a>
-      <p class="item-meta text-secondary">
-        {%- if let Some(e) = r.entry %}{% if let Some(id) = e.display_id %}Change <code class="change-id" data-tip="Change {{ id }}">{{ id[..8] }}</code> · {% endif %}{% endif -%}
-        {% call p::git_identity(ctx, r.commit.author, r.commit.author_account) %}{% endcall %} · {% call c::time(r.commit.time) %}{% endcall %} · {% call c::hash(r.commit.oid, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ r.commit.oid) %}{% endcall %}
-        {%- if let Some(e) = r.entry %}{% if !e.also_in.is_empty() %} · Also in {% for o in e.also_in %}<a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ o }}">!{{ o }}</a>{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}{% endif -%}
+  <li class="graph-node">
+    {% call m::graph_mark(ctx, r.mark()) %}{% endcall %}
+    <div class="graph-body">
+      <p><a class="graph-title" href="{{ r.href }}">{{ r.commit.subject }}</a></p>
+      <p class="graph-meta">
+        {%- if let Some(e) = r.entry %}{% if let Some(id) = e.display_id %}<code class="change-id" data-tip="Change {{ id }}">{{ id[..8] }}</code>{% endif %}{% endif %}
+        {%- if let Some((tone, text)) = r.review %}{% call m::graph_pip(ctx, "review", tone.to_string(), text) %}{% endcall %}{% endif %}
+        {%- if let Some((tone, text)) = r.checks %}{% call m::graph_pip(ctx, "checks", tone.to_string(), text) %}{% endcall %}{% endif %}
+        {%- if let Some((word, rest)) = r.outcome %}<span class="badge" data-tip="{{ word }}{{ rest }}">{{ word }}<span class="visually-hidden">{{ rest }}.</span></span>{% endif %}
+        <span>{% call p::git_identity(ctx, r.commit.author, r.commit.author_account) %}{% endcall %} · {% call c::time(r.commit.time) %}{% endcall %} · {% call c::hash(r.commit.oid, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ r.commit.oid) %}{% endcall %}</span>
+        {%- if let Some(e) = r.entry %}{% if !e.also_in.is_empty() %}<span>Also in {% for o in e.also_in %}<a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ o }}">!{{ o }}</a>{% if !loop.last %}, {% endif %}{% endfor %}</span>{% endif %}{% endif -%}
       </p>
-      {%- if let Some(o) = r.outcome %}
-      <p class="change-note text-secondary">{{ o }}.</p>
-      {%- endif %}
       {%- if let Some(e) = r.entry %}
       {%- if e.binding == "unresolved" %}{% call m::status_line(ctx, "blocking", "Unresolved") %}{% endcall %}{% endif %}
       {%- if e.conflicted %}{% call m::status_line(ctx, "blocking", "Conflict recorded by jj") %}{% endcall %}{% endif %}
-      {%- endif %}
-      {%- if let Some((tone, text)) = r.checks %}
-      {% call m::status_line(ctx, tone.to_string(), text) %}{% endcall %}
-      {%- endif %}
-      {%- if let Some(e) = r.entry %}
       {%- if e.binding == "unresolved" %}
       <p class="change-note">{% if e.reason.as_deref() == Some("duplicate-id") %}Another commit of this revision has the same ID.{% else %}This commit's IDs name {{ e.candidates.len() }} different changes.{% endif %}</p>
       {%- else if e.binding == "new" && !e.candidates.is_empty() %}
@@ -50,6 +48,7 @@
       {%- endif %}
       {%- endif %}
       {%- if !r.options.is_empty() %}
+      {%- if r.unresolved() %}
       <form method="post" action="{{ mr_base }}/stack/{% if let Some(e) = r.entry %}{{ e.position }}{% endif %}/bind" class="cluster change-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
         <label class="visually-hidden" for="change-{{ loop.index }}">Change for {{ r.commit.short }}</label>
@@ -60,20 +59,35 @@
         </select>
         <button type="submit" class="button">Apply</button>
       </form>
+      {%- else %}
+      {%- call d::disclosure(ctx, "Match it differently") %}
+      <form method="post" action="{{ mr_base }}/stack/{% if let Some(e) = r.entry %}{{ e.position }}{% endif %}/bind" class="cluster change-form">
+        <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+        <label class="visually-hidden" for="change-{{ loop.index }}">Change for {{ r.commit.short }}</label>
+        <select id="change-{{ loop.index }}" name="change">
+          {%- for (v, label) in r.options %}
+          <option value="{{ v }}">{{ label }}</option>
+          {%- endfor %}
+        </select>
+        <button type="submit" class="button">Apply</button>
+      </form>
+      {%- endcall %}
+      {%- endif %}
       {%- endif %}
     </div>
   </li>
 {%- endfor %}
 </ol>
+</div>
 </section>
 {%- endif %}
 {%- if !removed.is_empty() %}
 <section class="section" aria-labelledby="removed-heading">
 <h2 id="removed-heading">Removed changes</h2>
 <p class="text-secondary">Not in the current revision: abandoned, squashed, or rewritten without an ID.</p>
-<ul class="plain-list">
+<ul class="change-graph graph-loose">
 {%- for dd in removed %}
-  <li><a href="{{ mr_base }}/changes/{{ dd.display_id }}" data-tip="Change {{ dd.display_id }}"><code>{{ dd.display_id[..8] }}</code></a> <span class="text-secondary">removed in revision {{ dd.removed_in }}</span></li>
+  <li class="graph-node graph-removed">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p class="graph-meta"><a href="{{ mr_base }}/changes/{{ dd.display_id }}" data-tip="Change {{ dd.display_id }}"><code>{{ dd.display_id[..8] }}</code></a> <span>removed in revision {{ dd.removed_in }}</span></p></div></li>
 {%- endfor %}
 </ul>
 </section>

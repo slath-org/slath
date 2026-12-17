@@ -67,10 +67,10 @@ async function walk(page: Page, kind: string, project: string): Promise<Record<s
   await expectAccessible(page);
   // The commits tab: one change per commit, in jj's format.
   await page.goto(`${url}/changes`);
-  const rows = page.locator("section[aria-labelledby=changes-heading] .item-list > li");
+  const rows = page.locator("section[aria-labelledby=changes-heading] li.graph-node");
   await expect(rows).toHaveCount(2);
   await expect(rows.locator(".change-id")).toHaveText([/^[k-z]{8}$/, /^[k-z]{8}$/]);
-  state.commits = await texts(page, "section[aria-labelledby=changes-heading] .item-list > li", kind, project);
+  state.commits = await texts(page, "section[aria-labelledby=changes-heading] li.graph-node", kind, project);
   // 6. Review: the file tree, viewed marks, threads, and the navigation.
   await page.goto(`${url}/files`);
   const tree = page.getByRole("navigation", { name: "Changed files" });

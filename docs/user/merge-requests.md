@@ -268,13 +268,18 @@ each push, for example "rebased onto main, 2 changes modified, 1 added,
 **Unresolved commits** block merging: a commit whose header and trailer
 name different changes, or two commits with the same ID. The author, or
 anyone who can push the source branch, picks a change for each of them on
-the Changes tab. The choice is kept for the next pushes.
+the Changes tab. The choice is kept for the next pushes. A change that was
+matched and could be matched otherwise (split into a new change, or
+continuing a removed one) offers that under **Match it differently**.
 
-After the first revision, the Changes tab says what the latest push did to
-each change: **New**, **Updated**, **Unchanged** (the same patch, so
-there's nothing new to review), or **Returned** (with the revision that had
-removed it). Removed changes are listed below the stack with the revision
-that removed them; their pages stay, with all their versions and comments.
+The Changes tab draws the stack as the stack column on a change's page
+does (see below): the target branch, then each change with its ID, icons
+for its review and checks, its author, and its commit. After the first
+revision, a badge says what the latest push did to each change: **New**,
+**Updated**, **Unchanged** (the same patch, so there's nothing new to
+review), or **Returned**; point at or tap it for the revision. Removed
+changes are dashed squares below the stack with the revision that removed
+them; their pages stay, with all their versions and comments.
 
 Each change's title leads to its page. It lists the change's
 versions, each with its revision, author, age, commit, size (files and
@@ -349,7 +354,7 @@ stack beside it (below it on narrow screens) as a graph: the branch it
 builds on, then each change as a square on one line, bottom first, the
 shown one filled. Each change has its subject and ID, a person icon for
 its review (a check when approved, a cross when someone asks for changes,
-plain while no one has reviewed it), an icon for its checks, and a badge
+a magnifier while no one has reviewed it), an icon for its checks, and a badge
 when it landed or is new or returned in this revision; point at or tap an
 icon to read it in words. A dashed square is a change that a later
 revision removed. Above the change, the arrows next

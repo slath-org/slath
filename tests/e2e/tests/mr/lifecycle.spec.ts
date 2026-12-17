@@ -139,17 +139,17 @@ test("ux_mr_05_08_checkout_commands_and_revisions_in_the_timeline", async ({ pag
   await tapOrClick(page, tabs.getByRole("link", { name: "Changes" }));
   await expect(page).toHaveURL(/\/changes$/);
   await expect(page.getByRole("heading", { name: "2 changes" })).toBeVisible();
-  const rows = page.locator("section[aria-labelledby=changes-heading] .item-list > li");
+  const rows = page.locator("section[aria-labelledby=changes-heading] li.graph-node");
   await expect(rows.first()).toBeVisible();
   await expect(page.locator("section[aria-labelledby=changes-heading]")).toContainText("Revise review notes");
   // Each change shows its ID (jj's format); the second one is new.
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator(".change-id")).toHaveText(/^[k-z]{8}$/);
   // How a commit was matched shows in the change's history, not here.
-  await expect(rows.locator(".badge")).toHaveCount(0);
+  await expect(page.locator("section[aria-labelledby=changes-heading]")).not.toContainText("Matched");
   await expectAccessible(page);
   // Each change has its own page with its versions.
-  await tapOrClick(page, rows.nth(0).locator("a.item-title"));
+  await tapOrClick(page, rows.nth(0).locator("a.graph-title"));
   await expect(page.getByRole("heading", { name: /^Change [k-z]{8}$/ })).toBeVisible();
   const versions = page.getByRole("list", { name: "Versions" });
   await expect(versions.getByRole("listitem")).toHaveCount(2);

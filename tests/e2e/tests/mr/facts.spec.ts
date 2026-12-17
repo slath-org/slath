@@ -57,7 +57,7 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   await expectAccessible(page);
   // The change's page has the facts of the change's own diff.
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
-  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] .item-list > li a.item-title").first());
+  await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title").first());
   await expect(panel(page)).toContainText("Cargo.lock: added alpha 1.0.0");
   await expectAccessible(page);
 });

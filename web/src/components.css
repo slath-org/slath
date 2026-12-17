@@ -2232,6 +2232,10 @@ h1 > bdi code,
 .graph-body > p {
   margin: 0;
 }
+/* On the Changes tab a node's subject is its row's title. */
+.change-graph-wide .graph-title {
+  font-weight: var(--weight-semibold);
+}
 /* The second line: short ID, state icons, and outcome chips. */
 .graph-meta {
   display: flex;
