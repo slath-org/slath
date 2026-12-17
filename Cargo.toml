@@ -47,7 +47,7 @@ percent-encoding = "2.3"
 proptest = "1.12"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-perl"] }
 # Mermaid diagrams in documents; ELK (EPL-2.0, a default feature) stays out.
-merman = { version = "0.12.4", default-features = false, features = ["svg", "all-diagrams", "layout-dagre", "layout-cytoscape"] }
+merman = { version = "0.12.5", default-features = false, features = ["svg", "all-diagrams", "layout-dagre", "layout-cytoscape"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ring = "0.17"
 rstx = { version = "0.4.2", default-features = false, features = ["sphinx", "all-lexers"] }
