@@ -131,6 +131,20 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("commands", "Commands to copy", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Git or jj commands people copy into a terminal: checking out a merge request, resolving conflicts, a new repository's first push, a bot's commit address. Highlighted as shell code with the code view's colors, so comments, strings, and operators stand apart from what runs.</dd>
+  <dt>Markup</dt><dd><code>m::commands(ctx, id, label, code, copy_label)</code>: <code>div.command-block</code> with a focusable <code>div.code-wrap</code> region named by <code>label</code> around <code>pre &gt; code#id</code>, highlighted on the server as Bash, and <code>button.command-copy</code> in its corner, an icon button whose tooltip is <code>copy_label</code>, shown once scripts run. The code is built on the server: names are quoted for the shell, commands that must stop at the first failure are chained one per line with <code>&amp;&amp; \</code>, and placeholders such as <code>&lt;files&gt;</code> only appear in comments.</dd>
+  <dt>Variants</dt><dd>One per tool inside an alternatives choice (Git, jj), the viewer's tool first; a single block where only Git applies.</dd>
+  <dt>Accessibility</dt><dd>The region is named and reachable by keyboard so long lines scroll; the copy button has its name in words. Highlighting only adds to the text, which is read and copied unchanged.</dd>
+  <dt>Not for</dt><dd>Values to copy that aren't commands, such as tokens, URLs, and passwords (value to copy); code from repositories (code view).</dd>
+</dl>
+{%- call cat::example("Commands that check out a merge request, chained, and steps with a comment.") %}
+{% call m::commands(ctx, "demo-commands-checkout", "Git commands to check out the merge request", "git fetch origin refs/merge-requests/12/head && \\\ngit switch --detach FETCH_HEAD", "Copy the Git commands") %}{% endcall %}
+{% call m::commands(ctx, "demo-commands-conflicts", "Git commands to resolve the conflicts", "git fetch origin\ngit switch 'fix/a b'\ngit rebase origin/main\n# resolve the conflicts, then: git add <files> && git rebase --continue\ngit push --force-with-lease origin 'fix/a b'", "Copy the Git commands") %}{% endcall %}
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("commit-message", "Commit message", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The body of a commit message under its subject (the page title), as written: line breaks kept, in the interface font, not interpreted as Markdown.</dd>

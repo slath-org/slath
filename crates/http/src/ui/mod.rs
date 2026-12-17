@@ -397,6 +397,13 @@ impl std::fmt::Display for MarkupHtml {
 
 impl askama::filters::HtmlSafe for MarkupHtml {}
 
+/// Shell commands for people to copy, highlighted as Bash (Weave:
+/// CommandBlock).
+#[must_use]
+pub fn shell_html(commands: &str) -> MarkupHtml {
+    MarkupHtml::from_markup(slath_markup::shell(commands))
+}
+
 /// An issue or merge request title as HTML: text in backticks shows as
 /// code, nothing else is interpreted.
 #[must_use]

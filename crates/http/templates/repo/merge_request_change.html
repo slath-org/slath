@@ -164,12 +164,10 @@
       <div class="radio"><input id="conflict-tool-jj" type="radio" name="conflict-tool" value="jj"{% if h.tool.jj %} checked{% endif %}{% if !h.tool.known() %} data-remember="tool"{% endif %}><label for="conflict-tool-jj">jj</label></div>
     </fieldset>
     <div class="choice-panel">
-      <div class="code-wrap" tabindex="0" role="region" aria-label="Git commands to resolve the conflict"><pre><code id="conflict-git">{{ git }}</code></pre></div>
-      <div class="cluster"><button type="button" class="button" data-copy="conflict-git" hidden>{% call m::icon(ctx, "copy") %}{% endcall %}Copy Git commands</button></div>
+      {% call m::commands(ctx, "conflict-git", "Git commands to resolve the conflict", git, "Copy the Git commands") %}{% endcall %}
     </div>
     <div class="choice-panel">
-      <div class="code-wrap" tabindex="0" role="region" aria-label="jj commands to resolve the conflict"><pre><code id="conflict-jj">{{ jj }}</code></pre></div>
-      <div class="cluster"><button type="button" class="button" data-copy="conflict-jj" hidden>{% call m::icon(ctx, "copy") %}{% endcall %}Copy jj commands</button></div>
+      {% call m::commands(ctx, "conflict-jj", "jj commands to resolve the conflict", jj, "Copy the jj commands") %}{% endcall %}
     </div>
   </div>
   {%- endif %}

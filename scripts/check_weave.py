@@ -71,7 +71,7 @@ ENTRY_MARKERS = {
     "code-toolbar": r"repo/ref_line\.html", "file-list": r"table file-list", "code-view": r"code-table",
     "readme": r"section readme", "commit-message": r"commit-body",
     # Drawn by the document renderer into rendered documents, not by templates.
-    "diagram": r"readme-body",
+    "diagram": r"readme-body", "commands": r"m::commands\(",
     "diff": r"diff_files\.html", "markdown": r'class="markdown', "editor": r"<slath-editor",
 }
 

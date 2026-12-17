@@ -941,6 +941,26 @@ details.diagram-source {
   margin: 0 0 var(--space-4);
   background: var(--surface);
 }
+/* Commands to copy: the copy button sits in the block's corner, and the
+   code keeps clear of it. */
+.command-block {
+  position: relative;
+  direction: ltr;
+  margin: 0 0 var(--space-4);
+}
+.command-block > .code-wrap {
+  margin: 0;
+}
+.command-block pre {
+  margin: 0;
+  padding: var(--space-2) calc(var(--target-min) + var(--space-2)) var(--space-2) var(--space-3);
+}
+.command-copy {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  background: var(--surface);
+}
 /* Code reads left to right in every interface language, so code and diff
    tables use physical sides (left, right) where the rest uses logical ones. */
 .code-table,

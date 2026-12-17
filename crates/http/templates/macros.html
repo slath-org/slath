@@ -161,4 +161,14 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
 {%- endmacro -%}
 
 {#- A badge after an account's name if it's a bot's. -#}
+{#- Git or jj commands to copy (Weave: CommandBlock): a code block
+    highlighted as shell code, one command per line, named by `label` for
+    screen readers, with a copy button in its corner (shown once scripts
+    run). Placeholders such as <files> only appear in comments. -#}
+{%- macro commands(ctx, id, label, code, copy_label) -%}
+<div class="command-block">
+  <div class="code-wrap" tabindex="0" role="region" aria-label="{{ label }}"><pre><code id="{{ id }}">{{ crate::ui::shell_html(code) }}</code></pre></div>
+  <button type="button" class="button button-quiet button-icon command-copy" data-copy="{{ id }}" data-tip="{{ copy_label }}" hidden>{% call icon(ctx, "copy") %}{% endcall %}<span class="visually-hidden">{{ copy_label }}</span></button>
+</div>
+{%- endmacro -%}
 {%- macro bot_badge(ctx, name) -%}{% if ctx.is_bot(name) %} <span class="badge">Bot</span>{% endif %}{%- endmacro -%}

@@ -173,7 +173,7 @@ pub fn jj_conflict_commands(
 ) -> (String, String) {
     (
         format!(
-            "git fetch origin\ngit switch {source}\ngit rebase -i origin/{target}\n# mark commit {commit} as \"edit\"; where the rebase stops, write each\n# conflicted file from the .jjconflict-side-* folders, then:\ngit rm -r --quiet -- '.jjconflict-*' JJ-CONFLICT-README\ngit add <files> && git commit --amend --no-edit && git rebase --continue\ngit push --force-with-lease origin {source}"
+            "git fetch origin\ngit switch {source}\ngit rebase -i origin/{target}\n# mark commit {commit} as \"edit\"; where the rebase stops, write each\n# conflicted file from the .jjconflict-side-* folders, add them\n# (git add <files>), then:\ngit rm -r --quiet -- '.jjconflict-*' JJ-CONFLICT-README\ngit commit --amend --no-edit && \\\ngit rebase --continue\ngit push --force-with-lease origin {source}"
         ),
         format!(
             "jj git fetch\njj bookmark track {source}@origin\njj new {change}\n# resolve the conflicts (jj resolve), then:\njj squash\njj git push --bookmark {source}"

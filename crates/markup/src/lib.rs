@@ -24,7 +24,8 @@ mod title;
 use std::collections::HashSet;
 
 pub use diagram::DiagramOptions;
-pub use highlight::{Highlighted, emphasize, highlight, plain};
+pub use highlight::{Highlighted, emphasize, highlight, plain, shell};
+pub use slath_core::work_scope::shell_quote;
 pub use title::title_html;
 
 /// Bumped whenever rendering output changes, so cached renders are discarded.
