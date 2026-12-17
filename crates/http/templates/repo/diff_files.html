@@ -43,8 +43,8 @@
   {%- endif %}
 {%- if diff.review.is_some() && (diff.next_unviewed.is_some() || diff.next_unresolved.is_some()) %}
 <p class="cluster">
-  {%- if let Some(a) = diff.next_unviewed %}<a class="button button-quiet" href="#{{ a }}" data-review-next="unviewed" aria-keyshortcuts="v" title="Next unviewed file (v)">Next unviewed file</a>{% endif %}
-  {%- if let Some(a) = diff.next_unresolved %}<a class="button button-quiet" href="#{{ a }}" data-review-next="unresolved" aria-keyshortcuts="t" title="Next unresolved thread (t)">Next unresolved thread</a>{% endif %}
+  {%- if let Some(a) = diff.next_unviewed %}<a class="button button-quiet" href="#{{ a }}" data-review-next="unviewed" aria-keyshortcuts="v" data-tip="Next unviewed file (v)">Next unviewed file</a>{% endif %}
+  {%- if let Some(a) = diff.next_unresolved %}<a class="button button-quiet" href="#{{ a }}" data-review-next="unresolved" aria-keyshortcuts="t" data-tip="Next unresolved thread (t)">Next unresolved thread</a>{% endif %}
 </p>
 {%- endif %}
 <nav class="diff-tree" aria-label="Changed files">

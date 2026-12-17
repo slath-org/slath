@@ -2,8 +2,8 @@
     next file. They're also n and p while the diff has focus. -#}
 {%- macro hunk_nav(anchor, i, first, last, more_files, next_file) -%}
 {%- if !first || !last || more_files %}<span class="hunk-nav">
-{%- if !first %}<a href="#{{ anchor }}-h{{ i - 1 }}" aria-keyshortcuts="p" title="Previous change (p)">Previous change</a>{% endif %}
-{%- if !last %}<a href="#{{ anchor }}-h{{ i + 1 }}" aria-keyshortcuts="n" title="Next change (n)">Next change</a>{% else if more_files %}<a href="#diff-{{ next_file }}" aria-keyshortcuts="n" title="Next change (n)">Next change</a>{% endif -%}
+{%- if !first %}<a href="#{{ anchor }}-h{{ i - 1 }}" aria-keyshortcuts="p" data-tip="Previous change (p)">Previous change</a>{% endif %}
+{%- if !last %}<a href="#{{ anchor }}-h{{ i + 1 }}" aria-keyshortcuts="n" data-tip="Next change (n)">Next change</a>{% else if more_files %}<a href="#diff-{{ next_file }}" aria-keyshortcuts="n" data-tip="Next change (n)">Next change</a>{% endif -%}
 </span>{% endif %}
 {%- endmacro -%}
 {#- The viewed toggle of a hunk on a merge request's diff. Marking it
@@ -81,8 +81,8 @@
     {%- for l in h.lines %}
       {%- let href = diff.comment_href(f.path, l.kind, l.old_no, l.new_no) %}
       <tr class="diff-{{ l.kind }}">
-        <td class="line-no">{% if l.kind == "del" %}{% if let Some(h) = href %}<a href="{{ h }}" title="Comment on this line">{{ l.old_no }}</a>{% else %}{{ l.old_no }}{% endif %}{% else %}{{ l.old_no }}{% endif %}</td>
-        <td class="line-no">{% if l.kind != "del" %}{% if let Some(h) = href %}<a href="{{ h }}" title="Comment on this line">{{ l.new_no }}</a>{% else %}{{ l.new_no }}{% endif %}{% else %}{{ l.new_no }}{% endif %}</td>
+        <td class="line-no">{% if l.kind == "del" %}{% if let Some(h) = href %}<a href="{{ h }}" data-tip="Comment on this line">{{ l.old_no }}</a>{% else %}{{ l.old_no }}{% endif %}{% else %}{{ l.old_no }}{% endif %}</td>
+        <td class="line-no">{% if l.kind != "del" %}{% if let Some(h) = href %}<a href="{{ h }}" data-tip="Comment on this line">{{ l.new_no }}</a>{% else %}{{ l.new_no }}{% endif %}{% else %}{{ l.new_no }}{% endif %}</td>
         <td class="diff-marker">{% if l.kind == "add" %}<span aria-hidden="true">+</span><span class="visually-hidden">added</span>{% else if l.kind == "del" %}<span aria-hidden="true">−</span><span class="visually-hidden">removed</span>{% endif %}</td>
         <td>{% call m::line_text(l.kind, l.text, l.segments, l.html) %}{% endcall %}</td>
       </tr>

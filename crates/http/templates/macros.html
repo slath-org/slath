@@ -109,7 +109,7 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
   <div class="app-sidebar-inner">
     <div class="app-sidebar-head">
       <p class="app-sidebar-context"><span class="app-sidebar-kind">{{ kind }}</span><a href="{{ href }}"><bdi>{{ title }}</bdi></a></p>
-      <a class="button button-quiet button-icon app-sidebar-close" href="#main" data-sidebar-close title="Close side menu">{% call icon(ctx, "x") %}{% endcall %}<span class="visually-hidden">Close side menu</span></a>
+      <a class="button button-quiet button-icon app-sidebar-close" href="#main" data-sidebar-close data-tip="Close side menu">{% call icon(ctx, "x") %}{% endcall %}<span class="visually-hidden">Close side menu</span></a>
     </div>
     <ul class="app-sidebar-list">
 {{ caller() }}
@@ -148,6 +148,12 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
 <li><a class="menu-item" href="{{ href }}"{% if current %} aria-current="page"{% endif %}>{{ label }}{% if !count.is_empty() %} <span class="count">{{ count }}</span>{% endif %}</a></li>
 {%- endmacro -%}
 {#- A badge after an account's name if it's a bot's. -#}
+{#- What a revision did to a node of a change graph, as a badge: its word
+    ("New"), and the rest of the sentence (" in revision 3") as its
+    tooltip and, for screen readers, its text. -#}
+{%- macro graph_badge(word, rest) -%}
+<span class="badge"{% if !rest.is_empty() %} data-tip="{{ word }}{{ rest }}"{% endif %}>{{ word }}{% if !rest.is_empty() %}<span class="visually-hidden">{{ rest }}.</span>{% endif %}</span>
+{%- endmacro -%}
 {#- Git or jj commands to copy (Weave: CommandBlock): a code block
     highlighted as shell code, one command per line, named by `label` for
     screen readers, with a copy button in its corner (shown once scripts

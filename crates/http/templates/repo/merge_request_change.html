@@ -221,7 +221,7 @@
               {%- if !r.display_id.is_empty() %}<code data-tip="Change {{ r.display_id }}">{{ r.display_id[..8] }}</code>{% endif %}
               {%- if let Some((tone, text)) = r.review %}{% call m::graph_pip(ctx, "review", tone.to_string(), text) %}{% endcall %}{% endif %}
               {%- if let Some(ch) = r.checks %}{% call m::graph_pip(ctx, "checks", ch.tone.to_string(), ch.text) %}{% endcall %}{% endif %}
-              {%- if let Some((word, rest)) = r.badge %}<span class="badge"{% if !rest.is_empty() %} data-tip="{{ word }}{{ rest }}"{% endif %}>{{ word }}{% if !rest.is_empty() %}<span class="visually-hidden">{{ rest }}</span>{% endif %}</span>{% endif -%}
+              {%- if let Some((word, rest)) = r.badge %}{% call m::graph_badge(word, rest) %}{% endcall %}{% endif -%}
             </p>
             {%- for pr in r.problems %}
             {% call m::status_line(ctx, "blocking", pr) %}{% endcall %}

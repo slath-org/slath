@@ -46,5 +46,5 @@
 {%- let audit_query %}action={{ action|urlencode }}&actor={{ actor|urlencode }}{% endlet %}
 {%- let prev_href %}{% if page > 1 %}?{{ audit_query }}&page={{ page - 1 }}{% endif %}{% endlet %}
 {%- let next_href %}{% if next %}?{{ audit_query }}&page={{ page + 1 }}{% endif %}{% endlet %}
-{%- call l::pager(prev_href, next_href, "Newer", "Older") %}{% endcall %}
+{%- call l::pager(prev_href, next_href, "Newer entries", "Older entries") %}{% endcall %}
 {% endblock %}

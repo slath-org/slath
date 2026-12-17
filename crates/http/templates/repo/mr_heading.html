@@ -9,9 +9,7 @@
       {%- if h.perms.edit %}
       <a class="button button-icon" data-tip="Edit merge request" href="{{ mr_base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit merge request</span></a>
       {%- endif %}
-      <details class="menu">
-        <summary class="button">Check out{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
-        <div class="menu-panel copy-panel copy-panel-wide">
+      {%- call d::menu(ctx, "Check out", "", false, "copy-panel copy-panel-wide") %}
           {%- if let Some(action) = h.checkout_form %}
           <form method="post" action="{{ action }}" class="form-layout">
             <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
@@ -30,8 +28,7 @@
             <div class="choice-panel">{% call m::commands(ctx, "checkout-jj", "jj commands to check out this merge request", h.jj_checkout, "Copy the jj commands") %}{% endcall %}</div>
           </div>
           {%- endif %}
-        </div>
-      </details>
+      {%- endcall %}
       {%- if h.mr.state != "merged" && (h.perms.edit || h.perms.close || h.can_set_edits || h.can_hand_over) %}
       {%- call d::menu(ctx, "More actions") %}
         {%- if h.perms.edit && h.mr.state == "open" %}

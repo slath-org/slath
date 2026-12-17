@@ -297,7 +297,7 @@ test("conf_review_reply_resolves_its_thread", async ({ page }, testInfo) => {
   const conversation = page.url();
   // A thread of this browser's own, started on a line.
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Files" }));
-  await tapOrClick(page, page.locator(".diff-unified a[title='Comment on this line']").first());
+  await tapOrClick(page, page.locator(".diff-unified a[data-tip='Comment on this line']").first());
   const note = `Resolve me on ${testInfo.project.name}`;
   await page.getByLabel("Comment", { exact: true }).fill(note);
   await tapOrClick(page, page.getByRole("button", { name: "Comment now" }));
@@ -353,7 +353,7 @@ test("conf_a11y_04_line_comments_on_the_changes_tab", async ({ page }, testInfo)
   await expect(page.locator(".diff-thread-row").first()).toContainText("Is this the final wording?");
   await expectAccessible(page);
   // Tapping a line number opens a comment form under that line.
-  await tapOrClick(page, page.locator(".diff-unified a[title='Comment on this line']").first());
+  await tapOrClick(page, page.locator(".diff-unified a[data-tip='Comment on this line']").first());
   await expect(page).toHaveURL(/comment=new:1:review\.md/);
   const text = `Inline note from ${testInfo.project.name}`;
   await page.getByLabel("Comment", { exact: true }).fill(text);

@@ -27,7 +27,7 @@
 </table>
 </div>
 {%- if let Some((count, label, href)) = files.more %}
-<div class="button-row">
+<div class="cluster">
   <a id="files-more" class="button" href="{{ href }}" hx-get="{{ href }}" hx-target="#files" hx-swap="outerHTML" {% call m::hx(ctx.nonce) %}{% endcall %}>{% call m::icon(ctx, "chevron-down") %}{% endcall %}{{ label }}</a>
   <span class="text-secondary">{{ count }}</span>
 </div>

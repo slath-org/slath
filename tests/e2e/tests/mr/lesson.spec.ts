@@ -15,7 +15,7 @@ test("conf_agent_23_propose_an_instruction_change_from_a_thread", async ({ page 
   await expect(page).toHaveURL(/\/merge-requests\/\d+$/);
   const conversation = page.url();
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Files" }));
-  await tapOrClick(page, page.locator(".diff-unified a[title='Comment on this line']").first());
+  await tapOrClick(page, page.locator(".diff-unified a[data-tip='Comment on this line']").first());
   const note = `Agents keep the final wording, ${testInfo.project.name}`;
   await page.getByLabel("Comment", { exact: true }).fill(note);
   await tapOrClick(page, page.getByRole("button", { name: "Comment now" }));

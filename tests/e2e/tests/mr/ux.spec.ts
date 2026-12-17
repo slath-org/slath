@@ -79,7 +79,7 @@ async function walk(page: Page, kind: string, project: string): Promise<Record<s
   await tapOrClick(page, page.locator("#diff-0 .diff-file-head").getByRole("button", { name: /^Mark viewed/ }));
   await expect(tree).toContainText("viewed");
   await expect(page.getByRole("link", { name: "Next unviewed file" })).toHaveAttribute("href", "#diff-1");
-  await tapOrClick(page, page.locator("#diff-1 a[title='Comment on this line']").first());
+  await tapOrClick(page, page.locator("#diff-1 a[data-tip='Comment on this line']").first());
   await page.getByLabel("Comment", { exact: true }).fill("Why beta?");
   await tapOrClick(page, page.getByRole("button", { name: "Comment now" }));
   await expect(page.locator(".diff-thread-row").filter({ hasText: "Why beta?" })).toBeVisible();
@@ -90,7 +90,7 @@ async function walk(page: Page, kind: string, project: string): Promise<Record<s
   state.tree = await texts(page, "nav[aria-label='Changed files'] li", kind, project);
   await expectAccessible(page);
   // A pending comment: the conversation counts it.
-  await tapOrClick(page, page.locator("#diff-1 a[title='Comment on this line']").first());
+  await tapOrClick(page, page.locator("#diff-1 a[data-tip='Comment on this line']").first());
   await page.getByLabel("Comment", { exact: true }).fill("Later.");
   await tapOrClick(page, page.getByRole("button", { name: "Add to my review" }));
   await expect(page.locator(".diff-thread-row").filter({ hasText: "Later." })).toBeVisible();

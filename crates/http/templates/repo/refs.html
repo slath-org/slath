@@ -22,7 +22,7 @@
   {%- call f::field("tag-prefix", "Name starts with") %}
   <div class="input-with-button">
     <input id="tag-prefix" name="prefix" type="search" value="{{ q.prefix }}" maxlength="200" autocapitalize="none" spellcheck="false" autocomplete="off">
-    <button type="submit" class="button">{% call m::icon(ctx, "search") %}{% endcall %}Filter</button>
+    <button type="submit" class="button">Apply filters</button>
   </div>
   {%- endcall %}
 </form>

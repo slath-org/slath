@@ -549,7 +549,7 @@
     <p>Offered to {% call p::account(ctx, to) %}{% endcall %}, who hasn't accepted yet.</p>
     {%- endif %}
     {%- if acc.actions.answer || acc.actions.withdraw %}
-    <div class="button-row">
+    <div class="cluster">
       {%- if acc.actions.answer %}
       <form method="post" action="{{ here }}/accountable"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="step" value="accept"><button type="submit" class="button">Accept</button></form>
       <form method="post" action="{{ here }}/accountable"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="step" value="decline"><button type="submit" class="button button-quiet">Decline</button></form>

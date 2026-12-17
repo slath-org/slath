@@ -34,7 +34,7 @@
         {%- if let Some(e) = r.entry %}{% if let Some(id) = e.display_id %}<code class="change-id" data-tip="Change {{ id }}">{{ id[..8] }}</code>{% endif %}{% endif %}
         {%- if let Some((tone, text)) = r.review %}{% call m::graph_pip(ctx, "review", tone.to_string(), text) %}{% endcall %}{% endif %}
         {%- if let Some((tone, text)) = r.checks %}{% call m::graph_pip(ctx, "checks", tone.to_string(), text) %}{% endcall %}{% endif %}
-        {%- if let Some((word, rest)) = r.outcome %}<span class="badge" data-tip="{{ word }}{{ rest }}">{{ word }}<span class="visually-hidden">{{ rest }}.</span></span>{% endif %}
+        {%- if let Some((word, rest)) = r.outcome %}{% call m::graph_badge(word, rest) %}{% endcall %}{% endif %}
         <span>{% call p::git_identity(ctx, r.commit.author, r.commit.author_account) %}{% endcall %} · {% call c::time(r.commit.time) %}{% endcall %} · {% call c::hash(r.commit.oid, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ r.commit.oid) %}{% endcall %}</span>
         {%- if let Some(e) = r.entry %}{% if !e.also_in.is_empty() %}<span>Also in {% for o in e.also_in %}<a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ o }}">!{{ o }}</a>{% if !loop.last %}, {% endif %}{% endfor %}</span>{% endif %}{% endif -%}
       </p>

@@ -14,13 +14,14 @@
 
 {#- A menu: a button that names what it holds and ends with a chevron that
     turns while it's open; the body is the panel's items. With `icon`, the
-    button shows the icon and keeps `label` for screen readers. -#}
-{%- macro menu(ctx, label, icon = "", start = false) -%}
+    button shows the icon and keeps `label` for screen readers; `panel`
+    adds classes to the panel ("copy-panel" for values and commands). -#}
+{%- macro menu(ctx, label, icon = "", start = false, panel = "") -%}
 <details class="menu">
   <summary class="button{% if !icon.is_empty() %} button-icon{% endif %}">
     {%- if !icon.is_empty() %}{% call m::icon(ctx, icon) %}{% endcall %}<span class="visually-hidden">{{ label }}</span>{% else %}{{ label }}{% endif %}
     {%- call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
-  <div class="menu-panel{% if start %} menu-panel-start{% endif %}">
+  <div class="menu-panel{% if start %} menu-panel-start{% endif %}{% if !panel.is_empty() %} {{ panel }}{% endif %}">
 {{ caller() }}
   </div>
 </details>
