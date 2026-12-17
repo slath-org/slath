@@ -202,6 +202,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The readiness card folds the requirements that are met into one line and shows all of them as a strip, met, waiting, and blocking.
 - Commands to copy (checking out a merge request, resolving conflicts, a new repository's first push, a bot's address) are highlighted as shell code, one per line.
 - Pages say checks where some said statuses, and empty lists say what they lack ("No tags yet.", "No allowances are in force.").
+- An empty repository's page offers jj commands too, for pushing an existing repository and for starting a new one.
+- A bot's page shows the commands that set its address for your tool first, as merge request pages do.
 - The Changes tab folds the form that matches a commit to another change under Match it differently, except for unresolved commits.
 - Diffs head each change with its line and function instead of Git's `@@ -10,4 +10,6 @@` ranges.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.

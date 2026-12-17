@@ -67,9 +67,9 @@
   {%- call f::copy_value(ctx, "noreply-address", "No-reply address", noreply, "Copy the no-reply address") %}{% endcall %}
   <div class="choice">
     <fieldset class="choice-options">
-      <legend>Set it with</legend>
-      <div class="radio"><input id="commit-tool-git" type="radio" name="commit-tool" value="git" data-remember="commit-tool" checked><label for="commit-tool-git">Git</label></div>
-      <div class="radio"><input id="commit-tool-jj" type="radio" name="commit-tool" value="jj" data-remember="commit-tool"><label for="commit-tool-jj">jj</label></div>
+      <legend>Commands for</legend>
+      <div class="radio"><input id="commit-tool-git" type="radio" name="commit-tool" value="git"{% if tool.git || !tool.known() %} checked{% endif %}{% if !tool.known() %} data-remember="tool"{% endif %}><label for="commit-tool-git">Git</label></div>
+      <div class="radio"><input id="commit-tool-jj" type="radio" name="commit-tool" value="jj"{% if tool.jj %} checked{% endif %}{% if !tool.known() %} data-remember="tool"{% endif %}><label for="commit-tool-jj">jj</label></div>
     </fieldset>
     <div class="choice-panel">{% call m::commands(ctx, "noreply-git", "Git command that sets the address", noreply_git, "Copy the Git command") %}{% endcall %}</div>
     <div class="choice-panel">{% call m::commands(ctx, "noreply-jj", "jj command that sets the address", noreply_jj, "Copy the jj command") %}{% endcall %}</div>

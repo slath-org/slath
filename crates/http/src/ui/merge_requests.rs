@@ -1564,18 +1564,21 @@ struct MrHeading {
 /// The viewer's tool for command blocks: preselected when known (setting
 /// or recent pushes); otherwise Git is, and the browser remembers a pick.
 #[derive(Clone, Copy)]
-struct ToolChoice {
-    git: bool,
-    jj: bool,
+pub(crate) struct ToolChoice {
+    pub(crate) git: bool,
+    pub(crate) jj: bool,
 }
 
 impl ToolChoice {
-    fn known(&self) -> bool {
+    pub(crate) fn known(&self) -> bool {
         self.git || self.jj
     }
 }
 
-async fn tool_choice(state: &AppState, subject: &Subject) -> Result<ToolChoice, AppError> {
+pub(crate) async fn tool_choice(
+    state: &AppState,
+    subject: &Subject,
+) -> Result<ToolChoice, AppError> {
     use slath_service::tools::Tool;
     let t = state.services.tool_pref(subject).await?.effective();
     Ok(ToolChoice {

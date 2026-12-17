@@ -307,7 +307,8 @@ person's confirmed address (a bot that rebases someone's work keeps them
 as the author). Commits with the bot's **no-reply address**
 (`<bot>@users.noreply.<host>`) show as the bot wherever they're pushed
 from. The bot's page shows the address and the command that sets it for
-the agent or CI that commits as the bot:
+the agent or CI that commits as the bot, for Git or jj (your tool
+first):
 
 ```sh
 git config user.email ci-bot@users.noreply.slath.example

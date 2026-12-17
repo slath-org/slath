@@ -403,6 +403,21 @@ struct RepoHome {
     /// new one.
     push_existing: String,
     start_new: String,
+    push_existing_jj: String,
+    start_new_jj: String,
+    /// The viewer's tool, whose commands show first.
+    tool: super::merge_requests::ToolChoice,
+}
+
+impl RepoHome {
+    /// Per tool: its id, its name, and the commands that push an existing
+    /// repository and that start a new one.
+    fn starts(&self) -> [(&'static str, &'static str, &str, &str); 2] {
+        [
+            ("git", "Git", &self.push_existing, &self.start_new),
+            ("jj", "jj", &self.push_existing_jj, &self.start_new_jj),
+        ]
+    }
 }
 
 /// Clone URLs: HTTPS from `public_url`, SSH from `[git]`.
@@ -458,6 +473,13 @@ pub async fn repo_home(
         start_new: format!(
             "git init -b {branch}\ngit commit --allow-empty -m 'Initial commit'\ngit remote add origin {url}\ngit push -u origin {branch}"
         ),
+        push_existing_jj: format!(
+            "# in a jj repository whose {branch} bookmark points at what to push\njj git remote add origin {url}\njj git push --bookmark {branch}"
+        ),
+        start_new_jj: format!(
+            "jj git init\njj describe -m 'Initial commit'\njj bookmark create {branch} -r @\njj git remote add origin {url}\njj git push --bookmark {branch}"
+        ),
+        tool: super::merge_requests::tool_choice(&state, &subject).await?,
         ctx,
         https_url,
         ssh_url,

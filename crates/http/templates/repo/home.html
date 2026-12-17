@@ -15,18 +15,29 @@
   {%- if can_push %}
   <div class="choice">
     <fieldset class="choice-options">
-      <legend>Get started:</legend>
-      <div class="radio"><input id="start-existing" type="radio" name="start" value="existing" checked><label for="start-existing">Push an existing repository</label></div>
-      <div class="radio"><input id="start-new" type="radio" name="start" value="new"><label for="start-new">Start a new one</label></div>
+      <legend>Commands for</legend>
+      <div class="radio"><input id="start-tool-git" type="radio" name="start-tool" value="git"{% if tool.git || !tool.known() %} checked{% endif %}{% if !tool.known() %} data-remember="tool"{% endif %}><label for="start-tool-git">Git</label></div>
+      <div class="radio"><input id="start-tool-jj" type="radio" name="start-tool" value="jj"{% if tool.jj %} checked{% endif %}{% if !tool.known() %} data-remember="tool"{% endif %}><label for="start-tool-jj">jj</label></div>
     </fieldset>
+    {%- for (tool_id, tool_name, existing, new) in self.starts() %}
     <div class="choice-panel">
-      {% call m::commands(ctx, "push-existing", "Commands to push an existing repository", push_existing, "Copy the commands") %}{% endcall %}
+      <div class="choice">
+        <fieldset class="choice-options">
+          <legend>Get started</legend>
+          <div class="radio"><input id="start-{{ tool_id }}-existing" type="radio" name="start-{{ tool_id }}" value="existing" checked><label for="start-{{ tool_id }}-existing">Push an existing repository</label></div>
+          <div class="radio"><input id="start-{{ tool_id }}-new" type="radio" name="start-{{ tool_id }}" value="new"><label for="start-{{ tool_id }}-new">Start a new one</label></div>
+        </fieldset>
+        <div class="choice-panel">
+          {% call m::commands(ctx, "push-existing-" ~ tool_id, tool_name ~ " commands to push an existing repository", existing, "Copy the " ~ tool_name ~ " commands") %}{% endcall %}
+        </div>
+        <div class="choice-panel">
+          {% call m::commands(ctx, "start-new-" ~ tool_id, tool_name ~ " commands to start a new repository", new, "Copy the " ~ tool_name ~ " commands") %}{% endcall %}
+        </div>
+      </div>
     </div>
-    <div class="choice-panel">
-      {% call m::commands(ctx, "start-new", "Commands to start a new repository", start_new, "Copy the commands") %}{% endcall %}
-    </div>
+    {%- endfor %}
   </div>
-  <p class="text-secondary">Git over HTTPS uses a <a href="/-/settings/tokens">personal access token</a> as the password.</p>
+  <p class="text-secondary">Pushing over HTTPS takes a <a href="/-/settings/tokens">personal access token</a> as the password.</p>
   {%- else %}
   {%- call msg::empty("Nothing has been pushed yet.") %}{% endcall %}
   {%- endif %}
