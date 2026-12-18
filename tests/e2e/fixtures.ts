@@ -141,11 +141,15 @@ export async function navLink(page: Page, name: string): Promise<Locator> {
 export async function listRow(page: Page, path: string, title: string): Promise<Locator> {
   await page.goto(path);
   const row = page.locator(".item-row").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  // Loads each page by its address, so no swap is half done when the
+  // next one is looked for.
   for (let i = 0; i < 20 && (await row.count()) === 0; i++) {
     const next = page.getByRole("link", { name: "Next page" });
     if ((await next.count()) === 0) break;
-    await next.click();
-    await page.waitForLoadState();
+    const href = await next.getAttribute("href");
+    if (!href) break;
+    // The pager's links are relative to the list ("?page=2").
+    await page.goto(new URL(href, page.url()).toString());
   }
   return row.first();
 }
