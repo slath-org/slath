@@ -18,7 +18,7 @@
       {%- call f::field("assignees", "Assign people", "Usernames, separated by commas.") %}
       <input id="assignees" name="assignees" type="text" value="{{ assignees|join(", ") }}" autocapitalize="none" spellcheck="false" autocomplete="off" data-names data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-item="{{ issue.number }}"{% call f::described("assignees", "x", "") %}{% endcall %}>
       {%- endcall %}
-      {%- call f::buttons() %}<button type="submit" class="button">Save assignees</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> assignees</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>
@@ -45,7 +45,7 @@
         </div>
         {%- endfor %}
       </fieldset>
-      {%- call f::buttons() %}<button type="submit" class="button">Save labels</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> labels</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>
@@ -67,7 +67,7 @@
         {%- endfor %}
       </select>
       {%- endcall %}
-      {%- call f::buttons() %}<button type="submit" class="button">Save milestone</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> milestone</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>
@@ -94,7 +94,7 @@
         {%- endfor %}
       </select>
       {%- endcall %}
-      {%- call f::buttons() %}<button type="submit" class="button">Save project</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> project</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>

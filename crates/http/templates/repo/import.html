@@ -28,7 +28,7 @@
   {%- endcall %}
 {%- let max_visibility = 2 %}
 {% include "repo/visibility_field.html" %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Import repository</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Import<span class="visually-hidden"> repository</span></button>{% endcall %}
 </form>
 </div>
 {% endblock %}

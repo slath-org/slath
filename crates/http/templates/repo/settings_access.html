@@ -54,7 +54,7 @@
   {%- call f::option("radio", "role-maintain", "role", "maintain", "Maintain", false, "Also move and delete tags.") %}{% endcall %}
   {%- call f::option("radio", "role-admin", "role", "admin", "Admin", false, "Everything, including settings and deletion.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save collaborator</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> collaborator</span></button>{% endcall %}
 </form>
 </section>
 </div>
@@ -102,7 +102,7 @@
     <option value="admin">Admin</option>
   </select>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save team access</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> team access</span></button>{% endcall %}
 </form>
 </section>
 </div>

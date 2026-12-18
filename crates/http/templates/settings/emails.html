@@ -69,7 +69,7 @@
     {%- call f::field("email", "Email address", hint, self.error("email").unwrap_or_default()) %}
     <input id="email" name="email" type="email" value="{{ email }}" maxlength="254" autocomplete="email" spellcheck="false"{% call f::described("email", "x", self.error("email").unwrap_or_default()) %}{% endcall %}>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button button-primary">Add address</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> address</span></button>{% endcall %}
   </form>
 </section>
 {% endblock %}

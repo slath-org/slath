@@ -252,7 +252,10 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
     let page = format!("/alice/demo/merge-requests/{n}");
     let mut web = s.login("alice", PASSWORD);
     let body = web.get(&page).body;
-    assert!(body.contains(">Merge when ready</button>"), "{body}");
+    assert!(
+        body.contains(">Turn on<span class=\"visually-hidden\"> merge when ready</span></button>"),
+        "{body}"
+    );
     let r = slath_tests::http::submit(
         &mut web,
         &page,
@@ -272,6 +275,9 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
     let r = slath_tests::http::submit(&mut web, &page, &format!("{page}/auto-merge/cancel"), &[]);
     assert_eq!(r.status, 303, "{}", r.body);
     let body = web.get(&page).body;
-    assert!(body.contains(">Merge when ready</button>"), "{body}");
+    assert!(
+        body.contains(">Turn on<span class=\"visually-hidden\"> merge when ready</span></button>"),
+        "{body}"
+    );
     assert!(body.contains("cancelled merging when ready"), "{body}");
 }

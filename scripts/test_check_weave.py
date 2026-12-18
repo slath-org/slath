@@ -59,6 +59,16 @@ class TemplateRules(unittest.TestCase):
         new = '<a class="button" href="n">New issue</a>'
         self.assertEqual([r for r, _ in check_template("crates/http/templates/repo/issues.html", head.format(new))], [])
 
+    def test_buttons_leave_out_what_their_heading_names(self):
+        bad = '<h2>New token</h2><form><button type="submit" class="button">Create token</button></form>'
+        self.assertEqual(rules(bad), ["button-words"])
+        ok = '<h2>New token</h2><form><button type="submit" class="button">Create<span class="visually-hidden"> token</span></button></form>'
+        self.assertEqual(rules(ok), [])
+        danger = '<h2>Delete this repository</h2><button class="button button-danger">Delete repository</button>'
+        self.assertEqual(rules(danger), [])
+        elsewhere = '<h2>Branch protection</h2><button class="button">Save rule</button>'
+        self.assertEqual(rules(elsewhere), [])
+
     def test_paths_use_the_component(self):
         for bad in (
             '<nav aria-label="Path" class="crumbs"><ol></ol></nav>',

@@ -46,7 +46,7 @@
   {%- call f::field("username", "Organization member", "", self.error("username").unwrap_or_default()) %}
   <input id="username" name="username" type="text" required autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("username", "", self.error("username").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add member</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> member</span></button>{% endcall %}
 </form>
 </section>
 {%- endif %}

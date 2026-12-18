@@ -22,7 +22,7 @@
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/sync" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="branch" value="{{ c.branch }}">
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "refresh-cw") %}{% endcall %}Sync fork</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "refresh-cw") %}{% endcall %}Sync<span class="visually-hidden"> fork</span></button>{% endcall %}
 </form>
   {%- else %}
 <p><code><bdi>{{ c.branch }}</bdi></code> is up to date with <bdi>{{ c.parent }}</bdi>.</p>

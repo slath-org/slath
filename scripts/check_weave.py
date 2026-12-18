@@ -21,6 +21,11 @@ Template rules (crates/http/templates, every file but the catalog's):
                      about (OBJECTS) goes in a visually hidden suffix
                      ("Close" + " merge request"); only a create action
                      names what it creates ("New issue")
+  button-words       a form's or section's button doesn't repeat what its
+                     heading names: no word of the nearest heading (h1-h3,
+                     legend, details or frame title) after the button's verb;
+                     the object goes in a visually hidden suffix ("Save" +
+                     " assignees"); danger buttons name what goes
   path-line          a path between the context and the page heading is the
                      path line component (m::path_line); no template but
                      the component draws a nav named Path or breadcrumbs
@@ -135,6 +140,8 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
             out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state without its full stop"))
     for m in re.finditer(r'<p class="text-secondary">\s*(No |None\b|Nothing\b)', plain):
         out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state as a secondary paragraph; use msg::empty"))
+    for line, words, head, word in button_words(text):
+        out.append(("button-words", f"{path}:{line}: \"{words}\" repeats \"{word}\" of its heading \"{head}\"; put it in a hidden suffix"))
     for icon, words, line in head_actions(text):
         if icon:
             out.append(("head-actions", f"{path}:{line}: an icon-only action in a page heading; show its word"))
@@ -335,6 +342,44 @@ def head_actions(text: str) -> list[tuple[bool, str, int]]:
         parser.feed(block)
         line = line_of(text, m.start())
         out += [(icon, words, line + n - 1) for icon, words, n in parser.found]
+    return out
+
+
+_STOP = {"a", "an", "the", "to", "of", "for", "in", "on", "and", "or", "as", "by", "with", "this", "that", "all", "your", "from", "into", "it", "x"}
+
+
+def _word(w: str) -> str:
+    w = w.lower().strip(".,:;!?…()\"'")
+    return w[:-1] if w.endswith("s") and len(w) > 3 else w
+
+
+def button_words(text: str) -> list[tuple[int, str, str, str]]:
+    """Buttons whose visible label repeats a word of the nearest heading
+    above them: (line, label, heading, word)."""
+    t = _menus_as_panels(text)
+    t = re.sub(r"\{%.*?%\}", lambda m: "\n" * m.group(0).count("\n"), t, flags=re.S)
+    t = re.sub(r"\{\{.*?\}\}", "X", t, flags=re.S)
+    heads = [
+        (m.start(), " ".join(re.sub(r"<[^>]+>", " ", m.group(3)).split()))
+        for m in re.finditer(r'<(h[1-3]|legend|p class="(?:details-heading|frame-title)"|span class="frame-title")\b[^>]*>(?:)()(.*?)</(?:h[1-3]|legend|p|span)>', t, re.S)
+    ]
+    out = []
+    for m in re.finditer(r'<(a|button|summary)\b[^>]*class="([^"]*\bbutton\b[^"]*)"[^>]*>(.*?)</\1>', t, re.S):
+        classes = m.group(2).split()
+        if {"button-danger", "button-icon"} & set(classes):
+            continue
+        visible = re.sub(r'<span class="visually-hidden">.*?</span>', "", m.group(3), flags=re.S)
+        words = " ".join(re.sub(r"<[^>]+>", " ", visible).split())
+        if not words or words.startswith("New "):
+            continue
+        before = [h for p, h in heads if p < m.start()]
+        if not before:
+            continue
+        head = before[-1]
+        said = {_word(w) for w in head.split()} - _STOP
+        rep = [w for w in words.split()[1:] if _word(w) not in _STOP and _word(w) in said]
+        if rep:
+            out.append((line_of(t, m.start()), words, head, rep[0]))
     return out
 
 

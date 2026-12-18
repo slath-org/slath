@@ -680,7 +680,7 @@ fn conf_sec_08_intentional_secrets_one_step_allows_all_findings_of_a_push() {
     let page = carol.get(&link);
     assert_eq!(page.status, 200);
     assert!(
-        page.body.contains("Allow 10 findings")
+        page.body.contains("Allow 10<span class=\"visually-hidden\"> findings")
             && page.body.contains(
                 "OpenSSH private key <span class=\"text-secondary\">in tests/keys/key3.pem line 2 in commit "
             ),

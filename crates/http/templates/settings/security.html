@@ -25,7 +25,7 @@
 <p>Off. With two-factor authentication, signing in also needs a code from an authenticator app on your phone or computer.{% if admin_needs_mfa %} <strong>Administration requires it.</strong>{% endif %}</p>
 <form method="post" action="/-/settings/security/totp" class="cluster">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  <button type="submit" class="button button-primary">{% if mfa.totp_pending %}Continue setup{% else %}Set up two-factor authentication{% endif %}</button>
+  <button type="submit" class="button button-primary">{% if mfa.totp_pending %}Continue setup{% else %}Set up<span class="visually-hidden"> two-factor authentication</span>{% endif %}</button>
 </form>
 {%- endif %}
 </section>
@@ -64,12 +64,12 @@
   {%- call f::field("passkey-name", "Name for the new passkey", "For example \"Laptop\" or \"Security key\".") %}
   <input id="passkey-name" name="name" type="text" maxlength="100" required autocomplete="off"{% call f::described("passkey-name", "x", "") %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Add a passkey</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Add<span class="visually-hidden"> a passkey</span></button>{% endcall %}
   <p data-passkey-status role="status" aria-live="polite"></p>
 </form>
 <noscript><p class="text-secondary">Adding a passkey needs JavaScript.</p></noscript>
 {%- else %}
-<div class="cluster"><a class="button" href="/-/sudo?next=/-/settings/security">Add a passkey</a></div>
+<div class="cluster"><a class="button" href="/-/sudo?next=/-/settings/security">Add<span class="visually-hidden"> a passkey</span></a></div>
 {%- endif %}
 </section>
 {%- endif %}
@@ -117,7 +117,7 @@
   {%- call f::field("confirm_password", "Confirm new password", "", self.error("confirm_password").unwrap_or_default()) %}
   <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required{% call f::described("confirm_password", "", self.error("confirm_password").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Change password</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Change<span class="visually-hidden"> password</span></button>{% endcall %}
 </form>
 </section>
 {% endblock %}

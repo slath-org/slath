@@ -61,7 +61,7 @@
   {%- call f::option("radio", "new-role-member", "role", "member", "Member", true, "Access as the member policies and teams give.") %}{% endcall %}
   {%- call f::option("radio", "new-role-owner", "role", "owner", "Owner", false, "Everything, including settings, members, and bots.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add member</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> member</span></button>{% endcall %}
 </form>
 </section>
 {%- endif %}

@@ -25,7 +25,7 @@
   {%- call f::field("confirm_password", "Confirm password", "", self.error("confirm_password").unwrap_or_default()) %}
   <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required{% call f::described("confirm_password", "", self.error("confirm_password").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create account</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> account</span></button>{% endcall %}
 </form>
 </div>
 {% endblock %}

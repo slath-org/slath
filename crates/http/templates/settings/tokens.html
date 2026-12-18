@@ -69,7 +69,7 @@
   {%- call f::option("checkbox", scope_id, "scopes", scope, scope, *checked, description) %}{% endcall %}
   {%- endfor %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create token</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> token</span></button>{% endcall %}
 </form>
 </section>
 {% endblock %}

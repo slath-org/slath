@@ -19,7 +19,7 @@
   {%- call f::field("default_branch", "Default branch", "", self.error("default_branch").unwrap_or_default()) %}
   <input id="default_branch" name="default_branch" type="text" value="{{ default_branch }}" maxlength="255" autocapitalize="none" spellcheck="false"{% call f::described("default_branch", "", self.error("default_branch").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create repository</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> repository</span></button>{% endcall %}
 </form>
 </div>
 {% endblock %}

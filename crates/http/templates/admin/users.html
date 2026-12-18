@@ -58,7 +58,7 @@
   <input id="email" name="email" type="email" value="{{ email }}" autocomplete="off"{% call f::described("email", "x", self.error("email").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::option("checkbox", "admin", "admin", "1", "Site administrator") %}{% endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create user</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> user</span></button>{% endcall %}
 </form>
 </section>
 </div>

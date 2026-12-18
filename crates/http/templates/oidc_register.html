@@ -12,7 +12,7 @@
   {%- call f::field("username", "Username", "Letters, digits, \".\", \"_\" and \"-\"; up to 39 characters. It can't be changed later.", self.error("username").unwrap_or_default()) %}
   <input id="username" name="username" type="text" value="{{ username }}" maxlength="39" required autocapitalize="none" spellcheck="false"{% call f::described("username", "x", self.error("username").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create account</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> account</span></button>{% endcall %}
 </form>
 </div>
 {% endblock %}

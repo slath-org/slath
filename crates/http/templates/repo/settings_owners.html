@@ -87,7 +87,7 @@
 <p>Slath doesn't read <code>{{ c }}</code>. It can convert it into a root <code>OWNERS.toml</code> and open a merge request with it and a report of what doesn't convert exactly.</p>
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/settings/owners/from-codeowners">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::buttons() %}<button type="submit" class="button">Propose owner files from CODEOWNERS</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Propose owner files<span class="visually-hidden"> from CODEOWNERS</span></button>{% endcall %}
 </form>
 </section>
 {%- endif %}

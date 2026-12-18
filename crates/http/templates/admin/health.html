@@ -23,7 +23,7 @@
   {%- call f::field("test-email-to", "Send a test message to") %}
   <input id="test-email-to" name="to" type="email" autocomplete="email" required>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Send test message</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Send<span class="visually-hidden"> test message</span></button>{% endcall %}
 </form>
 </section>
 {%- endif %}

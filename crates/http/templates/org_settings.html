@@ -21,7 +21,7 @@
     {%- call f::field("description", "Description", "Up to 500 characters; shown on the organization's page.", self.error("description").unwrap_or_default(), true) %}
     <textarea id="description" name="description" rows="3" maxlength="500"{% call f::described("description", "x", self.error("description").unwrap_or_default()) %}{% endcall %}>{{ description }}</textarea>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button button-primary">Save profile</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> profile</span></button>{% endcall %}
   </form>
 </section>
 <section class="section" aria-labelledby="policies-heading">
@@ -33,7 +33,7 @@
     {%- call f::option("radio", "dmr-read", "default_member_role", "read", "Read", default_member_role == "read", "Every repository of the organization.") %}{% endcall %}
     {%- endcall %}
     {%- call f::option("checkbox", "require_mfa", "require_mfa", "1", "Require two-factor authentication", require_mfa, "Members and collaborators without it lose access to the organization's repositories until they set it up.") %}{% endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">Save policies</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> policies</span></button>{% endcall %}
   </form>
 </section>
 </div>

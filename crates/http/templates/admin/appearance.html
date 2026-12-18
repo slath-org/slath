@@ -29,12 +29,12 @@
   {%- endcall %}
   {%- endfor %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save logo</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> logo</span></button>{% endcall %}
 </form>
 {%- if custom %}
 <form method="post" action="/-/admin/appearance/reset" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::buttons() %}<button type="submit" class="button">Use the Slath logo again</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Reset<span class="visually-hidden"> to the Slath logo</span></button>{% endcall %}
 </form>
 {%- endif %}
 </section>

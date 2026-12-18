@@ -106,7 +106,7 @@
     {%- call f::field("questions", "Open questions", "", error, true) %}
     <textarea id="questions" name="questions" rows="2"{% call f::described("questions", "x", error) %}{% endcall %}>{{ plan_form.questions }}</textarea>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">Submit as a new version</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Submit<span class="visually-hidden"> as a new version</span></button>{% endcall %}
   </form>
   {%- endcall %}
   {%- endif %}

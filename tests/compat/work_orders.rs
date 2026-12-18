@@ -1446,7 +1446,10 @@ fn conf_agent_13_writers_delegate_from_the_issue_page() {
     ] {
         assert!(page.contains(text), "{text}\n{page}");
     }
-    assert!(!page.contains("Stop<span class=\"visually-hidden\"> order"), "readers can't stop it");
+    assert!(
+        !page.contains("Stop<span class=\"visually-hidden\"> order"),
+        "readers can't stop it"
+    );
     // The issue now names its order instead of offering to delegate.
     let shown = bob.get(issue).body;
     assert!(
@@ -1457,7 +1460,11 @@ fn conf_agent_13_writers_delegate_from_the_issue_page() {
 
     // Stopping it from its page.
     let order = "/alice/demo/work-orders/1";
-    assert!(bob.get(order).body.contains("Stop<span class=\"visually-hidden\"> order"));
+    assert!(
+        bob.get(order)
+            .body
+            .contains("Stop<span class=\"visually-hidden\"> order")
+    );
     let r = submit(&mut bob, order, &format!("{order}/stop"), &[]);
     assert_eq!(r.status, 303, "{}", r.body);
     assert!(

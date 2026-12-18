@@ -59,7 +59,7 @@
   {%- endcall %}
   {%- endif %}
   {%- call f::buttons() %}
-    <button type="submit" class="button button-primary">{% if editing.is_some() %}Save milestone{% else %}Create milestone{% endif %}</button>
+    <button type="submit" class="button button-primary">{% if editing.is_some() %}Save{% else %}Create{% endif %}<span class="visually-hidden"> milestone</span></button>
     {%- if editing.is_some() %}
     <a class="button button-quiet" href="/{{ header.namespace }}/{{ header.name }}/milestones">Cancel</a>
     {%- endif %}

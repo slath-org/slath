@@ -32,7 +32,7 @@
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
 {%- let max_visibility = self.max_visibility() %}
 {% include "repo/visibility_field.html" %}
-  {%- call f::buttons() %}<button type="submit" class="button">Change visibility</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Change<span class="visually-hidden"> visibility</span></button>{% endcall %}
 </form>
 </section>
 <section class="section" aria-labelledby="pp-heading">
@@ -55,7 +55,7 @@
   {%- call f::option("radio", "pp-warn", "mode", "warn", "Warn", push_protection == "warn", "The push is accepted with a warning.") %}{% endcall %}
   {%- call f::option("radio", "pp-off", "mode", "off", "Off", push_protection == "off", "Pushes aren't scanned.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save push protection</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> push protection</span></button>{% endcall %}
 </form>
 </section>
 <section class="section" aria-labelledby="mr-settings-heading">
@@ -79,7 +79,7 @@
   {%- call f::option("radio", "aid-outside", "ai_disclosure", "outside", "Required from outside contributors", ai_disclosure == "outside", "People without a role in this repository or its organization.") %}{% endcall %}
   {%- call f::option("radio", "aid-everyone", "ai_disclosure", "everyone", "Required from everyone", ai_disclosure == "everyone") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save merge request settings</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> merge request settings</span></button>{% endcall %}
 </form>
 </section>
 <section class="section" aria-labelledby="context-heading">
@@ -118,7 +118,7 @@
   {%- call f::option("radio", "cm-off", "claim_media", "off", "Nobody", claim_media == "off", "Briefs with images are refused. Images already shown stay.") %}{% endcall %}
   {%- endcall %}
   {%- call f::option("checkbox", "cv-entire", "entire_import", "1", "Accept Entire checkpoints (experimental)", context_entire_import, "Agents that record sessions with the Entire CLI can upload them; Entire's format may change without notice.") %}{% endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save agent settings</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> agent settings</span></button>{% endcall %}
 </form>
 </section>
 <section class="section" aria-labelledby="rename-heading">

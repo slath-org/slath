@@ -20,7 +20,7 @@
     <input id="default_branch_only" name="default_branch_only" type="checkbox" value="1"{% if default_branch_only %} checked{% endif %}>
     <label for="default_branch_only">Copy only <code><bdi>{{ default_branch }}</bdi></code>, the default branch</label>
   </div>
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "git-fork") %}{% endcall %}Create fork</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "git-fork") %}{% endcall %}Create<span class="visually-hidden"> fork</span></button>{% endcall %}
 </form>
 {%- endif %}
 </div>

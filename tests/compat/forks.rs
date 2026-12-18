@@ -366,7 +366,13 @@ fn conf_git_10_fork_is_offered_only_to_another_namespace() {
     assert!(!home.body.contains(fork_link), "{}", home.body);
     let form = alice.get("/alice/demo/fork");
     assert_eq!(form.status, 200);
-    assert!(!form.body.contains("Create fork"), "{}", form.body);
+    assert!(
+        !form
+            .body
+            .contains("Create<span class=\"visually-hidden\"> fork"),
+        "{}",
+        form.body
+    );
 
     // bob can read it and fork it into his own namespace.
     let mut bob = s.login("bob", PASSWORD);

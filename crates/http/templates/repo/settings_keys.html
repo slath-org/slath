@@ -57,7 +57,7 @@
   <input id="title" name="title" type="text" value="{{ title }}" maxlength="100"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::option("checkbox", "can_push", "can_push", "1", "Allow pushing", can_push, "It pushes like someone with write access: branch protection applies, and it can't move or delete tags.") %}{% endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add deploy key</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add<span class="visually-hidden"> deploy key</span></button>{% endcall %}
 </form>
 </section>
 </div>

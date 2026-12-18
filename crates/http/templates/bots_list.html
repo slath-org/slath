@@ -20,6 +20,6 @@
   {%- call f::field("display_name", "Display name", "", self.error("display_name").unwrap_or_default(), true) %}
   <input id="display_name" name="display_name" type="text" value="{{ display_name }}" maxlength="100"{% call f::described("display_name", "", self.error("display_name").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create bot</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> bot</span></button>{% endcall %}
 </form>
 </section>

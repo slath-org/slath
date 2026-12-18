@@ -52,7 +52,7 @@ test("conf_agent_07_link_move_and_merge_a_group", async ({ page }, info) => {
   const box = page.getByRole("region", { name: "Merge the group" });
   await expect(box).toContainText(`alice/demo!${lib}: Ready to merge`);
   await expect(box).toContainText(`alice/demo!${app}: Ready to merge`);
-  await tapOrClick(page, box.getByRole("button", { name: "Merge 2 merge requests in order" }));
+  await tapOrClick(page, box.getByRole("button", { name: "Merge all 2 merge requests in order" }));
   await expect(page.getByText("The group merged.")).toBeVisible();
   await expect(group(page)).toContainText("Merged: every merge request landed.");
   await expect(page.getByRole("region", { name: "Merge the group" })).toHaveCount(0);

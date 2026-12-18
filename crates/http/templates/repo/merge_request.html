@@ -298,7 +298,7 @@
     {%- if am.may_cancel %}
     <form method="post" action="{{ here }}/auto-merge/cancel" class="form-layout">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "x") %}{% endcall %}Cancel merge when ready</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "x") %}{% endcall %}Cancel<span class="visually-hidden"> merge when ready</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>
@@ -315,7 +315,7 @@
         {%- endfor %}
       </select>
       {%- endcall %}
-      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "clock") %}{% endcall %}Merge when ready</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "clock") %}{% endcall %}Turn on<span class="visually-hidden"> merge when ready</span></button>{% endcall %}
     </form>
   </section>
   {%- endif %}
@@ -339,7 +339,7 @@
     <form method="post" action="{{ here }}/group/merge" class="form-layout" novalidate>
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
       <input type="hidden" name="members" value="{{ list }}">
-      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "git-merge") %}{% endcall %}Merge {{ g.open }} merge request{% if g.open != 1 %}s{% endif %} in order</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "git-merge") %}{% endcall %}Merge all {{ g.open }}<span class="visually-hidden"> merge request{% if g.open != 1 %}s{% endif %}</span> in order</button>{% endcall %}
     </form>
     {%- else if let Some(why) = g.blocker %}
     <p>{{ why }}</p>
@@ -412,7 +412,7 @@
     <textarea id="review-body" name="body" rows="4" autocomplete="off"{% call f::described("review-body", "", self.error("body").unwrap_or_default()) %}{% endcall %}>{{ review_body }}</textarea>
     </slath-editor>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">Submit review</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Submit<span class="visually-hidden"> review</span></button>{% endcall %}
   </form>
 </section>
 {%- endif %}
@@ -583,7 +583,7 @@
       {%- call f::field("reviewers", "Ask for reviews", "Usernames, or organization/team, separated by commas.", self.error("reviewers").unwrap_or_default()) %}
       <input id="reviewers" name="reviewers" type="text" value="{% for (u, st) in reviewers %}{% if st == "requested" %}{{ u }}, {% endif %}{% endfor %}" autocapitalize="none" spellcheck="false" autocomplete="off" data-names data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-teams{% call f::described("reviewers", "x", self.error("reviewers").unwrap_or_default()) %}{% endcall %}>
       {%- endcall %}
-      {%- call f::buttons() %}<button type="submit" class="button">Save reviewers</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> reviewers</span></button>{% endcall %}
     </form>
     {%- endif %}
   </section>

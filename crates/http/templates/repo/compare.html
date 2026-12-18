@@ -104,7 +104,7 @@
   {%- call f::option("checkbox", "publish_source-1", "publish_source", "1", "Make these commits readable here", form.publish_source.is_some(), publish_hint) %}{% endcall %}
   {%- endcall %}
   {%- endif %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Create merge request</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Create<span class="visually-hidden"> merge request</span></button>{% endcall %}
 </form>
 </section>
 {%- else if ctx.user.is_none() %}

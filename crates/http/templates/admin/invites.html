@@ -59,7 +59,7 @@
   {%- call f::field("note", "Note", "", self.error("note").unwrap_or_default(), true) %}
   <input id="note" name="note" type="text" maxlength="200" autocomplete="off"{% call f::described("note", "", self.error("note").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create invitation</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> invitation</span></button>{% endcall %}
 </form>
 </section>
 </div>

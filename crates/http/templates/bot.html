@@ -85,7 +85,7 @@
   {%- call f::field("display_name", "Display name", "", self.error("display_name").unwrap_or_default(), true) %}
   <input id="display_name" name="display_name" type="text" value="{{ display_value }}" maxlength="100"{% call f::described("display_name", "", self.error("display_name").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Save profile</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> profile</span></button>{% endcall %}
 </form>
 </div>
 </section>
@@ -164,7 +164,7 @@
   {%- endfor %}
   </select>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create token</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> token</span></button>{% endcall %}
 </form>
 </section>
 </div>
@@ -217,7 +217,7 @@
   {%- call f::field("title", "Title", "Defaults to the key's comment.", self.error("title").unwrap_or_default(), true) %}
   <input id="title" name="title" type="text" value="{{ key_title }}" maxlength="100"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button">Add key</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Add<span class="visually-hidden"> key</span></button>{% endcall %}
 </form>
 </section>
 </div>
@@ -228,7 +228,7 @@
   <p>It was stopped {% call c::time(st) %}{% endcall %}. Re-enabled, it has no tokens or SSH keys: add new ones above.</p>
   <form method="post" action="/-/bots/{{ bot.name }}/start" class="form-layout">
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- call f::buttons() %}<button type="submit" class="button">Re-enable bot</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Re-enable<span class="visually-hidden"> bot</span></button>{% endcall %}
   </form>
 </section>
 {%- else if bot.active %}

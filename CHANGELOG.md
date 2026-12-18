@@ -212,6 +212,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - File lists show placeholder bars while their last changes are computed, so the table doesn't jump when they arrive.
 - Menus, folded sections, button presses, and moves between pages have short transitions, with the top bar and side menu standing still; none when your device asks for reduced motion.
 - Code in meta lines, status lines, and hints is a step smaller, so it no longer looks bigger than the text around it.
+- Form buttons leave out what their heading already says (Save under Assignees, Create under New token); screen readers still hear the whole action.
 - Actions in page headings show short words: Edit, Close, Reopen instead of an icon alone or "Close merge request".
 - The current place is marked the same way in the side menu, tabs, menus, and the top bar.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.

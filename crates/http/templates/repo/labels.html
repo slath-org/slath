@@ -51,7 +51,7 @@
   <input id="description" name="description" type="text" value="{{ description }}" maxlength="200"{% call f::described("description", "", self.error("description").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::buttons() %}
-    <button type="submit" class="button button-primary">{% if editing.is_some() %}Save label{% else %}Create label{% endif %}</button>
+    <button type="submit" class="button button-primary">{% if editing.is_some() %}Save{% else %}Create{% endif %}<span class="visually-hidden"> label</span></button>
     {%- if editing.is_some() %}
     <a class="button button-quiet" href="/{{ header.namespace }}/{{ header.name }}/labels">Cancel</a>
     {%- endif %}

@@ -32,7 +32,7 @@
   {%- call f::option("checkbox", "demo-scope-1", "scopes", "repo:read", "repo:read", true, "Read repositories: clone, fetch, browse, and API reads.") %}{% endcall %}
   {%- call f::option("checkbox", "demo-scope-2", "scopes", "repo:write", "repo:write", false, "Read and push to repositories, and change their settings.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create token</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> token</span></button>{% endcall %}
 </form>
 {%- endcall %}
 {%- call cat::example("The same form after a failed submit.") %}
@@ -43,7 +43,7 @@
   {%- call f::field("demo-name-2", "Name", "What it's for, for example \"laptop\" or \"CI deploy\".", "Enter a name of 1 to 100 characters.") %}
   <input id="demo-name-2" name="name" type="text"{% call f::described("demo-name-2", "x", "x") %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create token</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Create<span class="visually-hidden"> token</span></button>{% endcall %}
 </form>
 {%- endcall %}
 {%- endcall %}
@@ -125,7 +125,7 @@
   {%- call f::field("demo-user", "Username", "", "", true) %}<input id="demo-user" type="text">{% endcall %}
   {%- call f::field("demo-pass", "Password or token", "", "", true) %}<input id="demo-pass" type="password">{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="button" class="button button-primary">Import repository</button>{% endcall %}
+  {%- call f::buttons() %}<button type="button" class="button button-primary">Import<span class="visually-hidden"> repository</span></button>{% endcall %}
 </div>
 {%- endcall %}
 {%- call cat::example("Nested groups: two items of several fields each.") %}
@@ -149,7 +149,7 @@
 {%- call cat::entry("form-buttons", "Form buttons", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The form's buttons, one row at its end: the primary action first, at most one primary, each at its own width. In a details column they fill the column.</dd>
-  <dt>Markup</dt><dd><code>f::buttons()</code> around the buttons, last in the form. Labels are verbs with their object: "Create token", "Save rule".</dd>
+  <dt>Markup</dt><dd><code>f::buttons()</code> around the buttons, last in the form. Labels are verbs; what the form's heading already names follows as a visually hidden suffix, so the accessible name is whole: under "New token", <code>Create&lt;span class="visually-hidden"&gt; token&lt;/span&gt;</code>. Where no heading names it, the label does: "Save rule". Danger buttons name exactly what goes.</dd>
   <dt>Variants</dt><dd>One or several buttons; a quiet "Cancel" last.</dd>
   <dt>Accessibility</dt><dd>Real buttons; reading order is the visual order.</dd>
   <dt>Not for</dt><dd>Actions on the whole page (the page heading's actions).</dd>

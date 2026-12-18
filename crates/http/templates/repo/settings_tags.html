@@ -75,7 +75,7 @@
   <input id="teams" name="teams" type="text" value="{{ form.teams }}" autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("teams", "x", self.error("teams").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- endif %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save rule</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> rule</span></button>{% endcall %}
 </form>
 </section>
 </div>
