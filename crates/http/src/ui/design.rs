@@ -115,6 +115,8 @@ struct CodeFamily {
     recent: super::Time,
     /// A drawn diagram and one that can't be drawn, as documents show them.
     diagrams: super::MarkupHtml,
+    /// The clone menu's tool: not known, so Git first.
+    tool: super::repos::ToolChoice,
 }
 
 /// The diagram component's examples: a flowchart, and a block Mermaid
@@ -242,6 +244,7 @@ async fn family(
                     opts,
                     None,
                 )),
+                tool: super::repos::ToolChoice::default(),
             };
             Ok(super::diff::respond(hx, &ctx, &page.diff, &page))
         }

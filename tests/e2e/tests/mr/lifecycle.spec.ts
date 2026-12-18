@@ -367,7 +367,7 @@ test("conf_agent_09_a_bot_merge_request_iterates", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/merge-requests");
   const row = page.locator(".item-row").filter({ hasText: "Agent fixture" });
-  await expect(row.locator(".badge", { hasText: "Iterating" })).toBeVisible();
+  await expect(row.locator(".item-state")).toHaveAttribute("data-tip", "Iterating");
   await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   await expect(page.locator(".state-label")).toHaveText("Iterating");
   // The readiness card says what's next, without doing it here (the

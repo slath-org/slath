@@ -44,6 +44,7 @@
     {%- call d::menu(ctx, "Download") %}<a class="menu-item" href="#code-toolbar">tar.gz archive</a><a class="menu-item" href="#code-toolbar">zip archive</a>{% endcall %}
     {%- let https_url = "https://slath.example/alice/proj.git" %}
     {%- let ssh_url = "ssh://git@slath.example/alice/proj.git" %}
+    {%- let clone_tool = tool %}
     {% include "repo/clone.html" %}
   </div>
 </div>

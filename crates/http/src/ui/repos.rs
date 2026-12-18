@@ -116,6 +116,39 @@ pub struct RepoHeader {
     pub can_sync: bool,
     /// The repository has projects (code area only): show their tab.
     pub projects: bool,
+    /// The viewer's tool, for the clone commands (code area only).
+    pub tool: ToolChoice,
+}
+
+/// The viewer's tool for command blocks: preselected when known (setting
+/// or recent pushes); otherwise Git is, and the browser remembers a pick.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ToolChoice {
+    pub git: bool,
+    pub jj: bool,
+}
+
+impl ToolChoice {
+    #[must_use]
+    pub fn known(&self) -> bool {
+        self.git || self.jj
+    }
+}
+
+pub async fn tool_choice(state: &AppState, subject: &Subject) -> Result<ToolChoice, AppError> {
+    use slath_service::tools::Tool;
+    let t = state.services.tool_pref(subject).await?.effective();
+    Ok(ToolChoice {
+        git: t == Some(Tool::Git),
+        jj: t == Some(Tool::Jj),
+    })
+}
+
+/// The clone menu's commands per tool: its id, its name, and the command
+/// the URL follows.
+#[must_use]
+pub fn clone_tools() -> [(&'static str, &'static str, &'static str); 2] {
+    [("git", "Git", "git clone "), ("jj", "jj", "jj git clone ")]
 }
 
 /// An import as the front page shows it.
@@ -174,6 +207,7 @@ impl RepoHeader {
             fork_compare: None,
             can_sync: a.can(subject, Action::RepoPush),
             projects: false,
+            tool: ToolChoice::default(),
         }
     }
 
@@ -188,6 +222,7 @@ impl RepoHeader {
         header.merge_requests = state.services.mrs_enabled(a).await;
         if header.area() == "code" {
             header.projects = state.services.repo_has_projects(a).await;
+            header.tool = tool_choice(state, subject).await.unwrap_or_default();
         }
         match state.services.fork_status(subject, a).await {
             Ok(f) => header.fork = f,
@@ -405,8 +440,6 @@ struct RepoHome {
     start_new: String,
     push_existing_jj: String,
     start_new_jj: String,
-    /// The viewer's tool, whose commands show first.
-    tool: super::merge_requests::ToolChoice,
 }
 
 impl RepoHome {
@@ -479,7 +512,6 @@ pub async fn repo_home(
         start_new_jj: format!(
             "jj git init\njj describe -m 'Initial commit'\njj bookmark create {branch} -r @\njj git remote add origin {url}\njj git push --bookmark {branch}"
         ),
-        tool: super::merge_requests::tool_choice(&state, &subject).await?,
         ctx,
         https_url,
         ssh_url,

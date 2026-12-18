@@ -27,7 +27,8 @@
         <a class="menu-item" href="/{{ header.namespace }}/{{ header.name }}/archive/{{ reference.commit }}.zip" download>zip archive</a>
     {%- endcall %}
     {%- if let Some((https_url, ssh_url)) = reference.clone %}
-    {% include "repo/clone.html" %}
+    {%- let clone_tool = header.tool %}
+{% include "repo/clone.html" %}
     {%- endif %}
   </div>
 </div>

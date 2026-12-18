@@ -15,7 +15,8 @@ Every step works the same with Git and with jj: nothing to install or
 configure beyond the repository's address and your credentials (an SSH
 key, or a personal access token from **Settings → Access tokens** as the
 HTTPS password). The commands below use `https://slath.example/alice/demo.git`;
-use your repository's address from **Clone**. Each pair shows the same
+use your repository's address from **Clone**, which shows the clone
+command for your tool over HTTPS or SSH. Each pair shows the same
 step with Git, then with jj.
 
 Get the repository:

@@ -175,7 +175,8 @@ fn conf_review_16_the_list_shows_the_cards_readiness_after_every_change() {
     );
     assert_eq!(r.status, 201, "{}", r.body);
     shows(&c, n, "done", "Ready to merge");
-    assert_eq!(row_states(&c), states(&[("done", "Approved")]));
+    // Approved and nothing else required: the row shows only its icon.
+    assert_eq!(row_states(&c), states(&[]));
     // The merge request itself.
     let r = c.api(
         "PATCH",
@@ -224,7 +225,12 @@ fn conf_review_16_the_list_shows_the_cards_readiness_after_every_change() {
         );
         assert_eq!(r.status, 201, "{}", r.body);
         shows(&c, n, tone, headline);
-        assert_eq!(row_states(&c), states(&[checks, ("done", "Approved")]));
+        // Only what's missing gets a line.
+        let missing: Vec<(&str, &str)> = [checks, ("done", "Approved")]
+            .into_iter()
+            .filter(|(tone, _)| *tone != "done")
+            .collect();
+        assert_eq!(row_states(&c), states(&missing));
     }
     // A push to the target.
     c.git

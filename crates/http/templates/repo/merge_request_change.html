@@ -98,7 +98,7 @@
       {%- endfor %}
     </select>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "git-merge") %}{% endcall %}Land {{ l.changes.len() }} change{% if l.changes.len() != 1 %}s{% endif %}</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "plane-landing") %}{% endcall %}Land {{ l.changes.len() }} change{% if l.changes.len() != 1 %}s{% endif %}</button>{% endcall %}
   </form>
 </section>
 {%- endif %}

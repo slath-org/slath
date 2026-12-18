@@ -428,7 +428,7 @@ struct BotPage {
     noreply_git: String,
     noreply_jj: String,
     /// The viewer's tool, which the commands show first.
-    tool: super::merge_requests::ToolChoice,
+    tool: super::repos::ToolChoice,
 }
 
 impl BotPage {
@@ -535,7 +535,7 @@ async fn bot_page(
         .clone()
         .unwrap_or_else(|| bot.display_name.clone().unwrap_or_default());
     let noreply = state.services.noreply_address(&bot.name);
-    let tool = super::merge_requests::tool_choice(state, subject).await?;
+    let tool = super::repos::tool_choice(state, subject).await?;
     let mut res = render(&BotPage {
         tool,
         noreply_git: format!(

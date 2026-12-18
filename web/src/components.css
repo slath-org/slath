@@ -945,6 +945,8 @@ details.diagram-source {
   margin: 0;
 }
 .command-block pre {
+  box-sizing: border-box;
+  min-block-size: calc(var(--control-height) + 2 * var(--space-1));
   margin: 0;
   padding: var(--space-2) calc(var(--target-min) + var(--space-2)) var(--space-2) var(--space-3);
 }

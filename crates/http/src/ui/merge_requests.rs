@@ -166,6 +166,19 @@ pub(super) struct MrRow {
     pub(super) reviewers: Vec<String>,
 }
 
+impl MrRow {
+    /// Its checks or approvals aren't done yet: the row says which, in a
+    /// line of its own; a ready one shows only its readiness icon.
+    pub(super) fn missing(&self) -> bool {
+        self.readiness.as_ref().is_some_and(|r| {
+            [&r.checks, &r.approvals]
+                .into_iter()
+                .flatten()
+                .any(|(tone, _)| tone != "done")
+        })
+    }
+}
+
 /// The first 8 characters of the change ID a merge request's source is
 /// named by, when it's one of the repository's change sources (such as a
 /// `push-<change ID>` bookmark of jj).
@@ -1551,7 +1564,7 @@ struct MrHeading {
     /// the form that adds it, instead of commands that wouldn't work.
     checkout_form: Option<String>,
     /// Whose commands to show first.
-    tool: ToolChoice,
+    tool: super::repos::ToolChoice,
     /// The current revision's commits and changed files, for the tabs
     /// (empty before the first revision).
     commits: String,
@@ -1562,32 +1575,6 @@ struct MrHeading {
     /// The viewer is accountable for a bot's work here and may record
     /// their review of it.
     bot_review: bool,
-}
-
-/// The viewer's tool for command blocks: preselected when known (setting
-/// or recent pushes); otherwise Git is, and the browser remembers a pick.
-#[derive(Clone, Copy)]
-pub(crate) struct ToolChoice {
-    pub(crate) git: bool,
-    pub(crate) jj: bool,
-}
-
-impl ToolChoice {
-    pub(crate) fn known(&self) -> bool {
-        self.git || self.jj
-    }
-}
-
-pub(crate) async fn tool_choice(
-    state: &AppState,
-    subject: &Subject,
-) -> Result<ToolChoice, AppError> {
-    use slath_service::tools::Tool;
-    let t = state.services.tool_pref(subject).await?.effective();
-    Ok(ToolChoice {
-        git: t == Some(Tool::Git),
-        jj: t == Some(Tool::Jj),
-    })
 }
 
 /// A held-back fork source on the merge request page.
@@ -2172,7 +2159,7 @@ async fn heading(
         commits,
         files,
         checkout_form,
-        tool: tool_choice(state, subject).await?,
+        tool: super::repos::tool_choice(state, subject).await?,
         git_checkout,
         jj_checkout,
         source_repo,
