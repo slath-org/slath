@@ -41,7 +41,9 @@
 }
 
 /* A region being replaced keeps its content and shows a thin bar along its
-   top until the new content arrives; still under reduced motion. */
+   top until the new content arrives. The bar shows only after the busy
+   delay, so fast responses don't flash; it moves unless reduced motion is
+   asked for. */
 [aria-busy="true"]:not(.button) {
   position: relative;
 }
@@ -54,10 +56,17 @@
   block-size: var(--border-width-strong);
   background: var(--accent);
   transform-origin: 0 50%;
+  opacity: 0;
+  animation: busy-show 0s linear var(--busy-delay) forwards;
+  @media (prefers-reduced-motion: no-preference) {
+    animation:
+      busy-show 0s linear var(--busy-delay) forwards,
+      busy calc(var(--motion-normal) * 6) ease-in-out var(--busy-delay) infinite;
+  }
 }
-@media (prefers-reduced-motion: no-preference) {
-  [aria-busy="true"]:not(.button)::before {
-    animation: busy calc(var(--motion-normal) * 6) ease-in-out infinite;
+@keyframes busy-show {
+  to {
+    opacity: 1;
   }
 }
 @keyframes busy {
@@ -68,8 +77,30 @@
     transform: scaleX(1);
   }
 }
+/* A value that's still computed in a region of known shape (a skeleton):
+   a bar where its text will be, as tall as the text, so nothing moves
+   when it arrives. Its words are for screen readers only. */
+[aria-busy="true"] .pending {
+  display: block;
+  inline-size: 60%;
+  block-size: 1lh;
+  background: linear-gradient(var(--surface-subtle), var(--surface-subtle)) 0 50% / 100% 1.25cap no-repeat;
+  border-radius: var(--radius-sm);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pending calc(var(--motion-normal) * 8) ease-in-out infinite alternate;
+  }
+}
+@keyframes pending {
+  to {
+    opacity: 0.4;
+  }
+}
 @media (forced-colors: active) {
   [aria-busy="true"]:not(.button)::before {
     background: Highlight;
+  }
+  [aria-busy="true"] .pending {
+    forced-color-adjust: none;
+    background: linear-gradient(GrayText, GrayText) 0 50% / 100% 1.25cap no-repeat;
   }
 }

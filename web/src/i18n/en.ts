@@ -11,6 +11,7 @@ const strings = {
   passkeyFailed: "The passkey request failed. Reload the page and try again.",
   passkeyCancelled: "No passkey was used. Try again, or use another way.",
   copied: "Copied to the clipboard.",
+  loading: "Loading…",
   copyFailed: "Copying failed. Select the text and copy it yourself.",
   zoneProposed: "Proposed from this device: {0}. Save to use it.",
   diagram: "Diagram",

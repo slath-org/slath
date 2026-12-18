@@ -1516,7 +1516,9 @@ details.diagram-source {
   margin: 0;
 }
 
-/* Loading: aria-busy on a control or region. */
+/* Loading: aria-busy on a control (a submit that's taking a while, or
+   the control that loads a region). Its spinner shows after the busy
+   delay; it turns unless reduced motion is asked for. */
 .button[aria-busy="true"] {
   cursor: progress;
 }
@@ -1527,16 +1529,17 @@ details.diagram-source {
   border: var(--border-width-strong) solid currentcolor;
   border-inline-end-color: transparent;
   border-radius: 50%;
-  animation: spin calc(var(--motion-normal) * 4) linear infinite;
+  opacity: 0;
+  animation: busy-show 0s linear var(--busy-delay) forwards;
+  @media (prefers-reduced-motion: no-preference) {
+    animation:
+      busy-show 0s linear var(--busy-delay) forwards,
+      spin calc(var(--motion-normal) * 4) linear infinite;
+  }
 }
 @keyframes spin {
   to {
-    transform: rotate(1turn);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .button[aria-busy="true"]::after {
-    animation: none;
+    rotate: 1turn;
   }
 }
 

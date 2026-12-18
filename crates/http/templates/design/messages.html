@@ -111,14 +111,17 @@
 
 {%- call cat::entry("busy", "Busy region", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>A region being replaced (a page loading, a list changing its view) keeps its content and shows a thin bar along its top until the new content arrives.</dd>
-  <dt>Markup</dt><dd>Any region with <code>aria-busy="true"</code>; the scripts set and clear it around every in-place load.</dd>
-  <dt>Variants</dt><dd>Moving bar; still under reduced motion. A submitting button shows its spinner instead.</dd>
-  <dt>Accessibility</dt><dd><code>aria-busy</code> tells screen readers to wait for the new content; focus stays or moves to the new region's heading.</dd>
+  <dt>Purpose</dt><dd>Something arrives later than the page. A region being replaced (a page loading, a list changing its view, a diff file loading) keeps its content and shows a thin bar along its top; values still computed in a region of known shape (a file's last change) show a skeleton bar of the text's size, so nothing moves when they arrive; a submit that takes a while shows the button's spinner and ignores a second press. Every sign waits for <code>--busy-delay</code>, so fast responses don't flash.</dd>
+  <dt>Markup</dt><dd>Any region with <code>aria-busy="true"</code>; the scripts set and clear it around every in-place load, also on the button or link that started it. A pending value is <code>span.pending[aria-hidden=true]</code> inside a busy region, with the region's name saying what is still computed. Forms need nothing: <code>busy.ts</code> marks the submit button.</dd>
+  <dt>Variants</dt><dd>Bar (region), skeleton (pending value), spinner (control). The bar moves, the skeleton pulses, and the spinner turns only without a reduced-motion preference.</dd>
+  <dt>Accessibility</dt><dd><code>aria-busy</code> tells screen readers to wait; the page's status region (<code>#busy-status</code>) says "Loading…" once a load takes longer than the delay and is emptied when it ends. Focus stays or moves to the new region's heading. Forced colors draw the bar and skeleton in system colors.</dd>
   <dt>Not for</dt><dd>Work that takes longer than a page load (a fork, an import): those show a notice and a state.</dd>
 </dl>
 {%- call cat::example("A list region while it loads.") %}
 <div class="stack" aria-busy="true"><div class="catalog-block">Issue</div><div class="catalog-block">Issue</div></div>
+{%- endcall %}
+{%- call cat::example("Values still computed in a table of known shape.") %}
+<div class="table-wrap" aria-busy="true"><table class="table"><thead><tr><th scope="col">Name</th><th scope="col">Last change</th></tr></thead><tbody><tr><td>src</td><td><span class="pending" aria-hidden="true"></span></td></tr><tr><td>README.md</td><td><span class="pending" aria-hidden="true"></span></td></tr></tbody></table></div>
 {%- endcall %}
 {%- call cat::example("A button while it submits.") %}
 <div class="cluster"><button type="button" class="button" aria-busy="true">Saving</button></div>

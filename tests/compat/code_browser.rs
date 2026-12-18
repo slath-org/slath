@@ -252,7 +252,11 @@ fn conf_git_11_slow_last_changes_finish_in_the_background() {
     let w = seed(&s, &git, d.path());
     let mut alice = s.login("alice", PASSWORD);
     let page = alice.get("/alice/demo/tree/main/apps").body;
-    assert!(page.contains("Computing…"), "{page}");
+    assert!(
+        page.contains("the last changes are still being computed")
+            && page.contains(r#"<span class="pending" aria-hidden="true">"#),
+        "{page}"
+    );
     assert!(
         page.contains(r#"hx-get="/alice/demo/tree/main/apps?poll=1""#),
         "{page}"

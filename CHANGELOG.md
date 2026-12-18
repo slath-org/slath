@@ -207,6 +207,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Merge requests, issues, commits, projects, files, webhooks, and context records show the levels above them in one path line; on phones it's a back link.
 - Branches you pushed recently share one notice, with a choice of branch for the new merge request.
 - On phones, a repository's Star, Watch, and Fork show as icons beside its name.
+- Loading signs wait a moment before they show, so fast pages don't flicker; screen readers hear "Loading…" once when it takes longer.
+- A form that takes a while to send shows a spinner on its button and can't be sent twice.
+- File lists show placeholder bars while their last changes are computed, so the table doesn't jump when they arrive.
 - The current place is marked the same way in the side menu, tabs, menus, and the top bar.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
