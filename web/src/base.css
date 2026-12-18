@@ -99,6 +99,13 @@ pre {
 .numeric {
   font-variant-numeric: tabular-nums;
 }
+/* Numbers in tables, facts, and computed values line up digit by digit. */
+td,
+th,
+dd,
+output {
+  font-variant-numeric: tabular-nums;
+}
 
 /* The standard visually-hidden pattern; it must win over any position. */
 /* stylelint-disable declaration-no-important, declaration-property-value-disallowed-list */

@@ -137,6 +137,7 @@ textarea {
   max-block-size: 70dvh;
   field-sizing: content;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--code-size);
 }
 textarea[rows="4"] {
@@ -679,6 +680,7 @@ main > .repo-context {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--code-size);
 }
 /* A table in a rounded box, for lists that stand on their own (files). */
@@ -708,6 +710,7 @@ main > .repo-context {
 }
 .path-line-code ol {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--code-size);
 }
 .path-line li {
@@ -778,7 +781,7 @@ main > .repo-context {
 }
 .markdown .admonition-title {
   margin: 0 0 var(--space-1);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .markdown .admonition > :last-child {
   margin-bottom: 0;
@@ -1432,16 +1435,6 @@ details.diagram-source {
 }
 .code-table td {
   line-height: var(--target-min);
-}
-@media (pointer: coarse) {
-  .code-table a.line-no {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    line-height: 2.75rem;
-  }
-  .code-table td {
-    line-height: 2.75rem;
-  }
 }
 
 .facts {

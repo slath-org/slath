@@ -24,6 +24,10 @@ Template rules (crates/http/templates, every file but the catalog's):
                      the readiness card's icon, a list row's readiness, and
                      a list group's heading
 
+CSS rules (web/src, every file but the tokens):
+  mono-ligatures     a rule that sets the code face (var(--font-mono)) turns
+                     ligatures off in the same rule, so code reads as typed
+
 Catalog rules:
   catalog-class      every class a page template uses is shown in the design
                      catalog (crates/http/templates/design, the component
@@ -221,6 +225,17 @@ def load_allowlist(root: Path) -> set[tuple[str, str]]:
     return out
 
 
+def check_css(path: str, text: str) -> list[tuple[str, str]]:
+    """CSS rule violations as (rule, message)."""
+    out = []
+    for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", text):
+        body = m.group(2)
+        if "var(--font-mono)" in body and not re.search(r"font-variant-ligatures:\s*none", body):
+            sel = " ".join(m.group(1).split())[-60:]
+            out.append(("mono-ligatures", f"{path}:{line_of(text, m.start(2))}: {sel} sets the code face with ligatures on"))
+    return out
+
+
 def run(root: Path) -> list[str]:
     allow = load_allowlist(root)
     found: set[tuple[str, str]] = set()
@@ -232,6 +247,14 @@ def run(root: Path) -> list[str]:
             continue
         rel = str(p.relative_to(root))
         for rule, msg in check_template(rel, p.read_text(encoding="utf-8")):
+            found.add((rule, rel))
+            if (rule, rel) not in allow:
+                errors.append(f"weave {rule}: {msg}")
+    for p in sorted((root / "web" / "src").rglob("*.css")):
+        if p.name == "tokens.css":
+            continue
+        rel = str(p.relative_to(root))
+        for rule, msg in check_css(rel, p.read_text(encoding="utf-8")):
             found.add((rule, rel))
             if (rule, rel) not in allow:
                 errors.append(f"weave {rule}: {msg}")

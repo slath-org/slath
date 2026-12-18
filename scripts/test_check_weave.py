@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check_weave import check_template, matches, run  # noqa: E402
+from check_weave import check_css, check_template, matches, run  # noqa: E402
 
 
 def rules(text):
@@ -65,6 +65,15 @@ class TemplateRules(unittest.TestCase):
             f'<span class="item-checks tone-done" data-tip="Ready">{icon}<span class="visually-hidden">Ready</span></span>',
         ):
             self.assertEqual(rules(ok), [], ok)
+
+
+class CssRules(unittest.TestCase):
+    def test_code_face_turns_ligatures_off(self):
+        bad = ".path {\n  font-family: var(--font-mono);\n}\n"
+        self.assertEqual([r for r, _ in check_css("x.css", bad)], ["mono-ligatures"])
+        ok = ".path {\n  font-family: var(--font-mono);\n  font-variant-ligatures: none;\n}\n"
+        self.assertEqual(check_css("x.css", ok), [])
+        self.assertEqual(check_css("x.css", ".a {\n  color: red;\n}\n"), [])
 
 
 class Catalog(unittest.TestCase):

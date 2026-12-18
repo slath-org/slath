@@ -17,6 +17,8 @@ export default {
       "/^font-size$/": ["/\\d/"],
       "/^(margin|padding|gap|row-gap|column-gap)(-.*)?$/": [raw],
       "/^(font-family)$/": ["/^(?!var\\().*/"],
+      // Line heights and weights come from the type tokens too.
+      "/^(line-height|font-weight)$/": ["/^(?!var\\().*/"],
       // Shadows come from tokens (elevation or an accent indicator).
       "/^(box-shadow)$/": ["/^(?!none$)(?!.*var\\(--).*/"],
     },

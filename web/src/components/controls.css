@@ -40,6 +40,7 @@ time[data-tip] {
 /* A path: wraps after a slash, never inside a name. */
 .path {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--code-size);
   overflow-wrap: normal;
   word-break: normal;
