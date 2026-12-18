@@ -24,7 +24,9 @@ test("conf_design_02_shortcut_list_opens_by_key_and_button", async ({ page }) =>
   await page.keyboard.press("?");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "In a diff" })).toBeVisible();
-  await expect(dialog.locator("kbd", { hasText: /^n$/ })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "In a diff" }).locator("kbd", { hasText: /^n$/ })).toBeVisible();
+  // "Go to" keys: g, then a place's key.
+  await expect(dialog.getByText("Go to your review requests")).toBeVisible();
   await expectAccessible(page);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

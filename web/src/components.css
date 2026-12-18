@@ -508,6 +508,13 @@ fieldset.field {
   padding: 0;
   margin: 0 0 var(--space-4);
 }
+/* A plain link that leads its entry (a repository, a person) is a full
+   target, so lists of them stay easy to tap. */
+.plain-list li > a:not([class]):first-child {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
 .plain-list li {
   display: flex;
   flex-wrap: wrap;
@@ -718,7 +725,6 @@ main > .repo-context {
   align-items: center;
   min-height: var(--target-min);
   min-width: var(--target-min);
-  min-inline-size: 0;
 }
 .path-line bdi {
   max-inline-size: 32ch;
