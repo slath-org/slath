@@ -62,7 +62,7 @@ ENTRY_MARKERS = {
     "rows": r"item-list", "groups": r"item-group-heading", "table": r"table-records", "facts": r'class="facts"', "pager": r"l::pager\(",
     "more": r"l::more\(", "readiness-bar": r"m::readiness_bar\(", "role-ladder": r"m::role_ladder\(",
     "filter-bar": r'class="cluster filter-bar"',
-    "account": r"p::account\(", "avatar-upload": r'class="profile-avatar"', "git-identity": r"p::git_identity\(", "avatar-group": r"p::avatar_group\(",
+    "account": r"p::account\(", "avatar-upload": r"p::avatar_upload\(", "git-identity": r"p::git_identity\(", "avatar-group": r"p::avatar_group\(",
     "links": r"c::external\(", "tooltip": r"data-tip=", "time": r"c::time\(", "hash": r"c::hash\(",
     "cut": r"c::cut\(", "popover": r"c::popover\(", "password": r'type="password"', "count": r"maxlength=",
     "names": r"data-names", "name-field": r"data-suggest-single", "sort": r"m::view_menu\(ctx, \"Sort\"", "switches": r'type="checkbox"', "dialog": "*", "shortcuts": "*", "palette": "*",

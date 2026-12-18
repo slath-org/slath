@@ -79,22 +79,7 @@
 <section class="section" aria-labelledby="profile-heading">
 <h2 id="profile-heading">Profile</h2>
 <div class="stack-groups">
-<div class="profile-avatar">
-  {% call p::picture(ctx, bot.name, avatar_url, "profile-avatar-image", 64) %}{% endcall %}
-  <form method="post" action="/-/bots/{{ bot.name }}/avatar" enctype="multipart/form-data" class="form-layout" novalidate>
-    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- let avatar_hint %}PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata.{% if !has_avatar %} Without one, an avatar is generated from the bot's name.{% endif %}{% endlet %}
-    {%- call f::field("avatar", "Avatar", avatar_hint, self.error("avatar").unwrap_or_default()) %}
-    <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp"{% call f::described("avatar", "x", self.error("avatar").unwrap_or_default()) %}{% endcall %}>
-    {%- endcall %}
-    {%- call f::buttons() %}
-      <button type="submit" class="button">Upload avatar</button>
-      {%- if has_avatar %}
-      <button type="submit" name="remove" value="1" class="button">Remove avatar</button>
-      {%- endif %}
-    {%- endcall %}
-  </form>
-</div>
+{% call p::avatar_upload(ctx, bot.name, avatar_url, "/-/bots/" ~ bot.name ~ "/avatar", has_avatar, "from the bot's name", self.error("avatar").unwrap_or_default()) %}{% endcall %}
 <form method="post" action="/-/bots/{{ bot.name }}/profile" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::field("display_name", "Display name", "", self.error("display_name").unwrap_or_default(), true) %}
@@ -115,7 +100,7 @@
 </section>
 
 <section class="section" aria-labelledby="tokens-heading">
-<h2 id="tokens-heading">Tokens</h2>
+<h2 id="tokens-heading">{{ tokens.len() }} token{% if tokens.len() != 1 %}s{% endif %}</h2>
 <p>Bot tokens start with <code>slath_bot_</code>, work only for the repositories they name, and expire after at most {{ max_days }} days. The bot also needs a role on those repositories.</p>
 <div class="stack-groups">
 {%- if tokens.is_empty() %}
@@ -218,7 +203,7 @@
 </div>
 {%- endif %}
 <section class="subsection" aria-labelledby="add-key-heading">
-<h3 id="add-key-heading">Add a key</h3>
+<h3 id="add-key-heading">New key</h3>
 <form method="post" action="/-/bots/{{ bot.name }}/keys" class="form-layout-wide" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <div class="field">

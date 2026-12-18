@@ -25,7 +25,7 @@
 {%- call cat::example("A line of its own, and inline in facts.") %}
 {% call m::status_line(ctx, "blocking", "Conflict recorded by jj") %}{% endcall %}
 <dl class="facts">
-  <dt>Backups</dt><dd>{% call m::status_text(ctx, "blocking", "Problem: the last backup failed") %}{% endcall %}</dd>
+  <dt>Backups</dt><dd>{% call m::status_text(ctx, "blocking", "The last backup failed") %}{% endcall %}</dd>
   <dt>Address</dt><dd>{% call m::status_text(ctx, "waiting", "Not confirmed") %}{% endcall %}</dd>
 </dl>
 {%- endcall %}

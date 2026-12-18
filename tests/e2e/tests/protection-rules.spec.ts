@@ -12,7 +12,7 @@ test("a protection rule opens in the form to change it", async ({ page }, info) 
   const pattern = `change-rule/${info.project.name}-${info.repeatEachIndex}`;
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/settings/protections");
-  await expect(page.getByRole("heading", { name: "Add a rule" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New rule" })).toBeVisible();
   await page.getByLabel("Branch name or pattern").fill(pattern);
   await page.getByLabel("Approvals needed").fill("2");
   await tapOrClick(page, page.getByRole("checkbox", { name: "Require resolved threads" }));

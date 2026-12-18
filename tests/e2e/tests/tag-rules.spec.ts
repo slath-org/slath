@@ -11,7 +11,7 @@ test("a tag rule is saved, shown as role ladders, changed, and removed", async (
   const pattern = `rel-${info.project.name}-${info.repeatEachIndex}@*`;
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/settings/tags");
-  await expect(page.getByRole("heading", { name: "Add a rule" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New rule" })).toBeVisible();
   await page.getByLabel("Tag name or pattern").fill(pattern);
   await page.getByLabel("Who may create matching tags").selectOption("admin");
   await page.getByLabel("Who may move or delete them").selectOption("nobody");

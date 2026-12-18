@@ -26,7 +26,7 @@
     <tr>
       <td data-label="User">{% call p::account(ctx, u.name) %}{% endcall %}{% if let Some(d) = u.display_name %} <span class="text-secondary">{{ d }}</span>{% endif %}</td>
       <td data-label="Email"><bdi>{{ u.email }}</bdi></td>
-      <td data-label="Status">{% if u.suspended %}Suspended{% else %}Active{% endif %}{% if u.admin %} <span class="badge">Admin</span>{% endif %}</td>
+      <td data-label="State">{% if u.suspended %}Suspended{% else %}Active{% endif %}{% if u.admin %} <span class="badge">Admin</span>{% endif %}</td>
       <td data-label="Joined">{% call c::time(u.created) %}{% endcall %}</td>
       <td class="table-actions">
         <div class="cluster">
@@ -46,7 +46,7 @@
 </table>
 </div>
 <section class="subsection" aria-labelledby="create-user-heading">
-<h3 id="create-user-heading">Create a user</h3>
+<h3 id="create-user-heading">New user</h3>
 <p>A random password is generated and shown once.</p>
 <form method="post" action="/-/admin/users" class="form-layout" novalidate>
 {% include "settings/errors.html" %}

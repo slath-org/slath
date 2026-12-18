@@ -1,7 +1,7 @@
 {#- A list of bots and the form for a new one, as sections of the page.
     The page sets bots, action, username, display_name, and error(). -#}
 <section class="section" aria-labelledby="bots-heading">
-<h2 id="bots-heading">Existing bots</h2>
+<h2 id="bots-heading">{{ bots.len() }} bot{% if bots.len() != 1 %}s{% endif %}</h2>
 {%- if bots.is_empty() %}
 {%- call msg::empty("No bots yet.") %}{% endcall %}
 {%- else %}

@@ -13,7 +13,7 @@
 {%- call msg::error_summary() %}<li><a href="#addresses-heading">{{ self.error("addresses").unwrap_or_default() }}</a></li>{% endcall %}
 {%- endif %}
 <section class="section" aria-labelledby="addresses-heading">
-  <h2 id="addresses-heading">Your addresses</h2>
+  <h2 id="addresses-heading">{{ addresses.len() }} address{% if addresses.len() != 1 %}es{% endif %}</h2>
   {%- if addresses.is_empty() %}
   {%- call msg::empty("You have no email addresses.") %}{% endcall %}
   {%- else %}

@@ -14,7 +14,7 @@
 </header>
 {% include "settings/saved.html" %}
 <section class="section" aria-labelledby="keys-heading">
-<h2 id="keys-heading">Keys</h2>
+<h2 id="keys-heading">{{ keys.len() }} key{% if keys.len() != 1 %}s{% endif %}</h2>
 <div class="stack-groups">
 {%- if keys.is_empty() %}
 {%- call msg::empty("This repository has no deploy keys.") %}{% endcall %}
@@ -46,7 +46,7 @@
 </div>
 {%- endif %}
 <section class="subsection" aria-labelledby="add-key-heading">
-<h3 id="add-key-heading">Add a deploy key</h3>
+<h3 id="add-key-heading">New deploy key</h3>
 <form method="post" action="{{ keys_base }}" class="form-layout-wide" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

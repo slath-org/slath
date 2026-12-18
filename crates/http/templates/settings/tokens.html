@@ -13,7 +13,7 @@
 </div>
 {%- endif %}
 <section class="section" aria-labelledby="tokens-heading">
-<h2 id="tokens-heading">Your tokens</h2>
+<h2 id="tokens-heading">{{ tokens.len() }} token{% if tokens.len() != 1 %}s{% endif %}</h2>
 {%- if tokens.is_empty() %}
 {%- call msg::empty("You have no tokens.") %}{% endcall %}
 {%- else %}

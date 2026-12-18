@@ -7,7 +7,7 @@
 </header>
 {% include "settings/saved.html" %}
 <section class="section" aria-labelledby="keys-heading">
-<h2 id="keys-heading">Your keys</h2>
+<h2 id="keys-heading">{{ keys.len() }} key{% if keys.len() != 1 %}s{% endif %}</h2>
 {%- if keys.is_empty() %}
 {%- call msg::empty("You have no SSH keys.") %}{% endcall %}
 {%- else %}
@@ -38,7 +38,7 @@
 {%- endif %}
 </section>
 <section class="section" aria-labelledby="add-key-heading">
-<h2 id="add-key-heading">Add a key</h2>
+<h2 id="add-key-heading">New key</h2>
 <form method="post" action="/-/settings/keys" class="form-layout-wide" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

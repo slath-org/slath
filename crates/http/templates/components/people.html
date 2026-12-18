@@ -1,6 +1,7 @@
 {#- Weave people: avatars and names. Contracts and examples:
     /-/design/people. -#}
 {%- import "macros.html" as m -%}
+{%- import "components/forms.html" as f -%}
 
 {#- The avatar of the account `name`, at an icon's height. Decorative: the
     name next to it carries the meaning. -#}
@@ -78,4 +79,28 @@
   {%- if names.len() > 3 %}<span class="avatar-group-more" aria-hidden="true">+{{ names.len() - 3 }}</span>{% endif -%}
   <span class="visually-hidden">{{ group_names }}</span>
 </span>
+{%- endmacro -%}
+
+
+{#- Changing an avatar (Weave: avatar upload): the avatar as it is now,
+    beside the form that uploads a new one or removes it. `fallback` says
+    what's generated without one ("from your username"); `error` is the
+    field's error, if any. -#}
+{%- macro avatar_upload(ctx, name, url, action, has_avatar, fallback, error) -%}
+<div class="profile-avatar">
+  {% call picture(ctx, name, url, "profile-avatar-image", 64) %}{% endcall %}
+  <form method="post" action="{{ action }}" enctype="multipart/form-data" class="form-layout" novalidate>
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    {%- let hint %}PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata, such as its location.{% if !has_avatar %} Without one, an avatar is generated {{ fallback }}.{% endif %}{% endlet %}
+    {%- call f::field("avatar", "Image", hint, error) %}
+    <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp"{% call f::described("avatar", "x", error) %}{% endcall %}>
+    {%- endcall %}
+    {%- call f::buttons() %}
+      <button type="submit" class="button">Upload avatar</button>
+      {%- if has_avatar %}
+      <button type="submit" name="remove" value="1" class="button">Remove avatar</button>
+      {%- endif %}
+    {%- endcall %}
+  </form>
+</div>
 {%- endmacro -%}

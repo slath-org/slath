@@ -38,7 +38,7 @@
 {%- call cat::entry("avatar-upload", "Avatar upload", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Changing the avatar of an account, an organization, or a bot: the avatar as it is now, beside the form that uploads a new one or removes it.</dd>
-  <dt>Markup</dt><dd><code>div.profile-avatar</code> &gt; the <code>img</code> (64 px, decorative) and the form.</dd>
+  <dt>Markup</dt><dd><code>p::avatar_upload(ctx, name, url, action, has_avatar, fallback, error)</code>: <code>div.profile-avatar</code> &gt; the <code>img</code> (64 px, decorative) and the form, its field labelled "Image", the hint saying what's generated without one ("from your username").</dd>
   <dt>Variants</dt><dd>Generated avatar (no Remove); uploaded avatar.</dd>
   <dt>Accessibility</dt><dd>The image is decorative; the field says what files it takes.</dd>
   <dt>Not for</dt><dd>Showing an avatar next to a name (the account name).</dd>

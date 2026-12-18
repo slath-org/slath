@@ -972,7 +972,7 @@ fn conf_agent_05_a_records_page_pages_its_transcript_for_those_who_may_see_it() 
     assert!(first.body.contains("Entry text 200"));
     assert!(!first.body.contains("Entry text 201"));
     // A long entry shows its first lines; the rest folds away.
-    assert!(first.body.contains("Show 40 more lines"), "{}", first.body);
+    assert!(first.body.contains("and 40 more lines"), "{}", first.body);
     assert!(first.body.contains(&format!("{page}?page=2")));
     let second = bob.get(&format!("{page}?page=2"));
     assert!(

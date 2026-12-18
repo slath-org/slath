@@ -10,9 +10,9 @@
 {%- include "admin/update_notice.html" %}
 <dl class="facts">
   <dt>Slath</dt><dd>{{ version }}</dd>
-  <dt>Git</dt><dd>{% if git_ok %}{{ git }}{% else %}{% let why = "Problem: " ~ git %}{% call m::status_text(ctx, "blocking", why) %}{% endcall %}{% endif %}</dd>
+  <dt>Git</dt><dd>{% if git_ok %}{{ git }}{% else %}{% call m::status_text(ctx, "blocking", git) %}{% endcall %}{% endif %}</dd>
   <dt>Email</dt><dd>{% if let Some(relay) = smtp %}Sent through {{ relay }}{% else %}Not configured: email features are hidden (set <code>[smtp] host</code>){% endif %}</dd>
-  <dt>Backups</dt><dd>{% if backup_failed %}{% let why = "Problem: " ~ backup %}{% call m::status_text(ctx, "blocking", why) %}{% endcall %}{% else %}{{ backup }}{% endif %}</dd>
+  <dt>Backups</dt><dd>{% if backup_failed %}{% call m::status_text(ctx, "blocking", backup) %}{% endcall %}{% else %}{{ backup }}{% endif %}</dd>
   <dt>Database schema</dt><dd>{% if schema != required_schema %}{% let why = schema ~ "; this binary needs " ~ required_schema %}{% call m::status_text(ctx, "blocking", why) %}{% endcall %}{% else %}{{ schema }} (current){% endif %}</dd>
 </dl>
 {%- if smtp.is_some() %}

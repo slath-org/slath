@@ -73,7 +73,7 @@
       <p class="text-secondary">{{ e.number }}. {{ e.label }}{% if let Some(t) = e.tool %} · <bdi>{{ t }}</bdi>{% endif %}{% if let Some(at) = e.at %} · <bdi>{{ at }}</bdi>{% endif %}</p>
       <pre class="commit-body">{{ e.head }}</pre>
       {%- if let Some((n, rest)) = e.rest %}
-      {%- let summary = format!("Show {} more lines", n) %}
+      {%- let summary = format!("and {} more lines", n) %}
       {% call d::disclosure(ctx, summary) %}
         <pre class="commit-body">{{ rest }}</pre>
       {% endcall %}

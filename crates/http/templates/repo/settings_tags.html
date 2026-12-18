@@ -44,7 +44,7 @@
 </div>
 {%- endif %}
 <section class="subsection" aria-labelledby="rule-form-heading">
-<h3 id="rule-form-heading">{% if form.editing %}Change the rule for <code>{{ form.pattern }}</code>{% else %}Add a rule{% endif %}</h3>
+<h3 id="rule-form-heading">{% if form.editing %}Change the rule for <code>{{ form.pattern }}</code>{% else %}New rule{% endif %}</h3>
 <form method="post" action="{{ base }}/tags" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <div class="field">

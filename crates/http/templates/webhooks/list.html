@@ -7,7 +7,7 @@
 {%- call msg::saved(m) %}{% endcall %}
 {%- endif %}
 <section class="section" aria-labelledby="hooks-heading">
-<h2 id="hooks-heading">Webhooks</h2>
+<h2 id="hooks-heading">{{ v.hooks.len() }} webhook{% if v.hooks.len() != 1 %}s{% endif %}</h2>
 <div class="stack-groups">
 {%- if v.hooks.is_empty() %}
 {%- call msg::empty("No webhooks yet.") %}{% endcall %}
@@ -29,7 +29,7 @@
 </div>
 {%- endif %}
 <section class="subsection" aria-labelledby="add-hook-heading">
-<h3 id="add-hook-heading">Add a webhook</h3>
+<h3 id="add-hook-heading">New webhook</h3>
 {%- if v.hooks.len() >= v.max %}
 <p class="text-secondary">There can be at most {{ v.max }} webhooks here.</p>
 {%- else %}
