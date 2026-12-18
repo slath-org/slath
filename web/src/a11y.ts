@@ -53,7 +53,7 @@ export function installA11ySwaps(): void {
     if (!next.hasAttribute("tabindex") && !next.matches("a[href], button, input, select, textarea, summary")) {
       next.setAttribute("tabindex", "-1");
     }
-    next.focus();
+    next.focus({ preventScroll: true });
   });
   document.addEventListener("htmx:error", (evt) => {
     target(evt)?.removeAttribute("aria-busy");

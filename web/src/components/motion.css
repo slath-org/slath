@@ -45,19 +45,42 @@
     scale: 0.97;
   }
 
-  /* Moving to another page inside the frame cross-fades (view
-     transitions, where the browser has them). */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: var(--motion-normal);
+  /* Moving to another page inside the frame cross-fades the page's body
+     (view transitions, where the browser has them). The top bar and the
+     side menu are captured apart and don't animate, and nothing is left
+     in the whole-page snapshot but the background: a cross-fade of the
+     whole page shifted it, bar and menu too, by a few pixels while it
+     ran, as its old and new snapshots didn't line up. */
+  .site-header {
+    view-transition-name: site-header;
   }
-}
-
-/* With a reduced-motion preference, a page swap changes at once. */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  .app-sidebar {
+    view-transition-name: side-menu;
+  }
+  .app-main {
+    view-transition-name: page;
+  }
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(site-header),
+  ::view-transition-new(site-header),
+  ::view-transition-group(side-menu),
+  ::view-transition-new(side-menu) {
     animation: none;
+  }
+  /* They show their new state at once (the side menu's current place). */
+  ::view-transition-old(site-header),
+  ::view-transition-old(side-menu) {
+    display: none;
+  }
+  /* The old page fades out where it was and the new one in where it is;
+     its box takes the new size at once instead of morphing. */
+  ::view-transition-group(page) {
+    animation: none;
+  }
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    animation-duration: var(--motion-normal);
   }
 }

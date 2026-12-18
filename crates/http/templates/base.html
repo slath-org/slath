@@ -74,7 +74,7 @@
     </div>
   </nav>
 </header>
-<div class="app-frame" id="app-frame" hx-boost:inherited="target:#app-frame select:#app-frame swap:outerHTML selectOOB:'#site-header:outerMorph'" {% call m::hx(ctx.nonce) %}{% endcall %}>
+<div class="app-frame" id="app-frame" hx-boost:inherited="target:#app-frame select:#app-frame swap:'outerHTML show:none' selectOOB:'#site-header:outerMorph'" {% call m::hx(ctx.nonce) %}{% endcall %}>
 {% block sidebar %}{% endblock %}
 <div class="app-main">
 <main id="main" tabindex="-1">
