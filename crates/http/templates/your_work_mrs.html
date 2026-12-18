@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Your work{% endblock %}
+{% block sidebar %}{% let area = "your-work" %}{% include "global_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+{%- include "your_work_tabs.html" %}
+{#- One of the person's merge request lists across repositories: the
+    readiness bar of all of it, then the page's rows by readiness, each
+    group under its heading, then the pager. -#}
+<section class="section" aria-labelledby="list-heading">
+<h2 id="list-heading" class="visually-hidden">{{ title }}</h2>
+{%- if groups.is_empty() %}
+{%- call msg::empty(empty) %}{% endcall %}
+{%- else %}
+{%- call m::readiness_bar(ctx, bar) %}{% endcall %}
+{%- for g in groups %}
+<section class="item-group" aria-labelledby="group-{{ loop.index }}">
+<h3 class="item-group-heading" id="group-{{ loop.index }}">{% if g.tone != "unknown" %}<span class="item-group-tone tone-{{ g.tone }}">{% call m::tone_icon(ctx, g.tone.to_owned()) %}{% endcall %}</span>{% endif %}<span>{{ g.label }}</span> <span class="count">{{ g.count }}<span class="visually-hidden"> merge request{% if g.count != 1 %}s{% endif %}</span></span></h3>
+<ul class="item-list">
+{%- for w in g.rows %}
+{%- let by_author = by_author %}
+{% include "your_work_mr.html" %}
+{%- endfor %}
+</ul>
+</section>
+{%- endfor %}
+{%- endif %}
+{%- call l::pager(prev, next) %}{% endcall %}
+</section>
+</div>
+{% endblock %}

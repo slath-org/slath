@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `/user`, `/user/keys`, `/user/tokens`, `/user/starred`.
+//! `/user`, `/user/keys`, `/user/tokens`, `/user/starred`, and the
+//! person's work across repositories (`/user/merge-requests`, `/user/issues`).
 
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use super::ApiUser;
 use super::support::{PageParams, page, page_of};
@@ -274,6 +275,144 @@ pub async fn unstar(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct WorkReadiness {
+    /// `done` (ready to merge), `blocking`, or `waiting`.
+    pub tone: String,
+    pub headline: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WorkMergeRequest {
+    /// Always `true`: the title is user-generated.
+    pub untrusted_content: bool,
+    /// Who wrote the title.
+    pub origin: super::TextOrigin,
+    /// `namespace/name`.
+    pub repository: String,
+    pub number: i32,
+    pub title: String,
+    pub draft: bool,
+    /// The author's name; null for a deleted account.
+    pub author: Option<String>,
+    /// As its list shows it; null while it isn't computed yet.
+    pub readiness: Option<WorkReadiness>,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WorkMergeRequestPage {
+    pub items: Vec<WorkMergeRequest>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct WorkQuery {
+    /// `author` (the caller's own, the default) or `reviewer` (asking for
+    /// the caller's review, directly or through a team).
+    pub role: Option<String>,
+}
+
+/// The caller's open merge requests across the repositories they read,
+/// ready to merge first, then blocking, waiting, and not computed yet,
+/// each most recently updated first (`user:read`, and `repo:read` for
+/// private and internal repositories). A page may hold fewer items than
+/// `limit` where a token can't read a repository; follow `next_cursor`.
+#[utoipa::path(get, path = "/api/v1/user/merge-requests", tag = "user", security(("token" = ["user:read"])), params(WorkQuery, PageParams),
+    responses((status = 200, body = WorkMergeRequestPage), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn list_work_merge_requests(
+    State(state): State<AppState>,
+    ApiUser(subject): ApiUser,
+    OriginalUri(uri): OriginalUri,
+    Query(w): Query<WorkQuery>,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    use slath_service::your_work::Role;
+    let role = match w.role.as_deref().unwrap_or("author") {
+        "author" => Role::Author,
+        "reviewer" => Role::Reviewer,
+        _ => {
+            return Err(AppError::validation(vec![crate::error::FieldError {
+                field: "role".to_owned(),
+                code: "unknown".to_owned(),
+                message: "Use author or reviewer.".to_owned(),
+            }]));
+        }
+    };
+    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    let list = state
+        .services
+        .work_mrs(&subject, role, offset, limit)
+        .await?;
+    let items: Vec<WorkMergeRequest> = list
+        .items
+        .into_iter()
+        .map(|w| WorkMergeRequest {
+            untrusted_content: true,
+            origin: w.mr.origin.into(),
+            repository: w.repo,
+            number: w.mr.number,
+            title: w.mr.title,
+            draft: w.mr.draft,
+            author: w.mr.author,
+            readiness: w.readiness.map(|r| WorkReadiness {
+                tone: r.tone,
+                headline: r.headline,
+            }),
+            updated_at: ts(w.mr.updated_at),
+        })
+        .collect();
+    Ok(page_of(&state, &uri, items, offset, limit, list.more))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WorkIssue {
+    /// Always `true`: the title is user-generated.
+    pub untrusted_content: bool,
+    /// Who wrote the title.
+    pub origin: super::TextOrigin,
+    /// `namespace/name`.
+    pub repository: String,
+    pub number: i32,
+    pub title: String,
+    pub updated_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct WorkIssuePage {
+    pub items: Vec<WorkIssue>,
+    pub next_cursor: Option<String>,
+}
+
+/// The open issues assigned to the caller across the repositories they
+/// read, most recently updated first (`user:read`, and `repo:read` for
+/// private and internal repositories).
+#[utoipa::path(get, path = "/api/v1/user/issues", tag = "user", security(("token" = ["user:read"])), params(PageParams),
+    responses((status = 200, body = WorkIssuePage), (status = 401, body = super::Problem), (status = 403, body = super::Problem)))]
+pub async fn list_work_issues(
+    State(state): State<AppState>,
+    ApiUser(subject): ApiUser,
+    OriginalUri(uri): OriginalUri,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    let list = state.services.work_issues(&subject, offset, limit).await?;
+    let items: Vec<WorkIssue> = list
+        .items
+        .into_iter()
+        .map(|w| WorkIssue {
+            untrusted_content: true,
+            origin: w.issue.origin.into(),
+            repository: w.repo,
+            number: w.issue.number,
+            title: w.issue.title,
+            updated_at: ts(w.issue.updated_at),
+        })
+        .collect();
+    Ok(page_of(&state, &uri, items, offset, limit, list.more))
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::{delete, get};
     Router::new()
@@ -299,6 +438,16 @@ pub fn router() -> Router<AppState> {
             delete(revoke_token),
         )
         .route_as("/api/v1/user/starred", Access::Account, get(list_starred))
+        .route_as(
+            "/api/v1/user/merge-requests",
+            Access::Account,
+            get(list_work_merge_requests),
+        )
+        .route_as(
+            "/api/v1/user/issues",
+            Access::Account,
+            get(list_work_issues),
+        )
         .route_as(
             "/api/v1/user/starred/{ns}/{repo}",
             Access::Resource,

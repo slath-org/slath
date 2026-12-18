@@ -40,6 +40,7 @@ pub mod tag_rules;
 pub mod teams;
 pub mod webhooks;
 pub mod work_orders;
+pub mod your_work;
 
 use askama::Template;
 use axum::extract::{FromRequestParts, Request};
@@ -865,6 +866,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(attachment_removal::router())
         .merge(context_records::router())
         .merge(notifications::router())
+        .merge(your_work::router())
         .merge(search::router())
         .merge(import::router())
         .merge(forks::router())

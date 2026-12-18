@@ -425,7 +425,7 @@ The author and people who can triage ask for reviews under **Ask for
 reviews**, by username or as `organization/team`; the field suggests
 people and the organization's teams as you type. Requested reviewers find
 the merge request under **Review requests** (the icon next to
-notifications) until they review it.
+notifications, and a tab of Your work) until they review it.
 
 **Waiting on.** Under its reason, the readiness card shows whom the merge
 request waits on: each requested reviewer who hasn't reviewed yet, and

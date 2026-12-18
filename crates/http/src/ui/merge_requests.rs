@@ -5115,45 +5115,6 @@ async fn set_reviewers(
     }
 }
 
-struct WaitingRow {
-    href: String,
-    title: String,
-    repo: String,
-    number: i32,
-    author: Option<String>,
-    updated: Time,
-}
-
-#[derive(Template)]
-#[template(path = "review_requests.html")]
-struct ReviewRequestsPage {
-    ctx: PageCtx,
-    rows: Vec<WaitingRow>,
-}
-
-/// `GET /-/review-requests`: merge requests waiting for the viewer's review.
-async fn review_requests(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    RequireSession(s): RequireSession,
-) -> Result<Response, AppError> {
-    let rows = state
-        .services
-        .review_requests(&s.subject)
-        .await?
-        .into_iter()
-        .map(|w| WaitingRow {
-            href: mr_url(&w.namespace, &w.repo_name, w.number, ""),
-            repo: format!("{}/{}", w.namespace, w.repo_name),
-            title: w.title,
-            number: w.number,
-            author: w.author,
-            updated: w.updated_at.into(),
-        })
-        .collect();
-    Ok(render(&ReviewRequestsPage { ctx, rows }))
-}
-
 #[derive(Deserialize)]
 struct ReplyForm {
     #[serde(default)]
@@ -5492,7 +5453,6 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             post(set_reviewers),
         )
-        .route_as("/-/review-requests", Access::Account, get(review_requests))
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/comments/{id}/edit",
             Access::Resource,

@@ -13769,6 +13769,72 @@
         ]
       }
     },
+    "/api/v1/user/issues": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "The open issues assigned to the caller across the repositories they\nread, most recently updated first (`user:read`, and `repo:read` for\nprivate and internal repositories).",
+        "operationId": "list_work_issues",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkIssuePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "user:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/user/keys": {
       "get": {
         "tags": [
@@ -13921,6 +13987,90 @@
           {
             "token": [
               "user:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/user/merge-requests": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "summary": "The caller's open merge requests across the repositories they read,\nready to merge first, then blocking, waiting, and not computed yet,\neach most recently updated first (`user:read`, and `repo:read` for\nprivate and internal repositories). A page may hold fewer items than\n`limit` where a token can't read a repository; follow `next_cursor`.",
+        "operationId": "list_work_merge_requests",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "description": "`author` (the caller's own, the default) or `reviewer` (asking for\nthe caller's review, directly or through a team).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkMergeRequestPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "user:read"
             ]
           }
         ]
@@ -22564,6 +22714,154 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "WorkIssue": {
+        "type": "object",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "repository",
+          "number",
+          "title",
+          "updated_at"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Who wrote the title."
+          },
+          "repository": {
+            "type": "string",
+            "description": "`namespace/name`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: the title is user-generated."
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkIssuePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkIssue"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WorkMergeRequest": {
+        "type": "object",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "repository",
+          "number",
+          "title",
+          "draft",
+          "updated_at"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The author's name; null for a deleted account."
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Who wrote the title."
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkReadiness",
+                "description": "As its list shows it; null while it isn't computed yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repository": {
+            "type": "string",
+            "description": "`namespace/name`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: the title is user-generated."
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkMergeRequestPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkMergeRequest"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WorkReadiness": {
+        "type": "object",
+        "required": [
+          "tone",
+          "headline"
+        ],
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "description": "`done` (ready to merge), `blocking`, or `waiting`."
           }
         }
       }

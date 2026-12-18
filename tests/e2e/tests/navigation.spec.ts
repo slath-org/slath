@@ -256,3 +256,27 @@ test("recent_pushes_share_one_notice_and_header_actions_fit_on_phones", async ({
   }
   await expectAccessible(page);
 });
+
+// Your work's full lists are tabs beside its overview.
+test("your_work_lists_are_tabs_beside_the_overview", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "Lists", exact: true });
+  await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  // Review requests left the side menu; the top bar and the tab have it.
+  const side = page.locator("#app-sidebar");
+  await expect(side.getByRole("link", { name: "Review requests" })).toHaveCount(0);
+  await tapOrClick(page, tabs.getByRole("link", { name: "Merge requests" }));
+  await expect(page).toHaveURL(/\/-\/merge-requests$/);
+  await expect(tabs.getByRole("link", { name: "Merge requests" })).toHaveAttribute("aria-current", "page");
+  // All of alice's open merge requests, by readiness, with the bar.
+  await expect(page.locator(".readiness-bar")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: /Ready to merge/ })).toBeVisible();
+  await expect(page.locator(".item-row").first()).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, tabs.getByRole("link", { name: "Issues" }));
+  await expect(page.getByRole("heading", { level: 2, name: /^Assigned issues/ })).toBeVisible();
+  await tapOrClick(page, tabs.getByRole("link", { name: "Review requests" }));
+  await expect(page).toHaveURL(/\/-\/review-requests$/);
+  await expectAccessible(page);
+});

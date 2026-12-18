@@ -1,0 +1,8 @@
+{#- An issue assigned to the person: its repository and when it changed. -#}
+  <li class="item-row">
+    <span class="item-state item-state-open">{% call m::icon(ctx, "circle-dot") %}{% endcall %}<span class="visually-hidden">open</span></span>
+    <div class="item-main">
+      <a class="item-title" href="/{{ w.repo }}/issues/{{ w.issue.number }}"><bdi>{{ crate::ui::title_html(w.issue.title.as_str()) }}</bdi></a>
+      <p class="item-meta text-secondary"><bdi>{{ w.repo }}</bdi> #{{ w.issue.number }} · updated {% call c::time(crate::ui::Time::from(*w.issue.updated_at)) %}{% endcall %}</p>
+    </div>
+  </li>

@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Your work has tabs with the full lists: review requests, your merge requests by readiness, and your assigned issues, paged.
+- The API lists your merge requests (as author or reviewer) and assigned issues across repositories under `/api/v1/user/`.
 - Signed-in people start on Your work: review requests, their open merge requests, and assigned issues, each with a readiness bar.
 - Your work lists your starred and recently opened repositories.
 - Star repositories to find them again; stars are private, and the API lists and changes them under `/api/v1/user/starred`.
@@ -215,6 +217,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Form buttons leave out what their heading already says (Save under Assignees, Create under New token); screen readers still hear the whole action.
 - Actions in page headings show short words: Edit, Close, Reopen instead of an icon alone or "Close merge request".
 - The current place is marked the same way in the side menu, tabs, menus, and the top bar.
+- Review requests left the side menu; they're a tab of Your work and keep their icon with a count in the top bar.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
 - A change's versions are drawn as circles on a dashed line, each with an icon for its checks.

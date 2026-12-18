@@ -157,6 +157,7 @@ macro_rules! to_mr {
         }
     };
 }
+pub(crate) use to_mr;
 
 /// What a new merge request needs.
 #[derive(Debug)]
@@ -245,40 +246,6 @@ pub async fn get(
     Ok(r.map(|r| to_mr!(r)))
 }
 
-/// One merge request by ID.
-/// The person's open merge requests in every repository, most recently
-/// updated first, whether or not they can still read them (the caller
-/// checks).
-pub async fn open_authored(
-    exec: impl PgExecutor<'_>,
-    user: slath_core::ids::UserId,
-    limit: i64,
-) -> Result<Vec<MergeRequest>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
-                  m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
-                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
-                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
-                  m.created_at, m.updated_at,
-                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
-                     AND c.deleted_at IS NULL) AS "comments!",
-                  (SELECT v.head_oid FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS head_oid,
-                  (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS "revisions!"
-           FROM merge_requests m
-           JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL
-           LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'
-           LEFT JOIN namespaces n ON n.id = u.namespace_id
-           WHERE m.author_id = $1 AND m.state = 'open'
-           ORDER BY m.updated_at DESC, m.id
-           LIMIT $2"#,
-        user.as_uuid(),
-        limit
-    )
-    .fetch_all(exec)
-    .await?;
-    Ok(rows.into_iter().map(|r| to_mr!(r)).collect())
-}
-
 pub async fn get_by_id(
     exec: impl PgExecutor<'_>,
     id: MergeRequestId,
@@ -311,7 +278,7 @@ pub struct ListOptions {
     /// (`done`, `blocking`, `waiting`) and headline, outdated ones last.
     pub grouped: bool,
     /// Open, ready for review, by someone else, and this user or a team
-    /// of theirs is asked to review it (as [`crate::mr_reviews::waiting_for`]).
+    /// of theirs is asked to review it (as [`crate::your_work::mrs`] for reviewers).
     pub reviewer: Option<slath_core::ids::UserId>,
     /// Written by this user.
     pub mine: Option<slath_core::ids::UserId>,

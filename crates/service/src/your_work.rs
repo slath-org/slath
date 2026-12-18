@@ -16,10 +16,11 @@ use slath_db::merge_requests::MergeRequest;
 use slath_db::repos::Repo;
 
 use crate::Services;
-use crate::error::{Result, ServiceError};
+use crate::error::Result;
 use crate::projects::ReadinessCounts;
 use crate::readiness::Readiness;
 use crate::repos::RepoAccess;
+pub use slath_db::your_work::Role;
 
 /// Most items of each group on the start page; the group links to its
 /// full list.
@@ -28,9 +29,6 @@ pub const GROUP_ITEMS: usize = 10;
 pub const PLACES: usize = 8;
 /// Recent visits kept per person.
 const VISITS_KEPT: i64 = 20;
-/// Rows read per group before checking access, so a few invisible ones
-/// don't empty a group.
-const ROWS_READ: i64 = 50;
 
 /// A merge request on the start page, with its repository and readiness.
 pub struct WorkMr {
@@ -49,38 +47,38 @@ pub struct WorkIssue {
 }
 
 /// One group's items, the first [`GROUP_ITEMS`], how many there are in
-/// all (up to the rows read), and for merge requests all of them by
-/// readiness.
+/// all, and for merge requests all of them by readiness.
 pub struct Group<T> {
     pub items: Vec<T>,
     pub total: usize,
     pub readiness: ReadinessCounts,
 }
 
-impl<T> Group<T> {
-    fn of(mut all: Vec<T>, readiness: ReadinessCounts) -> Self {
-        let total = all.len();
-        all.truncate(GROUP_ITEMS);
-        Self {
-            items: all,
-            total,
-            readiness,
+/// A page of one of the person's merge request lists.
+pub struct MrPage {
+    pub items: Vec<WorkMr>,
+    /// All of the list by readiness, not only this page.
+    pub readiness: ReadinessCounts,
+    pub total: i64,
+    /// More items follow this page.
+    pub more: bool,
+}
+
+impl MrPage {
+    fn into_group(self) -> Group<WorkMr> {
+        Group {
+            total: usize::try_from(self.total).unwrap_or(0),
+            items: self.items,
+            readiness: self.readiness,
         }
     }
 }
 
-/// Merge requests by the tone of their readiness.
-fn counts(items: &[WorkMr]) -> ReadinessCounts {
-    let mut c = ReadinessCounts::default();
-    for w in items {
-        match w.readiness.as_ref().map(|r| r.tone.as_str()) {
-            Some("done") => c.ready += 1,
-            Some("blocking") => c.blocking += 1,
-            Some(_) => c.waiting += 1,
-            None => c.unknown += 1,
-        }
-    }
-    c
+/// A page of the issues assigned to the person.
+pub struct IssuePage {
+    pub items: Vec<WorkIssue>,
+    pub total: i64,
+    pub more: bool,
 }
 
 /// The start page's content.
@@ -161,56 +159,124 @@ impl Services {
         Ok(out)
     }
 
-    /// A signed-in person's start page.
+    /// A signed-in person's start page: the first items of each list,
+    /// with their totals.
     pub async fn your_work(&self, subject: &Subject) -> Result<YourWork> {
-        let Subject::User { id: user, .. } = subject else {
-            return Err(ServiceError::Unauthenticated);
-        };
-        let user = *user;
+        let reviews = self
+            .work_mrs(subject, Role::Reviewer, 0, GROUP_ITEMS)
+            .await?;
+        let mine = self.work_mrs(subject, Role::Author, 0, GROUP_ITEMS).await?;
+        let issues = self.work_issues(subject, 0, GROUP_ITEMS).await?;
+        let (starred, _) = self.starred_repos(subject, 0, PLACES).await?;
+        let recent = self.recent_repos(subject, PLACES).await?;
+        Ok(YourWork {
+            reviews: reviews.into_group(),
+            mine: mine.into_group(),
+            issues: Group {
+                total: usize::try_from(issues.total).unwrap_or(0),
+                items: issues.items,
+                readiness: ReadinessCounts::default(),
+            },
+            starred,
+            recent,
+        })
+    }
+
+    /// A page of the subject's open merge requests in a role (written by
+    /// them, or asking for their review), in repositories they read: ready
+    /// first, then blocking, waiting, and not computed yet, each most
+    /// recently updated first. Outdated readiness is computed again first,
+    /// up to `limits.mr_list_readiness_rebuilds`, as a list does. Tokens
+    /// need `user:read` (and `repo:read` for private repositories).
+    pub async fn work_mrs(
+        &self,
+        subject: &Subject,
+        role: Role,
+        offset: usize,
+        limit: usize,
+    ) -> Result<MrPage> {
+        let user = crate::tokens::user_with_scope(subject, Scope::UserRead)?;
         let mut readable = Readable {
             services: self,
             subject,
             seen: HashMap::new(),
         };
-
-        let mut waiting = Vec::new();
-        for w in slath_db::mr_reviews::waiting_for(&self.pool, user, ROWS_READ).await? {
-            if readable.get(w.repo).await.is_some()
-                && let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, w.mr).await?
-            {
-                waiting.push(m);
+        // Outdated snapshots first, so the order and the counts are current.
+        let mut budget = self.config.limits.mr_list_readiness_rebuilds;
+        let outdated = slath_db::your_work::outdated_mrs(
+            &self.pool,
+            user,
+            role,
+            i64::try_from(budget).unwrap_or(i64::MAX),
+        )
+        .await?;
+        let mut stale = Vec::new();
+        for (id, _) in outdated {
+            if let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? {
+                stale.push(m);
             }
         }
-        let reviews = self.with_readiness(&mut readable, waiting).await?;
+        self.with_readiness(&mut readable, stale, &mut budget)
+            .await?;
 
-        let authored = slath_db::merge_requests::open_authored(&self.pool, user, ROWS_READ).await?;
-        let mut mine = self.with_readiness(&mut readable, authored).await?;
-        mine.sort_by_key(|w| {
-            w.readiness
-                .as_ref()
-                .map_or(3, |r| crate::readiness::group_rank(&r.tone))
-        });
+        let rows = slath_db::your_work::mrs(
+            &self.pool,
+            user,
+            role,
+            i64::try_from(offset).unwrap_or(i64::MAX),
+            i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX),
+        )
+        .await?;
+        let more = rows.len() > limit;
+        let rows: Vec<MergeRequest> = rows.into_iter().take(limit).collect();
+        let items = self.with_readiness(&mut readable, rows, &mut 0).await?;
+        let c = slath_db::your_work::mr_counts(&self.pool, user, role).await?;
+        Ok(MrPage {
+            items,
+            readiness: ReadinessCounts {
+                ready: c.ready,
+                blocking: c.blocking,
+                waiting: c.waiting,
+                unknown: c.unknown,
+            },
+            total: c.total(),
+            more,
+        })
+    }
 
-        let mut issues = Vec::new();
-        for i in slath_db::issues::open_assigned(&self.pool, user, ROWS_READ).await? {
+    /// A page of the open issues assigned to the subject, in repositories
+    /// with issues they read, most recently updated first.
+    pub async fn work_issues(
+        &self,
+        subject: &Subject,
+        offset: usize,
+        limit: usize,
+    ) -> Result<IssuePage> {
+        let user = crate::tokens::user_with_scope(subject, Scope::UserRead)?;
+        let mut readable = Readable {
+            services: self,
+            subject,
+            seen: HashMap::new(),
+        };
+        let rows = slath_db::your_work::assigned(
+            &self.pool,
+            user,
+            i64::try_from(offset).unwrap_or(i64::MAX),
+            i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX),
+        )
+        .await?;
+        let more = rows.len() > limit;
+        let mut items = Vec::new();
+        for i in rows.into_iter().take(limit) {
             if let Some(a) = readable.get(i.repo_id).await {
-                issues.push(WorkIssue {
+                items.push(WorkIssue {
                     repo: full_name(&a),
                     issue: i,
                 });
             }
         }
-
-        let (rc, mc) = (counts(&reviews), counts(&mine));
-        let (starred, _) = self.starred_repos(subject, 0, PLACES).await?;
-        let recent = self.recent_repos(subject, PLACES).await?;
-        Ok(YourWork {
-            reviews: Group::of(reviews, rc),
-            mine: Group::of(mine, mc),
-            issues: Group::of(issues, ReadinessCounts::default()),
-            starred,
-            recent,
-        })
+        let total = slath_db::your_work::assigned_count(&self.pool, user).await?;
+        Ok(IssuePage { items, total, more })
     }
 
     /// The readable ones of these merge requests with their readiness, in
@@ -221,6 +287,7 @@ impl Services {
         &self,
         readable: &mut Readable<'_>,
         ms: Vec<MergeRequest>,
+        budget: &mut usize,
     ) -> Result<Vec<WorkMr>> {
         let mut by_repo: Vec<(RepoAccess, Vec<MergeRequest>)> = Vec::new();
         let mut order = Vec::with_capacity(ms.len());
@@ -234,10 +301,9 @@ impl Services {
                 None => by_repo.push((a, vec![m])),
             }
         }
-        let mut budget = self.config.limits.mr_list_readiness_rebuilds;
         let mut found: HashMap<slath_core::ids::MergeRequestId, WorkMr> = HashMap::new();
         for (a, list) in by_repo {
-            let readiness = self.snapshot_readiness(&a, &list, &mut budget).await?;
+            let readiness = self.snapshot_readiness(&a, &list, budget).await?;
             for (mr, readiness) in list.into_iter().zip(readiness) {
                 found.insert(
                     mr.id,

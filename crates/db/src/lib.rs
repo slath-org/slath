@@ -58,6 +58,7 @@ pub mod waiting;
 pub mod webhooks;
 pub mod work_orders;
 pub mod worker;
+pub mod your_work;
 
 use std::time::Duration;
 

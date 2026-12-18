@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\"\n           FROM issue_assignees a\n           JOIN issues i ON i.id = a.issue_id\n           JOIN repositories p ON p.id = i.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting' AND p.issues_enabled\n           WHERE a.user_id = $1 AND i.state = 'open'\n             AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8e94d215f185a2d95b4d96d894bfe68bde0694cdc935f84609a15051daf0fe0d"
+}

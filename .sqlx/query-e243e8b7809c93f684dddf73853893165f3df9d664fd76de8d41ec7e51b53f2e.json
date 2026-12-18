@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE r.tone = 'done') AS \"ready!\",\n                  count(*) FILTER (WHERE r.tone = 'blocking') AS \"blocking!\",\n                  count(*) FILTER (WHERE r.tone = 'waiting') AS \"waiting!\",\n                  count(*) FILTER (WHERE r.tone IS NULL) AS \"unknown!\"\n           FROM merge_requests m\n           JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting'\n           LEFT JOIN mr_readiness r ON r.mr_id = m.id\n             AND r.built_generation = r.generation AND r.built_format = $3\n           WHERE m.state = 'open'\n             AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))\n             AND CASE WHEN $2 = 'author' THEN m.author_id = $1\n                 ELSE NOT m.draft AND m.attention = 'ready' AND m.author_id IS DISTINCT FROM $1\n                      AND EXISTS (SELECT 1 FROM mr_reviewers rv WHERE rv.mr_id = m.id AND rv.state = 'requested'\n                          AND (rv.user_id = $1 OR rv.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1)))\n                 END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ready!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "blocking!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "unknown!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e243e8b7809c93f684dddf73853893165f3df9d664fd76de8d41ec7e51b53f2e"
+}

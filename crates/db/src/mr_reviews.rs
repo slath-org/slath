@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Reviews of merge requests and review requests.
 
-use slath_core::ids::{MergeRequestId, RepoId, UserId};
+use slath_core::ids::{MergeRequestId, UserId};
 use slath_core::origin::Origin;
 use sqlx::PgExecutor;
 
@@ -289,20 +289,8 @@ pub async fn mark_reviewed(
     Ok(())
 }
 
-/// An open merge request waiting for the user's review.
-#[derive(Debug, Clone)]
-pub struct Waiting {
-    pub mr: MergeRequestId,
-    pub repo: RepoId,
-    pub number: i32,
-    pub title: String,
-    pub namespace: String,
-    pub repo_name: String,
-    pub author: Option<String>,
-    pub updated_at: time::OffsetDateTime,
-}
-
-/// How many merge requests [`waiting_for`] lists, in repositories the
+/// How many open, ready merge requests ask for the person's review (directly
+/// or through a team) and weren't written by them, in repositories the
 /// person reads, for the top bar's count: at most `cap`.
 pub async fn waiting_count(
     exec: impl PgExecutor<'_>,
@@ -325,47 +313,6 @@ pub async fn waiting_count(
     )
     .fetch_one(exec)
     .await?)
-}
-
-/// Open, ready merge requests that request a review from `user`, directly
-/// or through a team, and that the user didn't author.
-pub async fn waiting_for(
-    exec: impl PgExecutor<'_>,
-    user: UserId,
-    limit: i64,
-) -> Result<Vec<Waiting>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT DISTINCT m.id, m.repo_id, m.number, m.title, n.name::text AS "namespace!",
-                  p.name::text AS "repo_name!", an.name::text AS author, m.updated_at
-           FROM mr_reviewers r
-           JOIN merge_requests m ON m.id = r.mr_id
-           JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL
-           JOIN namespaces n ON n.id = p.namespace_id
-           LEFT JOIN users a ON a.id = m.author_id
-           LEFT JOIN namespaces an ON an.id = a.namespace_id
-           WHERE r.state = 'requested' AND m.state = 'open' AND NOT m.draft AND m.attention = 'ready'
-             AND m.author_id IS DISTINCT FROM $1
-             AND (r.user_id = $1 OR r.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1))
-           ORDER BY m.updated_at DESC
-           LIMIT $2"#,
-        user.as_uuid(),
-        limit
-    )
-    .fetch_all(exec)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| Waiting {
-            mr: MergeRequestId::from_uuid(r.id),
-            repo: RepoId::from_uuid(r.repo_id),
-            number: r.number,
-            title: r.title,
-            namespace: r.namespace,
-            repo_name: r.repo_name,
-            author: r.author,
-            updated_at: r.updated_at,
-        })
-        .collect())
 }
 
 /// Whether revision `seq` kept the changes and patches of the previous

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Issues · Your work{% endblock %}
+{% block sidebar %}{% let area = "your-work" %}{% include "global_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+{%- let tab = "issues" %}
+{%- include "your_work_tabs.html" %}
+{#- The open issues assigned to the person, across repositories. -#}
+<section class="section" aria-labelledby="list-heading">
+<h2 id="list-heading">Assigned issues <span class="count">{{ total }}</span></h2>
+{%- if items.is_empty() %}
+{%- call msg::empty("No open issue is assigned to you.") %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for w in items %}
+{% include "your_work_issue.html" %}
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- call l::pager(prev, next) %}{% endcall %}
+</section>
+</div>
+{% endblock %}

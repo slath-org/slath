@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.repo_id\n           FROM merge_requests m\n           JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting'\n           WHERE m.state = 'open'\n             AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))\n             AND CASE WHEN $2 = 'author' THEN m.author_id = $1\n                 ELSE NOT m.draft AND m.attention = 'ready' AND m.author_id IS DISTINCT FROM $1\n                      AND EXISTS (SELECT 1 FROM mr_reviewers rv WHERE rv.mr_id = m.id AND rv.state = 'requested'\n                          AND (rv.user_id = $1 OR rv.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1)))\n                 END\n             AND NOT EXISTS (SELECT 1 FROM mr_readiness r WHERE r.mr_id = m.id\n                 AND r.built_generation = r.generation AND r.built_format = $3)\n           ORDER BY m.updated_at DESC, m.id\n           LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "repo_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4d13418162ba597fe2c3b379e4fe65e62d8e72546fb7003dbbc76b649cb12e35"
+}

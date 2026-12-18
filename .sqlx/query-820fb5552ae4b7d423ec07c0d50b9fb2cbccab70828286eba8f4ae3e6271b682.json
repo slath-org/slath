@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,\n                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id\n                     AND c.deleted_at IS NULL) AS \"comments!\"\n           FROM issue_assignees a\n           JOIN issues i ON i.id = a.issue_id\n           JOIN repositories p ON p.id = i.repo_id AND p.deleted_at IS NULL AND p.issues_enabled\n           LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE a.user_id = $1 AND i.state = 'open'\n           ORDER BY i.updated_at DESC, i.id\n           LIMIT $2",
+  "query": "SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,\n                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id\n                     AND c.deleted_at IS NULL) AS \"comments!\"\n           FROM issue_assignees a\n           JOIN issues i ON i.id = a.issue_id\n           JOIN repositories p ON p.id = i.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting' AND p.issues_enabled\n           LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE a.user_id = $1 AND i.state = 'open'\n             AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))\n           ORDER BY i.updated_at DESC, i.id\n           OFFSET $2 LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -173,6 +173,7 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Int8",
         "Int8"
       ]
     },
@@ -195,5 +196,5 @@
       null
     ]
   },
-  "hash": "8461271292d5be098f6ca1a632eaec6fcbde6b0230f2cb473494951cbcb76d20"
+  "hash": "820fb5552ae4b7d423ec07c0d50b9fb2cbccab70828286eba8f4ae3e6271b682"
 }

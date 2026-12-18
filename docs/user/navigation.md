@@ -17,11 +17,21 @@ in three groups, the most urgent first.
 - **Assigned issues**: open issues assigned to you.
 
 Each group of merge requests has a readiness bar: green for ready, red for
-blocked, gray for waiting, with the count of each next to it. Each row
+blocked, gray for waiting, with the count of each next to it, and the first
+ten of each group show. The tabs beside **Overview** hold the full lists,
+paged: **Review requests**, **Merge requests** (yours), and **Issues**
+(assigned to you); the merge request lists are grouped by readiness, ready
+to merge first. Each row
 says in words what its icon shows, such as "Ready to merge" or "2 of 3
 checks failed". Next to the groups, **Starred** and **Recent** list the
 repositories you starred and those you opened lately; only you see them.
-A repository you can no longer read drops off the page.
+A repository you can no longer read drops off the page and its lists.
+
+Through the API, `GET /api/v1/user/merge-requests` lists your open merge
+requests (`?role=reviewer` those asking for your review), and
+`GET /api/v1/user/issues` the open issues assigned to you, in the same
+order; tokens need `user:read`, and `repo:read` for private and internal
+repositories.
 
 **Explore**, the list of every repository you can see, is in the side
 menu, at `/-/explore`. Without an account, Slath starts on Explore.

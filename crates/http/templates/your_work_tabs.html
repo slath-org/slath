@@ -1,0 +1,19 @@
+{#- Your work's page head and its tabs: the overview and the full lists. -#}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1>Your work</h1>
+    <div class="page-head-actions">
+      {%- call d::menu(ctx, "New") %}
+      {%- call d::menu_link("/-/new", "New repository") %}{% endcall %}
+      {%- call d::menu_link("/-/import", "Import a repository") %}{% endcall %}
+      {%- call d::menu_link("/-/orgs/new", "New organization") %}{% endcall %}
+      {%- endcall %}
+    </div>
+  </div>
+</header>
+{%- call m::tabs("Lists") %}
+{%- call m::tab("/", "Overview", tab == "overview", "") %}{% endcall %}
+{%- call m::tab("/-/review-requests", "Review requests", tab == "reviews", "") %}{% endcall %}
+{%- call m::tab("/-/merge-requests", "Merge requests", tab == "mine", "") %}{% endcall %}
+{%- call m::tab("/-/issues", "Issues", tab == "issues", "") %}{% endcall %}
+{%- endcall %}

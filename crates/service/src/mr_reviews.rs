@@ -1160,25 +1160,6 @@ impl Services {
         Ok(())
     }
 
-    /// Open merge requests waiting for the subject's review, that the
-    /// subject can still read.
-    pub async fn review_requests(&self, subject: &Subject) -> Result<Vec<db::Waiting>> {
-        let Subject::User { id, .. } = subject else {
-            return Err(ServiceError::Unauthenticated);
-        };
-        let mut out = Vec::new();
-        for w in db::waiting_for(&self.pool, *id, 200).await? {
-            if self
-                .repo_access_by_id(subject, w.repo, Action::RepoRead)
-                .await
-                .is_ok()
-            {
-                out.push(w);
-            }
-        }
-        Ok(out)
-    }
-
     /// Whether a user's verdict counts: write access to the repository,
     /// not a bot unless the rules let bots approve.
     pub(crate) async fn verdict_counts(
