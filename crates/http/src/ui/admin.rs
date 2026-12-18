@@ -504,8 +504,8 @@ async fn health(
         .await?;
     let backup_failed = last.as_ref().is_some_and(|l| l.result.is_err());
     let backup = match (state.config.backup.schedule, last) {
-        (None, _) => "not scheduled (set [backup] schedule)".to_owned(),
-        (Some(t), None) => format!("daily at {:02}:{:02} UTC; none yet", t.hour, t.minute),
+        (None, _) => "Not scheduled (set [backup] schedule)".to_owned(),
+        (Some(t), None) => format!("Daily at {:02}:{:02} UTC; none yet", t.hour, t.minute),
         (Some(t), Some(l)) => {
             let at = Time::from(
                 time::OffsetDateTime::from_unix_timestamp(l.at)
@@ -514,11 +514,11 @@ async fn health(
             .text;
             match l.result {
                 Ok(_) => format!(
-                    "daily at {:02}:{:02} UTC; last one succeeded {at}",
+                    "Daily at {:02}:{:02} UTC; the last one succeeded {at}",
                     t.hour, t.minute
                 ),
                 Err(e) => format!(
-                    "daily at {:02}:{:02} UTC; the last one failed {at}: {e}",
+                    "Daily at {:02}:{:02} UTC; the last one failed {at}: {e}",
                     t.hour, t.minute
                 ),
             }
