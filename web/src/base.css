@@ -85,6 +85,11 @@ pre {
   font-size: var(--code-size);
   font-variant-ligatures: none;
 }
+/* In small text (meta lines, status lines, hints), code is a step smaller:
+   the code face looks larger than the text face at the same size. */
+:is(.item-meta, .graph-meta, .status-line, .type-meta, .menu-hint, .option-hint, .field .hint) :is(code, kbd, samp) {
+  font-size: var(--code-size-small);
+}
 
 .icon {
   width: 1.25em;

@@ -34,7 +34,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>Code and technical identifiers in JetBrains Mono, without programming ligatures, at the person's code size (12–20 px): code views, inline code, branch names, paths, hashes, commands.</dd>
   <dt>Markup</dt><dd><code>pre.code-view</code> as a scrolling region; <code>code</code> inline.</dd>
-  <dt>Variants</dt><dd>Block; inline.</dd>
+  <dt>Variants</dt><dd>Block; inline; inline in small text (meta lines, status lines, hints), a step smaller with <code>--code-size-small</code>, as the code face looks larger than the text face at the same size.</dd>
   <dt>Accessibility</dt><dd>A code block is a focusable region with a name, so it scrolls by keyboard; code stays left to right in every language.</dd>
   <dt>Not for</dt><dd>Names written by people.</dd>
 </dl>
@@ -49,7 +49,7 @@
 {%- call cat::entry("buttons", "Buttons", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Actions. The primary action uses the accent color, at most one per form and one per page heading; others are plain or quiet; destructive ones are red and name what goes.</dd>
-  <dt>Markup</dt><dd><code>button.button</code> with <code>button-primary</code>, <code>button-quiet</code>, or <code>button-danger</code>; <code>button-icon</code> for icon-only ones (named, with a tooltip).</dd>
+  <dt>Markup</dt><dd><code>button.button</code> with <code>button-primary</code>, <code>button-quiet</code>, or <code>button-danger</code>; <code>button-icon</code> for icon-only ones (named, with a tooltip),.</dd>
   <dt>Variants</dt><dd>Default, primary, quiet, danger, icon-only. States: hover, focus, active, disabled, busy (spinner).</dd>
   <dt>Accessibility</dt><dd>At least 24 px targets, 44 px under touch; visible focus; names that say what happens.</dd>
   <dt>Not for</dt><dd>Going somewhere (a link).</dd>
