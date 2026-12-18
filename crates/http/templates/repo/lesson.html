@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page">
 {% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% call m::path_level(ctx, back, "!" ~ form.number) %}{% endcall %}{% endcall %}
 <div class="page page-form-wide">
 <header class="page-head">
   <div class="page-head-row"><h1>Propose instruction change</h1></div>

@@ -1,4 +1,5 @@
 {#- One delivery of a webhook, inside the page. -#}
+{%- call m::path_line() %}{% call m::path_level(ctx, v.base, "Webhooks") %}{% endcall %}{% call m::path_level(ctx, v.base ~ "/" ~ v.hook, "Webhook to " ~ v.hook_url) %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
     <h1>Delivery <code>…{{ v.d.short }}</code></h1>
@@ -9,7 +10,6 @@
       </form>
     </div>
   </div>
-  <p class="page-head-meta"><a href="{{ v.base }}/{{ v.hook }}">Webhook to <bdi>{{ v.hook_url }}</bdi></a></p>
 </header>
 {%- if let Some(m) = v.message %}
 {%- call msg::saved(m) %}{% endcall %}

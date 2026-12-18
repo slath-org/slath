@@ -54,9 +54,9 @@ offers **Your work** and **All repositories**, which list them.
 ## The path line
 
 On a page inside a repository area, such as a merge request, an issue, a
-commit, a project, or a file, a line above the heading names the levels
-in between: **Merge requests** on a merge request, the folders above a
-file. Each is a link back. A long name is cut, with the whole name in
+commit, a project, a file, or a webhook, a line above the heading names
+the levels in between: **Merge requests** on a merge request, **Issues**
+and the issue's number while you edit it, the folders above a file. Each is a link back. A long name is cut, with the whole name in
 its tooltip. On phones only the nearest level shows, as a back link.
 
 ## Go to keys

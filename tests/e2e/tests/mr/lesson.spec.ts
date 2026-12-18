@@ -41,7 +41,7 @@ test("conf_agent_23_propose_an_instruction_change_from_a_thread", async ({ page 
   // Another file: the chooser offers a new one.
   await tapOrClick(page, page.getByRole("link", { name: "Choose another file" }));
   await expect(page.getByRole("radio", { name: "A new file" })).toBeChecked();
-  await page.getByLabel("Path").fill("AGENTS.md");
+  await page.getByRole("textbox", { name: "Path" }).fill("AGENTS.md");
   await expectAccessible(page);
   await tapOrClick(page, page.getByRole("button", { name: "Continue" }));
 

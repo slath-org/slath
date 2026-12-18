@@ -36,8 +36,9 @@ test("conf_a11y_01_webhook_settings", async ({ page }, info) => {
   await expect(page.getByRole("heading", { name: "Payload" })).toBeVisible();
   await expectAccessible(page);
 
-  // Deleting it leaves the list as it was.
-  await tapOrClick(page, page.getByRole("link", { name: /^Webhook to/ }));
+  // Back to the webhook through the path line; deleting it leaves the
+  // list as it was.
+  await tapOrClick(page, page.getByRole("navigation", { name: "Path" }).getByRole("link", { name: /^Webhook to/ }));
   await tapOrClick(page, page.getByRole("button", { name: "Delete webhook" }));
   await expectConfirmed(page);
   await expect(page.getByRole("link", { name: url })).toHaveCount(0);

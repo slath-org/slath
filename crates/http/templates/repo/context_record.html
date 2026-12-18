@@ -3,6 +3,9 @@
 {% block content %}
 <div class="page">
 {% include "repo/header.html" %}
+{%- if let BindingView::Bound((mr, mr_href), _) = binding %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% call m::path_level(ctx, mr_href, mr) %}{% endcall %}{% endcall %}
+{%- endif %}
 <header class="page-head">
   <div class="page-head-row"><h1>Context record</h1></div>
   {%- if deleted.is_some() %}
@@ -14,8 +17,9 @@
   {%- endif %}
 </header>
 {%- match binding %}
-{%- when BindingView::Bound with ((mr, mr_href), change) %}
-<p>About <a href="{{ mr_href }}">{{ mr }}</a>{% if let Some((short, href)) = change %}, change <a href="{{ href }}"><code>{{ short }}</code></a>{% endif %}.</p>
+{%- when BindingView::Bound with (_, change) %}
+{#- The path line names the merge request. #}
+{%- if let Some((short, href)) = change %}<p>About change <a href="{{ href }}"><code>{{ short }}</code></a>.</p>{% endif %}
 {%- when BindingView::Unlinked %}
 {% call m::status_line(ctx, "waiting", "Not linked: the merge request it names wasn't found, or its uploader can't update it.") %}{% endcall %}
 {%- when BindingView::None %}

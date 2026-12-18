@@ -1,8 +1,8 @@
 {#- One webhook, inside the page. -#}
+{%- call m::path_line() %}{% call m::path_level(ctx, v.base, "Webhooks") %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
     <h1>Webhook</h1>
-    <div class="page-head-actions"><a class="button button-quiet" href="{{ v.base }}">All webhooks</a></div>
   </div>
   <p class="page-head-meta"><bdi>{{ v.url }}</bdi></p>
 </header>

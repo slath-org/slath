@@ -4463,12 +4463,26 @@ pub(super) async fn issue_redirect(
 struct EditPage {
     ctx: PageCtx,
     header: RepoHeader,
+    /// The path line's levels: (link, name).
+    levels: Vec<(String, String)>,
     heading: String,
     action: String,
     back: String,
     title: Option<String>,
     body: String,
     errors: Vec<FieldError>,
+}
+
+/// The path line of a merge request's edit pages: Merge requests, then
+/// the merge request.
+fn edit_levels(ns: &str, repo: &str, n: i32) -> Vec<(String, String)> {
+    vec![
+        (
+            format!("/{ns}/{repo}/merge-requests"),
+            "Merge requests".to_owned(),
+        ),
+        (mr_url(ns, repo, n, ""), format!("!{n}")),
+    ]
 }
 
 impl EditPage {
@@ -4513,6 +4527,7 @@ async fn edit_page(
     }
     Ok(render(&EditPage {
         header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+        levels: edit_levels(&ns, &repo, m.number),
         heading: format!("Edit merge request !{}", m.number),
         action: mr_url(&ns, &repo, m.number, "/edit"),
         back: mr_url(&ns, &repo, m.number, ""),
@@ -4541,6 +4556,7 @@ async fn edit(
             let (a, _) = state.services.mr(&s.subject, &ns, &repo, n).await?;
             let mut res = render(&EditPage {
                 header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+                levels: edit_levels(&ns, &repo, n),
                 heading: format!("Edit merge request !{n}"),
                 action: mr_url(&ns, &repo, n, "/edit"),
                 back: mr_url(&ns, &repo, n, ""),
@@ -5245,6 +5261,7 @@ async fn comment_edit_page(
         .ok_or_else(AppError::not_found)?;
     Ok(render(&EditPage {
         header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+        levels: edit_levels(&ns, &repo, n),
         heading: "Edit comment".to_owned(),
         action: mr_url(&ns, &repo, n, &format!("/comments/{id}/edit")),
         back: mr_url(&ns, &repo, n, &format!("#comment-{id}")),
@@ -5281,6 +5298,7 @@ async fn comment_edit(
         Err(ServiceError::Invalid(errors)) => {
             let mut res = render(&EditPage {
                 header: RepoHeader::load(&state, &a, &s.subject, TAB).await,
+                levels: edit_levels(&ns, &repo, n),
                 heading: "Edit comment".to_owned(),
                 action: mr_url(&ns, &repo, n, &format!("/comments/{id}/edit")),
                 back: mr_url(&ns, &repo, n, &format!("#comment-{id}")),

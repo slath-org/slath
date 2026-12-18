@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page">
 {% include "repo/header.html" %}
+{%- call m::path_line() %}{% for (href, label) in levels %}{% call m::path_level(ctx, href, label) %}{% endcall %}{% endfor %}{% endcall %}
 <div class="page page-form-wide">
 <header class="page-head">
   <div class="page-head-row"><h1>{{ heading }}</h1></div>

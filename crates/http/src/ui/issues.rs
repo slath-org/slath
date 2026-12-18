@@ -719,12 +719,25 @@ async fn by_number(
 struct EditPage {
     ctx: PageCtx,
     header: RepoHeader,
+    /// The path line's levels: (link, name).
+    levels: Vec<(String, String)>,
     heading: String,
     action: String,
     back: String,
     title: Option<String>,
     body: String,
     errors: Vec<FieldError>,
+}
+
+/// The path line of an issue's edit pages: Issues, then the issue.
+fn levels(a: &RepoAccess, n: i32) -> Vec<(String, String)> {
+    vec![
+        (
+            format!("/{}/{}/issues", a.repo.namespace, a.repo.name),
+            "Issues".to_owned(),
+        ),
+        (issue_url(a, n, ""), format!("#{n}")),
+    ]
 }
 
 impl EditPage {
@@ -748,6 +761,7 @@ async fn edit_page(
     }
     Ok(render(&EditPage {
         header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        levels: levels(&a, issue.number),
         heading: format!("Edit issue #{}", issue.number),
         action: issue_url(&a, issue.number, "/edit"),
         back: issue_url(&a, issue.number, ""),
@@ -778,6 +792,7 @@ async fn edit(
             let (a, _) = state.services.issue(&s.subject, &ns, &repo, n).await?;
             let mut res = render(&EditPage {
                 header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+                levels: levels(&a, n),
                 heading: format!("Edit issue #{n}"),
                 action: issue_url(&a, n, "/edit"),
                 back: issue_url(&a, n, ""),
@@ -910,6 +925,7 @@ async fn comment_edit_page(
         .ok_or_else(AppError::not_found)?;
     Ok(render(&EditPage {
         header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        levels: levels(&a, n),
         heading: "Edit comment".to_owned(),
         action: issue_url(&a, n, &format!("/comments/{id}/edit")),
         back: issue_url(&a, n, &format!("#comment-{id}")),
@@ -941,6 +957,7 @@ async fn comment_edit(
             let (a, _) = state.services.issue(&s.subject, &ns, &repo, n).await?;
             let mut res = render(&EditPage {
                 header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+                levels: levels(&a, n),
                 heading: "Edit comment".to_owned(),
                 action: issue_url(&a, n, &format!("/comments/{id}/edit")),
                 back: issue_url(&a, n, &format!("#comment-{id}")),

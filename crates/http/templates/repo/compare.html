@@ -4,6 +4,9 @@
 {%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
 <div class="page">
 {% include "repo/header.html" %}
+{%- if cmp.is_some() && can_create %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/merge-requests", "Merge requests") %}{% endcall %}{% endcall %}
+{%- endif %}
 <header class="page-head">
   <div class="page-head-row"><h1>{% if cmp.is_some() && can_create %}New merge request{% else %}Compare branches{% endif %}</h1></div>
   <p class="page-head-intro">Choose the branch to merge and where it goes; its commits and changes show below.</p>
