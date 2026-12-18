@@ -53,6 +53,7 @@ const ENGINE = [
   spec("browse"),
   spec("diff"),
   spec("htmx"),
+  spec("motion"),
   spec("passkeys"),
   spec("login"),
 ];
@@ -129,6 +130,9 @@ export default defineConfig({
   use: {
     trace: "retain-on-failure",
     serviceWorkers: "block",
+    // Tests run without motion, as people who ask for less of it get;
+    // motion.spec.ts checks the motion itself.
+    reducedMotion: "reduce",
   },
   projects,
 });

@@ -1,0 +1,63 @@
+/* SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Weave motion: small transitions that show where something comes from
+   and that a press registered. Each one runs only without a reduced-
+   motion preference (the static state is the default), uses the motion
+   tokens, moves only opacity, translate, scale, and block size, and never
+   carries meaning alone. Contracts: /-/design (Motion). */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A menu's panel opens from its button: it fades in and slides a few
+     pixels down. */
+  .menu[open] > .menu-panel {
+    transition:
+      opacity var(--motion-normal) ease-out,
+      translate var(--motion-normal) ease-out;
+    @starting-style {
+      opacity: 0;
+      translate: 0 calc(-1 * var(--space-1));
+    }
+  }
+
+  /* A disclosure (a requirement, a folded section) opens to its height
+     where the browser can size to auto; elsewhere it opens at once. */
+  details:not(.menu, .reply-box)::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition:
+      block-size var(--motion-normal) ease-in-out,
+      content-visibility var(--motion-normal);
+    transition-behavior: allow-discrete;
+  }
+  details:not(.menu, .reply-box):not([open])::details-content {
+    block-size: 0;
+  }
+
+  /* A press shows on the control. */
+  .button {
+    transition:
+      background-color var(--motion-fast),
+      border-color var(--motion-fast),
+      scale var(--motion-fast) ease-out;
+  }
+  .button:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+  }
+
+  /* Moving to another page inside the frame cross-fades (view
+     transitions, where the browser has them). */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--motion-normal);
+  }
+}
+
+/* With a reduced-motion preference, a page swap changes at once. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

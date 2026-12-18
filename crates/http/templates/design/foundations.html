@@ -66,6 +66,36 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("motion", "Motion", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Small transitions that show where something comes from and that a press registered. Each runs only without a reduced-motion preference, moves only opacity, translate, scale, or block size, and never carries meaning alone; with the preference, everything shows in its final state at once.</dd>
+  <dt>Markup</dt><dd>Nothing to add: <code>components/motion.css</code> gives every component its motion. The transitions, each with its token:</dd>
+</dl>
+<div class="table-wrap">
+<table class="table">
+  <caption class="visually-hidden">Transitions and their tokens</caption>
+  <thead><tr><th scope="col">What moves</th><th scope="col">How</th><th scope="col">Token</th></tr></thead>
+  <tbody>
+    <tr><td>A menu's panel opening</td><td>Fades in and slides down from its button</td><td><code>--motion-normal</code></td></tr>
+    <tr><td>A disclosure opening and closing</td><td>Grows to its height (where the browser can size to auto; elsewhere at once)</td><td><code>--motion-normal</code></td></tr>
+    <tr><td>A button pressed</td><td>Shrinks slightly while held; its colors change on hover</td><td><code>--motion-fast</code></td></tr>
+    <tr><td>Another page inside the frame</td><td>Cross-fades (view transitions, where the browser has them)</td><td><code>--motion-normal</code></td></tr>
+    <tr><td>A busy region, a pending value, a busy button</td><td>A bar runs, a bar pulses, a spinner turns, after the busy delay</td><td><code>--motion-normal</code>, <code>--busy-delay</code></td></tr>
+  </tbody>
+</table>
+</div>
+<dl class="contract">
+  <dt>Accessibility</dt><dd>Reduced motion turns every transition off (the busy signs still appear, standing still); nothing flashes; focus moves to the new page's heading after a swap.</dd>
+  <dt>Not for</dt><dd>Attention: motion never stands in for a state's words or icon.</dd>
+</dl>
+{%- call cat::example("Open the menu or press a button to see them (without a reduced-motion preference).") %}
+<div class="cluster">
+  <button type="button" class="button">Press me</button>
+  {%- call d::menu(ctx, "A menu") %}{% call d::menu_link("#motion", "First item") %}{% endcall %}{% call d::menu_link("#motion", "Second item") %}{% endcall %}{% endcall %}
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("icons", "Icons", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Lucide icons from the page's own sprite, at 1.25 em, always next to words or with a name: never the only carrier of meaning.</dd>

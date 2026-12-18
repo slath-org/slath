@@ -53,7 +53,7 @@ EXPR = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.S)
 # Where each catalog entry shows up in page templates: markup or macro calls.
 # "*" means the entry is always used (the frame draws it, or scripts do).
 ENTRY_MARKERS = {
-    "type": "*", "code": r"<code", "buttons": r'class="button', "icons": r"m::icon\(",
+    "type": "*", "motion": "*", "code": r"<code", "buttons": r'class="button', "icons": r"m::icon\(",
     "global-bar": "*", "side-menu": r"m::side_menu\(", "context-header": r'class="repo-header|fr::context_header\(',
     "stack": r'class="(?:[^"]* )?stack(?:-inside|-groups|-sections)?[ "]', "cluster": r'class="(?:[^"]* )?cluster[ "]',
     "page": r'class="(?:[^"]* )?page-head[ "]', "section": r'class="(?:[^"]* )?section[ "]',

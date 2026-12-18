@@ -21,6 +21,10 @@ to your account, so they follow you to every device you sign in on.
 - **Keyboard shortcuts**: All, or Only with Ctrl or ⌘. See
   [Keyboard shortcuts](#keyboard-shortcuts).
 
+Menus, folded sections, buttons, and moves between pages have small
+transitions. If your device asks for reduced motion, Slath shows every
+change at once instead; loading signs still appear, standing still.
+
 ## Time zones
 
 Until you choose one, times are in UTC. When you open the page, it
