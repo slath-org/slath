@@ -128,6 +128,8 @@ impl Logo {
 pub struct PageCtx {
     /// The signed-in user, if any.
     pub user: Option<NavUser>,
+    /// The top bar's counts (signed-in pages; not on error pages).
+    pub counts: slath_service::your_work::NavCounts,
     /// CSP nonce of this response; stamped on scripts and htmx elements.
     pub nonce: String,
     /// CSRF token for forms and htmx requests (signed-in users only).
@@ -242,6 +244,7 @@ impl PageCtx {
             .filter(|n| (12..=20).contains(n) && *n != 14);
         Self {
             user: session.map(|s| NavUser::from_session(&s.row)),
+            counts: slath_service::your_work::NavCounts::default(),
             nonce,
             csrf,
             theme,
@@ -279,6 +282,18 @@ impl PageCtx {
             bots: std::sync::Arc::default(),
             avatars: std::sync::Arc::default(),
         }
+    }
+
+    /// The top bar's review request count as shown ("" for none).
+    #[must_use]
+    pub fn review_count(&self) -> String {
+        slath_service::your_work::NavCounts::shown(self.counts.reviews)
+    }
+
+    /// The top bar's unread notification count as shown ("" for none).
+    #[must_use]
+    pub fn unread_count(&self) -> String {
+        slath_service::your_work::NavCounts::shown(self.counts.unread)
     }
 
     /// The avatar drawn next to `name`.
@@ -334,6 +349,13 @@ impl FromRequestParts<AppState> for PageCtx {
         ctx.bots = state.services.bot_names().await;
         ctx.avatars = state.services.uploaded_avatars().await;
         ctx.logo = Logo::with_uploads(&state.assets, &state.services.instance_logos().await);
+        if let Some(s) = parts
+            .extensions
+            .get::<crate::auth::MaybeSession>()
+            .and_then(|m| m.0.as_ref())
+        {
+            ctx.counts = state.services.nav_counts(s.row.user_id).await;
+        }
         Ok(ctx)
     }
 }

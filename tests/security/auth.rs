@@ -16,9 +16,10 @@ fn session_cookie(c: &Client) -> Option<String> {
 
 fn signed_in_as(c: &mut Client, name: &str) -> bool {
     let home = c.get("/");
-    // The top bar links the signed-in user's avatar to their profile.
-    home.body
-        .contains(&format!("class=\"nav-icon nav-avatar\" href=\"/{name}\""))
+    // The top bar's account menu names the signed-in user.
+    home.body.contains(&format!(
+        "<span class=\"visually-hidden\">Account: {name}</span>"
+    ))
 }
 
 /// The page with values that differ per response (nonces, tokens, IDs) blanked.

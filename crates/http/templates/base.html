@@ -33,40 +33,20 @@
     <a class="site-name" href="/"><img class="logo logo-light" src="{{ ctx.logo.light_url }}" alt="" width="24" height="24"><img class="logo logo-dark" src="{{ ctx.logo.dark_url }}" alt="" width="24" height="24"><span class="site-wordmark">Slath</span></a>
     {% block nav %}{% endblock %}
     <div class="nav-end">
-      <button type="button" class="button button-quiet button-icon" data-dialog aria-controls="palette" aria-keyshortcuts="Control+K" data-tip="Actions (Ctrl+K)" hidden>{% call m::icon(ctx, "command") %}{% endcall %}<span class="visually-hidden">Actions on this page</span></button>
-      <a class="nav-icon" href="/-/search" data-tip="Search">{% call m::icon(ctx, "search") %}{% endcall %}<span class="visually-hidden">Search</span></a>
-      <div class="nav-wide{% if ctx.user.is_some() %} nav-wide-user{% endif %}">
-      <details class="menu" id="appearance-menu">
-        <summary class="button button-quiet button-icon" data-tip="Appearance">{% call m::icon(ctx, "sun") %}{% endcall %}<span class="visually-hidden">Appearance</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
-        <form method="post" action="/-/appearance" class="menu-panel" data-theme-form>
-          {%- include "appearance_fields.html" %}
-          <button type="submit" class="button">Apply</button>
-        </form>
-      </details>
+      {#- Search, and with scripts the palette: actions on this page and
+          places to jump to. Ctrl+K opens the palette from anywhere. #}
+      <a class="nav-search" href="/-/search" data-palette aria-keyshortcuts="Control+K" data-tip="Search or jump to (Ctrl+K)">{% call m::icon(ctx, "search") %}{% endcall %}<span class="nav-search-text">Search or jump to…</span><kbd class="nav-search-key" aria-hidden="true">Ctrl K</kbd></a>
     {%- if let Some(user) = ctx.user %}
-      <a class="nav-icon" href="/-/review-requests" data-tip="Review requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span></a>
-      <a class="nav-icon" href="/-/notifications" data-tip="Notifications">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span></a>
-      <a class="nav-icon nav-avatar" href="/{{ user.name }}" data-tip="{{ user.name }}">{% call p::picture(ctx, user.name, user.avatar_url, "nav-avatar-image", 24) %}{% endcall %}<span class="visually-hidden">{{ user.name }}</span></a>
-      <a class="nav-icon" href="/-/settings" data-tip="Settings">{% call m::icon(ctx, "settings") %}{% endcall %}<span class="visually-hidden">Settings</span></a>
-      {%- if user.is_admin %}
-      <a class="nav-icon" href="/-/admin" data-tip="Admin">{% call m::icon(ctx, "wrench") %}{% endcall %}<span class="visually-hidden">Admin</span></a>
-      {%- endif %}
-      <form method="post" action="/-/logout" class="inline-form">
-        <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-        <button type="submit" class="button button-quiet button-icon" data-tip="Sign out">{% call m::icon(ctx, "log-out") %}{% endcall %}<span class="visually-hidden">Sign out</span></button>
-      </form>
-    {%- else %}
-      <a href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a>
-    {%- endif %}
-      </div>
-    {%- if let Some(user) = ctx.user %}
-      {#- Below 40 rem the person's own places move into one menu. #}
+      {%- let reviews = ctx.review_count() %}
+      {%- let unread = ctx.unread_count() %}
+      <a class="nav-icon" href="/-/review-requests" data-tip="Review requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span>{% if !reviews.is_empty() %}<span class="nav-count" data-count>{{ reviews }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
+      <a class="nav-icon" href="/-/notifications" data-tip="Notifications">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span>{% if !unread.is_empty() %}<span class="nav-count" data-count>{{ unread }}<span class="visually-hidden"> unread</span></span>{% endif %}</a>
+      {#- The person's own places: profile, settings, administration,
+          appearance, and signing out. #}
       <details class="menu account-menu">
-        <summary class="button button-quiet nav-account">{% call p::picture(ctx, user.name, user.avatar_url, "avatar", 24) %}{% endcall %}<span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
+        <summary class="button button-quiet nav-account" data-tip="Account">{% call p::picture(ctx, user.name, user.avatar_url, "avatar", 24) %}{% endcall %}<span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
         <div class="menu-panel">
           <a class="menu-item" href="/{{ user.name }}">{% call m::icon(ctx, "user") %}{% endcall %}{{ user.name }}</a>
-          <a class="menu-item" href="/-/review-requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Review requests</a>
-          <a class="menu-item" href="/-/notifications">{% call m::icon(ctx, "bell") %}{% endcall %}Notifications</a>
           <a class="menu-item" href="/-/settings">{% call m::icon(ctx, "settings") %}{% endcall %}Settings</a>
           {%- if user.is_admin %}
           <a class="menu-item" href="/-/admin">{% call m::icon(ctx, "wrench") %}{% endcall %}Admin</a>
@@ -81,6 +61,15 @@
           </form>
         </div>
       </details>
+    {%- else %}
+      <details class="menu" id="appearance-menu">
+        <summary class="button button-quiet button-icon" data-tip="Appearance">{% call m::icon(ctx, "sun") %}{% endcall %}<span class="visually-hidden">Appearance</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
+        <form method="post" action="/-/appearance" class="menu-panel" data-theme-form>
+          {%- include "appearance_fields.html" %}
+          <button type="submit" class="button">Apply</button>
+        </form>
+      </details>
+      <a href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a>
     {%- endif %}
     </div>
   </nav>

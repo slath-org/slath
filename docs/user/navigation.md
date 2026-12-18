@@ -26,6 +26,22 @@ A repository you can no longer read drops off the page.
 **Explore**, the list of every repository you can see, is in the side
 menu, at `/-/explore`. Without an account, Slath starts on Explore.
 
+## The top bar
+
+The bar at the top of every page holds:
+
+- **Search or jump to…** (**Ctrl+K**, **⌘K** on a Mac): find any of the
+  page's actions by name, or search for what you typed: it's the last
+  entry, and Enter takes it when nothing else matches. Without scripts,
+  it opens the search page. On phones it shows as a magnifier.
+- **Review requests** and **Notifications**, each with a count: merge
+  requests waiting for your review, and unread notifications. Above 99,
+  the count shows as 99+.
+- Your picture, which opens the account menu: your profile,
+  **Settings**, **Admin** for administrators, the appearance (theme and
+  density), and **Sign out**. Signed out, the bar has the appearance
+  menu and **Sign in** instead.
+
 ## Stars
 
 **Star** in a repository's header, next to **Watch**, marks the repository

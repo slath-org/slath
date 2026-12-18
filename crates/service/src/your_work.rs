@@ -238,4 +238,46 @@ impl Services {
         }
         Ok(out)
     }
+
+    /// The top bar's counts for a signed-in person: merge requests waiting
+    /// for their review and unread notifications, each at most
+    /// [`COUNT_CAP`]; zero where counting failed (logged).
+    pub async fn nav_counts(&self, user: slath_core::ids::UserId) -> NavCounts {
+        let cap = COUNT_CAP + 1;
+        let reviews = slath_db::mr_reviews::waiting_count(&self.pool, user, cap)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "counting review requests failed");
+                0
+            });
+        let unread = slath_db::notifications::unread_count(&self.pool, user, cap)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "counting unread notifications failed");
+                0
+            });
+        NavCounts { reviews, unread }
+    }
+}
+
+/// Counts above this show as "99+".
+pub const COUNT_CAP: i64 = 99;
+
+/// The top bar's counts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NavCounts {
+    pub reviews: i64,
+    pub unread: i64,
+}
+
+impl NavCounts {
+    /// A count as the bar shows it: empty for none, "99+" above the cap.
+    #[must_use]
+    pub fn shown(n: i64) -> String {
+        match n {
+            ..=0 => String::new(),
+            n if n > COUNT_CAP => format!("{COUNT_CAP}+"),
+            n => n.to_string(),
+        }
+    }
 }

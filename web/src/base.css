@@ -140,7 +140,7 @@ pre {
    the same distance from the edge. */
 .site-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
@@ -189,7 +189,7 @@ pre {
 .site-nav .nav-end {
   margin-inline-start: auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-3);
 }

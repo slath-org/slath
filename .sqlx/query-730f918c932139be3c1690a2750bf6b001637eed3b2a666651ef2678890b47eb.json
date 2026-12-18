@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM (\n             SELECT DISTINCT m.id\n             FROM mr_reviewers r\n             JOIN merge_requests m ON m.id = r.mr_id\n             JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting'\n             WHERE r.state = 'requested' AND m.state = 'open' AND NOT m.draft AND m.attention = 'ready'\n               AND m.author_id IS DISTINCT FROM $1\n               AND (r.user_id = $1 OR r.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1))\n               AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))\n             LIMIT $2) c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "730f918c932139be3c1690a2750bf6b001637eed3b2a666651ef2678890b47eb"
+}

@@ -2,19 +2,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The command palette (dialog#palette, in every page): Ctrl+K or ⌘K, or
-// the global bar's button, opens it. It lists the page's own actions,
+// the global bar's search (a[data-palette], a link to the search page
+// without scripts), opens it. It lists the page's own actions,
 // collected from the page when it opens: the links and buttons of the
 // global bar, the side menu, the tabs, the page heading's actions, and the
 // footer, and every control with a shortcut (aria-keyshortcuts), each with
 // its keys. Typing filters them; Up and Down choose, Enter or a click or tap
 // takes one, Escape closes. Taking one follows that link or presses that
-// button, so the palette never does more than the page. Ctrl+K inside the
+// button, so the palette never does more than the page. Whatever is typed
+// can also be searched for: the last entry, and Enter when nothing else
+// matches, open the search page with it. Ctrl+K inside the
 // editor stays its link shortcut.
 
 import { openDialog } from "./dialog";
 
 interface Action {
-  el: HTMLElement;
+  /** What taking it presses; none for the search entry. */
+  el: HTMLElement | null;
   label: string;
   where: string;
   keys: string;
@@ -33,6 +37,13 @@ const SOURCES: [string, string | null][] = [
 function nameOf(el: HTMLElement): string {
   const label = el.getAttribute("aria-label");
   if (label) return label.trim();
+  // A count on it (the bar's review requests) isn't part of its name.
+  const counted = el.querySelector("[data-count]");
+  if (counted) {
+    const copy = el.cloneNode(true) as HTMLElement;
+    for (const c of copy.querySelectorAll("[data-count]")) c.remove();
+    return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+  }
   return (el.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
@@ -43,7 +54,7 @@ function keysOf(el: HTMLElement): string {
 
 function usable(el: HTMLElement): boolean {
   if (el.closest("dialog, template, [hidden], [inert], [aria-hidden='true'], .menu-panel")) return false;
-  if (el.matches(":disabled, [aria-disabled='true'], [aria-controls='palette']")) return false;
+  if (el.matches(":disabled, [aria-disabled='true'], [aria-controls='palette'], [data-palette]")) return false;
   // Links within the page are only actions when they're shortcuts (not
   // "Skip to main content" or the side menu's own toggles).
   if (el instanceof HTMLAnchorElement) {
@@ -106,7 +117,9 @@ function parts(): { dialog: HTMLDialogElement; input: HTMLInputElement; list: HT
 function render(): void {
   const p = parts();
   if (!p) return;
-  shown = actions.filter((a) => matches(a, p.input.value));
+  const query = p.input.value.trim();
+  shown = actions.filter((a) => matches(a, query));
+  if (query) shown.push({ el: null, label: `Search for “${query}”`, where: "Search", keys: "" });
   active = Math.min(active, Math.max(shown.length - 1, 0));
   p.list.replaceChildren(
     ...shown.map((a, i) => {
@@ -132,7 +145,8 @@ function render(): void {
   );
   if (shown.length > 0) p.input.setAttribute("aria-activedescendant", `palette-option-${active}`);
   else p.input.removeAttribute("aria-activedescendant");
-  p.status.textContent = shown.length === 1 ? "1 action" : `${shown.length} actions`;
+  const found = shown.filter((a) => a.el).length;
+  p.status.textContent = found === 1 ? "1 action" : `${found} actions`;
   document.getElementById(`palette-option-${active}`)?.scrollIntoView({ block: "nearest" });
 }
 
@@ -142,6 +156,10 @@ function take(i: number): void {
   if (!a || !p) return;
   // Closing first returns focus to the opener; the action then moves on.
   p.dialog.close();
+  if (!a.el) {
+    window.location.assign(`/-/search?q=${encodeURIComponent(p.input.value.trim())}`);
+    return;
+  }
   a.el.focus({ preventScroll: true });
   a.el.click();
 }
@@ -164,12 +182,16 @@ export function installPalette(): void {
     e.preventDefault();
     show(document.activeElement);
   });
-  // The bar's button: collect before the dialog script would open it.
+  // The bar's search: the palette instead of the search page.
   document.addEventListener(
     "click",
     (e) => {
-      const b = e.target instanceof Element ? e.target.closest("button[aria-controls='palette']") : null;
-      if (b) show(b);
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      const b = e.target instanceof Element ? e.target.closest("a[data-palette]") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      show(b);
     },
     true,
   );

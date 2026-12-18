@@ -47,7 +47,7 @@ With a zone chosen:
 Press **?** on any page, or choose **Keyboard shortcuts** at the foot of
 the page, for the list of all shortcuts by where they work.
 
-Press **Ctrl+K** (**⌘K** on a Mac), or the command button in the bar at
+Press **Ctrl+K** (**⌘K** on a Mac), or **Search or jump to…** in the bar at
 the top, to find any of the page's actions by name: the links and buttons
 of the top bar, the side menu, the tabs, the page heading, and the foot
 of the page, and every control with a shortcut, with its keys. Type part

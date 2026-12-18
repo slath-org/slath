@@ -302,6 +302,31 @@ pub struct Waiting {
     pub updated_at: time::OffsetDateTime,
 }
 
+/// How many merge requests [`waiting_for`] lists, in repositories the
+/// person reads, for the top bar's count: at most `cap`.
+pub async fn waiting_count(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    cap: i64,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM (
+             SELECT DISTINCT m.id
+             FROM mr_reviewers r
+             JOIN merge_requests m ON m.id = r.mr_id
+             JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting'
+             WHERE r.state = 'requested' AND m.state = 'open' AND NOT m.draft AND m.attention = 'ready'
+               AND m.author_id IS DISTINCT FROM $1
+               AND (r.user_id = $1 OR r.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1))
+               AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))
+             LIMIT $2) c"#,
+        user.as_uuid(),
+        cap
+    )
+    .fetch_one(exec)
+    .await?)
+}
+
 /// Open, ready merge requests that request a review from `user`, directly
 /// or through a team, and that the user didn't author.
 pub async fn waiting_for(

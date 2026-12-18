@@ -1,24 +1,56 @@
 /* SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Weave frame: the global bar stays one row at every width (below 40 rem
-   the person's own places move into the account menu), and every context
-   has its context header. Contracts: /-/design/frame. */
+/* Weave frame: the global bar stays one row at every width (search, review
+   requests, notifications, and the account menu with the person's own
+   places), and every context has its context header. Contracts: /-/design/frame. */
 
-.nav-wide {
+/* Search or jump to: wide where there's room, an icon on phones. It's a
+   link to search; the script opens the palette from it instead. */
+/* As tall as the bar's buttons, so the bar keeps its height. */
+.site-nav .nav-end > .nav-search {
+  box-sizing: border-box;
+  min-block-size: var(--control-height);
+  font-size: var(--text-sm);
+  line-height: var(--leading-heading);
+  gap: var(--gap-inside);
+  padding-inline: var(--space-3);
+  min-inline-size: 16rem;
+  justify-content: flex-start;
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+.nav-search:hover {
+  color: var(--text);
+}
+.nav-search-key {
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+/* A count beside a bar icon (review requests, unread notifications). */
+.nav-icon:has(.nav-count) {
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+}
+.nav-count {
+  min-inline-size: 1.25rem;
+  padding-inline: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25rem;
+  text-align: center;
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+/* The bar's menus sit on no text baseline, so they're no taller than
+   their buttons. */
+.site-nav .nav-end > details {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-.site-nav .nav-wide > a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--target-min);
-  min-width: var(--target-min);
-}
-.account-menu {
-  display: none;
 }
 .nav-account {
   gap: var(--gap-inside);
@@ -44,13 +76,11 @@
   border-block-start: var(--border-width) solid var(--border);
 }
 @media (max-width: 40rem) {
-  .nav-wide-user {
-    display: none;
-  }
   /* The logo alone names the product; the word stays the link's name for
-     screen readers. Signed out, the bar would otherwise wrap onto a second
-     row once the script shows the command palette's button. */
-  .site-wordmark {
+     screen readers. Search shrinks to its icon, so the bar keeps one row. */
+  .site-wordmark,
+  .nav-search-text,
+  .nav-search-key {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -58,8 +88,12 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
-  .account-menu {
-    display: inline-block;
+  .site-nav .nav-end > .nav-search {
+    min-inline-size: var(--target-min);
+    justify-content: center;
+    padding-inline: 0;
+    background: none;
+    border: none;
   }
 }
 

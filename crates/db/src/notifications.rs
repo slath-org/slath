@@ -218,6 +218,27 @@ pub async fn bump(
 }
 
 /// A page of a user's inbox, newest first.
+/// Unread notifications of the person in repositories they read, for the
+/// top bar's count: at most `cap`.
+pub async fn unread_count(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    cap: i64,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM (
+             SELECT 1 FROM notifications n
+             JOIN repositories r ON r.id = n.repo_id AND r.deleted_at IS NULL AND r.state <> 'deleting'
+             WHERE n.user_id = $1 AND n.unread
+               AND (r.visibility IN ('public', 'internal') OR slath_can_read(r.id, $1))
+             LIMIT $2) c"#,
+        user.as_uuid(),
+        cap
+    )
+    .fetch_one(exec)
+    .await?)
+}
+
 pub async fn inbox(
     exec: impl PgExecutor<'_>,
     user: UserId,

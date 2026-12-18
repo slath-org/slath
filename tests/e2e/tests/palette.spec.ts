@@ -1,21 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The command palette: Ctrl+K or the global bar's button opens it, it
-// offers exactly the page's actions with their keys, and taking one does
-// what the page's own link or button does.
+// The command palette: Ctrl+K or the global bar's search opens it, it
+// offers exactly the page's actions with their keys, taking one does what
+// the page's own link or button does, and what's typed can be searched for.
 import type { Page } from "@playwright/test";
 import { USERS, editor, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
 
-const palette = (page: Page) => page.getByRole("dialog", { name: "Actions on this page" });
+const palette = (page: Page) => page.getByRole("dialog", { name: "Search or jump to" });
 const options = (page: Page) => palette(page).getByRole("option");
 
-/** The names of the page's links and buttons outside dialogs. */
+/** The names of the page's links and buttons outside dialogs, without counts. */
 async function pageNames(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("a[href], button")]
       .filter((el) => !el.closest("dialog"))
-      .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim()),
+      .map((el) => {
+        // A count on a link (the bar's review requests) isn't in its name.
+        const copy = el.cloneNode(true) as HTMLElement;
+        for (const c of copy.querySelectorAll("[data-count]")) c.remove();
+        return (el.getAttribute("aria-label") ?? copy.textContent ?? "").replace(/\s+/g, " ").trim();
+      }),
   );
 }
 
@@ -25,12 +30,12 @@ test("conf_design_02_palette_offers_the_pages_actions", async ({ page }) => {
   await page.getByRole("heading", { level: 1 }).click();
   await page.keyboard.press("Control+k");
   await expect(palette(page)).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Find an action" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Find an action, or search" })).toBeFocused();
   await expectAccessible(page);
 
   // The page's places: the global bar, the side menu, the heading, the footer.
   const labels = (await options(page).locator(".palette-label").allTextContents()).map((t) => t.trim());
-  for (const name of ["Search", "Notifications", "Issues", "Merge requests", "New issue", "Help", "Keyboard shortcuts"]) {
+  for (const name of ["Review requests", "Notifications", "Issues", "Merge requests", "New issue", "Help", "Keyboard shortcuts"]) {
     expect(labels).toContain(name);
   }
   // Nothing else: every action is a link or button of the page, each once,
@@ -39,28 +44,30 @@ test("conf_design_02_palette_offers_the_pages_actions", async ({ page }) => {
   for (const l of labels) expect(names).toContain(l);
   const rows = (await options(page).allTextContents()).map((t) => t.trim());
   expect(new Set(rows).size).toBe(rows.length);
-  for (const name of ["Skip to main content", "Apply", "Side menu", "Actions on this page"]) {
+  for (const name of ["Skip to main content", "Apply", "Side menu", "Search or jump to…"]) {
     expect(labels).not.toContain(name);
   }
   await expect(palette(page).getByRole("status")).toHaveText(`${labels.length} actions`);
 
-  // Typing filters; Enter takes the chosen one.
+  // Typing filters, after the actions comes searching for the words;
+  // Enter takes the chosen one.
   await page.keyboard.type("new iss");
-  await expect(options(page)).toHaveCount(1);
+  await expect(options(page)).toHaveCount(2);
+  await expect(options(page).last()).toHaveText(/Search for “new iss”/);
   await expect(options(page).first()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/alice\/demo\/issues\/new$/);
 });
 
-test("conf_design_02_palette_by_button_and_arrows", async ({ page }) => {
+test("conf_design_02_palette_by_the_bars_search_and_arrows", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/issues");
-  const button = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Actions on this page" });
+  const button = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Search or jump to…" });
   await expect(button).toHaveAttribute("aria-keyshortcuts", "Control+K");
   await tapOrClick(page, button);
   await expect(palette(page)).toBeVisible();
   // Up from the first wraps to the last; Escape closes and focus returns.
-  const input = page.getByRole("combobox", { name: "Find an action" });
+  const input = page.getByRole("combobox", { name: "Find an action, or search" });
   await input.press("ArrowUp");
   await expect(options(page).last()).toHaveAttribute("aria-selected", "true");
   await expect(input).toHaveAttribute("aria-activedescendant", (await options(page).last().getAttribute("id")) ?? "");
@@ -71,6 +78,13 @@ test("conf_design_02_palette_by_button_and_arrows", async ({ page }) => {
   await tapOrClick(page, button);
   await tapOrClick(page, options(page).filter({ hasText: "Keyboard shortcuts" }));
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Words no action has: Enter searches for them.
+  await tapOrClick(page, button);
+  await input.fill("walrus");
+  await expect(options(page)).toHaveCount(1);
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/-\/search\?q=walrus$/);
 });
 
 test("conf_design_02_palette_names_shortcuts_and_leaves_the_editor_its_keys", async ({ page }) => {
