@@ -122,12 +122,15 @@ test-failed *ARGS:
     cargo nextest run --user-config-file .config/nextest-record.toml --workspace --locked --no-tests=pass --rerun latest {{ARGS}}
 
 # Regenerate .sqlx/ offline query data after changing a query (needs `just dev-db`).
+# sqlx rebuilds the crates with queries in its own way, so it gets its own
+# build directory and leaves the test build alone (else the next build
+# after `just check` takes minutes).
 sqlx-prepare:
-    cargo sqlx prepare --workspace -- --all-targets
+    CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/sqlx" cargo sqlx prepare --workspace -- --all-targets
 
 # Fail if .sqlx/ is stale.
 sqlx-check:
-    cargo sqlx prepare --workspace --check -- --all-targets
+    CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/sqlx" cargo sqlx prepare --workspace --check -- --all-targets
 
 # Apply migrations to the development database.
 migrate:
