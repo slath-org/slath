@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `/user`, `/user/keys`, `/user/tokens`.
+//! `/user`, `/user/keys`, `/user/tokens`, `/user/starred`.
 
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::StatusCode;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::ApiUser;
-use super::support::{PageParams, page};
+use super::support::{PageParams, page, page_of};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -221,6 +221,59 @@ pub async fn revoke_token(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The repositories the user starred and can still read, newest star
+/// first (`user:read`, and `repo:read` for private and internal ones).
+/// Stars are private: only their owner sees them. A
+/// page may hold fewer items than `limit` where repositories became
+/// invisible; follow `next_cursor` until it's null.
+#[utoipa::path(get, path = "/api/v1/user/starred", tag = "user", security(("token" = ["user:read"])), params(PageParams),
+    responses((status = 200, body = super::repos::RepoPage), (status = 401, body = super::Problem), (status = 403, body = super::Problem)))]
+pub async fn list_starred(
+    State(state): State<AppState>,
+    ApiUser(subject): ApiUser,
+    OriginalUri(uri): OriginalUri,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    let (repos, more) = state
+        .services
+        .starred_repos(&subject, offset, limit)
+        .await?;
+    let items: Vec<super::repos::Repo> = repos
+        .iter()
+        .map(|r| super::repos::repo_json(&state, r))
+        .collect();
+    Ok(page_of(&state, &uri, items, offset, limit, more))
+}
+
+/// Stars a repository the user can read (`user:write`, and `repo:read`
+/// for a private or internal one); 404 for one they can't. Starring twice
+/// is fine.
+#[utoipa::path(put, path = "/api/v1/user/starred/{ns}/{repo}", tag = "user", security(("token" = ["user:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn star(
+    State(state): State<AppState>,
+    ApiUser(subject): ApiUser,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    state.services.set_star(&subject, &ns, &repo, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Unstars a repository the user can read (`user:write`, and `repo:read`
+/// for a private or internal one); 404 for one they can't. Unstarring one
+/// that isn't starred is fine.
+#[utoipa::path(delete, path = "/api/v1/user/starred/{ns}/{repo}", tag = "user", security(("token" = ["user:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn unstar(
+    State(state): State<AppState>,
+    ApiUser(subject): ApiUser,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    state.services.set_star(&subject, &ns, &repo, false).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::{delete, get};
     Router::new()
@@ -244,5 +297,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/user/tokens/{id}",
             Access::Account,
             delete(revoke_token),
+        )
+        .route_as("/api/v1/user/starred", Access::Account, get(list_starred))
+        .route_as(
+            "/api/v1/user/starred/{ns}/{repo}",
+            Access::Resource,
+            axum::routing::put(star).delete(unstar),
         )
 }

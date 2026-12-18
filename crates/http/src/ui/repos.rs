@@ -99,6 +99,8 @@ pub struct RepoHeader {
     /// The viewer's subscription (`watching`, `ignoring`, `default`), shown
     /// to signed-in viewers on every repository page.
     pub watch: Option<&'static str>,
+    /// Whether the viewer starred it, shown to signed-in viewers.
+    pub starred: Option<bool>,
     /// The import status, shown on the front page.
     pub import: Option<ImportView>,
     /// Branches the viewer pushed recently without a merge request (front
@@ -199,6 +201,7 @@ impl RepoHeader {
             merge_requests: false,
             tab,
             watch: None,
+            starred: None,
             import: None,
             recent_pushes: Vec::new(),
             fork: None,
@@ -239,6 +242,7 @@ impl RepoHeader {
                 Subscription::Ignoring => "ignoring",
                 Subscription::Default => "default",
             });
+            header.starred = state.services.starred(subject, a).await;
         }
         header
     }

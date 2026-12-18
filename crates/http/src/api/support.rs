@@ -462,6 +462,19 @@ pub fn page<T: serde::Serialize>(
 ) -> Response {
     let more = items.len() > limit;
     items.truncate(limit);
+    page_of(state, uri, items, offset, limit, more)
+}
+
+/// A page whose items were filtered after fetching `limit` rows from
+/// `offset` (so it may be shorter); `more` says whether rows follow.
+pub fn page_of<T: serde::Serialize>(
+    state: &AppState,
+    uri: &axum::http::Uri,
+    items: Vec<T>,
+    offset: usize,
+    limit: usize,
+    more: bool,
+) -> Response {
     let next = more.then(|| cursor(state, offset + limit));
     let mut res =
         axum::Json(serde_json::json!({ "items": items, "next_cursor": next })).into_response();

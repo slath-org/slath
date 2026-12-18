@@ -46,6 +46,7 @@ mod search;
 mod sensitive_paths;
 mod settings;
 mod ssh;
+mod stars;
 mod surfaces;
 mod teams;
 mod timezones;

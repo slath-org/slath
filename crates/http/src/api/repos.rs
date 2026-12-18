@@ -85,7 +85,7 @@ pub struct Repo {
     pub pushed_at: Option<String>,
 }
 
-fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
+pub(crate) fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
     let (https, ssh) = crate::ui::repos::clone_urls(state, &r.namespace, &r.name);
     Repo {
         untrusted_content: true,

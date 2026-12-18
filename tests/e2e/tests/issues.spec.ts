@@ -132,16 +132,17 @@ test("issue_page_actions_assignee_suggestions_and_comment_and_close", async ({ p
 test("repository_watch_toggle", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo");
-  // One button that says what it does; no "Ignore". (Other tests share the
-  // account and may toggle it meanwhile, so only the shape is checked.)
+  // Star and Watch, each one button that says what it does; no "Ignore".
+  // (Other tests share the account and may toggle them meanwhile, so only
+  // the shape is checked.)
+  const shape = [/^(Star|Unstar) this repository$/, /^(Watch|Unwatch) this repository$/];
   const buttons = page.locator(".repo-actions").getByRole("button");
-  await expect(buttons).toHaveCount(1);
-  await expect(buttons).toHaveText(/^(Watch|Unwatch) this repository$/);
+  await expect(buttons).toHaveText(shape);
   await expect(page.getByRole("button", { name: "Ignore" })).toHaveCount(0);
   // Repository-wide actions are on every tab, not only on the front page.
   for (const path of ["/alice/demo/issues", "/alice/demo/commits", "/alice/demo/labels"]) {
     await page.goto(path);
-    await expect(page.locator(".repo-actions").getByRole("button")).toHaveText(/^(Watch|Unwatch) this repository$/);
+    await expect(page.locator(".repo-actions").getByRole("button")).toHaveText(shape);
   }
   // Issues, Labels, and Milestones are a side menu, like settings sections.
   const sections = page.getByRole("navigation", { name: "Issues" });

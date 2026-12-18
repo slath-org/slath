@@ -170,6 +170,21 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
   {%- endif %}
 </form>
 {%- endmacro -%}
+{#- The repository's star, beside Watch and in the same form: a private
+    mark that lists it among the viewer's starred repositories (side menu
+    and Your work). Its icon is filled while starred; the form returns to
+    the page it was sent from. -#}
+{%- macro star(ctx, action, on) -%}
+<form method="post" action="{{ action }}" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="next" value="{{ ctx.here }}">
+  {%- if on %}
+  <button type="submit" name="starred" value="false" class="button star-on" data-tip="Remove from your starred repositories">{% call icon(ctx, "star") %}{% endcall %}Unstar<span class="visually-hidden"> this repository</span></button>
+  {%- else %}
+  <button type="submit" name="starred" value="true" class="button" data-tip="Add to your starred repositories, listed in the side menu and Your work">{% call icon(ctx, "star") %}{% endcall %}Star<span class="visually-hidden"> this repository</span></button>
+  {%- endif %}
+</form>
+{%- endmacro -%}
 {#- Git or jj commands to copy (Weave: CommandBlock): a code block
     highlighted as shell code, one command per line, named by `label` for
     screen readers, with a copy button in its corner (shown once scripts

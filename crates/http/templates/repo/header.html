@@ -1,5 +1,5 @@
 {#- The repository's context: its header (owner / name, visibility, the
-    fork it is, its description, Watch and Fork), the code area's tabs,
+    fork it is, its description, Star, Watch, and Fork), the code area's tabs,
     and the notices about the whole repository. -#}
 <div class="stack repo-context">
 <div class="repo-header">
@@ -9,6 +9,9 @@
   {%- if header.archived %} <span class="badge">Archived</span>{% endif %}</p>
   {%- if header.watch.is_some() || header.can_fork %}
   <div class="repo-actions">
+  {%- if let Some(on) = header.starred %}
+  {% call m::star(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/star", *on) %}{% endcall %}
+  {%- endif %}
   {%- if let Some(w) = header.watch %}
   {% call m::watch(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/subscription", *w == "watching", "every issue", "default", "this repository") %}{% endcall %}
   {%- endif %}

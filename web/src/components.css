@@ -2387,6 +2387,10 @@ a.label-chip:hover {
   align-items: center;
   gap: var(--space-2);
 }
+/* A starred repository's star is filled. */
+.star-on svg {
+  fill: currentColor;
+}
 
 /* Blame */
 .blame-table .blame-commit {

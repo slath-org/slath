@@ -177,6 +177,30 @@ async fn repo_subscription(
     Ok(Redirect::to(&format!("/{ns}/{repo}")).into_response())
 }
 
+#[derive(Deserialize)]
+struct StarForm {
+    starred: bool,
+    next: Option<String>,
+}
+
+/// Stars or unstars a repository, then returns to the page the button was on.
+async fn repo_star(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): Path<(String, String)>,
+    Form(f): Form<StarForm>,
+) -> Result<Response, AppError> {
+    state
+        .services
+        .set_star(&s.subject, &ns, &repo, f.starred)
+        .await?;
+    let back = f.next.as_deref().map_or_else(
+        || format!("/{ns}/{repo}"),
+        |n| crate::auth::safe_next(Some(n)),
+    );
+    Ok(Redirect::to(&back).into_response())
+}
+
 async fn issue_subscription(
     State(state): State<AppState>,
     RequireSession(s): RequireSession,
@@ -411,6 +435,7 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             post(repo_subscription),
         )
+        .route_as("/{ns}/{repo}/star", Access::Resource, post(repo_star))
         .route_as(
             "/{ns}/{repo}/issues/{n}/subscription",
             Access::Resource,

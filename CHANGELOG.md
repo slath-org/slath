@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Star repositories to find them again; stars are private, and the API lists and changes them under `/api/v1/user/starred`.
 - Tag rules say who may create, move, or delete tags matching a pattern (`v*`, `web@*`), by role or team, and can make them immutable.
 - Tag rules hold for `git push` and `jj git push` alike, and a rejected push names the rule.
 - The Tags page and API filter tags by the start of their name and by project (`web@1.2.0`, `web-v1.2.0`, `apps/web/v1.2.0`).
