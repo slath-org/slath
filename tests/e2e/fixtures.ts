@@ -134,6 +134,22 @@ export async function navLink(page: Page, name: string): Promise<Locator> {
   return navItem(page, name, "link");
 }
 
+/**
+ * A list's row by its title, following "Next page" until it shows: lists
+ * fill up with what other tests open, so a seeded item may be paged.
+ */
+export async function listRow(page: Page, path: string, title: string): Promise<Locator> {
+  await page.goto(path);
+  const row = page.locator(".item-row").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  for (let i = 0; i < 20 && (await row.count()) === 0; i++) {
+    const next = page.getByRole("link", { name: "Next page" });
+    if ((await next.count()) === 0) break;
+    await next.click();
+    await page.waitForLoadState();
+  }
+  return row.first();
+}
+
 /** Signs out through the global bar. */
 export async function signOut(page: Page): Promise<void> {
   await tapOrClick(page, await navItem(page, "Sign out", "button"));

@@ -5,7 +5,7 @@
 // page group, and every page built from the components, with the steps
 // that open each one.
 import { type Page } from "@playwright/test";
-import { USERS, expect, signIn, tapOrClick, test } from "../fixtures";
+import { USERS, expect, listRow, signIn, tapOrClick, test } from "../fixtures";
 
 export type Account = "anon" | "alice" | "admin";
 
@@ -134,8 +134,8 @@ export async function openPage(page: Page, path: string, salt: string, signedIn?
     await page.locator(".item-title").first().click();
     await expect(page).toHaveURL(/\/commit\/[0-9a-f]{40}$/);
   } else if (path.endsWith("/lesson")) {
-    await page.goto(path.replace(/\/lesson$/, ""));
-    await page.getByRole("link", { name: "Review fixture" }).click();
+    const row = await listRow(page, path.replace(/\/lesson$/, ""), "Review fixture");
+    await row.getByRole("link", { name: "Review fixture" }).click();
     await page.getByRole("link", { name: "Propose instruction change" }).first().click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Propose instruction change");
   } else if (path.endsWith("/issues/")) {

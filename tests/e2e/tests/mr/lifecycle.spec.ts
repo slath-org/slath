@@ -5,7 +5,7 @@
 // checkout commands, and revisions in the timeline. The e2e server seeds a
 // branch `e2e/<project>` per Playwright project and the merge request
 // "Review fixture" with two revisions.
-import { USERS, expect, expectAccessible, signIn, tapOrClick, test, write } from "../../fixtures";
+import { USERS, expect, expectAccessible, listRow, signIn, tapOrClick, test, write } from "../../fixtures";
 
 test("ux_mr_01_recently_pushed_banner_on_home_and_branches", async ({ page }) => {
   await signIn(page, USERS.alice);
@@ -365,8 +365,7 @@ test("conf_a11y_04_line_comments_on_the_changes_tab", async ({ page }, testInfo)
 
 test("conf_agent_09_a_bot_merge_request_iterates", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/demo/merge-requests");
-  const row = page.locator(".item-row").filter({ hasText: "Agent fixture" });
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
   await expect(row.locator(".item-state")).toHaveAttribute("data-tip", "Iterating");
   await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   await expect(page.locator(".state-label")).toHaveText("Iterating");
@@ -397,8 +396,8 @@ test("conf_agent_09_a_bot_merge_request_iterates", async ({ page }) => {
 
 test("conf_agent_12_a_bot_marks_a_persons_thread_addressed", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/demo/merge-requests");
-  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
+  await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   const thread = page.getByRole("article", { name: "Thread on agent-notes.txt, line 1" });
   await expect(thread.locator(".comment-header")).toContainText(/marked as addressed by\s*e2e-agent/);
   await expect(thread.locator(".comment-header")).toContainText("Bot");

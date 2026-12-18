@@ -6,12 +6,12 @@
 // from what is claimed, and the disclosure form. Every project saves the
 // same disclosure on the shared fixture, so the end state doesn't depend
 // on their order.
-import { expect, expectAccessible, signIn, tapOrClick, test, USERS } from "../../fixtures";
+import { expect, expectAccessible, listRow, signIn, tapOrClick, test, USERS } from "../../fixtures";
 
 test("conf_agent_20_the_details_column_keeps_observed_and_claimed_apart", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/demo/merge-requests");
-  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
+  await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   const side = page.getByRole("region", { name: "AI involvement", exact: true });
   await expect(side).toContainText("Seen by Slath");
   await expect(side).toContainText("Observed");

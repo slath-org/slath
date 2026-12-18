@@ -8,13 +8,13 @@
 // alice deleted. Who may see a record is tested through the API and the
 // page's HTML.
 import type { Page } from "@playwright/test";
-import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../../fixtures";
+import { USERS, expect, expectAccessible, listRow, signIn, tapOrClick, test } from "../../fixtures";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Context" });
 
 async function openFixture(page: Page): Promise<void> {
-  await page.goto("/alice/demo/merge-requests");
-  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
+  await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Agent fixture");
 }
 

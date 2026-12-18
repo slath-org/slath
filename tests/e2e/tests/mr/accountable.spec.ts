@@ -6,7 +6,7 @@
 // handing over a bot's merge request from More actions. Both fixtures are
 // shared by every project, so these tests only look; taking, accepting,
 // and declining are covered by the API tests.
-import { expect, expectAccessible, signIn, tapOrClick, test, USERS } from "../../fixtures";
+import { expect, expectAccessible, listRow, signIn, tapOrClick, test, USERS } from "../../fixtures";
 
 test("conf_review_21_nobody_answers_for_an_org_bots_merge_request_yet", async ({ page }) => {
   await signIn(page, USERS.alice);
@@ -28,8 +28,8 @@ test("conf_review_21_nobody_answers_for_an_org_bots_merge_request_yet", async ({
 
 test("conf_review_21_the_accountable_person_hands_over_from_more_actions", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/demo/merge-requests");
-  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  const row = await listRow(page, "/alice/demo/merge-requests", "Agent fixture");
+  await tapOrClick(page, row.getByRole("link", { name: "Agent fixture" }));
   // alice owns the bot, so she answers for it.
   const side = page.getByRole("region", { name: "Accountable", exact: true });
   await expect(side).toContainText("alice");
