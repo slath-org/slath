@@ -682,10 +682,10 @@ fn conf_review_06_fork_merge_requests_in_the_ui() {
         "{err}"
     );
     let banner = web.get("/bob/demo");
+    // The & may be escaped either way.
+    let body = banner.body.replace("&#38;", "&amp;");
     assert!(
-        banner
-            .body
-            .contains("/alice/demo/compare?source_repo=bob%2Fdemo&amp;source=topic"),
+        body.contains("/alice/demo/compare?source_repo=bob%2Fdemo&amp;source=topic"),
         "{}",
         banner.body
     );

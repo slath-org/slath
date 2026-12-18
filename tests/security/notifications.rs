@@ -327,7 +327,7 @@ fn conf_issue_02_merge_request_notifications() {
     let mut web = s.login("carol", PASSWORD);
     let body = web.get(&page).body;
     assert!(
-        body.contains("Watch<span class=\"visually-hidden\"> this merge request"),
+        body.contains("Watch</span><span class=\"visually-hidden\"> this merge request"),
         "{body}"
     );
     let r = slath_tests::http::submit(
@@ -339,7 +339,7 @@ fn conf_issue_02_merge_request_notifications() {
     assert_eq!(r.status, 303, "{}", r.body);
     let body = web.get(&page).body;
     assert!(
-        body.contains("Unwatch<span class=\"visually-hidden\"> this merge request"),
+        body.contains("Unwatch</span><span class=\"visually-hidden\"> this merge request"),
         "{body}"
     );
     let mut outsider = s.login("dave", PASSWORD);
