@@ -79,7 +79,7 @@ fn conf_git_03_explore_lists_what_the_viewer_may_read_by_their_own_access() {
     create_repo(&mut a, "alice", "inside", "internal");
     create_repo(&mut a, "alice", "open", "public");
     let lists = |c: &mut Client| {
-        let body = c.get("/").body;
+        let body = c.get("/-/explore").body;
         ["alice/secret", "alice/inside", "alice/open"].map(|r| body.contains(r))
     };
     // Anonymous visitors: public only.

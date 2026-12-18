@@ -10,6 +10,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Signed-in people start on Your work: review requests, their open merge requests, and assigned issues, each with a readiness bar.
+- Your work lists your starred and recently opened repositories.
 - Star repositories to find them again; stars are private, and the API lists and changes them under `/api/v1/user/starred`.
 - Tag rules say who may create, move, or delete tags matching a pattern (`v*`, `web@*`), by role or team, and can make them immutable.
 - Tag rules hold for `git push` and `jj git push` alike, and a rejected push names the rule.
@@ -198,6 +200,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
 - A change's versions are drawn as circles on a dashed line, each with an icon for its checks.
 - The readiness card folds the requirements that are met into one line and shows all of them as a strip, met, waiting, and blocking.

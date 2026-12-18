@@ -17,7 +17,7 @@ test("conf_a11y_04_side_menu_collapses_or_opens_as_a_drawer", async ({ page }) =
     await tapOrClick(page, toggle);
     await expect(menu).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(menu.getByRole("link", { name: "Explore" })).toBeFocused();
+    await expect(menu.getByRole("link", { name: "Your work" })).toBeFocused();
     await expectAccessible(page);
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
@@ -29,7 +29,7 @@ test("conf_a11y_04_side_menu_collapses_or_opens_as_a_drawer", async ({ page }) =
   } else {
     // Wide screens: shown next to the page; collapsing it is remembered.
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("link", { name: "Your work" })).toHaveAttribute("aria-current", "page");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await tapOrClick(page, toggle);
     await expect(menu).toBeHidden();
@@ -126,4 +126,32 @@ test("conf_a11y_04_alternatives_show_one_at_a_time", async ({ page }) => {
   await expect(page.locator("#clone-command-git-ssh")).toBeVisible();
   await expect(page.locator("#clone-command-git-https")).toBeHidden();
   await expectAccessible(page, ".menu-panel.clone-menu");
+});
+
+// Signed-in people start on "Your work": what waits on them, each group
+// with a readiness bar, and their starred and recent repositories.
+test("your_work_is_the_start_page_with_stars_and_recent_repositories", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo");
+  const star = page.locator(".repo-actions").getByRole("button", { name: /^(Star|Unstar) this repository$/ });
+  if ((await star.textContent())?.startsWith("Star")) {
+    await tapOrClick(page, star);
+  }
+  await expect(page.locator(".repo-actions").getByRole("button", { name: "Unstar this repository" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your work");
+  for (const name of [/^Review requests/, /^Your merge requests/, /^Assigned issues/]) {
+    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+  }
+  const places = page.getByRole("complementary", { name: "Your repositories" });
+  await expect(places.getByRole("region", { name: "Starred" }).getByRole("link", { name: "alice/demo" })).toBeVisible();
+  await expect(places.getByRole("region", { name: "Recent" }).getByRole("link", { name: "alice/demo" })).toBeVisible();
+  await expectAccessible(page);
+  // Explore keeps its own place in the side menu.
+  if (!test.info().project.use.hasTouch) {
+    const menu = page.getByRole("navigation", { name: "Your work", exact: true });
+    await tapOrClick(page, menu.getByRole("link", { name: "Explore" }));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Explore");
+    await expect(menu.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+  }
 });

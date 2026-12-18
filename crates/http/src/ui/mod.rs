@@ -723,8 +723,8 @@ struct Home {
     repos: Vec<repos::RepoCard>,
 }
 
-/// `GET /`: the recently active repositories the viewer may read.
-pub async fn home(
+/// `GET /-/explore`: the recently active repositories the viewer may read.
+pub async fn explore(
     axum::extract::State(state): axum::extract::State<AppState>,
     ctx: PageCtx,
     session: crate::auth::MaybeSession,
@@ -739,6 +739,33 @@ pub async fn home(
     Ok(render(&Home { ctx, repos }))
 }
 
+#[derive(Template)]
+#[template(path = "your_work.html")]
+struct YourWorkPage {
+    ctx: PageCtx,
+    work: slath_service::your_work::YourWork,
+    reviews_bar: projects::ReadinessBar,
+    mine_bar: projects::ReadinessBar,
+}
+
+/// `GET /`: "Your work" for signed-in people, Explore for everyone else.
+pub async fn home(
+    state: axum::extract::State<AppState>,
+    ctx: PageCtx,
+    session: crate::auth::MaybeSession,
+) -> Result<Response, AppError> {
+    if ctx.user.is_none() {
+        return explore(state, ctx, session).await;
+    }
+    let work = state.services.your_work(&session.subject()).await?;
+    Ok(render(&YourWorkPage {
+        reviews_bar: projects::ReadinessBar::new(work.reviews.readiness),
+        mine_bar: projects::ReadinessBar::new(work.mine.readiness),
+        work,
+        ctx,
+    }))
+}
+
 /// The 404 fallback for unknown UI routes.
 pub async fn fallback() -> AppError {
     AppError::not_found()
@@ -749,6 +776,7 @@ pub fn router() -> axum::Router<AppState> {
     use axum::routing::get;
     let r = axum::Router::new()
         .route_as("/", Access::Public, get(home))
+        .route_as("/-/explore", Access::Public, get(explore))
         .merge(account::router())
         .merge(recovery::router())
         .merge(registration::router())

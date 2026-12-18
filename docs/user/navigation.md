@@ -5,6 +5,27 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Getting around
 
+## Your work
+
+Once you're signed in, Slath starts on **Your work**: what waits on you,
+in three groups, the most urgent first.
+
+- **Review requests**: open merge requests asking for your review,
+  directly or through one of your teams.
+- **Your merge requests**: your open merge requests, ready to merge
+  first, then those blocked, then those waiting.
+- **Assigned issues**: open issues assigned to you.
+
+Each group of merge requests has a readiness bar: green for ready, red for
+blocked, gray for waiting, with the count of each next to it. Each row
+says in words what its icon shows, such as "Ready to merge" or "2 of 3
+checks failed". Next to the groups, **Starred** and **Recent** list the
+repositories you starred and those you opened lately; only you see them.
+A repository you can no longer read drops off the page.
+
+**Explore**, the list of every repository you can see, is in the side
+menu, at `/-/explore`. Without an account, Slath starts on Explore.
+
 ## Stars
 
 **Star** in a repository's header, next to **Watch**, marks the repository

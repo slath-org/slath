@@ -96,6 +96,35 @@ pub async fn insert(
     Ok(id)
 }
 
+/// Open issues assigned to the person in every repository, most recently
+/// updated first, whether or not they can still read them (the caller
+/// checks).
+pub async fn open_assigned(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    limit: i64,
+) -> Result<Vec<Issue>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT i.id, i.repo_id, i.number, i.author_id, n.name::text AS author, i.title, i.body, i.origin, i.state,
+                  i.state_reason, i.milestone_id, i.project, i.closed_at, i.created_at, i.updated_at,
+                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'issue' AND c.subject_id = i.id
+                     AND c.deleted_at IS NULL) AS "comments!"
+           FROM issue_assignees a
+           JOIN issues i ON i.id = a.issue_id
+           JOIN repositories p ON p.id = i.repo_id AND p.deleted_at IS NULL AND p.issues_enabled
+           LEFT JOIN users u ON u.id = i.author_id AND u.state <> 'deleted'
+           LEFT JOIN namespaces n ON n.id = u.namespace_id
+           WHERE a.user_id = $1 AND i.state = 'open'
+           ORDER BY i.updated_at DESC, i.id
+           LIMIT $2"#,
+        user.as_uuid(),
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| to_issue!(r)).collect())
+}
+
 pub async fn get(
     exec: impl PgExecutor<'_>,
     repo: RepoId,

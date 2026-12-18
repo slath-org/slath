@@ -243,6 +243,7 @@ impl RepoHeader {
                 Subscription::Default => "default",
             });
             header.starred = state.services.starred(subject, a).await;
+            state.services.note_visit(subject, a).await;
         }
         header
     }

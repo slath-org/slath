@@ -1,0 +1,6 @@
+{#- Repositories to go to (starred, recent): name and visibility. -#}
+<ul class="plain-list">
+{%- for r in places %}
+  <li><a href="/{{ r.namespace }}/{{ r.name }}"><bdi>{{ r.namespace }}/{{ r.name }}</bdi></a>{% if r.visibility != slath_core::authz::Visibility::Public %} <span class="badge">{% if r.visibility == slath_core::authz::Visibility::Private %}Private{% else %}Internal{% endif %}</span>{% endif %}</li>
+{%- endfor %}
+</ul>

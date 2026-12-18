@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Stars: repositories a person marked to find them again. Private to the
-//! person; the service leaves out repositories they can no longer read.
+//! Stars and visits: repositories a person marked to find them again, and
+//! those they opened lately. Private to the person; the service leaves
+//! out repositories they can no longer read.
 
 use slath_core::ids::{RepoId, UserId};
 use sqlx::PgExecutor;
@@ -48,4 +49,36 @@ pub async fn is_starred(
     )
     .fetch_one(exec)
     .await?)
+}
+
+/// Notes that the person opened a repository now. A visit within the last
+/// minute isn't written again; only the newest `keep` visits are kept.
+pub async fn visit(
+    exec: &sqlx::PgPool,
+    user: UserId,
+    repo: RepoId,
+    keep: i64,
+) -> Result<(), DbError> {
+    let written = sqlx::query!(
+        "INSERT INTO repo_visits (user_id, repo_id) VALUES ($1, $2)
+         ON CONFLICT (user_id, repo_id) DO UPDATE SET visited_at = now()
+           WHERE repo_visits.visited_at < now() - interval '1 minute'",
+        user.as_uuid(),
+        repo.as_uuid()
+    )
+    .execute(exec)
+    .await?
+    .rows_affected();
+    if written > 0 {
+        sqlx::query!(
+            "DELETE FROM repo_visits WHERE user_id = $1 AND repo_id NOT IN (
+                 SELECT repo_id FROM repo_visits WHERE user_id = $1
+                 ORDER BY visited_at DESC LIMIT $2)",
+            user.as_uuid(),
+            keep
+        )
+        .execute(exec)
+        .await?;
+    }
+    Ok(())
 }

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Your work{% endblock %}
+{% block sidebar %}{% let area = "your-work" %}{% include "global_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+<header class="page-head">
+  <div class="page-head-row">
+    <h1>Your work</h1>
+    <div class="page-head-actions">
+      {%- call d::menu(ctx, "New") %}
+      {%- call d::menu_link("/-/new", "New repository") %}{% endcall %}
+      {%- call d::menu_link("/-/import", "Import a repository") %}{% endcall %}
+      {%- call d::menu_link("/-/orgs/new", "New organization") %}{% endcall %}
+      {%- endcall %}
+    </div>
+  </div>
+</header>
+<div class="detail">
+<div class="stack-sections">
+{#- Each group: its heading with the count, a readiness bar of its merge
+    requests, and the first rows, the most urgent first. -#}
+<section class="section" aria-labelledby="reviews-heading">
+<div class="section-head">
+  <h2 id="reviews-heading">Review requests <span class="count">{{ work.reviews.total }}</span></h2>
+  {%- if work.reviews.total > work.reviews.items.len() %}
+  <a href="/-/review-requests">All {{ work.reviews.total }}</a>
+  {%- endif %}
+</div>
+{%- if work.reviews.items.is_empty() %}
+{%- call msg::empty("Nothing waits for your review.") %}{% endcall %}
+{%- else %}
+{%- call m::readiness_bar(ctx, reviews_bar) %}{% endcall %}
+<ul class="item-list">
+{%- for w in work.reviews.items %}
+{%- let by_author = true %}
+{% include "your_work_mr.html" %}
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+<section class="section" aria-labelledby="mine-heading">
+<div class="section-head">
+  <h2 id="mine-heading">Your merge requests <span class="count">{{ work.mine.total }}</span></h2>
+</div>
+{%- if work.mine.items.is_empty() %}
+{%- call msg::empty("You have no open merge requests.") %}{% endcall %}
+{%- else %}
+{%- call m::readiness_bar(ctx, mine_bar) %}{% endcall %}
+<ul class="item-list">
+{%- for w in work.mine.items %}
+{%- let by_author = false %}
+{% include "your_work_mr.html" %}
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+<section class="section" aria-labelledby="issues-heading">
+<div class="section-head">
+  <h2 id="issues-heading">Assigned issues <span class="count">{{ work.issues.total }}</span></h2>
+</div>
+{%- if work.issues.items.is_empty() %}
+{%- call msg::empty("No open issue is assigned to you.") %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for w in work.issues.items %}
+  <li class="item-row">
+    <span class="item-state item-state-open">{% call m::icon(ctx, "circle-dot") %}{% endcall %}<span class="visually-hidden">open</span></span>
+    <div class="item-main">
+      <a class="item-title" href="/{{ w.repo }}/issues/{{ w.issue.number }}"><bdi>{{ crate::ui::title_html(w.issue.title.as_str()) }}</bdi></a>
+      <p class="item-meta text-secondary"><bdi>{{ w.repo }}</bdi> #{{ w.issue.number }} · updated {% call c::time(crate::ui::Time::from(*w.issue.updated_at)) %}{% endcall %}</p>
+    </div>
+  </li>
+{%- endfor %}
+</ul>
+{%- endif %}
+</section>
+</div>
+<aside class="details-column" aria-label="Your repositories">
+  <section class="details-section" aria-labelledby="starred-heading">
+    <h2 id="starred-heading" class="details-heading">Starred</h2>
+    {%- if work.starred.is_empty() %}
+    <p class="hint">Star a repository in its header to list it here.</p>
+    {%- else %}
+    {%- let places = work.starred.as_slice() %}
+    {% include "places_list.html" %}
+    {%- endif %}
+  </section>
+  <section class="details-section" aria-labelledby="recent-heading">
+    <h2 id="recent-heading" class="details-heading">Recent</h2>
+    {%- if work.recent.is_empty() %}
+    <p class="hint">Repositories you open are listed here.</p>
+    {%- else %}
+    {%- let places = work.recent.as_slice() %}
+    {% include "places_list.html" %}
+    {%- endif %}
+    <a href="/-/explore">All repositories</a>
+  </section>
+</aside>
+</div>
+</div>
+{% endblock %}

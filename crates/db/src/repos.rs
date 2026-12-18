@@ -337,6 +337,31 @@ pub async fn list_starred(
     Ok(rows.into_iter().map(|r| to_repo!(r)).collect())
 }
 
+/// The repositories the person opened lately, newest first, whether or
+/// not they can still read them (the caller checks).
+pub async fn list_visited(
+    exec: impl PgExecutor<'_>,
+    user: UserId,
+    limit: i64,
+) -> Result<Vec<Repo>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
+                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+           FROM repo_visits s
+           JOIN repositories r ON r.id = s.repo_id
+           JOIN namespaces n ON n.id = r.namespace_id
+           WHERE s.user_id = $1 AND r.state <> 'deleting'
+           ORDER BY s.visited_at DESC, r.id
+           LIMIT $2"#,
+        user.as_uuid(),
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows.into_iter().map(|r| to_repo!(r)).collect())
+}
+
 pub async fn update_settings(
     exec: impl PgExecutor<'_>,
     id: RepoId,

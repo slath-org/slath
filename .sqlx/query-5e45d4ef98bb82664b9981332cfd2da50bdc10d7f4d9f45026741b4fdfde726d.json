@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO repo_visits (user_id, repo_id) VALUES ($1, $2)\n         ON CONFLICT (user_id, repo_id) DO UPDATE SET visited_at = now()\n           WHERE repo_visits.visited_at < now() - interval '1 minute'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e45d4ef98bb82664b9981332cfd2da50bdc10d7f4d9f45026741b4fdfde726d"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM repo_visits WHERE user_id = $1 AND repo_id NOT IN (\n                 SELECT repo_id FROM repo_visits WHERE user_id = $1\n                 ORDER BY visited_at DESC LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f78e5af84fee73d999296119a57fbe48f452aabb757bbe37d53e67331bc7532"
+}

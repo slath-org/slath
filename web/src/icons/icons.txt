@@ -39,6 +39,7 @@ git-pull-request-draft
 globe
 heading
 history
+inbox
 info
 italic
 key-round

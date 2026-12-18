@@ -8,9 +8,11 @@
     <h1>Explore</h1>
     {%- if ctx.user.is_some() %}
     <div class="page-head-actions">
-      <a class="button" href="/-/orgs/new">New organization</a>
-      <a class="button" href="/-/import">Import a repository</a>
-      <a class="button button-primary" href="/-/new">New repository</a>
+      {%- call d::menu(ctx, "New") %}
+      {%- call d::menu_link("/-/new", "New repository") %}{% endcall %}
+      {%- call d::menu_link("/-/import", "Import a repository") %}{% endcall %}
+      {%- call d::menu_link("/-/orgs/new", "New organization") %}{% endcall %}
+      {%- endcall %}
     </div>
     {%- endif %}
   </div>

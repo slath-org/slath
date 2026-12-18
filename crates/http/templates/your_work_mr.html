@@ -1,0 +1,14 @@
+{#- A merge request on Your work: its readiness as the row's icon and in
+    words, its repository, its author (`by_author`), and when it
+    changed. -#}
+  <li class="item-row">
+    {%- if let Some(r) = w.readiness %}
+    <span class="item-state tone-{{ r.tone }}" data-tip="{{ r.headline }}">{% call m::tone_icon(ctx, r.tone.clone()) %}{% endcall %}</span>
+    {%- else %}
+    <span class="item-state item-state-open">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">open</span></span>
+    {%- endif %}
+    <div class="item-main">
+      <a class="item-title" href="/{{ w.repo }}/merge-requests/{{ w.mr.number }}"><bdi>{{ crate::ui::title_html(w.mr.title.as_str()) }}</bdi></a>{% if w.mr.draft %} <span class="badge">Draft</span>{% endif %}
+      <p class="item-meta text-secondary">{% if let Some(r) = w.readiness %}{{ r.headline }} · {% endif %}<bdi>{{ w.repo }}</bdi> !{{ w.mr.number }}{% if by_author %}{% if let Some(a) = w.mr.author %} by {% call p::account(ctx, a) %}{% endcall %}{% endif %}{% endif %} · updated {% call c::time(crate::ui::Time::from(*w.mr.updated_at)) %}{% endcall %}</p>
+    </div>
+  </li>
