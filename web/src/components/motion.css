@@ -46,7 +46,8 @@
   }
 
   /* Moving to another page inside the frame cross-fades the page's body
-     (view transitions, where the browser has them). The top bar and the
+     (view transitions, where the browser has them; nav.ts turns them off
+     under reduced motion). The top bar and the
      side menu are captured apart and don't animate, and nothing is left
      in the whole-page snapshot but the background: a cross-fade of the
      whole page shifted it, bar and menu too, by a few pixels while it

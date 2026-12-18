@@ -91,6 +91,8 @@ test("conf_a11y_01_reduced_motion_turns_motion_off", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/");
   expect((await menuTransition(page)).duration).toBe("0s");
+  // Moving to another page doesn't go through a view transition.
+  expect(await page.evaluate(() => (window as unknown as { htmx: { config: { transitions: boolean } } }).htmx.config.transitions)).toBe(false);
   await expect(page.locator("details.account-menu .menu-panel")).toHaveCSS("opacity", "1");
   // A press doesn't scale the button.
   const scale = await page.getByRole("link", { name: "Search or jump to…" }).evaluate(() => {
