@@ -369,7 +369,9 @@ again after anything it depends on changes. A list view first computes
 up to 100 outdated ones matching its filter, then groups them. After a
 change that touches many merge requests at once, such as a change of
 team membership, any beyond that show under "Readiness not computed yet"
-until a later view computes them:
+until a later view computes them. A person's start page, Your work, uses
+the same limit for all the merge requests it shows; those beyond it count
+as "not checked yet" in its readiness bars:
 
 ```toml
 [limits]

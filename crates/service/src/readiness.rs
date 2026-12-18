@@ -375,6 +375,62 @@ impl Services {
         .await
     }
 
+    /// The readiness of these merge requests from their stored snapshots,
+    /// in the same order, for pages that show many repositories' merge
+    /// requests at once (Your work): outdated ones are computed again, a
+    /// few at a time, while `budget` lasts; the rest are `None` (not
+    /// checked yet), as are those that aren't open.
+    pub async fn snapshot_readiness(
+        &self,
+        a: &RepoAccess,
+        ms: &[MergeRequest],
+        budget: &mut usize,
+    ) -> Result<Vec<Option<Readiness>>> {
+        use futures_util::StreamExt;
+        let open: Vec<MergeRequestId> = ms
+            .iter()
+            .filter(|m| m.state == "open")
+            .map(|m| m.id)
+            .collect();
+        let snaps: HashMap<MergeRequestId, db::Snapshot> = db::get_many(&self.pool, &open)
+            .await?
+            .into_iter()
+            .map(|s| (s.mr_id, s))
+            .collect();
+        let mut jobs = Vec::with_capacity(ms.len());
+        for m in ms {
+            let snap = snaps.get(&m.id);
+            let job = if m.state != "open" {
+                None
+            } else if let Some(r) = snap.and_then(db::Snapshot::current) {
+                Some(Ok(r.clone()))
+            } else if *budget > 0 {
+                *budget -= 1;
+                Some(Err((m.id, snap.map(|s| s.generation))))
+            } else {
+                None
+            };
+            jobs.push(job);
+        }
+        Ok(futures_util::stream::iter(jobs)
+            .map(|job| async move {
+                match job {
+                    None => None,
+                    Some(Ok(r)) => Some(r),
+                    Some(Err((id, generation))) => match self.rebuild_readiness(a, id, generation).await {
+                        Ok(r) => r,
+                        Err(e) => {
+                            tracing::warn!(error = %e, mr = %id, "computing a merge request's readiness failed");
+                            None
+                        }
+                    },
+                }
+            })
+            .buffered(8)
+            .collect()
+            .await)
+    }
+
     /// Computes one merge request's readiness live and stores it as of
     /// `generation` (read before), unless something changed since. The
     /// merge request is read again, as the caller's copy may be older than

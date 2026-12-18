@@ -437,8 +437,9 @@ pub struct Limits {
     /// Drawing all Mermaid diagrams of one rendered document; those left
     /// when it's over stay code.
     pub diagram_render_timeout: Dur,
-    /// Outdated readiness snapshots one merge request list view computes
-    /// before grouping; any more are grouped as not computed yet.
+    /// Outdated readiness snapshots one merge request list view (or one
+    /// Your work page) computes before grouping; any more are grouped as
+    /// not computed yet.
     pub mr_list_readiness_rebuilds: usize,
     /// Saved merge request list views per user and repository.
     pub saved_views_per_repo: usize,

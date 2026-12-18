@@ -214,29 +214,45 @@ impl Services {
     }
 
     /// The readable ones of these merge requests with their readiness, in
-    /// the same order.
+    /// the same order: stored snapshots, and outdated ones computed again
+    /// up to `limits.mr_list_readiness_rebuilds` in all, as a list does;
+    /// the rest show as not checked yet.
     async fn with_readiness(
         &self,
         readable: &mut Readable<'_>,
         ms: Vec<MergeRequest>,
     ) -> Result<Vec<WorkMr>> {
-        let mut out = Vec::with_capacity(ms.len());
+        let mut by_repo: Vec<(RepoAccess, Vec<MergeRequest>)> = Vec::new();
+        let mut order = Vec::with_capacity(ms.len());
         for m in ms {
             let Some(a) = readable.get(m.repo_id).await else {
                 continue;
             };
-            let readiness = self
-                .mr_list_readiness(&a, std::slice::from_ref(&m))
-                .await?
-                .pop()
-                .flatten();
-            out.push(WorkMr {
-                repo: full_name(&a),
-                mr: m,
-                readiness,
-            });
+            order.push(m.id);
+            match by_repo.iter_mut().find(|(r, _)| r.repo.id == a.repo.id) {
+                Some((_, list)) => list.push(m),
+                None => by_repo.push((a, vec![m])),
+            }
         }
-        Ok(out)
+        let mut budget = self.config.limits.mr_list_readiness_rebuilds;
+        let mut found: HashMap<slath_core::ids::MergeRequestId, WorkMr> = HashMap::new();
+        for (a, list) in by_repo {
+            let readiness = self.snapshot_readiness(&a, &list, &mut budget).await?;
+            for (mr, readiness) in list.into_iter().zip(readiness) {
+                found.insert(
+                    mr.id,
+                    WorkMr {
+                        repo: full_name(&a),
+                        mr,
+                        readiness,
+                    },
+                );
+            }
+        }
+        Ok(order
+            .into_iter()
+            .filter_map(|id| found.remove(&id))
+            .collect())
     }
 
     /// The top bar's counts for a signed-in person: merge requests waiting
