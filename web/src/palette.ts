@@ -11,7 +11,9 @@
 // takes one, Escape closes. Taking one follows that link or presses that
 // button, so the palette never does more than the page. Whatever is typed
 // can also be searched for: the last entry, and Enter when nothing else
-// matches, open the search page with it. Ctrl+K inside the
+// matches, open the search page with it. Signed in, the person's starred
+// and recent repositories (the context switcher's list, /-/places) are
+// places to jump to (as JSON). Ctrl+K inside the
 // editor stays its link shortcut.
 
 import { openDialog } from "./dialog";
@@ -101,6 +103,25 @@ function matches(a: Action, query: string): boolean {
     .every((w) => text.includes(w));
 }
 
+/** The person's places, fetched once per page when the palette opens. */
+async function places(): Promise<Action[]> {
+  if (!document.querySelector("details.account-menu")) return [];
+  try {
+    const res = await fetch("/-/places", { headers: { Accept: "application/json" }, credentials: "same-origin" });
+    if (!res.ok) return [];
+    const list = (await res.json()) as { name: string; group: string }[];
+    return list.map((p) => {
+      const link = document.createElement("a");
+      link.href = `/${p.name}`;
+      return { el: link, label: p.name, where: p.group, keys: "" };
+    });
+  } catch {
+    return [];
+  }
+}
+
+let placesLoaded: Promise<Action[]> | null = null;
+
 let actions: Action[] = [];
 let shown: Action[] = [];
 let active = 0;
@@ -160,6 +181,10 @@ function take(i: number): void {
     window.location.assign(`/-/search?q=${encodeURIComponent(p.input.value.trim())}`);
     return;
   }
+  if (!a.el.isConnected && a.el instanceof HTMLAnchorElement) {
+    window.location.assign(a.el.href);
+    return;
+  }
   a.el.focus({ preventScroll: true });
   a.el.click();
 }
@@ -173,6 +198,12 @@ function show(from: Element | null): void {
   render();
   openDialog("palette", from);
   p.input.focus();
+  placesLoaded ??= places();
+  void placesLoaded.then((more) => {
+    const known = new Set(actions.map((a) => a.label));
+    actions = [...actions, ...more.filter((a) => !known.has(a.label))];
+    if (p.dialog.open) render();
+  });
 }
 
 export function installPalette(): void {

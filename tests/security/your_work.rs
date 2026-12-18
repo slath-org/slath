@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! "Your work", the start page of signed-in people (RBAC-01): it lists
 //! only what the viewer can read now. Losing access to a repository takes
-//! its assigned issues, its star, and the visit off the page; signed-out
+//! its assigned issues, its star, and the visit off the page and the
+//! side menu's switcher; signed-out
 //! visitors get Explore at `/` and Explore keeps its own address.
 
 use serde_json::json;
@@ -74,9 +75,12 @@ fn conf_rbac_01_your_work_shows_only_what_the_viewer_reads() {
     assert_eq!(home.status, 200);
     assert!(!home.body.contains("Secret walrus"), "{}", home.body);
     assert!(!home.body.contains("alice/hidden"), "{}", home.body);
+    assert!(!b.get("/-/places").body.contains("alice/hidden"));
 
     // Signed out, `/` is Explore; Explore has its own address too.
     let mut anon = s.client();
+    let r = anon.get("/-/places");
+    assert!(matches!(r.status, 303 | 401), "{}", r.status);
     let page = anon.get("/");
     assert!(page.body.contains("<h1>Explore</h1>"));
     assert!(page.body.contains("alice/open") && !page.body.contains("alice/hidden"));

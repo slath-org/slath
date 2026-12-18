@@ -42,10 +42,19 @@ The bar at the top of every page holds:
   density), and **Sign out**. Signed out, the bar has the appearance
   menu and **Sign in** instead.
 
+## Switching repositories
+
+The name at the top of the side menu, such as a repository's
+`owner / name`, opens the switcher: **Go to** the repository's front page,
+your **Starred** and **Recent** repositories, and **All repositories**
+(Explore). The palette (**Ctrl+K**) lists the same repositories, so you
+can type part of a name and press Enter. Without scripts, the switcher
+offers **Your work** and **All repositories**, which list them.
+
 ## Stars
 
 **Star** in a repository's header, next to **Watch**, marks the repository
-so you find it again: starred repositories are listed for you to jump to.
+so you find it again: Your work, the switcher, and the palette list it.
 Choose **Unstar** to remove the mark. A star is private: nobody else sees
 whom or what you starred, and repositories show no star count. Starring
 doesn't change your notifications; that's what **Watch** is for.

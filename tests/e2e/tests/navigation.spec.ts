@@ -155,3 +155,21 @@ test("your_work_is_the_start_page_with_stars_and_recent_repositories", async ({ 
     await expect(menu.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
   }
 });
+
+// The context's name at the top of the side menu switches to another
+// repository: starred and recent ones, and all of them.
+test("context_switcher_lists_starred_and_recent_repositories", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono");
+  await page.goto("/alice/demo/issues");
+  const toggle = page.getByRole("button", { name: "Side menu" });
+  const menu = page.getByRole("navigation", { name: "Repository", exact: true });
+  if (!(await menu.isVisible())) await tapOrClick(page, toggle);
+  const switcher = menu.locator("details.switcher");
+  await tapOrClick(page, switcher.locator("summary"));
+  await expect(switcher.getByRole("link", { name: "alice/mono" })).toBeVisible();
+  await expect(switcher.getByRole("link", { name: "All repositories" })).toBeVisible();
+  await expectAccessible(page, "details.switcher .menu-panel");
+  await tapOrClick(page, switcher.getByRole("link", { name: "alice/mono" }));
+  await expect(page).toHaveURL(/\/alice\/mono$/);
+});

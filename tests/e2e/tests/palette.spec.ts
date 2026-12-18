@@ -33,8 +33,15 @@ test("conf_design_02_palette_offers_the_pages_actions", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Find an action, or search" })).toBeFocused();
   await expectAccessible(page);
 
-  // The page's places: the global bar, the side menu, the heading, the footer.
-  const labels = (await options(page).locator(".palette-label").allTextContents()).map((t) => t.trim());
+  // The person's starred and recent repositories come in as places to
+  // jump to, each once (alice opened this repository; she may have
+  // starred it too).
+  const places = options(page).filter({ has: page.locator(".palette-where", { hasText: /^(Starred|Recent)$/ }) });
+  await expect(places.filter({ hasText: "alice/demo" })).toHaveCount(1);
+  const placeCount = await places.count();
+  // The page's actions: the global bar, the side menu, the heading, the footer.
+  const pageActions = options(page).filter({ hasNot: page.locator(".palette-where", { hasText: /^(Starred|Recent)$/ }) });
+  const labels = (await pageActions.locator(".palette-label").allTextContents()).map((t) => t.trim());
   for (const name of ["Review requests", "Notifications", "Issues", "Merge requests", "New issue", "Help", "Keyboard shortcuts"]) {
     expect(labels).toContain(name);
   }
@@ -47,7 +54,7 @@ test("conf_design_02_palette_offers_the_pages_actions", async ({ page }) => {
   for (const name of ["Skip to main content", "Apply", "Side menu", "Search or jump to…"]) {
     expect(labels).not.toContain(name);
   }
-  await expect(palette(page).getByRole("status")).toHaveText(`${labels.length} actions`);
+  await expect(palette(page).getByRole("status")).toHaveText(`${labels.length + placeCount} actions`);
 
   // Typing filters, after the actions comes searching for the words;
   // Enter takes the chosen one.

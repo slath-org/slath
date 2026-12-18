@@ -1,0 +1,22 @@
+{#- The context switcher's places, loaded when it opens: the viewer's
+    starred and recent repositories, each group under its heading. The
+    command palette reads the same list. -#}
+{%- if starred.is_empty() && recent.is_empty() %}
+<p class="menu-heading">Star repositories or open some to list them here.</p>
+{%- endif %}
+{%- if !starred.is_empty() %}
+<p class="menu-heading" id="places-starred">Starred</p>
+<ul class="plain-list" aria-labelledby="places-starred">
+{%- for r in starred %}
+  <li><a class="menu-item" href="/{{ r.namespace }}/{{ r.name }}" data-place="Starred"><bdi>{{ r.namespace }}/{{ r.name }}</bdi></a></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if !recent.is_empty() %}
+<p class="menu-heading" id="places-recent">Recent</p>
+<ul class="plain-list" aria-labelledby="places-recent">
+{%- for r in recent %}
+  <li><a class="menu-item" href="/{{ r.namespace }}/{{ r.name }}" data-place="Recent"><bdi>{{ r.namespace }}/{{ r.name }}</bdi></a></li>
+{%- endfor %}
+</ul>
+{%- endif %}

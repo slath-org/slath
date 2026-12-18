@@ -788,6 +788,50 @@ pub async fn home(
     }))
 }
 
+#[derive(Template)]
+#[template(path = "places_menu.html")]
+struct PlacesMenu {
+    starred: Vec<slath_db::repos::Repo>,
+    recent: Vec<slath_db::repos::Repo>,
+}
+
+/// `GET /-/places`: the context switcher's list (a fragment), the
+/// viewer's starred and recent repositories they can read. Asked for
+/// JSON, the same as `[{name, group}]` for the command palette.
+pub async fn places(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    headers: axum::http::HeaderMap,
+    session: crate::auth::RequireSession,
+) -> Result<Response, AppError> {
+    use slath_service::your_work::PLACES;
+    let subject = &session.0.subject;
+    let (starred, _) = state.services.starred_repos(subject, 0, PLACES).await?;
+    let starred_ids: std::collections::HashSet<_> = starred.iter().map(|r| r.id).collect();
+    // A starred one isn't repeated among the recent ones.
+    let recent = state
+        .services
+        .recent_repos(subject, PLACES + starred.len())
+        .await?
+        .into_iter()
+        .filter(|r| !starred_ids.contains(&r.id))
+        .take(PLACES)
+        .collect::<Vec<_>>();
+    let json = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if json {
+        let entry = |r: &slath_db::repos::Repo, group: &str| serde_json::json!({ "name": format!("{}/{}", r.namespace, r.name), "group": group });
+        let list: Vec<_> = starred
+            .iter()
+            .map(|r| entry(r, "Starred"))
+            .chain(recent.iter().map(|r| entry(r, "Recent")))
+            .collect();
+        return Ok(axum::Json(list).into_response());
+    }
+    Ok(render(&PlacesMenu { starred, recent }))
+}
+
 /// The 404 fallback for unknown UI routes.
 pub async fn fallback() -> AppError {
     AppError::not_found()
@@ -799,6 +843,7 @@ pub fn router() -> axum::Router<AppState> {
     let r = axum::Router::new()
         .route_as("/", Access::Public, get(home))
         .route_as("/-/explore", Access::Public, get(explore))
+        .route_as("/-/places", Access::Account, get(places))
         .merge(account::router())
         .merge(recovery::router())
         .merge(registration::router())

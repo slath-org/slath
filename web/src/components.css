@@ -264,6 +264,42 @@ textarea[aria-invalid="true"] {
 .app-sidebar-context a:hover {
   text-decoration: underline;
 }
+/* The context switcher: the context's name opens the places to switch
+   to. */
+.switcher {
+  display: block;
+}
+.switcher > summary {
+  display: block;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+.switcher-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+.switcher > summary:hover .switcher-name bdi {
+  text-decoration: underline;
+}
+/* It opens in place, pushing the side menu's entries down: the side
+   menu scrolls, so a floating panel would be cut off. */
+.switcher .menu-panel {
+  position: static;
+  min-width: 0;
+  margin-block: var(--space-2) 0;
+  font-weight: var(--weight-regular);
+  box-shadow: none;
+}
+.switcher .plain-list {
+  margin: 0;
+}
+.switcher .menu-heading {
+  margin-block-start: var(--space-2);
+}
 .app-sidebar-list {
   list-style: none;
   margin: 0;

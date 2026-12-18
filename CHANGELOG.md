@@ -201,7 +201,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Changed
 
 - The top bar is calmer: one Search or jump to… field (Ctrl+K), counts on review requests and notifications, and settings, admin, appearance, and sign out in the account menu.
-- The command palette searches for what you type when no action matches.
+- The command palette searches for what you type when no action matches, and jumps to your starred and recent repositories.
+- The name at the top of the side menu switches to a starred or recent repository, or to all of them.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
 - A change's versions are drawn as circles on a dashed line, each with an icon for its checks.

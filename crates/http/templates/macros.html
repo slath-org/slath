@@ -108,7 +108,23 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
 <nav class="app-sidebar" id="app-sidebar" aria-label="{{ label }}">
   <div class="app-sidebar-inner">
     <div class="app-sidebar-head">
+      {%- if ctx.user.is_some() %}
+      {#- The context switcher: the name opens the viewer's starred and
+          recent repositories, loaded when it opens; without scripts, the
+          places that list them. #}
+      <details class="menu app-sidebar-context switcher" hx-get="/-/places" hx-trigger="toggle once" hx-target="find .switcher-places" hx-swap="innerHTML" {% call hx(ctx.nonce) %}{% endcall %}>
+        <summary data-tip="Switch to another repository"><span class="app-sidebar-kind">{{ kind }}</span><span class="switcher-name"><bdi>{{ title }}</bdi>{% call icon(ctx, "chevron-down") %}{% endcall %}</span><span class="visually-hidden">, switch</span></summary>
+        <div class="menu-panel menu-panel-start">
+          <a class="menu-item" href="{{ href }}"><span>Go to <bdi>{{ title }}</bdi></span></a>
+          <div class="switcher-places">
+            <a class="menu-item" href="/">Your work</a>
+          </div>
+          <a class="menu-item" href="/-/explore">All repositories</a>
+        </div>
+      </details>
+      {%- else %}
       <p class="app-sidebar-context"><span class="app-sidebar-kind">{{ kind }}</span><a href="{{ href }}"><bdi>{{ title }}</bdi></a></p>
+      {%- endif %}
       <a class="button button-quiet button-icon app-sidebar-close" href="#main" data-sidebar-close data-tip="Close side menu">{% call icon(ctx, "x") %}{% endcall %}<span class="visually-hidden">Close side menu</span></a>
     </div>
     <ul class="app-sidebar-list">
