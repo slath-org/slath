@@ -9,17 +9,21 @@ import { USERS, expect, expectAccessible, listRow, signIn, tapOrClick, test, wri
 
 test("ux_mr_01_recently_pushed_banner_on_home_and_branches", async ({ page }) => {
   await signIn(page, USERS.alice);
-  // The banner for the branch "pushed" offers to open a merge request.
-  const banner = page
-    .locator(".notice-action")
-    .filter({ has: page.getByRole("link", { name: "Create merge request" }) })
-    .filter({ has: page.locator("code").getByText("pushed", { exact: true }) });
+  // One notice names the recently pushed branches, "pushed" among them,
+  // and offers to open a merge request from each.
+  const banner = page.locator(".notice-action").filter({ has: page.locator("code").getByText("pushed", { exact: true }) });
   for (const path of ["/alice/demo/branches", "/alice/demo"]) {
     await page.goto(path);
     await expect(banner).toBeVisible();
     await expectAccessible(page);
   }
-  await tapOrClick(page, banner.getByRole("link", { name: "Create merge request" }));
+  const menu = banner.locator("details.menu");
+  if ((await menu.count()) > 0) {
+    await tapOrClick(page, menu.locator("summary"));
+    await tapOrClick(page, menu.getByRole("link", { name: "pushed", exact: true }));
+  } else {
+    await tapOrClick(page, banner.getByRole("link", { name: "Create merge request" }));
+  }
   await expect(page).toHaveURL(/\/alice\/demo\/compare\?source=pushed$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("New merge request");
   await expect(page.getByLabel("Title")).toHaveValue("Add a pushed note");
