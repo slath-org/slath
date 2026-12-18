@@ -275,7 +275,7 @@ impl World {
         let mut web = self.s.login("alice", PASSWORD);
         let r = web.get(&format!("/alice/demo/merge-requests/{n}"));
         assert_eq!(r.status, 200);
-        without_counts(&r.body)
+        viewer_neutral(&r.body)
     }
 
     /// A line comment by bob with a suggestion; the comment's ID.
@@ -469,13 +469,18 @@ fn run(world: &World, made: Made, strategy: &str) -> Record {
     rec
 }
 
-/// The page without the top bar's counts, which follow the viewer's
-/// notifications from earlier flows rather than the tool that pushed.
-fn without_counts(body: &str) -> String {
+/// The page without what follows the viewer rather than the stack: the
+/// top bar's counts (notifications from earlier flows) and which tool's
+/// commands are preselected (the tool of the viewer's latest pushes; only
+/// command snippets may follow the tool).
+fn viewer_neutral(body: &str) -> String {
+    let body = body
+        .replace("value=\"git\" checked>", "value=\"git\">")
+        .replace("value=\"jj\" checked>", "value=\"jj\">");
     const START: &str = "<span class=\"nav-count\" data-count>";
     const END: &str = "</span></span>";
     let mut out = String::with_capacity(body.len());
-    let mut rest = body;
+    let mut rest = body.as_str();
     while let Some(i) = rest.find(START) {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
