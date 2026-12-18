@@ -687,27 +687,64 @@ main > .repo-context {
 .ref-line {
   margin: 0 0 var(--space-2);
 }
-.crumbs ol {
+/* The path line: the levels between the context header and the page's
+   heading, one line, each cut with the full name in its tooltip. */
+.path-line ol {
   list-style: none;
   padding: 0;
-  margin: 0 0 var(--space-3);
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  align-items: center;
+  gap: 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+.path-line-code ol {
   font-family: var(--font-mono);
   font-size: var(--code-size);
 }
-.crumbs li + li::before {
+.path-line li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.path-line li + li::before {
   content: "/";
   color: var(--text-secondary);
   margin-inline-end: var(--space-1);
 }
-.crumbs a {
+.path-line a {
   display: inline-flex;
+  align-items: center;
   min-height: var(--target-min);
   min-width: var(--target-min);
-  justify-content: center;
-  align-items: center;
+  min-inline-size: 0;
+}
+.path-line bdi {
+  max-inline-size: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The back arrow only shows where the line is one back link. */
+.path-line a .icon {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .path-line li:has(+ li > a) {
+    display: none;
+  }
+  .path-line li + li::before {
+    content: none;
+  }
+  .path-line li:has(> a):has(+ li > span)::after {
+    content: "/";
+    color: var(--text-secondary);
+    margin-inline-start: var(--space-1);
+  }
+  .path-line a .icon {
+    display: inline-block;
+  }
 }
 /* The time of an entry's last change closes the row, so the commit
    title takes the room in between. */

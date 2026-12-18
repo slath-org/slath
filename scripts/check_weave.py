@@ -15,6 +15,9 @@ Template rules (crates/http/templates, every file but the catalog's):
   empty-state        an empty state is the empty state component (msg::empty
                      or p.empty-state) and a sentence with its full stop,
                      never a bare secondary paragraph ("None", "No one")
+  path-line          a path between the context and the page heading is the
+                     path line component (m::path_line); no template but
+                     the component draws a nav named Path or breadcrumbs
   status-markup      a status is the status line component (m::status_line,
                      m::status_text); a tone's icon written out by hand only
                      in its list form (li.tone-*), a requirement's summary,
@@ -60,7 +63,7 @@ ENTRY_MARKERS = {
     "disclosure": r"d::disclosure\(|details class=\"disclosure", "menu": r'class="menu[ "]|d::menu\(',
     "reply-box": r"d::reply_box\(", "choice": r'class="choice"',
     "rows": r"item-list", "groups": r"item-group-heading", "table": r"table-records", "facts": r'class="facts"', "pager": r"l::pager\(",
-    "more": r"l::more\(", "readiness-bar": r"m::readiness_bar\(", "role-ladder": r"m::role_ladder\(",
+    "more": r"l::more\(", "readiness-bar": r"m::readiness_bar\(", "path-line": r"m::path_line\(", "role-ladder": r"m::role_ladder\(",
     "filter-bar": r'class="cluster filter-bar"',
     "account": r"p::account\(", "avatar-upload": r"p::avatar_upload\(", "git-identity": r"p::git_identity\(", "avatar-group": r"p::avatar_group\(",
     "links": r"c::external\(", "tooltip": r"data-tip=", "time": r"c::time\(", "hash": r"c::hash\(",
@@ -121,6 +124,9 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
             out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state without its full stop"))
     for m in re.finditer(r'<p class="text-secondary">\s*(No |None\b|Nothing\b)', plain):
         out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state as a secondary paragraph; use msg::empty"))
+    if not path.endswith("macros.html"):
+        for m in re.finditer(r'<nav\b[^>]*(?:aria-label="[^"]*(?:[Pp]ath|[Bb]readcrumb)[^"]*"|class="[^"]*(?:crumbs|path-line)\b)', text):
+            out.append(("path-line", f"{path}:{line_of(text, m.start())}: a path written out; use m::path_line"))
     for m in re.finditer(r"m::tone_icon\(", text):
         before = EXPR.sub("", text[: m.start()])
         tags = re.findall(r"<[a-z][^>]*>", before)

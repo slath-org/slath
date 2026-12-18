@@ -13,25 +13,41 @@
 
 {%- call cat::entry("global-bar", "Global bar", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>At the top of every page: the side menu toggle, the product, search, and the person's own places (review requests, notifications, profile, settings, administration, appearance, sign out). One row at every width, also once scripts have shown their buttons: below 40 rem the person's own places move into the account menu behind the avatar, and the product shows as its logo alone (the word stays its name for screen readers).</dd>
-  <dt>Markup</dt><dd><code>base.html</code>; nothing else draws it. Its icon-only links and buttons have their names for screen readers and in tooltips.</dd>
-  <dt>Variants</dt><dd>Signed out (search, appearance, sign in); signed in, wide; signed in, narrow (account menu); administrator (one more place).</dd>
-  <dt>Accessibility</dt><dd>A navigation region named "Main"; the account menu's button is named "Account" with the person's name; Escape closes it.</dd>
+  <dt>Purpose</dt><dd>At the top of every page: the side menu toggle, the product, "Search or jump to…" (the palette, Ctrl+K; the search page without scripts), review requests and notifications with their counts, and the account menu behind the avatar with the person's own places (profile, settings, administration, appearance, sign out). One row at every width: below 40 rem search shrinks to its icon and the product shows as its logo alone (the word stays its name for screen readers).</dd>
+  <dt>Markup</dt><dd><code>base.html</code>; nothing else draws it. Its icon-only links and buttons have their names for screen readers and in tooltips; a count is <code>span.nav-count[data-count]</code> beside the icon, with its words for screen readers ("3 unread").</dd>
+  <dt>Variants</dt><dd>Signed out (search, appearance, sign in); signed in; administrator (one more place in the account menu).</dd>
+  <dt>Accessibility</dt><dd>A navigation region named "Main"; the account menu's button is named "Account" with the person's name; Escape closes it. Review requests and notifications are <kbd>g</kbd> <kbd>r</kbd> and <kbd>g</kbd> <kbd>n</kbd>, and marked as current on their pages.</dd>
   <dt>Not for</dt><dd>Places of a context (the side menu).</dd>
 </dl>
-<p>This page's own bar is the example: narrow the window below 40 rem to see the account menu.</p>
+<p>This page's own bar is the example: narrow the window below 40 rem to see search shrink to its icon.</p>
 {%- endcall %}
 
 {%- call cat::entry("side-menu", "Side menu, tabs, view menus", "Stable") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>The side menu names the context and lists its areas; tabs are the sections inside an area; a view menu shows views of one list. Every page with a context has the side menu, in the same form; it collapses on wide screens and opens as a drawer on narrow ones.</dd>
-  <dt>Markup</dt><dd><code>m::side_menu</code> and <code>m::side_item</code>; <code>m::tabs</code> and <code>m::tab</code>; <code>m::view_menu</code> and <code>m::view_item</code>.</dd>
+  <dt>Purpose</dt><dd>The side menu names the context and lists its areas; tabs are the sections inside an area; a view menu shows views of one list. Every page with a context has the side menu, in the same form; it collapses on wide screens and opens as a drawer on narrow ones. Signed in, the context's name is the switcher: it opens in place with the context's front page, the person's starred and recent repositories (loaded from <code>/-/places</code> when it opens), and all repositories.</dd>
+  <dt>Markup</dt><dd><code>m::side_menu</code> and <code>m::side_item</code> (with a <code>go</code> key for <kbd>g</kbd> and that key); <code>m::tabs</code> and <code>m::tab</code>; <code>m::view_menu</code> and <code>m::view_item</code>.</dd>
   <dt>Variants</dt><dd>Repository, organization, user settings, administration, the person's work; this catalog.</dd>
-  <dt>Accessibility</dt><dd>Navigation regions named by their context; the current area, section, or view is marked as current.</dd>
+  <dt>Accessibility</dt><dd>Navigation regions named by their context; the current area, section, or view is marked as current, everywhere the same way: bold with an accent line.</dd>
   <dt>Not for</dt><dd>Actions (menus and buttons).</dd>
 </dl>
 {%- call cat::example("Tabs of an area.") %}
 {%- call m::tabs("Example tabs") %}{% call m::tab("#side-menu", "Files", true, "") %}{% endcall %}{% call m::tab("#side-menu", "Commits", false, "") %}{% endcall %}{% call m::tab("#side-menu", "Branches", false, "12") %}{% endcall %}{% endcall %}
+{%- endcall %}
+{%- endcall %}
+
+{%- call cat::entry("path-line", "Path line", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>On a page below a repository's areas, the levels between the context header and the page's own heading, such as Merge requests on a merge request, or the folders above a file. A page with no level between (a list an area opens with, a tab) has none.</dd>
+  <dt>Markup</dt><dd><code>m::path_line()</code> around <code>m::path_level(ctx, href, label)</code> calls, right after the context header; the file browser passes <code>true</code> for the code face and ends with <code>m::path_current(name)</code>, as its files have no heading. Nothing else draws a path (a guard checks).</dd>
+  <dt>Variants</dt><dd>Levels only; levels and the current file or folder, in the code face.</dd>
+  <dt>Accessibility</dt><dd>A navigation region named "Path". A long name is cut to one line, with the whole name as its tooltip. Below 40 rem only the last level shows, as a back link with an arrow.</dd>
+  <dt>Not for</dt><dd>The context (the context header), the area (the side menu), or sections (tabs).</dd>
+</dl>
+{%- call cat::example("A merge request's change, then a file.") %}
+<div class="stack">
+{%- call m::path_line() %}{% call m::path_level(ctx, "#path-line", "Merge requests") %}{% endcall %}{% call m::path_level(ctx, "#path-line", "!12 Draw the stack as a graph from the target branch, with a pip for each change's review") %}{% endcall %}{% endcall %}
+{%- call m::path_line(true) %}{% call m::path_level(ctx, "#path-line", "proj") %}{% endcall %}{% call m::path_level(ctx, "#path-line", "src") %}{% endcall %}{% call m::path_current("main.rs") %}{% endcall %}{% endcall %}
+</div>
 {%- endcall %}
 {%- endcall %}
 
@@ -43,7 +59,7 @@
   <dt>Accessibility</dt><dd>The name links to the context's front page; the kind is a word.</dd>
   <dt>Not for</dt><dd>The page's title (the page heading follows it).</dd>
 </dl>
-{%- call cat::example("A repository with its tabs, then a fork with its description; a code page adds the path breadcrumb.") %}
+{%- call cat::example("A repository with its tabs, then a fork with its description.") %}
 <div class="stack-groups">
   <div class="stack repo-context">
     <div class="repo-header">
@@ -62,7 +78,6 @@
       <p class="repo-fork-of text-secondary">{% call m::icon(ctx, "git-fork") %}{% endcall %}<span>Forked from <a href="#context-header">alice/proj</a> · <a href="#context-header">Contribute</a></span></p>
       <p class="repo-description text-secondary">Tools &amp; more for the project.</p>
     </div>
-    <nav class="crumbs" aria-label="Example breadcrumbs"><ol><li><a href="#context-header">proj</a></li><li><a href="#context-header">src</a></li><li><span aria-current="page">main.rs</span></li></ol></nav>
   </div>
 </div>
 {%- endcall %}

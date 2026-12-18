@@ -133,6 +133,28 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
   </div>
 </nav>
 {%- endmacro -%}
+{#- The path line (Weave: PathLine): the levels between the context
+    header (the repository) and the page's own heading, each a link, cut
+    to one line with the full name as its tooltip; with no level between,
+    a page has none. `code` sets file paths in the code face. The body is
+    path_level calls and, in the file browser, a path_current. On phones
+    only the last level shows, as a back link. -#}
+{%- macro path_line(code = false) -%}
+<nav class="path-line{% if code %} path-line-code{% endif %}" aria-label="Path">
+  <ol>
+{{ caller() }}
+  </ol>
+</nav>
+{%- endmacro -%}
+{#- One level of the path line. -#}
+{%- macro path_level(ctx, href, label) -%}
+<li><a href="{{ href }}" data-tip="{{ label }}">{% call icon(ctx, "chevron-left") %}{% endcall %}<bdi>{{ label }}</bdi></a></li>
+{%- endmacro -%}
+{#- The page itself at the path line's end (the file browser's file or
+    folder, which has no heading of its own). -#}
+{%- macro path_current(label) -%}
+<li><span aria-current="page"><bdi>{{ label }}</bdi></span></li>
+{%- endmacro -%}
 {#- One area in the side menu; `current` marks the area of this page, and
     a `go` key makes it "g" then that key (shortcuts list, palette). -#}
 {%- macro side_item(ctx, href, icon_name, label, current, go = "") -%}

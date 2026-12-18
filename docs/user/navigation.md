@@ -51,6 +51,14 @@ your **Starred** and **Recent** repositories, and **All repositories**
 can type part of a name and press Enter. Without scripts, the switcher
 offers **Your work** and **All repositories**, which list them.
 
+## The path line
+
+On a page inside a repository area, such as a merge request, an issue, a
+commit, a project, or a file, a line above the heading names the levels
+in between: **Merge requests** on a merge request, the folders above a
+file. Each is a link back. A long name is cut, with the whole name in
+its tooltip. On phones only the nearest level shows, as a back link.
+
 ## Go to keys
 
 Press **g**, then within a moment a second key, to go to a place:

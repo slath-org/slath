@@ -36,10 +36,16 @@ test("conf_a11y_04_browse_files_by_touch_click_and_keyboard", async ({ page }) =
   await expect(page.getByRole("navigation", { name: "Path" })).toContainText("src");
   await tapOrClick(page, page.getByRole("link", { name: "main.rs" }));
   await expect(page.locator("#L2")).toContainText("println!");
-  // Keyboard: back to the root via the breadcrumb.
-  await page.getByRole("navigation", { name: "Path" }).getByRole("link", { name: "demo" }).focus();
+  // Keyboard: up one level via the path line (on phones its only link,
+  // a back link), then to the root (wide screens).
+  await page.getByRole("navigation", { name: "Path" }).getByRole("link", { name: "src" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "main.rs" })).toBeVisible();
+  if (!test.info().project.use.hasTouch) {
+    await page.getByRole("navigation", { name: "Path" }).getByRole("link", { name: "demo" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "README.md" })).toBeVisible();
+  }
 });
 
 test("conf_sec_04_readme_html_stays_inert", async ({ page }) => {

@@ -43,6 +43,16 @@ class TemplateRules(unittest.TestCase):
         self.assertEqual(rules("<p>style=fine in text</p>"), [])
 
 
+    def test_paths_use_the_component(self):
+        for bad in (
+            '<nav aria-label="Path" class="crumbs"><ol></ol></nav>',
+            '<nav class="path-line" aria-label="Where"><ol></ol></nav>',
+            '<nav aria-label="Breadcrumbs"><ol></ol></nav>',
+        ):
+            self.assertEqual(rules(bad), ["path-line"], bad)
+        self.assertEqual(rules('{%- call m::path_line() %}{% endcall %}'), [])
+        self.assertEqual(check_template("crates/http/templates/macros.html", '<nav class="path-line" aria-label="Path"></nav>'), [])
+
     def test_statuses_use_the_component(self):
         icon = '{% call m::tone_icon(ctx, "done") %}{% endcall %}'
         for bad in (f'<span class="tone-done">{icon}<span>ok</span></span>', f'<p class="tone-done">{icon}<span>ok</span></p>'):

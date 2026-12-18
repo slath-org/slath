@@ -1,7 +1,8 @@
-{#- A merge request's heading on each of its pages: the title, its state
+{#- A merge request's heading on each of its pages: the path line, the title, its state
     line, and the actions on the whole merge request; a notice when the
     latest push was held back; the readiness card. -#}
 {%- let mr_base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests/" ~ h.mr.number %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
     <h1><bdi>{{ crate::ui::title_html(h.mr.title.as_str()) }}</bdi> <span class="text-secondary">!{{ h.mr.number }}</span></h1>

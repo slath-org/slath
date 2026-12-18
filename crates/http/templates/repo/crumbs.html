@@ -1,10 +1,9 @@
-{#- At the repository root the path is just its name, which the header shows. #}
+{#- The file browser's path (the path line, in the code face). At the
+    repository root the path is just its name, which the header shows. #}
 {%- if crumbs.len() > 1 %}
-<nav aria-label="Path" class="crumbs">
-  <ol>
+{%- call m::path_line(true) %}
   {%- for c in crumbs %}
-    <li>{% if loop.last %}<span aria-current="page">{{ c.name }}</span>{% else %}<a href="{{ c.href }}">{{ c.name }}</a>{% endif %}</li>
+  {%- if loop.last %}{% call m::path_current(c.name) %}{% endcall %}{% else %}{% call m::path_level(ctx, c.href, c.name) %}{% endcall %}{% endif %}
   {%- endfor %}
-  </ol>
-</nav>
+{%- endcall %}
 {%- endif %}

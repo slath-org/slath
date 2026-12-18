@@ -208,3 +208,24 @@ test("go_to_keys_follow_the_places_links", async ({ page }) => {
   await expect(list.getByText("Go to your notifications")).toBeVisible();
   await expect(list.getByText("Go to the merge requests")).toBeVisible();
 });
+
+// The path line: the levels between the repository and the page's
+// heading; on phones only the last one, as a back link.
+test("path_line_names_the_levels_above_the_page", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/merge-requests/1");
+  const path = page.getByRole("navigation", { name: "Path" });
+  await expect(path.getByRole("link")).toHaveText(["Merge requests"]);
+  await tapOrClick(page, path.getByRole("link", { name: "Merge requests" }));
+  await expect(page).toHaveURL(/\/alice\/demo\/merge-requests$/);
+  // A list an area opens with has none.
+  await expect(page.getByRole("navigation", { name: "Path" })).toHaveCount(0);
+  // The file browser's path is the same component, in the code face.
+  await page.goto("/alice/demo/blob/main/src/main.rs");
+  const files = page.getByRole("navigation", { name: "Path" });
+  await expect(files.locator('[aria-current="page"]')).toHaveText("main.rs");
+  const narrow = (test.info().project.use.viewport?.width ?? 1280) < 640;
+  await expect(files.getByRole("link", { name: "demo", exact: true })).toBeVisible({ visible: !narrow });
+  await expect(files.getByRole("link", { name: "src" })).toBeVisible();
+  await expectAccessible(page);
+});

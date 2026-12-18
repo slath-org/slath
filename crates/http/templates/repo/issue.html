@@ -4,6 +4,7 @@
 {%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/issues/" ~ issue.number %}
 <div class="page">
 {% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/issues", "Issues") %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
     <h1><bdi>{{ crate::ui::title_html(issue.title.as_str()) }}</bdi> <span class="text-secondary">#{{ issue.number }}</span></h1>
