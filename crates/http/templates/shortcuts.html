@@ -4,12 +4,22 @@
     the switch for single-key shortcuts is at its end. -#}
 {%- call c::dialog(ctx, "shortcuts", "Keyboard shortcuts") %}
 <div class="stack">
-  <p class="hint">Single keys act only where they're listed, never while you type in a field. On a Mac, use ⌘ for Ctrl. In the editor, Ctrl+K adds a link.</p>
+  <p class="hint">Single keys act only where they're listed, never while you type in a field. "g" then a key goes to a place: press them one after the other. On a Mac, use ⌘ for Ctrl. In the editor, Ctrl+K adds a link.</p>
   <section class="subsection" aria-labelledby="shortcuts-everywhere">
     <h3 id="shortcuts-everywhere">Everywhere</h3>
     <dl class="facts">
       <dt><kbd>Ctrl+K</kbd></dt><dd>Search, or find an action on the page</dd>
       <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+      <dt><kbd>g</kbd> <kbd>r</kbd></dt><dd>Go to your review requests</dd>
+      <dt><kbd>g</kbd> <kbd>n</kbd></dt><dd>Go to your notifications</dd>
+    </dl>
+  </section>
+  <section class="subsection" aria-labelledby="shortcuts-repo">
+    <h3 id="shortcuts-repo">In a repository</h3>
+    <dl class="facts">
+      <dt><kbd>g</kbd> <kbd>c</kbd></dt><dd>Go to the code</dd>
+      <dt><kbd>g</kbd> <kbd>i</kbd></dt><dd>Go to the issues</dd>
+      <dt><kbd>g</kbd> <kbd>m</kbd></dt><dd>Go to the merge requests</dd>
     </dl>
   </section>
   <section class="subsection" aria-labelledby="shortcuts-code">

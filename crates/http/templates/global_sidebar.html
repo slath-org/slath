@@ -5,8 +5,8 @@
 {%- call m::side_menu(ctx, "Your work", "Your work", u.name, "/" ~ u.name) %}
 {%- call m::side_item(ctx, "/", "inbox", "Your work", area == "your-work") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/explore", "globe", "Explore", area == "explore") %}{% endcall %}
-{%- call m::side_item(ctx, "/-/review-requests", "git-pull-request", "Review requests", area == "review-requests") %}{% endcall %}
-{%- call m::side_item(ctx, "/-/notifications", "bell", "Notifications", area == "notifications") %}{% endcall %}
+{%- call m::side_item(ctx, "/-/review-requests", "git-pull-request", "Review requests", area == "review-requests", "r") %}{% endcall %}
+{%- call m::side_item(ctx, "/-/notifications", "bell", "Notifications", area == "notifications", "n") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/search", "search", "Search", area == "search") %}{% endcall %}
 {%- endcall %}
 {%- else %}

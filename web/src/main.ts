@@ -34,6 +34,7 @@ import { installFindFile } from "./findfile";
 import { installFindKey } from "./findkey";
 import { installDialogs } from "./dialog";
 import { installShortcutList } from "./shortcuts";
+import { installGoTo } from "./goto";
 import { installPalette } from "./palette";
 import { installZoneProposal } from "./timezone";
 
@@ -50,6 +51,7 @@ installTooltips();
 installHunkNavigation();
 installExpansion();
 installChangeKeys();
+installGoTo();
 installFindKey();
 installFindFile();
 installDocView();

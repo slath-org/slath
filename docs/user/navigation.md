@@ -51,6 +51,26 @@ your **Starred** and **Recent** repositories, and **All repositories**
 can type part of a name and press Enter. Without scripts, the switcher
 offers **Your work** and **All repositories**, which list them.
 
+## Go to keys
+
+Press **g**, then within a moment a second key, to go to a place:
+
+| Keys | Goes to |
+|---|---|
+| **g** **r** | Your review requests |
+| **g** **n** | Your notifications |
+| **g** **c** | The repository's code (in a repository) |
+| **g** **i** | The repository's issues (in a repository) |
+| **g** **m** | The repository's merge requests (in a repository) |
+
+They're listed under **?** with the other shortcuts, and the palette
+shows them next to those places. Like every single-key shortcut, they
+don't act while you type in a field, and turning off single-key
+shortcuts turns them off too.
+
+The place you're on is marked the same way everywhere: in bold, with a
+line in the accent color, in the side menu, tabs, menus, and the top bar.
+
 ## Stars
 
 **Star** in a repository's header, next to **Watch**, marks the repository

@@ -133,9 +133,10 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
   </div>
 </nav>
 {%- endmacro -%}
-{#- One area in the side menu; `current` marks the area of this page. -#}
-{%- macro side_item(ctx, href, icon_name, label, current) -%}
-<li><a href="{{ href }}"{% if current %} aria-current="page"{% endif %}>{% call icon(ctx, icon_name) %}{% endcall %}<span>{{ label }}</span></a></li>
+{#- One area in the side menu; `current` marks the area of this page, and
+    a `go` key makes it "g" then that key (shortcuts list, palette). -#}
+{%- macro side_item(ctx, href, icon_name, label, current, go = "") -%}
+<li><a href="{{ href }}"{% if current %} aria-current="page"{% endif %}{% if !go.is_empty() %} data-go="{{ go }}"{% endif %}>{% call icon(ctx, icon_name) %}{% endcall %}<span>{{ label }}</span></a></li>
 {%- endmacro -%}
 {#- A row of tabs; the body is its tab calls. -#}
 {%- macro tabs(label) -%}

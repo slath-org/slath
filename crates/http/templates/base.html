@@ -39,17 +39,17 @@
     {%- if let Some(user) = ctx.user %}
       {%- let reviews = ctx.review_count() %}
       {%- let unread = ctx.unread_count() %}
-      <a class="nav-icon" href="/-/review-requests" data-tip="Review requests">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span>{% if !reviews.is_empty() %}<span class="nav-count" data-count>{{ reviews }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
-      <a class="nav-icon" href="/-/notifications" data-tip="Notifications">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span>{% if !unread.is_empty() %}<span class="nav-count" data-count>{{ unread }}<span class="visually-hidden"> unread</span></span>{% endif %}</a>
+      <a class="nav-icon" href="/-/review-requests" data-go="r"{% if ctx.here.starts_with("/-/review-requests") %} aria-current="page"{% endif %} data-tip="Review requests (g r)">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span>{% if !reviews.is_empty() %}<span class="nav-count" data-count>{{ reviews }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
+      <a class="nav-icon" href="/-/notifications" data-go="n"{% if ctx.here.starts_with("/-/notifications") %} aria-current="page"{% endif %} data-tip="Notifications (g n)">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span>{% if !unread.is_empty() %}<span class="nav-count" data-count>{{ unread }}<span class="visually-hidden"> unread</span></span>{% endif %}</a>
       {#- The person's own places: profile, settings, administration,
           appearance, and signing out. #}
       <details class="menu account-menu">
         <summary class="button button-quiet nav-account" data-tip="Account">{% call p::picture(ctx, user.name, user.avatar_url, "avatar", 24) %}{% endcall %}<span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
         <div class="menu-panel">
           <a class="menu-item" href="/{{ user.name }}">{% call m::icon(ctx, "user") %}{% endcall %}{{ user.name }}</a>
-          <a class="menu-item" href="/-/settings">{% call m::icon(ctx, "settings") %}{% endcall %}Settings</a>
+          <a class="menu-item" href="/-/settings"{% if ctx.here.starts_with("/-/settings") %} aria-current="page"{% endif %}>{% call m::icon(ctx, "settings") %}{% endcall %}Settings</a>
           {%- if user.is_admin %}
-          <a class="menu-item" href="/-/admin">{% call m::icon(ctx, "wrench") %}{% endcall %}Admin</a>
+          <a class="menu-item" href="/-/admin"{% if ctx.here.starts_with("/-/admin") %} aria-current="page"{% endif %}>{% call m::icon(ctx, "wrench") %}{% endcall %}Admin</a>
           {%- endif %}
           <form method="post" action="/-/appearance" class="account-appearance" data-theme-form>
             {%- include "appearance_fields.html" %}

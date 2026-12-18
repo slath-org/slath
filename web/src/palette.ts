@@ -6,8 +6,8 @@
 // without scripts), opens it. It lists the page's own actions,
 // collected from the page when it opens: the links and buttons of the
 // global bar, the side menu, the tabs, the page heading's actions, and the
-// footer, and every control with a shortcut (aria-keyshortcuts), each with
-// its keys. Typing filters them; Up and Down choose, Enter or a click or tap
+// footer, and every control with a shortcut (aria-keyshortcuts, or a "go
+// to" key in data-go), each with its keys. Typing filters them; Up and Down choose, Enter or a click or tap
 // takes one, Escape closes. Taking one follows that link or presses that
 // button, so the palette never does more than the page. Whatever is typed
 // can also be searched for: the last entry, and Enter when nothing else
@@ -51,6 +51,8 @@ function nameOf(el: HTMLElement): string {
 
 /** How aria-keyshortcuts reads to people: Control+K as Ctrl+K. */
 function keysOf(el: HTMLElement): string {
+  const go = el.dataset.go;
+  if (go) return `g ${go}`;
   return (el.getAttribute("aria-keyshortcuts") ?? "").split(" ")[0].replace(/Control/g, "Ctrl");
 }
 

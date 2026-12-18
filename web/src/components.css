@@ -387,9 +387,16 @@ body:not(:has(#app-sidebar)) .sidebar-toggle {
   color: var(--text-secondary);
   font-weight: var(--weight-regular);
 }
+/* The current place, everywhere the same: bold, with an accent line on
+   the side that faces away from the content (the side menu and menus at
+   the start, tabs and the top bar's icons below). */
 .menu-item[aria-current="page"] {
   background: var(--selection);
   font-weight: var(--weight-semibold);
+  box-shadow: inset calc(var(--space-1) - 1px) 0 0 var(--accent);
+}
+.site-nav .nav-icon[aria-current="page"] {
+  box-shadow: inset 0 calc(-1 * var(--focus-width)) 0 var(--accent);
 }
 .menu-item .count {
   margin-inline-start: auto;
@@ -1465,6 +1472,9 @@ details.diagram-source {
 .menu-item[aria-current="true"] {
   background: var(--selection);
   font-weight: var(--weight-semibold);
+}
+.menu-item[aria-current="true"] {
+  box-shadow: inset calc(var(--space-1) - 1px) 0 0 var(--accent);
 }
 .menu-item input {
   margin: 0;

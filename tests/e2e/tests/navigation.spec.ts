@@ -173,3 +173,38 @@ test("context_switcher_lists_starred_and_recent_repositories", async ({ page }) 
   await tapOrClick(page, switcher.getByRole("link", { name: "alice/mono" }));
   await expect(page).toHaveURL(/\/alice\/mono$/);
 });
+
+// "Go to" keys: g then a place's key; listed under ?, in the palette, and
+// never acting while typing in a field.
+test("go_to_keys_follow_the_places_links", async ({ page }) => {
+  test.skip(!!test.info().project.use.hasTouch, "keyboard shortcuts");
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo");
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(page).toHaveURL(/\/alice\/demo\/issues$/);
+  const menu = page.getByRole("navigation", { name: "Repository", exact: true });
+  await expect(menu.getByRole("link", { name: "Issues" })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("g");
+  await page.keyboard.press("m");
+  await expect(page).toHaveURL(/\/alice\/demo\/merge-requests$/);
+  await page.keyboard.press("g");
+  await page.keyboard.press("r");
+  await expect(page).toHaveURL(/\/-\/review-requests$/);
+  // The bar marks it as the current place.
+  await expect(page.getByRole("navigation", { name: "Main" }).locator('a[href="/-/review-requests"]')).toHaveAttribute("aria-current", "page");
+  // Typing in a field: the keys are text.
+  await page.goto("/-/search");
+  const field = page.getByRole("searchbox").or(page.getByRole("textbox")).first();
+  await field.click();
+  await page.keyboard.type("gn");
+  await expect(page).toHaveURL(/\/-\/search/);
+  await expect(field).toHaveValue(/gn$/);
+  // Listed under ?.
+  await page.locator("main").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("?");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list.getByText("Go to your notifications")).toBeVisible();
+  await expect(list.getByText("Go to the merge requests")).toBeVisible();
+});
