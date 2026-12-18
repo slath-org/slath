@@ -275,7 +275,7 @@ impl World {
         let mut web = self.s.login("alice", PASSWORD);
         let r = web.get(&format!("/alice/demo/merge-requests/{n}"));
         assert_eq!(r.status, 200);
-        r.body
+        without_counts(&r.body)
     }
 
     /// A line comment by bob with a suggestion; the comment's ID.
@@ -467,6 +467,25 @@ fn run(world: &World, made: Made, strategy: &str) -> Record {
     rec.add("merged", &strip(world.get(n, "")).to_string(), &branch, n);
     rec.add("page", &world.page(n), &branch, n);
     rec
+}
+
+/// The page without the top bar's counts, which follow the viewer's
+/// notifications from earlier flows rather than the tool that pushed.
+fn without_counts(body: &str) -> String {
+    const START: &str = "<span class=\"nav-count\" data-count>";
+    const END: &str = "</span></span>";
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find(START) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        match rest.find(END) {
+            Some(j) => rest = &rest[j + END.len()..],
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn first_difference(a: &str, b: &str) -> String {
