@@ -199,7 +199,9 @@ test("conf_a11y_01_merge_box_review_form_and_review_requests", async ({ page }, 
   await expect(page.getByRole("article", { name: "Review by alice" }).filter({ hasText: note })).toBeVisible();
 
   await page.goto("/-/review-requests");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Review requests");
+  // Review requests are a tab of Your work.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your work");
+  await expect(page.getByRole("navigation", { name: "Lists" }).getByRole("link", { name: "Review requests" })).toHaveAttribute("aria-current", "page");
   await expectAccessible(page);
 });
 
