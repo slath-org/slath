@@ -129,7 +129,7 @@ On an issue's or merge request's page, **Delegate to a bot** (under
 too) opens a form: the bot, the goal (the title to start with), and
 instructions. **Limits and review** holds the rest, already at their
 defaults. The order's page shows its limits and what's used of them, its
-merge requests, and every event; **Stop order** ends it. The issue or merge
+merge requests, and every event; **Stop** ends it. The issue or merge
 request then names its order. The same through the API:
 
 ```sh

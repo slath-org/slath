@@ -12,7 +12,7 @@
   <div class="page-head-row">
     <h1>Issues</h1>
     <div class="page-head-actions">
-      <a class="button" href="/-/search?type=issues&amp;repo={{ header.namespace|urlencode }}/{{ header.name|urlencode }}">{% call m::icon(ctx, "search") %}{% endcall %}Search issues</a>
+      <a class="button" href="/-/search?type=issues&amp;repo={{ header.namespace|urlencode }}/{{ header.name|urlencode }}">{% call m::icon(ctx, "search") %}{% endcall %}Search<span class="visually-hidden"> issues</span></a>
       {%- if can_create %}
       <a class="button button-primary" href="{{ base }}/issues/new">New issue</a>
       {%- endif %}

@@ -211,6 +211,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A form that takes a while to send shows a spinner on its button and can't be sent twice.
 - File lists show placeholder bars while their last changes are computed, so the table doesn't jump when they arrive.
 - Menus, folded sections, button presses, and moves between pages have short transitions; none when your device asks for reduced motion.
+- Code in meta lines, status lines, and hints is a step smaller, so it no longer looks bigger than the text around it.
+- Actions in page headings show short words: Edit, Close, Reopen instead of an icon alone or "Close merge request".
 - The current place is marked the same way in the side menu, tabs, menus, and the top bar.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.

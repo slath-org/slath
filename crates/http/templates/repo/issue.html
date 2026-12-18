@@ -14,11 +14,11 @@
       {% call m::watch(ctx, base ~ "/subscription", *on, "this issue", "ignoring", "this issue") %}{% endcall %}
       {%- endif %}
       {%- if perms.edit %}
-      <a class="button button-icon" data-tip="Edit issue" href="{{ base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit issue</span></a>
+      <a class="button" href="{{ base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}Edit<span class="visually-hidden"> issue</span></a>
       {%- endif %}
       {%- if perms.close %}
       {%- if issue.state == "open" %}
-      {%- call d::menu(ctx, "Close issue") %}
+      {%- call d::menu(ctx, "Close", "", false, "", "issue") %}
         <form method="post" action="{{ base }}/state">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
           <input type="hidden" name="state" value="closed">
@@ -42,7 +42,7 @@
       <form method="post" action="{{ base }}/state" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
         <input type="hidden" name="state" value="open">
-        <button type="submit" class="button">{% call m::icon(ctx, "circle-dot") %}{% endcall %}Reopen issue</button>
+        <button type="submit" class="button">{% call m::icon(ctx, "circle-dot") %}{% endcall %}Reopen<span class="visually-hidden"> issue</span></button>
       </form>
       {%- endif %}
       {%- endif %}

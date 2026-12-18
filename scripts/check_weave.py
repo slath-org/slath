@@ -15,6 +15,12 @@ Template rules (crates/http/templates, every file but the catalog's):
   empty-state        an empty state is the empty state component (msg::empty
                      or p.empty-state) and a sentence with its full stop,
                      never a bare secondary paragraph ("None", "No one")
+  head-actions       a page heading's actions show their words: no icon-only
+                     button, a visible label of at most three words, and no
+                     word the page already says: the object the page is
+                     about (OBJECTS) goes in a visually hidden suffix
+                     ("Close" + " merge request"); only a create action
+                     names what it creates ("New issue")
   path-line          a path between the context and the page heading is the
                      path line component (m::path_line); no template but
                      the component draws a nav named Path or breadcrumbs
@@ -43,6 +49,7 @@ matches a violation is an error too.
 Usage: check_weave.py ROOT   Exit status 1 on violations.
 """
 import re
+from html.parser import HTMLParser
 import sys
 from pathlib import Path
 
@@ -128,6 +135,16 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
             out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state without its full stop"))
     for m in re.finditer(r'<p class="text-secondary">\s*(No |None\b|Nothing\b)', plain):
         out.append(("empty-state", f"{path}:{line_of(text, m.start())}: empty state as a secondary paragraph; use msg::empty"))
+    for icon, words, line in head_actions(text):
+        if icon:
+            out.append(("head-actions", f"{path}:{line}: an icon-only action in a page heading; show its word"))
+        elif len(words.split()) > 3:
+            out.append(("head-actions", f"{path}:{line}: a heading action's label \"{words}\" is over three words; leave the object to a hidden suffix"))
+        else:
+            key = path.split("templates/", 1)[-1]
+            said = [o for o in OBJECTS.get(key, []) if o in words.lower()]
+            if said and not words.startswith("New "):
+                out.append(("head-actions", f"{path}:{line}: \"{words}\" repeats \"{said[0]}\", which the page is about; put it in a hidden suffix"))
     if not path.endswith("macros.html"):
         for m in re.finditer(r'<nav\b[^>]*(?:aria-label="[^"]*(?:[Pp]ath|[Bb]readcrumb)[^"]*"|class="[^"]*(?:crumbs|path-line)\b)', text):
             out.append(("path-line", f"{path}:{line_of(text, m.start())}: a path written out; use m::path_line"))
@@ -222,6 +239,102 @@ def load_allowlist(root: Path) -> set[tuple[str, str]]:
             continue
         rule, key, *_ = line.split()
         out.add((rule, key))
+    return out
+
+
+class _HeadActions(HTMLParser):
+    """The buttons of a page heading's actions, outside their menus' panels:
+    (is icon-only, visible words, line)."""
+
+    VOID = {"input", "br", "img", "hr", "meta", "link", "use", "path"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[tuple[str, bool, bool]] = []  # (tag, in panel, hidden)
+        self.button: list | None = None
+        self.found: list[tuple[bool, str, int]] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        cls = dict(attrs).get("class") or ""
+        classes = cls.split()
+        in_panel = (self.stack[-1][1] if self.stack else False) or "menu-panel" in classes
+        hidden = (self.stack[-1][2] if self.stack else False) or "visually-hidden" in classes
+        self.stack.append((tag, in_panel, hidden))
+        if self.button is None and not in_panel and tag in ("a", "button", "summary") and "button" in classes:
+            self.button = [tag, "button-icon" in classes, [], self.getpos()[0], len(self.stack)]
+
+    def handle_endtag(self, tag):
+        while self.stack:
+            t, _, _ = self.stack.pop()
+            if self.button is not None and len(self.stack) < self.button[4]:
+                words = " ".join("".join(self.button[2]).split())
+                self.found.append((self.button[1], words, self.button[3]))
+                self.button = None
+            if t == tag:
+                break
+
+    def handle_data(self, data):
+        if self.button is not None and self.stack and not self.stack[-1][2]:
+            self.button[2].append(data)
+
+
+# What each page with heading actions is about, so its actions don't
+# repeat it. A template with a page heading and actions belongs here.
+OBJECTS = {
+    "repo/mr_heading.html": ["merge request"],
+    "repo/issue.html": ["issue"],
+    "repo/issue_edit.html": ["issue"],
+    "repo/issues.html": ["issue"],
+    "repo/work_order.html": ["order"],
+    "repo/project.html": ["project"],
+    "webhooks/hook.html": ["webhook"],
+    "webhooks/delivery.html": ["delivery", "webhook"],
+    "notifications.html": ["notification"],
+    "org_team.html": ["team"],
+}
+
+
+def _menus_as_panels(block: str) -> str:
+    """Rewrites each d::menu call as its summary and a menu panel holding
+    the call's body, matching nested call/endcall pairs."""
+    out, depth, menus = [], 0, []
+    pos = 0
+    for m in re.finditer(r"\{%-?\s*(call\b[^%]*|endcall)\s*-?%\}", block):
+        out.append(block[pos : m.start()])
+        pos = m.end()
+        stmt = m.group(1)
+        if stmt.startswith("call"):
+            depth += 1
+            label = re.match(r'call d::menu\(ctx, "([^"]*)"', stmt)
+            if label:
+                menus.append(depth)
+                out.append(f'<summary class="button">{label.group(1)}</summary><div class="menu-panel">')
+        else:
+            if menus and menus[-1] == depth:
+                menus.pop()
+                out.append("</div>")
+            depth -= 1
+    out.append(block[pos:])
+    return "".join(out)
+
+
+def head_actions(text: str) -> list[tuple[bool, str, int]]:
+    """Each page heading's action buttons in a template (see _HeadActions)."""
+    out = []
+    for m in re.finditer(r'<div class="page-head-actions">', text):
+        end = text.find("</header>", m.end())
+        block = text[m.start() : end if end != -1 else len(text)]
+        # Template code: a menu becomes its button and its panel, other
+        # statements go, and an expression reads as one word.
+        block = _menus_as_panels(block)
+        block = re.sub(r"\{%.*?%\}", "", block, flags=re.S)
+        block = re.sub(r"\{\{.*?\}\}", "X", block, flags=re.S)
+        parser = _HeadActions()
+        parser.feed(block)
+        line = line_of(text, m.start())
+        out += [(icon, words, line + n - 1) for icon, words, n in parser.found]
     return out
 
 

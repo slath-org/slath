@@ -43,6 +43,22 @@ class TemplateRules(unittest.TestCase):
         self.assertEqual(rules("<p>style=fine in text</p>"), [])
 
 
+    def test_heading_actions_show_short_words(self):
+        head = '<header class="page-head"><div class="page-head-row"><h1>T</h1><div class="page-head-actions">{}</div></div></header>'
+        icon = '<a class="button button-icon" href="e">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit</span></a>'
+        self.assertEqual(rules(head.format(icon)), ["head-actions"])
+        long = '<button class="button">Close merge request now</button>'
+        self.assertEqual(rules(head.format(long)), ["head-actions"])
+        ok = ('<a class="button" href="e">Edit<span class="visually-hidden"> merge request</span></a>'
+              '<form><button type="submit" class="button">Close<span class="visually-hidden"> merge request</span></button></form>'
+              '{%- call d::menu(ctx, "More actions") %}<div class="menu-panel"><button class="button">A long action in the menu panel</button></div>{%- endcall %}')
+        self.assertEqual(rules(head.format(ok)), [])
+        said = '<button class="button">Close merge request</button>'
+        mr = [r for r, _ in check_template("crates/http/templates/repo/mr_heading.html", head.format(said))]
+        self.assertEqual(mr, ["head-actions"])
+        new = '<a class="button" href="n">New issue</a>'
+        self.assertEqual([r for r, _ in check_template("crates/http/templates/repo/issues.html", head.format(new))], [])
+
     def test_paths_use_the_component(self):
         for bad in (
             '<nav aria-label="Path" class="crumbs"><ol></ol></nav>',

@@ -3,10 +3,10 @@
 {% block sidebar %}{% let org_name = org.as_str() %}{% let org_area = "teams" %}{% let org_member = true %}{% let org_manage = can_manage %}{% include "org_sidebar.html" %}{% endblock %}
 {% block content %}
 <div class="page">
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ org ~ "/-/teams", "Teams") %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
     <h1>{{ team }}</h1>
-    <div class="page-head-actions"><a class="button button-quiet" href="/{{ org }}/-/teams">All teams</a></div>
   </div>
   {%- if let Some(d) = description %}
   <p class="page-head-intro">{{ d }}</p>

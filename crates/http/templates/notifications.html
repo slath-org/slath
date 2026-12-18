@@ -10,7 +10,7 @@
     <div class="page-head-actions">
       <form method="post" action="/-/notifications/read" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-        <button type="submit" class="button">{% call m::icon(ctx, "check") %}{% endcall %}Mark all as read</button>
+        <button type="submit" class="button">{% call m::icon(ctx, "check") %}{% endcall %}Mark all read</button>
       </form>
     </div>
     {%- endif %}

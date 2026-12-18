@@ -11,20 +11,20 @@
       {% call m::watch(ctx, mr_base ~ "/subscription", *on, "this merge request", "ignoring", "this merge request") %}{% endcall %}
       {%- endif %}
       {%- if h.perms.edit %}
-      <a class="button button-icon" data-tip="Edit merge request" href="{{ mr_base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit merge request</span></a>
+      <a class="button" href="{{ mr_base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}Edit<span class="visually-hidden"> merge request</span></a>
       {%- endif %}
       {%- if h.perms.close %}
       {%- if h.mr.state == "open" %}
       <form method="post" action="{{ mr_base }}/state" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
         <input type="hidden" name="state" value="closed">
-        <button type="submit" class="button">{% call m::icon(ctx, "git-pull-request-closed") %}{% endcall %}Close merge request</button>
+        <button type="submit" class="button">{% call m::icon(ctx, "git-pull-request-closed") %}{% endcall %}Close<span class="visually-hidden"> merge request</span></button>
       </form>
       {%- else if h.mr.state == "closed" && h.source_exists %}
       <form method="post" action="{{ mr_base }}/state" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
         <input type="hidden" name="state" value="open">
-        <button type="submit" class="button">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Reopen merge request</button>
+        <button type="submit" class="button">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Reopen<span class="visually-hidden"> merge request</span></button>
       </form>
       {%- endif %}
       {%- endif %}

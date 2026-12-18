@@ -16,10 +16,10 @@
     turns while it's open; the body is the panel's items. With `icon`, the
     button shows the icon and keeps `label` for screen readers; `panel`
     adds classes to the panel ("copy-panel" for values and commands). -#}
-{%- macro menu(ctx, label, icon = "", start = false, panel = "") -%}
+{%- macro menu(ctx, label, icon = "", start = false, panel = "", object = "") -%}
 <details class="menu">
   <summary class="button{% if !icon.is_empty() %} button-icon{% endif %}">
-    {%- if !icon.is_empty() %}{% call m::icon(ctx, icon) %}{% endcall %}<span class="visually-hidden">{{ label }}</span>{% else %}{{ label }}{% endif %}
+    {%- if !icon.is_empty() %}{% call m::icon(ctx, icon) %}{% endcall %}<span class="visually-hidden">{{ label }}</span>{% else %}{{ label }}{% if !object.is_empty() %}<span class="visually-hidden"> {{ object }}</span>{% endif %}{% endif %}
     {%- call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
   <div class="menu-panel{% if start %} menu-panel-start{% endif %}{% if !panel.is_empty() %} {{ panel }}{% endif %}">
 {{ caller() }}

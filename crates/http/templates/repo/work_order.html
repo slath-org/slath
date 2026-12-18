@@ -13,7 +13,7 @@
     <div class="page-head-actions">
       <form method="post" action="{{ action }}" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-        <button type="submit" class="button">Stop order</button>
+        <button type="submit" class="button">Stop<span class="visually-hidden"> order</span></button>
       </form>
     </div>
     {%- endif %}

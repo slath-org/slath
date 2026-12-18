@@ -49,7 +49,7 @@
 {%- call cat::entry("buttons", "Buttons", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Actions. The primary action uses the accent color, at most one per form and one per page heading; others are plain or quiet; destructive ones are red and name what goes.</dd>
-  <dt>Markup</dt><dd><code>button.button</code> with <code>button-primary</code>, <code>button-quiet</code>, or <code>button-danger</code>; <code>button-icon</code> for icon-only ones (named, with a tooltip),.</dd>
+  <dt>Markup</dt><dd><code>button.button</code> with <code>button-primary</code>, <code>button-quiet</code>, or <code>button-danger</code>; <code>button-icon</code> for icon-only ones (named, with a tooltip), never in a page heading. A page heading's actions show a short verb (at most three words) and don't repeat what the page is about: <code>Close&lt;span class="visually-hidden"&gt; merge request&lt;/span&gt;</code>; only a create action names its thing (New issue). The tooltip doesn't repeat a visible label.</dd>
   <dt>Variants</dt><dd>Default, primary, quiet, danger, icon-only. States: hover, focus, active, disabled, busy (spinner).</dd>
   <dt>Accessibility</dt><dd>At least 24 px targets, 44 px under touch; visible focus; names that say what happens.</dd>
   <dt>Not for</dt><dd>Going somewhere (a link).</dd>
