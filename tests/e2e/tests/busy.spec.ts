@@ -79,3 +79,24 @@ test("a_skeleton_keeps_the_size_of_the_text_it_stands_for", { tag: "@catalog" },
   // The pending cell is as tall as the line of text next to it.
   expect(Math.abs((await row.boundingBox())!.height - t!.height)).toBeLessThan(1);
 });
+
+test("conf_a11y_01_values_arriving_into_a_skeleton_shift_nothing", { tag: "@catalog" }, async ({ page }) => {
+  await page.goto("/-/design/messages");
+  const shift = await page.evaluate(async () => {
+    const region = document.querySelector<HTMLElement>("section[aria-labelledby=busy] .table-wrap[aria-busy]")!;
+    region.scrollIntoView();
+    let total = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) {
+        if (!e.hadRecentInput) total += e.value;
+      }
+    }).observe({ type: "layout-shift", buffered: false });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // What the table's reload does: the values arrive, the region is done.
+    for (const p of region.querySelectorAll(".pending")) p.replaceWith("Change it on main");
+    region.removeAttribute("aria-busy");
+    await new Promise((r) => setTimeout(r, 300));
+    return total;
+  });
+  expect(shift).toBeLessThan(0.01);
+});

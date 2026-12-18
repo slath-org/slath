@@ -84,7 +84,7 @@
   display: block;
   inline-size: 60%;
   block-size: 1lh;
-  background: linear-gradient(var(--surface-subtle), var(--surface-subtle)) 0 50% / 100% 1.25cap no-repeat;
+  background: linear-gradient(var(--border), var(--border)) 0 50% / 100% 1.25cap no-repeat;
   border-radius: var(--radius-sm);
   @media (prefers-reduced-motion: no-preference) {
     animation: pending calc(var(--motion-normal) * 8) ease-in-out infinite alternate;
