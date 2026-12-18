@@ -113,8 +113,8 @@ test("conf_review_27_a_project_can_be_watched", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/mono/projects/cli");
   // Other cells may have toggled it: start from whichever it shows.
-  const watch = page.getByRole("button", { name: "Watch", exact: true });
-  const stop = page.getByRole("button", { name: "Stop watching" });
+  const watch = page.getByRole("button", { name: "Watch this project", exact: true });
+  const stop = page.getByRole("button", { name: "Unwatch this project" });
   await expect(watch.or(stop)).toBeVisible();
   if (await stop.isVisible()) await tapOrClick(page, stop);
   await tapOrClick(page, watch);

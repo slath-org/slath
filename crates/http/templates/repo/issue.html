@@ -7,8 +7,11 @@
 <header class="page-head">
   <div class="page-head-row">
     <h1><bdi>{{ crate::ui::title_html(issue.title.as_str()) }}</bdi> <span class="text-secondary">#{{ issue.number }}</span></h1>
-    {%- if perms.edit || perms.close %}
+    {%- if perms.edit || perms.close || subscribed.is_some() %}
     <div class="page-head-actions">
+      {%- if let Some(on) = subscribed %}
+      {% call m::watch(ctx, base ~ "/subscription", *on, "this issue", "ignoring", "this issue") %}{% endcall %}
+      {%- endif %}
       {%- if perms.edit %}
       <a class="button button-icon" data-tip="Edit issue" href="{{ base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit issue</span></a>
       {%- endif %}

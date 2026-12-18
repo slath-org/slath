@@ -29,10 +29,6 @@
     {%- if manage %}
     <div class="item-actions">
       <a class="button button-quiet button-icon" data-tip="Edit label" href="?edit={{ l.id }}#name">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit label {{ l.name }}</span></a>
-      <form method="post" action="/{{ header.namespace }}/{{ header.name }}/labels/{{ l.id }}/delete" class="inline-form">
-        <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-        <button type="submit" class="button button-quiet button-icon" data-tip="Delete label">{% call m::icon(ctx, "trash-2") %}{% endcall %}<span class="visually-hidden">Delete label {{ l.name }}</span></button>
-      </form>
     </div>
     {%- endif %}
   </li>
@@ -62,6 +58,14 @@
   {%- endcall %}
 </form>
 </section>
+{%- if let Some(id) = editing %}
+{%- call f::danger("delete-label-heading", "Delete label", "Issues and merge requests lose the label. This can't be undone.") %}
+<form method="post" action="/{{ header.namespace }}/{{ header.name }}/labels/{{ id }}/delete">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Delete label <bdi>{{ name }}</bdi></button>{% endcall %}
+</form>
+{%- endcall %}
+{%- endif %}
 {%- else %}
 {% include "settings/errors.html" %}
 {%- endif %}

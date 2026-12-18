@@ -1649,6 +1649,9 @@ hear about a merge request when:
 - someone mentions you, or a team you're in (**You were mentioned**);
 - you watch the merge request or the repository (**You're watching**).
 
+**Watch** and **Unwatch** in a merge request's page head, as on an
+issue's, start or stop notifications about it, also when you took part.
+
 Taking part notifies you of new comments, submitted reviews, new
 revisions, readiness, merging, closing, and reopening. Comments of a
 review that isn't submitted yet stay quiet until it is. You never hear

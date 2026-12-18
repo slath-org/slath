@@ -177,7 +177,7 @@
 {%- call cat::entry("switches", "On and off", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>There are no toggle switches. A setting that's on or off is a checkbox saved with its form's button; an action that takes effect at once is a button that names it ("Watch", "Unwatch", "Stop bot"). Dates are entered with the browser's date field.</dd>
-  <dt>Markup</dt><dd>An option without a question (<code>f::option("checkbox", …)</code>); a button; <code>input type=date</code> in a field.</dd>
+  <dt>Markup</dt><dd>An option without a question (<code>f::option("checkbox", …)</code>); a button; <code>input type=date</code> in a field. Following a repository, project, issue, or merge request is <code>m::watch(ctx, action, on, what, off, noun)</code> in the page head: "Watch" or "Unwatch", the tooltip says what notifications follow, and screen readers hear what it watches ("Unwatch this issue"), since a page can show two.</dd>
   <dt>Variants</dt><dd>None.</dd>
   <dt>Accessibility</dt><dd>Native controls, labelled.</dd>
   <dt>Not for</dt><dd>Mutually exclusive alternatives (the choice component).</dd>
@@ -186,8 +186,8 @@
 <form class="form-layout" action="#switches">
   {%- call f::option("checkbox", "demo-active", "active", "1", "Active", true, "Send events to this URL.") %}{% endcall %}
   {%- call f::field("demo-due", "Due date", "", "", true) %}<input id="demo-due" type="date">{% endcall %}
-  <div class="cluster"><button type="button" class="button">{% call m::icon(ctx, "eye") %}{% endcall %}Watch</button></div>
 </form>
+<div class="cluster">{% call m::watch(ctx, "#switches", false, "this issue", "ignoring", "this issue") %}{% endcall %}{% call m::watch(ctx, "#switches", true, "every issue", "default", "this repository") %}{% endcall %}</div>
 {%- endcall %}
 {%- endcall %}
 

@@ -154,6 +154,22 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
 {%- macro graph_badge(word, rest) -%}
 <span class="badge"{% if !rest.is_empty() %} data-tip="{{ word }}{{ rest }}"{% endif %}>{{ word }}{% if !rest.is_empty() %}<span class="visually-hidden">{{ rest }}.</span>{% endif %}</span>
 {%- endmacro -%}
+{#- Watch or Unwatch in a page head (Weave: watch button): `on` whether the
+    viewer gets notifications about `what` ("every issue", "this merge
+    request"), `off` the state Unwatch sets ("default" for a repository,
+    "ignoring" for an issue or merge request, which taking part watches),
+    and `noun` what screen readers hear it watches ("this issue"), since a
+    page can have two. -#}
+{%- macro watch(ctx, action, on, what, off, noun) -%}
+<form method="post" action="{{ action }}" class="inline-form">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- if on %}
+  <button type="submit" name="state" value="{{ off }}" class="button" data-tip="Stop getting notifications about {{ what }}">{% call icon(ctx, "eye-off") %}{% endcall %}Unwatch<span class="visually-hidden"> {{ noun }}</span></button>
+  {%- else %}
+  <button type="submit" name="state" value="watching" class="button" data-tip="Get notifications about {{ what }}">{% call icon(ctx, "eye") %}{% endcall %}Watch<span class="visually-hidden"> {{ noun }}</span></button>
+  {%- endif %}
+</form>
+{%- endmacro -%}
 {#- Git or jj commands to copy (Weave: CommandBlock): a code block
     highlighted as shell code, one command per line, named by `label` for
     screen readers, with a copy button in its corner (shown once scripts

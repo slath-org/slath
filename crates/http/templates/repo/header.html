@@ -10,14 +10,7 @@
   {%- if header.watch.is_some() || header.can_fork %}
   <div class="repo-actions">
   {%- if let Some(w) = header.watch %}
-  <form method="post" action="/{{ header.namespace }}/{{ header.name }}/subscription" class="inline-form">
-    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- if *w == "watching" %}
-    <button type="submit" name="state" value="default" class="button" data-tip="Stop getting notifications about every issue">{% call m::icon(ctx, "eye-off") %}{% endcall %}Unwatch</button>
-    {%- else %}
-    <button type="submit" name="state" value="watching" class="button" data-tip="Get notifications about every issue">{% call m::icon(ctx, "eye") %}{% endcall %}Watch</button>
-    {%- endif %}
-  </form>
+  {% call m::watch(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/subscription", *w == "watching", "every issue", "default", "this repository") %}{% endcall %}
   {%- endif %}
   {%- if header.can_fork %}
   <a class="button" href="/{{ header.namespace }}/{{ header.name }}/fork" data-tip="Copy this repository into a namespace of yours">{% call m::icon(ctx, "git-fork") %}{% endcall %}Fork</a>

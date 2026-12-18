@@ -321,7 +321,37 @@ fn conf_issue_02_merge_request_notifications() {
         "dave lost access"
     );
 
-    // Merging tells the reviewer.
+    // carol, who can read it, watches it from its page; dave, who can't,
+    // gets 404 and watches nothing.
+    let page = format!("/alice/demo/merge-requests/{n}");
+    let mut web = s.login("carol", PASSWORD);
+    let body = web.get(&page).body;
+    assert!(
+        body.contains("Watch<span class=\"visually-hidden\"> this merge request"),
+        "{body}"
+    );
+    let r = slath_tests::http::submit(
+        &mut web,
+        &page,
+        &format!("{page}/subscription"),
+        &[("state", "watching")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    let body = web.get(&page).body;
+    assert!(
+        body.contains("Unwatch<span class=\"visually-hidden\"> this merge request"),
+        "{body}"
+    );
+    let mut outsider = s.login("dave", PASSWORD);
+    let r = slath_tests::http::submit(
+        &mut outsider,
+        "/-/settings/profile",
+        &format!("{page}/subscription"),
+        &[("state", "watching")],
+    );
+    assert_eq!(r.status, 404, "{}", r.body);
+
+    // Merging tells the reviewer, and carol, who watches it.
     let before = smtp.messages().len();
     let head = api(&alice, "GET", &format!("/merge-requests/{n}"), None).json()["head_oid"].clone();
     let r = api(
@@ -339,5 +369,21 @@ fn conf_issue_02_merge_request_notifications() {
             .any(|m| m.to.iter().any(|t| t.contains("bob@"))
                 && m.data.contains("merged this merge request")),
         "bob hears about the merge"
+    );
+    assert!(
+        smtp.messages()
+            .iter()
+            .skip(before)
+            .any(|m| m.to.iter().any(|t| t.contains("carol@"))
+                && m.data.contains("merged this merge request")),
+        "carol, watching, hears about the merge"
+    );
+    assert!(
+        !smtp
+            .messages()
+            .iter()
+            .skip(before)
+            .any(|m| m.to.iter().any(|t| t.contains("dave@"))),
+        "dave watches nothing"
     );
 }

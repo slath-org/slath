@@ -232,7 +232,7 @@
   {%- call f::field("title", "Title", "Defaults to the key's comment.", self.error("title").unwrap_or_default(), true) %}
   <input id="title" name="title" type="text" value="{{ key_title }}" maxlength="100"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Add key</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Add key</button>{% endcall %}
 </form>
 </section>
 </div>

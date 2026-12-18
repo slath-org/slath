@@ -141,7 +141,7 @@
   {%- call f::option("checkbox", "statuses_on_head_ok", "statuses_on_head_ok", "1", "Accept statuses on the merge request's head for rebase and merge commits", form.statuses_on_head_ok, "Otherwise only a fast-forward merge can use them; other merges need statuses on the new commit.") %}{% endcall %}
   {%- call f::option("checkbox", "ready_waits_for_checks", "ready_waits_for_checks", "1", "Ask reviewers of a bot's merge request only once the required checks pass", form.ready_waits_for_checks, "A bot's merge request stays iterating until it's marked ready. With this, its reviewers are asked only when the required checks also pass on its latest revision.") %}{% endcall %}
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save rule</button>{% if form.editing.is_some() %}<a class="button" href="{{ base }}/protections">Cancel</a>{% endif %}{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save rule</button>{% if form.editing.is_some() %}<a class="button button-quiet" href="{{ base }}/protections">Cancel</a>{% endif %}{% endcall %}
 </form>
 </section>
 </div>
@@ -175,7 +175,7 @@
     <p id="sensitive_paths-error" class="field-error">{{ e }}</p>
     {%- endif %}
   </div>
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Save sensitive paths</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save sensitive paths</button>{% endcall %}
 </form>
 </section>
 </div>

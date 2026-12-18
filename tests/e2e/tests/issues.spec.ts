@@ -103,10 +103,9 @@ test("issue_page_actions_assignee_suggestions_and_comment_and_close", async ({ p
   await page.getByLabel("Title").fill(title);
   await tapOrClick(page, page.getByRole("button", { name: "Open issue" }));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
-  // The author is subscribed: only "Unsubscribe" is offered.
-  const notifications = page.getByRole("complementary", { name: "Issue details" });
-  await expect(notifications.getByRole("button", { name: "Unsubscribe" })).toBeVisible();
-  await expect(notifications.getByRole("button", { name: "Subscribe", exact: true })).toHaveCount(0);
+  // The author watches it: only "Unwatch" is offered, in the page head.
+  await expect(page.getByRole("button", { name: "Unwatch this issue" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Watch this issue", exact: true })).toHaveCount(0);
   // Assignees: suggestions while typing.
   const assignees = page.getByRole("combobox", { name: "Assign people" });
   await assignees.fill("");
@@ -137,12 +136,12 @@ test("repository_watch_toggle", async ({ page }) => {
   // account and may toggle it meanwhile, so only the shape is checked.)
   const buttons = page.locator(".repo-actions").getByRole("button");
   await expect(buttons).toHaveCount(1);
-  await expect(buttons).toHaveText(/^(Watch|Unwatch)$/);
+  await expect(buttons).toHaveText(/^(Watch|Unwatch) this repository$/);
   await expect(page.getByRole("button", { name: "Ignore" })).toHaveCount(0);
   // Repository-wide actions are on every tab, not only on the front page.
   for (const path of ["/alice/demo/issues", "/alice/demo/commits", "/alice/demo/labels"]) {
     await page.goto(path);
-    await expect(page.locator(".repo-actions").getByRole("button")).toHaveText(/^(Watch|Unwatch)$/);
+    await expect(page.locator(".repo-actions").getByRole("button")).toHaveText(/^(Watch|Unwatch) this repository$/);
   }
   // Issues, Labels, and Milestones are a side menu, like settings sections.
   const sections = page.getByRole("navigation", { name: "Issues" });
@@ -153,4 +152,28 @@ test("repository_watch_toggle", async ({ page }) => {
   const me = await navLink(page, "alice");
   await expect(me).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" }).locator(".nav-avatar-image, .nav-account .avatar").filter({ visible: true })).toHaveCount(1);
+});
+
+// Labels and milestones are deleted from their edit form's danger
+// section, never from an icon in the list.
+test("labels_and_milestones_delete_from_a_danger_section", async ({ page }, testInfo) => {
+  const p = testInfo.project.name;
+  await signIn(page, USERS.alice);
+  for (const [path, field, kind, value] of [
+    ["/alice/demo/labels", "Name", "label", `gone-${p}`],
+    ["/alice/demo/milestones", "Title", "milestone", `Gone ${p}`],
+  ] as const) {
+    await page.goto(path);
+    await page.getByLabel(field, { exact: true }).fill(value);
+    await tapOrClick(page, page.getByRole("button", { name: `Create ${kind}` }));
+    const row = page.locator(".item-row").filter({ hasText: value });
+    await expect(row).toBeVisible();
+    await expect(page.getByRole("button", { name: new RegExp(`^Delete ${kind}`) })).toHaveCount(0);
+    await tapOrClick(page, row.getByRole("link", { name: new RegExp(`^Edit ${kind}`) }));
+    const danger = page.getByRole("region", { name: `Delete ${kind}` });
+    await expect(danger).toBeVisible();
+    await expectAccessible(page);
+    await tapOrClick(page, danger.getByRole("button", { name: `Delete ${kind} ${value}` }));
+    await expect(page.locator(".item-row").filter({ hasText: value })).toHaveCount(0);
+  }
 });

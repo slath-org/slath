@@ -20,7 +20,7 @@
 <form method="post" action="{{ action }}" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="back" value="{{ back }}">
-  {%- call f::buttons() %}<button type="submit" class="button button-danger">Remove</button> <a class="button" href="{{ back }}">Cancel</a>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Remove</button><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
 </form>
 {%- endcall %}
 {%- endif %}

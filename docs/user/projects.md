@@ -77,7 +77,7 @@ a project: `ci/web when web` in its **Required status checks** (see
 
 **Watch** on a project's page notifies you, as watching the repository
 would, of merge requests whose current revision changes a file in the
-project's folder and of issues that name the project; **Stop watching**
+project's folder and of issues that name the project; **Unwatch**
 ends it. Ignoring the repository or a thread still wins, and you hear
 only of what you can read. A watch is kept by the project's name: when
 the project goes away it notifies of nothing, and it applies again if a

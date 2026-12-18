@@ -117,7 +117,7 @@
   {%- call f::field("confirm_password", "Confirm new password", "", self.error("confirm_password").unwrap_or_default()) %}
   <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required{% call f::described("confirm_password", "", self.error("confirm_password").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::buttons() %}<button type="submit" class="button button-primary">Change password</button>{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Change password</button>{% endcall %}
 </form>
 </section>
 {% endblock %}

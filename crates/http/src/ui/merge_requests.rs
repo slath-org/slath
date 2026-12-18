@@ -1518,6 +1518,9 @@ fn whole_reason(r: Option<&str>) -> Option<&'static str> {
 /// What every merge request page shows above its tabs.
 struct MrHeading {
     mr: MergeRequest,
+    /// Whether the viewer gets notifications about it; `None` when signed
+    /// out.
+    watching: Option<bool>,
     source: String,
     /// The change a change source is named by, shown instead of the branch.
     source_change: Option<String>,
@@ -2156,7 +2159,13 @@ async fn heading(
         ),
         None => (String::new(), String::new()),
     };
+    let watching = if matches!(subject, Subject::Anonymous) {
+        None
+    } else {
+        Some(state.services.mr_notified(subject, a, &m).await)
+    };
     Ok(MrHeading {
+        watching,
         alone,
         bot_review,
         facts,

@@ -254,7 +254,6 @@ test("conf_agent_15_a_brief_written_on_its_page_shows_on_the_change", async ({ p
   await expect(thread).toContainText(intent);
   await expectAccessible(page);
   // Closed again, so the fixture's open merge requests stay few.
-  await tapOrClick(page, page.getByText("More actions"));
   await tapOrClick(page, page.getByRole("button", { name: "Close merge request" }));
   await expect(page.locator(".state-label")).toHaveText("Closed");
 });

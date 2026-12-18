@@ -76,7 +76,6 @@ test("conf_agent_27_an_effect_shows_its_after_image", async ({ page }, testInfo)
   await expect(brief.getByRole("link", { name: "Remove image" }).first()).toBeVisible();
   await expectAccessible(page);
   // Closed again, so the fixture's open merge requests stay few.
-  await tapOrClick(page, page.getByText("More actions"));
   await tapOrClick(page, page.getByRole("button", { name: "Close merge request" }));
   await expect(page.locator(".state-label")).toHaveText("Closed");
 });

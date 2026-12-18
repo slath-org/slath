@@ -1104,6 +1104,64 @@ impl Services {
         Ok(())
     }
 
+    /// Whether the subject currently gets notifications about a merge
+    /// request: an explicit choice wins; otherwise taking part (author,
+    /// commenter, reviewer) or watching the repository subscribes them, as
+    /// for an issue.
+    pub async fn mr_notified(&self, subject: &Subject, a: &RepoAccess, m: &MergeRequest) -> bool {
+        let Subject::User { id, .. } = subject else {
+            return false;
+        };
+        let mr = *m.id.as_uuid();
+        match slath_db::notifications::subscription(&self.pool, *id, "merge_request", mr).await {
+            Ok(Some(s)) if s == "watching" => return true,
+            Ok(Some(s)) if s == "ignoring" => return false,
+            _ => {}
+        }
+        if m.author_id == Some(*id) {
+            return true;
+        }
+        let pool = &self.pool;
+        if slath_db::notifications::commenters(pool, "merge_request", mr)
+            .await
+            .is_ok_and(|c| c.contains(id))
+            || slath_db::notifications::mr_participants(pool, m.id)
+                .await
+                .is_ok_and(|c| c.contains(id))
+        {
+            return true;
+        }
+        self.repo_subscription(subject, a).await == Subscription::Watching
+    }
+
+    /// Watches or ignores a merge request the subject can read.
+    pub async fn set_mr_subscription(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+        to: Subscription,
+    ) -> Result<()> {
+        let user = crate::tokens::user_with_scope(subject, slath_core::authz::Scope::UserWrite)?;
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        let state = match to {
+            Subscription::Default => None,
+            Subscription::Watching => Some("watching"),
+            Subscription::Ignoring => Some("ignoring"),
+        };
+        slath_db::notifications::set_subscription(
+            &self.pool,
+            user,
+            "merge_request",
+            *m.id.as_uuid(),
+            a.repo.id,
+            state,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Marks the subject's notification about an issue read (on viewing it).
     pub async fn mark_issue_read(&self, subject: &Subject, issue: &Issue) {
         if let Subject::User { id, .. } = subject {

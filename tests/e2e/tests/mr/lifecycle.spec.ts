@@ -74,8 +74,7 @@ test("ux_mr_02_compare_page_creates_a_merge_request", async ({ page }, testInfo)
   // Closing it from the list's merge request page.
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.getByRole("link", { name: `Add notes for ${p}` }));
-  // Closing is in the header's action menu.
-  await tapOrClick(page, page.getByText("More actions"));
+  // Closing is a button in the page head.
   await tapOrClick(page, page.getByRole("button", { name: "Close merge request" }));
   await expect(page.locator(".state-label")).toHaveText("Closed");
   await expect(page.getByText("closed this")).toBeVisible();

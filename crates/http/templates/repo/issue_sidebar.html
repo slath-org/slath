@@ -1,21 +1,5 @@
 {%- let triage = "/" ~ header.namespace ~ "/" ~ header.name ~ "/issues/" ~ issue.number %}
 <aside class="details-column" aria-label="Issue details">
-  {%- if let Some(on) = subscribed %}
-  <section class="details-section" aria-labelledby="side-notifications">
-    <h2 id="side-notifications" class="details-heading">Notifications</h2>
-    <p class="text-secondary">{% if *on %}You get notifications about this issue.{% else %}You don't get notifications about this issue.{% endif %}</p>
-    <form method="post" action="{{ triage }}/subscription" class="form-layout">
-      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-      {%- call f::buttons() %}
-      {%- if *on %}
-      <button type="submit" name="state" value="ignoring" class="button">{% call m::icon(ctx, "eye-off") %}{% endcall %}Unsubscribe</button>
-      {%- else %}
-      <button type="submit" name="state" value="watching" class="button">{% call m::icon(ctx, "eye") %}{% endcall %}Subscribe</button>
-      {%- endif %}
-      {%- endcall %}
-    </form>
-  </section>
-  {%- endif %}
   {%- include "repo/work_order_side.html" %}
   <section class="details-section" aria-labelledby="side-assignees">
     <h2 id="side-assignees" class="details-heading">Assignees</h2>

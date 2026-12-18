@@ -204,6 +204,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Pages say checks where some said statuses, and empty lists say what they lack ("No tags yet.", "No allowances are in force.").
 - An empty repository's page offers jj commands too, for pushing an existing repository and for starting a new one.
 - A bot's page shows the commands that set its address for your tool first, as merge request pages do.
+- Issues and merge requests have Watch and Unwatch in their page head, like repositories and projects; "Subscribe" is gone.
+- Closing and reopening a merge request are buttons in its page head, as on issues.
+- Labels and milestones are deleted from a danger section under their edit form, no longer from an icon in the list.
 - The Changes tab folds the form that matches a commit to another change under Match it differently, except for unresolved commits.
 - Diffs head each change with its line and function instead of Git's `@@ -10,4 +10,6 @@` ranges.
 - Code is highlighted with Pygments' lexers, much faster and in linear time; TypeScript, TOML, Dockerfiles, Kotlin, Swift, Zig, CMake, and INI are new.

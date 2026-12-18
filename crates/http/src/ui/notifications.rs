@@ -191,6 +191,20 @@ async fn issue_subscription(
     Ok(Redirect::to(&format!("/{ns}/{repo}/issues/{n}")).into_response())
 }
 
+async fn mr_subscription(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, i32)>,
+    Form(f): Form<SubscriptionForm>,
+) -> Result<Response, AppError> {
+    let to = subscription(&f.state)?;
+    state
+        .services
+        .set_mr_subscription(&s.subject, &ns, &repo, n, to)
+        .await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/merge-requests/{n}")).into_response())
+}
+
 #[derive(Template)]
 #[template(path = "settings/notifications.html")]
 struct SettingsPage {
@@ -401,6 +415,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/issues/{n}/subscription",
             Access::Resource,
             post(issue_subscription),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/subscription",
+            Access::Resource,
+            post(mr_subscription),
         )
         .route_as(
             "/-/unsubscribe/{token}",
