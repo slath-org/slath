@@ -108,8 +108,10 @@ remote: slath:   https://slath.example/alice/demo/compare?source=my-topic
 ```
 
 For an hour after the push, the repository's front page, its branch list,
-and the merge request list also show a "Recently pushed" banner with the
-same link.
+and the merge request list also show a notice, "You pushed to … recently",
+with **Create merge request**. After pushing several branches, it names
+them all in one notice, and **Create merge request** lets you choose the
+branch.
 
 The link opens the compare page. It shows the commits and the changes of
 the branch against the target, and a form with:

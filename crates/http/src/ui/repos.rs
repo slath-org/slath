@@ -180,6 +180,27 @@ impl RepoHeader {
         }
     }
 
+    /// Where a merge request from a recently pushed branch starts, up to
+    /// its `source=` parameter: the parent's compare page for a fork that
+    /// contributes there, this repository's otherwise.
+    #[must_use]
+    pub fn compare_href(&self) -> String {
+        match self.contribute_to() {
+            Some(p) => {
+                let enc = |v: &str| {
+                    percent_encoding::utf8_percent_encode(v, percent_encoding::NON_ALPHANUMERIC)
+                        .to_string()
+                };
+                format!(
+                    "/{p}/compare?source_repo={}%2F{}&",
+                    enc(&self.namespace),
+                    enc(&self.name)
+                )
+            }
+            None => format!("/{}/{}/compare?", self.namespace, self.name),
+        }
+    }
+
     /// The parent a merge request from this fork goes to, if the viewer
     /// can open one there.
     pub fn contribute_to(&self) -> Option<&str> {

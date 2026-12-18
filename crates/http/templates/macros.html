@@ -203,9 +203,9 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
 <form method="post" action="{{ action }}" class="inline-form">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- if on %}
-  <button type="submit" name="state" value="{{ off }}" class="button" data-tip="Stop getting notifications about {{ what }}">{% call icon(ctx, "eye-off") %}{% endcall %}Unwatch<span class="visually-hidden"> {{ noun }}</span></button>
+  <button type="submit" name="state" value="{{ off }}" class="button" data-tip="Stop getting notifications about {{ what }}">{% call icon(ctx, "eye-off") %}{% endcall %}<span class="button-label">Unwatch</span><span class="visually-hidden"> {{ noun }}</span></button>
   {%- else %}
-  <button type="submit" name="state" value="watching" class="button" data-tip="Get notifications about {{ what }}">{% call icon(ctx, "eye") %}{% endcall %}Watch<span class="visually-hidden"> {{ noun }}</span></button>
+  <button type="submit" name="state" value="watching" class="button" data-tip="Get notifications about {{ what }}">{% call icon(ctx, "eye") %}{% endcall %}<span class="button-label">Watch</span><span class="visually-hidden"> {{ noun }}</span></button>
   {%- endif %}
 </form>
 {%- endmacro -%}
@@ -218,9 +218,9 @@ hx-boost:inherited="target:#{{ id }} select:#{{ id }} swap:outerHTML selectOOB:'
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="next" value="{{ ctx.here }}">
   {%- if on %}
-  <button type="submit" name="starred" value="false" class="button star-on" data-tip="Remove from your starred repositories">{% call icon(ctx, "star") %}{% endcall %}Unstar<span class="visually-hidden"> this repository</span></button>
+  <button type="submit" name="starred" value="false" class="button star-on" data-tip="Remove from your starred repositories">{% call icon(ctx, "star") %}{% endcall %}<span class="button-label">Unstar</span><span class="visually-hidden"> this repository</span></button>
   {%- else %}
-  <button type="submit" name="starred" value="true" class="button" data-tip="Add to your starred repositories, listed in the side menu and Your work">{% call icon(ctx, "star") %}{% endcall %}Star<span class="visually-hidden"> this repository</span></button>
+  <button type="submit" name="starred" value="true" class="button" data-tip="Add to your starred repositories, listed in the side menu and Your work">{% call icon(ctx, "star") %}{% endcall %}<span class="button-label">Star</span><span class="visually-hidden"> this repository</span></button>
   {%- endif %}
 </form>
 {%- endmacro -%}

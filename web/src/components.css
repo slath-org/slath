@@ -2469,6 +2469,25 @@ a.label-chip:hover {
   align-items: center;
   gap: var(--space-2);
 }
+/* Where the header is narrow (a phone), its actions show their icons
+   only, so they stay on the name's row; their words stay their names for
+   screen readers, and their tooltips show them. */
+.repo-header {
+  container: repo-header / inline-size;
+}
+@container repo-header (max-width: 34rem) {
+  .repo-actions .button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .repo-actions .button {
+    padding-inline: var(--space-2);
+  }
+}
 /* A starred repository's star is filled. */
 .star-on svg {
   fill: currentColor;

@@ -229,3 +229,30 @@ test("path_line_names_the_levels_above_the_page", async ({ page }) => {
   await expect(files.getByRole("link", { name: "src" })).toBeVisible();
   await expectAccessible(page);
 });
+
+// Branches pushed lately share one notice; on phones the header's actions
+// are icons that keep their names.
+test("recent_pushes_share_one_notice_and_header_actions_fit_on_phones", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo");
+  const notices = page.locator(".notice").filter({ hasText: "You pushed to" });
+  await expect(notices).toHaveCount(1);
+  const branches = notices.locator("p a");
+  if ((await branches.count()) > 1) {
+    const menu = notices.locator("details.menu");
+    await tapOrClick(page, menu.locator("summary"));
+    await expect(menu.getByRole("link")).toHaveCount(await branches.count());
+    await expect(menu.getByRole("link").first()).toHaveAttribute("href", /\/compare\?source=/);
+  }
+  const actions = page.locator(".repo-actions");
+  await expect(actions.getByRole("button", { name: /^(Star|Unstar) this repository$/ })).toBeVisible();
+  await expect(actions.getByRole("link", { name: "Fork" })).toBeVisible();
+  // On a phone the words are hidden, and the actions share the name's row.
+  if (test.info().project.use.hasTouch) {
+    await expect(actions.locator(".button-label").first()).toHaveCSS("position", "absolute");
+    const title = await page.locator(".repo-title").boundingBox();
+    const box = await actions.boundingBox();
+    expect(Math.abs((box?.y ?? 0) - (title?.y ?? 0))).toBeLessThan(24);
+  }
+  await expectAccessible(page);
+});

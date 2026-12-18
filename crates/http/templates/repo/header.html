@@ -16,7 +16,7 @@
   {% call m::watch(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/subscription", *w == "watching", "every issue", "default", "this repository") %}{% endcall %}
   {%- endif %}
   {%- if header.can_fork %}
-  <a class="button" href="/{{ header.namespace }}/{{ header.name }}/fork" data-tip="Copy this repository into a namespace of yours">{% call m::icon(ctx, "git-fork") %}{% endcall %}Fork</a>
+  <a class="button" href="/{{ header.namespace }}/{{ header.name }}/fork" data-tip="Copy this repository into a namespace of yours">{% call m::icon(ctx, "git-fork") %}{% endcall %}<span class="button-label">Fork</span></a>
   {%- endif %}
   </div>
   {%- endif %}
@@ -60,10 +60,21 @@
 {%- call msg::notice() %}<p>Imported{% if let Some(u) = i.url %} from <bdi>{{ u }}</bdi>{% endif %}: {{ i.branches }} branches and {{ i.tags }} tags. Only branches and tags are imported, not issues, merge requests, or releases.</p>{% if i.secrets > 0 %}<p><strong>Push protection found {{ i.secrets }} possible secret(s) in the imported history.</strong> They were imported anyway, since that history exists elsewhere: revoke them. New pushes are scanned.</p>{% endif %}{% if i.secrets_allowed > 0 %}<p>{{ i.secrets_allowed }} finding(s) in the imported history are allowed by the repository: its allowlist on the default branch covers them, so they aren't secrets to revoke.</p>{% endif %}{% endcall %}
   {%- endif %}
 {%- endif %}
-{%- for b in header.recent_pushes %}
+{#- Branches the viewer pushed lately without a merge request: one notice,
+    with the one branch's button or a choice of branch. -#}
+{%- if !header.recent_pushes.is_empty() %}
+{%- let compare = header.compare_href() %}
 {%- call msg::notice_action() %}
-  <p>You pushed to <a href="/{{ header.namespace }}/{{ header.name }}/tree/{{ b|urlencode }}"><code><bdi>{{ b }}</bdi></code></a> recently.</p>
-  <a class="button button-primary" href="{% if let Some(p) = header.contribute_to() %}/{{ p }}/compare?source_repo={{ header.namespace|urlencode }}%2F{{ header.name|urlencode }}&amp;{% else %}/{{ header.namespace }}/{{ header.name }}/compare?{% endif %}source={{ b|urlencode }}">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Create merge request</a>
+  <p>You pushed to {% for b in header.recent_pushes %}<a href="/{{ header.namespace }}/{{ header.name }}/tree/{{ b|urlencode }}"><code><bdi>{{ b }}</bdi></code></a>{% if !loop.last %}{% if loop.index + 1 == header.recent_pushes.len() %} and {% else %}, {% endif %}{% endif %}{% endfor %} recently.</p>
+  {%- if header.recent_pushes.len() == 1 %}
+  <a class="button button-primary" href="{{ compare }}source={{ header.recent_pushes[0]|urlencode }}">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}Create merge request</a>
+  {%- else %}
+  {%- call d::menu(ctx, "Create merge request") %}
+  {%- for b in header.recent_pushes %}
+  {%- call d::menu_link(compare ~ "source=" ~ b|urlencode, b) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
+  {%- endif %}
 {%- endcall %}
-{%- endfor %}
+{%- endif %}
 </div>

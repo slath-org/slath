@@ -205,6 +205,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Go to keys: g r for review requests, g n for notifications, and g c, g i, g m for a repository's code, issues, and merge requests.
 - The name at the top of the side menu switches to a starred or recent repository, or to all of them.
 - Merge requests, issues, commits, projects, files, webhooks, and context records show the levels above them in one path line; on phones it's a back link.
+- Branches you pushed recently share one notice, with a choice of branch for the new merge request.
+- On phones, a repository's Star, Watch, and Fork show as icons beside its name.
 - The current place is marked the same way in the side menu, tabs, menus, and the top bar.
 - Explore moved to `/-/explore` for signed-in people; signed-out visitors still see it at `/`.
 - A change's page and the Changes tab draw the stack as a graph from the target branch, with an icon each for a change's review and its checks; linked merge requests look the same.
