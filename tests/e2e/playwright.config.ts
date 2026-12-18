@@ -5,17 +5,22 @@
 // {light, dark} x {desktop 1280x800 mouse, touch 390x844}.
 //
 // Each test runs where what it checks can differ:
-// - behavior (most specs): every engine on the desktop, and the engines
-//   with touch support (Chromium, WebKit) on a phone, in the light theme;
-// - layout (the Weave rules, the design catalog, themes): every engine
-//   and both sizes, in the light theme, since spacing and layout don't
-//   change with the colors;
-// - what the theme changes: all twelve cells for the generated avatars,
-//   and the four Chromium cells for the page sweep (axe with contrast on
-//   every page). The tokens' contrast is checked without a browser
-//   (scripts/check_contrast.py), the colors a page resolves to don't depend
-//   on the engine, and the behavior specs run axe in every engine. In
-//   all three engines the sweep was the longest spec of the run.
+// - behavior (most specs): Chromium, on the desktop and on a phone, in
+//   the light theme. What a page does comes from the server and the same
+//   scripts in every engine;
+// - what engines do differently (ENGINE below: layout and the design
+//   catalog, the editor, keys, focus and dialogs, the side menu's drawer,
+//   diagrams, htmx swaps, passkeys, signing in): also in Firefox and
+//   WebKit, on the desktop and (WebKit, with touch) on a phone;
+// - checks of the rendered page's rules (the Weave sweep, axe over every
+//   catalog page in every token set): Chromium only, as the DOM they read
+//   doesn't depend on the engine;
+// - what the color theme changes: all twelve cells for the generated
+//   avatars and diagrams, and the four Chromium cells for the page sweep
+//   (axe with contrast on every page). The tokens' contrast is checked
+//   without a browser (scripts/check_contrast.py).
+// SLATH_E2E_ALL_ENGINES=1 runs every spec in every engine's light cells,
+// as before a release.
 import { defineConfig, devices, type Project } from "@playwright/test";
 
 const browsers = [
@@ -36,13 +41,34 @@ const spec = (name: string) => new RegExp(`/${name}\\.spec\\.ts$`);
 /** Specs about what the color theme changes: every cell (the page sweep only in Chromium). */
 const THEMED = [spec("contrast"), spec("design-people"), spec("diagrams")];
 
-/** Specs about layout: every engine and size, light theme. */
-const LAYOUT = [...THEMED, spec("weave"), spec("appearance"), spec("design(-[a-z]+)?")];
+/** Specs about what engines do differently: every engine, light theme. */
+const ENGINE = [
+  ...THEMED,
+  spec("appearance"),
+  spec("design(-[a-z]+)?"),
+  spec("editor"),
+  spec("navigation"),
+  spec("palette"),
+  spec("shortcuts"),
+  spec("browse"),
+  spec("diff"),
+  spec("htmx"),
+  spec("passkeys"),
+  spec("login"),
+];
 
-/** The tests a cell runs: all, layout and themed ones, or themed ones. */
+/** Every spec in every engine's light cells (before a release). */
+const ALL_ENGINES = process.env.SLATH_E2E_ALL_ENGINES === "1";
+
+/** Firefox has no touch: at the phone's size only layout and themes. */
+const FIREFOX_TOUCH = [...THEMED, spec("appearance"), spec("design(-[a-z]+)?")];
+
+/** The tests a cell runs: all, the engine-dependent and themed ones, or themed ones. */
 function testMatch(browser: string, cell: string): RegExp[] | undefined {
-  if (cell === "light-desktop" || (cell === "light-touch" && browser !== "firefox")) return undefined;
-  return cell.startsWith("light") ? LAYOUT : THEMED;
+  if (cell.startsWith("dark")) return THEMED;
+  if (browser === "firefox" && cell === "light-touch") return FIREFOX_TOUCH;
+  if (browser === "chromium" || ALL_ENGINES) return undefined;
+  return ENGINE;
 }
 
 /**
@@ -53,13 +79,22 @@ function testMatch(browser: string, cell: string): RegExp[] | undefined {
 const CATALOG = process.env.SLATH_E2E_CATALOG !== "0";
 const CATALOG_SPECS = [spec("design(-[a-z]+)?"), spec("htmx")];
 
-/** The page sweep, which runs only in Chromium (see the top). */
-const CHROMIUM_ONLY = [spec("contrast")];
+/** The page sweep and the Weave sweep, which run only in Chromium (see the top). */
+const CHROMIUM_ONLY = [spec("contrast"), ...(ALL_ENGINES ? [] : [spec("weave")])];
 
 /**
  * The specs a project leaves out. A project's testIgnore replaces the
  * config's, so the catalog specs are listed here too.
  */
+/**
+ * Tests tagged @one-engine read only the rendered DOM (axe over every
+ * catalog page in every token set and density) and run in Chromium.
+ */
+function grepInvert(browser: string): RegExp | undefined {
+  const skip = [...(CATALOG ? [] : ["@catalog"]), ...(browser === "chromium" || ALL_ENGINES ? [] : ["@one-engine"])];
+  return skip.length ? new RegExp(skip.join("|")) : undefined;
+}
+
 function testIgnore(browser: string): RegExp[] {
   return [...(CATALOG ? [] : CATALOG_SPECS), ...(browser === "chromium" ? [] : CHROMIUM_ONLY)];
 }
@@ -69,6 +104,7 @@ const projects: Project[] = browsers.flatMap((b) =>
     name: `${b.name}-${c.name}`,
     ...(testMatch(b.name, c.name) ? { testMatch: testMatch(b.name, c.name) } : {}),
     testIgnore: testIgnore(b.name),
+    ...(grepInvert(b.name) ? { grepInvert: grepInvert(b.name) } : {}),
     use: {
       ...b.device,
       colorScheme: c.colorScheme,
@@ -90,7 +126,6 @@ export default defineConfig({
     ["junit", { outputFile: "../../target/e2e/junit.xml" }],
   ],
   outputDir: "../../target/e2e/results",
-  ...(CATALOG ? {} : { grepInvert: /@catalog/ }),
   use: {
     trace: "retain-on-failure",
     serviceWorkers: "block",

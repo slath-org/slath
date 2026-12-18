@@ -138,7 +138,8 @@ test("conf_a11y_03_user_setting_follows_the_account", async ({ page, browser }) 
 });
 
 for (const path of CATALOG) {
-  test(`conf_a11y_03_catalog_accessible_in_every_token_set_and_density ${path}`, async ({ page, context, baseURL }) => {
+  // Axe reads the rendered DOM, which doesn't depend on the engine.
+  test(`conf_a11y_03_catalog_accessible_in_every_token_set_and_density ${path}`, { tag: "@one-engine" }, async ({ page, context, baseURL }) => {
     // Four axe runs: both densities, with and without more contrast.
     test.slow();
     for (const density of ["comfortable", "compact"]) {

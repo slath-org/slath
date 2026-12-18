@@ -3,6 +3,18 @@
 
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 5 }
+# One run shows every failure; `just test-failed` then runs only those.
+fail-fast = false
+
+# The longest tests start first, so none of them starts last and holds up
+# the end of the run (measured 2026-12-18: 40 s to 150 s each).
+[[profile.default.overrides]]
+filter = 'binary(security) & test(/^mcp::conf_agent_(04|26)_|^routes::conf_rbac_01_route_markers/)'
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'binary(compat) & test(/^(flow_parity|iteration|mergeability|instructions|content_trust|two_machines|work_orders|jj_conflicts|agent_integrations)::/)'
+priority = 50
 
 # Backup, restore, and upgrade tests copy whole instances; running many at
 # once starves the machine and makes unrelated timing-based tests flaky.

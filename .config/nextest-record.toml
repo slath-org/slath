@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Nextest user configuration the justfile passes to its test runs: it
+# records each run, so `just test-failed` reruns only the tests that
+# failed or didn't finish in the latest one (nextest's experimental
+# record and rerun, 0.9.123 or later).
+[experimental]
+record = true
+
+[record]
+enabled = true

@@ -209,6 +209,8 @@ jobs:
     env:
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://slath:slath@localhost:5432/slath
+      # A release runs every browser spec in every engine.
+      SLATH_E2E_ALL_ENGINES: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

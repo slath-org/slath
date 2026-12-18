@@ -51,11 +51,11 @@ if [[ "$(curl -s -o /dev/null -w '%{http_code}' "$url/-/design")" == 404 ]]; the
 fi
 
 if [[ "${E2E_LOCAL:-0}" == 1 ]]; then
-    (cd tests/e2e && SLATH_E2E_URL="$url" SLATH_E2E_CATALOG="$catalog" npx playwright test "$@")
+    (cd tests/e2e && SLATH_E2E_URL="$url" SLATH_E2E_CATALOG="$catalog" SLATH_E2E_ALL_ENGINES="${SLATH_E2E_ALL_ENGINES:-}" npx playwright test "$@")
 else
     "$ENGINE" run --rm --network host --ipc host --init \
         "${as_user[@]}" -e HOME=/tmp -e CI="${CI:-}" \
-        -e SLATH_E2E_URL="$url" -e SLATH_E2E_CATALOG="$catalog" \
+        -e SLATH_E2E_URL="$url" -e SLATH_E2E_CATALOG="$catalog" -e SLATH_E2E_ALL_ENGINES="${SLATH_E2E_ALL_ENGINES:-}" \
         -v "$ROOT:/work:z" -w /work/tests/e2e \
         "mcr.microsoft.com/playwright:v${PW_VERSION}-noble" \
         npx playwright test "$@"

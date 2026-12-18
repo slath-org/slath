@@ -11,8 +11,10 @@ engine := env("SLATH_CONTAINER_ENGINE", if `command -v docker || true` != "" { "
 # Run every check a pull request must pass.
 default: check
 
-# fmt, clippy, tests, and the planning-doc check.
-check: tools-check tokens-check web bundle-size fmt-check clippy api-check test sqlx-check deny license-deps py-test asset-licenses upgrade-notes guards workflows css-lint
+# Every check, the quick ones first so a slip fails within a minute. The
+# tests run to the end and show every failure; `just test-failed` then
+# reruns only those.
+check: tools-check fmt-check tokens-check guards py-test upgrade-notes asset-licenses license-deps css-lint workflows deny web bundle-size clippy api-check test sqlx-check
 
 # Regenerate web/src/tokens.css from web/src/tokens.json.
 tokens:
@@ -46,6 +48,17 @@ test-e2e *ARGS: web
 test-e2e-quick *ARGS: web
     cargo build --locked -p slath -p slath-tests --bins
     scripts/e2e.sh --project='chromium-light-*' {{ARGS}}
+
+# Rerun only the browser tests that failed in the last run.
+test-e2e-failed *ARGS: web
+    cargo build --locked -p slath -p slath-tests --bins
+    scripts/e2e.sh --last-failed {{ARGS}}
+
+# Every spec in every engine's light cells, as before a release (the usual
+# run keeps Firefox and WebKit to what engines do differently).
+test-e2e-all *ARGS: web
+    cargo build --locked -p slath -p slath-tests --bins
+    SLATH_E2E_ALL_ENGINES=1 scripts/e2e.sh {{ARGS}}
 
 # Restore drill: back up a populated instance during pushes, restore it to an
 # empty database and data directory, and compare; plus hostile backups.
@@ -99,8 +112,14 @@ clippy:
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Run tests; pass extra nextest args, e.g. `just test -E 'test(name)'`.
+# Each run is recorded (.config/nextest-record.toml) for `just test-failed`.
 test *ARGS:
-    cargo nextest run --workspace --locked --no-tests=pass {{ARGS}}
+    cargo nextest run --user-config-file .config/nextest-record.toml --workspace --locked --no-tests=pass {{ARGS}}
+
+# Rerun only the tests that failed or didn't finish in the latest recorded
+# run (and tests added since), not the ones that passed.
+test-failed *ARGS:
+    cargo nextest run --user-config-file .config/nextest-record.toml --workspace --locked --no-tests=pass --rerun latest {{ARGS}}
 
 # Regenerate .sqlx/ offline query data after changing a query (needs `just dev-db`).
 sqlx-prepare:
