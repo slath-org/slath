@@ -202,6 +202,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- A merge request has one editor for comments and reviews: its buttons Comment, Approve, and Request changes record the decision.
+- Approving while someone else decides, and reviewing as the accountable person or only maintainer, are under More ways to review.
 - The editor's toolbar fits on one line: its Shortcuts button is gone, and the keyboard shortcuts list (?) names every editor key, suggestions included.
 - The merge box above the review and merge forms is one line now: the readiness headline, its strip, and a link up to what's missing.
 - The readiness card keeps the review tier in a row of its own, with the repository's tiers drawn as steps and the applied one filled.

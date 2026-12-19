@@ -82,7 +82,7 @@
       <ol class="thread-comments">
       {%- for tc in t.comments %}
         <li>
-          <p class="thread-comment-head">{% call p::who(ctx, tc.author) %}{% endcall %}{% if tc.bot %} {% call m::evidence("Claimed by a bot") %}{% endcall %}{% endif %}{% if tc.pending %} <span class="badge">Pending</span>{% if tc.resolves %} <span class="text-secondary">resolves the thread when you submit your review</span>{% endif %}{% endif %} <span class="text-secondary">{% call c::time(tc.created) %}{% endcall %}</span></p>
+          <p class="thread-comment-head">{% call p::who(ctx, tc.author) %}{% endcall %}{% if tc.bot %} {% call m::evidence("Claimed by a bot") %}{% endcall %}{% endif %}{% if tc.pending %} <span class="badge">Pending</span>{% if tc.resolves %} <span class="text-secondary">resolves the thread when you next comment or review</span>{% endif %}{% endif %} <span class="text-secondary">{% call c::time(tc.created) %}{% endcall %}</span></p>
           {%- if let Some(text) = tc.text %}
           <p class="finding-message">{{ text }}</p>
           {%- else if !tc.html_empty %}
@@ -129,7 +129,7 @@
           {%- endcall %}
           {%- if t.can_resolve %}
           {%- let resolve_id = "resolve-" ~ t.id %}
-          {%- call f::option("checkbox", resolve_id, "resolve", "1", "Resolve thread", false, "With Add to my review, when you submit the review.") %}{% endcall %}
+          {%- call f::option("checkbox", resolve_id, "resolve", "1", "Resolve thread", false, "With Add to my review, when you next comment or review.") %}{% endcall %}
           {%- endif %}
           {%- call f::buttons() %}
             <button type="submit" class="button">Send reply</button>
@@ -379,53 +379,32 @@
   </section>
   {%- endif %}
 </div>
-{%- if can_review %}
-<section class="frame" aria-labelledby="review-form-title">
-  <h3 id="review-form-title" class="frame-title">Your review</h3>
-  <form method="post" action="{{ here }}/reviews" class="form-layout-wide" id="review-form" novalidate>
-    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- if pending > 0 %}
-    {%- call msg::notice() %}<p>You have {{ pending }} pending comment{% if pending != 1 %}s{% endif %}; submitting the review sends {% if pending == 1 %}it{% else %}them{% endif %} along.</p>{% endcall %}
-    {%- endif %}
-    {%- let verdict_legend %}Review revision {{ h.mr.revisions }}{% endlet %}
-    {%- let (verdict, defer_to, review_body) = review_form %}
-    {%- call f::question("verdict", verdict_legend) %}
-    {%- call f::option("radio", "verdict-comment", "verdict", "comment", "Comment", verdict.as_str() != "approve" && verdict.as_str() != "defer" && verdict.as_str() != "request_changes" && verdict.as_str() != "accountable_review") %}{% endcall %}
-    {%- if can_approve %}
-    {%- call f::option("radio", "verdict-approve", "verdict", "approve", "Approve", verdict.as_str() == "approve") %}{% endcall %}
-    {%- call f::option_follow_up("radio", "verdict-defer", "verdict", "defer", "Approve, but let someone else decide", verdict.as_str() == "defer") %}
-    {%- call f::field("review-defer", "Who decides", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}
-    <input id="review-defer" name="defer_to" type="text" value="{{ defer_to }}" autocapitalize="none" autocomplete="off" spellcheck="false" data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-single data-suggest-teams{% call f::described("review-defer", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}{% endcall %}>
-    {%- endcall %}
-    {%- endcall %}
-    {%- call f::option("radio", "verdict-request_changes", "verdict", "request_changes", "Request changes", verdict.as_str() == "request_changes") %}{% endcall %}
-    {%- endif %}
-    {%- if h.bot_review %}
-    {%- call f::option("radio", "verdict-accountable_review", "verdict", "accountable_review", "Review as the accountable person", verdict.as_str() == "accountable_review", "You answer for the bot's work here. Your review isn't an approval: it counts where a review tier asks for the accountable person's review.") %}{% endcall %}
-    {%- endif %}
-    {%- if h.alone %}
-    {%- call f::option("radio", "verdict-accountable_review", "verdict", "accountable_review", "Review as the only maintainer", verdict.as_str() == "accountable_review", "You're this repository's only maintainer, so your review of this revision counts in place of approvals. It isn't an approval. For sensitive paths, mark every file viewed first.") %}{% endcall %}
-    {%- endif %}
-    {%- endcall %}
-    {%- call f::field("review-body", "Review comment", "", self.error("body").unwrap_or_default(), true) %}
-    <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}" data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments" data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}" data-item="{{ h.mr.number }}">
-    <textarea id="review-body" name="body" rows="4" autocomplete="off"{% call f::described("review-body", "", self.error("body").unwrap_or_default()) %}{% endcall %}>{{ review_body }}</textarea>
-    </slath-editor>
-    {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">Submit<span class="visually-hidden"> review</span></button>{% endcall %}
-  </form>
-</section>
-{%- endif %}
-{%- if h.perms.comment %}
-<form method="post" action="{{ here }}/comments" class="form-layout-wide" novalidate>
+{%- if h.perms.comment || can_review %}
+{#- One composer for comments and reviews: its buttons say what the
+    person decides, Comment first so Ctrl+Enter and Enter comment. The ways
+    of reviewing that need more sit under "More ways to review". -#}
+{%- let (verdict, defer_to, review_body) = review_form %}
+{%- let accountable = can_review && (h.bot_review || h.alone) %}
+{%- let accountable_label %}{% if h.alone %}Review as the only maintainer{% else %}Review as the accountable person{% endif %}{% endlet %}
+{%- let accountable_hint %}{% if h.alone %}You're this repository's only maintainer, so your review of this revision counts in place of approvals. It isn't an approval. For sensitive paths, mark every file viewed first.{% else %}You answer for the bot's work here. Your review isn't an approval: it counts where a review tier asks for the accountable person's review.{% endif %}{% endlet %}
+<form method="post" action="{{ here }}/comments" class="form-layout-wide" id="review-form" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- call f::field("comment-body", "Add a comment") %}
+  {%- if can_review && pending > 0 %}
+  {%- call msg::notice() %}<p>You have {{ pending }} pending comment{% if pending != 1 %}s{% endif %}; commenting, approving, or requesting changes sends {% if pending == 1 %}it{% else %}them{% endif %} along.</p>{% endcall %}
+  {%- endif %}
+  {%- call f::field("comment-body", "Add a comment", "", self.error("body").unwrap_or_default()) %}
   <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}" data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments" data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}" data-item="{{ h.mr.number }}">
-  <textarea id="comment-body" name="body" rows="6" required autocomplete="off"></textarea>
+  <textarea id="comment-body" name="body" rows="6" autocomplete="off"{% call f::described("comment-body", "", self.error("body").unwrap_or_default()) %}{% endcall %}>{{ review_body }}</textarea>
   </slath-editor>
   {%- endcall %}
   {%- call f::buttons() %}
-    <button type="submit" class="button" aria-keyshortcuts="Control+Enter" data-tip="Comment (Ctrl+Enter)">Comment</button>
+    <button type="submit" name="verdict" value="comment" class="button" aria-keyshortcuts="Control+Enter" data-tip="Comment (Ctrl+Enter)">Comment</button>
+    {%- if can_approve %}
+    <button type="submit" name="verdict" value="approve" class="button">{% call m::icon(ctx, "check") %}{% endcall %}Approve</button>
+    <button type="submit" name="verdict" value="request_changes" class="button">{% call m::icon(ctx, "x") %}{% endcall %}Request changes</button>
+    {%- else if accountable %}
+    <button type="submit" name="verdict" value="accountable_review" class="button" aria-describedby="accountable-hint">{{ accountable_label }}</button>
+    {%- endif %}
     {%- if h.perms.close && h.mr.state != "merged" %}
     {%- if h.mr.state == "open" %}
     <button type="submit" name="state" value="closed" class="button" data-submit-alt formnovalidate aria-keyshortcuts="Control+Shift+Enter" data-tip="Comment and close (Ctrl+Shift+Enter)">{% call m::icon(ctx, "git-pull-request-closed") %}{% endcall %}Comment and close</button>
@@ -434,6 +413,21 @@
     {%- endif %}
     {%- endif %}
   {%- endcall %}
+  {%- if accountable && !can_approve %}
+  <p id="accountable-hint" class="hint">{{ accountable_hint }}</p>
+  {%- endif %}
+  {%- if can_approve %}
+  {%- call d::disclosure(ctx, "More ways to review", verdict.as_str() == "defer" || verdict.as_str() == "accountable_review" || self.error("defer_to").is_some()) %}
+    {%- call f::field("review-defer", "Who decides", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}
+    <input id="review-defer" name="defer_to" type="text" value="{{ defer_to }}" autocapitalize="none" autocomplete="off" spellcheck="false" data-suggest-users="{{ header.namespace }}/{{ header.name }}" data-suggest-single data-suggest-teams{% call f::described("review-defer", "A user or org/team. Your approval won't count; they're asked to review.", self.error("defer_to").unwrap_or_default()) %}{% endcall %}>
+    {%- endcall %}
+    {%- call f::buttons() %}<button type="submit" name="verdict" value="defer" class="button">Approve, let them decide</button>{% endcall %}
+    {%- if accountable %}
+    {%- call f::buttons() %}<button type="submit" name="verdict" value="accountable_review" class="button" aria-describedby="accountable-hint">{{ accountable_label }}</button>{% endcall %}
+    <p id="accountable-hint" class="hint">{{ accountable_hint }}</p>
+    {%- endif %}
+  {%- endcall %}
+  {%- endif %}
 </form>
 {%- else if ctx.user.is_none() %}
 <p><a href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a> to comment.</p>

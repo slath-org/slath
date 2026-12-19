@@ -277,19 +277,22 @@ fn conf_review_19_whom_an_approval_may_defer_to() {
 }
 
 #[test]
-fn conf_review_19_the_review_form_leaves_the_decision_to_someone() {
+fn conf_review_19_the_composer_leaves_the_decision_to_someone() {
     let u = setup();
     let mut bob = u.s.login("bob", PASSWORD);
     let page = format!("/acme/app/merge-requests/{}", u.n);
-    let action = format!("{page}/reviews");
+    let action = format!("{page}/comments");
     let mut send = |fields: &[(&str, &str)]| submit(&mut bob, &page, &action, fields);
-    // The other options ignore "Who decides", which is hidden for them.
+    // A Comment with a name under "Who decides" is refused at the field,
+    // so the name is never dropped silently; Approve ignores it.
     let r = send(&[
         ("verdict", "comment"),
         ("body", "Hm."),
         ("defer_to", "carol"),
     ]);
-    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("id=\"review-defer-error\""), "{}", r.body);
+    assert!(r.body.contains(">Hm.</textarea>"), "{}", r.body);
     assert!(!u.asked("carol"));
     // The option needs a name; an error keeps the option, the name, and
     // the comment, and names the field.
@@ -312,8 +315,8 @@ fn conf_review_19_the_review_form_leaves_the_decision_to_someone() {
     assert_eq!(r.status, 422, "{}", r.body);
     assert!(r.body.contains("id=\"review-defer-error\""), "{}", r.body);
     assert!(
-        r.body
-            .contains(r#"id="verdict-defer" type="radio" name="verdict" value="defer" checked"#),
+        r.body.contains(r#"<details class="disclosure" open>"#)
+            && r.body.contains("More ways to review"),
         "{}",
         r.body
     );

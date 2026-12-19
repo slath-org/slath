@@ -4803,8 +4803,18 @@ struct CommentForm {
     /// "Comment and close" (`closed`) or "Comment and reopen" (`open`).
     #[serde(default)]
     state: Option<String>,
+    /// The composer's button: `comment` (or none), or a review's verdict
+    /// (`approve`, `request_changes`, `defer`, `accountable_review`).
+    #[serde(default)]
+    verdict: String,
+    /// "Who decides", for `defer`.
+    #[serde(default)]
+    defer_to: String,
 }
 
+/// The composer below a merge request's conversation: a comment, or a
+/// review when its button names a verdict or pending line comments wait
+/// to be sent along.
 async fn comment(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -4817,6 +4827,47 @@ async fn comment(
         .state
         .as_deref()
         .filter(|s| matches!(*s, "closed" | "open"));
+    let sent = ReviewForm {
+        verdict: if f.verdict.is_empty() {
+            "comment".to_owned()
+        } else {
+            f.verdict.clone()
+        },
+        body: f.body.clone(),
+        defer_to: f.defer_to.clone(),
+    };
+    let failed = |errors| {
+        mr_page_showing(
+            &state,
+            ctx.clone(),
+            &s.subject,
+            (&ns, &repo, n),
+            None,
+            (errors, Some(&sent)),
+            ("all", false, None),
+        )
+    };
+    if change.is_none() {
+        if sent.verdict != "comment" {
+            return review(&state, ctx, &s.subject, (&ns, &repo, n), &sent).await;
+        }
+        // A name under "Who decides" belongs to "Approve, let them
+        // decide": a plain comment would drop it without a word.
+        if !sent.defer_to.trim().is_empty() {
+            return failed(vec![FieldError {
+                field: "defer_to".into(),
+                code: "invalid".into(),
+                message: "To leave the decision to them, choose Approve, let them decide; or clear this field.".into(),
+            }])
+            .await;
+        }
+        // Pending line comments go along with a review's comment, as
+        // they did with the review form.
+        let (_, m) = state.services.mr(&s.subject, &ns, &repo, n).await?;
+        if state.services.pending_comments(&s.subject, &m).await? > 0 {
+            return review(&state, ctx, &s.subject, (&ns, &repo, n), &sent).await;
+        }
+    }
     let added = if change.is_some() && f.body.trim().is_empty() {
         Ok(None)
     } else {
@@ -4840,33 +4891,29 @@ async fn comment(
             Ok(Redirect::to(&mr_url(&ns, &repo, n, &format!("#comment-{}", c.id))).into_response())
         }
         Ok(None) => Ok(Redirect::to(&mr_url(&ns, &repo, n, "")).into_response()),
-        Err(ServiceError::Invalid(errors)) => {
-            mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
-        }
+        Err(ServiceError::Invalid(errors)) => failed(errors).await,
         Err(e) => Err(e.into()),
     }
 }
 
-#[derive(Deserialize)]
+/// The composer's fields as sent, for a review and for showing them again
+/// after a failed submit.
 struct ReviewForm {
-    #[serde(default)]
     verdict: String,
-    #[serde(default)]
     body: String,
-    #[serde(default)]
     defer_to: String,
 }
 
+/// Submits the composer as a review of the current revision.
 async fn review(
-    State(state): State<AppState>,
+    state: &AppState,
     ctx: PageCtx,
-    RequireSession(s): RequireSession,
-    Path((ns, repo, n)): Path<(String, String, String)>,
-    Form(f): Form<ReviewForm>,
+    subject: &Subject,
+    (ns, repo, n): (&str, &str, i32),
+    f: &ReviewForm,
 ) -> Result<Response, AppError> {
-    let n = number(&n)?;
-    // "Approve, but let someone else decide" is an approval naming who
-    // decides; the other options ignore that field, which is hidden then.
+    // "Approve, let them decide" is an approval naming who decides; the
+    // other verdicts ignore that field.
     let defer = f.verdict == "defer";
     let result = if defer && f.defer_to.trim().is_empty() {
         Err(ServiceError::invalid(
@@ -4878,8 +4925,8 @@ async fn review(
         state
             .services
             .submit_review(
-                &s.subject,
-                (&ns, &repo, n),
+                subject,
+                (ns, repo, n),
                 if defer { "approve" } else { &f.verdict },
                 &f.body,
                 (None, defer.then_some(f.defer_to.as_str())),
@@ -4888,16 +4935,16 @@ async fn review(
     };
     match result {
         Ok(r) => {
-            Ok(Redirect::to(&mr_url(&ns, &repo, n, &format!("#review-{}", r.id))).into_response())
+            Ok(Redirect::to(&mr_url(ns, repo, n, &format!("#review-{}", r.id))).into_response())
         }
         Err(ServiceError::Invalid(errors)) => {
             mr_page_showing(
-                &state,
+                state,
                 ctx,
-                &s.subject,
-                (&ns, &repo, n),
+                subject,
+                (ns, repo, n),
                 None,
-                (errors, Some(&f)),
+                (errors, Some(f)),
                 ("all", false, None),
             )
             .await
@@ -5420,11 +5467,6 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/merge-requests/{n}/comments",
             Access::Resource,
             post(comment),
-        )
-        .route_as(
-            "/{ns}/{repo}/merge-requests/{n}/reviews",
-            Access::Resource,
-            post(review),
         )
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/threads",

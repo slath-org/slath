@@ -51,12 +51,14 @@ test("conf_review_32_review_alone_and_merge_under_the_policy", async ({ page }, 
   await page.goto(mr);
   await expect(card).toContainText("Under the one-maintainer policy, alice's review of this revision counts.");
   await expect(card.getByRole("link", { name: "Review" })).toHaveAttribute("href", /#review-form$/);
+  // The author can't approve, so the composer's row offers this review
+  // itself, with what it means as its description.
   const form = page.locator("#review-form");
-  const alone = form.getByRole("radio", { name: /^Review as the only maintainer/ });
-  await alone.check();
-  await expect(alone).toBeChecked();
+  const alone = form.getByRole("button", { name: "Review as the only maintainer" });
+  await expect(alone).toHaveAccessibleDescription(/counts in place of approvals/);
+  await expect(form.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await expectAccessible(page);
-  await tapOrClick(page, form.getByRole("button", { name: "Submit review" }));
+  await tapOrClick(page, alone);
   await expect(page.getByText("reviewed as the only maintainer").first()).toBeVisible();
   await expect(card).toContainText("Ready to merge");
   await tapOrClick(page, page.locator("#merge-form").getByRole("button", { name: "Merge" }));

@@ -504,9 +504,52 @@ fn replies_resolve_their_threads_now_or_with_the_review() {
     );
     assert!(r.status < 300, "{}", r.body);
     assert_eq!(resolved(&later), (true, Some("bob".to_owned())));
+    // The page's composer does the same: with a pending comment of the
+    // viewer's, Comment sends it along as a review; without one, Comment
+    // is a plain comment.
+    let again = new_thread("One more");
+    let r = reply(
+        &bob,
+        &again,
+        json!({"body": "Done too.", "pending": true, "resolve": true}),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let mut web = s.login("bob", PASSWORD);
+    let page = format!("/alice/demo/merge-requests/{n}");
+    let action = format!("{page}/comments");
+    let reviews = || {
+        s.db.query_one("SELECT count(*)::text FROM mr_reviews r JOIN users u ON u.id = r.reviewer_id JOIN namespaces s ON s.id = u.namespace_id WHERE s.name = 'bob'")
+    };
+    let before = reviews();
+    let r = slath_tests::http::submit(
+        &mut web,
+        &page,
+        &action,
+        &[("verdict", "comment"), ("body", "")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(resolved(&again), (true, Some("bob".to_owned())));
+    assert_ne!(
+        reviews(),
+        before,
+        "Comment with pending comments is a review"
+    );
+    let before = reviews();
+    let r = slath_tests::http::submit(
+        &mut web,
+        &page,
+        &action,
+        &[("verdict", "comment"), ("body", "Thanks.")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(
+        reviews(),
+        before,
+        "Comment without pending comments is a comment"
+    );
     // Both are in the history, by whoever resolved them.
     assert_eq!(
         s.db.query_one("SELECT count(*)::text FROM timeline_events WHERE kind = 'thread_resolved'"),
-        "2"
+        "3"
     );
 }

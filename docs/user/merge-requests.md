@@ -403,10 +403,13 @@ undone the same way.
 
 ## Reviews
 
-Below the conversation, **Review revision N** submits a review of the
-current revision: a comment, an approval, or a request for changes. The
-author can only comment. Each reviewer's latest approval or request for
-changes is the one that counts.
+Below the conversation, one editor, **Add a comment**, takes comments
+and reviews alike; its buttons say what you decide about the current
+revision: **Comment**, **Approve**, or **Request changes** (and **Comment
+and close**). The author can only comment. Each reviewer's latest
+approval or request for changes is the one that counts. Ctrl+Enter
+comments. With comments waiting in your pending review, any of the
+three sends them along.
 
 A review can also target **one change** of the current revision, through
 the API: `POST …/merge-requests/{n}/reviews` with
@@ -445,8 +448,9 @@ changes waits on them. Repository admins change the ages under
 `review_reminder_days`. Nobody who can't read the repository hears
 about it.
 
-If you'd approve but someone else should decide, choose **Approve, but
-let someone else decide** and name them under **Who decides** (a username
+If you'd approve but someone else should decide, open **More ways to
+review** under the editor, name them under **Who decides**, and choose
+**Approve, let them decide** (a username
 or `organization/team`; it suggests people and the organization's teams as
 you type). Your approval is shown as yours, "approved and
 left the decision to bob", but counts for no requirement, and they're
@@ -525,7 +529,8 @@ with nobody), and takes the steps as
 
 When you answer for a bot's merge request (you own the bot, or you
 delegated its work order), choose **Review as the accountable person**
-in the review form to record that you reviewed what the bot did; the API
+under the editor (under **More ways to review** if you may also approve)
+to record that you reviewed what the bot did; the API
 takes `{"verdict": "accountable_review"}`. It's offered only where a
 bot made a change: pushed by the bot or its work order, or written by
 Slath for the bot. A change you pushed yourself is your own work, and
@@ -549,8 +554,8 @@ one maintainer: their own review counts** in the branch protection rule
 access, you then review your own merge request and that review counts in
 place of approvals.
 
-Review the changes, then choose **Review as the only maintainer** in the
-review form and submit it; the readiness card's **Review** leads there.
+Review the changes, then choose **Review as the only maintainer** under
+the editor; the readiness card's **Review** leads there.
 The API takes `{"verdict": "accountable_review"}`. It counts
 for the revision you reviewed: after a new push, even a plain rebase,
 review again. For a change to a sensitive path, or one that adds hidden
@@ -594,7 +599,7 @@ marked waiting (clock, for normal waiting such as missing approvals or
 running checks) or blocking (✗, something must change); open a line to
 see why and what fixes it. The met ones fold into one line, "4 of 6
 requirements met" or "All 6 requirements are met" (✓), that opens to
-their list. Above the merge and review forms at the bottom, the
+their list. Above the merge form and the editor at the bottom, the
 **merge box** repeats the headline and strip in one line, with a link up
 to the requirements still missing.
 The list of open merge requests is grouped by their cards' headlines:
@@ -685,7 +690,7 @@ still there as they were. Whether the change answers the question is
 still for a person to judge.
 
 Comments can wait in your **pending review**: only you see them until you
-submit the review, and then they appear together.
+comment, approve, or request changes, and then they appear together.
 
 When a new revision comes in, a thread moves along with its lines if they
 are unchanged (marked "from revision N"). If they changed, the thread is
@@ -717,7 +722,7 @@ and whether it's outdated or resolved. **Reply…** opens the reply form in
 place, and **Cancel** folds it again. **Send reply** sends the answer right
 away; **Add to my review** keeps it pending. If you may resolve the thread,
 **Resolve thread** in the form resolves it with your reply: at once, or,
-with **Add to my review**, when you submit the review. The **Show** menu above the
+with **Add to my review**, when you next comment or review. The **Show** menu above the
 timeline narrows the conversation to **Unresolved** threads or to what you
 wrote (**Mine**).
 

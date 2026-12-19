@@ -189,14 +189,21 @@ test("conf_a11y_01_merge_box_review_form_and_review_requests", async ({ page }, 
   await expect(page.getByRole("button", { name: "Merge", exact: true })).toBeVisible();
   // One primary action per page.
   await expect(page.locator(".button-primary")).toHaveCount(1);
-  // The author can comment, not approve.
-  await expect(page.getByLabel("Comment", { exact: true })).toBeChecked();
-  await expect(page.getByLabel("Approve")).toHaveCount(0);
+  // One editor for comments and reviews; the author can comment, not
+  // approve, and the review buttons aren't offered.
+  await expect(page.locator("slath-editor")).toHaveCount(1);
+  const composer = page.locator("#review-form");
+  await expect(composer.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+  await expect(composer.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(composer.getByRole("button", { name: "Request changes" })).toHaveCount(0);
+  await expect(composer.getByText("More ways to review")).toHaveCount(0);
   await expectAccessible(page);
-  const note = `Reviewed in ${testInfo.project.name}.`;
-  await write(page, "Review comment", note);
-  await tapOrClick(page, page.getByRole("button", { name: "Submit review" }));
-  await expect(page.getByRole("article", { name: "Review by alice" }).filter({ hasText: note })).toBeVisible();
+  const note = `Commented in ${testInfo.project.name}.`;
+  await write(page, "Add a comment", note);
+  await tapOrClick(page, composer.getByRole("button", { name: "Comment", exact: true }));
+  // A comment; or a review, if another scenario left alice a pending line
+  // comment on this shared fixture, which Comment sends along.
+  await expect(page.getByRole("article", { name: /^(Comment|Review) by alice$/ }).filter({ hasText: note })).toBeVisible();
 
   await page.goto("/-/review-requests");
   // Review requests are a tab of Your work.
@@ -205,27 +212,27 @@ test("conf_a11y_01_merge_box_review_form_and_review_requests", async ({ page }, 
   await expectAccessible(page);
 });
 
-test("conf_review_19_the_review_form_can_leave_the_decision_to_someone", async ({ page }) => {
+test("conf_review_19_the_composer_can_leave_the_decision_to_someone", async ({ page }) => {
   // Not the author: the admin may approve, and so may defer.
   await signIn(page, USERS.admin);
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.getByRole("link", { name: "Review fixture" }));
-  const option = page.getByLabel("Approve, but let someone else decide");
+  // Not the author: the composer's row has Approve and Request changes;
+  // leaving the decision to someone is under "More ways to review".
+  const composer = page.locator("#review-form");
+  await expect(composer.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(composer.getByRole("button", { name: "Request changes" })).toBeVisible();
+  const more = composer.locator("summary", { hasText: "More ways to review" });
   const field = page.getByLabel("Who decides");
-  // "Who decides" shows only while its option is chosen.
   await expect(field).toBeHidden();
-  await tapOrClick(page, option);
+  // Keyboard only: the disclosure opens with Enter, and Tab reaches the
+  // field.
+  await more.focus();
+  await page.keyboard.press("Enter");
   await expect(field).toBeVisible();
-  await expectAccessible(page);
-  await tapOrClick(page, page.getByLabel("Approve", { exact: true }));
-  await expect(field).toBeHidden();
-  // Keyboard only: arrow keys move through the radios to the option, and
-  // Tab then reaches the field.
-  await page.getByLabel("Approve", { exact: true }).focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(option).toBeChecked();
   await page.keyboard.press("Tab");
   await expect(field).toBeFocused();
+  await expectAccessible(page);
   // It suggests people and the organization's teams; choosing one puts
   // just that name in the field. (The fixture's repository belongs to a
   // person, so the team comes from a stand-in answer.)
@@ -250,12 +257,18 @@ test("conf_review_19_the_review_form_can_leave_the_decision_to_someone", async (
   expect(teamQuery).toBe("le");
   await page.keyboard.press("Escape");
   await page.unroute("**/-/ui/references?*kind=team*");
+  // A name there with Comment is refused at the field, never dropped;
+  // nothing is recorded, so the shared fixture stays.
+  await field.fill("bob");
+  await tapOrClick(page, page.getByRole("button", { name: "Comment", exact: true }));
+  await expect(page.locator("#review-defer-error")).toHaveText(/^To leave the decision to them, choose Approve, let them decide/);
+  await expect(page.getByLabel("Who decides")).toHaveValue("bob");
   // Leaving it to the author is refused next to the field, which stays
-  // shown with the name; nothing is recorded, so the shared fixture stays.
-  await field.fill("alice");
-  await tapOrClick(page, page.getByRole("button", { name: "Submit review" }));
+  // shown with the name.
+  await page.getByLabel("Who decides").fill("alice");
+  await tapOrClick(page, page.getByRole("button", { name: "Approve, let them decide" }));
   await expect(page.locator("#review-defer-error")).toHaveText("The author can't decide on their own merge request.");
-  await expect(page.getByLabel("Approve, but let someone else decide")).toBeChecked();
+  await expect(page.getByLabel("Who decides")).toBeVisible();
   await expect(page.getByLabel("Who decides")).toHaveValue("alice");
   await expect(page.getByLabel("Who decides")).toHaveAttribute("aria-invalid", "true");
   await expectAccessible(page);
