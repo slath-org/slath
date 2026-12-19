@@ -134,19 +134,23 @@ impl comrak::adapters::SyntaxHighlighterAdapter for CodeBlocks {
     fn write_highlighted(
         &self,
         output: &mut dyn std::fmt::Write,
-        lang: Option<&str>,
-        code: &str,
+        block: &comrak::adapters::SyntaxHighlightMeta<'_>,
     ) -> std::fmt::Result {
-        match lang.and_then(|l| highlight::code_block(l, code)) {
+        // A block without a language has an empty `lang`.
+        let html = Some(block.lang)
+            .filter(|l| !l.is_empty())
+            .and_then(|l| highlight::code_block(l, block.code));
+        match html {
             Some(html) => output.write_str(&html),
-            None => comrak::html::escape(output, code),
+            None => comrak::html::escape(output, block.code),
         }
     }
 
     fn write_pre_tag(
         &self,
         output: &mut dyn std::fmt::Write,
-        attributes: std::collections::HashMap<&'static str, std::borrow::Cow<'_, str>>,
+        _block: &comrak::adapters::SyntaxHighlightMeta<'_>,
+        attributes: std::collections::BTreeMap<&str, std::borrow::Cow<'_, str>>,
     ) -> std::fmt::Result {
         comrak::html::write_opening_tag(output, "pre", attributes)
     }
@@ -154,7 +158,8 @@ impl comrak::adapters::SyntaxHighlighterAdapter for CodeBlocks {
     fn write_code_tag(
         &self,
         output: &mut dyn std::fmt::Write,
-        attributes: std::collections::HashMap<&'static str, std::borrow::Cow<'_, str>>,
+        _block: &comrak::adapters::SyntaxHighlightMeta<'_>,
+        attributes: std::collections::BTreeMap<&str, std::borrow::Cow<'_, str>>,
     ) -> std::fmt::Result {
         comrak::html::write_opening_tag(output, "code", attributes)
     }

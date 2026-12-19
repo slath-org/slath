@@ -27,7 +27,7 @@ askama = { version = "0.16", default-features = false, features = ["derive", "st
 async-compression = { version = "0.4", features = ["gzip", "tokio"] }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "matched-path", "multipart", "original-uri", "query", "tokio", "tracing"] }
 base64 = "0.23"
-comrak = { version = "0.59", default-features = false }
+comrak = { version = "1.4", default-features = false }
 clap = { version = "4.6", features = ["derive"] }
 flate2 = "1.1"
 figment = { version = "0.10", features = ["env", "toml"] }

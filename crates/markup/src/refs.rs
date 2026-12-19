@@ -520,10 +520,10 @@ pub(crate) fn mark<'a>(
                 );
             }
             let link = arena.alloc(
-                NodeValue::Link(Box::new(NodeLink {
-                    url: format!("{MARK}{}", f.r.token()),
-                    title: String::new(),
-                }))
+                NodeValue::Link(Box::new(NodeLink::new(
+                    format!("{MARK}{}", f.r.token()),
+                    String::new(),
+                )))
                 .into(),
             );
             link.append(
