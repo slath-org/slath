@@ -26,8 +26,9 @@ async function signIn(page: Page): Promise<void> {
   await page.goto("/-/login");
   await page.getByLabel("Username").fill("ada");
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator("a.nav-avatar[href=\"/ada\"]")).toBeVisible();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // Signed in, the top bar links to the account (in its menu).
+  await expect(page.getByRole("navigation", { name: "Main" }).locator('[href="/ada"]').first()).toBeAttached();
 }
 
 test("setup", async ({ page }) => {
