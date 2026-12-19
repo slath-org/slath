@@ -12,7 +12,7 @@ use std::fmt;
 pub const MIN_GIT_VERSION: GitVersion = GitVersion {
     major: 2,
     minor: 56,
-    patch: 0,
+    patch: 1,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,7 +79,8 @@ mod tests {
         );
         assert_eq!(v("hg 6.0"), None);
         assert!(v("git version 2.55.9").is_some_and(|v| v < MIN_GIT_VERSION));
-        assert!(v("git version 2.56.0").is_some_and(|v| v >= MIN_GIT_VERSION));
+        assert!(v("git version 2.56.0").is_some_and(|v| v < MIN_GIT_VERSION));
+        assert!(v("git version 2.56.1").is_some_and(|v| v >= MIN_GIT_VERSION));
         assert!(v("git version 2.43.0").is_some_and(|v| v < MIN_GIT_VERSION));
     }
 }

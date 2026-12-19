@@ -53,6 +53,11 @@ id = "bazel-dependencies"
 severity = "recommended"
 text = "Bazel's MODULE.bazel, MODULE.bazel.lock, WORKSPACE, WORKSPACE.bazel, and WORKSPACE.bzlmod files, in any directory, now count as dependency files: they appear in the Dependencies fact and the built-in dependencies path class. Branch protection rules on that class now also apply to changes of these files."
 
+[[action]]
+id = "git-2-56-1"
+severity = "recommended"
+text = "Slath now requires Git 2.56.1, the newest stable release; it refuses to start with an older one. The container image includes it. On other installations, update Git before upgrading (slath upgrade --check reports the version it finds)."
+
 [[background_migration]]
 name = "repo_config_v2"
 impact = "Repositories it hasn't reached yet still serve partial clones with sparse:oid filters"

@@ -10,7 +10,7 @@
 
 ARG DEBIAN=trixie
 # Before 1.0, Slath requires the newest stable Git (tests/compat/versions.toml).
-ARG GIT_VERSION=2.56.0
+ARG GIT_VERSION=2.56.1
 
 # --- UI bundle ----------------------------------------------------------------
 FROM docker.io/library/node:24-${DEBIAN}-slim AS web

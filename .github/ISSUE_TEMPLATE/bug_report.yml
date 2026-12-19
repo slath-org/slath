@@ -40,8 +40,8 @@ body:
       description: Operating system, Git and jj versions (client and server), PostgreSQL version, reverse proxy, and anything else that may matter.
       placeholder: |
         OS: Debian 13
-        Git (server): 2.56.0
-        Git/jj (client): jj 0.46.0
+        Git (server): 2.56.1
+        Git/jj (client): jj 0.48.0
         PostgreSQL: 18.1
   - type: textarea
     id: logs

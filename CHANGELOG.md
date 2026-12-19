@@ -203,6 +203,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Changed
 
 - Connections Slath opens over TLS (webhooks, sign-in providers, email, the database) use post-quantum hybrid key exchange where the other side supports it.
+- Slath requires Git 2.56.1, the newest stable release; the container image includes it.
 - The release binary and container image are about 30 MB smaller: release builds leave out the symbol table, so a panic's backtrace no longer names functions.
 - Mermaid diagrams follow Mermaid 13's syntax and are laid out more compactly (merman 0.13).
 - A merge request has one editor for comments and reviews: its buttons Comment, Approve, and Request changes record the decision.

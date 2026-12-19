@@ -175,6 +175,10 @@ same way, but you have to rename those yourself.
 
 ### 0.4.0
 
+- **Git 2.56.1 or newer.** Before 1.0, Slath requires the newest stable
+  Git release, and `slath serve` refuses to start with an older one. The
+  container image brings its own. On other installations, update Git
+  first; `slath upgrade --check` reports the version it finds.
 - **Bots of an organization with one owner count as that owner's.** A
   required check's statuses never count when the merge request's author
   or one of their bots reported them. Until 0.4.0, a bot of an

@@ -8,8 +8,8 @@ This gets a clean Linux machine from zero to a green `just check`.
 
 - Rust via [rustup](https://rustup.rs). `rust-toolchain.toml` pins the version,
   and rustup installs it on first use.
-- The newest stable Git release (currently 2.56.0); before 1.0 Slath
-  requires it. `scripts/install-git.sh 2.56.0` builds it if your distribution
+- The newest stable Git release (currently 2.56.1); before 1.0 Slath
+  requires it. `scripts/install-git.sh 2.56.1` builds it if your distribution
   lags behind, and `SLATH_TEST_GIT` points the tests at it.
 - Python ≥ 3.11 (helper scripts and their tests).
 - Node.js ≥ 22 (`web/.nvmrc` names the version CI uses) to build the UI
