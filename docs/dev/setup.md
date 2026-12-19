@@ -33,6 +33,9 @@ just test-e2e                   # browser tests (Playwright container, all brows
 `cargo install` puts binaries in `~/.cargo/bin`, which must be on `PATH`.
 `just check` first runs `just tools-check`, which fails at once and names
 any tool it needs that isn't on `PATH`, rather than after the long steps.
+CI runs `just check` in two parts on two machines: one runs every check
+with half of the tests, the other the rest of the tests
+(`SLATH_TEST_PARTITION=hash:2/2 just test` runs that half locally).
 
 The compatibility tests also need Docker (or Podman, via
 `SLATH_CONTAINER_ENGINE=podman`) for the SSH server fixture. Set

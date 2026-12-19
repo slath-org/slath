@@ -20,8 +20,15 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
+  # `just check` in two parts on two machines: the first runs every check
+  # and half of the tests, the second the other half, so the tests, the
+  # longest step, take half as long.
   check:
-    name: just check
+    name: just check (${{ matrix.part }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -40,6 +47,7 @@ jobs:
       # Queries are checked against the committed .sqlx/ data, not the live DB.
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://slath:slath@localhost:5432/slath
+      SLATH_TEST_PARTITION: hash:${{ matrix.part }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,7 +71,11 @@ jobs:
       - name: Install pinned jj versions
         run: just tools
       - run: just migrate
-      - run: just check
+      - if: matrix.part == 1
+        run: just check
+      # The tests embed the UI bundle, which `just check` builds first.
+      - if: matrix.part == 2
+        run: just web test
 
   # The browser tests' binaries, built once for the three shards. Line
   # tables instead of full debug info keep backtraces, and the binaries

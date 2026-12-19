@@ -113,8 +113,10 @@ clippy:
 
 # Run tests; pass extra nextest args, e.g. `just test -E 'test(name)'`.
 # Each run is recorded (.config/nextest-record.toml) for `just test-failed`.
+# SLATH_TEST_PARTITION (e.g. hash:1/2) runs only that part of the tests,
+# as CI does on two machines.
 test *ARGS:
-    cargo nextest run --user-config-file .config/nextest-record.toml --workspace --locked --no-tests=pass {{ARGS}}
+    cargo nextest run --user-config-file .config/nextest-record.toml --workspace --locked --no-tests=pass {{ if env("SLATH_TEST_PARTITION", "") != "" { "--partition " + env("SLATH_TEST_PARTITION", "") } else { "" } }} {{ARGS}}
 
 # Rerun only the tests that failed or didn't finish in the latest recorded
 # run (and tests added since), not the ones that passed.
