@@ -122,6 +122,18 @@
   </ul>
 </section>
 {%- endcall %}
+{%- call cat::example("Ready to merge: the reason says what no row does.") %}
+<section class="readiness tone-done" aria-labelledby="demo-ready-title">
+  <div class="readiness-head">
+    <span class="readiness-icon">{% call m::tone_icon(ctx, "done") %}{% endcall %}</span>
+    <div class="readiness-text">
+      <h2 id="demo-ready-title" class="readiness-title">Ready to merge</h2>
+      <p class="readiness-reason">Every requirement is met.</p>
+    </div>
+    <div class="readiness-action"><a class="button button-primary" href="#readiness">{% call m::icon(ctx, "git-merge") %}{% endcall %}Merge</a></div>
+  </div>
+</section>
+{%- endcall %}
 {%- endcall %}
 
 {%- call cat::entry("timeline", "Timeline", "Stable") %}

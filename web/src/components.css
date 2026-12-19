@@ -2458,7 +2458,10 @@ a.label-chip:hover {
   margin-block-start: var(--space-2);
 }
 .plan-criteria > .status-line {
+  flex-wrap: nowrap;
   align-items: flex-start;
+  gap: var(--space-1);
+  min-height: 0;
 }
 /* A bar beside its words in a section (a brief's coverage). */
 .section > .readiness-bar-track {

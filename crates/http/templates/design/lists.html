@@ -112,10 +112,19 @@
   <dt>Purpose</dt><dd>How the open merge requests of a part of a repository stand at a glance, such as a project's: one bar split by readiness, ready first, then blocking, waiting, and not checked yet.</dd>
   <dt>Markup</dt><dd><code>div.readiness-bar</code> with an <code>svg.readiness-bar-track</code> of one <code>rect.tone-*</code> per state that has merge requests, its width the state's share, then <code>p.readiness-bar-legend</code>: each state as an inline status line with its count ("2 ready"). The server computes the widths, so it needs no script and no inline style.</dd>
   <dt>Accessibility</dt><dd>The bar is decorative and hidden from screen readers; the legend says the same with icons and words, so color only adds to it.</dd>
+  <dt>Variants</dt><dd>Open merge requests by readiness; a plan's criteria by state (passed, failed, waiting, claimed only), over <code>ul.plan-criteria</code> of status lines. Where a sentence beside it says the counts already, such as a brief's coverage, <code>m::bar_track</code> draws the bar alone.</dd>
   <dt>Not for</dt><dd>One merge request's readiness (the readiness card); progress toward a goal (a milestone's <code>progress</code>).</dd>
 </dl>
 {%- call cat::example("Six open merge requests: two ready, one blocking, two waiting, one not checked yet.") %}
 {%- call m::readiness_bar(ctx, demo_bar) %}{% endcall %}
+{%- endcall %}
+{%- call cat::example("A plan's criteria in a details column: the bar of their states, then each as a status line; one only claimed, with a dashed circle.") %}
+{%- call m::readiness_bar(ctx, demo_bar) %}{% endcall %}
+<ul class="plain-list plan-criteria" aria-label="Criteria">
+  <li class="status-line tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span>Every example parses {% call m::evidence("Reported") %}{% endcall %} <span class="text-secondary">· ci/parser: passed</span></span></li>
+  <li class="status-line tone-waiting">{% call m::tone_icon(ctx, "waiting") %}{% endcall %}<span>The fuzzer runs an hour without a crash <span class="text-secondary">· ci/fuzz: no status yet</span></span></li>
+  <li class="status-line tone-unknown">{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Claimed only: </span><span>No new warnings {% call m::evidence("Claimed") %}{% endcall %}</span></li>
+</ul>
 {%- endcall %}
 {%- endcall %}
 

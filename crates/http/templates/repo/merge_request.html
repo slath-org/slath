@@ -533,7 +533,7 @@
     {%- call m::readiness_bar(ctx, pp.bar) %}{% endcall %}
     <ul class="plain-list plan-criteria" aria-label="Criteria">
       {%- for cr in pp.criteria %}
-      <li class="status-line tone-{{ cr.tone }}">{% if cr.tone == "unknown" %}{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Claimed only: </span>{% else %}{% call m::tone_icon(ctx, cr.tone) %}{% endcall %}{% endif %}<span>{{ cr.text }}{% if let Some(kind) = cr.chip %} {% call m::evidence(kind) %}{% endcall %}{% endif %}{% if !cr.note.is_empty() %} <span class="text-secondary">· {{ cr.note }}</span>{% endif %}</span></li>
+      <li class="status-line tone-{{ cr.tone }}">{% if cr.tone != "unknown" %}{% call m::tone_icon(ctx, cr.tone) %}{% endcall %}{% else %}{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Claimed only: </span>{% endif %}<span>{{ cr.text }}{% if let Some(kind) = cr.chip %} {% call m::evidence(kind) %}{% endcall %}{% endif %}{% if !cr.note.is_empty() %} <span class="text-secondary">· {{ cr.note }}</span>{% endif %}</span></li>
       {%- endfor %}
     </ul>
   </section>
