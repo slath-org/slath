@@ -212,7 +212,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Loading signs wait a moment before they show, so fast pages don't flicker; screen readers hear "Loading…" once when it takes longer.
 - A form that takes a while to send shows a spinner on its button and can't be sent twice.
 - File lists show placeholder bars while their last changes are computed, so the table doesn't jump when they arrive.
-- Menus, folded sections, button presses, and moves between pages have short transitions, with the top bar and side menu standing still; none when your device asks for reduced motion.
+- Menus, folded sections, button presses, and moves between pages have short transitions, the new page's content settling in quickly while the top bar and side menu stay as they are; none when your device asks for reduced motion.
 - Code in meta lines, status lines, and hints is a step smaller, so it no longer looks bigger than the text around it.
 - Form buttons leave out what their heading already says (Save under Assignees, Create under New token); screen readers still hear the whole action.
 - Actions in page headings show short words: Edit, Close, Reopen instead of an icon alone or "Close merge request".

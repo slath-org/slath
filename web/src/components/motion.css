@@ -45,53 +45,15 @@
     scale: 0.97;
   }
 
-  /* Moving to another page inside the frame cross-fades the page's body
-     (view transitions, where the browser has them; nav.ts turns them off
-     under reduced motion). The top bar and the
-     side menu are captured apart and don't animate, and nothing is left
-     in the whole-page snapshot but the background: a cross-fade of the
-     whole page shifted it, bar and menu too, by a few pixels while it
-     ran, as its old and new snapshots didn't line up. */
-  .site-header {
-    view-transition-name: site-header;
-  }
-  /* A transition name makes the top bar a stacking context of its own:
-     it stays above the page, so its menus open over the page's parts. */
-  .site-header {
-    position: relative;
-    z-index: 40;
-  }
-  .app-sidebar {
-    view-transition-name: side-menu;
-  }
+  /* Moving to another page inside the frame: the new page's content is
+     there at once and settles in from a little transparent, quickly; the
+     top bar and the side menu don't change. No view transition: its
+     cross-fade showed both pages for a while and held rendering for its
+     snapshots, which felt sluggish. */
   .app-main {
-    view-transition-name: page;
-  }
-  ::view-transition-group(root),
-  ::view-transition-old(root),
-  ::view-transition-new(root),
-  ::view-transition-group(site-header),
-  ::view-transition-new(site-header),
-  ::view-transition-group(side-menu),
-  ::view-transition-new(side-menu) {
-    animation: none;
-  }
-  /* They show their new state at once (the side menu's current place). */
-  ::view-transition-old(site-header),
-  ::view-transition-old(side-menu) {
-    display: none;
-  }
-  /* The old page fades out where it was and the new one in where it is;
-     its box takes the new size at once instead of morphing. */
-  ::view-transition-group(page) {
-    animation: none;
-  }
-  ::view-transition-old(page),
-  ::view-transition-new(page) {
-    animation-duration: var(--motion-normal);
-    /* They inherit their fill mode from their group, whose animation is
-       off: without this, the faded-out old page showed again for the
-       transition's last frame. */
-    animation-fill-mode: both;
+    transition: opacity var(--motion-fast) ease-out;
+    @starting-style {
+      opacity: 0.6;
+    }
   }
 }

@@ -21,9 +21,9 @@ to your account, so they follow you to every device you sign in on.
 - **Keyboard shortcuts**: All, or Only with Ctrl or ⌘. See
   [Keyboard shortcuts](#keyboard-shortcuts).
 
-Menus, folded sections, and buttons have small transitions, and moving to
-another page fades its content over while the top bar and side menu stay
-still. If your device asks for reduced motion, Slath shows every
+Menus, folded sections, and buttons have small transitions, and a new
+page's content settles in quickly while the top bar and side menu stay as
+they are. If your device asks for reduced motion, Slath shows every
 change at once instead; loading signs still appear, standing still.
 
 ## Time zones
