@@ -38,6 +38,10 @@ pub struct Outcome {
     /// The conditions that chose it, over the changes in it.
     pub reasons: Vec<Reason>,
     pub changes: Vec<ChangeTier>,
+    /// Every tier of the protection by name, the most demanding first,
+    /// for pages that draw where this one stands; not in the API.
+    #[serde(skip)]
+    pub ladder: Vec<String>,
 }
 
 /// What the tiers make of a merge request's requirements.
@@ -500,6 +504,7 @@ impl Services {
             .unwrap_or(eff.required_approvals);
         applied.requirement = Some(met("tier", reason(&selected, &top)));
         applied.outcome = Some(Outcome {
+            ladder: list.iter().map(|t| t.name.clone()).collect(),
             name: top.name.clone(),
             reasons: selected
                 .iter()

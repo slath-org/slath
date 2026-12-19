@@ -2136,6 +2136,13 @@ h1 > bdi code,
   color: var(--accent-fg);
   font-weight: var(--weight-semibold);
 }
+/* The review tier's row: its words, then the ladder of tiers. */
+.requirement-tier {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
 .role-ladder-none {
   display: inline-flex;
   align-items: center;

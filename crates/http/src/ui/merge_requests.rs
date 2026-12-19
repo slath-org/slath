@@ -1636,6 +1636,9 @@ struct Card {
     skipped: Vec<String>,
     /// Whom it waits on, oldest first (Weave: WaitChip).
     waiting: Vec<WaitChip>,
+    /// The review tiers of the protection, the most demanding first, and
+    /// the one that applies, for the tier row's ladder.
+    tier_ladder: Vec<(String, bool)>,
 }
 
 /// One party a merge request waits on, with how long as words and as a
@@ -1696,6 +1699,7 @@ impl Card {
         r.tone != "done"
             || (r.key == "approvals" && !self.unviewed.is_empty())
             || (r.key == "owners" && !self.owner_areas.is_empty())
+            || (r.key == "tier" && !self.tier_ladder.is_empty())
     }
 
     /// The met requirements folded into one row.
@@ -1843,6 +1847,14 @@ fn card(
         .as_ref()
         .map(|o| o.areas.clone())
         .unwrap_or_default();
+    // The tier says how much review the changes need, so it keeps a row
+    // of its own with the ladder of tiers, the applied one filled.
+    let tier_ladder: Vec<(String, bool)> = mb
+        .tier
+        .as_ref()
+        .filter(|t| t.ladder.len() > 1)
+        .map(|t| t.ladder.iter().map(|n| (n.clone(), *n == t.name)).collect())
+        .unwrap_or_default();
     let done = |headline: String, reason: String, action| Card {
         headline,
         reason,
@@ -1858,6 +1870,7 @@ fn card(
         owner_areas: owner_areas.clone(),
         skipped: skipped.clone(),
         waiting: Vec::new(),
+        tier_ladder: tier_ladder.clone(),
     };
     match m.state.as_str() {
         "merged" => {
@@ -1960,6 +1973,7 @@ fn card(
         owner_areas,
         skipped,
         waiting: Vec::new(),
+        tier_ladder,
     }
 }
 
@@ -5522,6 +5536,7 @@ mod tests {
             owner_areas: Vec::new(),
             skipped: Vec::new(),
             waiting: Vec::new(),
+            tier_ladder: Vec::new(),
         }
     }
 

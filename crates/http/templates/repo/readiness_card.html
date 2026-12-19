@@ -51,7 +51,11 @@
     {%- let coverage = r.key == "approvals" && !h.card.unviewed.is_empty() %}
     {%- let areas = r.key == "owners" && !h.card.owner_areas.is_empty() %}
     <li class="requirement tone-{{ r.tone }}">
-      {%- if r.tone == "done" && !coverage && !areas %}
+      {%- if r.key == "tier" && !h.card.tier_ladder.is_empty() %}
+      {#- The tiers from the most demanding, the applied one filled; the
+          reason says it in words. #}
+      {% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span class="requirement-tier"><span>{{ r.reason }}</span><span class="role-ladder-steps" aria-hidden="true">{% for (name, on) in h.card.tier_ladder %}<span class="role-step{% if *on %} is-on{% endif %}">{{ name }}</span>{% endfor %}</span></span>
+      {%- else if r.tone == "done" && !coverage && !areas %}
       {% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}</span>
       {%- else %}
       <details{% if coverage && h.card.all_unviewed && !card_top %} open{% endif %}>

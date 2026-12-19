@@ -1359,9 +1359,10 @@ Each change of a merge request gets the first tier whose conditions hold
 for its own diff; a revision reviewed as a whole is one unit. The merge
 request's tier is the most demanding of its changes'. Each change needs
 its own tier's approvals, so in a stack of a docs change and a migration,
-the docs change needs nobody and the migration two people. The merge box
-says which tier applies and why: "Review tier: high, as lmnopqrs changes
-migration; the other changes: docs."
+the docs change needs nobody and the migration two people. The readiness
+card says which tier applies and why, in a row of its own: "Review tier:
+high, as lmnopqrs changes migration; the other changes: docs.", with the
+tiers below it from the most demanding, the applied one filled.
 
 Conditions:
 

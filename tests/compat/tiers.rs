@@ -284,6 +284,26 @@ fn conf_review_20_tiers_without_people_never_cover_sensitive_paths() {
     );
     assert!(m["mergeable"].as_bool().unwrap(), "{m}");
     assert_eq!(m["review"], "none");
+    // The readiness card keeps the tier's row, with the ladder of tiers
+    // from the most demanding and the applied one filled.
+    let page = s
+        .login("alice", slath_tests::server::PASSWORD)
+        .get(&guide)
+        .body;
+    let (_, row) = page
+        .split_once(r#"<span class="requirement-tier">"#)
+        .unwrap_or_else(|| panic!("no tier row: {page}"));
+    let row = row.split_once("</li>").unwrap().0;
+    assert!(
+        row.contains("Review tier: docs, as it changes only docs."),
+        "{row}"
+    );
+    assert!(
+        row.contains(
+            r#"<span class="role-step">standard</span><span class="role-step is-on">docs</span>"#
+        ),
+        "{row}"
+    );
 
     // Agent instructions are sensitive: never without a person.
     stack(

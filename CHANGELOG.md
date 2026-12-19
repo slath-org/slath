@@ -202,6 +202,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- The readiness card keeps the review tier in a row of its own, with the repository's tiers drawn as steps and the applied one filled.
 - A merge request's Plan panel shows each criterion as passed, failed, waiting, or claimed only, with a bar of the counts.
 - A brief shows how many changed hunks its items point at as a bar beside the words.
 - A merge request's readiness card no longer repeats the first missing requirement above its row; the headline and strip lead.
