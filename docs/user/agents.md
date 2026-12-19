@@ -280,7 +280,9 @@ curl -H "Authorization: Bearer $TASK_TOKEN" -H 'Content-Type: application/json' 
   protection rule on that fact can ask for a person's approval). Criteria
   with a `context` join the required checks of the order's merge
   requests, on top of branch protection's. Criteria without one show as
-  the author's claim.
+  the author's claim. The merge request's **Plan** panel shows each
+  criterion's state (passed, failed, waiting for its check, or claimed
+  only) and a bar of how many are in each.
 - **Limits:** `paths` must lie inside the order's own `scope`, if it has
   one; a plan can't widen it. Text is refused if it contains a secret.
 - **Discussing it:** plan versions and approvals appear in the issue's (or

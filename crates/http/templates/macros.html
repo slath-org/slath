@@ -22,15 +22,21 @@
     count with its tone's icon and words, so color only adds to them. -#}
 {%- macro readiness_bar(ctx, bar) -%}
 <div class="readiness-bar">
-  <svg class="readiness-bar-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    {%- for sg in bar.segments %}<rect class="tone-{{ sg.tone }}" x="{{ sg.x }}" y="-1" width="{{ sg.width }}" height="3"></rect>{% endfor -%}
-  </svg>
+  {%- call bar_track(bar) %}{% endcall %}
   <p class="readiness-bar-legend">
     {%- for sg in bar.segments %}
     <span class="status-line status-inline tone-{{ sg.tone }}">{% if sg.tone == "unknown" %}{% call icon(ctx, "circle-dashed") %}{% endcall %}{% else %}{% call tone_icon(ctx, sg.tone) %}{% endcall %}{% endif %}<span>{{ sg.words }}</span></span>
     {%- endfor %}
   </p>
 </div>
+{%- endmacro -%}
+{#- The bar of a ReadinessBar alone, for a place whose words already say
+    its counts (a brief's coverage). It only repeats them, so screen
+    readers skip it. -#}
+{%- macro bar_track(bar) -%}
+<svg class="readiness-bar-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  {%- for sg in bar.segments %}<rect class="tone-{{ sg.tone }}" x="{{ sg.x }}" y="-1" width="{{ sg.width }}" height="3"></rect>{% endfor -%}
+</svg>
 {%- endmacro -%}
 {#- Change graph (Weave: graph primitives). A node's mark on the rail:
     a rounded square for a change, a circle for a commit, whatever tool

@@ -137,18 +137,26 @@ pub(crate) struct ReadinessBar {
 impl ReadinessBar {
     /// The bar of `c`; no segments when nothing is open.
     pub(crate) fn new(c: slath_service::projects::ReadinessCounts) -> Self {
-        let total = c.total();
-        let mut segments = Vec::new();
-        let mut x = 0.0;
-        for (tone, n, what) in [
+        Self::of(&[
             ("done", c.ready, "ready"),
             ("blocking", c.blocking, "blocking"),
             ("waiting", c.waiting, "waiting"),
             ("unknown", c.unknown, "not checked yet"),
-        ] {
+        ])
+    }
+
+    /// A bar of counts, each a tone, a number, and what it counts
+    /// ("passed"), in the order given; counts of 0 have no segment, and
+    /// no count gives no segments.
+    pub(crate) fn of(counts: &[(&'static str, i64, &str)]) -> Self {
+        let total: i64 = counts.iter().map(|c| c.1.max(0)).sum();
+        let mut segments = Vec::new();
+        let mut x = 0.0;
+        for &(tone, n, what) in counts {
             if n <= 0 || total <= 0 {
                 continue;
             }
+            #[allow(clippy::cast_precision_loss)] // counts of a page's items
             let width = n as f64 * 100.0 / total as f64;
             segments.push(BarSegment {
                 tone,

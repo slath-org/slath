@@ -113,8 +113,20 @@ pub struct PlanPanel {
     pub href: String,
     pub order: i32,
     pub version: i32,
-    /// Each criterion's text, evidence chip, and what its check says.
-    pub criteria: Vec<(String, Option<&'static str>, String)>,
+    /// Each criterion's text, evidence chip, what its check says, and
+    /// its tone: `done` passed, `blocking` failed, `waiting` no result
+    /// yet, `unknown` only claimed (no check).
+    pub criteria: Vec<CriterionRow>,
+    /// The criteria by tone, as a bar (Weave: ReadinessBar).
+    pub(crate) bar: super::projects::ReadinessBar,
+}
+
+/// One criterion of the Plan panel.
+pub struct CriterionRow {
+    pub text: String,
+    pub chip: Option<&'static str>,
+    pub note: String,
+    pub tone: &'static str,
 }
 
 /// The Plan panel of `m`, given its head's `statuses`; `None` unless its
@@ -131,32 +143,43 @@ pub async fn plan_panel(
     if v.criteria.is_empty() {
         return Ok(None);
     }
-    let criteria = v
+    let criteria: Vec<CriterionRow> = v
         .criteria
         .iter()
         .map(|c| {
             let text = slath_markup::reveal_hidden(&c.text).into_owned();
-            match &c.context {
-                None => (text, Some("Claimed"), String::new()),
+            let (chip, note, tone) = match &c.context {
+                None => (Some("Claimed"), String::new(), "unknown"),
                 Some(ctx) => match statuses.iter().find(|s| &s.context == ctx) {
-                    Some(s) => (
-                        text,
-                        Some("Reported"),
-                        format!(
-                            "{ctx}: {}",
-                            match s.state.as_str() {
-                                "success" => "passed",
-                                "failure" => "failed",
-                                "error" => "error",
-                                _ => "pending",
-                            }
-                        ),
-                    ),
-                    None => (text, None, format!("{ctx}: no status yet")),
+                    Some(s) => {
+                        let (word, tone) = match s.state.as_str() {
+                            "success" => ("passed", "done"),
+                            "failure" => ("failed", "blocking"),
+                            "error" => ("error", "blocking"),
+                            _ => ("pending", "waiting"),
+                        };
+                        (Some("Reported"), format!("{ctx}: {word}"), tone)
+                    }
+                    None => (None, format!("{ctx}: no status yet"), "waiting"),
                 },
+            };
+            CriterionRow {
+                text,
+                chip,
+                note,
+                tone,
             }
         })
         .collect();
+    let count = |tone: &str| {
+        i64::try_from(criteria.iter().filter(|c| c.tone == tone).count()).unwrap_or(i64::MAX)
+    };
+    let bar = super::projects::ReadinessBar::of(&[
+        ("done", count("done"), "passed"),
+        ("blocking", count("blocking"), "failed"),
+        ("waiting", count("waiting"), "waiting"),
+        ("unknown", count("unknown"), "claimed only"),
+    ]);
     Ok(Some(PlanPanel {
         href: format!(
             "/{}/{}/work-orders/{order}#plan-v{}",
@@ -165,6 +188,7 @@ pub async fn plan_panel(
         order,
         version: v.plan.version,
         criteria,
+        bar,
     }))
 }
 

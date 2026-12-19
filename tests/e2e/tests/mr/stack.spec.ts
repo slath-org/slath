@@ -296,6 +296,12 @@ test("conf_agent_17_a_merge_request_brief_is_written_on_its_page", async ({ page
   const brief = page.getByRole("region", { name: "Brief", exact: true });
   await expect(brief).toContainText(why);
   await expect(brief).toContainText("Items point at 1 of 2 changed hunks");
+  // A bar beside the words: one part pointed at, one not, hidden from
+  // screen readers, which hear the words.
+  const bar = brief.locator("svg.readiness-bar-track");
+  await expect(bar).toHaveAttribute("aria-hidden", "true");
+  await expect(bar.locator("rect.tone-done")).toHaveAttribute("width", "50.000");
+  await expect(bar.locator("rect.tone-unknown")).toHaveAttribute("width", "50.000");
   await expectAccessible(page);
   // Its place leads to the whole diff, where the other hunk says so.
   await tapOrClick(page, brief.getByRole("link", { name: `mrbrief-${p}-two.md` }));

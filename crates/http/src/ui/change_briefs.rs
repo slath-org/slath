@@ -49,6 +49,21 @@ pub struct CoverageView {
     places: Vec<slath_service::brief_schema::HunkPlace>,
 }
 
+impl CoverageView {
+    /// The hunks pointed at and the others, as a bar beside the words.
+    pub(crate) fn bar(&self) -> super::projects::ReadinessBar {
+        let n = |v: usize| i64::try_from(v).unwrap_or(i64::MAX);
+        super::projects::ReadinessBar::of(&[
+            ("done", n(self.covered), "pointed at"),
+            (
+                "unknown",
+                n(self.hunks.saturating_sub(self.covered)),
+                "not pointed at",
+            ),
+        ])
+    }
+}
+
 /// The most uncovered hunks the brief lists by name.
 const UNCOVERED_LISTED: usize = 10;
 

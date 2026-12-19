@@ -7,6 +7,7 @@
 //! with a status context join the merge requests' required checks.
 
 use serde_json::{Value, json};
+use slath_tests::server::PASSWORD;
 
 use crate::work_orders::{World, claimed_with, events, url_with, wait_revisions};
 
@@ -333,6 +334,35 @@ fn conf_agent_18_the_approved_plan_sets_scope_facts_and_required_checks() {
     assert_eq!(f["outside_scope"], json!(["wo-1-fix"]), "{f}");
     assert_eq!(f["scope_source"], "plan", "{f}");
     assert!(required().contains("agent/parser"), "{}", required());
+    // The merge request's Plan panel: a bar of the criteria by state,
+    // then each criterion as a status line: the one with a check waits
+    // for it, the one without is only claimed.
+    let page =
+        w.s.login("alice", PASSWORD)
+            .get(&format!("/alice/demo/merge-requests/{n}"))
+            .body;
+    let (_, panel) = page
+        .split_once(r#"id="side-plan""#)
+        .unwrap_or_else(|| panic!("no Plan panel: {page}"));
+    let panel = panel.split_once("</section>").unwrap().0;
+    assert!(panel.contains(r#"class="readiness-bar""#), "{panel}");
+    assert!(
+        panel.contains("1 waiting") && panel.contains("1 claimed only"),
+        "{panel}"
+    );
+    let line = |text: &str| {
+        panel
+            .split(r#"<li class="status-line tone-"#)
+            .find(|l| l.contains(text))
+            .unwrap_or_else(|| panic!("no criterion {text:?}: {panel}"))
+            .to_owned()
+    };
+    let checked = line("The parser accepts every example");
+    assert!(checked.starts_with("waiting"), "{checked}");
+    assert!(checked.contains("agent/parser: no status yet"), "{checked}");
+    let claimed = line("No new warnings");
+    assert!(claimed.starts_with("unknown"), "{claimed}");
+    assert!(claimed.contains("Claimed only: "), "{claimed}");
 
     // A newer version waits; the approved one still applies.
     assert_eq!(

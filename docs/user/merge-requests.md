@@ -318,8 +318,8 @@ per line: a file (`src/a.rs`), lines (`src/a.rs:10-20`), or removed lines
 links it to its hunk. **Places in this diff**, above the items, lists them
 all: each file and the lines of its hunks. As you type in Points at, the
 matching ones are suggested (Down shows them all on an empty line; Enter,
-Tab, or a tap takes one). Once an item points at the code, the brief also says
-how many changed hunks its items point at and lists the others, whose
+Tab, or a tap takes one). Once an item points at the code, the brief also says,
+in words and as a bar, how many changed hunks its items point at, and lists the others, whose
 headers in the diff say **No brief item points here**. That's the author's
 claim of what the brief covers, not a check of the code, and no
 requirement uses it.

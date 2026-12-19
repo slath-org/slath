@@ -2442,6 +2442,21 @@ a.label-chip:hover {
   margin: 0;
   font-size: var(--text-sm);
 }
+/* A plan's criteria: one status line each, the icon on the first line
+   of a criterion that wraps. */
+.plan-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+}
+.plan-criteria > .status-line {
+  align-items: flex-start;
+}
+/* A bar beside its words in a section (a brief's coverage). */
+.section > .readiness-bar-track {
+  margin-block-start: var(--space-2);
+}
 /* In a list row (a project's open work), the bar stays short. */
 .item-meta .readiness-bar-track {
   max-inline-size: 12rem;

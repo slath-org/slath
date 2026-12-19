@@ -202,6 +202,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- A merge request's Plan panel shows each criterion as passed, failed, waiting, or claimed only, with a bar of the counts.
+- A brief shows how many changed hunks its items point at as a bar beside the words.
 - A merge request's readiness card no longer repeats the first missing requirement above its row; the headline and strip lead.
 - Merge request list rows grouped by readiness no longer repeat their group's heading, such as "Approval required".
 - Empty details of a merge request or issue (checks, reviewers, assignees, labels, milestone) share one line instead of a section each.

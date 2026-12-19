@@ -530,9 +530,10 @@
   <section class="details-section" aria-labelledby="side-plan">
     <h2 id="side-plan" class="details-heading">Plan</h2>
     <p><a href="{{ pp.href }}">Plan v{{ pp.version }}</a> of work order {{ pp.order }}, approved</p>
-    <ul class="plain-list">
-      {%- for (text, chip, note) in pp.criteria %}
-      <li>{{ text }}{% if let Some(kind) = chip %} {% call m::evidence(kind) %}{% endcall %}{% endif %}{% if !note.is_empty() %} · {{ note }}{% endif %}</li>
+    {%- call m::readiness_bar(ctx, pp.bar) %}{% endcall %}
+    <ul class="plain-list plan-criteria" aria-label="Criteria">
+      {%- for cr in pp.criteria %}
+      <li class="status-line tone-{{ cr.tone }}">{% if cr.tone == "unknown" %}{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Claimed only: </span>{% else %}{% call m::tone_icon(ctx, cr.tone) %}{% endcall %}{% endif %}<span>{{ cr.text }}{% if let Some(kind) = cr.chip %} {% call m::evidence(kind) %}{% endcall %}{% endif %}{% if !cr.note.is_empty() %} <span class="text-secondary">· {{ cr.note }}</span>{% endif %}</span></li>
       {%- endfor %}
     </ul>
   </section>
