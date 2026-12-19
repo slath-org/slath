@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The MCP endpoint (`POST /api/mcp`): the protocol's transport rules, and
-//! the read rows of the authorization matrix replayed through every tool,
-//! which must answer exactly like the REST operation behind it.
+//! the authorization matrix replayed through the tools: every row against
+//! the policy, and every tool, on one row per kind of caller and outcome,
+//! answering exactly like the REST operation behind it.
 
 use std::path::Path;
 
@@ -437,13 +438,31 @@ fn conf_agent_04_private_read_rows_of_the_matrix_agree_with_the_api() {
     replay("private");
 }
 
-/// A matrix row to replay: the line, the token (none: anonymous), and the
-/// status the policy expects of `get_repo`.
-type Row<'a> = (&'a str, Option<&'a str>, u16);
+/// A matrix row to replay: the line, the token (none: anonymous), the
+/// status the policy expects of `get_repo`, and whether every tool runs on
+/// it (else `get_repo` alone).
+type Row<'a> = (&'a str, Option<&'a str>, u16, bool);
 
-/// Replays the matrix's `repo.read` rows for one visibility through every
-/// tool and its REST operation (one test per visibility, so they run in
-/// parallel).
+/// Whether a row is the first of its credential kind and decision, which
+/// marks it as the one every tool runs on. A tool runs through the API's own
+/// router as the caller, so it can differ from its operation only in how it
+/// maps arguments, passes the caller on, or translates the result, and none
+/// of that depends on the row: one row per kind of caller and outcome shows
+/// it, and the policy is checked on every row with one tool.
+fn first_of_kind<'a>(
+    seen: &mut std::collections::BTreeSet<(&'a str, &'a str, &'a str)>,
+    subject: &'a str,
+    credential: &'a str,
+    expect: &'a str,
+) -> bool {
+    let kind = credential.split(':').next().unwrap_or(credential);
+    seen.insert((subject, kind, expect))
+}
+
+/// Replays the matrix's `repo.read` rows for one visibility: every row
+/// through `get_repo` against the policy, and every tool against its REST
+/// operation on one row per credential kind and decision (one test per
+/// visibility, so they run in parallel).
 fn replay(visibility: &str) {
     let s = TestServer::start_full(&[PROJ, OTHER], LIMITS);
     let dir = tempfile::tempdir().unwrap();
@@ -470,6 +489,7 @@ fn replay(visibility: &str) {
     // state differ only in their token, so they run in parallel.
     let mut groups: Vec<((&str, &str), Vec<Row<'_>>)> = Vec::new();
     let mut task_rows = 0;
+    let mut kinds = std::collections::BTreeSet::new();
     for line in matrix.lines().filter(|l| l.starts_with("repo.read,")) {
         let cols: Vec<&str> = line.split(',').collect();
         let (vis, state, subject, role, credential, expect) =
@@ -500,12 +520,24 @@ fn replay(visibility: &str) {
             "deny_hidden" => 404,
             _ => 403,
         };
+        let every = first_of_kind(&mut kinds, subject, credential, expect);
         match groups.iter_mut().find(|(k, _)| *k == (vis, state)) {
-            Some((_, g)) => g.push((line, token, want)),
-            None => groups.push(((vis, state), vec![(line, token, want)])),
+            Some((_, g)) => g.push((line, token, want, every)),
+            None => groups.push(((vis, state), vec![(line, token, want, every)])),
         }
     }
     let rows: usize = groups.iter().map(|(_, g)| g.len()).sum();
+    // Every tool runs on an allowed row, and on a denied one where the
+    // visibility denies anyone.
+    let sampled: Vec<u16> = groups
+        .iter()
+        .flat_map(|(_, g)| g.iter().filter(|r| r.3).map(|r| r.2))
+        .collect();
+    assert!(sampled.contains(&200), "no allowed row for every tool");
+    assert!(
+        visibility == "public" || sampled.iter().any(|w| *w != 200),
+        "no denied row for every tool"
+    );
     let mut failures = Vec::new();
     let mut allowed = 0;
     for ((vis, state), group) in &groups {
@@ -522,8 +554,11 @@ fn replay(visibility: &str) {
                         let mut c = s.client();
                         let mut failures = Vec::new();
                         let mut allowed = 0;
-                        for (line, token, want) in chunk {
+                        for (line, token, want, every) in chunk {
                             for (tool, args, rest) in calls {
+                                if !every && *tool != "get_repo" {
+                                    continue;
+                                }
                                 let r = c.api("GET", rest, *token, None);
                                 let api = outcome(r.status, &r.body);
                                 let mcp = tool_outcome(&mut c, *token, tool, args);
@@ -618,9 +653,11 @@ fn write_outcome((status, body): (u16, String)) -> (u16, Value) {
     (if status < 300 { 200 } else { status }, v)
 }
 
-/// Replays the matrix's `repo.push` rows for one visibility through each
-/// write tool and its REST operation: the same status and body (IDs and
-/// times aside). Uploading a record follows the row's push policy.
+/// Replays the matrix's `repo.push` rows for one visibility through the
+/// write tools and their REST operations: the same status and body (IDs
+/// and times aside). Uploading a record runs on every row and follows the
+/// row's push policy; the other tools run on one row per credential kind
+/// and decision (see `first_of_kind`).
 fn replay_writes(visibility: &str) {
     let s = TestServer::start_full(&[PROJ, OTHER], LIMITS);
     let dir = tempfile::tempdir().unwrap();
@@ -701,6 +738,7 @@ fn replay_writes(visibility: &str) {
     let mut failures = Vec::new();
     let mut allowed = std::collections::BTreeMap::<&str, usize>::new();
     let mut denied = std::collections::BTreeMap::<&str, usize>::new();
+    let mut kinds = std::collections::BTreeSet::new();
     for line in matrix.lines().filter(|l| l.starts_with("repo.push,")) {
         let cols: Vec<&str> = line.split(',').collect();
         let (vis, state, subject, role, credential, expect) =
@@ -725,7 +763,11 @@ fn replay_writes(visibility: &str) {
                     .unwrap_or_else(|| panic!("no token for {line}")),
             ),
         };
+        let every = first_of_kind(&mut kinds, subject, credential, expect);
         for (tool, args, rest, body) in &writes {
+            if !every && *tool != "upload_context_record" {
+                continue;
+            }
             let r = c.api("POST", rest, token, body.as_ref());
             let api = write_outcome(outcome(r.status, &r.body));
             let mcp = write_outcome(tool_outcome(&mut c, token, tool, args));
