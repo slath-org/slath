@@ -33,6 +33,23 @@ test.describe("without a reduced-motion preference", () => {
     await expect(page.locator("details.account-menu .menu-panel")).toHaveCSS("opacity", "1");
   });
 
+  test("the_account_menu_opens_over_the_page", async ({ page }) => {
+    await signIn(page, USERS.alice);
+    await page.goto("/alice/demo/merge-requests/1");
+    const menu = page.locator("details.account-menu");
+    await menu.locator("summary").click();
+    // Each of its entries is what's on top where it shows.
+    for (const name of ["Settings", "Sign out"]) {
+      const item = menu.getByRole(name === "Settings" ? "link" : "button", { name, exact: true });
+      const box = (await item.boundingBox())!;
+      const onTop = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest("details.account-menu") !== null,
+        [box.x + box.width / 2, box.y + box.height / 2],
+      );
+      expect(onTop, `${name} is covered`).toBe(true);
+    }
+  });
+
   test("moving_to_another_page_moves_nothing_that_stays", async ({ page }) => {
     test.skip(!!test.info().project.use.hasTouch, "the side menu is a drawer there");
     await signIn(page, USERS.alice);
@@ -74,6 +91,10 @@ test.describe("without a reduced-motion preference", () => {
       ["site-header", "side-menu"].map((n) => getComputedStyle(document.documentElement, `::view-transition-old(${n})`).display),
     );
     expect(hidden).toEqual(["none", "none"]);
+    // The old page keeps its faded-out state to the end, so it doesn't
+    // show again on the transition's last frame.
+    const fill = await page.evaluate(() => getComputedStyle(document.documentElement, "::view-transition-old(page)").animationFillMode);
+    expect(fill).toBe("both");
     // The new page is captured at the top, where it stays: no scroll
     // inside the swap moves the snapshots (htmx's own scroll for boosted
     // swaps once shifted them by a few pixels, then jumped back).

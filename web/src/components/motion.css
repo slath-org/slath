@@ -55,6 +55,12 @@
   .site-header {
     view-transition-name: site-header;
   }
+  /* A transition name makes the top bar a stacking context of its own:
+     it stays above the page, so its menus open over the page's parts. */
+  .site-header {
+    position: relative;
+    z-index: 40;
+  }
   .app-sidebar {
     view-transition-name: side-menu;
   }
@@ -83,5 +89,9 @@
   ::view-transition-old(page),
   ::view-transition-new(page) {
     animation-duration: var(--motion-normal);
+    /* They inherit their fill mode from their group, whose animation is
+       off: without this, the faded-out old page showed again for the
+       transition's last frame. */
+    animation-fill-mode: both;
   }
 }
