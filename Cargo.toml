@@ -42,7 +42,7 @@ hkdf = "0.13"
 hmac = "0.13"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 png = "0.18"
-nix = { version = "0.31", default-features = false, features = ["signal", "process", "user"] }
+nix = { version = "0.32", default-features = false, features = ["signal", "process", "user"] }
 percent-encoding = "2.3"
 proptest = "1.12"
 regex = { version = "1.13", default-features = false, features = ["std", "perf", "unicode-perl"] }
