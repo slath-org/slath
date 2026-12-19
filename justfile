@@ -186,7 +186,7 @@ tools-check:
         command -v "$t" >/dev/null || missing+=("$t")
     done
     if [ ${#missing[@]} -gt 0 ]; then
-        echo "not on PATH: ${missing[*]}. Run 'just setup' and put ~/.cargo/bin on PATH (Node 24 for npm; curl and jq from your system packages; see docs/dev/setup.md)." >&2
+        echo "not on PATH: ${missing[*]}. Run 'just setup' and put ~/.cargo/bin on PATH (Node.js from web/.nvmrc for npm; curl and jq from your system packages; see docs/dev/setup.md)." >&2
         exit 1
     fi
 

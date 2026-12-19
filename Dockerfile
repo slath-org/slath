@@ -13,7 +13,7 @@ ARG DEBIAN=trixie
 ARG GIT_VERSION=2.56.1
 
 # --- UI bundle ----------------------------------------------------------------
-FROM docker.io/library/node:24-${DEBIAN}-slim AS web
+FROM docker.io/library/node:26-${DEBIAN}-slim AS web
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
