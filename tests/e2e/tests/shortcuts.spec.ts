@@ -54,12 +54,16 @@ test("conf_design_02_shortcut_list_opens_by_key_and_button", async ({ page }) =>
 test("conf_design_02_shortcut_list_names_the_editors_shortcuts", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/issues/new");
-  await tapOrClick(page, page.getByRole("button", { name: "Shortcuts" }).first());
-  const help = page.getByRole("dialog", { name: "Editor shortcuts" });
-  await expect(help).toBeVisible();
-  const keys = await help.locator("td").allTextContents();
-  await page.keyboard.press("Escape");
+  // The editor has no help button of its own: its tools show their keys,
+  // and the page's list names them all.
+  const editor = page.locator("slath-editor").first();
+  await expect(editor.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Shortcuts" })).toHaveCount(0);
+  const keys = await editor.locator(".editor-tool[aria-keyshortcuts]").evaluateAll((bs) =>
+    bs.map((b) => (b.getAttribute("aria-keyshortcuts") ?? "").replace(/Control/g, "Ctrl")),
+  );
+  expect(keys.length).toBeGreaterThan(0);
   const listed = await page.locator("#shortcuts kbd").allTextContents();
-  // Every key combination of the editor's own help is in the list.
-  for (const k of keys.filter((k) => /^(Ctrl|Tab)/.test(k))) expect(listed).toContain(k);
+  for (const k of keys) expect(listed).toContain(k);
+  for (const k of ["Ctrl+Enter", "Tab", "@"]) expect(listed).toContain(k);
 });

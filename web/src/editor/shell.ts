@@ -3,7 +3,7 @@
 //
 // The <slath-editor> shell around a Markdown <textarea>. The textarea stays
 // the form field and works without JavaScript (as plain text); this adds a toolbar
-// (role=toolbar, roving tabindex), shortcuts with a help dialog, Write and
+// (role=toolbar, roving tabindex), shortcuts (listed in the page's `?` list), Write and
 // Preview tabs (the preview is the server's renderer), a rich-text and a
 // source mode (each loaded on demand), reference suggestions, attachment
 // upload by button, paste, and drop, short references for pasted links to
@@ -20,7 +20,8 @@ import type { Command, Mode } from "./mode";
 interface Action {
   command: Command;
   label: string;
-  /** Shown in the help dialog and as aria-keyshortcuts. */
+  /** Shown in the tool's tooltip and as aria-keyshortcuts; the page's
+   *  keyboard shortcuts list (`?`) names them all. */
   keys: string;
   icon: string;
   match: (e: KeyboardEvent) => boolean;
@@ -154,9 +155,7 @@ export async function mount(host: HTMLElement): Promise<void> {
   const modeButton = el("button", "button button-quiet editor-mode");
   modeButton.type = "button";
   modeButton.textContent = host.dataset.mode === "source" ? "Rich text" : "Markdown";
-  const helpButton = el("button", "button button-quiet editor-help-button", "Shortcuts");
-  helpButton.type = "button";
-  bar.append(tabs, toolbar, modeButton, helpButton);
+  bar.append(tabs, toolbar, modeButton);
 
   const writePanel = el("div", "editor-write");
   writePanel.id = `editor-${n}-write`;
@@ -179,39 +178,10 @@ export async function mount(host: HTMLElement): Promise<void> {
   fileInput.multiple = true;
   fileInput.hidden = true;
 
-  // Help dialog.
-  const help = el("dialog", "dialog editor-help");
-  help.setAttribute("aria-labelledby", `editor-${n}-help-title`);
-  const helpTitle = el("h2", undefined, "Editor shortcuts");
-  helpTitle.id = `editor-${n}-help-title`;
-  const table = el("table", "table");
-  const tbody = el("tbody");
-  const row = (what: string, keys: string) => {
-    const tr = el("tr");
-    tr.append(el("th", undefined, what), el("td", undefined, keys.replace(/Control/g, "Ctrl")));
-    tbody.append(tr);
-  };
-  for (const a of ACTIONS) row(a.label, a.keys);
-  row("Suggestions", "@ people, # issues, ~ labels, % milestones; ↑ ↓ to choose, Enter or Tab to insert, Esc to close");
-  row("Send", "Control+Enter");
-  if (form?.querySelector("[data-submit-alt]")) {
-    row(form.querySelector("[data-submit-alt]")?.textContent?.trim() ?? "Second action", "Control+Shift+Enter");
-  }
-  row("Leave the editor", "Tab");
-  table.append(tbody);
-  const closeHelp = el("button", "button", "Close");
-  closeHelp.type = "button";
-  closeHelp.addEventListener("click", () => help.close());
-  help.append(helpTitle, table, closeHelp);
-  helpButton.addEventListener("click", () => {
-    help.showModal();
-    help.addEventListener("close", () => helpButton.focus(), { once: true });
-  });
-
   textarea.hidden = true;
   textarea.required = false;
   host.prepend(bar);
-  host.append(writePanel, preview, notice, status, fileInput, help);
+  host.append(writePanel, preview, notice, status, fileInput);
 
   let mode: Mode | null = null;
   let combo: Combobox | null = null;

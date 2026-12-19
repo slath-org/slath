@@ -2666,9 +2666,6 @@ slath-editor {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.editor-help table {
-  margin-block: var(--space-3);
-}
 /* What ProseMirror needs to edit correctly (from prosemirror-view's
    stylesheet, MIT): kept spaces, wrapping, and selection display. */
 .editor-rich .ProseMirror {
