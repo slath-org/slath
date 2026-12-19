@@ -243,7 +243,7 @@ fn draw_svg(source: &str, theme: &str, deadline: Instant) -> Result<CleanSvg, Fa
     let request = SvgRequest {
         environment: SvgEnvironment::deterministic()
             .with_resource_policy(RenderResourcePolicy::constrained()),
-        ..SvgRequest::default()
+        ..renderer.default_svg_request()
     }
     .with_pipeline(SvgPipeline::resvg_safe());
     let control = OperationControl::new().with_deadline(left);

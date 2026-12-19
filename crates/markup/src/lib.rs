@@ -29,7 +29,7 @@ pub use slath_core::work_scope::shell_quote;
 pub use title::title_html;
 
 /// Bumped whenever rendering output changes, so cached renders are discarded.
-pub const RENDERER_VERSION: u32 = 7;
+pub const RENDERER_VERSION: u32 = 8;
 
 /// How many leading bytes [`is_binary`] inspects.
 pub const BINARY_SNIFF: usize = 8 * 1024;
