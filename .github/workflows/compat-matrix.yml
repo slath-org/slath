@@ -73,7 +73,10 @@ jobs:
           path: ~/.cache/slath/tools
           key: compat-tools-v2-${{ runner.arch }}-${{ hashFiles('tests/compat/versions.toml') }}
       - name: Install the pinned Git
+        # The runner's package index can be older than the mirror, which
+        # then has only newer versions of these: refresh it first.
         run: |
+          sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libexpat1-dev zlib1g-dev
           v=$(python3 -c 'import tomllib; print(tomllib.load(open("tests/compat/versions.toml", "rb"))["git"][0]["version"])')
           echo "SLATH_TEST_GIT=$(scripts/install-git.sh "$v")" >> "$GITHUB_ENV"
