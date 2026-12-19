@@ -18,11 +18,16 @@ import sys
 
 
 def load_metadata(manifest_path: str | None) -> dict:
-    cmd = ["cargo", "metadata", "--format-version", "1", "--offline"]
+    # Only path dependencies between workspace crates matter, so the
+    # registry's crates are never read: `--no-deps` works on a fresh
+    # checkout before anything is downloaded.
+    cmd = ["cargo", "metadata", "--format-version", "1", "--offline", "--no-deps"]
     if manifest_path:
         cmd += ["--manifest-path", manifest_path]
-    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
-    return json.loads(out)
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"license-deps: cargo metadata failed:\n{r.stderr}")
+    return json.loads(r.stdout)
 
 
 def is_agpl(license_expr: str | None) -> bool:
