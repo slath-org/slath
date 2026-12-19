@@ -202,6 +202,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- A merge request's readiness card no longer repeats the first missing requirement above its row; the headline and strip lead.
+- Merge request list rows grouped by readiness no longer repeat their group's heading, such as "Approval required".
+- Empty details of a merge request or issue (checks, reviewers, assignees, labels, milestone) share one line instead of a section each.
 - The top bar is calmer: one Search or jump to… field (Ctrl+K), counts on review requests and notifications, and settings, admin, appearance, and sign out in the account menu.
 - The command palette searches for what you type when no action matches, and jumps to your starred and recent repositories.
 - Go to keys: g r for review requests, g n for notifications, and g c, g i, g m for a repository's code, issues, and merge requests.

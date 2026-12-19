@@ -25,8 +25,13 @@ test("conf_review_16_open_list_is_grouped_by_readiness", async ({ page }) => {
   const names = await headings.allInnerTexts();
   const ready = names.findIndex((t) => t.includes("Ready to merge"));
   if (ready >= 0) expect(ready).toBe(0);
-  // The rows don't repeat the headline as an icon.
+  // The rows don't repeat the headline as an icon, nor as a status line.
   await expect(page.locator(".item-group .item-checks")).toHaveCount(0);
+  for (let i = 0; i < n; i++) {
+    const group = groups.nth(i);
+    const headline = await group.locator("h2 > span:not(.item-group-tone):not(.count)").innerText();
+    await expect(group.locator(".item-status").filter({ hasText: headline })).toHaveCount(0);
+  }
   await expectAccessible(page);
 });
 

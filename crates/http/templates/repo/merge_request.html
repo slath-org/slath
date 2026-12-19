@@ -440,14 +440,16 @@
 {%- endif %}
 </div>
 <aside class="details-column" aria-label="Merge request details">
+  {#- Sections with nothing to show and nothing to do fold into one line
+      at the end (Weave rule 74). #}
+  {%- let reviewers_hint = h.mr.attention == "iterating" || h.mr.attention == "waiting_for_checks" %}
+  {%- let show_reviewers = !reviewers.is_empty() || can_request || reviewers_hint %}
+  {%- if !statuses.is_empty() %}
   <section class="details-section" aria-labelledby="side-checks">
     <h2 id="side-checks" class="details-heading">Checks</h2>
-    {%- if statuses.is_empty() %}
-    {%- call msg::empty("No checks reported.") %}{% endcall %}
-    {%- else %}
     {% include "repo/statuses.html" %}
-    {%- endif %}
   </section>
+  {%- endif %}
   {%- let facts = h.facts.as_ref() %}
   {% include "repo/facts_panel.html" %}
   {% include "repo/context_panel.html" %}
@@ -561,6 +563,7 @@
     {%- endif %}
   </section>
   {%- endif %}
+  {%- if show_reviewers %}
   <section class="details-section" aria-labelledby="side-reviewers">
     <h2 id="side-reviewers" class="details-heading">Reviewers</h2>
     {%- if h.mr.attention == "iterating" %}
@@ -569,7 +572,7 @@
     <p class="hint">They're asked once the required checks pass.</p>
     {%- endif %}
     {%- if reviewers.is_empty() %}
-    {%- call msg::empty("No one is asked to review.") %}{% endcall %}
+    {%- if !can_request %}{% call msg::empty("No one is asked to review.") %}{% endcall %}{% endif %}
     {%- else %}
     <ul class="plain-list">
       {%- for (u, st) in reviewers %}
@@ -587,38 +590,36 @@
     </form>
     {%- endif %}
   </section>
+  {%- endif %}
+  {%- if !assignees.is_empty() %}
   <section class="details-section" aria-labelledby="side-assignees">
     <h2 id="side-assignees" class="details-heading">Assignees</h2>
-    {%- if assignees.is_empty() %}
-    {%- call msg::empty("No one is assigned.") %}{% endcall %}
-    {%- else %}
     <ul class="plain-list">
       {%- for u in assignees %}
       <li>{% call p::account(ctx, u) %}{% endcall %}</li>
       {%- endfor %}
     </ul>
-    {%- endif %}
   </section>
+  {%- endif %}
+  {%- if !labels.is_empty() %}
   <section class="details-section" aria-labelledby="side-labels">
     <h2 id="side-labels" class="details-heading">Labels</h2>
-    {%- if labels.is_empty() %}
-    {%- call msg::empty("No labels.") %}{% endcall %}
-    {%- else %}
     <ul class="plain-list">
       {%- for l in labels %}
       <li><a class="label-chip" href="{{ self.label_href(l.name) }}">{% include "repo/label_swatch.html" %}<bdi>{{ l.name }}</bdi></a></li>
       {%- endfor %}
     </ul>
-    {%- endif %}
   </section>
+  {%- endif %}
+  {%- if let Some(ms) = milestone %}
   <section class="details-section" aria-labelledby="side-milestone">
     <h2 id="side-milestone" class="details-heading">Milestone</h2>
-    {%- if let Some(ms) = milestone %}
     <p><a href="/{{ header.namespace }}/{{ header.name }}/milestones">{{ ms }}</a></p>
-    {%- else %}
-    {%- call msg::empty("No milestone.") %}{% endcall %}
-    {%- endif %}
   </section>
+  {%- endif %}
+  {%- if let Some(line) = crate::ui::nothing_line([("checks", statuses.is_empty()), ("reviewers", !show_reviewers), ("assignees", assignees.is_empty()), ("labels", labels.is_empty()), ("milestone", milestone.is_none())].as_slice()) %}
+  <section class="details-section">{% call msg::empty(line) %}{% endcall %}</section>
+  {%- endif %}
 </aside>
 </div>
 </div>

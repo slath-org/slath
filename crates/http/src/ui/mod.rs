@@ -434,6 +434,21 @@ pub fn title_html(title: &str) -> MarkupHtml {
     MarkupHtml::from_markup(slath_markup::title_html(title))
 }
 
+/// One line for the empty sections of a details column (Weave: nothing
+/// to show is one line): "No checks, labels, or milestone." for the
+/// names whose flag is set, in order; `None` when none is.
+#[must_use]
+pub fn nothing_line(parts: &[(&str, bool)]) -> Option<String> {
+    let names: Vec<&str> = parts.iter().filter(|p| p.1).map(|p| p.0).collect();
+    let list = match names.as_slice() {
+        [] => return None,
+        [one] => (*one).to_owned(),
+        [a, b] => format!("{a} or {b}"),
+        [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
+    };
+    Some(format!("No {list}."))
+}
+
 /// Who did something, as pages name them (the people component
 /// `p::who`): an account, an account that no longer exists, Slath itself
 /// (jobs, the merge queue), or someone unknown (a push no account made).
@@ -611,7 +626,35 @@ fn relative(
 }
 
 #[cfg(test)]
+mod nothing_tests {
+    #[test]
+    fn nothing_line_lists_the_empty_sections() {
+        use super::nothing_line;
+        assert_eq!(nothing_line(&[("checks", false), ("labels", false)]), None);
+        assert_eq!(
+            nothing_line(&[("checks", false), ("labels", true)]).as_deref(),
+            Some("No labels.")
+        );
+        assert_eq!(
+            nothing_line(&[("labels", true), ("milestone", true)]).as_deref(),
+            Some("No labels or milestone.")
+        );
+        assert_eq!(
+            nothing_line(&[
+                ("checks", true),
+                ("assignees", true),
+                ("labels", true),
+                ("milestone", true)
+            ])
+            .as_deref(),
+            Some("No checks, assignees, labels, or milestone.")
+        );
+    }
+}
+
+#[cfg(test)]
 mod time_tests {
+
     use super::Time;
     use time::macros::datetime;
 

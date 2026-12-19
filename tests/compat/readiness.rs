@@ -76,13 +76,15 @@ fn listed(c: &Ctx) -> (String, String) {
     (g.tone, g.headline)
 }
 
-/// The only open merge request's check and approval states in the list,
-/// each a tone and words.
+/// The only open merge request's check and approval states in the open
+/// list, grouped by readiness, each a tone and words.
 fn row_states(c: &Ctx) -> Vec<(String, String)> {
-    let body =
-        c.s.login("alice", PASSWORD)
-            .get("/alice/demo/merge-requests")
-            .body;
+    row_states_in(c, "/alice/demo/merge-requests")
+}
+
+/// The same in the list at `path`.
+fn row_states_in(c: &Ctx, path: &str) -> Vec<(String, String)> {
+    let body = c.s.login("alice", PASSWORD).get(path).body;
     let Some((_, rest)) = body.split_once(r#"<p class="item-meta item-status">"#) else {
         return Vec::new();
     };
@@ -164,7 +166,13 @@ fn conf_review_16_the_list_shows_the_cards_readiness_after_every_change() {
     // Protection of the target (all its merge requests).
     protect(&c, json!({"pattern": "main", "required_approvals": 1}));
     shows(&c, n, "waiting", "Approval required");
-    assert_eq!(row_states(&c), states(&[("waiting", "Approval required")]));
+    // Grouped, the row leaves out what its group's heading says; the
+    // list of all states, not grouped, says it on the row.
+    assert_eq!(row_states(&c), states(&[]));
+    assert_eq!(
+        row_states_in(&c, "/alice/demo/merge-requests?state=all"),
+        states(&[("waiting", "Approval required")])
+    );
     // A collaborator and their review.
     let bob = bob(&c);
     let r = c.s.client().api(

@@ -167,15 +167,20 @@ pub(super) struct MrRow {
 }
 
 impl MrRow {
-    /// Its checks or approvals aren't done yet: the row says which, in a
-    /// line of its own; a ready one shows only its readiness icon.
-    pub(super) fn missing(&self) -> bool {
-        self.readiness.as_ref().is_some_and(|r| {
-            [&r.checks, &r.approvals]
-                .into_iter()
-                .flatten()
-                .any(|(tone, _)| tone != "done")
-        })
+    /// Its checks and approvals that aren't done yet, each a line under
+    /// the row; a ready one shows only its readiness icon. In a list
+    /// grouped by readiness, a line that says what the group's heading
+    /// already says is left out.
+    pub(super) fn missing(&self, grouped: bool) -> Vec<(String, String)> {
+        let Some(r) = &self.readiness else {
+            return Vec::new();
+        };
+        [&r.checks, &r.approvals]
+            .into_iter()
+            .flatten()
+            .filter(|(tone, text)| tone != "done" && !(grouped && *text == r.headline))
+            .cloned()
+            .collect()
     }
 }
 
@@ -1937,9 +1942,12 @@ fn card(
         "up_to_date" if v.update => link("Update branch", "refresh-cw", "#update-branch"),
         _ => None,
     };
+    // The first unmet requirement's words would repeat its row just
+    // below, so the card's reason stays empty: the headline and strip
+    // say how far it is, the rows say what's missing.
     Card {
         headline,
-        reason: r.reason.clone(),
+        reason: String::new(),
         tone,
         action,
         rows: mb.requirements,

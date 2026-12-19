@@ -416,3 +416,26 @@ test("conf_agent_12_a_bot_marks_a_persons_thread_addressed", async ({ page }) =>
   await expect(page.locator(".inline-thread").filter({ hasText: /Marked as addressed by\s*e2e-agent/ })).toBeVisible();
   await expectAccessible(page);
 });
+
+test("conf_design_03_the_card_and_details_say_each_thing_once", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/merge-requests");
+  await tapOrClick(page, page.getByRole("link", { name: "Agent fixture" }));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Agent fixture");
+  // Not ready: the headline and strip lead, and the missing requirement
+  // is said once, by its row, not again as the card's reason.
+  const card = page.getByRole("region", { name: "Iterating", exact: true });
+  await expect(card.locator(".readiness-reason")).toHaveCount(0);
+  await expect(card.locator("li.requirement").filter({ hasText: "The bot is still iterating." })).toHaveCount(1);
+  // Details with nothing to show share one line at the end; those shown
+  // aren't named in it.
+  const details = page.getByRole("complementary", { name: "Merge request details" });
+  const line = details.locator(".empty-state").last();
+  await expect(line).toHaveText(/^No .+\.$/);
+  const text = await line.innerText();
+  for (const [heading, word] of [["Checks", "checks"], ["Assignees", "assignees"], ["Labels", "labels"], ["Milestone", "milestone"]]) {
+    const shown = await details.getByRole("heading", { name: heading, exact: true }).count();
+    expect(shown > 0, `${heading} is either a section or named in "${text}"`).toBe(!text.includes(word));
+  }
+  await expectAccessible(page);
+});

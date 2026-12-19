@@ -1,6 +1,12 @@
 {%- let triage = "/" ~ header.namespace ~ "/" ~ header.name ~ "/issues/" ~ issue.number %}
 <aside class="details-column" aria-label="Issue details">
   {%- include "repo/work_order_side.html" %}
+  {#- Sections with nothing to show and nothing to do fold into one line
+      at the end (Weave rule 74). #}
+  {%- let show_assignees = !assignees.is_empty() || perms.triage %}
+  {%- let show_labels = !labels.is_empty() || (perms.triage && !label_choices.is_empty()) %}
+  {%- let show_milestone = milestone.is_some() || (perms.triage && !milestone_choices.is_empty()) %}
+  {%- if show_assignees %}
   <section class="details-section" aria-labelledby="side-assignees">
     <h2 id="side-assignees" class="details-heading">Assignees</h2>
     {%- if assignees.is_empty() %}
@@ -22,6 +28,8 @@
     </form>
     {%- endif %}
   </section>
+  {%- endif %}
+  {%- if show_labels %}
   <section class="details-section" aria-labelledby="side-labels">
     <h2 id="side-labels" class="details-heading">Labels</h2>
     {%- if labels.is_empty() %}
@@ -49,6 +57,8 @@
     </form>
     {%- endif %}
   </section>
+  {%- endif %}
+  {%- if show_milestone %}
   <section class="details-section" aria-labelledby="side-milestone">
     <h2 id="side-milestone" class="details-heading">Milestone</h2>
     {%- if let Some(ms) = milestone %}
@@ -71,6 +81,7 @@
     </form>
     {%- endif %}
   </section>
+  {%- endif %}
   {%- if !projects.is_empty() || issue.project.is_some() %}
   <section class="details-section" aria-labelledby="side-project">
     <h2 id="side-project" class="details-heading">Project</h2>
@@ -98,5 +109,8 @@
     </form>
     {%- endif %}
   </section>
+  {%- endif %}
+  {%- if let Some(line) = crate::ui::nothing_line([("assignees", !show_assignees), ("labels", !show_labels), ("milestone", !show_milestone)].as_slice()) %}
+  <section class="details-section">{% call msg::empty(line) %}{% endcall %}</section>
   {%- endif %}
 </aside>

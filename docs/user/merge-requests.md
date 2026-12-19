@@ -427,7 +427,7 @@ people and the organization's teams as you type. Requested reviewers find
 the merge request under **Review requests** (the icon next to
 notifications, and a tab of Your work) until they review it.
 
-**Waiting on.** Under its reason, the readiness card shows whom the merge
+**Waiting on.** Under its strip, the readiness card shows whom the merge
 request waits on: each requested reviewer who hasn't reviewed yet, and
 the author while a request for changes blocks it. Each comes with how
 long ("3 days") and a small bar of that time against the repository's
@@ -585,9 +585,9 @@ that ends the one-maintainer policy.
 
 Every merge request page opens with a **readiness card**: one headline
 (such as "Ready to merge", "Approval required", or "Conflicts with
-main"), the reason, and the one thing you can do next, chosen for you:
+main") and the one thing you can do next, chosen for you:
 **Merge**, **Review**, **Ask for review**, **Mark as ready**, or **Resolve
-conflicts**. Under the reason, a strip shows each requirement of the
+conflicts**. Under the headline, a strip shows each requirement of the
 target branch as a segment: met (green) first, then waiting, then
 blocking (red). Below it, each requirement that isn't met yet is a line
 marked waiting (clock, for normal waiting such as missing approvals or
@@ -605,9 +605,9 @@ requests on all pages. Other lists (State: **All**) show each open merge
 request's card as one icon next to its title instead: ✓ ready to merge,
 clock for waiting, ✗ where someone must act. Point at it, or use a
 screen reader, for the headline. Below the title line, a row also
-shows its checks ("1 of 3 checks failed", "All 3 checks passed") and its
-approvals ("Approval required", "Approved", "Changes requested"). A
-merge request without checks, review rules, or reviews shows neither.
+names checks or approvals that aren't done yet ("1 of 3 checks failed",
+"Approval required", "Changes requested"), unless its group's heading
+already says the same.
 The API returns the requirements at `GET …/merge-requests/{n}/mergeability`.
 
 The **View** menu of the list narrows it, together with the state and the
