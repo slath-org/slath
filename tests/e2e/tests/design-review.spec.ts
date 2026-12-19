@@ -37,3 +37,35 @@ test("conf_design_03_requirement_opens_and_thread_ends_with_reply_box", async ({
     await expect(a.locator(":scope > :first-child")).toHaveClass(/avatar/);
   }
 });
+
+test("conf_design_03_change_graph_survives_grayscale", async ({ page }) => {
+  await page.goto("/-/design/review");
+  // Every distinction the graph draws is a shape, a fill, or a dash, so
+  // it holds without color: changes are squares, commits circles, the
+  // shown node is filled, versions are linked by a dashed line, and a
+  // removed change's mark is dashed.
+  const mark = (sel: string) =>
+    page.locator(sel).first().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { radius: s.borderTopLeftRadius, style: s.borderTopStyle, fill: s.backgroundColor, border: s.borderTopColor };
+    });
+  const stack = "section[aria-labelledby=demo-stack-heading]";
+  const change = await mark(`${stack} li.graph-node:not([aria-current]) > .graph-mark-change`);
+  const shown = await mark(`${stack} li.graph-node[aria-current=true] > .graph-mark-change`);
+  const commit = await mark("ol.graph-versions li.graph-node > .graph-mark-commit");
+  const removed = await mark("li.graph-removed > .graph-mark");
+  expect(change.radius).not.toBe(commit.radius);
+  expect(commit.radius).toBe("50%");
+  // Hollow against filled: the shown mark's fill is its border's color.
+  expect(shown.fill).toBe(shown.border);
+  expect(change.fill).not.toBe(change.border);
+  expect(change.style).toBe("solid");
+  expect(removed.style).toBe("dashed");
+  const line = (sel: string) =>
+    page.locator(sel).first().evaluate((el) => {
+      const s = getComputedStyle(el, "::before");
+      return s.borderInlineStartStyle;
+    });
+  expect(await line("ol.graph-versions > li.graph-node")).toBe("dashed");
+  expect(await line(`${stack} ol > li.graph-node`)).not.toBe("dashed");
+});
