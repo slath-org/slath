@@ -146,9 +146,11 @@ license-deps:
 
 # The committed OpenAPI document and MCP tool list match the code. Set
 # SLATH_UPDATE_SNAPSHOTS=1 to regenerate docs/api/openapi.json and
-# docs/api/mcp-tools.json.
+# docs/api/mcp-tools.json. Built like `just test` (the whole workspace),
+# so the test run after it in `just check` reuses the build instead of
+# building most crates again with other features.
 api-check:
-    cargo nextest run --locked -p slath-http --test openapi --test mcp_tools
+    cargo nextest run --workspace --locked -E 'package(slath-http) & (binary(openapi) | binary(mcp_tools))'
 
 # Every bundled font, icon set, and UI dependency has a license entry.
 asset-licenses:
