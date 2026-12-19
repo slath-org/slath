@@ -1702,6 +1702,12 @@ impl Card {
             || (r.key == "tier" && !self.tier_ladder.is_empty())
     }
 
+    /// How many requirements aren't met yet, for the merge box's link up
+    /// to the card's rows.
+    fn missing(&self) -> usize {
+        self.rows.iter().filter(|r| r.tone != "done").count()
+    }
+
     /// The met requirements folded into one row.
     fn met(&self) -> Vec<&slath_service::mr_reviews::Requirement> {
         self.rows.iter().filter(|r| !self.own_row(r)).collect()
@@ -1841,7 +1847,7 @@ fn card(
         .map(|c| c.unviewed.clone())
         .unwrap_or_default();
     unviewed.truncate(UNVIEWED_MAX);
-    let unviewed_href = format!("{base}?files=unviewed#merge-box");
+    let unviewed_href = format!("{base}?files=unviewed#readiness");
     let owner_areas = mb
         .owners
         .as_ref()

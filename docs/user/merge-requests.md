@@ -594,8 +594,9 @@ marked waiting (clock, for normal waiting such as missing approvals or
 running checks) or blocking (✗, something must change); open a line to
 see why and what fixes it. The met ones fold into one line, "4 of 6
 requirements met" or "All 6 requirements are met" (✓), that opens to
-their list. The same card sits again above
-the merge and review forms at the bottom, so you don't have to scroll up.
+their list. Above the merge and review forms at the bottom, the
+**merge box** repeats the headline and strip in one line, with a link up
+to the requirements still missing.
 The list of open merge requests is grouped by their cards' headlines:
 **Ready to merge** first, so what you can merge now is at the top, then
 groups where someone must act (✗: conflicts, failing checks, requested

@@ -427,6 +427,10 @@ test("conf_design_03_the_card_and_details_say_each_thing_once", async ({ page })
   const card = page.getByRole("region", { name: "Iterating", exact: true });
   await expect(card.locator(".readiness-reason")).toHaveCount(0);
   await expect(card.locator("li.requirement").filter({ hasText: "The bot is still iterating." })).toHaveCount(1);
+  // Next to the forms, the merge box is one line that links up to them.
+  const box = page.getByRole("region", { name: "Merge box: Iterating" });
+  await expect(box.locator("li.requirement")).toHaveCount(0);
+  await expect(box.getByRole("link", { name: /^\d+ requirements? missing$/ })).toHaveAttribute("href", "#readiness");
   // Details with nothing to show share one line at the end; those shown
   // aren't named in it.
   const details = page.getByRole("complementary", { name: "Merge request details" });

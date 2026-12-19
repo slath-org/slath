@@ -1,5 +1,29 @@
-<section class="readiness tone-{{ h.card.tone }}" aria-labelledby="{% if !card_top %}{{ card_id }}-label {% endif %}{{ card_id }}-title">
-  {%- if !card_top %}<span id="{{ card_id }}-label" class="visually-hidden">Merge box:</span>{% endif %}
+{#- At the top of the page, the whole card; next to the forms (the merge
+    box), one line: the headline, the strip, and a link up to the rows,
+    so the forms don't sit under a second copy of them. -#}
+{%- if !card_top %}
+<section class="readiness readiness-short tone-{{ h.card.tone }}" id="{{ card_id }}" aria-labelledby="{{ card_id }}-label {{ card_id }}-title">
+  <span id="{{ card_id }}-label" class="visually-hidden">Merge box:</span>
+  <div class="readiness-head">
+    <span class="readiness-icon">{% call m::tone_icon(ctx, h.card.tone) %}{% endcall %}</span>
+    <div class="readiness-text">
+      <h2 id="{{ card_id }}-title" class="readiness-title">{{ h.card.headline }}</h2>
+      {%- if !h.card.reason.is_empty() %}<p class="readiness-reason">{{ h.card.reason }}</p>{% endif %}
+      {%- let strip = h.card.strip() %}
+      {%- if !strip.is_empty() %}
+      <svg class="readiness-strip" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {%- for (tone, x, w) in strip %}<rect class="tone-{{ tone }}" x="{{ x }}" y="-1" width="{{ w }}" height="3"></rect>{% endfor -%}
+      </svg>
+      {%- endif %}
+      {%- let missing = h.card.missing() %}
+      {%- if missing > 0 %}
+      <p class="readiness-since"><a href="#readiness">{{ missing }} requirement{% if missing != 1 %}s{% endif %} missing</a></p>
+      {%- endif %}
+    </div>
+  </div>
+</section>
+{%- else %}
+<section class="readiness tone-{{ h.card.tone }}" id="{{ card_id }}" aria-labelledby="{{ card_id }}-title">
   <div class="readiness-head">
     <span class="readiness-icon">{% call m::tone_icon(ctx, h.card.tone) %}{% endcall %}</span>
     <div class="readiness-text">
@@ -14,7 +38,7 @@
       {%- if let Some(n) = h.card.since %}
       <p class="readiness-since"><a href="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}#since">{{ n }} new since your review</a></p>
       {%- endif %}
-      {%- if card_top && !h.card.waiting.is_empty() %}
+      {%- if !h.card.waiting.is_empty() %}
       <div class="waiting-on">
         <span class="waiting-on-label" id="{{ card_id }}-waiting">Waiting on</span>
         <ul class="wait-chips" aria-labelledby="{{ card_id }}-waiting">
@@ -28,7 +52,6 @@
       </div>
       {%- endif %}
     </div>
-    {%- if card_top %}
     {%- if let Some(act) = h.card.action %}
     <div class="readiness-action">
       {%- if let Some((url, field, value)) = act.form %}
@@ -41,7 +64,6 @@
       <a class="button button-primary" href="{{ href }}">{% call m::icon(ctx, act.icon) %}{% endcall %}{{ act.label }}</a>
       {%- endif %}
     </div>
-    {%- endif %}
     {%- endif %}
   </div>
   {%- if !h.card.rows.is_empty() || !h.card.skipped.is_empty() %}
@@ -59,7 +81,7 @@
       {%- if r.tone == "done" && !coverage && !areas %}
       {% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}</span>
       {%- else %}
-      <details{% if coverage && h.card.all_unviewed && !card_top %} open{% endif %}>
+      <details{% if coverage && h.card.all_unviewed %} open{% endif %}>
         <summary>{% call m::tone_icon(ctx, r.tone) %}{% endcall %}<span>{{ r.reason }}<span class="disclosure">{% call m::icon(ctx, "chevron-down") %}{% endcall %}</span></span></summary>
         {%- if let Some(f) = r.fix %}<p class="requirement-fix">{{ f }}.</p>{% endif %}
         {%- if areas %}
@@ -116,3 +138,4 @@
   </ul>
   {%- endif %}
 </section>
+{%- endif %}
