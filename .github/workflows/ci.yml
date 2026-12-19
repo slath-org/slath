@@ -41,7 +41,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U slath -d slath"
+          --health-cmd "pg_isready -h 127.0.0.1 -U slath -d slath"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       # Queries are checked against the committed .sqlx/ data, not the live DB.
@@ -132,7 +132,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U slath -d slath"
+          --health-cmd "pg_isready -h 127.0.0.1 -U slath -d slath"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       DATABASE_URL: postgres://slath:slath@localhost:5432/slath

@@ -276,6 +276,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- On a first start with Docker Compose, Slath no longer starts against the database while PostgreSQL is still setting it up.
 - Code parts that a language marks with kinds of its own (such as YAML's plain scalars) are colored like their kind instead of plain.
 - Landing a merge request by pushing its branch with Git no longer makes Slath show you jj commands: only commits new to the repository count.
 - Code blocks in rendered Markdown and reStructuredText that are wider than the screen can be focused and scrolled with the keyboard.
