@@ -11,15 +11,15 @@ file or runtime dependency is missing from this list.
 |---|---|---|---|---|---|
 | Source Sans 3 | 3.052R | OFL-1.1 ([text](LICENSES/OFL-1.1.txt)) | Copyright 2010–2023 Adobe (http://www.adobe.com/), with Reserved Font Name "Source". | `SourceSans3-Upright.woff2`, `SourceSans3-Italic.woff2` (Adobe's variable WOFF2 files, unmodified) | https://github.com/adobe-fonts/source-sans/releases/tag/3.052R |
 | JetBrains Mono | 2.304 | OFL-1.1 ([text](LICENSES/OFL-1.1.txt)) | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | `JetBrainsMono-Upright.woff2`, `JetBrainsMono-Italic.woff2` (subsets of the variable fonts) | https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 |
-| Lucide | 1.66.0 | ISC ([text](LICENSES/ISC.txt)); icons derived from Feather: MIT (below) | Copyright (c) 2026 Lucide Icons and Contributors; Feather: Copyright (c) 2013-present Cole Bemis | `icons.svg` (sprite of the icons in `web/src/icons/icons.txt`) | https://lucide.dev, npm `lucide-static` |
-| htmx | 4.0.0 | 0BSD ([text](LICENSES/0BSD.txt)) | Big Sky Software | part of `app.js` (with the `hx-csp` extension) | https://htmx.org, npm `htmx.org` |
+| Lucide | 1.94.0 | ISC ([text](LICENSES/ISC.txt)); icons derived from Feather: MIT (below) | Copyright (c) 2026 Lucide Icons and Contributors; Feather: Copyright (c) 2013-present Cole Bemis | `icons.svg` (sprite of the icons in `web/src/icons/icons.txt`) | https://lucide.dev, npm `lucide-static` |
+| htmx | 4.0.2 | 0BSD ([text](LICENSES/0BSD.txt)) | Big Sky Software | part of `app.js` (with the `hx-csp` extension) | https://htmx.org, npm `htmx.org` |
 | Milkdown | 7.23.0 | MIT ([text](LICENSES/MIT.txt)) | Copyright (c) 2021 Mirone | the rich-text editor in `wysiwyg.js` (npm `@milkdown/kit`; its parts are listed below) | https://milkdown.dev |
-| @milkdown/kit | 7.23.0 | MIT ([text](LICENSES/MIT.txt)) | Copyright (c) 2021 Mirone | `wysiwyg.js` | npm `@milkdown/kit` |
-| @codemirror/commands | 6.11.1 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
-| @codemirror/lang-markdown | 6.5.2 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
+| @milkdown/kit | 7.26.0 | MIT ([text](LICENSES/MIT.txt)) | Copyright (c) 2021 Mirone | `wysiwyg.js` | npm `@milkdown/kit` |
+| @codemirror/commands | 6.11.2 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
+| @codemirror/lang-markdown | 6.5.3 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @codemirror/language | 6.13.1 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @codemirror/state | 6.7.6 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
-| @codemirror/view | 6.43.15 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
+| @codemirror/view | 6.44.3 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018-2021 by Marijn Haverbeke and others | `source.js` | https://codemirror.net |
 | @lezer/highlight | 1.2.5 | MIT ([text](LICENSES/MIT.txt)) | Copyright (C) 2018 by Marijn Haverbeke and others | `source.js` | https://lezer.codemirror.net |
 
 `scripts/fonts.py` downloads the pinned release archives and checks their
@@ -38,25 +38,25 @@ are under the MIT license ([text](LICENSES/MIT.txt)).
 
 | Package | Version | License | Copyright | In |
 |---|---|---|---|---|
-| @codemirror/commands | 6.11.1 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
-| @codemirror/lang-markdown | 6.5.2 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
+| @codemirror/commands | 6.11.2 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
+| @codemirror/lang-markdown | 6.5.3 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @codemirror/language | 6.13.1 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @codemirror/state | 6.7.6 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
-| @codemirror/view | 6.43.15 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
+| @codemirror/view | 6.44.3 | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/common | 1.5.5 | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/highlight | 1.2.5 | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @lezer/markdown | 1.8.1 | MIT | Copyright (C) 2020 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `source.js` |
 | @marijn/find-cluster-break | 1.0.4 | MIT | Copyright (C) 2024 by Marijn Haverbeke <marijn@haverbeke.berlin> | `source.js` |
-| @milkdown/core | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/ctx | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/exception | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/plugin-history | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/plugin-listener | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/preset-commonmark | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/preset-gfm | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/prose | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/transformer | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
-| @milkdown/utils | 7.23.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/core | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/ctx | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/exception | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/plugin-history | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/plugin-listener | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/preset-commonmark | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/preset-gfm | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/prose | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/transformer | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
+| @milkdown/utils | 7.26.0 | MIT | Copyright (c) 2020-present Mirone | `wysiwyg.js` |
 | bail | 2.0.2 | MIT | Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | ccount | 2.0.1 | MIT | Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | devlop | 1.1.0 | MIT | Copyright (c) 2023 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
@@ -65,18 +65,18 @@ are under the MIT license ([text](LICENSES/MIT.txt)).
 | is-plain-obj | 4.1.0 | MIT | Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com) | `wysiwyg.js` |
 | lodash-es | 4.18.1 | MIT | Copyright OpenJS Foundation and other contributors <https://openjsf.org/> | `wysiwyg.js` |
 | longest-streak | 3.1.0 | MIT | Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com> | `wysiwyg.js` |
-| markdown-table | 3.0.4 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| markdown-table | 3.1.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-definitions | 6.0.0 | MIT | Copyright (c) 2015-2016 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| mdast-util-find-and-replace | 3.0.4 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| mdast-util-find-and-replace | 3.0.5 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-from-markdown | 2.1.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-gfm | 3.1.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| mdast-util-gfm-autolink-literal | 2.0.1 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| mdast-util-gfm-autolink-literal | 2.1.2 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-gfm-footnote | 2.1.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-gfm-strikethrough | 2.0.1 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| mdast-util-gfm-table | 2.0.0 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| mdast-util-gfm-task-list-item | 2.0.0 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| mdast-util-gfm-table | 2.0.1 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| mdast-util-gfm-task-list-item | 2.0.1 | MIT | Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-phrasing | 4.1.0 | MIT | Copyright (c) 2017 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| mdast-util-to-markdown | 2.2.1 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| mdast-util-to-markdown | 2.2.6 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | mdast-util-to-string | 4.0.0 | MIT | Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | micromark | 4.0.3 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | micromark-core-commonmark | 2.0.4 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
@@ -105,16 +105,16 @@ are under the MIT license ([text](LICENSES/MIT.txt)).
 | nanoid | 3.3.20 | MIT | Copyright 2017 Andrey Sitnik <andrey@sitnik.ru> | `wysiwyg.js` |
 | orderedmap | 2.1.1 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
 | prosemirror-commands | 1.7.2 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
-| prosemirror-history | 1.5.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
-| prosemirror-inputrules | 1.5.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-history | 1.5.3 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-inputrules | 1.7.0 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
 | prosemirror-keymap | 1.2.3 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
-| prosemirror-model | 1.25.12 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
-| prosemirror-safari-ime-span | 1.0.2 | MIT | Copyright (c) 2024 ocavue | `wysiwyg.js` |
-| prosemirror-schema-list | 1.6.0 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-model | 1.25.13 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-safari-ime-span | 1.0.4 | MIT | Copyright (c) 2024 ocavue | `wysiwyg.js` |
+| prosemirror-schema-list | 1.6.1 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
 | prosemirror-state | 1.4.4 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
 | prosemirror-tables | 1.8.5 | MIT | Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others | `wysiwyg.js` |
-| prosemirror-transform | 1.12.4 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
-| prosemirror-view | 1.42.9 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-transform | 1.13.0 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
+| prosemirror-view | 1.44.4 | MIT | Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `wysiwyg.js` |
 | remark-gfm | 4.0.1 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | remark-inline-links | 7.0.0 | MIT | Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | remark-parse | 11.0.0 | MIT | Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
@@ -128,7 +128,7 @@ are under the MIT license ([text](LICENSES/MIT.txt)).
 | unist-util-visit | 5.2.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | unist-util-visit-parents | 6.1.0 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | vfile | 6.0.3 | MIT | Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
-| vfile-message | 4.0.3 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
+| vfile-message | 4.0.4 | MIT | Copyright (c) Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 | w3c-keyname | 2.2.8 | MIT | Copyright (C) 2016 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | `w3c-keyname.js` |
 | zwitch | 2.0.4 | MIT | Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com> | `wysiwyg.js` |
 
