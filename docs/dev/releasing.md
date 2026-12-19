@@ -55,6 +55,31 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
 
 Before the tag:
 
+- **First, update what the release is built with**, before any other
+  preparation, so the release is qualified on what it ships. Check each
+  of these for a newer release and update it in its own commit, with the
+  checks it needs green:
+  - Rust crates: `cargo update` within the semver ranges, and `cargo
+    upgrade --dry-run` (cargo-edit) or crates.io for new major versions;
+    the bundled time zone database comes with `jiff-tzdb` (the server
+    warns at start when it's older than the host's).
+  - The Rust toolchain in `rust-toolchain.toml` and the Dockerfile's
+    `rust:` images (and whether `rust-version` in `Cargo.toml` should
+    move with them).
+  - The Dockerfile's base images (`node:`, `debian:`), Git
+    (`GIT_VERSION` and `tests/compat/versions.toml`, the newest stable
+    release before 1.0), and the pinned jj releases there.
+  - Node.js (`web/.nvmrc`) and the npm packages of `web/` and
+    `tests/e2e/` (`npm outdated`; Playwright's version also picks the
+    browser test container).
+  - The service images in `deploy/` and in the workflows (PostgreSQL,
+    Caddy, Mailpit; digests where they're pinned), and the GitHub
+    Actions (Dependabot opens those; merge its open pull requests).
+  - `cargo deny check` for new advisories. CI installs its tools (just,
+    cargo-nextest, cargo-deny, sqlx-cli, zizmor) at their newest release
+    on every run; update the local ones too (`just setup`), so local
+    checks find what CI finds.
+
 - A release candidate (`vX.Y.Z-rc.N`) goes through the same workflow and
   needs the same preparation: the workspace version `X.Y.Z-rc.N` and its
   own `upgrade-notes/X.Y.Z-rc.N.toml`. It stays a pre-release: no `X.Y`
