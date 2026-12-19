@@ -105,3 +105,10 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+
+# Release builds drop the symbol table: about 30 MB (18 %) off the binary
+# and the image. A panic still logs its message and file:line; only the
+# frames of a backtrace (RUST_BACKTRACE=1) lose their function names.
+# Link-time optimization was measured too and made the binary larger.
+[profile.release]
+strip = "symbols"

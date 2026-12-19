@@ -202,6 +202,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- The release binary and container image are about 30 MB smaller: release builds leave out the symbol table, so a panic's backtrace no longer names functions.
 - Mermaid diagrams follow Mermaid 13's syntax and are laid out more compactly (merman 0.13).
 - A merge request has one editor for comments and reviews: its buttons Comment, Approve, and Request changes record the decision.
 - Approving while someone else decides, and reviewing as the accountable person or only maintainer, are under More ways to review.
