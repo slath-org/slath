@@ -14,6 +14,11 @@ sha256 = "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"
 # Jujutsu: current stable plus the previous two releases (all >= 0.30).
 # Static musl release binaries from GitHub.
 [[jj]]
+version = "0.48.0"
+sha256.x86_64 = "8b9f6a597d9c06a6e12cc4462438ce0b19c8bf493344423f8d66a099601ffd2e"
+sha256.aarch64 = "70e76772b37f5ef6bab8f896958b9bff9c9ace880b7219f7ca22a31887603dd9"
+
+[[jj]]
 version = "0.47.1"
 sha256.x86_64 = "d4b657f622ee50929c8916466dfa3d6a6c17a0a32b50e7b2c793707ec9ebcad7"
 sha256.aarch64 = "0f300e1576de8dabe0a9dedf0b87ae44f8accea5cf54d9a342a51061c1fb1bcd"
@@ -22,8 +27,3 @@ sha256.aarch64 = "0f300e1576de8dabe0a9dedf0b87ae44f8accea5cf54d9a342a51061c1fb1b
 version = "0.46.0"
 sha256.x86_64 = "fce0271158e665ceb82dc66c5eb95b1728649094e9133074f3b5baece345fc08"
 sha256.aarch64 = "80e28f7501c11e50e0ca06cd6a1fa1d982cff9cc59bfe4411a9d36aa501d867e"
-
-[[jj]]
-version = "0.45.1"
-sha256.x86_64 = "f35438350b5d61963aac5dd74ede510b31d6b9690769d1a6268cf058cc825f72"
-sha256.aarch64 = "7349a43dd5a20dbc998b10114daa0ee63d2ab863fb822c7eb6b0ebca5903cc69"
