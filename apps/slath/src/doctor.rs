@@ -387,7 +387,7 @@ fn run_checks(path: &Path) -> Vec<Finding> {
             "tzdb.stale",
             format!(
                 "the built-in time zone database is {}",
-                slath_core::tz::database_version().unwrap_or("of unknown version")
+                slath_core::tz::database_version()
             ),
         ),
     });

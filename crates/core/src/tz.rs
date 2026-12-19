@@ -17,7 +17,7 @@ fn db() -> &'static TimeZoneDatabase {
 
 /// The version of the bundled database, such as `2026e`.
 #[must_use]
-pub fn database_version() -> Option<&'static str> {
+pub fn database_version() -> &'static str {
     jiff_tzdb::VERSION
 }
 
@@ -165,7 +165,7 @@ mod tests {
     fn at(y: i16, mo: i8, d: i8, h: i8, mi: i8) -> i64 {
         jiff::civil::date(y, mo, d)
             .at(h, mi, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
             .timestamp()
             .as_second()
@@ -300,7 +300,11 @@ mod tests {
         ] {
             assert!(Zone::named(bad).is_none(), "{bad:?}");
         }
-        assert!(database_version().is_some());
+        // Such as `2026f`: the year, then one or more letters.
+        let v = database_version();
+        assert!(v.len() >= 5, "{v}");
+        assert!(v[..4].bytes().all(|b| b.is_ascii_digit()), "{v}");
+        assert!(v[4..].bytes().all(|b| b.is_ascii_lowercase()), "{v}");
     }
 
     #[test]

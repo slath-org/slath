@@ -35,7 +35,7 @@ fn newer(a: &str, b: &str) -> bool {
 
 /// `Some(message)` if the host's database is newer than the bundled one.
 pub fn stale(zoneinfo: &Path) -> Option<String> {
-    let bundled = slath_core::tz::database_version()?;
+    let bundled = slath_core::tz::database_version();
     let system = system_version(zoneinfo)?;
     newer(&system, bundled).then(|| {
         format!(
