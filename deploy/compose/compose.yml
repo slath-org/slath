@@ -15,7 +15,7 @@
 # With `--profile tls`, Caddy terminates TLS for the host in SLATH_PUBLIC_URL.
 name: slath
 
-x-image: &image ${SLATH_IMAGE:-ghcr.io/slath-org/slath:${SLATH_VERSION:-0.3.0}}
+x-image: &image ${SLATH_IMAGE:-ghcr.io/slath-org/slath:${SLATH_VERSION:-0.4.0}}
 
 services:
   postgres:

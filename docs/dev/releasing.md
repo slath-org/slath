@@ -89,7 +89,7 @@ Before the tag:
 
 - Finish `upgrade-notes/X.Y.Z.toml` and the CHANGELOG section, bump the
   workspace version and `SLATH_VERSION`'s default in
-  `deploy/compose/compose.yml`, and add the release's shipped
+  `deploy/compose/compose.yml` and `deploy/compose/agent-sandbox/compose.yml`, and add the release's shipped
   configurations to `tests/fixtures/config/` and its schema fixture
   (`just schema-fixture`).
 

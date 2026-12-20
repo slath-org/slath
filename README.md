@@ -5,22 +5,42 @@
 Slath is a secure, lightweight, self-hosted code forge where Git and
 [Jujutsu](https://jj-vcs.github.io/jj/) users collaborate on equal terms.
 
-> **Early development.** 0.3 is the first release built for others to
-> install: prebuilt, signed binaries and a container image, and every later
-> release updates from it. Before 1.0, minor releases may still change
+> **Early development.** Since 0.3, releases are built for others to
+> install: prebuilt, signed binaries and a container image, and every
+> release updates from 0.3 on. Before 1.0, minor releases may still change
 > interfaces; read the changelog before updating.
 
 A small installation needs only Slath, PostgreSQL, Git, and OpenSSH.
 
 Website and documentation: <https://slath.org>
 
-## What works in 0.3
+## What works in 0.4
 
 - **Merge requests:** from branches and forks, with a revision per push,
   changes tracked across rebases by jj change IDs or their content (no client
   setup for Git or jj), diffs and interdiffs, review threads, suggestions,
   approvals, requested reviewers, a merge box that names what's missing, and
   merging on the server by fast-forward, rebase, merge commit, or squash.
+- **Stacks:** a merge request of several changes is reviewed change by
+  change, with versions per change, approvals that hold while a change
+  keeps its patch, and a stack view beside each change. Land part of a
+  stack, or merge by pushing the target branch with `git push` or `jj git
+  push`; `refs/for/main` and `jj git push --change` open merge requests
+  without a branch of your own.
+- **Review at scale:** facts Slath computes from the diff, path classes,
+  owners per folder (`OWNERS.toml`), review tiers, viewed files and hunks,
+  an accountable person for every merge request, lists grouped by
+  readiness, and Your work across repositories.
+- **Agents:** work orders delegate an issue or merge request to a bot with
+  a short-lived task token, limits, an optional plan to approve, trusted
+  instructions from the target branch, and a record of what happened.
+  Change briefs, context records, and AI involvement keep what an agent
+  claims apart from what Slath saw. An MCP endpoint (`/api/mcp`) with
+  recipes for Claude Code and Codex, and an agent sandbox to try it.
+- **Monorepos:** projects from `.slath/projects.toml` or Cargo, pnpm, uv,
+  and Go workspaces, required checks for some projects only, tag rules,
+  function names in diffs, and repository maintenance for large
+  repositories.
 - **Forks:** fork a repository, keep it in sync, and open merge requests from
   it; maintainers can push to a fork's merge request branch.
 - **Checks and automation:** commit statuses with line annotations, required
@@ -45,9 +65,12 @@ Website and documentation: <https://slath.org>
 - **Git and Jujutsu:** clone and push over HTTPS and SSH (protocol v0 and v2),
   with a push policy enforced in managed hooks. Every merge request flow is
   tested with Git-made, jj-made, and mixed stacks.
-- **Code browser:** files, READMEs, highlighted code and diffs, blame,
-  history, commits, branches, tags, raw files, and archive downloads.
-- **API:** a REST API under `/api/v1` with an OpenAPI document.
+- **Code browser:** files, READMEs in every folder, rendered Markdown and
+  reStructuredText with Mermaid diagrams, highlighted code and diffs,
+  blame, history, commits, branches, tags, raw files, and archive
+  downloads.
+- **API:** a REST API under `/api/v1` with an OpenAPI document, and MCP for
+  agents.
 - **Operations:** `slath setup` for systemd hosts and Docker Compose with
   the published image; updates by installing the new version and
   restarting; scheduled backups, `slath doctor`, an audit log, encrypted
@@ -57,7 +80,7 @@ Website and documentation: <https://slath.org>
   themes; it works with mouse, touch, and keyboard and loads nothing from
   other sites. Every installation serves its own documentation.
 
-Not yet: CI and an MCP endpoint for agents. See the
+Not yet: CI. See the
 [roadmap](https://slath.org) for what comes next.
 
 ## Installing

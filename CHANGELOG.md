@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+Stacks reviewed and landed change by change with Git and jj, work orders and MCP for agents, review that scales with facts, tiers, and owners, and monorepo projects. Updates from 0.3.0.
+
 ### Added
 
 - Your work has tabs with the full lists: review requests, your merge requests by readiness, and your assigned issues, paged.
@@ -779,7 +783,8 @@ First release: self-hosted Git and Jujutsu hosting for small teams.
 - API tokens without `user:read` could list the user's organizations and their members.
 - API tokens without `repo:read` could list the user's private repositories.
 
-[Unreleased]: https://github.com/slath-org/slath/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/slath-org/slath/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/slath-org/slath/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/slath-org/slath/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/slath-org/slath/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/slath-org/slath/compare/v0.1.0...v0.1.1
