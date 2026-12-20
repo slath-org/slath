@@ -32,6 +32,14 @@ pub const REPO_CONFIG: &[(&str, &str)] = &[
     ("uploadpack.allowAnySHA1InWant", "false"),
 ];
 
+/// Formats every new repository is created with, whatever Git's defaults
+/// are. Git 3.0 makes SHA-256 and reftable the defaults for new
+/// repositories. Slath stores and checks object IDs as SHA-1 (40 hex
+/// digits) everywhere, and a fork links its parent's packs, so it needs the
+/// parent's object format. Backups copy the files ref format's files
+/// (`packed-refs`, `refs/`), so reftable would leave refs out of them.
+pub const INIT_FORMATS: [&str; 2] = ["--object-format=sha1", "--ref-format=files"];
+
 /// Version of [`REPO_CONFIG`]. Bump it when the config changes: a
 /// background migration named after it re-applies the config to every
 /// existing repository (`slath.configVersion` records what a repository has).
@@ -106,6 +114,7 @@ pub async fn create_bare(
     runner
         .repo(&tmp)
         .args(["init", "--bare", "--quiet"])
+        .args(INIT_FORMATS)
         .arg(initial)
         .run()
         .await?;
@@ -228,6 +237,7 @@ pub async fn fork_clone(
     runner
         .repo(&tmp)
         .args(["init", "--bare", "--quiet"])
+        .args(INIT_FORMATS)
         .run()
         .await?;
     apply_config(runner, &tmp).await?;

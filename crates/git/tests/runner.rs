@@ -371,6 +371,100 @@ async fn create_bare_writes_config_and_renames_into_place() {
     let _ = f.repo;
 }
 
+async fn formats(runner: &Runner, repo: &Path) -> String {
+    let out = runner
+        .repo(repo)
+        .args(["rev-parse", "--show-object-format", "--show-ref-format"])
+        .run()
+        .await
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().replace('\n', " ")
+}
+
+/// Git 3.0 makes SHA-256 and reftable the defaults for new repositories.
+/// Under those defaults, new repositories and forks still get SHA-1 and the
+/// files ref format, and a fork can still fetch from its parent.
+#[tokio::test]
+async fn conf_git_16_new_repositories_and_forks_stay_sha1_under_git_3_defaults() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("git-home");
+    std::fs::create_dir(&home).unwrap();
+    // The runner clears the environment, so the wrapper sets Git 3.0's
+    // defaults itself.
+    let wrapper = dir.path().join("git");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nGIT_DEFAULT_HASH=sha256 GIT_DEFAULT_REF_FORMAT=reftable exec '{}' \"$@\"\n",
+            git_bin().display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let runner = Runner::new(RunnerConfig::new(wrapper, home)).unwrap();
+
+    // The wrapper really changes Git's defaults.
+    let plain = dir.path().join("plain.git");
+    runner
+        .repo(&plain)
+        .args(["init", "--bare", "--quiet"])
+        .run()
+        .await
+        .unwrap();
+    assert_eq!(formats(&runner, &plain).await, "sha256 reftable ");
+
+    let data = dir.path().join("data");
+    let parent =
+        slath_git::storage::create_bare(&runner, &data, slath_core::ids::RepoId::new(), "main")
+            .await
+            .unwrap();
+    assert_eq!(formats(&runner, &parent).await, "sha1 files ");
+
+    // One commit on main, so the fork has history to copy.
+    let tree = runner
+        .repo(&parent)
+        .args(["hash-object", "-t", "tree", "-w", "--stdin"])
+        .stdin(Vec::new())
+        .run()
+        .await
+        .unwrap();
+    let tree = String::from_utf8(tree.stdout).unwrap();
+    let commit = runner
+        .repo(&parent)
+        .config("user.name", "Test")
+        .config("user.email", "test@example.invalid")
+        .args(["commit-tree", "-m", "first", tree.trim()])
+        .run()
+        .await
+        .unwrap();
+    let commit = String::from_utf8(commit.stdout).unwrap();
+    runner
+        .repo(&parent)
+        .args(["update-ref", "refs/heads/main", commit.trim()])
+        .run()
+        .await
+        .unwrap();
+
+    let fork = slath_git::storage::fork_clone(
+        &runner,
+        &data,
+        &parent,
+        slath_core::ids::RepoId::new(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(formats(&runner, &fork).await, "sha1 files ");
+    let head = runner
+        .repo(&fork)
+        .args(["rev-parse", "refs/heads/main"])
+        .run()
+        .await
+        .unwrap();
+    assert_eq!(String::from_utf8(head.stdout).unwrap(), commit);
+}
+
 /// Aborting repository creation at any point leaves either nothing or a
 /// complete repository at the final path, never a half-initialized one.
 #[tokio::test(flavor = "multi_thread")]

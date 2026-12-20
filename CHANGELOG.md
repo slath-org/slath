@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- New repositories and forks always use SHA-1 object IDs and the files ref format, also with a Git whose defaults are SHA-256 and reftable, as Git 3.0's will be.
+
 ## [0.4.0] - 2026-12-20
 
 Stacks reviewed and landed change by change with Git and jj, work orders and MCP for agents, review that scales with facts, tiers, and owners, and monorepo projects. Updates from 0.3.0.

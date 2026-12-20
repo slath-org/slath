@@ -5,6 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Repositories
 
+Slath creates every repository and fork with SHA-1 object IDs and Git's
+files ref format, whatever the installed Git's defaults are (Git 3.0 makes
+SHA-256 and reftable the defaults for new repositories). SHA-256
+repositories aren't supported yet. A local repository that uses SHA-256
+can't push to Slath: Git stops with "the receiving end does not support
+this repository's hash algorithm". Create local repositories with
+`git init --object-format=sha1`, or clone them from Slath.
+
 ## Importing from another server
 
 **Import a repository** (`/-/import`, linked from the home page and the
