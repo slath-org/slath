@@ -268,6 +268,13 @@ fn conf_sec_08_slath_tokens_are_found_exactly() {
             if [".git", "target", "node_modules", "dist", ".jj"].contains(&name.as_ref()) {
                 continue;
             }
+            // A running agent sandbox keeps its real tokens here (git-ignored).
+            if entry
+                .path()
+                .ends_with("deploy/compose/agent-sandbox/secrets")
+            {
+                continue;
+            }
             let ty = entry.file_type().unwrap();
             if ty.is_dir() {
                 stack.push(entry.path());
