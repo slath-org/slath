@@ -100,6 +100,11 @@ After the workflow:
   scripts/conformance_report.py --cases docs/CONFORMANCE.md --junit … --gate
   M<n>`, one `--junit` per `junit-*/junit.xml` (the cases file isn't in
   the repository, so CI can't).
+- The website takes its screenshots of the release from the published
+  agent sandbox within a day (`.github/workflows/screenshots.yml` in
+  slath-org/slath.org, or at once under **Actions → Screenshots**) and
+  pushes them to the branch `screenshots/v<version>` with a pull request.
+  Look at each shot in light and dark before merging it.
 - Someone other than the release author installs from the published
   artifacts on both profiles, restores a backup, updates from a previous
   build, and checks the SSH boundary; the results go into the release
