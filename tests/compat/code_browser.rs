@@ -246,7 +246,29 @@ fn conf_git_11_find_file_lists_only_the_directory() {
 
 #[test]
 fn conf_git_11_slow_last_changes_finish_in_the_background() {
-    let s = TestServer::start_full(&[DEMO], "[limits]\ntree_last_change_timeout = \"1ms\"\n");
+    // The server's Git waits a second before `last-modified`, so the
+    // request's limit passes whatever the machine's speed: with a bare
+    // 1 ms limit, an optimized build on a fast host finished in time.
+    let bin = tempfile::tempdir().unwrap();
+    let slow_git = bin.path().join("git");
+    std::fs::write(
+        &slow_git,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = last-modified ] && sleep 1; done\nexec {} \"$@\"\n",
+            slath_tests::server::git_bin().display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(
+        &slow_git,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let s = TestServer::start_opts(
+        &[DEMO],
+        "[limits]\ntree_last_change_timeout = \"100ms\"\n",
+        &[("SLATH__GIT__BINARY", slow_git.to_str().unwrap())],
+    );
     let git = GitClient::new();
     let d = tempfile::tempdir().unwrap();
     let w = seed(&s, &git, d.path());
