@@ -255,6 +255,18 @@ same way, but you have to rename those yourself.
   a project filter may miss older merge requests, and the list says so.
   Workspace repositories (Cargo, pnpm, uv, Go) get projects without
   setup; nothing else changes for them. Nothing to do.
+- **API conflicts have their own codes.** A `409` that an agent or
+  script can act on now names what happened in its `code`, such as
+  `head_moved`, `not_open`, `merge_conflicts`, `not_mergeable`, `ended`,
+  or `version`, instead of `conflict`, and carries the state it's about
+  ([When a write conflicts](../user/agents.md#when-a-write-conflicts)).
+  If a script of yours checks for `conflict`, check the status `409` or
+  the new codes instead.
+- **MCP takes idempotency keys as an argument.** `/api/mcp` answers
+  `400` to a request with an `Idempotency-Key` header; write tools take
+  the key as their `idempotency_key` argument instead
+  ([Retrying a write safely](../user/mcp.md#retrying-a-write-safely)).
+  Clients that sent the header need that change.
 
 ## Coming from a preview
 

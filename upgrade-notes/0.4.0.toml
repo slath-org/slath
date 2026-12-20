@@ -1,11 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Upgrade notes for 0.4.0 (in development; the release task completes
-# them).
+# Upgrade notes for 0.4.0.
 
 version = "0.4.0"
-schema_version = 189
+schema_version = 192
 min_upgrade_from = "0.3.0"
 
 [[action]]
@@ -57,6 +56,16 @@ text = "Bazel's MODULE.bazel, MODULE.bazel.lock, WORKSPACE, WORKSPACE.bazel, and
 id = "git-2-56-1"
 severity = "recommended"
 text = "Slath now requires Git 2.56.1, the newest stable release; it refuses to start with an older one. The container image includes it. On other installations, update Git before upgrading (slath upgrade --check reports the version it finds)."
+
+[[action]]
+id = "conflict-codes"
+severity = "recommended"
+text = "API answers 409 with a code of its own when an agent can act on it (head_moved, not_open, merge_conflicts, not_mergeable, ended, version) instead of conflict. Scripts that check for conflict should check the status 409 or the new codes."
+
+[[action]]
+id = "mcp-idempotency-argument"
+severity = "recommended"
+text = "/api/mcp answers 400 to an Idempotency-Key header; write tools take the key as their idempotency_key argument. Update MCP clients that sent the header."
 
 [[background_migration]]
 name = "repo_config_v2"
