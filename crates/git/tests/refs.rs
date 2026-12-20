@@ -216,3 +216,83 @@ async fn conf_git_09_pinned_revisions_survive_force_push_and_gc() {
             .unwrap()
     );
 }
+
+/// Copies every file under `from` to the same place under `to`.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let dest = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &dest);
+        } else {
+            std::fs::copy(entry.path(), dest).unwrap();
+        }
+    }
+}
+
+/// Refs listed from one repository are written into new repositories of
+/// both ref formats in one transaction: all of them, or none when one
+/// points to an object that isn't there.
+#[tokio::test]
+async fn list_all_and_create_all_carry_refs_into_both_ref_formats() {
+    use slath_git::storage::{self, RefFormat};
+    let f = fixture().await;
+    let one = commit(&f, "one", None).await;
+    let two = commit(&f, "two", Some(&one)).await;
+    for (name, oid) in [
+        ("refs/heads/main", &two),
+        ("refs/heads/topic", &one),
+        ("refs/slath/test/pin", &one),
+    ] {
+        refs::update_cas(
+            &f.runner,
+            &f.repo,
+            &RefName::parse(name).unwrap(),
+            Some(oid),
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    let listed = refs::list_all(&f.runner, &f.repo).await.unwrap();
+    let names: Vec<&[u8]> = listed.iter().map(|(n, _)| n.as_bytes()).collect();
+    assert_eq!(
+        names,
+        [
+            b"refs/heads/main".as_slice(),
+            b"refs/heads/topic",
+            b"refs/slath/test/pin"
+        ]
+    );
+    let data = f._dir.path().join("data");
+    for format in [RefFormat::Files, RefFormat::Reftable] {
+        let repo = storage::create_bare_with(
+            &f.runner,
+            &data,
+            slath_core::ids::RepoId::new(),
+            "main",
+            format,
+        )
+        .await
+        .unwrap();
+        assert_eq!(storage::ref_format(&f.runner, &repo).await.unwrap(), format);
+        copy_tree(&f.repo.join("objects"), &repo.join("objects"));
+        let mut broken = listed.clone();
+        broken.push((
+            RefName::parse("refs/heads/gone").unwrap(),
+            ObjectId::parse("1234567890123456789012345678901234567890").unwrap(),
+        ));
+        assert!(refs::create_all(&f.runner, &repo, &broken).await.is_err());
+        assert!(
+            refs::list_all(&f.runner, &repo).await.unwrap().is_empty(),
+            "{format:?}: a failed transaction wrote refs"
+        );
+        refs::create_all(&f.runner, &repo, &listed).await.unwrap();
+        assert_eq!(
+            refs::list_all(&f.runner, &repo).await.unwrap(),
+            listed,
+            "{format:?}"
+        );
+    }
+}

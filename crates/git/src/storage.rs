@@ -32,13 +32,59 @@ pub const REPO_CONFIG: &[(&str, &str)] = &[
     ("uploadpack.allowAnySHA1InWant", "false"),
 ];
 
-/// Formats every new repository is created with, whatever Git's defaults
-/// are. Git 3.0 makes SHA-256 and reftable the defaults for new
-/// repositories. Slath stores and checks object IDs as SHA-1 (40 hex
-/// digits) everywhere, and a fork links its parent's packs, so it needs the
-/// parent's object format. Backups copy the files ref format's files
-/// (`packed-refs`, `refs/`), so reftable would leave refs out of them.
-pub const INIT_FORMATS: [&str; 2] = ["--object-format=sha1", "--ref-format=files"];
+/// The object format every new repository is created with, whatever Git's
+/// defaults are. Git 3.0 makes SHA-256 the default for new repositories,
+/// and Slath stores and checks object IDs as SHA-1 (40 hex digits)
+/// everywhere; a fork links its parent's packs, so it needs the parent's
+/// object format.
+pub const OBJECT_FORMAT_ARG: &str = "--object-format=sha1";
+
+/// How a repository stores its refs: Git's loose refs and `packed-refs`
+/// (`files`), or `reftable`. Git 3.0 makes reftable the default for new
+/// repositories, so Slath always names the one it wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefFormat {
+    Files,
+    Reftable,
+}
+
+impl RefFormat {
+    /// Git's name for it (`--ref-format`, `rev-parse --show-ref-format`).
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Files => "files",
+            Self::Reftable => "reftable",
+        }
+    }
+
+    /// Parses Git's name for a ref format.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "files" => Some(Self::Files),
+            "reftable" => Some(Self::Reftable),
+            _ => None,
+        }
+    }
+
+    fn init_arg(self) -> String {
+        format!("--ref-format={}", self.as_str())
+    }
+}
+
+/// The ref format of an existing repository.
+pub async fn ref_format(runner: &Runner, git_dir: &Path) -> Result<RefFormat, GitError> {
+    let out = runner
+        .repo(git_dir)
+        .args(["rev-parse", "--show-ref-format"])
+        .run()
+        .await?;
+    std::str::from_utf8(out.stdout.trim_ascii_end())
+        .ok()
+        .and_then(RefFormat::parse)
+        .ok_or(GitError::Protocol("unknown ref format"))
+}
 
 /// Version of [`REPO_CONFIG`]. Bump it when the config changes: a
 /// background migration named after it re-applies the config to every
@@ -85,14 +131,26 @@ pub fn repo_path(data_dir: &Path, id: RepoId) -> PathBuf {
         .join(format!("{id}.git"))
 }
 
-/// Creates a bare repository for `id`. It's initialized under
-/// `<data_dir>/repos/.tmp/` and renamed into place, so a crash never leaves a
-/// half-initialized repository at the final path. Fails if it already exists.
+/// Creates a bare repository for `id` with the files ref format. It's
+/// initialized under `<data_dir>/repos/.tmp/` and renamed into place, so a
+/// crash never leaves a half-initialized repository at the final path. Fails
+/// if it already exists.
 pub async fn create_bare(
     runner: &Runner,
     data_dir: &Path,
     id: RepoId,
     default_branch: &str,
+) -> Result<PathBuf, GitError> {
+    create_bare_with(runner, data_dir, id, default_branch, RefFormat::Files).await
+}
+
+/// [`create_bare`] with the given ref format.
+pub async fn create_bare_with(
+    runner: &Runner,
+    data_dir: &Path,
+    id: RepoId,
+    default_branch: &str,
+    ref_format: RefFormat,
 ) -> Result<PathBuf, GitError> {
     let branch = RefName::branch(default_branch.as_bytes()).map_err(GitError::InvalidArgument)?;
     let final_path = repo_path(data_dir, id);
@@ -113,8 +171,8 @@ pub async fn create_bare(
     ));
     runner
         .repo(&tmp)
-        .args(["init", "--bare", "--quiet"])
-        .args(INIT_FORMATS)
+        .args(["init", "--bare", "--quiet", OBJECT_FORMAT_ARG])
+        .arg(ref_format.init_arg())
         .arg(initial)
         .run()
         .await?;
@@ -236,8 +294,8 @@ pub async fn fork_clone(
     }
     runner
         .repo(&tmp)
-        .args(["init", "--bare", "--quiet"])
-        .args(INIT_FORMATS)
+        .args(["init", "--bare", "--quiet", OBJECT_FORMAT_ARG])
+        .arg(RefFormat::Files.init_arg())
         .run()
         .await?;
     apply_config(runner, &tmp).await?;

@@ -113,6 +113,61 @@ pub async fn read(
     Ok(None)
 }
 
+/// Every ref of the repository with its value, sorted by name. Symbolic
+/// refs are left out: the server never creates any.
+pub async fn list_all(
+    runner: &Runner,
+    git_dir: &Path,
+) -> Result<Vec<(RefName, ObjectId)>, GitError> {
+    let out = runner
+        .repo(git_dir)
+        .args([
+            "for-each-ref",
+            "--format=%(if)%(symref)%(then)%(else)%(objectname) %(refname)%(end)",
+        ])
+        .run()
+        .await?;
+    let mut refs = Vec::new();
+    for line in out.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
+        let sp = line
+            .iter()
+            .position(|&b| b == b' ')
+            .ok_or(GitError::Protocol("unexpected for-each-ref output"))?;
+        let oid = ObjectId::parse(&line[..sp]).map_err(GitError::Protocol)?;
+        let name = RefName::parse(&line[sp + 1..]).map_err(GitError::Protocol)?;
+        refs.push((name, oid));
+    }
+    Ok(refs)
+}
+
+/// Creates all of `refs` in one transaction, in a repository that has none
+/// of them yet (a restore): afterwards either every one exists or none
+/// does. Git refuses a ref to an object the repository doesn't have.
+pub async fn create_all(
+    runner: &Runner,
+    git_dir: &Path,
+    refs: &[(RefName, ObjectId)],
+) -> Result<(), GitError> {
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let mut stdin = Vec::new();
+    for (name, oid) in refs {
+        stdin.extend_from_slice(b"create ");
+        stdin.extend_from_slice(name.as_bytes());
+        stdin.push(0);
+        stdin.extend_from_slice(oid.as_str().as_bytes());
+        stdin.push(0);
+    }
+    runner
+        .repo(git_dir)
+        .args(["update-ref", "--no-deref", "-z", "--stdin"])
+        .stdin(stdin)
+        .run()
+        .await?;
+    Ok(())
+}
+
 /// Sets `name` to `new` if it currently is `expected` (`None`: it must not
 /// exist). `new = None` deletes the ref. On a mismatch, nothing changes and
 /// the current value is returned in [`RefUpdateError::Conflict`].
