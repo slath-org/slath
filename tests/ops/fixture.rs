@@ -171,7 +171,12 @@ fn write_schema_fixture() {
         let body = (!body.is_null()).then_some(body);
         let r = c.api(m, &format!("/api/v1{path}"), Some(token), body.as_ref());
         assert!(r.status < 300, "{m} {path}: {} {}", r.status, r.body);
-        r.json()
+        // Some writes answer 204 without a body.
+        if r.body.is_empty() {
+            serde_json::Value::Null
+        } else {
+            r.json()
+        }
     };
     let url = s.url(&DEMO);
     for (branch, file, text, message) in [
@@ -296,6 +301,76 @@ fn write_schema_fixture() {
         ],
     );
     assert_eq!(r.status, 200, "{}", r.body);
+
+    // Since 0.4: a star, a tag rule, a change brief and a merge request
+    // brief, a disclosure of AI involvement, a context record, and a work
+    // order on issue #1 for a bot with write access.
+    call(
+        "PUT",
+        "/user/starred/alice/demo",
+        &ta,
+        serde_json::Value::Null,
+    );
+    call(
+        "POST",
+        "/repos/alice/demo/tag-rules",
+        &ta,
+        json!({"pattern": "v*", "change_role": "nobody"}),
+    );
+    let brief = json!({"schema": "slath-brief/2",
+                       "items": [{"kind": "motivation", "text": "The tests count to three."}]});
+    call(
+        "POST",
+        &format!("{mrs}/changes/{open_head}/briefs"),
+        &ta,
+        brief.clone(),
+    );
+    call("POST", &format!("{mrs}/briefs"), &ta, brief);
+    call(
+        "POST",
+        &format!("{mrs}/disclosure"),
+        &ta,
+        json!({"code": "assisted", "tests": "none", "docs": "none", "review": "none",
+               "tools": "an editor plugin"}),
+    );
+    call(
+        "POST",
+        "/repos/alice/demo/context-records",
+        &ta,
+        json!({"schema": "slath-context/1", "agent": {"name": "coder"},
+               "summary": {"intent": "Count to three"}}),
+    );
+    let (ok, out, err) = s.slath(
+        &[
+            "admin",
+            "create-bot",
+            "--owner",
+            "alice",
+            "--name",
+            "demo-agent",
+            "--token-scopes",
+            "repo:read",
+            "--repo",
+            "alice/demo",
+            "--output",
+            "json",
+        ],
+        None,
+    );
+    assert!(ok, "{out}{err}");
+    call(
+        "PUT",
+        "/repos/alice/demo/collaborators/demo-agent",
+        &ta,
+        json!({"role": "write"}),
+    );
+    call(
+        "POST",
+        "/repos/alice/demo/work-orders",
+        &ta,
+        json!({"target": {"issue": 1}, "bot": "demo-agent", "goal": "Fix the crash",
+               "plan": "optional"}),
+    );
 
     let engine = std::env::var("SLATH_CONTAINER_ENGINE").unwrap_or_else(|_| "docker".to_owned());
     let container = std::env::var("SLATH_DEV_DB_CONTAINER")
