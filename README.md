@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # Slath
 
-Slath is a secure, lightweight, self-hosted code forge where Git and
+Slath is a secure, self-hosted code forge where Git and
 [Jujutsu](https://jj-vcs.github.io/jj/) users collaborate on equal terms.
 
 > **Early development.** Since 0.3, releases are built for others to
