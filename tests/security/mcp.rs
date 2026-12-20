@@ -687,42 +687,66 @@ fn replay_writes(visibility: &str) {
     let disclosure = json!({"code": "assisted", "tests": "none", "docs": "none",
                             "review": "none", "tools": "an editor plugin"});
     let h = &f.head;
-    let writes: Vec<(&str, Value, String, Option<Value>)> = vec![
+    // (tool, arguments, method, REST path, REST body).
+    let writes: Vec<(&str, Value, &str, String, Option<Value>)> = vec![
         (
             "upload_context_record",
             with(json!({"body": record})),
+            "POST",
             format!("{r}/context-records"),
             Some(record.clone()),
         ),
         (
             "claim_work_order",
             with(json!({"number": 1})),
+            "POST",
             format!("{r}/work-orders/1/claim"),
             None,
         ),
         (
             "write_change_brief",
             with(json!({"number": 1, "change": h, "body": brief})),
+            "POST",
             format!("{r}/merge-requests/1/changes/{h}/briefs"),
             Some(brief.clone()),
         ),
         (
             "write_merge_request_brief",
             with(json!({"number": 1, "body": brief})),
+            "POST",
             format!("{r}/merge-requests/1/briefs"),
             Some(brief.clone()),
         ),
         (
             "submit_work_order_plan",
             with(json!({"number": 1, "body": plan})),
+            "POST",
             format!("{r}/work-orders/1/plans"),
             Some(plan.clone()),
         ),
         (
             "disclose_ai_involvement",
             with(json!({"number": 1, "body": disclosure})),
+            "POST",
             format!("{r}/merge-requests/1/disclosure"),
             Some(disclosure.clone()),
+        ),
+        (
+            // !1 is open from `topic`: whoever may open one gets the API's
+            // 422 (`source_branch` exists) for the second, counted as
+            // reaching the operation below.
+            "open_merge_request",
+            with(json!({"body": {"source_branch": "topic", "title": "Topic"}})),
+            "POST",
+            format!("{r}/merge-requests"),
+            Some(json!({"source_branch": "topic", "title": "Topic"})),
+        ),
+        (
+            "update_merge_request",
+            with(json!({"number": 1, "body": {"title": "Topic"}})),
+            "PATCH",
+            format!("{r}/merge-requests/1"),
+            Some(json!({"title": "Topic"})),
         ),
     ];
     assert_eq!(
@@ -764,23 +788,20 @@ fn replay_writes(visibility: &str) {
             ),
         };
         let every = first_of_kind(&mut kinds, subject, credential, expect);
-        for (tool, args, rest, body) in &writes {
+        for (tool, args, method, rest, body) in &writes {
             if !every && *tool != "upload_context_record" {
                 continue;
             }
-            let r = c.api("POST", rest, token, body.as_ref());
+            let r = c.api(method, rest, token, body.as_ref());
             let api = write_outcome(outcome(r.status, &r.body));
             let mcp = write_outcome(tool_outcome(&mut c, token, tool, args));
             if api != mcp {
                 failures.push(format!("{line} {tool}: API {api:?}, MCP {mcp:?}"));
             }
-            *if mcp.0 < 300 {
-                &mut allowed
-            } else {
-                &mut denied
-            }
-            .entry(tool)
-            .or_default() += 1;
+            let reached = mcp.0 < 300 || (*tool == "open_merge_request" && mcp.0 == 422);
+            *if reached { &mut allowed } else { &mut denied }
+                .entry(tool)
+                .or_default() += 1;
             // A task token's rows are about its order's items; these writes
             // name others (order 1 and merge request 1 aren't its own), so
             // only agreement with the API is checked for them. The work

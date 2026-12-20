@@ -11,14 +11,18 @@ use slath_http::api::mcp::{TOOL_DEFS, TOOLS, WRITE_TOOLS};
 #[test]
 fn conf_agent_04_every_tool_is_an_api_read() {
     let built: Vec<_> = TOOL_DEFS.iter().map(|t| t.name).collect();
-    let wanted: Vec<_> = TOOLS.iter().chain(WRITE_TOOLS).map(|(n, _)| *n).collect();
+    let wanted: Vec<_> = TOOLS
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(WRITE_TOOLS.iter().map(|(n, _, _)| *n))
+        .collect();
     assert_eq!(
         built, wanted,
         "a tool's operation is missing or has another method"
     );
     for t in TOOL_DEFS.iter() {
         let d = &t.definition;
-        let write = WRITE_TOOLS.iter().any(|(n, _)| *n == t.name);
+        let write = WRITE_TOOLS.iter().any(|(n, _, _)| *n == t.name);
         assert!(
             !d["description"].as_str().unwrap().starts_with('\n'),
             "{}: its operation has no summary",
@@ -45,9 +49,14 @@ fn conf_agent_04_every_tool_is_an_api_read() {
 fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
     for t in TOOL_DEFS
         .iter()
-        .filter(|t| WRITE_TOOLS.iter().any(|(n, _)| *n == t.name))
+        .filter(|t| WRITE_TOOLS.iter().any(|(n, _, _)| *n == t.name))
     {
         let d = &t.definition;
+        let method = WRITE_TOOLS
+            .iter()
+            .find(|(n, _, _)| *n == t.name)
+            .map(|(_, _, m)| m.clone())
+            .unwrap();
         let required: Vec<_> = d["inputSchema"]["required"]
             .as_array()
             .unwrap()
@@ -63,7 +72,13 @@ fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
         assert_eq!(key["maxLength"], 128, "{}", t.name);
         assert!(!required.contains(&"idempotency_key"), "{}", t.name);
         assert_eq!(d["annotations"]["openWorldHint"], false, "{}", t.name);
-        assert_eq!(d["annotations"]["idempotentHint"], false, "{}", t.name);
+        // Only updating a merge request's fields gives the same result twice.
+        assert_eq!(
+            d["annotations"]["idempotentHint"],
+            method == axum::http::Method::PATCH,
+            "{}",
+            t.name
+        );
         assert_eq!(
             d["annotations"]["destructiveHint"],
             t.name == "claim_work_order",
@@ -74,7 +89,7 @@ fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
             d["description"]
                 .as_str()
                 .unwrap()
-                .contains("Runs `POST /api/v1/"),
+                .contains(&format!("Runs `{method} /api/v1/")),
             "{}",
             t.name
         );
@@ -82,7 +97,7 @@ fn conf_agent_26_write_tools_send_a_body_where_their_operation_takes_one() {
     // Reads take no key: they are safe to repeat as they are.
     for t in TOOL_DEFS
         .iter()
-        .filter(|t| !WRITE_TOOLS.iter().any(|(n, _)| *n == t.name))
+        .filter(|t| !WRITE_TOOLS.iter().any(|(n, _, _)| *n == t.name))
     {
         let props = &t.definition["inputSchema"]["properties"];
         assert!(props.get("idempotency_key").is_none(), "{}", t.name);

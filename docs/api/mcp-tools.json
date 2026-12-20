@@ -1830,6 +1830,85 @@
         "type": "object"
       },
       "name": "disclose_ai_involvement"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Opens a merge request from a branch of this repository or of a fork in\nits network.\n\nRuns `POST /api/v1/repos/{ns}/{repo}/merge-requests` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "open_merge_request"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Edits, closes or reopens, or marks a merge request draft or ready\n(author or triage); turns edits by maintainers on or off (whoever can\npush to a fork source).\n\nRuns `PATCH /api/v1/repos/{ns}/{repo}/merge-requests/{number}` with `body` as its JSON body; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "idempotency_key": {
+            "description": "Sent as the operation's `Idempotency-Key`: a retry with the same key and arguments within 24 hours returns the first result (marked in `_meta` as `org.slath/idempotency-replayed`) instead of writing again. A result that holds a credential is never kept, so a retried claim claims again.",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "update_merge_request"
     }
   ]
 }

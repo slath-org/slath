@@ -83,6 +83,7 @@ Stacks reviewed and landed change by change with Git and jj, work orders and MCP
 - A file's commit history marks commits of a proposed instruction change with the review thread they came from, for those who can read it.
 - The state reads of work orders and merge requests take `max_bytes` too; their `omitted` names each cut kind with its merge request.
 - The iteration endpoint takes `max_bytes`: the response fits the budget, the core is never cut, and `omitted` lists every cut part with the endpoint that returns it.
+- MCP write tools open a merge request and mark it ready (`open_merge_request`, `update_merge_request`), so an agent carries a work order through with MCP, Git, and jj alone.
 - MCP write tools take an `idempotency_key`, so an agent can retry a lost call without writing twice; a replayed result is marked in `_meta`.
 - Merge request and change pages have an AI involvement section that keeps what Slath saw apart from the disclosure and commit trailers; authors disclose from there.
 - Repository settings can require a disclosure of AI involvement from outside contributors or from everyone before merging.
@@ -119,7 +120,7 @@ Stacks reviewed and landed change by change with Git and jj, work orders and MCP
 - A work order's merge requests need the order's required checks on top of branch protection's and ask its reviewers when they open.
 - A bot can be set to work only through work orders: its own tokens and SSH keys then only read and claim orders, set on its page, by API, or in a bootstrap file.
 - Work orders reach agents by the `work_order` webhook event, the pull API, and MCP read tools; an order's merge requests show their order in the iteration endpoint.
-- Agents that speak MCP upload context records, write briefs, and claim work orders with four write tools, checked and answered exactly like the API's operations.
+- Agents that speak MCP upload context records, write briefs and plans, claim work orders, and disclose AI involvement with write tools that answer exactly like the API's operations.
 - A work order's or merge request's state comes in one read (API and MCP): goal, change versions, checks, verdicts, open threads, and blockers, each linked to its record.
 - Issues and merge requests have Delegate to a bot for writers; a work order's page shows its limits, merge requests, and events, and can stop it.
 - A work order's task token reads only text from members (or, if chosen, writers or everyone); other text reaches it as a placeholder, on the API and MCP.

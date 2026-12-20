@@ -46,7 +46,9 @@ header instead. If a client insists on OAuth, it gets `401` and stops.
 ## Working on a work order
 
 A work order keeps a bot to one task: its branches, its budget, and
-whose text it reads. These limits bind the order's task token, which
+whose text it reads. An agent needs nothing besides MCP, Git, and jj to
+carry one through: read the order, push to a `wo/<n>/` branch, open the
+merge request, write its brief, and mark it ready all have a tool. These limits bind the order's task token, which
 claiming the order returns and which lasts an hour. An MCP client sends
 the header it was configured with, though, and Git the password it was
 given. So the agent needs a way to get the current task token, and a new
@@ -245,6 +247,8 @@ existing ones keep their names and parameters.
 | `claim_work_order` | Claims a [work order](agents.md#work-orders-delegating-one-task) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
 | `submit_work_order_plan` | Submits a version of a work order's [plan](agents.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
 | `disclose_ai_involvement` | Gives the merge request's [disclosure of AI involvement](merge-requests.md#ai-involvement) (`POST …/merge-requests/<n>/disclosure`) | an `mrs:write` token of whoever may edit the description, or the order's task token on its merge request |
+| `open_merge_request` | Opens a merge request from a pushed branch, as a draft with `"draft": true` (`POST …/merge-requests`) | an `mrs:write` token of someone who may push the branch, or the order's task token from one of its `wo/<n>/` branches |
+| `update_merge_request` | Changes a merge request's title or description, or marks it ready with `"draft": false` (`PATCH …/merge-requests/<n>`) | as for the disclosure |
 
 Besides the path arguments (`ns`, `repo`, `number`, `change`), the tools
 that send something take it as `body`, exactly the JSON the API operation

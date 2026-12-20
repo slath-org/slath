@@ -13,7 +13,7 @@ in a fixed order, so the recipes can be tested without a model:
   3. clones the repository with Git or jj, commits a file, and pushes it to
      a branch under the order's wo/<number>/;
   4. opens a draft merge request, writes a brief for its change, and marks
-     it ready.
+     it ready, all with MCP write tools.
 
 Every request and every push authenticates with the order's task token,
 which it gets from slath-task-token next to this file (configured by the
@@ -203,10 +203,8 @@ def main():
     checkout(s, a.tool, a.jj, a.workdir, branch)
     step("pushed", branch=branch)
 
-    status, mr = s.http("POST", f"/api/v1/repos/{s.ns}/{s.repo}/merge-requests",
-                        {"source_branch": branch, "title": f"Work order {s.number} ({a.tool})", "draft": True})
-    if status != 201:
-        fail(f"opening the merge request gave {status}: {mr}")
+    mr = s.tool("open_merge_request", idempotency_key=f"open-{s.number}-{a.tool}",
+                body={"source_branch": branch, "title": f"Work order {s.number} ({a.tool})", "draft": True})
     n = mr["number"]
     step("opened", merge_request=n)
 
@@ -225,9 +223,8 @@ def main():
                          "items": [{"kind": "motivation", "text": f"Carries out work order {s.number}."}]})
     step("briefed", change=change, items=len(brief.get("items", [])))
 
-    status, body = s.http("PATCH", f"/api/v1/repos/{s.ns}/{s.repo}/merge-requests/{n}", {"draft": False})
-    if status != 200:
-        fail(f"marking it ready gave {status}: {body}")
+    body = s.tool("update_merge_request", number=n, idempotency_key=f"ready-{n}",
+                  body={"draft": False})
     step("ready", merge_request=n, draft=body["draft"])
 
 
