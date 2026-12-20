@@ -218,6 +218,50 @@ pub(crate) async fn idempotency_layer(
     idempotent(&state, &subject, req, |req| next.run(req)).await
 }
 
+/// Authorization a merge request write gets before [`strict_body`] looks
+/// at its body, so a malformed body never answers in place of the
+/// decision: a repository the caller can't read is `404`, a token without
+/// `mrs:write` `403`. The operation then authorizes the write itself.
+pub(crate) async fn may_write_merge_requests(
+    state: &AppState,
+    subject: &Subject,
+    namespace: &str,
+    name: &str,
+) -> Result<(), AppError> {
+    state
+        .services
+        .repo_access(
+            subject,
+            namespace,
+            name,
+            slath_core::authz::Action::RepoRead,
+        )
+        .await?;
+    if subject.token_allows(slath_core::authz::Scope::MrsWrite) {
+        Ok(())
+    } else {
+        Err(AppError::forbidden())
+    }
+}
+
+/// Reads a request body into `T`, refusing what it doesn't know: the
+/// bodies of the agents' write tools say which member is wrong (an
+/// unknown one, such as `tool` for `tools`, or one of the wrong type) in
+/// a 422, instead of a bare one or of dropping the member unread.
+pub(crate) fn strict_body<T: serde::de::DeserializeOwned>(
+    body: serde_json::Value,
+) -> Result<T, AppError> {
+    serde_path_to_error::deserialize(body).map_err(|e| {
+        let path = e.path().to_string();
+        let field = if path == "." { "body".to_owned() } else { path };
+        AppError::validation(vec![crate::error::FieldError {
+            field,
+            code: "invalid".to_owned(),
+            message: format!("This isn't a valid request: {}.", e.inner()),
+        }])
+    })
+}
+
 /// Whether `k` has an idempotency key's syntax: 1 to 128 characters from
 /// `A-Z`, `a-z`, `0-9`, `_`, and `-`.
 pub(crate) fn valid_idempotency_key(k: &str) -> bool {

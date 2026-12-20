@@ -662,3 +662,68 @@ fn conf_agent_20_a_disclosure_without_a_level_names_the_field() {
     let read = crate::work_orders::token(&w.s, "alice", &["repo:read"]);
     assert_eq!(disclose(&w, &read, n, json!({})).status, 403);
 }
+
+#[test]
+fn conf_agent_26_agent_write_bodies_name_unknown_and_mistyped_members() {
+    let w = World::start();
+    let _claimed = claimed_with(&w, json!({}));
+    let n = open(&w, &w.alice, "topic");
+    let levels = json!({"code": "none", "tests": "none", "docs": "generated", "review": "none"});
+    let with = |extra: Value| {
+        let mut v = levels.clone();
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        v
+    };
+    // An agent writing `tool` for `tools` learns so, and nothing is kept.
+    let r = disclose(&w, &w.alice, n, with(json!({"tool": "an editor plugin"})));
+    assert_eq!(r.status, 422, "{}", r.body);
+    let error = &r.json()["errors"][0];
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown field `tool`"),
+        "{error}"
+    );
+    let r = disclose(
+        &w,
+        &w.alice,
+        n,
+        with(json!({"tools": ["an editor plugin"]})),
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert_eq!(r.json()["errors"][0]["field"], "tools", "{}", r.body);
+    let involvement = w.api(
+        &w.alice,
+        "GET",
+        &format!("/merge-requests/{n}/involvement"),
+        None,
+    );
+    assert_eq!(involvement.json()["claimed"]["disclosure"], Value::Null);
+    // The correct body is taken.
+    let r = disclose(&w, &w.alice, n, with(json!({"tools": "an editor plugin"})));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["tools"], "an editor plugin");
+    // Opening and updating a merge request refuse unknown members too,
+    // and an update that names one changes nothing.
+    let r = w.api(
+        &w.alice,
+        "POST",
+        "/merge-requests",
+        Some(json!({"source_branch": "topic", "titel": "Typo"})),
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("unknown field `titel`"), "{}", r.body);
+    let r = w.api(
+        &w.alice,
+        "PATCH",
+        &format!("/merge-requests/{n}"),
+        Some(json!({"title": "Renamed", "ready": true})),
+    );
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("unknown field `ready`"), "{}", r.body);
+    let mr = w.api(&w.alice, "GET", &format!("/merge-requests/{n}"), None);
+    assert_eq!(mr.json()["title"], "From topic");
+}

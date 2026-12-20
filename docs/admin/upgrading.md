@@ -267,6 +267,12 @@ same way, but you have to rename those yourself.
   the key as their `idempotency_key` argument instead
   ([Retrying a write safely](../user/mcp.md#retrying-a-write-safely)).
   Clients that sent the header need that change.
+- **Some request bodies refuse unknown members.** Opening a merge request
+  (`POST …/merge-requests`), updating one (`PATCH …/merge-requests/<n>`),
+  and disclosing AI involvement (`POST …/merge-requests/<n>/disclosure`)
+  answer `422` naming a member they don't know, instead of ignoring it,
+  so a misspelled field no longer goes unnoticed. Scripts that send extra
+  members to these three need to leave them out.
 
 ## Coming from a preview
 

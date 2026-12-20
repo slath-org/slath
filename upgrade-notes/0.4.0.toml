@@ -67,6 +67,11 @@ id = "mcp-idempotency-argument"
 severity = "recommended"
 text = "/api/mcp answers 400 to an Idempotency-Key header; write tools take the key as their idempotency_key argument. Update MCP clients that sent the header."
 
+[[action]]
+id = "strict-merge-request-bodies"
+severity = "recommended"
+text = "Opening or updating a merge request and disclosing AI involvement answer 422 to a member they don't know instead of ignoring it. Scripts that send extra members to these operations need to leave them out."
+
 [[background_migration]]
 name = "repo_config_v2"
 impact = "Repositories it hasn't reached yet still serve partial clones with sparse:oid filters"

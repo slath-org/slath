@@ -167,6 +167,7 @@ pub async fn get_involvement(
 /// The service checks the fields (after who may give it), so a missing
 /// one is a 422 for that field.
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DiscloseRequest {
     #[serde(default)]
     pub code: String,
@@ -191,8 +192,10 @@ pub async fn disclose_ai(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo, number)): Path<(String, String, i32)>,
-    Json(b): Json<DiscloseRequest>,
+    Json(b): Json<serde_json::Value>,
 ) -> Result<Json<DisclosureBody>, AppError> {
+    super::support::may_write_merge_requests(&state, &s, &ns, &repo).await?;
+    let b: DiscloseRequest = super::support::strict_body(b)?;
     let input = slath_service::involvement::DisclosureInput {
         code: b.code,
         tests: b.tests,

@@ -328,6 +328,7 @@ pub async fn list_mrs(
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NewMergeRequest {
     /// `ns/name` of a repository in this repository's fork network that
     /// you can push to. Default: this repository.
@@ -374,8 +375,10 @@ pub async fn create_mr(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
-    Json(b): Json<NewMergeRequest>,
+    Json(b): Json<serde_json::Value>,
 ) -> Result<(StatusCode, Json<MergeRequest>), AppError> {
+    super::support::may_write_merge_requests(&state, &s, &ns, &repo).await?;
+    let b: NewMergeRequest = super::support::strict_body(b)?;
     let m = state
         .services
         .create_mr(
@@ -441,6 +444,7 @@ pub async fn get_mr(
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateMergeRequest {
     pub title: Option<String>,
     pub description: Option<String>,
@@ -461,8 +465,10 @@ pub async fn update_mr(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo, number)): Path<(String, String, i32)>,
-    Json(b): Json<UpdateMergeRequest>,
+    Json(b): Json<serde_json::Value>,
 ) -> Result<Json<MergeRequest>, AppError> {
+    super::support::may_write_merge_requests(&state, &s, &ns, &repo).await?;
+    let b: UpdateMergeRequest = super::support::strict_body(b)?;
     let (_, cur) = state.services.mr(&s, &ns, &repo, number).await?;
     if b.title.is_some() || b.description.is_some() {
         let title = b.title.unwrap_or(cur.title);

@@ -83,6 +83,7 @@ Stacks reviewed and landed change by change with Git and jj, work orders and MCP
 - A file's commit history marks commits of a proposed instruction change with the review thread they came from, for those who can read it.
 - The state reads of work orders and merge requests take `max_bytes` too; their `omitted` names each cut kind with its merge request.
 - The iteration endpoint takes `max_bytes`: the response fits the budget, the core is never cut, and `omitted` lists every cut part with the endpoint that returns it.
+- Opening or updating a merge request and disclosing AI involvement refuse unknown members with a 422 that names them, instead of ignoring them.
 - MCP write tools open a merge request and mark it ready (`open_merge_request`, `update_merge_request`), so an agent carries a work order through with MCP, Git, and jj alone.
 - MCP write tools take an `idempotency_key`, so an agent can retry a lost call without writing twice; a replayed result is marked in `_meta`.
 - Merge request and change pages have an AI involvement section that keeps what Slath saw apart from the disclosure and commit trailers; authors disclose from there.

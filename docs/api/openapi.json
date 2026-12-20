@@ -16246,7 +16246,8 @@
             ],
             "description": "The tools, at most 200 characters."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DisclosureBody": {
         "type": "object",
@@ -18778,7 +18779,8 @@
           "title": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "NewOrderBody": {
         "type": "object",
@@ -22400,7 +22402,8 @@
               "null"
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "UpdateOrg": {
         "type": "object",
