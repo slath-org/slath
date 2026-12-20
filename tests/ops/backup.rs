@@ -389,6 +389,175 @@ fn conf_sec_01_hostile_backups_are_refused() {
     );
     // A data file for a table the manifest doesn't declare.
     assert_refused(&dir, |d| plant(d, "db/evil.copy", b""), "unlisted table");
+
+    // Ref lists belong only to reftable repositories, in backups of the
+    // format that can hold them, and are checked line by line.
+    assert_refused(
+        &dir,
+        |d| plant(d, &format!("repos/{id}.refs"), b""),
+        "unexpected file",
+    );
+    assert_refused(&dir, |d| as_reftable(d, &id, 1, true), "can't hold");
+    assert_refused(&dir, |d| as_reftable(d, &id, 2, true), "unexpected file");
+    assert_refused(&dir, |d| as_reftable(d, &id, 2, false), "is missing");
+    let main = git.ok(&src, &["rev-parse", "refs/heads/main"]);
+    for bad in [
+        format!("{} refs/heads/../../etc\n", main.trim()),
+        format!("{} HEAD\n", main.trim()),
+        "not-an-object-id refs/heads/main\n".to_owned(),
+        format!("{} refs/heads/main", main.trim()),
+    ] {
+        assert_refused(
+            &dir,
+            |d| {
+                as_reftable(d, &id, 2, false);
+                plant(d, &format!("repos/{id}.refs"), bad.as_bytes());
+            },
+            "ref list",
+        );
+    }
+}
+
+/// Turns the backup's entry for repository `id` into a reftable one with
+/// the given backup format, removing its ref files unless `keep_ref_files`.
+fn as_reftable(dir: &Path, id: &str, format: u32, keep_ref_files: bool) {
+    let mpath = dir.join("manifest.json");
+    let mut m: serde_json::Value = serde_json::from_slice(&std::fs::read(&mpath).unwrap()).unwrap();
+    m["format"] = format.into();
+    for r in m["repositories"].as_array_mut().unwrap() {
+        if r["id"] == id {
+            r["ref_format"] = "reftable".into();
+        }
+    }
+    if !keep_ref_files {
+        let prefix = format!("repos/{id}.git/");
+        let files = m["files"].as_object_mut().unwrap();
+        let refs: Vec<String> = files
+            .keys()
+            .filter(|k| {
+                k.strip_prefix(&prefix)
+                    .is_some_and(|r| r == "packed-refs" || r.starts_with("refs/"))
+            })
+            .cloned()
+            .collect();
+        for k in refs {
+            files.remove(&k);
+            std::fs::remove_file(dir.join(&k)).unwrap();
+        }
+    }
+    std::fs::write(&mpath, serde_json::to_vec(&m).unwrap()).unwrap();
+}
+
+/// A repository with the reftable ref format (Git 3.0's default for new
+/// repositories) goes through a backup and a restore with every ref, and
+/// Slath's pushes work in it; a backup of files repositories keeps the
+/// first format, which earlier versions restore.
+#[test]
+fn conf_ops_13_reftable_repositories_round_trip_through_backup() {
+    let s = TestServer::start();
+    let git = GitClient::new();
+    let work = tempfile::tempdir().unwrap();
+    let src = work.path().join("src");
+    fixtures::generate("tags", &src, &[]);
+    git.ok(
+        &src,
+        &[
+            "push",
+            &s.url(&DEMO),
+            "refs/heads/*:refs/heads/*",
+            "refs/tags/*:refs/tags/*",
+        ],
+    );
+    let out = tempfile::tempdir().unwrap();
+    let manifest = |dir: &Path| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap()
+    };
+
+    let files = out.path().join("files");
+    backup(&s, &files);
+    let m = manifest(&files);
+    assert_eq!(m["format"], 1);
+    assert!(
+        m["repositories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r.get("ref_format").is_none()),
+        "{m}"
+    );
+
+    // Convert the repository in place, then push through Slath into it.
+    let repo = s.repo_path(&DEMO);
+    git.ok(&repo, &["refs", "migrate", "--ref-format=reftable"]);
+    assert_eq!(
+        git.ok(&repo, &["rev-parse", "--show-ref-format"]).trim(),
+        "reftable"
+    );
+    std::fs::write(src.join("after.txt"), "after\n").unwrap();
+    git.ok(&src, &["add", "."]);
+    git.ok(&src, &["commit", "-q", "-m", "after the migration"]);
+    git.ok(&src, &["push", &s.url(&DEMO), "HEAD:refs/heads/after"]);
+    let source = refs(&git, &repo);
+    assert!(source.contains(" refs/heads/after\n"), "{source}");
+
+    let dir = out.path().join("reftable");
+    backup(&s, &dir);
+    let m = manifest(&dir);
+    assert_eq!(m["format"], 2);
+    let id =
+        s.db.query_one("SELECT id::text FROM repositories WHERE name = 'demo'");
+    let entry = m["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(entry["ref_format"], "reftable");
+    assert!(dir.join(format!("repos/{id}.refs")).is_file());
+    assert!(!dir.join(format!("repos/{id}.git/refs")).exists());
+    assert!(!dir.join(format!("repos/{id}.git/reftable")).exists());
+
+    let target = Instance::new("");
+    let (ok, stdout, stderr) = target.slath(
+        &[
+            "backup",
+            "restore",
+            "--input",
+            dir.to_str().unwrap(),
+            "--output-format",
+            "json",
+        ],
+        None,
+    );
+    assert!(ok, "restore failed: {stdout}{stderr}");
+    std::fs::copy(
+        s.data_dir().join("instance.key"),
+        target.dir.path().join("data/instance.key"),
+    )
+    .unwrap();
+    let mut t = target.start(&[]);
+    let restored = t.repo_path(&DEMO);
+    assert_eq!(
+        git.ok(&restored, &["rev-parse", "--show-ref-format"])
+            .trim(),
+        "reftable"
+    );
+    assert_eq!(refs(&git, &restored), source);
+    let (ok, stdout, stderr) = t.slath(&["fsck", "--output", "json"], None);
+    assert!(ok, "fsck: {stdout}{stderr}");
+    t.token = s.token.clone();
+    let clone = work.path().join("clone");
+    git.ok(
+        work.path(),
+        &[
+            "clone",
+            "-q",
+            "--mirror",
+            &t.url(&DEMO),
+            clone.to_str().unwrap(),
+        ],
+    );
+    git.ok(&clone, &["fsck", "--strict", "--no-dangling"]);
 }
 
 #[test]

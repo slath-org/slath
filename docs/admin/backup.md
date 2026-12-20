@@ -20,10 +20,12 @@ directory, readable only by the Slath user:
 | `config.toml` | Your configuration, with passwords, secrets, and tokens removed |
 | `db/*.copy` | One consistent snapshot of the database |
 | `repos/<id>.git/` | Refs and objects of every repository |
+| `repos/<id>.refs` | The refs of a repository that uses Git's reftable ref format, one `<object ID> <ref name>` line each |
 | `trash/<id>.git/` | The same for deleted repositories that aren't purged yet |
 | `blobs/<aa>/<sha256>` | Attachments and uploaded avatars, named by their SHA-256 |
 
-The database is read in a single snapshot, and Git refs are copied before
+The database is read in a single snapshot, and Git refs are copied (or
+listed through Git, for a repository with the reftable ref format) before
 objects, so every copied ref points to objects that are in the backup.
 Pushes that land while the backup runs may or may not be included; a restore
 reconciles the database with the refs it finds. Attachment and avatar files
@@ -32,6 +34,14 @@ are copied after the snapshot; unused files are only deleted after
 refers to is still there. The exception is an attachment removed by its
 uploader or a repository admin: its file is deleted at once, so a backup
 taken during the removal may hold the attachment without its bytes.
+
+**Backup formats.** A backup whose repositories all use Git's files ref
+format, Slath's default, is format 1, which every release since 0.3.0
+restores; the backup taken before an upgrade is one, so the previous
+release can always restore it. A backup that holds a repository with the
+reftable ref format is format 2 and needs Slath 0.5.0 or newer; older
+releases refuse it. A restore creates each repository with the ref format
+it had.
 
 **Removed attachments stay in older backups.** Removing an attachment
 deletes its bytes on the server, but backups taken before still have them,
@@ -98,7 +108,8 @@ anything if any file is missing, unlisted, a link, outside the backup, or
 fails its checksum. It then loads the database, migrates it to the current
 schema, recreates every repository with Slath's own Git configuration
 (repository config and hooks are never taken from a backup), copies refs and
-objects, copies attachment and avatar files (each must match its name),
+objects (a reftable repository's refs are written in one transaction after
+its objects, each name and object ID checked by Git), copies attachment and avatar files (each must match its name),
 checks each repository's connectivity, reconciles the database with
 the restored refs, and prints the counts next to those in the manifest.
 

@@ -9,12 +9,14 @@
 //! config.toml              the configuration, secrets removed by default
 //! db/<table>.copy          one consistent database snapshot
 //! repos/<id>.git/…         refs, packed-refs, and objects of live repositories
+//! repos/<id>.refs          the refs of a reftable repository, as a list
 //! trash/<id>.git/…         the same for deleted repositories awaiting purge
 //! blobs/<aa>/<sha256>      attachments, avatars, and logos, named by their SHA-256
 //! ```
 //!
-//! Backups run while the server is serving. Refs are copied before objects,
-//! so every copied ref points to copied objects; differences between the
+//! Backups run while the server is serving. Refs are copied (or, for a
+//! repository with the reftable ref format, listed through Git) before
+//! objects, so every copied ref points to copied objects; differences between the
 //! database snapshot and the copied refs are repaired by the reconciler
 //! after a restore. Restores trust nothing in the directory: every path is
 //! checked, every file must be listed with a matching checksum, repository
@@ -31,11 +33,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use slath_core::ids::RepoId;
+use slath_git::storage::RefFormat;
 
 use crate::config;
 use crate::output::{OutputFormat, fail, print_json, runtime};
 
+/// Backups whose repositories all use the files ref format. The layout is
+/// the first release's, so earlier versions restore them, the pre-upgrade
+/// backup included.
 const FORMAT: u32 = 1;
+/// Backups that also hold repositories with the reftable ref format, whose
+/// refs are a list (`repos/<id>.refs`). Earlier versions refuse them.
+const FORMAT_REFTABLE: u32 = 2;
+/// The largest ref list a restore reads.
+const MAX_REF_LIST_BYTES: u64 = 256 * 1024 * 1024;
 const MANIFEST: &str = "manifest.json";
 const MAX_MANIFEST_BYTES: u64 = 256 * 1024 * 1024;
 /// Attempts to copy a repository that changes underneath the copy.
@@ -66,6 +77,20 @@ struct RepoEntry {
     /// The directory was gone when the backup ran (deleted meanwhile).
     #[serde(default)]
     missing: bool,
+    /// `reftable` for a repository with that ref format. Absent for the
+    /// files format, so such entries are written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ref_format: Option<String>,
+}
+
+impl RepoEntry {
+    fn ref_format(&self) -> RefFormat {
+        if self.ref_format.is_some() {
+            RefFormat::Reftable
+        } else {
+            RefFormat::Files
+        }
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -183,17 +208,78 @@ fn list_files(dir: &Path) -> Result<Vec<Vec<String>>, String> {
     Ok(out)
 }
 
-/// Copies one repository: refs first, then objects. `Ok(false)` if files
-/// disappeared during the copy (a concurrent repack); the caller retries.
-fn copy_repo(w: &mut Writer, src: &Path, prefix: &str) -> Result<bool, String> {
+/// A reftable repository's refs as a backup holds them: one `<object ID>
+/// <ref name>` line each, sorted by name.
+async fn ref_list(runner: &slath_git::Runner, repo: &Path) -> Result<Vec<u8>, String> {
+    let refs = slath_git::refs::list_all(runner, repo)
+        .await
+        .map_err(|e| format!("cannot list the refs of {}: {e}", repo.display()))?;
+    let mut out = Vec::new();
+    for (name, oid) in refs {
+        out.extend_from_slice(oid.as_str().as_bytes());
+        out.push(b' ');
+        out.extend_from_slice(name.as_bytes());
+        out.push(b'\n');
+    }
+    Ok(out)
+}
+
+/// Parses a ref list written by [`ref_list`], refusing anything else: every
+/// line is a full object ID and a valid ref name, and no name repeats.
+fn parse_ref_list(
+    data: &[u8],
+) -> Result<Vec<(slath_git::args::RefName, slath_git::ObjectId)>, &'static str> {
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+    let body = data
+        .strip_suffix(b"\n")
+        .ok_or("it doesn't end with a newline")?;
+    let mut refs: Vec<(slath_git::args::RefName, slath_git::ObjectId)> = Vec::new();
+    for line in body.split(|&b| b == b'\n') {
+        let sp = line
+            .iter()
+            .position(|&b| b == b' ')
+            .ok_or("a line has no ref name")?;
+        let oid = slath_git::ObjectId::parse(&line[..sp]).map_err(|_| "an object ID is invalid")?;
+        let name = slath_git::args::RefName::parse(&line[sp + 1..])
+            .map_err(|_| "a ref name is invalid")?;
+        if refs.last().is_some_and(|(prev, _)| *prev >= name) {
+            return Err("ref names aren't sorted or repeat");
+        }
+        refs.push((name, oid));
+    }
+    Ok(refs)
+}
+
+/// Reads and parses the ref list at `rel` in the backup.
+fn read_ref_list(
+    input: &Path,
+    rel: &str,
+) -> Result<Vec<(slath_git::args::RefName, slath_git::ObjectId)>, String> {
+    let path = input.join(rel);
+    let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("cannot read {rel}: {e}"))?;
+    if !meta.is_file() || meta.len() > MAX_REF_LIST_BYTES {
+        return Err(format!("{rel} is not a regular file of acceptable size"));
+    }
+    let data = std::fs::read(&path).map_err(|e| format!("cannot read {rel}: {e}"))?;
+    parse_ref_list(&data).map_err(|e| format!("the ref list {rel} is invalid: {e}"))
+}
+
+/// Copies one repository: its ref files (for the files ref format) first,
+/// then objects. `Ok(false)` if files disappeared during the copy (a
+/// concurrent repack); the caller retries.
+fn copy_repo(w: &mut Writer, src: &Path, prefix: &str, ref_files: bool) -> Result<bool, String> {
     let mut refs = Vec::new();
-    if src.join("packed-refs").is_file() {
+    if ref_files && src.join("packed-refs").is_file() {
         refs.push(vec!["packed-refs".to_owned()]);
     }
-    refs.extend(list_files(&src.join("refs"))?.into_iter().map(|mut r| {
-        r.insert(0, "refs".to_owned());
-        r
-    }));
+    if ref_files {
+        refs.extend(list_files(&src.join("refs"))?.into_iter().map(|mut r| {
+            r.insert(0, "refs".to_owned());
+            r
+        }));
+    }
     for rel in refs {
         let parts: Vec<&str> = rel.iter().map(String::as_str).collect();
         if !repo_file_allowed(&parts) {
@@ -429,20 +515,32 @@ pub(crate) async fn create_with(
             live
         };
         let location = if deleting { "trash" } else { "live" };
-        let prefix = format!("{}/{id}.git", if deleting { "trash" } else { "repos" });
+        let area = if deleting { "trash" } else { "repos" };
+        let prefix = format!("{area}/{id}.git");
         if !src.is_dir() {
             repositories.push(RepoEntry {
                 id: id.to_string(),
                 location: location.into(),
                 missing: true,
+                ref_format: None,
             });
             continue;
         }
+        let ref_format = slath_git::storage::ref_format(&runner, &src)
+            .await
+            .map_err(|e| format!("cannot read the ref format of repository {id}: {e}"))?;
+        let list_rel = format!("{area}/{id}.refs");
         let mut done = false;
         for _ in 0..COPY_ATTEMPTS {
             w.forget_prefix(&format!("{prefix}/"));
+            w.files.remove(&list_rel);
             let _ = std::fs::remove_dir_all(output.join(&prefix));
-            if copy_repo(&mut w, &src, &prefix)? {
+            // Refs before objects, for both ref formats.
+            if ref_format == RefFormat::Reftable {
+                let list = ref_list(&runner, &src).await?;
+                w.write(&list_rel, &list)?;
+            }
+            if copy_repo(&mut w, &src, &prefix, ref_format == RefFormat::Files)? {
                 done = true;
                 break;
             }
@@ -456,6 +554,7 @@ pub(crate) async fn create_with(
             id: id.to_string(),
             location: location.into(),
             missing: false,
+            ref_format: (ref_format == RefFormat::Reftable).then(|| ref_format.as_str().to_owned()),
         });
     }
 
@@ -484,8 +583,13 @@ pub(crate) async fn create_with(
         ("repositories".to_owned(), rows("repositories")),
         ("refs".to_owned(), rows("git_refs")),
     ]);
+    let format = if repositories.iter().any(|r| r.ref_format.is_some()) {
+        FORMAT_REFTABLE
+    } else {
+        FORMAT
+    };
     let manifest = Manifest {
-        format: FORMAT,
+        format,
         slath_version: env!("CARGO_PKG_VERSION").to_owned(),
         schema_version: info.schema_version,
         created_at: time::OffsetDateTime::now_utc()
@@ -573,6 +677,11 @@ enum Entry {
         trash: bool,
         inner: String,
     },
+    /// The refs of a reftable repository.
+    RefList {
+        id: RepoId,
+        trash: bool,
+    },
 }
 
 fn classify(rel: &str) -> Result<Entry, String> {
@@ -599,6 +708,19 @@ fn classify(rel: &str) -> Result<Entry, String> {
                 return Err(bad());
             }
             Ok(Entry::Blob((*sha).to_owned()))
+        }
+        [area @ ("repos" | "trash"), file] if file.ends_with(".refs") => {
+            let id: RepoId = file
+                .strip_suffix(".refs")
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(bad)?;
+            if id.to_string() + ".refs" != *file {
+                return Err(bad());
+            }
+            Ok(Entry::RefList {
+                id,
+                trash: *area == "trash",
+            })
         }
         [area @ ("repos" | "trash"), dir, rest @ ..] => {
             let id: RepoId = dir
@@ -684,7 +806,7 @@ fn verify(input: &Path) -> Result<Manifest, String> {
     let manifest: Manifest =
         serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
             .map_err(|e| format!("the manifest is invalid: {e}"))?;
-    if manifest.format != FORMAT {
+    if manifest.format != FORMAT && manifest.format != FORMAT_REFTABLE {
         return Err(format!("unsupported backup format {}", manifest.format));
     }
     let present = walk_backup(input)?;
@@ -722,9 +844,56 @@ fn verify(input: &Path) -> Result<Manifest, String> {
         let id: RepoId =
             r.id.parse()
                 .map_err(|_| format!("invalid repository ID {:?}", r.id))?;
-        if id.to_string() != r.id || !matches!(r.location.as_str(), "live" | "trash") {
+        if id.to_string() != r.id
+            || !matches!(r.location.as_str(), "live" | "trash")
+            || r.ref_format.as_deref().is_some_and(|f| f != "reftable")
+        {
             return Err(format!("invalid repository entry {:?}", r.id));
         }
+        if r.ref_format.is_some() && manifest.format == FORMAT {
+            return Err(format!(
+                "repository {id} uses reftable, which a format {FORMAT} backup can't hold"
+            ));
+        }
+    }
+    // A reftable repository comes with its ref list and no ref files, a
+    // files repository the other way round.
+    let entry = |id: RepoId, trash: bool| {
+        manifest
+            .repositories
+            .iter()
+            .find(|r| r.id == id.to_string() && (r.location == "trash") == trash && !r.missing)
+    };
+    for rel in manifest.files.keys() {
+        let misplaced = match classify(rel)? {
+            Entry::RefList { id, trash } => {
+                entry(id, trash).is_none_or(|r| r.ref_format() != RefFormat::Reftable)
+            }
+            Entry::Repo { id, trash, inner } => {
+                (inner == "packed-refs" || inner.starts_with("refs/"))
+                    && entry(id, trash).is_some_and(|r| r.ref_format() == RefFormat::Reftable)
+            }
+            _ => false,
+        };
+        if misplaced {
+            return Err(format!("unexpected file in the backup: {rel:?}"));
+        }
+    }
+    for r in manifest
+        .repositories
+        .iter()
+        .filter(|r| !r.missing && r.ref_format() == RefFormat::Reftable)
+    {
+        let area = if r.location == "trash" {
+            "trash"
+        } else {
+            "repos"
+        };
+        let rel = format!("{area}/{}.refs", r.id);
+        if !manifest.files.contains_key(&rel) {
+            return Err(format!("the backup is missing {rel}"));
+        }
+        read_ref_list(input, &rel)?;
     }
     Ok(manifest)
 }
@@ -838,7 +1007,7 @@ async fn restore_inner(
         let branch = branches
             .get(&r.id)
             .ok_or_else(|| format!("repository {id} is in the manifest but not in the database"))?;
-        let path = slath_git::storage::create_bare(&runner, data, id, branch)
+        let path = slath_git::storage::create_bare_with(&runner, data, id, branch, r.ref_format())
             .await
             .map_err(|e| format!("cannot create repository {id}: {e}"))?;
         let area = if trash { "trash" } else { "repos" };
@@ -852,6 +1021,14 @@ async fn restore_inner(
                 &dest,
             )
             .map_err(|e| format!("cannot restore {}: {e}", dest.display()))?;
+        }
+        // A reftable repository's refs, all in one transaction, once its
+        // objects are there.
+        if r.ref_format() == RefFormat::Reftable {
+            let list = read_ref_list(input, &format!("{area}/{id}.refs"))?;
+            slath_git::refs::create_all(&runner, &path, &list)
+                .await
+                .map_err(|e| format!("cannot restore the refs of repository {id}: {e}"))?;
         }
         slath_git::storage::check_connectivity(&runner, &path)
             .await
@@ -908,6 +1085,64 @@ async fn restore_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ref_lists_parse_only_what_backups_write() {
+        let a = "1111111111111111111111111111111111111111";
+        let b = "2222222222222222222222222222222222222222";
+        let good = format!("{a} refs/heads/main\n{b} refs/slath/x\n");
+        let refs = parse_ref_list(good.as_bytes()).unwrap();
+        assert_eq!(refs.len(), 2);
+        assert_eq!(refs[1].0.as_bytes(), b"refs/slath/x");
+        assert!(parse_ref_list(b"").unwrap().is_empty());
+        for bad in [
+            format!("{a} refs/heads/main"),
+            format!("{a} refs/heads/main\n\n"),
+            format!("{a}\n"),
+            format!("{a} HEAD\n"),
+            format!("{a} refs/heads/../x\n"),
+            format!("{a} refs/heads/main extra\n"),
+            format!("zz{} refs/heads/main\n", &a[2..]),
+            format!("{a} refs/heads/main\n{b} refs/heads/main\n"),
+            format!("{b} refs/slath/x\n{a} refs/heads/main\n"),
+        ] {
+            assert!(parse_ref_list(bad.as_bytes()).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn ref_lists_are_named_after_their_repository() {
+        let id = RepoId::new();
+        assert!(matches!(
+            classify(&format!("repos/{id}.refs")),
+            Ok(Entry::RefList { trash: false, .. })
+        ));
+        assert!(matches!(
+            classify(&format!("trash/{id}.refs")),
+            Ok(Entry::RefList { trash: true, .. })
+        ));
+        for bad in [
+            "repos/x.refs".to_owned(),
+            format!("repos/{id}.git/{id}.refs"),
+            format!("blobs/{id}.refs"),
+        ] {
+            assert!(classify(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn files_repositories_are_listed_as_before() {
+        let entry = RepoEntry {
+            id: "x".into(),
+            location: "live".into(),
+            missing: false,
+            ref_format: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&entry).unwrap(),
+            r#"{"id":"x","location":"live","missing":false}"#
+        );
+    }
 
     #[test]
     fn repository_files_are_restricted() {

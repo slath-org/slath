@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- Backups and restores keep repositories that use Git's reftable ref format, with every ref; such a backup needs this release or newer to restore.
+
 ### Changed
 
 - New repositories and forks always use SHA-1 object IDs and the files ref format, also with a Git whose defaults are SHA-256 and reftable, as Git 3.0's will be.
