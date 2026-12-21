@@ -20,6 +20,9 @@ pub struct RotationReport {
     pub failed: Vec<RotationFailure>,
     /// Keys no row uses any more, marked retired by this run.
     pub retired: Vec<String>,
+    /// Unfinished jobs (queued emails, imports) sealed with another key
+    /// than the current one: that key isn't retired until they're done.
+    pub queued_jobs: i64,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -71,6 +74,12 @@ impl Services {
         if report.failed.is_empty() {
             report.retired = slath_db::secrets::retire_unused(&self.pool, &current).await?;
         }
+        report.queued_jobs = slath_db::secrets::queued_job_keys(&self.pool)
+            .await?
+            .into_iter()
+            .filter(|(k, _)| *k != current)
+            .map(|(_, n)| n)
+            .sum();
         Ok(report)
     }
 

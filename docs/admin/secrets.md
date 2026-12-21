@@ -5,8 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Secrets and the master key
 
 Slath stores passwords and access tokens only as hashes. Secrets it must be
-able to read again (two-factor seeds, webhook secrets, and later CI secrets) are
-encrypted with AES-256-GCM under a key derived from the **master key**
+able to read again (two-factor seeds, webhook secrets, queued emails, the
+credentials of a running import, and later CI secrets) are encrypted with AES-256-GCM under a key derived from the **master key**
 (`secrets.master_key_file`). A database dump on its own contains no
 readable secret.
 
@@ -72,6 +72,10 @@ separately (see [backup](backup.md)).
    The command re-encrypts value by value. It is safe to interrupt and run
    again; values already under the new key are skipped. When every value
    uses the new key, it marks the old key as retired and says so.
+   Queued emails and import credentials aren't re-encrypted, as they're
+   used within minutes: while one sealed with the old key still waits,
+   the command says how many and leaves the key; run it again once
+   they're done.
 
 5. Remove the old file from `secrets.old_key_files`, restart, and destroy
    the old key once no backup you might restore still needs it: restoring

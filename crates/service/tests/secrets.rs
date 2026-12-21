@@ -135,3 +135,66 @@ fn old_id(keys: &[slath_db::secrets::KeyInfo], new: &str) -> String {
         .key_id
         .clone()
 }
+
+/// Queued emails and import credentials are sealed with the master key but
+/// not re-encrypted (they're done within minutes): while a ready or running
+/// job still needs the old key, rotation doesn't retire it and counts the
+/// job; once the job is done, the next run retires the key.
+#[sqlx::test(migrations = "../../migrations")]
+async fn conf_sec_06_rotation_keeps_a_key_queued_jobs_need(pool: PgPool) {
+    let old = MasterKey::generate().unwrap();
+    let new = MasterKey::generate().unwrap();
+    let before = common::services_with_key(pool.clone(), "", &old, &[]);
+    let (id, _) = common::user(&before.svc, "alice").await;
+    store(&before.svc, &id.to_string(), b"seed").await;
+    let sealed = before
+        .svc
+        .seal(b"mail", "jobs", "payload", "m1")
+        .await
+        .unwrap();
+    let job = slath_db::jobs::enqueue(
+        &pool,
+        &slath_db::jobs::NewJob::new(
+            "default",
+            "email.send",
+            serde_json::json!({"message_id": "m1", "key_id": sealed.key_id}),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    // A finished job with the old key doesn't hold it.
+    let done = slath_db::jobs::enqueue(
+        &pool,
+        &slath_db::jobs::NewJob::new(
+            "default",
+            "email.send",
+            serde_json::json!({"message_id": "m0", "key_id": sealed.key_id}),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    sqlx::query("UPDATE jobs SET state = 'done' WHERE id = $1")
+        .bind(done)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let after = common::services_with_key(pool.clone(), "", &new, &[old]);
+    let report = after.svc.rotate_keys(10).await.unwrap();
+    assert_eq!(report.reencrypted, 1);
+    assert!(report.failed.is_empty());
+    assert!(report.retired.is_empty(), "a queued job needs the old key");
+    assert_eq!(report.queued_jobs, 1);
+
+    sqlx::query("UPDATE jobs SET state = 'done' WHERE id = $1")
+        .bind(job)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let report = after.svc.rotate_keys(10).await.unwrap();
+    assert_eq!(report.reencrypted, 0);
+    assert_eq!(report.queued_jobs, 0);
+    assert_eq!(report.retired, vec![sealed.key_id]);
+}

@@ -431,6 +431,13 @@ pub fn rotate_key(path: &Path, batch: i64, format: OutputFormat) -> ExitCode {
                             "retired key {k}; its file can be removed from secrets.old_key_files"
                         );
                     }
+                    if report.queued_jobs > 0 {
+                        println!(
+                            "{} queued job(s) (emails, imports) still need an older key, which \
+                             stays until they're done; run this command again in a few minutes",
+                            report.queued_jobs
+                        );
+                    }
                     for f in &report.failed {
                         eprintln!("slath: {} row {}: {}", f.table, f.row, f.error);
                     }

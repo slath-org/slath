@@ -21,7 +21,8 @@
             "current_key",
             "reencrypted",
             "failed",
-            "retired"
+            "retired",
+            "queued_jobs"
           ],
           "additionalProperties": false,
           "properties": {
@@ -64,6 +65,11 @@
               "items": {
                 "type": "string"
               }
+            },
+            "queued_jobs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Unfinished jobs (queued emails, imports) sealed with an older key; that key isn't retired until they're done."
             }
           }
         }

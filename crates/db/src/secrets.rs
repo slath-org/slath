@@ -159,10 +159,31 @@ pub async fn usage(pool: &PgPool) -> Result<Vec<(String, i64)>, DbError> {
     Ok(out)
 }
 
+/// Unfinished (ready or running) jobs per key ID their payload names:
+/// queued emails and import credentials are sealed with the master key
+/// too. They aren't re-encrypted, as they're done within minutes, but a
+/// key one of them still needs isn't unused.
+pub async fn queued_job_keys(pool: &PgPool) -> Result<Vec<(String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT payload->>'key_id' AS "key_id!", count(*) AS "n!"
+           FROM jobs
+           WHERE state IN ('ready', 'running') AND payload->>'key_id' IS NOT NULL
+           GROUP BY 1"#
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.key_id, r.n)).collect())
+}
+
 /// Marks keys other than `current` that no row uses any more as retired.
 /// Returns the IDs retired by this call.
 pub async fn retire_unused(pool: &PgPool, current: &str) -> Result<Vec<String>, DbError> {
-    let used: Vec<String> = usage(pool).await?.into_iter().map(|(k, _)| k).collect();
+    let used: Vec<String> = usage(pool)
+        .await?
+        .into_iter()
+        .chain(queued_job_keys(pool).await?)
+        .map(|(k, _)| k)
+        .collect();
     let retired = sqlx::query_scalar!(
         "UPDATE encryption_keys SET retired_at = now()
          WHERE key_id <> $1 AND retired_at IS NULL AND NOT (key_id = ANY($2))

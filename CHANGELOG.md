@@ -27,6 +27,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- `slath admin rotate-key` no longer retires the old master key while a queued email or import still needs it; it says how many wait.
 - The upgrade guide names the binary the install guide puts in place (`/usr/local/bin/slath`) instead of `/usr/bin/slath`.
 
 ## [0.4.0] - 2026-12-20
