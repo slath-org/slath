@@ -25,6 +25,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Tables in the documentation keep their words whole on narrow screens and scroll sideways instead.
 - The documentation lists its pages in reading order, from evaluating and installing Slath to setting it up and using it, instead of by title; Next follows the same order.
 
+### Fixed
+
+- The upgrade guide names the binary the install guide puts in place (`/usr/local/bin/slath`) instead of `/usr/bin/slath`.
+
 ## [0.4.0] - 2026-12-20
 
 Stacks reviewed and landed change by change with Git and jj, work orders and MCP for agents, review that scales with facts, tiers, and owners, and monorepo projects. Updates from 0.3.0.

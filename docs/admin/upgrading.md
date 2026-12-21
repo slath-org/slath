@@ -11,8 +11,10 @@ releases in between.
 
 - **Docker Compose:** set `SLATH_VERSION` in `.env` to the new release (or
   use the new release's `compose.yml`), then `docker compose up -d`.
-- **systemd:** replace `/usr/bin/slath` with the new binary, then
-  `systemctl restart slath`.
+- **systemd:** replace the binary the unit runs with the new one
+  (`/usr/local/bin/slath` if you followed the
+  [install guide](install.md#systemd); `systemctl cat slath` shows it
+  in `ExecStart`), then `systemctl restart slath`.
 
 When it starts, Slath sees that the database is older and updates it
 before serving:
