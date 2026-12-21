@@ -64,6 +64,25 @@ jj git push --bookmark my-stack
 (Git) or change ID (jj) works too. With jj you can also edit the change
 in place: `jj edit <change>`, change the files, and push.
 
+Each push is a revision of the merge request, and each revision holds a
+version of every change in the stack:
+
+```mermaid
+flowchart TD
+    accTitle: Revisions and changes of a stack
+    accDescr: The first push is revision 1, with version 1 of Add the parser and version 1 of Use the parser. After the fixup, revision 2 holds version 2 of each change: Add the parser is updated, and Use the parser is unchanged because its patch is the same, so a review of it still counts.
+    subgraph R1["Revision 1: the first push"]
+        A1["Add the parser<br/>version 1"]
+        B1["Use the parser<br/>version 1"]
+    end
+    subgraph R2["Revision 2: after the fixup"]
+        A2["Add the parser<br/>version 2, updated"]
+        B2["Use the parser<br/>version 2, unchanged"]
+    end
+    A1 -->|same change| A2
+    B1 -->|same change,<br/>same patch| B2
+```
+
 ## Adding a change on top
 
 Commit and push again. With jj, move the bookmark to the new top first:

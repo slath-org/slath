@@ -116,6 +116,26 @@ row, Slath switches the webhook off and emails the person it acts for; turn
 it on again once the receiver works. Because of retries, a receiver can see
 a delivery more than once: use `X-Slath-Delivery` to ignore repeats.
 
+```mermaid
+sequenceDiagram
+    accTitle: A webhook delivery
+    accDescr: An event becomes one delivery for each webhook that wants it. Each attempt signs the timestamp and the body and posts them to the receiver, which checks the signature and the timestamp and ignores deliveries it has seen. A 2xx answer within 10 seconds delivers it, and anything else is tried again after 1, 2, 4, and more minutes, 8 attempts in all. After 50 failed attempts in a row, Slath switches the webhook off.
+    participant S as Slath
+    participant R as Receiver
+    S->>S: an event, one delivery<br/>per webhook
+    loop up to 8 attempts
+        S->>S: sign timestamp and body
+        S->>R: POST with delivery ID,<br/>timestamp, signature
+        R->>R: check signature and age,<br/>skip repeats
+        alt 2xx within 10 seconds
+            R-->>S: delivered
+        else anything else or no answer
+            R-->>S: failed, try again after<br/>1, 2, 4 … minutes
+        end
+    end
+    Note over S: 50 failures in a row<br/>switch the webhook off
+```
+
 ### Checking the signature
 
 Check every request before acting on it: compute the signature over the

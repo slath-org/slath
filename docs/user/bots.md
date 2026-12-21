@@ -203,6 +203,21 @@ latest revision; until then its `attention` in the API is
 | `waiting_for_checks` | Marked ready; reviewers are asked once the required checks pass. |
 | `ready` | Reviewers were asked, as for anyone's merge request. |
 
+```mermaid
+stateDiagram-v2
+    accTitle: How a bot's merge request reaches its reviewers
+    accDescr: A merge request a bot opens starts as iterating, and a person's as ready. Marked as ready, a bot's merge request waits for checks while a required check hasn't passed on its latest revision, and becomes ready once they all pass. Otherwise it's ready at once. Its reviewers are asked when it becomes ready. A failing check or a later push doesn't send it back.
+    state "Iterating" as Iterating
+    state "Waiting for checks" as Waiting
+    state "Ready" as Ready
+    [*] --> Iterating: a bot opens it
+    [*] --> Ready: a person opens it
+    Iterating --> Waiting: Mark as ready, checks not passed
+    Iterating --> Ready: Mark as ready, nothing to wait for
+    Waiting --> Ready: required checks pass
+    note right of Ready: Reviewers are asked
+```
+
 A failing check doesn't send it back to iterating, and later pushes don't
 either. To ask reviewers as soon as a bot's merge request is marked ready,
 turn off **Ask reviewers of a bot's merge request only once the required

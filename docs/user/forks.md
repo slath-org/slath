@@ -188,6 +188,25 @@ pushed meanwhile, their push is refused or its output says it didn't
 reach the fork, and they fetch and try again. Nobody else can push to
 `mr/<n>`, and no other branches can be created under `mr/`.
 
+Both ways, from your fork and back, look like this for merge request 12:
+
+```mermaid
+sequenceDiagram
+    accTitle: A merge request from a fork, and an edit by a maintainer
+    accDescr: Bob pushes my-topic to his fork bob/demo. Slath fetches the branch into the original alice/demo, checks it with the original's push protection, records a new revision, and moves mr/12 to it. A maintainer pushes a fix to mr/12, and Slath moves my-topic in the fork if it's still where the maintainer saw it, and that becomes the next revision. Bob fetches before he changes more.
+    participant B as Bob
+    participant F as bob/demo
+    participant O as alice/demo
+    participant M as Maintainer
+    B->>F: push my-topic
+    F->>O: Slath fetches the branch
+    O->>O: push protection,<br/>new revision, mr/12
+    M->>O: push mr/12
+    O->>F: Slath moves my-topic,<br/>if it didn't move
+    F->>O: next revision
+    B->>F: fetch, then go on
+```
+
 Git sends credentials over HTTPS only when a server asks, so fetches of
 a public or internal original are anonymous and don't show `mr/<n>`.
 Use the address that always asks, `https://slath.example/-/auth/<owner>/<repo>.git`,

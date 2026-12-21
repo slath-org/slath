@@ -11,6 +11,26 @@ Git or jj, and it needs no hooks or client configuration.
 
 ![The merge request Coupon codes at checkout by lin: open, with two revisions. Its readiness card says Approval required and lists what's missing: an approval for one of three changes, an approval by a person for the changed dependencies, and the owners of two areas.](images/merge-request-light.webp "A merge request and its readiness card")
 
+A merge request moves between these states; while it's open, each push
+to its branch adds a revision:
+
+```mermaid
+stateDiagram-v2
+    accTitle: The states of a merge request
+    accDescr: A push and Create merge request open it, as ready or as a draft, and Mark as ready and Mark as draft switch between them. An open merge request is merged in Slath or by pushing the target, and closed by Close merge request or by deleting its branch. A closed one can be reopened, a merged one can't.
+    [*] --> Open: push and open
+    state Open {
+        [*] --> Ready
+        [*] --> Draft: Create as draft
+        Ready --> Draft: Mark as draft
+        Draft --> Ready: Mark as ready
+    }
+    Open --> Merged: merge, or push the target
+    Open --> Closed: close, or delete the branch
+    Closed --> Open: reopen
+    Merged --> [*]
+```
+
 ## Working with Git or jj
 
 Every step works the same with Git and with jj: nothing to install or
@@ -123,8 +143,9 @@ the branch against the target, and a form with:
 - **Description**: the repository's template, if the target branch has a
   `.slath/merge_request_template.md`.
 - **Reviewers**, **Assignees**, **Labels**, and **Milestone**.
-- **Create as draft**: a draft can't be merged, and reviews are requested
-  only once you mark it as ready.
+- **Create as draft**: a draft can't be merged in Slath, and reviews are
+  requested only once you mark it as ready. Pushing its commits to the
+  target still merges it ([Merging by pushing the target](#merging-by-pushing-the-target)).
 
 You can also pick the branches yourself under **Merge requests → New merge
 request**, or open a merge request through the API (`POST
@@ -936,10 +957,23 @@ last requirement is met: when a check passes, a review approves, a thread
 is resolved, it's marked ready, or the target moves. It merges once, and
 a notice in the merge box says who set it.
 
+```mermaid
+stateDiagram-v2
+    accTitle: Merge when ready, from setting it to its end
+    accDescr: Merge when ready waits while a requirement is missing, and Slath checks again whenever something might meet one. Once every requirement is met, it merges once, as the person who set it. If that merge fails, for example on a conflict, it ends. It's cancelled when someone else pushes a new revision, when the merge request is closed, with Cancel merge when ready, or when the person who set it can no longer merge.
+    state "Waiting" as Waiting
+    [*] --> Waiting: Merge when ready
+    Waiting --> Waiting: checked again, still missing
+    Waiting --> Merged: every requirement met
+    Waiting --> Failed: the merge fails
+    Waiting --> Cancelled: someone else pushes,<br/>closed, cancelled by hand,<br/>or the setter can't merge
+```
+
 It's cancelled when someone other than the person who set it pushes a
 new revision (their own pushes keep it), when the merge request is
-closed, and with **Cancel merge when ready**, which the setter, the
-author, and anyone who can merge may use. If the merge itself fails, for
+closed, with **Cancel merge when ready**, which the setter, the author,
+and anyone who can merge may use, and when the person who set it can no
+longer merge. If the merge itself fails, for
 example on a conflict, the timeline says why. The person who set it gets
 a notification when it merged, failed, or was cancelled.
 

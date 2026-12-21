@@ -124,6 +124,33 @@ A work order hands one issue, or a follow-up on a merge request, to a
 bot. You say what to do; the order keeps the bot to that task and records
 what it did.
 
+From delegating an issue to merging the bot's work, an order goes like
+this:
+
+```mermaid
+sequenceDiagram
+    accTitle: A work order, from delegation to merge
+    accDescr: You delegate an issue to a bot. The bot learns of the order by a webhook, by polling, or over MCP, claims it with its claim token, and gets a task token that lasts an hour. If the order requires a plan, the bot submits one and you approve it. The bot pushes a branch under wo/3/, opens a merge request, writes its brief, and marks it ready. Its reviewers are asked, and a reviewer approves and merges. The order then ends as merged, and its task token stops working.
+    autonumber
+    participant P as You
+    participant S as Slath
+    participant B as Bot
+    participant R as Reviewer
+    P->>S: Delegate to a bot
+    S-->>B: new order: webhook,<br/>polling, or MCP
+    B->>S: claim with the claim token
+    S-->>B: task token for an hour
+    opt the order requires a plan
+        B->>S: submit a plan
+        P->>S: approve the plan
+    end
+    B->>S: push wo/3/… and<br/>open a merge request
+    B->>S: write a brief,<br/>mark as ready
+    S-->>R: review requested
+    R->>S: approve and merge
+    S->>S: order ends merged,<br/>task token stops
+```
+
 On an issue's or merge request's page, **Delegate to a bot** (under
 **Work order**, for people with write access when a bot has write access
 too) opens a form: the bot, the goal (the title to start with), and

@@ -20,6 +20,24 @@ not see looks like one that doesn't exist. Most tools only read; the
 [write tools](#write-tools) change exactly what their API operations
 change.
 
+```mermaid
+sequenceDiagram
+    accTitle: An MCP client talking to Slath
+    accDescr: The MCP client sends each message as one POST to /api/mcp with your token. initialize returns the protocol version and Slath's version, tools/list returns the tools with their input schemas, and tools/call runs one REST API operation as you and returns that operation's response.
+    participant C as MCP client
+    participant M as /api/mcp
+    participant A as REST API
+    Note over C,M: one POST per message,<br/>with your token
+    C->>M: initialize
+    M-->>C: protocol and<br/>Slath version
+    C->>M: tools/list
+    M-->>C: tools and<br/>input schemas
+    C->>M: tools/call get_iteration
+    M->>A: GET …/iteration as you
+    A-->>M: status and body
+    M-->>C: the same response
+```
+
 ## Connect a client
 
 Create a token for the agent, ideally for its own [bot](bots.md), with the
@@ -80,6 +98,29 @@ export SLATH_URL=https://git.example.org
 export SLATH_CLAIM_TOKEN_FILE=~/.config/slath/claim-token
 export SLATH_WORK_ORDER=acme/app/3        # namespace/repository/number
 slath-task-token token                    # claims, and prints the task token
+```
+
+Each program that needs the token asks the helper for it:
+
+```mermaid
+sequenceDiagram
+    accTitle: How slath-task-token keeps the task token current
+    accDescr: The MCP client and Git ask slath-task-token for the token. The first time, it claims the order with the claim token and keeps the task token, which lasts an hour, in a private file. Later requests get the kept token. Once less than five minutes are left, the next request claims again, which revokes the earlier token, and gets the new one.
+    participant A as MCP client or Git
+    participant H as slath-task-token
+    participant S as Slath
+    A->>H: ask for the token
+    H->>S: claim with the claim token
+    S-->>H: task token for an hour
+    H-->>A: task token, kept in a file
+    A->>S: tool calls and pushes
+    A->>H: ask again
+    H-->>A: the kept token
+    Note over A,S: later, under five minutes left
+    A->>H: ask again
+    H->>S: claim again
+    S-->>H: new task token,<br/>old one revoked
+    H-->>A: the new token
 ```
 
 `SLATH_RENEW_MINUTES` changes the five minutes. If claiming fails, for

@@ -13,6 +13,28 @@ libraries. In Slath a project is a named folder of the repository, its
 itself into or out of a project, and merge requests made with Git, with
 jj, or with both see the same projects.
 
+```mermaid
+flowchart TD
+    accTitle: Where projects come from and what uses them
+    accDescr: The default branch's workspace manifests and its .slath/projects.toml define the projects, each a name and a root folder. Merge requests touch a project when they change a file in its root, issues name one, required checks can apply only when a project is touched, and tags such as web@1.2.0 are a project's releases.
+    Branch["Default branch"]
+    Manifests["Workspace manifests<br/>detected"]
+    File[".slath/projects.toml<br/>named"]
+    Projects["Projects<br/>a name and a root folder"]
+    MRs["Merge requests"]
+    Issues["Issues"]
+    Checks["Required checks"]
+    Tags["Tags"]
+    Branch --> Manifests
+    Branch --> File
+    Manifests --> Projects
+    File --> Projects
+    Projects -->|"a file in the root"| MRs
+    Projects -->|"name one"| Issues
+    Projects -->|"ci/web when web"| Checks
+    Projects -->|"web@1.2.0"| Tags
+```
+
 ## Without setup: workspaces
 
 A workspace repository gets its projects without any file. Slath reads
@@ -140,8 +162,10 @@ left out. A project's **owners** are the owners of its root folder in the
 its own. The file is under `.slath/`, so it's a sensitive path: bots
 can't change it, and a change to it needs a maintainer's approval.
 
-A file holds at most 500 projects. A file change takes effect when it
-reaches the default branch.
+A repository has at most 500 projects, from the file and detected
+workspaces together; past that, the problems with the file say so and
+the rest don't apply. A file change takes effect when it reaches the
+default branch.
 
 ## What's wrong with the file
 
