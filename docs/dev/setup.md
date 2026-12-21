@@ -234,3 +234,6 @@ in full.
 Judge a full run with `--workers 4`, as CI does: more workers finish
 sooner but slow every browser down, and the timing tests (the render
 budget, layout shift while fonts load) then fail although nothing is wrong.
+The render budget is 300 ms; `SLATH_E2E_RENDER_BUDGET_MS` replaces it.
+CI sets 400 ms, since shared runners are slower and less steady than a
+workstation.

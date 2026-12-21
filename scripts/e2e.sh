@@ -6,6 +6,8 @@
 # database and data dir, via slath-e2e-server); Playwright runs either in the
 # official Playwright container (default, all three browsers on any host) or
 # directly when E2E_LOCAL=1 (needs `npx playwright install --with-deps`).
+# SLATH_E2E_RENDER_BUDGET_MS, when set, replaces the tests' render budget
+# (300 ms): shared CI runners are slower and less steady than a workstation.
 #
 # Usage: scripts/e2e.sh [playwright args...]
 
@@ -56,6 +58,7 @@ else
     "$ENGINE" run --rm --network host --ipc host --init \
         "${as_user[@]}" -e HOME=/tmp -e CI="${CI:-}" \
         -e SLATH_E2E_URL="$url" -e SLATH_E2E_CATALOG="$catalog" -e SLATH_E2E_ALL_ENGINES="${SLATH_E2E_ALL_ENGINES:-}" \
+        -e SLATH_E2E_RENDER_BUDGET_MS \
         -v "$ROOT:/work:z" -w /work/tests/e2e \
         "mcr.microsoft.com/playwright:v${PW_VERSION}-noble" \
         npx playwright test "$@"

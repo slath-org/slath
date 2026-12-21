@@ -211,6 +211,10 @@ jobs:
       DATABASE_URL: postgres://slath:slath@localhost:5432/slath
       # A release runs every browser spec in every engine.
       SLATH_E2E_ALL_ENGINES: "1"
+      # The tests' 300 ms render budget is meant for steady hardware. On
+      # shared runners the merge request page's p95 is usually 200 to 250 ms
+      # and now and then over 300 ms although nothing got slower.
+      SLATH_E2E_RENDER_BUDGET_MS: "400"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
