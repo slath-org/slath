@@ -40,7 +40,9 @@ pub struct DiagramOptions {
     pub per_document: usize,
     /// Time for all diagrams of a document together.
     pub timeout: Duration,
-    /// The page's icon sprite, for the source disclosure's chevron.
+    /// The page's icon sprite, for the source disclosure's chevron;
+    /// empty for a page without one (the documentation), whose
+    /// disclosure keeps the browser's own marker.
     pub icons_url: Arc<str>,
 }
 
@@ -109,6 +111,24 @@ impl Diagrams {
         html
     }
 
+    /// Why each diagram that couldn't be drawn wasn't, in order: the
+    /// text of its note.
+    pub(crate) fn failures(&self) -> Vec<String> {
+        self.fragments
+            .iter()
+            .filter_map(|f| f.strip_prefix(FAILED_START))
+            .map(|rest| {
+                let note = rest.split_once(".</p>").map_or(rest, |(n, _)| n);
+                // `&amp;` last, so an escaped entity stays itself.
+                note.replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&quot;", "\"")
+                    .replace("&#39;", "'")
+                    .replace("&amp;", "&")
+            })
+            .collect()
+    }
+
     fn draw(&mut self, source: &str) -> Arc<str> {
         let source = source.trim_end();
         let failed = |why: String| Arc::from(failed_html(source, &why));
@@ -163,9 +183,13 @@ fn drawn_html(source: &str, deadline: Instant, icons_url: &str) -> Result<String
         image(svg, theme, &label, &mut out);
     }
     // The Weave disclosure, as its template macro writes it.
-    out.push_str(r#"</div><details class="disclosure diagram-source"><summary>Diagram source<span class="disclosure-indicator"><svg class="icon" aria-hidden="true" focusable="false"><use href=""#);
-    escape(icons_url, &mut out);
-    out.push_str(r##"#chevron-down"></use></svg></span></summary><div class="stack">"##);
+    out.push_str(r#"</div><details class="disclosure diagram-source"><summary>Diagram source"#);
+    if !icons_url.is_empty() {
+        out.push_str(r#"<span class="disclosure-indicator"><svg class="icon" aria-hidden="true" focusable="false"><use href=""#);
+        escape(icons_url, &mut out);
+        out.push_str(r##"#chevron-down"></use></svg></span>"##);
+    }
+    out.push_str(r#"</summary><div class="stack">"#);
     code_block(source, &mut out);
     out.push_str("</div></details></figure>");
     Ok(out)
@@ -213,12 +237,14 @@ fn code_block(source: &str, out: &mut String) {
     out.push_str("</code></pre>");
 }
 
+/// How [`failed_html`] starts, up to the reason.
+const FAILED_START: &str =
+    r#"<div class="diagram-failed"><p class="diagram-note">This diagram couldn't be drawn: "#;
+
 /// The source as code, after a note saying why it isn't a diagram.
 fn failed_html(source: &str, why: &str) -> String {
     let mut out = String::with_capacity(source.len() + why.len() + 160);
-    out.push_str(
-        r#"<div class="diagram-failed"><p class="diagram-note">This diagram couldn't be drawn: "#,
-    );
+    out.push_str(FAILED_START);
     escape(why, &mut out);
     out.push_str(".</p>");
     code_block(source, &mut out);
@@ -336,6 +362,18 @@ mod tests {
     }
 
     const FLOW: &str = "flowchart LR\n  A[Start] --> B{Ok?}\n  B -->|yes| C[Done]\n";
+
+    /// The same source draws the same bytes every time, cache aside, so
+    /// the documentation built on two machines is the same.
+    #[test]
+    fn drawing_is_deterministic() {
+        let source = "flowchart LR\n  classDef x fill:#6F8F7F14,stroke-dasharray:5 4\n  A(\"a\"):::x --> B[(\"b\")]\n  B -.->|c| C{d}\n";
+        let deadline = || Instant::now() + Duration::from_secs(30);
+        let first = drawn_html(source, deadline(), "").unwrap();
+        let second = drawn_html(source, deadline(), "").unwrap();
+        assert_eq!(first, second);
+        assert!(!first.contains("<use href"), "no sprite, no chevron");
+    }
 
     #[test]
     fn markdown_mermaid_becomes_a_diagram_in_both_themes() {

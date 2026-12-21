@@ -11,10 +11,12 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Added
 
 - Backups and restores keep repositories that use Git's reftable ref format, with every ref; such a backup needs this release or newer to restore.
+- The documentation draws Mermaid diagrams as pictures for the light and the dark theme, in every installation and on slath.org.
 
 ### Changed
 
 - New repositories and forks always use SHA-1 object IDs and the files ref format, also with a Git whose defaults are SHA-256 and reftable, as Git 3.0's will be.
+- Tables in the documentation keep their words whole on narrow screens and scroll sideways instead.
 
 ## [0.4.0] - 2026-12-20
 

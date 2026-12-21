@@ -7,7 +7,9 @@
 //! on every heading. Links between documents become links between pages
 //! (`../user/webhooks.md#x` → `../user/webhooks.html#x`); a link to a
 //! page, file, or anchor that doesn't exist is an error, so a broken link
-//! fails the build. Every page gets the navigation of all sections and
+//! fails the build. Mermaid blocks are drawn into the page as diagrams,
+//! as in a repository's documents; one that can't be drawn fails the
+//! build as well. Every page gets the navigation of all sections and
 //! links to the previous and next page. The output is deterministic and
 //! uses only relative links, so it works under `/-/docs/` of any
 //! instance and under `slath.org/docs/<version>/` alike.
@@ -215,13 +217,18 @@ fn render(
         }
     }
     let title = title.ok_or_else(|| format!("{path}: no heading for the title"))?;
+    let mut diagrams = crate::diagram::Diagrams::new(diagram_options(), text);
+    crate::mermaid_placeholders(&arena, root, &mut diagrams);
+    if let Some(why) = diagrams.failures().first() {
+        return Err(format!("{path}: a diagram couldn't be drawn: {why}"));
+    }
     let mut html = String::new();
     comrak::format_html(root, &opts, &mut html).map_err(|e| format!("{path}: {e}"))?;
-    // Code blocks and tables scroll sideways on narrow screens: keyboard
-    // users reach them as regions.
-    let html = sanitizer()
-        .clean(&html)
-        .to_string()
+    // Diagrams go in after the sanitizer, which would drop their `data:`
+    // images. Code blocks and tables scroll sideways on narrow screens:
+    // keyboard users reach them as regions.
+    let html = diagrams
+        .fill(sanitizer().clean(&html).to_string())
         .replace("<pre>", "<pre tabindex=\"0\">")
         .replace(
             "<table>",
@@ -229,6 +236,18 @@ fn render(
         )
         .replace("</table>", "</table></div>");
     Ok((title, html, anchors))
+}
+
+/// How the documents' Mermaid diagrams are drawn: the limits of rendered
+/// documents, but time enough for a slow build machine, since a diagram
+/// that can't be drawn fails the build. The theme has no icon sprite.
+fn diagram_options() -> crate::DiagramOptions {
+    crate::DiagramOptions {
+        max_source_bytes: 32 * 1024,
+        per_document: 20,
+        timeout: std::time::Duration::from_secs(60),
+        icons_url: "".into(),
+    }
 }
 
 /// Slug of an OpenAPI tag or operation.
@@ -622,6 +641,40 @@ mod tests {
       "paths":{"/api/v1/repos/{ns}/{repo}/issues":{"get":{"tags":["issues"],"operationId":"list_issues","summary":"Lists issues",
       "parameters":[{"name":"ns","in":"path","required":true}],"security":[{"token":["repo:read"]}],
       "responses":{"200":{"description":"The issues"}}}}}}"#;
+
+    /// A Mermaid block becomes a drawing per theme with its source below,
+    /// without the chevron of a sprite the theme doesn't have; one merman
+    /// refuses fails the build and names the page.
+    #[test]
+    fn mermaid_blocks_are_drawn_and_a_bad_one_fails_the_build() {
+        let doc = "# Flow\n\n```mermaid\nflowchart LR\n  accTitle: Two steps\n  A --> B\n```\n";
+        let site = build(&[src("dev/flow.md", doc)], &theme(), &opts()).unwrap();
+        let page = String::from_utf8(site.files["dev/flow.html"].clone()).unwrap();
+        for theme in ["light", "dark"] {
+            assert!(
+                page.contains(&format!(
+                    r#"<img class="diagram-{theme}" src="data:image/svg+xml,"#
+                )),
+                "{page}"
+            );
+        }
+        assert!(page.contains(r#"alt="Two steps""#), "{page}");
+        assert!(page.contains("<summary>Diagram source</summary>"), "{page}");
+        assert!(!page.contains("<use href"), "no sprite: {page}");
+        assert!(page.contains("A --&gt; B"), "the source stays readable");
+        assert!(!page.contains("couldn't be drawn"), "{page}");
+        let again = build(&[src("dev/flow.md", doc)], &theme(), &opts()).unwrap();
+        assert_eq!(site.files, again.files, "deterministic");
+
+        let bad = "# Bad\n\n```mermaid\nflowchart LR\n  A --> \n  ][\n```\n";
+        let errors = build(&[src("dev/bad.md", bad)], &theme(), &opts()).unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("dev/bad.md: a diagram couldn't be drawn: ")),
+            "{errors:?}"
+        );
+    }
 
     #[test]
     fn documents_become_linked_pages() {

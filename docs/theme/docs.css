@@ -189,8 +189,55 @@ a {
 .docs-content table {
   border-collapse: collapse;
 }
+/* A Mermaid diagram (Weave: Diagram, without its scripted controls): a
+   box that scrolls sideways when the drawing is wider (the page scrolls
+   down, as there's no zoom), one drawing per color scheme, and its
+   source below. */
+.diagram {
+  margin: 0 0 var(--space-4);
+}
+.diagram-view {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.diagram-view img {
+  display: block;
+  max-inline-size: none;
+  block-size: auto;
+  margin-inline: auto;
+}
+.diagram-view img.diagram-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  .diagram-view img.diagram-light {
+    display: none;
+  }
+  .diagram-view img.diagram-dark {
+    display: block;
+  }
+}
+.diagram-source {
+  margin-block-start: var(--space-1);
+}
+.diagram-source summary {
+  display: list-item;
+  min-block-size: var(--target-min);
+  padding-block: var(--space-2);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.diagram-source pre {
+  margin: 0;
+}
+/* Cells keep their words whole (`anywhere` would let a column shrink
+   below a word); a wide table scrolls in its region instead. */
 .docs-content th,
 .docs-content td {
+  overflow-wrap: break-word;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   text-align: start;

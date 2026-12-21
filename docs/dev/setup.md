@@ -84,8 +84,12 @@ document are the documentation every binary serves at `/-/docs/`, built
 with the theme in `docs/theme/`. Planning documents (`docs/spec`,
 `docs/plan`, and the others) are never part of it. Links between
 documents use relative `.md` paths (`../user/webhooks.md#events`); a link
-to a missing document or heading fails `just check`. To look at the
-output as static files:
+to a missing document or heading fails `just check`. A `mermaid` code
+block is drawn as a diagram, light and dark, by the renderer that draws
+diagrams in repositories, into the page itself; one it can't draw fails
+the build too. Keep diagrams narrow enough for the content column (about
+740 pixels): phones scroll them sideways, and there's no zoom. To look
+at the output as static files:
 
 ```sh
 cargo run -p slath -- docs build --out target/docs
