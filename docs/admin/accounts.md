@@ -80,6 +80,27 @@ client_secret_file = "/etc/slath/oidc-company.secret"
   accounts can't sign in this way either.
 - Profile pictures from the provider are never loaded.
 
+What happens when the provider sends someone back to Slath:
+
+```mermaid
+flowchart TD
+    accTitle: Signing in with OpenID Connect
+    accDescr: After the provider sends the browser back and the ID token is checked, a sign-in started to link the provider under Settings links the identity to the signed-in account. Otherwise an identity linked to an active account signs in, with a code if the account has a second factor and the provider does not count as one. An unknown identity whose trusted, verified email belongs to an account is told to sign in there and link the provider. Otherwise allow_registration lets the person choose a username and creates the account, and without it there is no account to sign in to. Suspended accounts never sign in.
+
+    Back[Provider sends the browser back, ID token checked] --> Purpose{Started to link it under Settings?}
+    Purpose -->|yes| Linked[Identity linked to the signed-in account]
+    Purpose -->|no| Known{Identity linked to an account?}
+    Known -->|yes, account active| Second[A code if it has a second factor, unless counts_as_mfa]
+    Second --> In[Signed in]
+    Known -->|yes, suspended| Ends[No sign-in]
+    Known -->|no| Email{trust_email on and an account has the verified email?}
+    Email -->|yes| There[Sign in to that account and link the provider there]
+    Email -->|no| Reg{allow_registration on?}
+    Reg -->|yes| Pick[Choose a username, account created]
+    Pick --> In
+    Reg -->|no| Ends
+```
+
 ## Two-factor authentication
 
 Users turn on two-factor authentication under **Settings → Security**: they

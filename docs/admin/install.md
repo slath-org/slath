@@ -246,6 +246,32 @@ Slath keeps the server and the SSH login apart at the operating-system level:
   helpers send the key lookup and the SSH session to the server, which
   authorizes it and runs Git on the session's stdin and stdout.
 
+What each user runs, and what it can reach:
+
+```mermaid
+flowchart TD
+    accTitle: What runs as which user
+    accDescr: HTTPS reaches slath serve through the reverse proxy. SSH reaches sshd, which runs slath ssh-keys and slath ssh-serve as the user git. They reach slath serve only over the IPC socket. slath serve runs as the user slath, runs Git and its hooks, and alone reads the data directory, the configuration, the master key, and PostgreSQL.
+
+    Https[Browsers, git, and jj over HTTPS] --> Proxy[Reverse proxy]
+    Ssh[git and jj over SSH] --> Sshd[sshd]
+    subgraph GitUser [User git]
+        Helpers[slath ssh-keys and slath ssh-serve]
+    end
+    subgraph SlathUser [User slath]
+        Serve[slath serve]
+        Git[Git, with slath hook]
+        Files[Data directory, configuration, master key]
+    end
+    Proxy -->|HTTP| Serve
+    Sshd --> Helpers
+    Helpers -->|IPC socket| Serve
+    Serve --> Git
+    Git -.->|hooks, IPC socket| Serve
+    Serve --> Files
+    Serve --> Db[(PostgreSQL)]
+```
+
 So a fault in the helpers, or anything else running as `git`, doesn't
 expose the database credentials, the master key, or the repositories. With
 Docker Compose, the `sshd` container doesn't have them either. Keep it that

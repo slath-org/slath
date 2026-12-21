@@ -10,6 +10,25 @@ visible: no branch moves, no objects stay in the repository, and nothing
 triggers notifications, merge request updates, or webhooks. It works the
 same for Git and jj over HTTPS and SSH, and needs no client setup.
 
+How a push is checked, with the parts explained below:
+
+```mermaid
+flowchart TD
+    accTitle: How push protection checks a push
+    accDescr: A push arrives with its objects in quarantine. In mode off it is accepted. Otherwise Slath scans what the push adds and sets aside findings that an allowance or the allowlist on the default branch covers. In block mode, a remaining block-rule finding or a scan that could not finish rejects the push, leaves nothing behind, and prints allow links. Otherwise the remaining findings are printed as warnings and the push is accepted. After a rejection, removing the secret or allowing the finding lets the push through.
+
+    Push[Push arrives, its objects in quarantine] --> Mode{Mode, at least the site minimum}
+    Mode -->|off| Accept[Push accepted]
+    Mode -->|warn or block| Scan[Scan what the push adds]
+    Scan --> Allow[Set aside findings an allowance or the allowlist covers]
+    Allow --> Block{Block mode, and a block-rule finding or an unfinished scan?}
+    Block -->|no| Warn[Print the rest as warnings]
+    Warn --> Accept
+    Block -->|yes| Reject[Push rejected, nothing stays, allow links printed]
+    Reject --> Fix[Remove the secret, or a writer allows it]
+    Fix -.->|push again| Push
+```
+
 What it promises: every supported way into a repository enforces the
 repository's configured policy before new content becomes visible. It
 doesn't promise that no secret can ever enter: the `warn` and `off` modes,

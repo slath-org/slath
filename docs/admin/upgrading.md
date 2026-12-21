@@ -86,6 +86,24 @@ slath upgrade
 Then restart `slath serve` with the new version. The read-only mode ends
 when it starts.
 
+```mermaid
+flowchart TD
+    accTitle: The steps of slath upgrade
+    accDescr: If a preflight check fails or a manual step is not confirmed, slath upgrade stops without changing anything. Otherwise a running server turns read-only, the database and repositories are backed up, the migrations are applied one by one, the hooks are refreshed and background migrations registered, and the result is checked and recorded. Restarting slath serve with the new version ends the read-only mode. An interrupted run is finished by running slath upgrade again.
+
+    Check{Preflight checks pass, manual steps confirmed?}
+    Check -->|no| Stop[Stops, nothing changed]
+    Check -->|yes| Ro[A running server turns read-only]
+    Ro --> Backup[Back up the database and repositories]
+    Backup --> Mig[Apply the migrations one by one]
+    Mig --> Hooks[Refresh hooks, register background migrations]
+    Hooks --> Post[Check the result and record the upgrade]
+    Post --> Restart[Restart slath serve, read-only ends]
+    Backup -.->|interrupted| Again[Run slath upgrade again]
+    Mig -.->|interrupted or failed| Again
+    Again -.-> Check
+```
+
 If a required manual step is listed in the upgrade notes, do it first and
 confirm it with `--accept-action <id>`. Pass `--yes` to skip the
 confirmation question (scripts, agents), and `--output json` for

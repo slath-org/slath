@@ -19,6 +19,26 @@ hand or when its repository's retention ends, deletes its key with it, so
 its content is unreadable at once and its file goes with the next cleanup
 of unused files. Backups taken before still hold it until you delete them.
 
+What the master key protects, and where each part is kept:
+
+```mermaid
+flowchart TD
+    accTitle: What the master key protects
+    accDescr: The master key file is never in the database or a backup. Keys derived from it sign forms, API cursors, and unsubscribe links, and encrypt the secrets in the database: two-factor seeds, webhook secrets, queued emails and import credentials, and the keys of context records. Each context record key encrypts the file of its record in the blob store.
+
+    Key[Master key file, never in a backup] --> Sign[Signing keys for forms, API cursors, unsubscribe links]
+    Key --> Enc[Encryption key derived from it]
+    subgraph Db [Database]
+        Seeds[Two-factor seeds, webhook secrets]
+        Jobs[Queued emails, import credentials]
+        RecKeys[Context record keys]
+    end
+    Enc --> Seeds
+    Enc --> Jobs
+    Enc --> RecKeys
+    RecKeys --> Files[Context record files in the blob store]
+```
+
 Each encrypted value records the ID of the master key that sealed it. The
 key itself never enters the database or a backup: back up the key file
 separately (see [backup](backup.md)).

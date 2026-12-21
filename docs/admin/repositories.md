@@ -215,6 +215,27 @@ has a rule replaces that rule.
   not listed can't push to the branch or merge into it (by hand, when
   ready, or by updating a merge request's branch), whatever their role.
 
+A push checks these settings in this order, for each protected branch it
+updates; one refused branch refuses the whole push:
+
+```mermaid
+flowchart TD
+    accTitle: How a push to a protected branch is checked
+    accDescr: A bot the rule does not list is refused. Then a deletion or force push the rule blocks is refused, and so is a pusher without the role the rule needs for direct pushes. If the rule requires merge requests, only repository admins may push, as a bypass recorded in the audit log. Pushes that pass go on to the checks of sensitive paths and push protection.
+
+    Update[A push updates a protected branch] --> Bot{A bot the rule does not list?}
+    Bot -->|yes| Refused[Push refused]
+    Bot -->|no| Kind{Deletion or force push the rule blocks?}
+    Kind -->|yes| Refused
+    Kind -->|no| Role{Pusher may push directly?}
+    Role -->|no| Refused
+    Role -->|yes| Mr{Merge requests required?}
+    Mr -->|yes, not an admin| Refused
+    Mr -->|yes, an admin| Bypass[Allowed, recorded as a bypass]
+    Mr -->|no| Next[Sensitive paths, then push protection]
+    Bypass --> Next
+```
+
 For merging merge requests into a protected branch:
 
 - **Approvals needed** (default 1): approvals from people with write
@@ -423,6 +444,23 @@ Git and jj, so anyone who can read the repository can fetch them. An empty
 prefix turns this off. Repositories that already had `push-` branches
 when the instance was upgraded to this version start with it off, so
 nothing they list disappears unasked.
+
+```mermaid
+flowchart TD
+    accTitle: The life of a change source
+    accDescr: A push of a branch with the change source prefix, or a Git push to refs/for/main that the proc-receive hook turns into a change source, updates the change source. If a merge request from it is open, that merge request gets a new revision. Otherwise Slath opens one into the default branch, or into the target named after refs/for. When the merge request merges or closes, the change source is deleted unless it moved, is protected against deletion, or is the source of another open merge request.
+
+    For[Git push to refs/for/main] --> Hook[proc-receive hook writes the change source]
+    Hook --> Open{A merge request from it open?}
+    Branch[Push of a branch such as push-kxyz] --> Open
+    Open -->|yes| Rev[That merge request gets a new revision]
+    Open -->|no| New[Slath opens one into the default branch or the refs/for target]
+    Rev --> Ends[The merge request merges or closes]
+    New --> Ends
+    Ends --> Keep{Moved, protected, or source of another open one?}
+    Keep -->|no| Deleted[Change source deleted]
+    Keep -->|yes| Kept[Branch kept]
+```
 
 ## Issues
 

@@ -22,7 +22,7 @@ directory, readable only by the Slath user:
 | `repos/<id>.git/` | Refs and objects of every repository |
 | `repos/<id>.refs` | The refs of a repository that uses Git's reftable ref format, one `<object ID> <ref name>` line each |
 | `trash/<id>.git/` | The same for deleted repositories that aren't purged yet |
-| `blobs/<aa>/<sha256>` | Attachments and uploaded avatars, named by their SHA-256 |
+| `blobs/<aa>/<sha256>` | Attachments, uploaded avatars, and logos, named by their SHA-256 |
 
 The database is read in a single snapshot, and Git refs are copied (or
 listed through Git, for a repository with the reftable ref format) before
@@ -112,6 +112,23 @@ objects (a reftable repository's refs are written in one transaction after
 its objects, each name and object ID checked by Git), copies attachment and avatar files (each must match its name),
 checks each repository's connectivity, reconciles the database with
 the restored refs, and prints the counts next to those in the manifest.
+
+```mermaid
+flowchart TD
+    accTitle: The steps of a restore
+    accDescr: slath backup restore first checks every file of the backup against the manifest and that the database and data directory are empty, and stops without changing anything if not. Then it loads and migrates the database, creates each repository fresh, copies objects and refs and checks connectivity, copies attachments and avatars, reconciles the database with the restored refs, and prints the counts next to those in the manifest.
+
+    Start[slath backup restore] --> Check{Every file listed, in place, and its checksum right?}
+    Check -->|no| Stop[Stops, nothing changed]
+    Check -->|yes| Empty{Database and data directory empty?}
+    Empty -->|no| Stop
+    Empty -->|yes| Db[Load the database and migrate it]
+    Db --> Repos[Create each repository fresh]
+    Repos --> Copy[Copy objects and refs, check connectivity]
+    Copy --> Blobs[Copy attachments and avatars]
+    Blobs --> Fsck[Reconcile the database with the refs]
+    Fsck --> Counts[Print the counts next to the manifest]
+```
 
 The restore refuses to run against a database or data directory that isn't
 empty.
