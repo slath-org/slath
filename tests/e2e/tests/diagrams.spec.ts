@@ -4,8 +4,9 @@
 // Mermaid diagrams in a rendered document (alice/mono's docs/flows.md):
 // drawn by the server in the page's theme, zoomed by buttons, a level
 // menu, and keys, shown full screen, with their source as text; one that can't be drawn
-// shows as code with a note. Runs in every cell, since the theme decides
-// which drawing shows. What the drawings may contain is tested in the
+// shows as code with a note. Also the documentation's diagrams, drawn
+// into its pages. Runs in every cell, since the theme decides which
+// drawing shows. What the drawings may contain is tested in the
 // compat suite and the markup crate.
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
 
@@ -129,4 +130,23 @@ test("conf_git_15_diagrams_scroll_without_scripts", async ({ browser, baseURL })
   expect(await view.evaluate((v) => v.scrollWidth > v.clientWidth)).toBe(true);
   await expect(figure.locator("details summary")).toHaveText("Diagram source");
   await ctx.close();
+});
+
+// The documentation's diagrams are drawn into its pages, which follow the
+// color scheme alone: the matching drawing shows, named by its title,
+// with its source in a disclosure below, and the page stays accessible.
+test("conf_docs_01_diagrams_show_the_drawing_of_the_color_scheme", async ({ page }) => {
+  await page.goto("/-/docs/dev/architecture.html");
+  const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const figure = page.locator("figure.diagram").first();
+  const shown = figure.locator(dark ? "img.diagram-dark" : "img.diagram-light");
+  await expect(shown).toBeVisible();
+  await expect(shown).toHaveAttribute("alt", /^Processes of a Slath installation/);
+  expect(await shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(figure.locator(dark ? "img.diagram-light" : "img.diagram-dark")).toBeHidden();
+  const source = figure.locator("details.diagram-source");
+  await expect(source.locator("pre")).toBeHidden();
+  await tapOrClick(page, source.locator("summary"));
+  await expect(source.locator("pre")).toContainText("flowchart TB");
+  await expectAccessible(page);
 });

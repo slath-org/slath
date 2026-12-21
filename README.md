@@ -97,7 +97,8 @@ documentation on slath.org.
 
 ## Development
 
-See [docs/dev/setup.md](docs/dev/setup.md). In short:
+[docs/dev/architecture.md](docs/dev/architecture.md) explains how Slath
+is built. See [docs/dev/setup.md](docs/dev/setup.md) to get started; in short:
 
 ```sh
 just setup && just dev-db && just tools && just check

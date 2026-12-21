@@ -6,7 +6,7 @@
 // phone; the footer's Help leads there.
 import { expect, expectAccessible, test } from "../fixtures";
 
-const PAGES = ["/-/docs/", "/-/docs/user/merge-requests.html", "/-/docs/admin/install.html", "/-/docs/api/index.html", "/-/docs/api/merge-requests.html"];
+const PAGES = ["/-/docs/", "/-/docs/user/merge-requests.html", "/-/docs/admin/install.html", "/-/docs/dev/architecture.html", "/-/docs/api/index.html", "/-/docs/api/merge-requests.html"];
 
 // One test per page: each gets its own time, as the guides grow.
 for (const path of PAGES) {

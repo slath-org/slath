@@ -185,9 +185,27 @@ mod tests {
             "admin/install.html",
             "cli/index.html",
             "dev/setup.html",
+            "dev/architecture.html",
             "api/index.html",
         ] {
             assert!(site.files.contains_key(page), "{page}");
+        }
+        // Every diagram is drawn (a failure fails the build), once per
+        // theme, into the page itself.
+        let source = sources()
+            .into_iter()
+            .find(|s| s.path == "dev/architecture.md")
+            .map(|s| {
+                String::from_utf8_lossy(&s.bytes)
+                    .matches("```mermaid")
+                    .count()
+            })
+            .unwrap_or_default();
+        let arch = String::from_utf8_lossy(&site.files["dev/architecture.html"]);
+        assert!(source > 0);
+        for theme in ["light", "dark"] {
+            let img = format!(r#"<img class="diagram-{theme}" src="data:image/svg+xml,"#);
+            assert_eq!(arch.matches(&img).count(), source, "{theme}");
         }
         assert!(
             !sources().iter().any(|s| s.path.starts_with("spec/")
