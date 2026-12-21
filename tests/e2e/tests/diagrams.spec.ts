@@ -150,3 +150,24 @@ test("conf_docs_01_diagrams_show_the_drawing_of_the_color_scheme", async ({ page
   await expect(source.locator("pre")).toContainText("flowchart TB");
   await expectAccessible(page);
 });
+
+test("conf_docs_01_screenshots_show_the_version_of_the_color_scheme", async ({ page }) => {
+  await page.goto("/-/docs/user/merge-requests.html");
+  const dark = await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches);
+  const figure = page.locator("figure.shot").first();
+  await figure.scrollIntoViewIfNeeded();
+  const shown = figure.locator(dark ? "a.shot-dark" : "a.shot-light");
+  await expect(shown).toBeVisible();
+  await expect(figure.locator(dark ? "a.shot-light" : "a.shot-dark")).toBeHidden();
+  // Linked to its full-size file, which loads from the instance.
+  await expect(shown).toHaveAttribute("href", dark ? "images/merge-request-dark.webp" : "images/merge-request-light.webp");
+  const img = shown.locator("img");
+  await expect(img).toHaveAttribute("alt", /^The merge request Coupon codes at checkout/);
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // At most its own size (taken at twice the density), never wider than the text.
+  const size = await img.evaluate((i: HTMLImageElement) => ({ shown: i.getBoundingClientRect().width, natural: i.naturalWidth, column: i.closest("main")!.clientWidth }));
+  expect(size.shown).toBeLessThanOrEqual(size.natural / 2 + 1);
+  expect(size.shown).toBeLessThanOrEqual(size.column);
+  await expect(figure.locator("figcaption")).toHaveText("A merge request and its readiness card");
+  await expectAccessible(page);
+});

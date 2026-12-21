@@ -17,6 +17,8 @@ repository that may take a moment the first time: the column then says
 "Computing…" and fills in by itself (or after **Reload** without
 scripts). Later visits are instant.
 
+![The folder apps/web of a monorepo: its files and folders with the commit that last changed each and when, the Find file and History buttons, and the folder's README rendered below.](images/folder-light.webp "A folder with its README")
+
 A folder with more than 150 entries lists the first 100 and says how
 many there are in all; **Load 100 more** below the list adds the next
 ones, and **Find file** reaches any of them directly.
@@ -44,6 +46,8 @@ can't tell two languages apart by their code, Slath picks as Pygments
 does.
 Files in a language Pygments doesn't know show as plain text. Diffs are
 highlighted the same way.
+
+![The Rust file services/api/src/main.rs with line numbers and highlighting, below links to its raw text, blame, history, and permalink.](images/file-light.webp "A file")
 
 ## Documents
 
@@ -112,6 +116,8 @@ on a file, those that changed the file. **Blame** shows, for each line
 of a file, the commit that last changed it. Both stay fast in large
 repositories, because Slath keeps an index of which paths each commit
 changes.
+
+![The history of the branch main: seven commits by three people, newest first, each with its title, author, and when.](images/history-light.webp "A branch's history")
 
 ## Cloning part of a large repository
 

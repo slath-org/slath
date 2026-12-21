@@ -201,6 +201,8 @@ branch, the strictest setting of each applies. **Change** next to a rule
 opens it in the form with all its settings; saving a pattern that already
 has a rule replaces that rule.
 
+![The branch protection rules of acme/storefront: main requires merge requests, which admins may bypass, blocks force pushes and deletion, needs one approval, a person's approval for changed dependencies, and the owners of every touched area, and requires the checks ci/test and ci/web, the latter for the web project.](images/branch-protection-light.webp "A branch protection rule")
+
 - **Block force pushes** refuses updates that don't contain the previous
   commit. The check runs on the pushed objects before Git accepts them.
 - **Block deletion** refuses deleting the branch.

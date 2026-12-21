@@ -13,6 +13,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Backups and restores keep repositories that use Git's reftable ref format, with every ref; such a backup needs this release or newer to restore.
 - The documentation draws Mermaid diagrams as pictures for the light and the dark theme, in every installation and on slath.org.
 - A contributor guide explains Slath's architecture: its processes, where data lives, what a push does, how merge requests follow Git and jj changes, and how Slath compares with JJ Server.
+- The documentation shows screenshots of the pages it describes, in the light or the dark version to match your color scheme.
 - A new page, Evaluating Slath, says what Slath is for, how to try it in a sandbox, and what it doesn't do yet.
 - `just docs-screenshots` takes the documentation's screenshots again from a fresh instance with made-up sample data.
 

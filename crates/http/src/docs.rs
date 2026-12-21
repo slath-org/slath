@@ -198,6 +198,18 @@ mod tests {
         ] {
             assert!(site.files.contains_key(page), "{page}");
         }
+        // Screenshots: a light and a dark version, embedded, in the page.
+        let mrs = String::from_utf8_lossy(&site.files["user/merge-requests.html"]);
+        for theme in ["light", "dark"] {
+            let file = format!("user/images/merge-request-{theme}.webp");
+            assert!(site.files.contains_key(&file), "{file}");
+            assert!(
+                mrs.contains(&format!(
+                    r#"<a class="shot-{theme}" href="images/merge-request-{theme}.webp"><img"#
+                )),
+                "{theme}"
+            );
+        }
         // The start page is the contents, in reading order.
         let start = String::from_utf8_lossy(&site.files["index.html"]);
         let first = start.find("start/evaluating.html").unwrap_or(usize::MAX);

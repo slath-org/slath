@@ -9,6 +9,8 @@ A merge request asks to merge a branch into another branch of the same
 repository, usually the default branch. It works the same whether you use
 Git or jj, and it needs no hooks or client configuration.
 
+![The merge request Coupon codes at checkout by lin: open, with two revisions. Its readiness card says Approval required and lists what's missing: an approval for one of three changes, an approval by a person for the changed dependencies, and the owners of two areas.](images/merge-request-light.webp "A merge request and its readiness card")
+
 ## Working with Git or jj
 
 Every step works the same with Git and with jj: nothing to install or
@@ -205,6 +207,8 @@ conversation lists each revision; **Compare with previous** shows what
 changed since the one before. After a rebase, that includes the changes
 that came from the target.
 
+![The conversation of a merge request: its description, revision 1 with three commits, a thread on line 4 of a migration, revision 2 with one change modified and a link to compare it with the previous one, and two approvals.](images/timeline-light.webp "The conversation, with a revision per push")
+
 Some merge requests can only be reviewed as a whole, for example when the
 branch contains merge commits. The timeline says so at the revision.
 
@@ -223,6 +227,8 @@ commits made with jj, it's the ID `jj log` shows; for commits made with
 Git, it's the ID jj would give that commit. Nobody needs hooks, trailers,
 or any client configuration. [Stacks](stacks.md) walks through working on a
 stack of several changes with Git and jj.
+
+![One change of a merge request in its second version: its two versions with a form to compare them, its checks, its facts with the path class migration, the stack beside it, and below, the author's brief with its motivation.](images/change-light.webp "One change, its versions, and its brief")
 
 When you push a new revision, Slath matches each commit to a change, in
 this order:
@@ -676,6 +682,8 @@ merge request as a whole. Others answer in it, and the merge request's
 author, the thread's author, or anyone who can push resolves it. Branch
 protection can require every thread to be resolved before merging.
 
+![The diff of a new migration with a thread on line 4: noor asks for an index on expires_at, and the lines below, added in the next revision, create it.](images/line-comment-light.webp "A thread on a line of the diff")
+
 A bot can't resolve or reopen a thread a person started. It marks the
 thread **addressed** instead: the thread shows "Addressed by …" and stays
 open until a person resolves it, so an addressed thread still counts as
@@ -786,6 +794,8 @@ and `{"comments": ["<comment id>", …], "mode": "commit", "expected_head_oid": 
 (`"mode": "fold"` to fold).
 
 ## Merging
+
+![The readiness card says Ready to merge: every requirement is met. Below it, the merge form with the strategy Rebase and the option to delete the branch cart-count after merging.](images/merge-box-light.webp "A merge request that is ready to merge")
 
 When every requirement is met, the readiness card offers **Merge** to
 people who can merge (the write role). It leads to the merge form at the

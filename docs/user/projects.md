@@ -35,6 +35,8 @@ of `packages` is read.
 
 ## The Projects tab
 
+![The Projects tab of acme/storefront: api in services/api, detected from Cargo.toml, with a merge request waiting; ui in packages/ui; and web in apps/web, both detected from pnpm-workspace.yaml, with one merge request ready, one waiting, and an open issue. Each names its owners.](images/projects-light.webp "The Projects tab")
+
 A repository with projects has a **Projects** tab next to its files. It
 lists each project with its folder, where it was detected from, its
 owners, and its description, and above them what's wrong with the file

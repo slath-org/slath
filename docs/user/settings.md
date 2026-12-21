@@ -10,6 +10,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 **Settings → Appearance** holds how Slath looks for you. The choices belong
 to your account, so they follow you to every device you sign in on.
 
+![The appearance settings: the theme (System, Light, or Dark), the density, the code font size, the time zone, and the tool that commands are shown for.](images/appearance-light.webp "Settings → Appearance")
+
 - **Theme**: System (follows your device), Light, or Dark.
 - **Density**: Comfortable or Compact. Compact has less padding; text and
   touch targets keep their size.

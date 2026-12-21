@@ -13,6 +13,8 @@ while the rest is still in review. It works the same with Git and with
 jj, also when both are used on the same stack, and needs nothing on your
 machine beyond the repository's address and your credentials.
 
+![The Changes tab of a merge request with three changes on main. The first is marked Updated in the latest revision, the other two Unchanged, each with its change ID, author, and commit.](images/stack-light.webp "A stack of three changes")
+
 The commands below use `https://slath.example/alice/demo.git` and the
 branch `my-stack`. Each pair shows the same step with Git, then with jj.
 To get the repository, see [Working with Git or jj](merge-requests.md#working-with-git-or-jj).

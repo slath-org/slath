@@ -16,6 +16,8 @@ in three groups, the most urgent first.
   first, then those blocked, then those waiting.
 - **Assigned issues**: open issues assigned to you.
 
+![Your work for Sam: a review request that is ready to merge, Sam's own draft merge request, which waits, no assigned issues, and the repository Sam opened lately.](images/your-work-light.webp "Your work: review requests, your merge requests, and assigned issues")
+
 Each group of merge requests has a readiness bar: green for ready, red for
 blocked, gray for waiting, with the count of each next to it, and the first
 ten of each group show. The tabs beside **Overview** hold the full lists,
@@ -26,6 +28,8 @@ says in words what its icon shows, such as "Ready to merge" or "2 of 3
 checks failed". Next to the groups, **Starred** and **Recent** list the
 repositories you starred and those you opened lately; only you see them.
 A repository you can no longer read drops off the page and its lists.
+
+![The open merge requests of acme/storefront in three groups: one ready to merge, one waiting for an approval, and a draft.](images/merge-request-list-light.webp "A repository's merge requests, grouped by readiness")
 
 Through the API, `GET /api/v1/user/merge-requests` lists your open merge
 requests (`?role=reviewer` those asking for your review), and
