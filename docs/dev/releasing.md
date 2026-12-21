@@ -99,6 +99,14 @@ Before the tag:
 
 After the workflow:
 
+- Replace the release's text, which the workflow fills with the
+  qualification report (also attached as `report.md`), with a
+  description in the form of the previous releases': a summary line,
+  highlights and security changes from the CHANGELOG section, how to
+  update (with the actions from `upgrade-notes/X.Y.Z.toml` most likely
+  to matter and a link to the upgrade guide's section), what isn't there
+  yet, the qualification counts from the report, and the image index
+  for verifying (`gh release edit vX.Y.Z --notes-file …`).
 - Download the run's JUnit artifacts (`gh run download <run>`) and check
   the milestone's conformance gate with `python3
   scripts/conformance_report.py --cases docs/CONFORMANCE.md --junit … --gate
