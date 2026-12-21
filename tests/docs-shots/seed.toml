@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The made-up people, organization, and repository the documentation's
+# screenshots show (`slath admin apply`; paths are relative to this file's
+# copy, next to which slath-docs-server writes the passwords). The
+# addresses use the reserved .invalid domain.
+
+[[users]]
+username = "ada"
+email = "ada@docs.invalid"
+display_name = "Ada Brennan"
+admin = true
+password_file = "secrets/ada-password"
+
+[[users]]
+username = "lin"
+email = "lin@docs.invalid"
+display_name = "Lin Okafor"
+password_file = "secrets/lin-password"
+
+[[users]]
+username = "sam"
+email = "sam@docs.invalid"
+display_name = "Sam Weller"
+password_file = "secrets/sam-password"
+
+[[users]]
+username = "noor"
+email = "noor@docs.invalid"
+display_name = "Noor Haddad"
+password_file = "secrets/noor-password"
+
+[[orgs]]
+name = "acme"
+owners = ["ada"]
+members = ["lin", "sam", "noor"]
+
+[[repos]]
+namespace = "acme"
+name = "storefront"
+description = "Web shop, API, and shared UI in one repository"
+collaborators = { "lin" = "write", "sam" = "maintain", "noor" = "write" }
+
+# ada sets up branch protection, which needs a repository admin.
+[[tokens]]
+name = "docs"
+user = "ada"
+scopes = ["repo:write"]
+repos = ["acme/storefront"]
+file = "secrets/ada-token"
+
+[[tokens]]
+name = "docs"
+user = "lin"
+scopes = ["repo:write", "mrs:write", "issues:write"]
+repos = ["acme/storefront"]
+file = "secrets/lin-token"
+
+[[tokens]]
+name = "docs"
+user = "sam"
+scopes = ["repo:write", "mrs:write", "statuses:write", "issues:write"]
+repos = ["acme/storefront"]
+file = "secrets/sam-token"
+
+[[tokens]]
+name = "docs"
+user = "noor"
+scopes = ["repo:write", "mrs:write"]
+repos = ["acme/storefront"]
+file = "secrets/noor-token"

@@ -101,6 +101,35 @@ output as static files:
 cargo run -p slath -- docs build --out target/docs
 ```
 
+## Screenshots
+
+The guides show parts of Slath's pages as screenshots in
+`docs/<section>/images/`, each in a light and a dark version: in
+Markdown, `![What it shows](images/merge-request-light.webp "Caption")`
+in a paragraph of its own. The pages show the version that matches the
+reader's color scheme, at half its pixel size, linked to the full-size
+file; Markdown viewers show the light one. The alt text says what the
+shot shows, for readers who can't see it. A missing image or dark
+version, or an image no page shows, fails the build.
+
+Don't edit the images by hand: `just docs-screenshots` takes all of them
+again from this checkout's build. It starts a fresh instance, adds the
+made-up people, repository, stack, and merge requests of
+`tests/docs-shots/` with Git, jj, and the API, captures every shot of
+`tests/e2e/shots/docs.shots.ts` in Chromium at twice the pixel density,
+and replaces `docs/*/images/*.webp`. It needs Git, jj (from `just tools`),
+Python 3, `cwebp` (libwebp), and Docker or Podman for the Playwright
+container, and takes under a minute. Each shot names a page and the
+elements whose edges bound its cut, so it stays right when the layout
+around them changes. When a page changes, adjust the cut or the sample
+data, run it again, and look at every shot in both themes before
+committing. `just docs-screenshots --serve` seeds the instance and keeps
+it running, to look at the sample data or try a cut.
+
+The images are embedded in the binary with the rest of the
+documentation, so keep shots to what a guide explains: about 50 to 150
+KB each.
+
 ## Configuration
 
 `.env` (copied from `.env.example`, ignored by Git) sets `DATABASE_URL` for

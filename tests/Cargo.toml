@@ -18,6 +18,10 @@ path = "common/lib.rs"
 name = "slath-e2e-server"
 path = "bin/e2e_server.rs"
 
+[[bin]]
+name = "slath-docs-server"
+path = "bin/docs_server.rs"
+
 [[test]]
 name = "fixtures"
 path = "fixtures_determinism.rs"

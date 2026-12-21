@@ -87,6 +87,10 @@ Before the tag:
   release. Never reuse a tag after a failed run; delete that pre-release
   and tag the next candidate.
 
+- Take the documentation's screenshots again (`just docs-screenshots`,
+  see [Screenshots](setup.md#screenshots)) once the release's pages are
+  final, and look at each one in both themes before committing them.
+
 - Finish `upgrade-notes/X.Y.Z.toml` and the CHANGELOG section, bump the
   workspace version and `SLATH_VERSION`'s default in
   `deploy/compose/compose.yml` and `deploy/compose/agent-sandbox/compose.yml`, and add the release's shipped

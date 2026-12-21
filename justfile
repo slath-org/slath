@@ -60,6 +60,13 @@ test-e2e-all *ARGS: web
     cargo build --locked -p slath -p slath-tests --bins
     SLATH_E2E_ALL_ENGINES=1 scripts/e2e.sh {{ARGS}}
 
+# Take the documentation's screenshots again from this checkout (a fresh
+# instance with made-up sample data, light and dark) into
+# docs/<section>/images/. `--serve` keeps the seeded instance up instead.
+docs-screenshots *ARGS: web
+    cargo build --locked -p slath -p slath-tests --bins
+    scripts/docs-screenshots.sh {{ARGS}}
+
 # Restore drill: back up a populated instance during pushes, restore it to an
 # empty database and data directory, and compare; plus hostile backups.
 test-backup-restore:
