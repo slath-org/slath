@@ -13,11 +13,13 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Backups and restores keep repositories that use Git's reftable ref format, with every ref; such a backup needs this release or newer to restore.
 - The documentation draws Mermaid diagrams as pictures for the light and the dark theme, in every installation and on slath.org.
 - A contributor guide explains Slath's architecture: its processes, where data lives, what a push does, how merge requests follow Git and jj changes, and how Slath compares with JJ Server.
+- A new page, Evaluating Slath, says what Slath is for, how to try it in a sandbox, and what it doesn't do yet.
 
 ### Changed
 
 - New repositories and forks always use SHA-1 object IDs and the files ref format, also with a Git whose defaults are SHA-256 and reftable, as Git 3.0's will be.
 - Tables in the documentation keep their words whole on narrow screens and scroll sideways instead.
+- The documentation lists its pages in reading order, from evaluating and installing Slath to setting it up and using it, instead of by title; Next follows the same order.
 
 ## [0.4.0] - 2026-12-20
 

@@ -233,6 +233,40 @@ a {
 .diagram-source pre {
   margin: 0;
 }
+/* A screenshot: the one taken in the page's color scheme, at its own
+   size or narrower, linked to its full-size file. */
+.shot {
+  margin: 0 0 var(--space-4);
+}
+.shot a {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.shot img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.shot a.shot-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  .shot a.shot-light {
+    display: none;
+  }
+  .shot a.shot-dark {
+    display: block;
+  }
+}
+.shot figcaption {
+  margin-block-start: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
 /* Cells keep their words whole (`anywhere` would let a column shrink
    below a word); a wide table scrolls in its region instead. */
 .docs-content th,

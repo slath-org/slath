@@ -88,8 +88,14 @@ to a missing document or heading fails `just check`. A `mermaid` code
 block is drawn as a diagram, light and dark, by the renderer that draws
 diagrams in repositories, into the page itself; one it can't draw fails
 the build too. Keep diagrams narrow enough for the content column (about
-740 pixels): phones scroll them sideways, and there's no zoom. To look
-at the output as static files:
+740 pixels): phones scroll them sideways, and there's no zoom.
+
+`docs/README.md` is the contents and the start page: its sections list
+every page in the order a reader learns Slath (evaluate, install, set
+up, use, automate, operate, contribute), and the navigation and the
+**Previous**/**Next** links follow it. Add a new page there, where a
+reader needs it; a page missing from it fails the build. To look at the
+output as static files:
 
 ```sh
 cargo run -p slath -- docs build --out target/docs

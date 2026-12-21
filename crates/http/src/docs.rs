@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The documentation of this version, embedded in the binary and served
 //! at `/-/docs/` to everyone, so an instance without internet access has
-//! all of it. Only the published folders are embedded (`docs/user`,
-//! `docs/admin`, `docs/cli`, `docs/dev`, the OpenAPI document, and the
-//! theme); planning documents never are.
+//! all of it. Only the contents (`docs/README.md`), the published folders
+//! (`docs/start`, `docs/user`, `docs/admin`, `docs/cli`, `docs/dev`, with
+//! their screenshots), the OpenAPI document, and the theme are embedded;
+//! planning documents never are.
 
 use std::sync::OnceLock;
 
@@ -20,6 +21,10 @@ use crate::routes::{Access, RouteExt};
 
 #[derive(RustEmbed)]
 #[folder = "../../docs/"]
+#[include = "README.md"]
+#[include = "start/*.md"]
+#[include = "*/images/*.webp"]
+#[include = "*/images/*.png"]
 #[include = "user/*.md"]
 #[include = "admin/*.md"]
 #[include = "cli/*.md"]
@@ -113,6 +118,8 @@ fn content_type(path: &str) -> &'static str {
         Some("js") => "text/javascript; charset=utf-8",
         Some("json") => "application/json",
         Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
         Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     }
@@ -187,9 +194,15 @@ mod tests {
             "dev/setup.html",
             "dev/architecture.html",
             "api/index.html",
+            "start/evaluating.html",
         ] {
             assert!(site.files.contains_key(page), "{page}");
         }
+        // The start page is the contents, in reading order.
+        let start = String::from_utf8_lossy(&site.files["index.html"]);
+        let first = start.find("start/evaluating.html").unwrap_or(usize::MAX);
+        let last = start.find("dev/releasing.html").unwrap_or(0);
+        assert!(first < last, "evaluating comes first");
         // Every diagram is drawn (a failure fails the build), once per
         // theme, into the page itself.
         let source = sources()

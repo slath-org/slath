@@ -1,0 +1,78 @@
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
+# Slath documentation
+
+Slath is a self-hosted code forge where Git and Jujutsu (jj) users work
+together on equal terms. These pages go from trying it to running it:
+read them in this order, or follow **Next** at the end of each page.
+
+## Evaluate
+
+- [Evaluating Slath](start/evaluating.md): what Slath is for, a sandbox
+  to try it in, and what it doesn't do yet.
+
+## Install
+
+- [Installing Slath](admin/install.md): with Docker Compose, Podman, or
+  systemd.
+- [Verifying a release](admin/verify.md): checking that a download is the
+  one the project built.
+
+## Set up
+
+- [Setting up an instance from a file](admin/bootstrap.md): accounts,
+  organizations, and repositories from one file.
+- [Accounts and sign-in](admin/accounts.md): registration, OpenID Connect,
+  two-factor authentication, organizations, and teams.
+- [Email](admin/email.md): sending notifications and password resets.
+- [Repositories](admin/repositories.md): imports, visibility, branch
+  protection, and maintenance.
+- [Push protection](admin/push-protection.md): rejecting pushes that
+  contain secrets.
+- [Secrets and the master key](admin/secrets.md): what Slath encrypts and
+  how to rotate the key.
+- [Instance logo](admin/appearance.md): your own logo in the top bar.
+
+## Use
+
+- [Getting around](user/navigation.md): your work, the top bar, and keys.
+- [Your settings](user/settings.md): appearance, time zone, and shortcuts.
+- [Browsing code](user/code.md): folders, files, documents, history, and
+  blame.
+- [Merge requests](user/merge-requests.md): opening, reviewing, and
+  merging changes.
+- [Stacks](user/stacks.md): merge requests of several changes.
+- [Forks](user/forks.md): contributing to repositories you can't push to.
+- [Projects](user/projects.md): the parts of a monorepo.
+
+## Automate
+
+- [Bots](user/bots.md): accounts for programs, with their own tokens and
+  limits.
+- [Webhooks](user/webhooks.md): telling other services what happened.
+- [Working with AI agents](user/agents.md): delegating work to agents and
+  reviewing it.
+- [Connecting agents over MCP](user/mcp.md): Claude Code, Codex, and other
+  MCP clients.
+
+## Operate
+
+- [Diagnosing an installation](admin/doctor.md): what `slath doctor`
+  checks.
+- [Backup and restore](admin/backup.md)
+- [Upgrading Slath](admin/upgrading.md)
+
+## Reference
+
+- [JSON output of `slath` commands](cli/README.md)
+- [API reference](api/openapi.json): the REST API under `/api/v1`.
+
+## Contribute
+
+- [Architecture](dev/architecture.md): how Slath is built.
+- [Developer setup](dev/setup.md): building and testing Slath.
+- [Keeping upgrades safe](dev/upgrades.md)
+- [Releasing](dev/releasing.md)

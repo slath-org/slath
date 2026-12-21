@@ -9,10 +9,14 @@
 //! page, file, or anchor that doesn't exist is an error, so a broken link
 //! fails the build. Mermaid blocks are drawn into the page as diagrams,
 //! as in a repository's documents; one that can't be drawn fails the
-//! build as well. Every page gets the navigation of all sections and
-//! links to the previous and next page. The output is deterministic and
-//! uses only relative links, so it works under `/-/docs/` of any
-//! instance and under `slath.org/docs/<version>/` alike.
+//! build as well. Images are screenshots in the documentation's own
+//! folders, shown in the color scheme they were taken in (see
+//! [`render`]). `README.md` is the contents and the start page: the
+//! navigation and the links to the previous and next page follow its
+//! order, and a page it doesn't list fails the build. The output is
+//! deterministic and uses only relative links, so it works under
+//! `/-/docs/` of any instance and under `slath.org/docs/<version>/`
+//! alike.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,19 +61,19 @@ pub struct Site {
     pub anchors: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// The sections, in navigation order: directory and title.
-pub const SECTIONS: &[(&str, &str)] = &[
-    ("user", "Using Slath"),
-    ("admin", "Administration"),
-    ("cli", "Command line"),
-    ("dev", "Contributing"),
-    ("api", "API reference"),
-];
+/// The folders whose files are published. Their order on the pages comes
+/// from the contents (`README.md`), not from here.
+pub const SECTIONS: &[&str] = &["start", "user", "admin", "cli", "dev", "api"];
+
+/// The contents: the start page, which lists every page in order.
+const CONTENTS: &str = "README.md";
+
+/// An item of the contents that stands for every page of the API reference.
+const API_SOURCE: &str = "api/openapi.json";
 
 struct Page {
     /// Output path, `user/webhooks.html`.
     out: String,
-    section: &'static str,
     title: String,
     content: String,
 }
@@ -156,11 +160,108 @@ struct Link {
     anchor: Option<String>,
 }
 
+/// The pixel size of a PNG or WebP image, from its header.
+fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let u16le = |at: usize| -> Option<u32> {
+        Some(u32::from(u16::from_le_bytes(
+            bytes.get(at..at + 2)?.try_into().ok()?,
+        )))
+    };
+    let u24le = |at: usize| -> Option<u32> {
+        let b = bytes.get(at..at + 3)?;
+        Some(u32::from(b[0]) | (u32::from(b[1]) << 8) | (u32::from(b[2]) << 16))
+    };
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(12..16) == Some(b"IHDR") {
+        let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+        let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+        return Some((w, h));
+    }
+    if bytes.get(0..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
+        return None;
+    }
+    let (w, h) = match bytes.get(12..16)? {
+        // Lossy: the key frame's start code, then 14-bit sizes.
+        b"VP8 " if bytes.get(23..26) == Some(&[0x9d, 0x01, 0x2a]) => {
+            (u16le(26)? & 0x3fff, u16le(28)? & 0x3fff)
+        }
+        // Lossless: a signature byte, then two 14-bit sizes less one.
+        b"VP8L" if bytes.get(20) == Some(&0x2f) => {
+            let bits = u32::from_le_bytes(bytes.get(21..25)?.try_into().ok()?);
+            ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
+        }
+        // Extended: the canvas size, 24 bits each, less one.
+        b"VP8X" => (u24le(24)? + 1, u24le(27)? + 1),
+        _ => return None,
+    };
+    Some((w, h))
+}
+
+/// One image of a document, as the page shows it.
+fn figure(
+    path: &str,
+    url: &str,
+    alt: &str,
+    caption: &str,
+    files: &BTreeMap<&str, &[u8]>,
+    used: &mut BTreeSet<String>,
+) -> Result<String, String> {
+    let mut file = |url: &str| -> Result<(String, u32, u32), String> {
+        let target = resolve(path, url)
+            .ok_or_else(|| format!("{path}: the image {url} leaves the documentation"))?;
+        let bytes = files
+            .get(target.as_str())
+            .ok_or_else(|| format!("{path}: the image {url} doesn't exist"))?;
+        let (w, h) = image_size(bytes)
+            .ok_or_else(|| format!("{path}: the image {url} isn't a PNG or WebP file"))?;
+        used.insert(target);
+        // Screenshots are taken at twice the pixel density.
+        Ok((esc(url), w.div_ceil(2), h.div_ceil(2)))
+    };
+    let img = |(src, w, h): &(String, u32, u32), class: &str| {
+        format!(
+            "<a{class} href=\"{src}\"><img src=\"{src}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\" decoding=\"async\"></a>",
+            esc(alt)
+        )
+    };
+    let light = file(url)?;
+    let dark_url = [".webp", ".png"].iter().find_map(|ext| {
+        url.strip_suffix(&format!("-light{ext}"))
+            .map(|stem| format!("{stem}-dark{ext}"))
+    });
+    let mut html = String::from("<figure class=\"shot\">");
+    match dark_url {
+        Some(dark_url) => {
+            let dark = file(&dark_url)
+                .map_err(|_| format!("{path}: the image {url} has no dark version {dark_url}"))?;
+            html.push_str(&img(&light, " class=\"shot-light\""));
+            html.push_str(&img(&dark, " class=\"shot-dark\""));
+        }
+        None => html.push_str(&img(&light, "")),
+    }
+    if !caption.is_empty() {
+        html.push_str(&format!("<figcaption>{}</figcaption>", esc(caption)));
+    }
+    html.push_str("</figure>");
+    Ok(html)
+}
+
 /// Renders one document: (title, HTML, anchors), and its links.
+///
+/// An image (`![The merge request](images/merge-request-light.webp
+/// "Caption")`) stands in a paragraph of its own and is a file of the
+/// documentation, taken at twice the pixel density: the page shows it as
+/// a figure at its size, linked to the file, with the title as the
+/// caption. One named `…-light.webp` (or `.png`) is shown in the light
+/// color scheme and its twin `…-dark.webp` in the dark one, so Markdown
+/// viewers without the generator still show the light one. An image that
+/// is missing, outside, without alt text or a dark twin, or not PNG or
+/// WebP fails the build; `used` collects every image file shown.
 fn render(
     path: &str,
     text: &str,
     links: &mut Vec<Link>,
+    files: &BTreeMap<&str, &[u8]>,
+    used: &mut BTreeSet<String>,
 ) -> Result<(String, String, BTreeSet<String>), String> {
     // The SPDX header is an HTML comment: not part of the page.
     let mut text = text.trim_start();
@@ -173,6 +274,7 @@ fn render(
     let mut anchorizer = comrak::Anchorizer::new();
     let mut anchors = BTreeSet::new();
     let mut title = None;
+    let mut images = Vec::new();
     for node in root.descendants() {
         let heading = matches!(node.data().value, NodeValue::Heading(_));
         if heading {
@@ -181,6 +283,10 @@ fn render(
             if title.is_none() {
                 title = Some(t);
             }
+            continue;
+        }
+        if matches!(node.data().value, NodeValue::Image(_)) {
+            images.push(node);
             continue;
         }
         let mut data = node.data_mut();
@@ -204,6 +310,10 @@ fn render(
                 target: target.clone(),
                 anchor: anchor.clone(),
             });
+            // The contents' item for the API reference goes to its pages.
+            if path == CONTENTS && target == API_SOURCE {
+                link.url = "api/index.html".to_owned();
+            }
             if file.ends_with(".md") {
                 let page = match file.strip_suffix("README.md") {
                     Some(dir) => format!("{dir}index.html"),
@@ -217,6 +327,51 @@ fn render(
         }
     }
     let title = title.ok_or_else(|| format!("{path}: no heading for the title"))?;
+    // Images go in after the sanitizer as well, as figures.
+    let nonce: String = {
+        use sha2::Digest;
+        sha2::Sha256::digest(format!("slath-docs-image\0{text}").as_bytes())
+            .iter()
+            .take(12)
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let mut figures = Vec::new();
+    for node in images {
+        let (url, caption) = match &node.data().value {
+            NodeValue::Image(link) => (link.url.clone(), link.title.clone()),
+            _ => continue,
+        };
+        if is_external(&url) {
+            return Err(format!(
+                "{path}: the image {url} isn't a file of the documentation"
+            ));
+        }
+        let alone = node.parent().is_some_and(|p| {
+            matches!(p.data().value, NodeValue::Paragraph)
+                && p.children().all(|c| {
+                    c.same_node(node)
+                        || matches!(&c.data().value, NodeValue::SoftBreak | NodeValue::LineBreak)
+                        || matches!(&c.data().value, NodeValue::Text(t) if t.trim().is_empty())
+                })
+        });
+        if !alone {
+            return Err(format!(
+                "{path}: the image {url} must stand in a paragraph of its own"
+            ));
+        }
+        let alt = node.collect_text();
+        if alt.trim().is_empty() {
+            return Err(format!("{path}: the image {url} has no alt text"));
+        }
+        let token = format!("{nonce}-{}", figures.len());
+        figures.push(figure(path, &url, alt.trim(), &caption, files, used)?);
+        let children: Vec<_> = node.children().collect();
+        for c in children {
+            c.detach();
+        }
+        node.data_mut().value = NodeValue::Text(token.into());
+    }
     let mut diagrams = crate::diagram::Diagrams::new(diagram_options(), text);
     crate::mermaid_placeholders(&arena, root, &mut diagrams);
     if let Some(why) = diagrams.failures().first() {
@@ -227,8 +382,17 @@ fn render(
     // Diagrams go in after the sanitizer, which would drop their `data:`
     // images. Code blocks and tables scroll sideways on narrow screens:
     // keyboard users reach them as regions.
-    let html = diagrams
-        .fill(sanitizer().clean(&html).to_string())
+    let mut html = diagrams.fill(sanitizer().clean(&html).to_string());
+    for (i, fig) in figures.iter().enumerate() {
+        let token = format!("{nonce}-{i}");
+        let in_paragraph = format!("<p>{token}</p>");
+        html = if html.contains(&in_paragraph) {
+            html.replacen(&in_paragraph, fig, 1)
+        } else {
+            html.replacen(&token, fig, 1)
+        };
+    }
+    let html = html
         .replace("<pre>", "<pre tabindex=\"0\">")
         .replace(
             "<table>",
@@ -375,7 +539,6 @@ fn api_pages(openapi: &[u8]) -> Result<Vec<Page>, String> {
         content.push_str(&list.concat());
         pages.push(Page {
             out,
-            section: "api",
             title: uppercase_first(tag),
             content,
         });
@@ -385,7 +548,6 @@ fn api_pages(openapi: &[u8]) -> Result<Vec<Page>, String> {
         0,
         Page {
             out: "api/index.html".to_owned(),
-            section: "api",
             title: "API reference".to_owned(),
             content: index,
         },
@@ -405,24 +567,75 @@ fn root_of(out: &str) -> String {
     "../".repeat(out.matches('/').count())
 }
 
+/// The contents' groups: each `##` heading and the sources its list
+/// items link to, in order (the first link of each item, resolved).
+/// Mistakes go to `errors`.
+fn contents_order(text: &str, errors: &mut Vec<String>) -> Vec<(String, Vec<String>)> {
+    let opts = options();
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, text, &opts);
+    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    for node in root.descendants() {
+        match &node.data().value {
+            NodeValue::Heading(h) if h.level == 2 => {
+                groups.push((node.collect_text(), Vec::new()));
+            }
+            NodeValue::Item(_) => {
+                let link = node.descendants().find_map(|n| match &n.data().value {
+                    NodeValue::Link(l) => Some(l.url.clone()),
+                    _ => None,
+                });
+                let Some(url) = link else {
+                    errors.push(format!("{CONTENTS}: an item links to no page"));
+                    continue;
+                };
+                let file = url.split('#').next().unwrap_or_default();
+                let Some(target) = resolve(CONTENTS, file) else {
+                    continue;
+                };
+                match groups.last_mut() {
+                    Some((_, items)) => items.push(target),
+                    None => errors.push(format!(
+                        "{CONTENTS}: {target} comes before the first section heading"
+                    )),
+                }
+            }
+            _ => {}
+        }
+    }
+    groups
+}
+
 /// Builds the site; the errors list every broken link and bad document.
 pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, Vec<String>> {
     let mut errors = Vec::new();
     let mut links = Vec::new();
-    let mut pages: Vec<Page> = Vec::new();
+    let mut pages: BTreeMap<String, Page> = BTreeMap::new();
+    let mut api_outs = Vec::new();
     let mut site = Site::default();
+    let mut used = BTreeSet::new();
     let known: BTreeSet<&str> = sources.iter().map(|s| s.path.as_str()).collect();
+    let published = |path: &str| {
+        path == CONTENTS || SECTIONS.iter().any(|d| path.starts_with(&format!("{d}/")))
+    };
+    let files: BTreeMap<&str, &[u8]> = sources
+        .iter()
+        .filter(|s| published(&s.path))
+        .map(|s| (s.path.as_str(), s.bytes.as_slice()))
+        .collect();
+    let mut contents = None;
     for s in sources {
-        let Some(section) = SECTIONS
-            .iter()
-            .map(|(d, _)| *d)
-            .find(|d| s.path.starts_with(&format!("{d}/")))
-        else {
+        if !published(&s.path) {
             continue;
-        };
-        if s.path == "api/openapi.json" {
+        }
+        if s.path == API_SOURCE {
             match api_pages(&s.bytes) {
-                Ok(p) => pages.extend(p),
+                Ok(p) => {
+                    for page in p {
+                        api_outs.push(page.out.clone());
+                        pages.insert(page.out.clone(), page);
+                    }
+                }
                 Err(e) => errors.push(e),
             }
             site.files.insert(s.path.clone(), s.bytes.clone());
@@ -436,16 +649,21 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
             errors.push(format!("{}: not UTF-8", s.path));
             continue;
         };
-        match render(&s.path, text, &mut links) {
+        if s.path == CONTENTS {
+            contents = Some(text);
+        }
+        match render(&s.path, text, &mut links, &files, &mut used) {
             Ok((title, content, anchors)) => {
                 let out = out_path(&s.path);
                 site.anchors.insert(out.clone(), anchors);
-                pages.push(Page {
-                    out,
-                    section,
-                    title,
-                    content,
-                });
+                pages.insert(
+                    out.clone(),
+                    Page {
+                        out,
+                        title,
+                        content,
+                    },
+                );
             }
             Err(e) => errors.push(e),
         }
@@ -468,34 +686,81 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
             errors.push(format!("{}: {} has no heading #{a}", l.from, l.target));
         }
     }
-    // Navigation order: by section, the index page first, then by title.
-    pages.sort_by(|a, b| {
-        let rank = |p: &Page| SECTIONS.iter().position(|(d, _)| *d == p.section);
-        let index = |p: &Page| !p.out.ends_with("/index.html");
-        (rank(a), index(a), a.title.to_lowercase()).cmp(&(
-            rank(b),
-            index(b),
-            b.title.to_lowercase(),
-        ))
-    });
-    for p in &pages {
-        site.anchors.entry(p.out.clone()).or_default();
+    // Every image in the documentation's folders is shown somewhere: the
+    // binary carries no screenshot that no page uses.
+    for path in files.keys() {
+        let image = [".webp", ".png"].iter().any(|ext| path.ends_with(ext));
+        if image && !used.contains(*path) {
+            errors.push(format!("{path}: no page shows this image"));
+        }
     }
+    // The order: the contents' groups, each page once.
+    let groups = match contents {
+        Some(text) => contents_order(text, &mut errors),
+        None => {
+            errors.push(format!("{CONTENTS}: the contents are missing"));
+            Vec::new()
+        }
+    };
+    let mut nav_groups: Vec<(String, Vec<String>)> = Vec::new();
+    let mut listed = BTreeSet::new();
+    for (name, items) in &groups {
+        let mut outs = Vec::new();
+        for target in items {
+            let these = if target == API_SOURCE {
+                api_outs.clone()
+            } else if pages.contains_key(&out_path(target)) && target.ends_with(".md") {
+                vec![out_path(target)]
+            } else {
+                // A missing document is already a broken link.
+                if known.contains(target.as_str()) {
+                    errors.push(format!("{CONTENTS}: {target} isn't a page"));
+                }
+                continue;
+            };
+            for out in these {
+                if out == "index.html" {
+                    errors.push(format!("{CONTENTS}: the contents list themselves"));
+                } else if !listed.insert(out.clone()) {
+                    errors.push(format!("{CONTENTS}: {out} is listed twice"));
+                } else {
+                    outs.push(out);
+                }
+            }
+        }
+        nav_groups.push((name.clone(), outs));
+    }
+    if contents.is_some() {
+        for out in pages.keys() {
+            if out != "index.html" && !listed.contains(out) {
+                errors.push(format!("{CONTENTS}: {out} is missing from the contents"));
+            }
+        }
+    }
+    // The reading order: the start page, then the contents' pages.
+    let order: Vec<&Page> = std::iter::once("index.html")
+        .chain(
+            nav_groups
+                .iter()
+                .flat_map(|(_, o)| o.iter().map(String::as_str)),
+        )
+        .filter_map(|out| pages.get(out))
+        .collect();
     let render_nav = |current: &str| -> String {
         let root = root_of(current);
         let mut nav = String::from(
             "<nav class=\"docs-nav\" id=\"docs-nav\" aria-label=\"Documentation\">\n<ul>\n",
         );
-        for (dir, name) in SECTIONS {
-            let in_section: Vec<&Page> = pages.iter().filter(|p| p.section == *dir).collect();
-            if in_section.is_empty() {
+        for (name, outs) in &nav_groups {
+            if outs.is_empty() {
                 continue;
             }
             nav.push_str(&format!(
                 "<li><span class=\"docs-nav-section\">{}</span>\n<ul>\n",
                 esc(name)
             ));
-            for p in in_section {
+            for out in outs {
+                let Some(p) = pages.get(out) else { continue };
                 let here = if p.out == current {
                     " aria-current=\"page\""
                 } else {
@@ -547,18 +812,18 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
             .replace("{{content}}", content)
             .replace("{{root}}", &root)
     };
-    for (i, p) in pages.iter().enumerate() {
+    for (i, p) in order.iter().enumerate() {
         let root = root_of(&p.out);
         let mut pager =
             String::from("<nav class=\"docs-pager\" aria-label=\"Previous and next page\">");
-        if let Some(prev) = i.checked_sub(1).and_then(|k| pages.get(k)) {
+        if let Some(prev) = i.checked_sub(1).and_then(|k| order.get(k)) {
             pager.push_str(&format!(
                 "<a rel=\"prev\" href=\"{root}{}\">Previous: {}</a>",
                 prev.out,
                 esc(&prev.title)
             ));
         }
-        if let Some(next) = pages.get(i + 1) {
+        if let Some(next) = order.get(i + 1) {
             pager.push_str(&format!(
                 "<a rel=\"next\" href=\"{root}{}\">Next: {}</a>",
                 next.out,
@@ -566,40 +831,21 @@ pub fn build(sources: &[Source], theme: &Theme, opts: &Options) -> Result<Site, 
             ));
         }
         pager.push_str("</nav>");
+        // The start page names the version below its heading.
+        let content = if p.out == "index.html" {
+            p.content.replacen(
+                "</h1>",
+                &format!("</h1>\n<p>Version {}.</p>", esc(&opts.version)),
+                1,
+            )
+        } else {
+            p.content.clone()
+        };
         site.files.insert(
             p.out.clone(),
-            fill(&p.out, &p.title, &p.content, &pager).into_bytes(),
+            fill(&p.out, &p.title, &content, &pager).into_bytes(),
         );
     }
-    // The start page: every section and its pages.
-    let mut start = format!(
-        "<h1 id=\"slath-documentation\">Slath documentation</h1>\n<p>Version {}.</p>\n",
-        esc(&opts.version)
-    );
-    for (dir, name) in SECTIONS {
-        let list: Vec<&Page> = pages.iter().filter(|p| p.section == *dir).collect();
-        if list.is_empty() {
-            continue;
-        }
-        start.push_str(&format!(
-            "<h2 id=\"{}\">{}</h2>\n<ul>\n",
-            slug(name),
-            esc(name)
-        ));
-        for p in list {
-            start.push_str(&format!(
-                "<li><a href=\"{}\">{}</a></li>\n",
-                p.out,
-                esc(&p.title)
-            ));
-        }
-        start.push_str("</ul>\n");
-    }
-    site.files.insert(
-        "index.html".to_owned(),
-        fill("index.html", "Slath documentation", &start, "").into_bytes(),
-    );
-    site.anchors.entry("index.html".to_owned()).or_default();
     for (name, bytes) in &theme.files {
         site.files.insert(format!("_theme/{name}"), bytes.clone());
     }
@@ -620,6 +866,36 @@ mod tests {
         Source {
             path: path.to_owned(),
             bytes: text.as_bytes().to_vec(),
+        }
+    }
+
+    /// `sources` with contents that list their pages in the order given.
+    fn listed(mut sources: Vec<Source>) -> Vec<Source> {
+        let mut c = String::from("# Slath documentation\n\n## All\n\n");
+        for s in &sources {
+            let published = SECTIONS
+                .iter()
+                .any(|d| s.path.starts_with(&format!("{d}/")));
+            if published && (s.path.ends_with(".md") || s.path == API_SOURCE) {
+                c.push_str(&format!("- [{0}]({0})\n", s.path));
+            }
+        }
+        sources.push(src(CONTENTS, &c));
+        sources
+    }
+
+    /// A WebP file's header (extended format) of the given pixel size.
+    fn webp(w: u32, h: u32) -> Vec<u8> {
+        let mut b = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0".to_vec();
+        b.extend_from_slice(&(w - 1).to_le_bytes()[..3]);
+        b.extend_from_slice(&(h - 1).to_le_bytes()[..3]);
+        b
+    }
+
+    fn file(path: &str, bytes: Vec<u8>) -> Source {
+        Source {
+            path: path.to_owned(),
+            bytes,
         }
     }
 
@@ -648,7 +924,7 @@ mod tests {
     #[test]
     fn mermaid_blocks_are_drawn_and_a_bad_one_fails_the_build() {
         let doc = "# Flow\n\n```mermaid\nflowchart LR\n  accTitle: Two steps\n  A --> B\n```\n";
-        let site = build(&[src("dev/flow.md", doc)], &theme(), &opts()).unwrap();
+        let site = build(&listed(vec![src("dev/flow.md", doc)]), &theme(), &opts()).unwrap();
         let page = String::from_utf8(site.files["dev/flow.html"].clone()).unwrap();
         for theme in ["light", "dark"] {
             assert!(
@@ -663,11 +939,11 @@ mod tests {
         assert!(!page.contains("<use href"), "no sprite: {page}");
         assert!(page.contains("A --&gt; B"), "the source stays readable");
         assert!(!page.contains("couldn't be drawn"), "{page}");
-        let again = build(&[src("dev/flow.md", doc)], &theme(), &opts()).unwrap();
+        let again = build(&listed(vec![src("dev/flow.md", doc)]), &theme(), &opts()).unwrap();
         assert_eq!(site.files, again.files, "deterministic");
 
         let bad = "# Bad\n\n```mermaid\nflowchart LR\n  A --> \n  ][\n```\n";
-        let errors = build(&[src("dev/bad.md", bad)], &theme(), &opts()).unwrap_err();
+        let errors = build(&listed(vec![src("dev/bad.md", bad)]), &theme(), &opts()).unwrap_err();
         assert!(
             errors
                 .iter()
@@ -679,14 +955,14 @@ mod tests {
     #[test]
     fn documents_become_linked_pages() {
         let site = build(
-            &[
+            &listed(vec![
                 src("user/a.md", "<!--\nSPDX\n-->\n\n# Alpha\n\n## Checking it\n\nSee [b](b.md#second-part), [admin](../admin/README.md), [here](#checking-it), [schema](../cli/x.schema.json), [web](https://example.org).\n"),
                 src("user/b.md", "# Beta\n\n## Second part\n\n<script>alert(1)</script>\n"),
                 src("admin/README.md", "# Admin\n"),
                 src("cli/x.schema.json", "{}"),
                 src("api/openapi.json", API),
                 src("spec/secret.md", "# Not published\n"),
-            ],
+            ]),
             &theme(),
             &opts(),
         )
@@ -723,14 +999,14 @@ mod tests {
     #[test]
     fn broken_links_and_anchors_fail_the_build() {
         let errors = build(
-            &[
+            &listed(vec![
                 src(
                     "user/a.md",
                     "# A\n\n[x](missing.md) [y](b.md#nope) [z](#nowhere) [w](../../ROADMAP.md)\n",
                 ),
                 src("user/b.md", "# B\n"),
                 src("user/untitled.md", "no heading\n"),
-            ],
+            ]),
             &theme(),
             &opts(),
         )
@@ -749,7 +1025,7 @@ mod tests {
 
     #[test]
     fn published_pages_have_the_switcher_and_the_output_is_deterministic() {
-        let sources = [src("user/a.md", "# A\n"), src("user/b.md", "# B\n")];
+        let sources = listed(vec![src("user/a.md", "# A\n"), src("user/b.md", "# B\n")]);
         let p = Options {
             version: "0.3.0".to_owned(),
             published: true,
@@ -768,7 +1044,7 @@ mod tests {
 
     #[test]
     fn an_instances_own_pages_ask_not_to_be_indexed() {
-        let site = build(&[src("user/a.md", "# A\n")], &theme(), &opts()).unwrap();
+        let site = build(&listed(vec![src("user/a.md", "# A\n")]), &theme(), &opts()).unwrap();
         for page in ["index.html", "user/a.html"] {
             let html = String::from_utf8(site.files[page].clone()).unwrap();
             assert!(
@@ -776,5 +1052,188 @@ mod tests {
                 "{page}: {html}"
             );
         }
+    }
+
+    /// The navigation and the pager follow the contents, not the titles:
+    /// its groups in order, the start page first. A page they don't list,
+    /// or list twice, fails the build.
+    #[test]
+    fn the_navigation_and_pager_follow_the_contents() {
+        let contents = "# Slath documentation\n\n## Evaluate\n\n- [Zeta](start/z.md): first\n\n## Use\n\n- [Alpha](user/a.md)\n- [API](api/openapi.json)\n";
+        let site = build(
+            &[
+                src(CONTENTS, contents),
+                src("start/z.md", "# Zeta\n"),
+                src("user/a.md", "# Alpha\n"),
+                src("api/openapi.json", API),
+            ],
+            &theme(),
+            &opts(),
+        )
+        .unwrap();
+        let a = String::from_utf8(site.files["user/a.html"].clone()).unwrap();
+        let nav = &a[a.find("<nav class=\"docs-nav\"").unwrap()..];
+        let (evaluate, use_, zeta, alpha) = (
+            nav.find(">Evaluate<").unwrap(),
+            nav.find(">Use<").unwrap(),
+            nav.find(">Zeta<").unwrap(),
+            nav.find(">Alpha<").unwrap(),
+        );
+        assert!(evaluate < zeta && zeta < use_ && use_ < alpha, "{a}");
+        assert!(
+            a.contains(">Issues<"),
+            "the API pages follow their item: {a}"
+        );
+        assert!(a.contains("Previous: Zeta"), "{a}");
+        assert!(a.contains("Next: API reference"), "{a}");
+        let z = String::from_utf8(site.files["start/z.html"].clone()).unwrap();
+        assert!(z.contains("Previous: Slath documentation"), "{z}");
+        let start = String::from_utf8(site.files["index.html"].clone()).unwrap();
+        assert!(start.contains("Next: Zeta"), "{start}");
+        assert!(start.contains("<p>Version 9.9.9.</p>"), "{start}");
+        assert!(
+            start.contains(r#"<a href="start/z.html">Zeta</a>: first"#),
+            "{start}"
+        );
+        assert!(
+            start.contains(r#"<a href="api/index.html">API</a>"#),
+            "{start}"
+        );
+
+        let errors = build(
+            &[
+                src(CONTENTS, "# Docs\n\n- [Early](user/a.md)\n\n## Use\n\n- [Alpha](user/a.md)\n- [Again](user/a.md)\n- [Schema](cli/x.json)\n- no link\n"),
+                src("user/a.md", "# Alpha\n"),
+                src("user/b.md", "# Beta\n"),
+                src("cli/x.json", "{}"),
+            ],
+            &theme(),
+            &opts(),
+        )
+        .unwrap_err();
+        let all = errors.join("\n");
+        for needle in [
+            "README.md: user/a.md comes before the first section heading",
+            "README.md: user/a.html is listed twice",
+            "README.md: cli/x.json isn't a page",
+            "README.md: an item links to no page",
+            "README.md: user/b.html is missing from the contents",
+        ] {
+            assert!(all.contains(needle), "{needle} in {all}");
+        }
+        let errors = build(&[src("user/a.md", "# A\n")], &theme(), &opts()).unwrap_err();
+        assert_eq!(errors, ["README.md: the contents are missing"]);
+    }
+
+    /// A light screenshot and its dark twin become one figure: each linked
+    /// to its file, at half its pixel size, the title as the caption.
+    #[test]
+    fn screenshots_show_in_their_color_scheme() {
+        let doc = "# Shots\n\nThe page:\n\n![The merge request page](images/mr-light.webp \"A merge request\")\n\nA diagram:\n\n![Steps](images/flow.webp)\n";
+        let site = build(
+            &listed(vec![
+                src("user/shots.md", doc),
+                file("user/images/mr-light.webp", webp(1600, 900)),
+                file("user/images/mr-dark.webp", webp(1600, 902)),
+                file("user/images/flow.webp", webp(801, 400)),
+            ]),
+            &theme(),
+            &opts(),
+        )
+        .unwrap();
+        let page = String::from_utf8(site.files["user/shots.html"].clone()).unwrap();
+        assert!(
+            page.contains(concat!(
+                r#"<figure class="shot"><a class="shot-light" href="images/mr-light.webp"><img src="images/mr-light.webp" alt="The merge request page" width="800" height="450" loading="lazy" decoding="async"></a>"#,
+                r#"<a class="shot-dark" href="images/mr-dark.webp"><img src="images/mr-dark.webp" alt="The merge request page" width="800" height="451" loading="lazy" decoding="async"></a>"#,
+                "<figcaption>A merge request</figcaption></figure>"
+            )),
+            "{page}"
+        );
+        assert!(
+            page.contains(r#"<figure class="shot"><a href="images/flow.webp"><img src="images/flow.webp" alt="Steps" width="401" height="200""#),
+            "{page}"
+        );
+        assert!(
+            !page.contains("<p><figure"),
+            "not inside a paragraph: {page}"
+        );
+        for f in ["user/images/mr-light.webp", "user/images/mr-dark.webp"] {
+            assert!(site.files.contains_key(f), "{f}");
+        }
+    }
+
+    /// Every way an image can be wrong fails the build and names the page.
+    #[test]
+    fn bad_images_fail_the_build() {
+        let cases: [(&str, &str); 7] = [
+            (
+                "![A](images/gone-light.webp)",
+                "the image images/gone-light.webp doesn't exist",
+            ),
+            (
+                "![A](images/lone-light.webp)",
+                "has no dark version images/lone-dark.webp",
+            ),
+            (
+                "![A](https://example.org/a.webp)",
+                "isn't a file of the documentation",
+            ),
+            ("![](images/ok.webp)", "has no alt text"),
+            (
+                "Text ![A](images/ok.webp) inline",
+                "must stand in a paragraph of its own",
+            ),
+            ("![A](images/text.webp)", "isn't a PNG or WebP file"),
+            ("![A](../../x.webp)", "leaves the documentation"),
+        ];
+        for (markdown, needle) in cases {
+            let errors = build(
+                &listed(vec![
+                    src("user/a.md", &format!("# A\n\n{markdown}\n")),
+                    file("user/images/lone-light.webp", webp(10, 10)),
+                    file("user/images/ok.webp", webp(10, 10)),
+                    file("user/images/text.webp", b"not an image".to_vec()),
+                ]),
+                &theme(),
+                &opts(),
+            )
+            .unwrap_err();
+            assert!(
+                errors
+                    .iter()
+                    .any(|e| e.starts_with("user/a.md: ") && e.contains(needle)),
+                "{markdown}: {errors:?}"
+            );
+        }
+        let errors = build(
+            &listed(vec![
+                src("user/a.md", "# A\n"),
+                file("user/images/stale.webp", webp(10, 10)),
+            ]),
+            &theme(),
+            &opts(),
+        )
+        .unwrap_err();
+        assert_eq!(errors, ["user/images/stale.webp: no page shows this image"]);
+    }
+
+    #[test]
+    fn image_sizes_come_from_the_header() {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend_from_slice(&640u32.to_be_bytes());
+        png.extend_from_slice(&480u32.to_be_bytes());
+        assert_eq!(image_size(&png), Some((640, 480)));
+        assert_eq!(image_size(&webp(2732, 1530)), Some((2732, 1530)));
+        let mut lossy = b"RIFF\0\0\0\0WEBPVP8 \0\0\0\0\0\0\0\x9d\x01\x2a".to_vec();
+        lossy.extend_from_slice(&1366u16.to_le_bytes());
+        lossy.extend_from_slice(&(768u16 | 0x4000).to_le_bytes());
+        assert_eq!(image_size(&lossy), Some((1366, 768)), "scale bits ignored");
+        let bits: u32 = (100 - 1) | ((50 - 1) << 14);
+        let mut lossless = b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0\x2f".to_vec();
+        lossless.extend_from_slice(&bits.to_le_bytes());
+        assert_eq!(image_size(&lossless), Some((100, 50)));
+        assert_eq!(image_size(b"GIF89a"), None);
+        assert_eq!(image_size(b"RIFF\0\0\0\0WEBPVP8 "), None, "truncated");
     }
 }
