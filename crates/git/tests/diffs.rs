@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Diff helpers against a real Git (`/usr/bin/git` or `$SLATH_TEST_GIT`):
-//! ignoring whitespace, generated-file attributes, range-diff, and the
-//! stack reader for change identity.
+//! ignoring whitespace, generated-file attributes, range-diff, the stack
+//! reader for change identity, and which versions were only rebased.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use slath_git::browse::{self, DiffOptions};
+use slath_git::changes::{Placed, only_rebased};
 use slath_git::{ObjectId, Runner, RunnerConfig};
 
 struct Fixture {
@@ -223,6 +224,119 @@ async fn stack_reads_ids_patches_and_conflicts() {
         .await
         .unwrap();
     assert!(s[0].patch.is_empty() && s[0].patch_id.is_none());
+}
+
+/// Two functions with the same lines, each with or without `grant(u)`.
+fn twins(public: &str, internal: &str) -> String {
+    let f = |name: &str, extra: &str| {
+        format!(
+            "def {name}(u):\n    check(u)\n    a()\n    b()\n{extra}    c()\n    d()\n    return\n\n\n\n"
+        )
+    };
+    f("public", public) + &f("internal", internal)
+}
+
+#[tokio::test]
+async fn only_rebased_versions_are_the_same_change_on_another_parent() {
+    const G: &str = "    grant(u)\n";
+    let f = fixture().await;
+    let base = commit(&f, &[("auth.py", &twins("", ""))], "base", None).await;
+    let old = commit(&f, &[("auth.py", &twins("", G))], "x", Some(&base)).await;
+    let header = |s: String| format!("# A header\n\n{s}");
+    // The target moved on, in the same file.
+    let moved = header(twins("", ""));
+    let target = commit(&f, &[("auth.py", &moved)], "up", Some(&base)).await;
+    // The target changed the lines next to the change.
+    let near = twins("", "").replace("    b()\n", "    b2()\n");
+    let conflicting = commit(&f, &[("auth.py", &near)], "near", Some(&base)).await;
+
+    let indented = twins("", "  grant(u)\n");
+    let spaced = twins("", "    grant( u )\n");
+    let elsewhere = twins(G, "");
+    let rebased = header(twins("", G));
+    let rebased_indented = header(indented.clone());
+    let rebased_elsewhere = header(elsewhere.clone());
+    let resolved = near.replacen("    b2()\n    c()", "    b2()\n    grant(u)\n    c()", 2);
+    let cases: [(&str, &str, &ObjectId, bool); 8] = [
+        ("indentation", &indented, &base, false),
+        ("spaces inside a line", &spaced, &base, false),
+        ("another function", &elsewhere, &base, false),
+        ("a rebase", &rebased, &target, true),
+        (
+            "a rebase with indentation",
+            &rebased_indented,
+            &target,
+            false,
+        ),
+        (
+            "a rebase to another function",
+            &rebased_elsewhere,
+            &target,
+            false,
+        ),
+        ("a rebase with a conflict", &resolved, &conflicting, false),
+        ("a new message", &twins("", G), &base, true),
+    ];
+    let mut oids = vec![old.clone()];
+    for (name, text, parent, _) in &cases {
+        oids.push(commit(&f, &[("auth.py", text)], name, Some(parent)).await);
+    }
+    let stack = slath_git::changes::stack(&f.runner, &f.repo, &oids, 1 << 20)
+        .await
+        .unwrap();
+    let placed: Vec<Placed> = stack
+        .iter()
+        .map(|c| Placed {
+            commit: c.oid.clone(),
+            parent: c.parent.clone(),
+            patch_id: c.patch_id.clone(),
+        })
+        .collect();
+    // The patch ID tells none of the first three apart from the original.
+    for i in 1..=3 {
+        assert_eq!(placed[i].patch_id, placed[0].patch_id, "{}", cases[i - 1].0);
+    }
+    let pairs: Vec<(Placed, Placed)> = placed[1..]
+        .iter()
+        .map(|p| (placed[0].clone(), p.clone()))
+        .collect();
+    let got = only_rebased(&f.runner, &f.repo, &pairs).await.unwrap();
+    for ((name, _, _, want), got) in cases.iter().zip(&got) {
+        assert_eq!(got, want, "{name}");
+    }
+    // The same commit again; no patch ID; one side without a parent.
+    let same = (placed[0].clone(), placed[0].clone());
+    let unread = Placed {
+        patch_id: None,
+        ..placed[4].clone()
+    };
+    let root = Placed {
+        parent: None,
+        ..placed[4].clone()
+    };
+    let got = only_rebased(
+        &f.runner,
+        &f.repo,
+        &[
+            same,
+            (placed[0].clone(), unread.clone()),
+            (unread, placed[4].clone()),
+            (placed[0].clone(), root),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(got, [true, false, false, false]);
+    // A missing object is an error, not an answer.
+    let gone = Placed {
+        parent: Some(ObjectId::parse(b"1111111111111111111111111111111111111111").unwrap()),
+        ..placed[4].clone()
+    };
+    assert!(
+        only_rebased(&f.runner, &f.repo, &[(placed[0].clone(), gone)])
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

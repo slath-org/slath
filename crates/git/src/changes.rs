@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What change identity needs from the commits of a merge request
 //! revision: jj's header, the `Change-Id` trailer, the patch and its
-//! `git patch-id --stable`, and whether jj recorded a conflict.
+//! `git patch-id --stable`, and whether jj recorded a conflict. Also
+//! whether a commit only moved another one onto a new parent.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -162,9 +163,139 @@ pub async fn stack(
     Ok(out)
 }
 
+/// A version of a change, as [`only_rebased`] compares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    pub commit: ObjectId,
+    pub parent: Option<ObjectId>,
+    /// As in [`StackCommit::patch_id`].
+    pub patch_id: Option<String>,
+}
+
+/// For each pair (earlier version, later version): whether the later one
+/// is the earlier one on another parent and nothing else, so what a person
+/// said about the earlier one holds for it.
+///
+/// Equal patch IDs aren't enough: `git patch-id` ignores whitespace, and
+/// where the lines are. The same lines in another function, or outside an
+/// `if`, have the same ID. So Git also repeats the rebase, and the later
+/// commit must have exactly the files that gives. An empty commit, a merge
+/// commit, or a patch too large to read has no patch ID and is never only
+/// rebased, and neither is a rebase that conflicts.
+pub async fn only_rebased(
+    runner: &Runner,
+    git_dir: &Path,
+    pairs: &[(Placed, Placed)],
+) -> Result<Vec<bool>, GitError> {
+    let mut out = vec![false; pairs.len()];
+    // (pair, the tree the later commit must have) of each rebase to repeat.
+    let mut wanted: Vec<(usize, ObjectId)> = Vec::new();
+    let mut input = String::new();
+    let mut reader: Option<ObjectReader> = None;
+    for (i, (old, new)) in pairs.iter().enumerate() {
+        if old.patch_id.is_none() || old.patch_id != new.patch_id {
+            continue;
+        }
+        if old.commit == new.commit {
+            out[i] = true;
+            continue;
+        }
+        let r = match &mut reader {
+            Some(r) => r,
+            none => none.insert(ObjectReader::open(runner, git_dir).await?),
+        };
+        let tree = tree_of(r, &new.commit).await?;
+        match (&old.parent, &new.parent) {
+            (a, b) if a == b => out[i] = tree_of(r, &old.commit).await? == tree,
+            (Some(a), Some(b)) => {
+                input.push_str(&format!(
+                    "{} -- {} {}\n",
+                    a.as_str(),
+                    b.as_str(),
+                    old.commit.as_str()
+                ));
+                wanted.push((i, tree));
+            }
+            _ => {}
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(out);
+    }
+    let merged = runner
+        .repo(git_dir)
+        // A folder the target renamed would be a conflict here, though the
+        // later commit left its files where they were.
+        .config("merge.directoryRenames", "false")
+        .args([
+            "merge-tree",
+            "--write-tree",
+            "--stdin",
+            "--name-only",
+            "--no-messages",
+        ])
+        .stdin(input.into_bytes())
+        .run()
+        .await?
+        .stdout;
+    let merged = parse_merges(&merged).ok_or(GitError::Protocol("merge-tree output"))?;
+    if merged.len() != wanted.len() {
+        return Err(GitError::Protocol("merge-tree output"));
+    }
+    for ((i, tree), got) in wanted.into_iter().zip(merged) {
+        out[i] = got == Some(tree);
+    }
+    Ok(out)
+}
+
+async fn tree_of(reader: &mut ObjectReader, commit: &ObjectId) -> Result<ObjectId, GitError> {
+    let c = reader.read_raw_commit(commit).await?;
+    c.tree()
+        .and_then(|t| ObjectId::parse(t).ok())
+        .ok_or(GitError::Protocol("commit without a tree"))
+}
+
+/// The output of `merge-tree --stdin --name-only --no-messages`: for each
+/// merge its status, the tree, the paths with conflicts, and an empty
+/// field, each ended by NUL. Gives the tree of each clean merge.
+fn parse_merges(out: &[u8]) -> Option<Vec<Option<ObjectId>>> {
+    let mut fields = out.strip_suffix(b"\0").unwrap_or(out).split(|b| *b == 0);
+    let mut merges = Vec::new();
+    while let Some(status) = fields.next() {
+        let tree = ObjectId::parse(fields.next()?).ok()?;
+        let conflicts = fields.by_ref().take_while(|p| !p.is_empty()).count();
+        merges.push(match status {
+            b"1" if conflicts == 0 => Some(tree),
+            b"0" => None,
+            _ => return None,
+        });
+    }
+    Some(merges)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{change_id_trailer, trailer};
+    use super::{change_id_trailer, parse_merges, trailer};
+
+    #[test]
+    fn merge_tree_batches() {
+        const T: &str = "f42d8ffe3b46d0ffd0fcaf93d997d38a79286035";
+        let clean = format!("1\0{T}\0\0");
+        let conflict = format!("0\0{T}\0a file\0b\0\0");
+        let parse = |s: &str| {
+            parse_merges(s.as_bytes()).map(|v| v.iter().map(Option::is_some).collect::<Vec<_>>())
+        };
+        assert_eq!(parse(&clean), Some(vec![true]));
+        assert_eq!(
+            parse(&format!("{conflict}{clean}{conflict}")),
+            Some(vec![false, true, false])
+        );
+        // Anything else is an error, never a clean merge.
+        assert_eq!(parse(&format!("1\0{T}\0a file\0\0")), None);
+        assert_eq!(parse(&format!("-1\0{T}\0\0")), None);
+        assert_eq!(parse("1\0"), None);
+        assert_eq!(parse(""), None);
+    }
 
     #[test]
     fn agent_session_trailers_are_read_like_change_ids() {
