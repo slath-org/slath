@@ -44,6 +44,32 @@ pub async fn sole_owned_orgs(
     .await?)
 }
 
+/// The active site administrators, in a fixed order.
+pub async fn active_admins(exec: impl PgExecutor<'_>) -> Result<Vec<UserId>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM users WHERE is_admin AND kind = 'human' AND state = 'active' ORDER BY id"
+    )
+    .fetch_all(exec)
+    .await?
+    .into_iter()
+    .map(UserId::from_uuid)
+    .collect())
+}
+
+/// Like [`active_admins`], and holds them until the transaction ends: of
+/// two leaving at the same moment, the second sees that the first is gone.
+pub async fn lock_active_admins(exec: impl PgExecutor<'_>) -> Result<Vec<UserId>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM users WHERE is_admin AND kind = 'human' AND state = 'active' ORDER BY id
+            FOR NO KEY UPDATE"
+    )
+    .fetch_all(exec)
+    .await?
+    .into_iter()
+    .map(UserId::from_uuid)
+    .collect())
+}
+
 /// Open merge requests the person may answer for: their own, those they
 /// took or accepted, their bots', and their work orders' bots'. The
 /// accountable person is computed from these.

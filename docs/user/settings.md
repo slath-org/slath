@@ -79,7 +79,8 @@ At the end of **Settings → Profile**, **Delete account…** opens a page
 that says first what deleting changes, then asks you to type your
 username. It's refused while you own a repository or are the only owner
 of an organization; the page links to each one so you can transfer or
-delete it, or give the organization another owner.
+delete it, or give the organization another owner. The only active
+administrator of a server makes someone else an administrator first.
 
 Deleting removes your profile, email addresses, password, second factors,
 sessions, tokens, and SSH keys, and you leave every organization and

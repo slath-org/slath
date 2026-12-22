@@ -1275,6 +1275,44 @@ fn seed_waiting(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     );
 }
 
+/// Two accounts without a password, as sign-in providers make them:
+/// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
+/// with only the link. The provider isn't configured. Their sessions have
+/// the IDs in tests/e2e/fixtures.ts.
+fn seed_without_password(server: &TestServer) {
+    for (name, session) in [
+        ("e2e-linked", "e2e-session-of-the-account-with-a-passkey-1"),
+        (
+            "e2e-provider",
+            "e2e-session-of-the-account-with-a-link-only",
+        ),
+    ] {
+        server.create_user(name, PASSWORD, false);
+        let user = format!(
+            "(SELECT u.id FROM users u JOIN namespaces n ON n.id = u.namespace_id WHERE n.name = '{name}')"
+        );
+        server.db.execute(&format!(
+            "INSERT INTO oidc_identities (issuer, subject, user_id, provider_key, email)
+             VALUES ('https://id.example.org', '{name}', {user}, 'company', '{name}@example.org')"
+        ));
+        server.db.execute(&format!(
+            "INSERT INTO sessions (id_hash, user_id, expires_at, auth_level, sudo_until)
+             VALUES (sha256('{session}'), {user}, now() + interval '1 day', 'passkey',
+                     now() + interval '1 day')"
+        ));
+    }
+    server.db.execute(
+        "INSERT INTO webauthn_credentials (id, user_id, credential_id, passkey, name)
+         SELECT gen_random_uuid(), u.id, '\\x01',
+                '{\"cred\": {\"extensions\": {\"cred_props\": {\"Unsigned\": {\"rk\": true}}}}}', 'Laptop'
+           FROM users u JOIN namespaces n ON n.id = u.namespace_id WHERE n.name = 'e2e-linked'",
+    );
+    server.db.execute(
+        "UPDATE users u SET password_hash = NULL FROM namespaces n
+          WHERE n.id = u.namespace_id AND n.name IN ('e2e-linked', 'e2e-provider')",
+    );
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -1362,6 +1400,7 @@ fn main() {
         seed_org_bot_mr(&server, &git, w, &org_bot)
     });
     timed("waiting", || seed_waiting(&server, &git, w, &url));
+    timed("without password", || seed_without_password(&server));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

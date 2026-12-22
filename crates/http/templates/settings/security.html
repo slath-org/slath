@@ -45,10 +45,14 @@
       <td data-label="Added">{% call c::time(pk.created, true) %}{% endcall %}</td>
       <td data-label="Last used">{% if let Some(u) = pk.last_used %}{% call c::time(u, true) %}{% endcall %}{% else %}Never{% endif %}</td>
       <td class="table-actions">
+        {%- if pk.needed %}
+        <span class="text-secondary">You might not be able to sign in without it. <a href="#new_password">Set a password</a> before removing it.</span>
+        {%- else %}
         <form method="post" action="/-/settings/security/passkeys/{{ pk.id }}/delete" class="inline-form">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
           <button type="submit" class="button">Remove<span class="visually-hidden"> passkey {{ pk.name }}</span></button>
         </form>
+        {%- endif %}
       </td>
     </tr>
   {%- endfor %}
@@ -83,12 +87,16 @@
   {%- for i in identities %}
   <li>
     <strong>{{ i.provider }}</strong>{% if let Some(e) = i.email %} <span class="text-secondary">({{ e }})</span>{% endif %}
+    {%- if ways.needs_identity(i) %}
+    <span class="text-secondary">You might not be able to sign in without it. <a href="#new_password">Set a password</a> before unlinking it.</span>
+    {%- else %}
     <form method="post" action="/-/settings/oidc/unlink" class="inline-form">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
       <input type="hidden" name="issuer" value="{{ i.issuer }}">
       <input type="hidden" name="subject" value="{{ i.subject }}">
       <button type="submit" class="button button-quiet">Unlink<span class="visually-hidden"> {{ i.provider }}</span></button>
     </form>
+    {%- endif %}
   </li>
   {%- endfor %}
 </ul>

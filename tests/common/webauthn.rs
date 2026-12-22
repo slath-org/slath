@@ -22,6 +22,9 @@ pub struct SoftPasskey {
     pub rp_id: String,
     /// Set the user-verified flag.
     pub user_verified: bool,
+    /// What the browser says about signing in without a username; `None`
+    /// for a browser that says nothing.
+    pub discoverable: Option<bool>,
 }
 
 /// Minimal CBOR encoding of the few shapes WebAuthn needs.
@@ -96,6 +99,7 @@ impl SoftPasskey {
             origin: origin.to_owned(),
             rp_id,
             user_verified: true,
+            discoverable: None,
         }
     }
 
@@ -164,7 +168,7 @@ impl SoftPasskey {
                 "clientDataJSON": B64.encode(client_data),
                 "transports": ["internal"],
             },
-            "extensions": {},
+            "extensions": self.discoverable.map_or(json!({}), |rk| json!({"credProps": {"rk": rk}})),
         })
     }
 

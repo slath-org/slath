@@ -10,7 +10,8 @@
         "username",
         "bots_stopped",
         "work_orders_ended",
-        "merge_requests_without_accountable"
+        "merge_requests_without_accountable",
+        "no_admin_left"
       ],
       "additionalProperties": false,
       "properties": {
@@ -68,6 +69,10 @@
             }
           },
           "description": "Open merge requests the person answered for; someone with write access has to take responsibility."
+        },
+        "no_admin_left": {
+          "type": "boolean",
+          "description": "Whether the person was the server's last active administrator."
         }
       }
     },

@@ -235,13 +235,12 @@ impl Services {
         Ok(())
     }
 
-    /// Removes a passkey (sudo mode).
+    /// Removes a passkey (sudo mode); refused (409) if nothing else is
+    /// left to sign in with.
     pub async fn passkey_delete(&self, session: &Session, id: uuid::Uuid) -> Result<()> {
         self.require_sudo(session)?;
         let user = session.user_id();
-        if !slath_db::mfa::delete_passkey(&self.pool, user, id).await? {
-            return Err(ServiceError::NotFound);
-        }
+        self.delete_passkey_unless_last(user, id).await?;
         self.audit(
             &session.subject,
             "mfa.passkey_remove",

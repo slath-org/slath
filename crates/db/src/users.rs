@@ -163,6 +163,18 @@ pub async fn get(exec: impl PgExecutor<'_>, id: UserId) -> Result<Option<User>, 
 }
 
 /// Replaces the password hash (rehash on login, password change).
+/// Holds the account until the transaction ends, so changes that depend on
+/// what else it has happen one after the other.
+pub async fn lock(exec: impl PgExecutor<'_>, id: UserId) -> Result<(), DbError> {
+    sqlx::query!(
+        "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE",
+        id.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(())
+}
+
 pub async fn set_password_hash(
     exec: impl PgExecutor<'_>,
     id: UserId,

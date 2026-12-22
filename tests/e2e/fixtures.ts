@@ -187,6 +187,20 @@ export const USERS = {
 /** Contributes to alice/contrib from forks. */
 export const OUTSIDER = { name: "e2e-outsider", password: USERS.alice.password } as const;
 
+/**
+ * Sessions of accounts without a password, which the login form can't sign
+ * in: one with a passkey and a link to a provider, one with only the link.
+ */
+export const NO_PASSWORD = {
+  passkey: "e2e-session-of-the-account-with-a-passkey-1",
+  provider: "e2e-session-of-the-account-with-a-link-only",
+} as const;
+
+/** Signs in with a session the server was seeded with. */
+export async function useSession(page: Page, id: string): Promise<void> {
+  await page.context().addCookies([{ name: "slath_session", value: id, url: process.env.SLATH_E2E_URL! }]);
+}
+
 /** Signs in through the login form. */
 export async function signIn(page: Page, user: { name: string; password: string }): Promise<void> {
   await page.goto("/-/login");

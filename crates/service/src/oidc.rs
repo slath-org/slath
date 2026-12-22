@@ -643,12 +643,12 @@ impl Services {
         Ok(slath_db::oidc::purge_expired(&self.pool).await?)
     }
 
-    /// Unlinks an identity (sudo mode).
+    /// Unlinks an identity (sudo mode); refused (409) if nothing else is
+    /// left to sign in with.
     pub async fn oidc_unlink(&self, session: &Session, issuer: &str, subject: &str) -> Result<()> {
         self.require_sudo(session)?;
-        if !slath_db::oidc::unlink(&self.pool, session.user_id(), issuer, subject).await? {
-            return Err(ServiceError::NotFound);
-        }
+        self.unlink_unless_last(session.user_id(), issuer, subject)
+            .await?;
         self.audit(
             &session.subject,
             "oidc.unlink",

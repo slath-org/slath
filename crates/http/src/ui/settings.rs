@@ -220,6 +220,8 @@ struct SecurityPage<'a> {
     identities: Vec<slath_service::oidc::LinkedIdentity>,
     /// Providers that can be linked, as `(key, name)`.
     providers: Vec<(String, String)>,
+    /// What the account can sign in with.
+    ways: slath_service::sign_in_ways::SignInWays,
 }
 
 struct PasskeyRow {
@@ -227,11 +229,14 @@ struct PasskeyRow {
     name: String,
     created: Time,
     last_used: Option<Time>,
+    /// Nothing else is sure to sign the person in, so it can't be removed.
+    needed: bool,
 }
 
 async fn passkey_rows(
     state: &AppState,
     session: &slath_service::sessions::Session,
+    ways: &slath_service::sign_in_ways::SignInWays,
 ) -> Result<Vec<PasskeyRow>, AppError> {
     Ok(state
         .services
@@ -243,6 +248,7 @@ async fn passkey_rows(
             name: p.name,
             created: p.created_at.into(),
             last_used: p.last_used_at.map(Into::into),
+            needed: ways.needs_passkey(p.id),
         })
         .collect())
 }
@@ -259,18 +265,31 @@ async fn security(
     RequireSession(session): RequireSession,
     Query(q): Query<StatusQuery>,
 ) -> Result<Response, AppError> {
+    let message = status_message(q.status.as_deref());
+    security_page(&state, ctx, &session, message, Vec::new()).await
+}
+
+async fn security_page(
+    state: &AppState,
+    ctx: PageCtx,
+    session: &slath_service::sessions::Session,
+    message: Option<&str>,
+    errors: Vec<FieldError>,
+) -> Result<Response, AppError> {
+    let ways = state.services.sign_in_ways(session).await?;
     Ok(render(&SecurityPage {
         ctx,
         tab: "security",
-        message: status_message(q.status.as_deref()),
-        errors: Vec::new(),
+        message,
+        errors,
         mfa: state.services.mfa_status(session.user_id()).await?,
-        admin_needs_mfa: state.services.admin_needs_mfa(&session),
+        admin_needs_mfa: state.services.admin_needs_mfa(session),
         passkeys_available: state.services.passkeys_available(),
-        passkeys: passkey_rows(&state, &session).await?,
+        passkeys: passkey_rows(state, session, &ways).await?,
         in_sudo: session.in_sudo(),
-        identities: state.services.oidc_identities(&session).await?,
+        identities: state.services.oidc_identities(session).await?,
         providers: state.services.oidc_providers(),
+        ways,
     }))
 }
 
@@ -416,19 +435,7 @@ async fn change_password(
         Ok(_) => Ok(Redirect::to("/-/settings/security?status=password-changed").into_response()),
         Err(e) => {
             let errors = field_errors(e)?;
-            let mut res = render(&SecurityPage {
-                ctx,
-                tab: "security",
-                message: None,
-                errors,
-                mfa: state.services.mfa_status(session.user_id()).await?,
-                admin_needs_mfa: state.services.admin_needs_mfa(&session),
-                passkeys_available: state.services.passkeys_available(),
-                passkeys: passkey_rows(&state, &session).await?,
-                in_sudo: session.in_sudo(),
-                identities: state.services.oidc_identities(&session).await?,
-                providers: state.services.oidc_providers(),
-            });
+            let mut res = security_page(&state, ctx, &session, None, errors).await?;
             *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
             Ok(res)
         }

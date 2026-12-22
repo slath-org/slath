@@ -80,6 +80,11 @@ client_secret_file = "/etc/slath/oidc-company.secret"
 - An account is linked to a provider identity by issuer and subject, never
   by email. People link a provider under **Settings → Security** after
   confirming their password; unlinking needs the same.
+- The last way to sign in stays: an account made through a provider has no
+  password, so its last provider can't be unlinked, or its last passkey
+  removed, before its owner sets a password. A link to a provider that is
+  no longer configured doesn't count as a way to sign in, and neither does
+  a passkey whose browser didn't say that it works without a username.
 - At the first sign-in with an unknown identity, `allow_registration`
   lets the person create an account by choosing a username. If the
   provider's verified email belongs to an existing account and
@@ -209,7 +214,9 @@ slath admin delete-user --username alice
 ```
 
 Deletion is refused while the person owns a repository (transfer or
-delete it first) or is the only owner of an organization. Otherwise the
+delete it first) or is the only owner of an organization. The only active
+site administrator can't delete their own account; the command still does,
+and says that no administrator is left. Otherwise the
 account is anonymized at once: its profile, email addresses, password,
 second factors, passkeys, OpenID Connect links, sessions, tokens, and SSH
 keys are removed, and so are its organization and team memberships and

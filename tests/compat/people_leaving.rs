@@ -580,3 +580,61 @@ fn conf_auth_09_administrators_delete_accounts_from_the_command_line() {
     let (ok, _, _) = s.slath(&["admin", "delete-user", "--username", "alice"], None);
     assert!(!ok, "a deleted account was deleted again");
 }
+
+/// The only active administrator can't delete their own account, since
+/// nobody could make another one in the browser; the command line can.
+#[test]
+fn conf_auth_09_last_admin_stays() {
+    const PAGE: &str = "/-/settings/delete";
+    let s = TestServer::start_with(&[]);
+    for name in ["first", "deputy", "third"] {
+        s.create_user(name, PASSWORD, true);
+    }
+    let set = |name: &str, what: &str| {
+        s.db.execute(&format!(
+            "UPDATE users SET {what} WHERE namespace_id = (SELECT id FROM namespaces WHERE name = '{name}')"
+        ));
+    };
+    // Suspended and demoted people don't count.
+    set("deputy", "state = 'suspended'");
+    set("third", "is_admin = false");
+    let mut first = s.login("first", PASSWORD);
+    let page = first.get(PAGE).body;
+    assert!(
+        page.contains("Make someone else an administrator"),
+        "{page}"
+    );
+    assert!(!page.contains("Delete account first"), "{page}");
+    // Someone who isn't one is asked nothing about it.
+    let mut third = s.login("third", PASSWORD);
+    let page = third.get(PAGE);
+    assert!(page.body.contains("Delete account third"), "{}", page.body);
+    // The form of a page opened before is refused, too.
+    let token = slath_tests::http::csrf_token(&first.get("/-/settings/security").body).unwrap();
+    let r = first.post_form(PAGE, &[("_csrf", &token), ("confirm", "first")]);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert!(
+        r.body.contains("make someone else an administrator first"),
+        "{}",
+        r.body
+    );
+
+    // Two who leave at the same moment: one stays, whoever it is.
+    set("deputy", "state = 'active'");
+    let names = ["first", "deputy"];
+    let clients = names.map(|n| s.login(n, PASSWORD)).into();
+    let statuses = slath_tests::http::submit_at_once(clients, |i| {
+        (PAGE, PAGE, vec![("confirm", names[i].to_owned())])
+    });
+    assert_eq!(statuses, [303, 409]);
+    let left = s.db.query_one(
+        "SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id \
+          WHERE u.is_admin AND u.state = 'active'",
+    );
+
+    // The command line deletes them and says what's missing now.
+    let args = ["admin", "delete-user", "--username", &left];
+    let (ok, out, err) = s.slath(&args, None);
+    assert!(ok, "{out}{err}");
+    assert!(out.contains("no active administrator is left"), "{out}");
+}

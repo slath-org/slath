@@ -6,7 +6,7 @@
 //! required, disabled accounts stay disabled, and no remote pictures.
 
 use serde_json::json;
-use slath_tests::http::{Client, submit};
+use slath_tests::http::{Client, submit, submit_at_once};
 use slath_tests::oidc::{MockProvider, state_and_nonce};
 use slath_tests::server::{PASSWORD, TestServer};
 
@@ -306,4 +306,106 @@ fn conf_auth_02_second_factor_and_disabled_accounts() {
         e.s.db.query_one("SELECT state FROM users LIMIT 1"),
         "suspended"
     );
+}
+
+const UNLINK: &str = "/-/settings/oidc/unlink";
+const SECURITY: &str = "/-/settings/security";
+
+fn linked(e: &Env) -> String {
+    e.s.db
+        .query_one("SELECT count(*)::text FROM oidc_identities")
+}
+
+/// Links alice to `subject` at `issuer` without going through a provider.
+fn link_row(e: &Env, issuer: &str, subject: &str) {
+    e.s.db.execute(&format!(
+        "INSERT INTO oidc_identities (issuer, subject, user_id, provider_key)
+         SELECT '{issuer}', '{subject}', id, 'other' FROM users WHERE password_hash IS NULL"
+    ));
+}
+
+/// An account made through a provider has no password, so its last provider
+/// stays until it gets one.
+#[test]
+fn conf_auth_04_last_sign_in_provider_stays() {
+    let e = setup("allow_registration = true\n");
+    let mut c = e.s.client();
+    let (state, nonce) = begin(&mut c);
+    let header = json!({"alg": "ES256", "kid": "test-key"});
+    e.idp.next_token(
+        e.idp
+            .sign(&header, &e.idp.claims("nora-sub", &nonce), false),
+    );
+    let r = callback(&mut c, &state);
+    let register = r.header("location").unwrap().to_owned();
+    let r = submit(&mut c, &register, &register, &[("username", "nora")]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    e.s.db
+        .execute("UPDATE sessions SET sudo_until = now() + interval '1 hour'");
+    let issuer = e.idp.issuer.clone();
+    let unlink = |c: &mut Client, issuer: &str, subject: &str| {
+        submit(
+            c,
+            SECURITY,
+            UNLINK,
+            &[("issuer", issuer), ("subject", subject)],
+        )
+    };
+
+    let page = c.get(SECURITY).body;
+    assert!(
+        page.contains("You might not be able to sign in without it."),
+        "{page}"
+    );
+    assert!(!page.contains("Unlink"), "{page}");
+    let r = unlink(&mut c, &issuer, "nora-sub");
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert!(r.body.contains("Set a password first"), "{}", r.body);
+    assert_eq!(linked(&e), "1");
+
+    // A link to a provider that is no longer configured signs nobody in,
+    // but it can go itself.
+    link_row(&e, "https://gone.example.org", "nora");
+    assert_eq!(unlink(&mut c, &issuer, "nora-sub").status, 409);
+    assert_eq!(
+        unlink(&mut c, "https://gone.example.org", "nora").status,
+        303
+    );
+    // Someone else's link, or none, is still not found.
+    assert_eq!(unlink(&mut c, &issuer, "other-sub").status, 404);
+
+    // A second identity at a configured provider is another way in; of two
+    // removals at the same moment, one is refused.
+    for _ in 0..5 {
+        link_row(&e, &issuer, "nora-two");
+        let clients: Vec<Client> = (0..2)
+            .map(|_| {
+                let mut other = e.s.client();
+                other.cookies = c.cookies.clone();
+                other
+            })
+            .collect();
+        let statuses = submit_at_once(clients, |i| {
+            let subject = ["nora-sub", "nora-two"][i];
+            let fields = vec![("issuer", issuer.clone()), ("subject", subject.to_owned())];
+            (SECURITY, UNLINK, fields)
+        });
+        assert_eq!(statuses, [303, 409]);
+        assert_eq!(linked(&e), "1");
+        e.s.db
+            .execute("UPDATE oidc_identities SET subject = 'nora-sub'");
+    }
+
+    // With a password it can go.
+    let new = "a phrase of several words";
+    let r = submit(
+        &mut c,
+        SECURITY,
+        "/-/settings/security/password",
+        &[("new_password", new), ("confirm_password", new)],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(c.get(SECURITY).body.contains("Unlink"));
+    assert_eq!(unlink(&mut c, &issuer, "nora-sub").status, 303);
+    assert_eq!(linked(&e), "0");
 }

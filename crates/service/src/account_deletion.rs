@@ -22,6 +22,9 @@ pub struct DeletionPlan {
     pub repos: Vec<String>,
     /// Organizations with no other owner.
     pub orgs: Vec<String>,
+    /// They're the only active site administrator. This stops the person,
+    /// not the command line, where another one can be made.
+    pub last_admin: bool,
     /// The person's bots that aren't stopped yet.
     pub bots: Vec<String>,
     /// Open work orders that end: `(ns/repo, number)`.
@@ -32,11 +35,20 @@ pub struct DeletionPlan {
 }
 
 impl DeletionPlan {
-    /// Whether something blocks the deletion.
+    /// Whether something keeps the person from deleting the account.
     #[must_use]
     pub fn blocked(&self) -> bool {
-        !self.repos.is_empty() || !self.orgs.is_empty()
+        !self.repos.is_empty() || !self.orgs.is_empty() || self.last_admin
     }
+}
+
+const LAST_ADMIN: &str = "make someone else an administrator first";
+
+fn refused(what: &[String]) -> ServiceError {
+    ServiceError::conflict(format!(
+        "The account can't be deleted yet: {}.",
+        what.join("; ")
+    ))
 }
 
 impl Services {
@@ -105,6 +117,7 @@ impl Services {
         Ok(DeletionPlan {
             repos: slath_db::account_deletion::owned_repos(&self.pool, user).await?,
             orgs: slath_db::account_deletion::sole_owned_orgs(&self.pool, user).await?,
+            last_admin: slath_db::account_deletion::active_admins(&self.pool).await? == [user],
             bots: by_bots.map(|b| b.name.clone()).collect(),
             orders,
             merge_requests,
@@ -116,23 +129,28 @@ impl Services {
     pub async fn delete_account(&self, subject: &Subject, name: &str) -> Result<DeletionPlan> {
         let u = self.deletable(subject, name).await?;
         let plan = self.plan_for(u.id).await?;
-        if plan.blocked() {
-            let mut what = Vec::new();
-            if !plan.repos.is_empty() {
-                what.push(format!(
-                    "transfer or delete {} first",
-                    plan.repos.join(", ")
-                ));
-            }
-            if !plan.orgs.is_empty() {
-                what.push(format!("give {} another owner first", plan.orgs.join(", ")));
-            }
-            return Err(ServiceError::conflict(format!(
-                "The account can't be deleted yet: {}.",
-                what.join("; ")
-            )));
+        let themselves = !matches!(subject, Subject::System);
+        let mut what = Vec::new();
+        if !plan.repos.is_empty() {
+            what.push(format!(
+                "transfer or delete {} first",
+                plan.repos.join(", ")
+            ));
+        }
+        if !plan.orgs.is_empty() {
+            what.push(format!("give {} another owner first", plan.orgs.join(", ")));
+        }
+        if plan.last_admin && themselves {
+            what.push(LAST_ADMIN.to_owned());
+        }
+        if !what.is_empty() {
+            return Err(refused(&what));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        // Again, now that no other administrator can leave meanwhile.
+        if themselves && slath_db::account_deletion::lock_active_admins(&mut *tx).await? == [u.id] {
+            return Err(refused(&[LAST_ADMIN.to_owned()]));
+        }
         slath_db::blobs::set_user_avatar(&mut tx, u.id, None).await?;
         if !slath_db::account_deletion::anonymize(&mut tx, u.id).await? {
             return Err(ServiceError::NotFound);

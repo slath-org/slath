@@ -1,6 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, expectAccessible, expectConfirmed, expectProblem, sideMenu, signIn, tapOrClick, test, USERS } from "../fixtures";
+import {
+  expect,
+  expectAccessible,
+  expectConfirmed,
+  expectProblem,
+  NO_PASSWORD,
+  sideMenu,
+  signIn,
+  tapOrClick,
+  test,
+  USERS,
+  useSession,
+} from "../fixtures";
 
 for (const [path, heading] of [
   ["/-/settings/profile", "Profile"],
@@ -34,6 +46,38 @@ test("conf_a11y_01_settings_validation_errors_are_announced", async ({ page }) =
   await tapOrClick(page, page.getByRole("button", { name: "Change password" }));
   await expectProblem(page);
   await expect(page.getByLabel("New password", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expectAccessible(page);
+});
+
+// An account made through a sign-in provider has no password. The accounts
+// are shared by every project, so these tests only look.
+test("conf_auth_04_last_sign_in_passkey_is_explained", async ({ page }) => {
+  await useSession(page, NO_PASSWORD.passkey);
+  await page.goto("/-/settings/security");
+  const row = page.getByRole("row").filter({ hasText: "Laptop" });
+  await expect(row).toContainText("You might not be able to sign in without it.");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  // The passkey remains, so the link to the provider can go.
+  await expect(page.getByRole("button", { name: "Unlink company" })).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, row.getByRole("link", { name: "Set a password" }));
+  await expect(page.getByLabel("New password", { exact: true })).toBeInViewport();
+});
+
+test("conf_auth_04_last_sign_in_provider_is_explained", async ({ page }) => {
+  await useSession(page, NO_PASSWORD.provider);
+  await page.goto("/-/settings/security");
+  const providers = page.getByRole("region", { name: "Sign-in providers" });
+  await expect(providers).toContainText("You might not be able to sign in without it.");
+  await expect(providers.getByRole("button", { name: /^Unlink/ })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("conf_auth_09_last_admin_reads_what_to_do_first", async ({ page }) => {
+  await signIn(page, USERS.admin);
+  await page.goto("/-/settings/delete");
+  await expect(page.getByRole("heading", { name: "Make someone else an administrator" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: /^Delete account/ })).toHaveCount(0);
   await expectAccessible(page);
 });
 

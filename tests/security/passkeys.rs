@@ -5,7 +5,7 @@
 //! and single-use ceremonies are enforced.
 
 use serde_json::Value;
-use slath_tests::http::{Client, csrf_token, login, submit};
+use slath_tests::http::{Client, csrf_token, login, submit, submit_at_once};
 use slath_tests::server::{Instance, TestServer};
 use slath_tests::webauthn::SoftPasskey;
 
@@ -222,4 +222,64 @@ fn passkeys_need_a_host_name() {
         "/-/settings/security/passkeys/options",
     );
     assert_eq!(status, 404);
+}
+
+/// Without a password or provider, the last passkey that signs in on its
+/// own stays; one that the browser didn't vouch for doesn't count.
+#[test]
+fn conf_auth_04_last_sign_in_passkey_stays() {
+    const PAGE: &str = "/-/settings/security";
+    let (s, origin) = server(&[]);
+    s.create_user("nora", PW, false);
+    let mut c = s.login("nora", PW);
+    let add = |c: &mut Client, seed: u8, name: &str, discoverable: Option<bool>| {
+        let mut key = SoftPasskey::new(&origin, seed);
+        key.discoverable = discoverable;
+        let r = add_passkey(c, &mut key, name);
+        assert!(r.header("location").unwrap().contains("passkey-added"));
+        let sql = format!("SELECT id::text FROM webauthn_credentials WHERE name = '{name}'");
+        format!("{PAGE}/passkeys/{}/delete", s.db.query_one(&sql))
+    };
+    let remove = |c: &mut Client, action: &str| submit(c, PAGE, action, &[]).status;
+    let laptop = add(&mut c, 1, "Laptop", Some(true));
+    let phone = add(&mut c, 2, "Phone", Some(true));
+    let key = add(&mut c, 3, "Security key", Some(false));
+    let old = add(&mut c, 4, "Old browser", None);
+    s.db.execute("UPDATE users SET password_hash = NULL");
+
+    // Two that work alone: of two removals at the same moment, one is
+    // refused.
+    let clients: Vec<Client> = (0..2)
+        .map(|_| {
+            let mut other = s.client();
+            other.cookies = c.cookies.clone();
+            other
+        })
+        .collect();
+    let actions = [laptop.as_str(), phone.as_str()];
+    let statuses = submit_at_once(clients, |i| (PAGE, actions[i], Vec::new()));
+    assert_eq!(statuses, [303, 409]);
+    let left =
+        s.db.query_one("SELECT name FROM webauthn_credentials WHERE name IN ('Laptop', 'Phone')");
+    let last = if left == "Laptop" { &laptop } else { &phone };
+
+    // The others don't sign in alone: they can go, the last one can't.
+    let page = c.get(PAGE).body;
+    assert!(
+        page.contains("You might not be able to sign in without it."),
+        "{page}"
+    );
+    assert_eq!(remove(&mut c, last), 409);
+    assert_eq!(remove(&mut c, &key), 303);
+    assert_eq!(remove(&mut c, &old), 303);
+    assert_eq!(remove(&mut c, last), 409);
+    let new = "a phrase of several words";
+    let r = submit(
+        &mut c,
+        PAGE,
+        "/-/settings/security/password",
+        &[("new_password", new), ("confirm_password", new)],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(remove(&mut c, last), 303);
 }

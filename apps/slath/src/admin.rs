@@ -819,11 +819,17 @@ pub fn delete_user(path: &Path, username: &str, format: OutputFormat) -> ExitCod
                     for (repo, n, _) in &plan.merge_requests {
                         println!("{repo}!{n} needs someone to take responsibility");
                     }
+                    if plan.last_admin {
+                        println!(
+                            "no active administrator is left; create one with `slath admin create-user --admin --username NAME`"
+                        );
+                    }
                 }
                 OutputFormat::Json => print_json(&json!({
                     "ok": true,
                     "username": username,
                     "bots_stopped": plan.bots,
+                    "no_admin_left": plan.last_admin,
                     "work_orders_ended": plan.orders.iter()
                         .map(|(r, n)| json!({"repo": r, "number": n})).collect::<Vec<_>>(),
                     "merge_requests_without_accountable": plan.merge_requests.iter()

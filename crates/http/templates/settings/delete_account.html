@@ -31,6 +31,12 @@
   </ul>
 </section>
 {%- endif %}
+{%- if plan.last_admin %}
+<section class="section" aria-labelledby="admin-heading">
+  <h2 id="admin-heading">Make someone else an administrator</h2>
+  <p>You're this server's only active administrator. Choose who takes over under <a href="/-/admin/users">Administration → Users</a>.</p>
+</section>
+{%- endif %}
 {%- else %}
 {%- if !plan.bots.is_empty() %}
 <section class="section" aria-labelledby="bots-heading">
