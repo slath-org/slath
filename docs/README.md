@@ -52,6 +52,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 - [Workflow syntax](ci/features.md): what CI workflows can use, and how to
   check them.
+- [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other
+  systems, and why Slath has its own runner.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and
   limits.
 - [Webhooks](user/webhooks.md): telling other services what happened.

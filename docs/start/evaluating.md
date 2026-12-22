@@ -32,7 +32,9 @@ Slath may suit you if you want:
 What it doesn't do yet:
 
 - **CI.** Slath shows the statuses and annotations other systems report
-  and can require them before a merge, but runs no jobs itself yet.
+  and can require them before a merge, but runs no jobs itself yet. That
+  comes with the next release; [how it compares](../ci/comparison.md)
+  tells what to expect.
 - **Stable interfaces.** Releases since 0.3 update in place, but before
   1.0 a minor release may still change the API or configuration; read
   the changelog before updating.

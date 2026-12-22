@@ -12,6 +12,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 - `slath ci lint` checks CI workflows without a server and shows each problem in its line; running workflows comes later.
 - The documentation lists the workflow syntax Slath reads, and why the rest of GitHub's isn't supported.
+- The documentation compares Slath's CI with GitHub Actions and other systems, and explains why Slath has its own runner.
 
 ### Fixed
 
