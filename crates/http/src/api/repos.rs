@@ -970,7 +970,7 @@ pub struct ProtectionRule {
     pub push_role: String,
     /// Approvals by people with write access, other than the author.
     pub required_approvals: i32,
-    /// New changes dismiss approvals (a rebase with identical patches doesn't).
+    /// New changes dismiss approvals (a rebase that changes nothing else doesn't).
     pub dismiss_stale_approvals: bool,
     pub require_resolved_threads: bool,
     /// The target must be an ancestor of the source.

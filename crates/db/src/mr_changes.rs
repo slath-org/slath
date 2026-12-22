@@ -33,6 +33,10 @@ pub struct Version {
     pub reason: Option<String>,
     pub candidates: Vec<uuid::Uuid>,
     pub conflicted: bool,
+    /// Whether it only moved the change's version in the previous revision
+    /// with changes onto another parent. `None` in a revision recorded
+    /// before 0.4.1 that nobody has looked at yet: count it as changed.
+    pub only_rebased: Option<bool>,
 }
 
 /// An alias bound to a change.
@@ -70,7 +74,7 @@ pub async fn versions(
 ) -> Result<Vec<Version>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT c.id, r.seq, c.change_id, c.position, c.commit_oid, c.parent_oid, c.patch_id,
-                  c.state, c.reason, c.candidates, c.conflicted
+                  c.state, c.reason, c.candidates, c.conflicted, c.only_rebased
            FROM mr_change_versions c JOIN mr_revisions r ON r.id = c.revision_id
            WHERE r.mr_id = $1 ORDER BY r.seq, c.position"#,
         mr.as_uuid()
@@ -91,6 +95,7 @@ pub async fn versions(
             reason: r.reason,
             candidates: r.candidates,
             conflicted: r.conflicted,
+            only_rebased: r.only_rebased,
         })
         .collect())
 }
@@ -202,6 +207,7 @@ pub struct NewVersion<'a> {
     pub reason: Option<&'a str>,
     pub candidates: &'a [uuid::Uuid],
     pub conflicted: bool,
+    pub only_rebased: bool,
 }
 
 pub async fn insert_version(
@@ -211,8 +217,8 @@ pub async fn insert_version(
     let id = uuid::Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO mr_change_versions (id, revision_id, change_id, position, commit_oid,
-             parent_oid, patch_id, state, reason, candidates, conflicted)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             parent_oid, patch_id, state, reason, candidates, conflicted, only_rebased)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         id,
         v.revision,
         v.change,
@@ -223,28 +229,33 @@ pub async fn insert_version(
         v.state,
         v.reason,
         v.candidates,
-        v.conflicted
+        v.conflicted,
+        v.only_rebased
     )
     .execute(exec)
     .await?;
     Ok(id)
 }
 
-/// Rebinds a version (split, join, resolve).
+/// Rebinds a version (split, join, resolve). `only_rebased` compares it
+/// with the version of `change` it now follows.
 pub async fn set_version(
     exec: impl PgExecutor<'_>,
     version: uuid::Uuid,
     change: uuid::Uuid,
     state: &str,
     reason: &str,
+    only_rebased: bool,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE mr_change_versions SET change_id = $2, state = $3, reason = $4, candidates = '{}'
+        "UPDATE mr_change_versions SET change_id = $2, state = $3, reason = $4, candidates = '{}',
+             only_rebased = $5
          WHERE id = $1",
         version,
         change,
         state,
-        reason
+        reason,
+        only_rebased
     )
     .execute(exec)
     .await?;

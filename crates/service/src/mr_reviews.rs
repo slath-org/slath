@@ -344,11 +344,12 @@ pub fn item_time(
 #[derive(Debug, Clone, Default)]
 pub struct History {
     pub current: i32,
-    /// Per revision: whether it kept every change's patch of the one
-    /// before (pure rebase).
+    /// Per revision: whether it has the changes of the one before, each
+    /// only rebased.
     pub same_patches: HashMap<i32, bool>,
-    /// Per revision reviewed per change: its changes with their patch IDs.
-    pub patches: HashMap<i32, HashMap<uuid::Uuid, Option<String>>>,
+    /// Per revision reviewed per change: its changes, and whether each was
+    /// only rebased since the revision before.
+    pub rebased: HashMap<i32, HashMap<uuid::Uuid, bool>>,
     /// Stale approvals are dismissed (otherwise verdicts stay).
     pub dismiss_stale: bool,
     /// Any new revision makes verdicts stale.
@@ -356,8 +357,43 @@ pub struct History {
 }
 
 impl History {
+    /// What `versions` say about revision `current`: `rebased` tells
+    /// whether a version was only rebased, `same` what each revision
+    /// recorded about all of them.
+    pub(crate) fn new(
+        current: i32,
+        versions: &[slath_db::mr_changes::Version],
+        rebased: impl Fn(&slath_db::mr_changes::Version) -> bool,
+        same: &[(i32, Option<bool>)],
+        eff: &Effective,
+    ) -> Self {
+        let mut of: HashMap<i32, HashMap<uuid::Uuid, bool>> = HashMap::new();
+        for v in versions {
+            if let Some(k) = v.change_id {
+                of.entry(v.revision_seq).or_default().insert(k, rebased(v));
+            }
+        }
+        // A revision recorded before 0.4.1 compared the patch IDs alone, so
+        // its versions have to agree.
+        let same_patches = same
+            .iter()
+            .filter(|(s, _)| *s <= current)
+            .map(|(s, v)| {
+                let every = of.get(s).is_some_and(|r| r.values().all(|b| *b));
+                (*s, *v == Some(true) && every)
+            })
+            .collect();
+        Self {
+            current,
+            same_patches,
+            rebased: of,
+            dismiss_stale: eff.dismiss_stale_approvals,
+            strict: eff.dismiss_approvals_on_new_revision,
+        }
+    }
+
     /// Whether a verdict on the whole of revision `seq` still counts: on
-    /// the current revision, or every revision since kept every patch.
+    /// the current revision, or every revision since only rebased it.
     fn carried(&self, seq: i32) -> bool {
         if self.strict {
             return seq == self.current;
@@ -369,9 +405,9 @@ impl History {
 
     /// Whether a verdict on change `k`'s version in revision `seq` still
     /// counts: the current revision has the change, and every revision
-    /// since kept its patch (other changes don't matter).
+    /// since only rebased it (other changes don't matter).
     pub(crate) fn change_carried(&self, seq: i32, k: uuid::Uuid) -> bool {
-        let at = |s: i32| self.patches.get(&s).and_then(|m| m.get(&k));
+        let at = |s: i32| self.rebased.get(&s).and_then(|m| m.get(&k));
         if at(self.current).is_none() {
             return false;
         }
@@ -381,12 +417,7 @@ impl History {
         if !self.dismiss_stale {
             return true;
         }
-        match at(seq) {
-            Some(Some(p)) => {
-                (seq..=self.current).all(|s| at(s).is_some_and(|q| q.as_ref() == Some(p)))
-            }
-            _ => false,
-        }
+        at(seq).is_some() && ((seq + 1)..=self.current).all(|s| at(s) == Some(&true))
     }
 
     /// [`Self::carried`], for other modules.
@@ -406,7 +437,7 @@ impl History {
 /// revision counts when it's the reviewer's latest approval or request
 /// for changes of the whole, and carried; a review of one change when
 /// it's the reviewer's latest for that change (reviews of the whole
-/// included), and that change kept its patch.
+/// included), and that change was only rebased since.
 #[must_use]
 pub fn counting(reviews: &[Review], h: &History) -> Vec<ReviewView> {
     let decisive_reviews: Vec<&Review> = reviews.iter().filter(|r| decisive(&r.verdict)).collect();
@@ -875,29 +906,13 @@ impl Services {
 
     /// What decides whether verdicts still count on revision `current`.
     pub(crate) async fn history(&self, m: &MergeRequest, current: i32) -> Result<History> {
-        let same_patches = db::same_patches(&self.pool, m.id)
-            .await?
-            .into_iter()
-            .filter(|(s, _)| *s <= current)
-            .map(|(s, v)| (s, v.unwrap_or(false)))
-            .collect();
-        let mut patches: HashMap<i32, HashMap<uuid::Uuid, Option<String>>> = HashMap::new();
-        for v in slath_db::mr_changes::versions(&self.pool, m.id).await? {
-            if let Some(k) = v.change_id {
-                patches
-                    .entry(v.revision_seq)
-                    .or_default()
-                    .insert(k, v.patch_id);
-            }
-        }
-        let eff = self.effective_for(m).await?;
-        Ok(History {
+        Ok(History::new(
             current,
-            same_patches,
-            patches,
-            dismiss_stale: eff.dismiss_stale_approvals,
-            strict: eff.dismiss_approvals_on_new_revision,
-        })
+            &slath_db::mr_changes::versions(&self.pool, m.id).await?,
+            |v| v.only_rebased == Some(true),
+            &db::same_patches(&self.pool, m.id).await?,
+            &self.effective_for(m).await?,
+        ))
     }
 
     /// The reviews, with whether each still counts.
@@ -1607,7 +1622,7 @@ impl Services {
         Ok((ok, req))
     }
 
-    /// After revision `seq`: whether it kept every change's patch, and the
+    /// After revision `seq`: whether it only rebased every change, and the
     /// timeline note on the approvals made before it.
     pub(crate) async fn note_revision(&self, id: MergeRequestId, seq: i32) -> Result<()> {
         let versions = slath_db::mr_changes::versions(&self.pool, id).await?;
@@ -1621,13 +1636,13 @@ impl Services {
             && prev.is_some()
             && here
                 .iter()
-                .all(|v| v.change_id.is_some() && v.patch_id.is_some())
+                .all(|v| v.change_id.is_some() && v.only_rebased == Some(true))
             && {
                 let set = |s: i32| {
                     let mut v: Vec<_> = versions
                         .iter()
                         .filter(|v| v.revision_seq == s)
-                        .map(|v| (v.change_id, v.patch_id.clone()))
+                        .map(|v| v.change_id)
                         .collect();
                     v.sort();
                     v
@@ -1714,7 +1729,7 @@ impl Services {
             let Some(k) = v.review.change_id else {
                 continue;
             };
-            let has = after.patches.get(&seq).is_some_and(|p| p.contains_key(&k));
+            let has = after.rebased.get(&seq).is_some_and(|p| p.contains_key(&k));
             let (kind, reason) = if after.change_carried(v.review.revision_seq, k) {
                 let why = if eff.dismiss_stale_approvals {
                     "same-patch"
@@ -1875,7 +1890,7 @@ mod tests {
             vec![(1, false, false), (2, false, false), (3, false, false)]
         );
         let h = History {
-            patches: HashMap::from([(1, HashMap::from([(k, Some("p".to_owned()))]))]),
+            rebased: HashMap::from([(1, HashMap::from([(k, false)]))]),
             ..h
         };
         let got = standings(&later, &h, &[k]);
@@ -1907,7 +1922,7 @@ mod tests {
     #[test]
     fn approvals_carry_over_pure_rebases_only() {
         let reviews = [review(1, 7, 1, "approve")];
-        // Revision 2 kept every patch, revision 3 didn't.
+        // Revision 2 only rebased every change, revision 3 didn't.
         let same = [(2, true), (3, false)];
         assert_eq!(
             counted(&counting(&reviews, &history(2, &same, true, false))),
@@ -1965,24 +1980,26 @@ mod tests {
         }
     }
 
-    /// Revisions 1..=3 of changes 100 and 200: 100 keeps its patch, 200's
+    /// Revisions 1..=3 of changes 100 and 200: 100 is only rebased, 200
     /// changes in revision 3.
     fn stack_history() -> History {
         let k = |c: u128| uuid::Uuid::from_u128(c);
-        let rev = |a: &str, b: &str| {
-            HashMap::from([(k(100), Some(a.to_owned())), (k(200), Some(b.to_owned()))])
-        };
+        let rev = |a: bool, b: bool| HashMap::from([(k(100), a), (k(200), b)]);
         History {
             current: 3,
             same_patches: HashMap::from([(2, true), (3, false)]),
-            patches: HashMap::from([(1, rev("a", "b")), (2, rev("a", "b")), (3, rev("a", "b2"))]),
+            rebased: HashMap::from([
+                (1, rev(false, false)),
+                (2, rev(true, true)),
+                (3, rev(true, false)),
+            ]),
             dismiss_stale: true,
             strict: false,
         }
     }
 
     #[test]
-    fn change_verdicts_go_stale_with_their_own_patch_only() {
+    fn change_verdicts_go_stale_with_their_own_change_only() {
         let h = stack_history();
         let reviews = [on(1, 7, 1, "approve", 100), on(2, 8, 1, "approve", 200)];
         assert_eq!(

@@ -278,7 +278,8 @@ remote: slath:   qrstuvwx returned (version 2) Add tests
 remote: slath:   zyxwvuts removed
 ```
 
-**Unchanged** means the patch is identical to the previous revision's.
+**Unchanged** means the change was only rebased, if anything: it has the
+same patch, in the same place, down to the whitespace.
 **Removed** changes aren't in the stack anymore: abandoned, squashed into
 another change, or rewritten without an ID. A removed change **returns**
 when a later push brings it back (by its ID, for example after
@@ -306,7 +307,7 @@ The Changes tab draws the stack as the stack column on a change's page
 does (see below): the target branch, then each change with its ID, icons
 for its review and checks, its author, and its commit. After the first
 revision, a badge says what the latest push did to each change: **New**,
-**Updated**, **Unchanged** (the same patch, so there's nothing new to
+**Updated**, **Unchanged** (only rebased, so there's nothing new to
 review), or **Returned**; point at or tap it for the revision. Removed
 changes are dashed squares below the stack with the revision that removed
 them; their pages stay, with all their versions and comments.
@@ -496,9 +497,12 @@ merge request when it merged (also when it merged by a push). It's append-only;
 `GET …/merge-requests/{n}/ledger` returns it.
 
 What a new revision does to approvals depends on the branch protection of
-the target: by default, an approval stays only if the new revision kept
-every change's patch, as after a plain rebase. Otherwise it's marked stale
-and no longer counts. The timeline notes either case.
+the target: by default, an approval stays only if the new revision did
+nothing but rebase every change, with Git, jj, or **Update branch**. Slath
+repeats the rebase to check: the result must be the same files. Any other
+difference makes the approval stale, so that it no longer counts: a space
+or an indentation, or the same lines in another place. The timeline notes
+either case.
 
 When the target branch is protected and the merge request changes a
 [sensitive path](bots.md#sensitive-paths), such as a CI workflow, a file

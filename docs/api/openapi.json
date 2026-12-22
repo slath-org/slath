@@ -20589,7 +20589,7 @@
           },
           "dismiss_stale_approvals": {
             "type": "boolean",
-            "description": "New changes dismiss approvals (a rebase with identical patches doesn't)."
+            "description": "New changes dismiss approvals (a rebase that changes nothing else doesn't)."
           },
           "fact_rules": {
             "type": "array",
@@ -21400,7 +21400,7 @@
           },
           "outcome": {
             "type": "string",
-            "description": "What this revision did to its change, compared with the previous\nrevision that had changes: `new`, `unchanged` (identical patch),\n`updated`, `returned` (back after a revision without it), or\n`unresolved`."
+            "description": "What this revision did to its change, compared with the previous\nrevision that had changes: `new`, `unchanged` (only rebased),\n`updated`, `returned` (back after a revision without it), or\n`unresolved`."
           },
           "position": {
             "type": "integer",

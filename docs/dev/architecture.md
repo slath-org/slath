@@ -225,7 +225,10 @@ work well is how merge requests follow changes:
 
 - **A merge request is reviewed change by change.** A change is a record
   that belongs to the merge request, with a version for each push.
-  Approvals stay with a change as long as its patch stays the same.
+  Approvals stay with a change as long as it's only rebased. An equal
+  `git patch-id` isn't enough for that, as it ignores whitespace and where
+  the lines are, so Slath repeats the rebase with `git merge-tree` and
+  compares the files.
 - **Changes are recognized by their IDs where commits carry them**: jj's
   `change-id` commit header, or a Gerrit-style `Change-Id` trailer. A
   commit without either gets the ID jj would give it, which Slath
@@ -248,7 +251,7 @@ work well is how merge requests follow changes:
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
 flowchart TB
     accTitle: How a pushed commit joins a change
-    accDescr: A change ID that names a change, or the same patch as one change, continues that change, whose approvals stay while its patch is unchanged; a range-diff pairing keeps it as inferred, without approvals; otherwise the commit starts a new change.
+    accDescr: A change ID that names a change, or the same patch as one change, continues that change, whose approvals stay while it is only rebased; a range-diff pairing keeps it as inferred, without approvals; otherwise the commit starts a new change.
     classDef step fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef sure fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
     classDef weak fill:#6F8F7F0A,stroke:#6F8F7F,stroke-width:1.5px,stroke-dasharray:5 4,rx:10,ry:10;
@@ -257,7 +260,7 @@ flowchart TB
     Id{"Change ID<br/>names a change?"}:::step
     Patch{"Same patch as<br/>one change?"}:::step
     Range{"range-diff<br/>pairs it?"}:::step
-    Same("Same change<br/>approvals stay while<br/>the patch is the same"):::sure
+    Same("Same change<br/>approvals stay while<br/>it is only rebased"):::sure
     Inferred("Same change, inferred<br/>no approvals carried"):::weak
     New("New change"):::step
 

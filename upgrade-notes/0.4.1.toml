@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Upgrade notes for 0.4.1.
+
+version = "0.4.1"
+schema_version = 193
+min_upgrade_from = "0.3.0"
+
+[[action]]
+id = "approvals-checked-again"
+severity = "recommended"
+text = "An approval no longer carries over to a version that changes only whitespace or puts the same lines in another place. Approvals of revisions pushed before the upgrade count again once a person approves the current one."

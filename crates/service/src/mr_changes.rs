@@ -13,7 +13,7 @@ use slath_core::ids::{MergeRequestId, UserId};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_changes::{self as db, NewVersion};
 use slath_git::ObjectId;
-use slath_git::changes::StackCommit;
+use slath_git::changes::{Placed, StackCommit};
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
@@ -30,6 +30,8 @@ struct Planned {
     binding: Binding<uuid::Uuid>,
     /// What decided the binding: the alias as `kind:value`, or the patch.
     by: Option<String>,
+    /// It only moved the change's previous version onto another parent.
+    only_rebased: bool,
 }
 
 pub(crate) struct Plan {
@@ -69,9 +71,9 @@ pub struct StackEntry {
 pub enum Outcome {
     /// The change has no earlier version.
     New,
-    /// The previous revision had it with the identical patch.
+    /// The previous revision had it, and it was only rebased since.
     Unchanged,
-    /// The previous revision had it with another patch.
+    /// The previous revision had it, and it changed since.
     Updated,
     /// It was removed in revision `removed_in` and is back.
     Returned { removed_in: i32 },
@@ -103,28 +105,26 @@ pub struct RemovedChange {
 
 /// Each change's versions by revision, for telling what a revision did to
 /// it.
-struct History<'a> {
+struct History {
     /// Revisions with changes (not reviewed as a whole), ascending.
     seqs: Vec<i32>,
-    /// Per change: (revision, patch ID) of each version, ascending.
-    of: HashMap<uuid::Uuid, Vec<(i32, Option<&'a str>)>>,
+    /// Per change: the revision of each version, ascending.
+    of: HashMap<uuid::Uuid, Vec<i32>>,
 }
 
-impl<'a> History<'a> {
-    fn new(versions: &'a [db::Version]) -> Self {
+impl History {
+    fn new(versions: &[db::Version]) -> Self {
         let mut seqs: Vec<i32> = versions.iter().map(|v| v.revision_seq).collect();
         seqs.sort_unstable();
         seqs.dedup();
-        let mut of: HashMap<uuid::Uuid, Vec<(i32, Option<&str>)>> = HashMap::new();
+        let mut of: HashMap<uuid::Uuid, Vec<i32>> = HashMap::new();
         for v in versions {
             if let Some(k) = v.change_id {
-                of.entry(k)
-                    .or_default()
-                    .push((v.revision_seq, v.patch_id.as_deref()));
+                of.entry(k).or_default().push(v.revision_seq);
             }
         }
         for list in of.values_mut() {
-            list.sort_by_key(|(s, _)| *s);
+            list.sort_unstable();
         }
         Self { seqs, of }
     }
@@ -149,20 +149,19 @@ impl<'a> History<'a> {
             return Outcome::Unresolved;
         };
         let seq = v.revision_seq;
-        let earlier: Vec<&(i32, Option<&str>)> = self
+        let earlier = self
             .of
             .get(&k)
-            .map(|l| l.iter().filter(|(s, _)| *s < seq).collect())
-            .unwrap_or_default();
-        let Some((last, patch)) = earlier.last() else {
+            .and_then(|l| l.iter().copied().filter(|s| *s < seq).max());
+        let Some(last) = earlier else {
             return Outcome::New;
         };
-        if Some(*last) != self.previous(seq) {
+        if Some(last) != self.previous(seq) {
             return Outcome::Returned {
-                removed_in: self.after(*last),
+                removed_in: self.after(last),
             };
         }
-        if patch.is_some() && *patch == v.patch_id.as_deref() {
+        if v.only_rebased == Some(true) {
             Outcome::Unchanged
         } else {
             Outcome::Updated
@@ -171,7 +170,7 @@ impl<'a> History<'a> {
 
     /// The first revision without change `k` after its last version.
     fn removed_in(&self, k: uuid::Uuid) -> Option<i32> {
-        let (last, _) = self.of.get(&k)?.last()?;
+        let last = self.of.get(&k)?.last()?;
         Some(self.after(*last))
     }
 }
@@ -240,11 +239,45 @@ pub(crate) fn alias_of(kind: &str, value: &str) -> Option<Alias> {
     })
 }
 
+/// A recorded version, to compare it with another; `None` if its commit
+/// ID can't be read.
+pub(crate) fn placed(v: &db::Version) -> Option<Placed> {
+    Some(Placed {
+        commit: ObjectId::parse(&v.commit_oid).ok()?,
+        parent: match v.parent_oid.as_deref() {
+            Some(p) => Some(ObjectId::parse(p).ok()?),
+            None => None,
+        },
+        patch_id: v.patch_id.clone(),
+    })
+}
+
+/// A commit just read, to compare it with a recorded version.
+pub(crate) fn placed_commit(c: &StackCommit) -> Placed {
+    Placed {
+        commit: c.oid.clone(),
+        parent: c.parent.clone(),
+        patch_id: c.patch_id.clone(),
+    }
+}
+
 pub(crate) fn aliases_of(c: &StackCommit) -> Vec<Alias> {
     change_identity::aliases(c.change_id.as_deref(), c.trailer.as_deref(), c.oid.as_str())
 }
 
 impl Services {
+    /// For each pair of versions, whether the later one was only rebased.
+    /// When Git can't tell, they all count as changed.
+    pub(crate) async fn only_rebased(&self, dir: &Path, pairs: &[(Placed, Placed)]) -> Vec<bool> {
+        match slath_git::changes::only_rebased(&self.runner, dir, pairs).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!(error = %e, "comparing versions of changes failed; they count as changed");
+                vec![false; pairs.len()]
+            }
+        }
+    }
+
     /// Matches the commits of a new revision (bottom first) to the merge
     /// request's changes.
     pub(crate) async fn plan_changes(
@@ -305,6 +338,23 @@ impl Services {
             })
             .collect();
         let bindings = change_identity::assign(&input, &bound, &previous);
+        let before: HashMap<uuid::Uuid, Placed> = prev
+            .iter()
+            .filter_map(|v| Some((v.change_id?, placed(v)?)))
+            .collect();
+        let (at, pairs): (Vec<usize>, Vec<(Placed, Placed)>) = stack
+            .iter()
+            .zip(&bindings)
+            .enumerate()
+            .filter_map(|(i, (c, b))| {
+                Some((i, (before.get(b.change()?)?.clone(), placed_commit(c))))
+            })
+            .unzip();
+        let only_rebased: HashSet<usize> = at
+            .into_iter()
+            .zip(self.only_rebased(dir, &pairs).await)
+            .filter_map(|(i, same)| same.then_some(i))
+            .collect();
         let taken = db::changes(&self.pool, m.id)
             .await?
             .into_iter()
@@ -315,7 +365,8 @@ impl Services {
                 .into_iter()
                 .zip(input)
                 .zip(bindings)
-                .map(|((c, i), b)| {
+                .enumerate()
+                .map(|(n, ((c, i), b))| {
                     let by = match &b {
                         Binding::Alias(k) => i
                             .aliases
@@ -330,6 +381,7 @@ impl Services {
                         aliases: i.aliases,
                         binding: b,
                         by,
+                        only_rebased: only_rebased.contains(&n),
                     }
                 })
                 .collect(),
@@ -407,6 +459,7 @@ impl Services {
                     reason,
                     candidates: &candidates,
                     conflicted: c.conflicted,
+                    only_rebased: p.only_rebased,
                 },
             )
             .await?;
@@ -856,6 +909,27 @@ impl Services {
             .ok_or(ServiceError::NotFound)?;
         let aliases = aliases_of(&commit);
         let bad = |msg: &str| ServiceError::invalid("change", "invalid", msg.to_owned());
+        // Continuing a change by hand carries its approvals only if the
+        // commit is that change on another parent.
+        let continued = match to {
+            Rebind::Change(d) => by_display.get(d.as_str()).map(|c| c.id),
+            Rebind::New => None,
+        };
+        let last = versions
+            .iter()
+            .map(|x| x.revision_seq)
+            .filter(|s| *s < m.revisions)
+            .max();
+        let pair = versions
+            .iter()
+            .find(|x| {
+                continued.is_some() && x.change_id == continued && Some(x.revision_seq) == last
+            })
+            .and_then(|x| Some((placed(x)?, placed(v)?)));
+        let only_rebased = match pair {
+            Some(p) => self.only_rebased(&self.repo_path(m.repo_id), &[p]).await == [true],
+            None => false,
+        };
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let (kind, target_display) = match (v.state.as_str(), to) {
             // Resolve: one of the candidates, or a new change.
@@ -866,7 +940,8 @@ impl Services {
                 if !v.candidates.contains(&c.id) || in_current.contains(&c.id) {
                     return Err(bad("Choose one of the candidates."));
                 }
-                db::set_version(&mut *tx, v.id, c.id, "confirmed", "resolved").await?;
+                db::set_version(&mut *tx, v.id, c.id, "confirmed", "resolved", only_rebased)
+                    .await?;
                 db::set_change_state(&mut *tx, c.id, "active").await?;
                 self.bind_all(&mut tx, m.id, &aliases, c.id, user).await?;
                 ("change_resolved", c.display_id.clone())
@@ -875,7 +950,7 @@ impl Services {
                 let k = self
                     .new_change(&mut tx, &m, &commit, &aliases, &by_display)
                     .await?;
-                db::set_version(&mut *tx, v.id, k.0, "new", "resolved").await?;
+                db::set_version(&mut *tx, v.id, k.0, "new", "resolved", false).await?;
                 self.bind_all(&mut tx, m.id, &aliases, k.0, user).await?;
                 ("change_resolved", k.1)
             }
@@ -888,7 +963,7 @@ impl Services {
                 let new = self
                     .new_change(&mut tx, &m, &commit, &aliases, &by_display)
                     .await?;
-                db::set_version(&mut *tx, v.id, new.0, "new", "split").await?;
+                db::set_version(&mut *tx, v.id, new.0, "new", "split", false).await?;
                 self.bind_all(&mut tx, m.id, &aliases, new.0, user).await?;
                 db::set_change_state(&mut *tx, k, "removed").await?;
                 ("change_split", new.1)
@@ -907,7 +982,8 @@ impl Services {
                     return Err(bad("Only a new change can continue a removed change."));
                 }
                 db::merge_into(&mut tx, k, target.id).await?;
-                db::set_version(&mut *tx, v.id, target.id, "confirmed", "join").await?;
+                db::set_version(&mut *tx, v.id, target.id, "confirmed", "join", only_rebased)
+                    .await?;
                 db::set_change_state(&mut *tx, target.id, "active").await?;
                 self.bind_all(&mut tx, m.id, &aliases, target.id, user)
                     .await?;
@@ -1230,7 +1306,7 @@ impl Services {
 mod tests {
     use super::*;
 
-    fn version(seq: i32, change: Option<u128>, patch: &str) -> db::Version {
+    fn version(seq: i32, change: Option<u128>, only_rebased: Option<bool>) -> db::Version {
         db::Version {
             id: uuid::Uuid::new_v4(),
             revision_seq: seq,
@@ -1238,11 +1314,12 @@ mod tests {
             position: 0,
             commit_oid: String::new(),
             parent_oid: None,
-            patch_id: (!patch.is_empty()).then(|| patch.to_owned()),
+            patch_id: Some("p".to_owned()),
             state: "confirmed".to_owned(),
             reason: None,
             candidates: Vec::new(),
             conflicted: false,
+            only_rebased,
         }
     }
 
@@ -1250,16 +1327,16 @@ mod tests {
     fn outcomes_compare_with_the_previous_revision_with_changes() {
         // Revision 3 was reviewed as a whole and has no versions.
         let vs = vec![
-            version(1, Some(1), "p1"),
-            version(1, Some(2), "p2"),
-            version(1, Some(3), "p3"),
-            version(2, Some(1), "p1"),
-            version(2, Some(2), "p2b"),
-            version(4, Some(1), "p1"),
-            version(4, Some(3), "p3"),
-            version(4, Some(4), "p4"),
-            version(4, None, "p5"),
-            version(4, Some(5), ""),
+            version(1, Some(1), Some(false)),
+            version(1, Some(2), Some(false)),
+            version(1, Some(3), Some(false)),
+            version(2, Some(1), Some(true)),
+            version(2, Some(2), Some(false)),
+            version(4, Some(1), Some(true)),
+            version(4, Some(3), Some(false)),
+            version(4, Some(4), Some(false)),
+            version(4, None, Some(false)),
+            version(4, Some(5), Some(false)),
         ];
         let h = History::new(&vs);
         let at = |i: usize| h.outcome(&vs[i]);
@@ -1279,8 +1356,8 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_patch_is_never_unchanged() {
-        let vs = vec![version(1, Some(1), ""), version(2, Some(1), "")];
+    fn an_older_version_nobody_compared_counts_as_changed() {
+        let vs = vec![version(1, Some(1), None), version(2, Some(1), None)];
         assert_eq!(History::new(&vs).outcome(&vs[1]), Outcome::Updated);
     }
 }

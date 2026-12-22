@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id, r.seq, c.change_id, c.position, c.commit_oid, c.parent_oid, c.patch_id,\n                  c.state, c.reason, c.candidates, c.conflicted\n           FROM mr_change_versions c JOIN mr_revisions r ON r.id = c.revision_id\n           WHERE r.mr_id = $1 ORDER BY r.seq, c.position",
+  "query": "SELECT c.id, r.seq, c.change_id, c.position, c.commit_oid, c.parent_oid, c.patch_id,\n                  c.state, c.reason, c.candidates, c.conflicted, c.only_rebased\n           FROM mr_change_versions c JOIN mr_revisions r ON r.id = c.revision_id\n           WHERE r.mr_id = $1 ORDER BY r.seq, c.position",
   "describe": {
     "columns": [
       {
@@ -123,6 +123,17 @@
             "name": "conflicted"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "only_rebased",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "mr_change_versions",
+            "name": "only_rebased"
+          }
+        }
       }
     ],
     "parameters": {
@@ -141,8 +152,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "ce7c76af74be89be403be57076bf4ec86fbf2708d03f9bd057bb48a199c8ff69"
+  "hash": "9bc047259721a1e2ad2633b64c9cd29b3fc8d3c0c3f018b601a36830c2d122d7"
 }

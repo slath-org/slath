@@ -315,8 +315,8 @@ pub async fn waiting_count(
     .await?)
 }
 
-/// Whether revision `seq` kept the changes and patches of the previous
-/// per-change revision.
+/// Whether revision `seq` has the changes of the previous per-change
+/// revision, each only rebased.
 pub async fn set_same_patches(
     exec: impl PgExecutor<'_>,
     mr: MergeRequestId,

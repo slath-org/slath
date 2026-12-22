@@ -222,6 +222,26 @@ fn conf_review_32_the_accountable_person_reviews_a_bots_work() {
         "unmet",
         "{m}"
     );
+
+    // Whitespace is a change like any other, for her review too.
+    assert_eq!(review(&s, &alice, n, "accountable_review").status, 201);
+    let m = mergeability(&s, &alice, n);
+    assert_eq!(requirement(&m, "accountable_review").unwrap().0, "met");
+    std::fs::write(w.join("a.txt"), "by the bot,again\n").unwrap();
+    git.ok(&w, &["commit", "-qa", "--amend", "--no-edit"]);
+    git.ok(
+        &w,
+        &["push", "-q", "-f", &url_as(&s, "agent", &bot), "bot-topic"],
+    );
+    crate::fork_merge_requests::eventually(&s, "no fourth revision", || {
+        api(&s, &alice, "GET", &format!("/merge-requests/{n}"), None).json()["revisions"] == 4
+    });
+    let m = mergeability(&s, &alice, n);
+    assert_eq!(
+        requirement(&m, "accountable_review").unwrap().0,
+        "unmet",
+        "{m}"
+    );
 }
 
 #[test]

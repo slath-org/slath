@@ -45,8 +45,8 @@ its own page, reviews, and checks.
 ## Changing a commit in the middle
 
 Edit the files, then fold the edit into the change it belongs to and push
-again. Commits above it are rebased and stay the same changes; reviews
-of their unchanged patches still count:
+again. Commits above it are only rebased and stay the same changes, so
+reviews of them still count:
 
 ```sh git stack-fix
 git commit -a --fixup ":/Add the parser"
@@ -70,7 +70,7 @@ version of every change in the stack:
 ```mermaid
 flowchart TD
     accTitle: Revisions and changes of a stack
-    accDescr: The first push is revision 1, with version 1 of Add the parser and version 1 of Use the parser. After the fixup, revision 2 holds version 2 of each change: Add the parser is updated, and Use the parser is unchanged because its patch is the same, so a review of it still counts.
+    accDescr: The first push is revision 1, with version 1 of Add the parser and version 1 of Use the parser. After the fixup, revision 2 holds version 2 of each change: Add the parser is updated, and Use the parser is unchanged because it was only rebased, so a review of it still counts.
     subgraph R1["Revision 1: the first push"]
         A1["Add the parser<br/>version 1"]
         B1["Use the parser<br/>version 1"]
@@ -80,7 +80,7 @@ flowchart TD
         B2["Use the parser<br/>version 2, unchanged"]
     end
     A1 -->|same change| A2
-    B1 -->|same change,<br/>same patch| B2
+    B1 -->|same change,<br/>only rebased| B2
 ```
 
 ## Adding a change on top

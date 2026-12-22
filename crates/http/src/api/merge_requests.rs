@@ -629,7 +629,7 @@ pub struct StackEntry {
     /// target by a push; null while unresolved.
     pub change_state: Option<String>,
     /// What this revision did to its change, compared with the previous
-    /// revision that had changes: `new`, `unchanged` (identical patch),
+    /// revision that had changes: `new`, `unchanged` (only rebased),
     /// `updated`, `returned` (back after a revision without it), or
     /// `unresolved`.
     pub outcome: String,

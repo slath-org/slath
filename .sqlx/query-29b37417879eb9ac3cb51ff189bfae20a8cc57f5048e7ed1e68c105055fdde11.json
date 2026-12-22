@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_change_versions SET change_id = $2, state = $3, reason = $4, candidates = '{}',\n             only_rebased = $5\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29b37417879eb9ac3cb51ff189bfae20a8cc57f5048e7ed1e68c105055fdde11"
+}
