@@ -5,3 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod expr;
+mod problem;
+pub mod yaml;
+
+pub use problem::{Position, Problem, Severity};

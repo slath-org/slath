@@ -55,6 +55,7 @@ rubricator = { version = "0.7", features = ["all"] }
 rustix = { version = "1.1", default-features = false, features = ["std", "fs", "net"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rust-embed = { version = "8.13", features = ["debug-embed", "include-exclude"] }
+saphyr-parser = "0.4.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_path_to_error = "0.1"

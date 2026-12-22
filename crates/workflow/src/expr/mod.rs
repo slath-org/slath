@@ -21,6 +21,8 @@ pub use functions::Function;
 pub use parser::{Expr, Index, Operator, Scope, parse};
 pub use value::{Object, Value};
 
+pub(crate) use compare::text_to_number;
+
 /// The longest expression, in characters.
 pub const MAX_LENGTH: usize = 21_000;
 /// How deeply an expression may nest.

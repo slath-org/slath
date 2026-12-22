@@ -73,7 +73,7 @@ pub(super) fn fold_case(text: &str) -> String {
 
 /// Text as a number: decimal, `0x`, or `0o`; empty text is 0, and anything
 /// else isn't a number.
-pub(super) fn text_to_number(text: &str) -> f64 {
+pub(crate) fn text_to_number(text: &str) -> f64 {
     let text = text.trim();
     let digits = |digits: &str, radix| {
         if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
