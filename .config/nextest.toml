@@ -16,6 +16,14 @@ priority = 100
 filter = 'binary(compat) & test(/^(flow_parity|iteration|mergeability|instructions|content_trust|two_machines|work_orders|jj_conflicts|agent_integrations)::/)'
 priority = 50
 
+# These measure how fast the server answers while it's busy, so nothing else
+# may keep the processors busy meanwhile. They start first, before others
+# that they would have to wait for.
+[[profile.default.overrides]]
+filter = 'binary(security) & test(/^costs::conf_sec_10_markdown_(files|renders)_/)'
+threads-required = "num-test-threads"
+priority = 100
+
 # Backup, restore, and upgrade tests copy whole instances; running many at
 # once starves the machine and makes unrelated timing-based tests flaky.
 [test-groups]
