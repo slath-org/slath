@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `slath ci lint` checks CI workflows without a server and shows each problem in its line; running workflows comes later.
+
 ### Fixed
 
 - `slath --help` describes `upgrade` again; its description stood at `docs`.

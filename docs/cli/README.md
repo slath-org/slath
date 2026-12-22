@@ -14,6 +14,7 @@ upgrade note.
 | Command | Schema |
 | --- | --- |
 | `slath doctor` | [doctor.schema.json](doctor.schema.json) |
+| `slath ci lint` | [ci-lint.schema.json](ci-lint.schema.json) |
 | `slath admin apply` | [admin-apply.schema.json](admin-apply.schema.json) |
 | `slath admin create-bot` | [admin-create-bot.schema.json](admin-create-bot.schema.json) |
 | `slath admin create-user` | [admin-create-user.schema.json](admin-create-user.schema.json) |

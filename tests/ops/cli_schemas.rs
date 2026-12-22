@@ -192,3 +192,46 @@ fn conf_ops_08_admin_commands_print_schema_valid_json() {
     assert!(ok, "{v}");
     assert_eq!(v["bots_stopped"], serde_json::json!([]));
 }
+
+/// `slath ci lint` needs no server; it runs in the checkout.
+#[test]
+fn conf_ci_05_lint_prints_schema_valid_json_and_fails_on_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let lint = |paths: &[&str]| {
+        let out = std::process::Command::new(slath_tests::server::slath_bin())
+            .args(["ci", "lint", "--output", "json"])
+            .args(paths)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let v = validate("ci-lint", &String::from_utf8(out.stdout).unwrap());
+        assert_eq!(v["ok"] == true, out.status.success(), "{v}");
+        v
+    };
+    let nothing = lint(&[]);
+    assert!(
+        nothing["error"]
+            .as_str()
+            .unwrap()
+            .contains(".slath/workflows")
+    );
+
+    let workflows = dir.path().join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    let good = "on: push\njobs: {a: {runs-on: x, steps: [{run: make}]}}\n";
+    std::fs::write(workflows.join("good.yml"), good).unwrap();
+    let v = lint(&[]);
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["files"][0]["path"], ".slath/workflows/good.yml");
+
+    let bad = good.replace("make", "'echo ${{ github.actor }}'");
+    std::fs::write(workflows.join("bad.yaml"), bad).unwrap();
+    let v = lint(&[]);
+    assert_eq!(v["ok"], false);
+    let problem = &v["files"][0]["problems"][0];
+    assert_eq!(
+        (&problem["line"], &problem["severity"]),
+        (&2.into(), &"error".into())
+    );
+    assert_eq!(lint(&[".slath/workflows/good.yml"])["ok"], true);
+}

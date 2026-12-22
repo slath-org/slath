@@ -49,8 +49,8 @@ pub struct Scalar {
 enum Written {
     /// On one line, character by character, from here.
     Exactly(Position),
-    /// Line by line, from this line.
-    Lines(usize),
+    /// Line by line, from this line on and behind this indentation.
+    Lines { first: usize, indent: usize },
     /// Folded or with escapes; it starts here.
     Changed(Position),
 }
@@ -64,24 +64,49 @@ impl Scalar {
                 line,
                 column: column + offset,
             },
-            Written::Lines(first) => {
-                let before = self.text.chars().take(offset);
-                Position {
-                    line: first + before.filter(|c| *c == '\n').count(),
-                    column: 1,
+            Written::Lines { first, indent } => {
+                let mut at = Position {
+                    line: first,
+                    column: indent + 1,
+                };
+                for c in self.text.chars().take(offset) {
+                    if c == '\n' {
+                        at.line += 1;
+                        at.column = indent + 1;
+                    } else {
+                        at.column += 1;
+                    }
                 }
+                at
             }
             Written::Changed(at) => at,
         }
     }
 }
 
-/// How `text` stands between two places of the file.
-fn written(text: &str, style: ScalarStyle, start: Marker, end: Marker) -> Written {
+/// How `text` stands between two places of a file with these lines.
+fn written(
+    text: &str,
+    style: ScalarStyle,
+    (start, end): (Marker, Marker),
+    lines: &[&str],
+) -> Written {
     let quotes = match style {
         ScalarStyle::Plain => 0,
         ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => 1,
-        ScalarStyle::Literal => return Written::Lines(start.line() + 1),
+        ScalarStyle::Literal => {
+            let spaces = |line: &str| line.len() - line.trim_start_matches(' ').len();
+            // The first line with text tells the indentation, less the
+            // spaces that belong to the text.
+            let inside = lines.get(start.line()..).unwrap_or_default();
+            let in_file = inside.iter().find(|line| !line.trim().is_empty());
+            let in_text = text.lines().find(|line| !line.trim().is_empty());
+            let indent = in_file.map_or(0, |line| spaces(line));
+            return Written::Lines {
+                first: start.line() + 1,
+                indent: indent - in_text.map_or(0, spaces).min(indent),
+            };
+        }
         ScalarStyle::Folded => return Written::Changed(position(start)),
     };
     let Position { line, column } = position(start);
@@ -159,6 +184,7 @@ struct Reader {
 
 impl Reader {
     fn read(&mut self, text: &str) -> Result<(), Problem> {
+        let lines: Vec<&str> = text.lines().collect();
         for event in Parser::new_from_str(text) {
             let (event, span) = event.map_err(|e| not_yaml(&e))?;
             let at = position(span.start);
@@ -177,7 +203,7 @@ impl Reader {
                             ScalarStyle::Plain => plain(&text),
                             _ => text.as_ref().into(),
                         },
-                        written: written(&text, style, span.start, span.end),
+                        written: written(&text, style, (span.start, span.end), &lines),
                         text: text.into_owned(),
                     };
                     let content = Content::Scalar(scalar);
@@ -416,7 +442,8 @@ mod tests {
             ("a: \"b $x\"", 2, 1, 7),
             ("a: 'it''s $x'", 5, 1, 4),
             ("a: b\n  $x", 2, 1, 4),
-            ("a: |\n  b\n\n  $x\nc: d", 3, 4, 1),
+            ("a: |\n  b\n\n  c $x\nc: d", 5, 4, 5),
+            ("a: |2\n\n    b\n   $x", 6, 4, 4),
             ("a: >-\n  b\n  $x", 2, 1, 4),
         ] {
             let Content::Map(top) = read(text).unwrap().content else {

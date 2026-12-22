@@ -113,7 +113,7 @@ fn conf_ci_07_scripts_cannot_contain_expressions() {
     let run = with_step("run: |\n  echo a\n  echo ${{ github.head_ref }} ${{ 1 }}");
     let found = problems(&run);
     assert_eq!(found.len(), 2);
-    assert!(found[0].starts_with("9:1: error: `run` can't contain `${{ }}`"));
+    assert!(found[0].starts_with("9:16: error: `run` can't contain `${{ }}`"));
     assert!(found[0].contains("`env`"), "{found:?}");
     let script = format!(
         "uses: actions/github-script@{PINNED}\nwith:\n  script: return '${{{{ github.actor }}}}'"

@@ -6,6 +6,7 @@
 mod admin;
 mod backup;
 mod check;
+mod ci;
 mod config;
 mod doctor;
 mod healthcheck;
@@ -42,6 +43,18 @@ enum SetupHelper {
 }
 
 #[derive(Subcommand)]
+enum CiCommand {
+    /// Check workflow files, without a server: every key, expression, and
+    /// action Slath doesn't support or considers unsafe, with its place.
+    Lint {
+        /// Files or directories (default: .slath/workflows).
+        paths: Vec<PathBuf>,
+        #[arg(long, value_enum, default_value_t)]
+        output: OutputFormat,
+    },
+}
+
+#[derive(Subcommand)]
 enum DocsCommand {
     /// Build the site into a directory (it must not exist or be empty).
     Build {
@@ -63,6 +76,11 @@ enum Command {
         /// Configuration file (default: $SLATH_CONFIG or /etc/slath/slath.toml).
         #[arg(long)]
         config: Option<PathBuf>,
+    },
+    /// Work with this repository's CI workflows.
+    Ci {
+        #[command(subcommand)]
+        command: CiCommand,
     },
     /// Write this version's documentation as static HTML, as `/-/docs/`
     /// serves it, with a noindex directive. `--published` builds slath.org's
@@ -514,6 +532,9 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Serve { config } => serve::run(&config::resolve_path(config)),
         Command::Doctor { config, output } => doctor::run(&config::resolve_path(config), output),
+        Command::Ci {
+            command: CiCommand::Lint { paths, output },
+        } => ci::lint(&paths, output),
         Command::Docs {
             command: DocsCommand::Build { out, published },
         } => docs_build(&out, published),

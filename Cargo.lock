@@ -4230,6 +4230,7 @@ dependencies = [
  "slath-git",
  "slath-http",
  "slath-service",
+ "slath-workflow",
  "sqlx",
  "tempfile",
  "time",
