@@ -396,6 +396,50 @@ fn conf_review_36_owners_sensitive_paths_and_tiers_follow() {
     assert_eq!(states(), ["unmet", "unmet", "unmet"]);
 }
 
+/// Lines moved between blocks that no function names: comparing the two
+/// versions as patches shows nothing, so the page says what it can't show.
+#[test]
+fn conf_review_36_the_comparison_says_when_patches_hide_a_move() {
+    let w = World::start();
+    let block = |extra: &str| format!("  a: 1\n  b: 2\n  c: 3\n{extra}  d: 4\n  e: 5\n  f: 6\n");
+    let text = |one: &str, two: &str| format!("{}{}", block(one), block(two));
+    w.git.ok(&w.w, &["switch", "-q", "main"]);
+    w.commit("roles.txt", &text("", ""), "Roles");
+    w.git.ok(&w.w, &["tag", "roles"]);
+    w.commit("other.txt", "o\n", "Other");
+    w.push("main");
+    let stack = |base: &str, roles: &str| {
+        w.git.ok(&w.w, &["switch", "-q", "-C", "topic", base]);
+        w.commit("roles.txt", roles, "Allow x");
+        w.push("topic");
+    };
+    stack("roles", &text("", "  x: allow\n"));
+    let mr = open(&w.s, &w.alice, "topic");
+    let id = w.stack_entries(&mr)[0]["change_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // An honest rebase first, then the same lines in the other block.
+    stack("main", &text("", "  x: allow\n"));
+    w.revision(&mr, 2);
+    stack("roles", &text("  x: allow\n", ""));
+    w.revision(&mr, 3);
+    assert_eq!(w.outcomes(&mr), ["updated"]);
+    let mut c = w.s.login("alice", slath_tests::server::PASSWORD);
+    let mut page = |from: i64, to: i64| {
+        c.get(&format!("{mr}/changes/{id}?from={from}&rev={to}"))
+            .body
+    };
+    const NOTE: &str = "it puts lines in another place";
+    let rebased = page(1, 2);
+    assert!(rebased.contains("<strong>Diff of patches:</strong>"));
+    assert!(!rebased.contains(NOTE), "{rebased}");
+    let moved = page(2, 3);
+    assert!(moved.contains(NOTE), "{moved}");
+    // It was matched by its patch, which isn't called identical.
+    assert!(moved.contains("Matched by its patch."), "{moved}");
+}
+
 /// Approvals that a release before 0.4.1 carried over are looked at again
 /// after the upgrade: the honest one stays, the other goes stale.
 #[test]

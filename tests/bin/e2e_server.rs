@@ -684,6 +684,55 @@ fn seed_description(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     git.ok(w, &["switch", "-q", "main"]);
 }
 
+/// "Moved lines fixture": a merge request whose second version has the
+/// same lines in another place, where the patch can't show it, on another
+/// parent.
+fn seed_moved_lines(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
+    let commit = |file: &str, text: &str, subject: &str| {
+        std::fs::write(w.join(file), text).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", subject]);
+    };
+    let roles = |guest: &str, admin: &str| {
+        let role = |extra: &str| {
+            format!("  - read\n  - comment\n  - react\n{extra}  - open\n  - close\n  - label\n")
+        };
+        format!("{}{}", role(guest), role(admin))
+    };
+    git.ok(w, &["switch", "-q", "-c", "moved-lines", "main"]);
+    commit("roles.yml", &roles("", ""), "List the roles");
+    let below = git.ok(w, &["rev-parse", "HEAD"]).trim().to_owned();
+    commit("roles.yml", &roles("", "  - delete\n"), "Allow deleting");
+    git.ok(w, &["push", "-q", url, "moved-lines"]);
+    let mut alice = server.login("alice", PASSWORD);
+    let token =
+        slath_tests::http::create_token(&mut alice, "moved lines", &["repo:write", "mrs:write"]);
+    let mut api = server.client();
+    let r = api.api(
+        "POST",
+        "/api/v1/repos/alice/demo/merge-requests",
+        Some(&token),
+        Some(&serde_json::json!({"source_branch": "moved-lines", "title": "Moved lines fixture"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    let path = format!("/api/v1/repos/alice/demo/merge-requests/{n}");
+    let mut wait = |k: i64| {
+        let start = std::time::Instant::now();
+        while api.api("GET", &path, Some(&token), None).json()["revisions"] != k {
+            assert!(start.elapsed().as_secs() < 30, "no revision {k}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    };
+    wait(1);
+    git.ok(w, &["reset", "-q", "--hard", &below]);
+    commit("roles.md", "# Roles\n", "Describe the roles");
+    commit("roles.yml", &roles("  - delete\n", ""), "Allow deleting");
+    git.ok(w, &["push", "-q", "--force", url, "moved-lines"]);
+    wait(2);
+    git.ok(w, &["switch", "-q", "main"]);
+}
+
 /// "Change source fixture": a merge request that pushing the change
 /// source `push-kxqzlmnopqrs` opened, as `jj git push --change` would.
 fn seed_change_source(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
@@ -1252,6 +1301,7 @@ fn main() {
     timed("jj conflict", || seed_jj_conflict(&server, &git, &url));
     timed("outcomes", || seed_outcomes(&server, &git, w, &url));
     timed("description", || seed_description(&server, &git, w, &url));
+    timed("moved lines", || seed_moved_lines(&server, &git, w, &url));
     timed("change source", || {
         seed_change_source(&server, &git, w, &url)
     });

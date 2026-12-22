@@ -270,7 +270,7 @@ fn conf_review_12_the_ledger_records_bindings_approvals_and_statuses() {
         page.contains("matched by similar content (inferred"),
         "{page}"
     );
-    assert!(page.contains("matched by an identical patch"));
+    assert!(page.contains("matched by its patch"));
 }
 
 #[test]

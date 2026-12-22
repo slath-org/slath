@@ -6,7 +6,8 @@
 // while focus is in the change view) and with taps or clicks on the same
 // buttons, in every browser cell. The e2e server seeds `stack/<project>`,
 // "Outcomes fixture" for what each revision did to its changes, "jj
-// conflict fixture" for conflicts recorded by jj, and `land/<project>` for
+// conflict fixture" for conflicts recorded by jj, "Moved lines fixture" for
+// lines that moved where the patch can't show it, and `land/<project>` for
 // landing part of a stack.
 import type { Page } from "@playwright/test";
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../../fixtures";
@@ -191,6 +192,28 @@ test("conf_agent_15_comparing_versions_shows_how_the_description_changed", async
   await expect(section).toContainText("Added: Add notes, reworded");
   await expect(section).toContainText("Kept as it is.");
   await expectAccessible(page);
+});
+
+// "Moved lines fixture": version 2 of its top change adds the same line to
+// another list, on another parent.
+test("conf_review_36_comparing_versions_says_when_lines_moved", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/merge-requests");
+  await tapOrClick(page, page.getByRole("link", { name: "Moved lines fixture" }));
+  await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
+  await tapOrClick(
+    page,
+    page
+      .locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title")
+      .filter({ hasText: "Allow deleting" }),
+  );
+  await tapOrClick(page, page.getByRole("link", { name: "Compare with version 2" }));
+  const moved = page.getByText("it puts lines in another place, which the tree diff shows");
+  await expect(moved).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("link", { name: "Show the tree diff, including the rebase" }));
+  await expect(page.getByText("Tree diff, including the rebase:")).toBeVisible();
+  await expect(moved).toHaveCount(0);
 });
 
 test("conf_agent_15_a_brief_written_on_its_page_shows_on_the_change", async ({ page }, testInfo) => {

@@ -3481,6 +3481,8 @@ struct ChangePage {
     too_big: bool,
     /// The same comparison the other way (patches or tree).
     other_href: Option<String>,
+    /// The compared patches read the same, but lines are in another place.
+    moved: bool,
     /// For an interdiff whose versions' descriptions differ: their lines,
     /// each marked same, removed, or added; `Err` past the lines compared.
     description: Option<Result<Vec<DescriptionLine>, ()>>,
@@ -3644,7 +3646,7 @@ fn binding_text(e: &slath_db::mr_ledger::Entry) -> String {
         (Some("new"), _) => "first version".to_owned(),
         (Some("confirmed"), Some("join")) => format!("attached to this change by {who}"),
         (Some("confirmed"), Some("resolved")) => format!("chosen for this change by {who}"),
-        (Some("confirmed"), Some("patch")) => "matched by an identical patch".to_owned(),
+        (Some("confirmed"), Some("patch")) => "matched by its patch".to_owned(),
         (Some("confirmed"), _) if by.starts_with("gerrit:") => {
             "matched by its Change-Id trailer".to_owned()
         }
@@ -3702,6 +3704,7 @@ async fn change(
     let dir = state.services.repo_path(m.repo_id);
     let tree = q.tree.as_deref() == Some("1");
     let mut href = format!("{base}?rev={}", shown.revision);
+    let mut moved = false;
     let (kind, raw, text, too_big, other_href) = match &from {
         None => {
             let (raw, cut) = state
@@ -3723,13 +3726,19 @@ async fn change(
                     href.push_str("&tree=1");
                     ("tree", Some(raw), None, cut, Some(pair))
                 }
-                Interdiff::Patches(out, cut) => (
-                    "patches",
-                    None,
-                    Some(slath_markup::reveal_hidden(&String::from_utf8_lossy(&out)).into_owned()),
-                    cut,
-                    Some(format!("{pair}&tree=1")),
-                ),
+                Interdiff::Patches { out, cut, moved: m } => {
+                    moved = m;
+                    (
+                        "patches",
+                        None,
+                        Some(
+                            slath_markup::reveal_hidden(&String::from_utf8_lossy(&out))
+                                .into_owned(),
+                        ),
+                        cut,
+                        Some(format!("{pair}&tree=1")),
+                    )
+                }
             }
         }
     };
@@ -3915,6 +3924,7 @@ async fn change(
         text,
         too_big,
         other_href,
+        moved,
         description,
         brief,
         base,

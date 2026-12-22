@@ -316,7 +316,7 @@ Each change's title leads to its page. It draws the change's versions as
 circles joined by a dashed line, oldest first, the shown one filled, each
 with an icon for its checks, its revision, author, age, commit, size (files and
 lines added and removed), comments on it, and how it was matched
-(by its ID, by an identical patch, by similar content, or by hand), with
+(by its ID, by its patch, by similar content, or by hand), with
 the change's history. **Compare version … with version …** compares any
 two versions:
 
@@ -324,7 +324,9 @@ two versions:
   exactly what changed between them.
 - **Diff of patches**, when the parents differ (after a rebase): the two
   patches are compared, so the rebase itself doesn't show. **Tree diff,
-  including the rebase** shows everything that's different.
+  including the rebase** shows everything that's different. Patches don't
+  always show that the same lines are in another place now; the page says
+  so when that's the case.
 
 If the commit description changed between the two versions (reworded
 with `git commit --amend` or `jj describe`), **Description changed**

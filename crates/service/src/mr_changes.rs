@@ -1100,13 +1100,31 @@ pub enum Interdiff {
     /// Same parent: the tree diff is exactly what changed.
     Exact(Vec<u8>, bool),
     /// Different parents, compared as patches (`git range-diff`).
-    Patches(Vec<u8>, bool),
+    Patches {
+        out: Vec<u8>,
+        cut: bool,
+        /// The patches read the same, but the later version isn't only a
+        /// rebase: it has the lines in another place, which a patch
+        /// without a function to name doesn't show.
+        moved: bool,
+    },
     /// Different parents, as a tree diff that includes what the rebase
     /// brought in.
     Tree(Vec<u8>, bool),
 }
 
 const MAX_DIFF_BYTES: usize = 64 * 1024 * 1024;
+
+/// Whether `git range-diff` of two single commits found their patches the
+/// same: one line, `1:  <commit> = 1:  <commit> <subject>`.
+fn same_patches(range_diff: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(range_diff);
+    let mut lines = text.lines();
+    let same = lines
+        .next()
+        .is_some_and(|l| l.split_whitespace().nth(2) == Some("="));
+    same && lines.next().is_none()
+}
 
 fn oid(s: &str) -> Result<ObjectId> {
     ObjectId::parse(s).map_err(ServiceError::internal)
@@ -1235,7 +1253,24 @@ impl Services {
         )
         .await
         .map_err(ServiceError::internal)?;
-        Ok(Interdiff::Patches(out, cut))
+        let moved = !cut && same_patches(&out) && {
+            let commits = slath_git::changes::stack(
+                &self.runner,
+                &dir,
+                &[ca.clone(), cb.clone()],
+                MAX_PATCH_BYTES,
+            )
+            .await
+            .map_err(ServiceError::internal)?;
+            match commits.as_slice() {
+                [old, new] => {
+                    let pair = (placed_commit(old), placed_commit(new));
+                    self.only_rebased(&dir, &[pair]).await != [true]
+                }
+                _ => true,
+            }
+        };
+        Ok(Interdiff::Patches { out, cut, moved })
     }
 
     /// The commit descriptions (full messages) of two versions of a
@@ -1353,6 +1388,19 @@ mod tests {
         // Change 2 was last in revision 2; the next one with changes is 4.
         assert_eq!(h.removed_in(uuid::Uuid::from_u128(2)), Some(4));
         assert_eq!(h.removed_in(uuid::Uuid::from_u128(9)), None);
+    }
+
+    #[test]
+    fn equal_patches_in_a_range_diff() {
+        assert!(same_patches(b"1:  8cf556a = 1:  4eed31d Move it\n"));
+        assert!(!same_patches(
+            b"1:  8cf556a ! 1:  4eed31d Move it\n    @@ Commit message\n"
+        ));
+        // Two commits that don't pair, and a subject with an equals sign.
+        assert!(!same_patches(
+            b"1:  8cf556a < -:  ------- a = b\n-:  ------- > 1:  4eed31d a = b\n"
+        ));
+        assert!(!same_patches(b""));
     }
 
     #[test]

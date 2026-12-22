@@ -107,7 +107,7 @@
 {%- if kind == "exact" %}
 {%- call msg::notice() %}<p><strong>Exact:</strong> versions {{ f.number }} and {{ shown.number }} have the same parent, so this is exactly what changed.</p>{% endcall %}
 {%- else if kind == "patches" %}
-{%- call msg::notice() %}<p><strong>Diff of patches:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so their patches are compared one by one (a range diff).{% if let Some(o) = other_href %} <a href="{{ o }}">Show the tree diff, including the rebase</a>{% endif %}</p>{% endcall %}
+{%- call msg::notice() %}<p><strong>Diff of patches:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so their patches are compared one by one (a range diff).{% if moved %} The patches read the same, but version {{ shown.number }} isn't only a rebase: it puts lines in another place, which the tree diff shows.{% endif %}{% if let Some(o) = other_href %} <a href="{{ o }}">Show the tree diff, including the rebase</a>{% endif %}</p>{% endcall %}
 {%- else if kind == "tree" %}
 {%- call msg::notice() %}<p><strong>Tree diff, including the rebase:</strong> versions {{ f.number }} and {{ shown.number }} have different parents, so this includes what the rebase brought in.{% if let Some(o) = other_href %} <a href="{{ o }}">Show the diff of patches</a>{% endif %}</p>{% endcall %}
 {%- endif %}
