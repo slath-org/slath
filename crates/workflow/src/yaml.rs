@@ -41,6 +41,55 @@ pub struct Scalar {
     pub value: Value,
     /// As written, without quotes: `1.10`, whose value is 1.1.
     pub text: String,
+    written: Written,
+}
+
+/// How a text stands in the file, to find a place inside it.
+#[derive(Debug, Clone, Copy)]
+enum Written {
+    /// On one line, character by character, from here.
+    Exactly(Position),
+    /// Line by line, from this line.
+    Lines(usize),
+    /// Folded or with escapes; it starts here.
+    Changed(Position),
+}
+
+impl Scalar {
+    /// Where the file has the character at this offset, or as near as can
+    /// be told.
+    pub fn position(&self, offset: usize) -> Position {
+        match self.written {
+            Written::Exactly(Position { line, column }) => Position {
+                line,
+                column: column + offset,
+            },
+            Written::Lines(first) => {
+                let before = self.text.chars().take(offset);
+                Position {
+                    line: first + before.filter(|c| *c == '\n').count(),
+                    column: 1,
+                }
+            }
+            Written::Changed(at) => at,
+        }
+    }
+}
+
+/// How `text` stands between two places of the file.
+fn written(text: &str, style: ScalarStyle, start: Marker, end: Marker) -> Written {
+    let quotes = match style {
+        ScalarStyle::Plain => 0,
+        ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => 1,
+        ScalarStyle::Literal => return Written::Lines(start.line() + 1),
+        ScalarStyle::Folded => return Written::Changed(position(start)),
+    };
+    let Position { line, column } = position(start);
+    if end.index() - start.index() == text.chars().count() + 2 * quotes {
+        let column = column + quotes;
+        return Written::Exactly(Position { line, column });
+    }
+    Written::Changed(Position { line, column })
 }
 
 #[derive(Debug, Clone)]
@@ -128,6 +177,7 @@ impl Reader {
                             ScalarStyle::Plain => plain(&text),
                             _ => text.as_ref().into(),
                         },
+                        written: written(&text, style, span.start, span.end),
                         text: text.into_owned(),
                     };
                     let content = Content::Scalar(scalar);
@@ -356,6 +406,28 @@ mod tests {
             panic!("not a list")
         };
         assert_eq!((items[1].at.line, items[1].at.column), (3, 11));
+    }
+
+    #[test]
+    fn a_place_inside_a_text_is_found() {
+        for (text, offset, line, column) in [
+            ("a: b $x  # c", 2, 1, 6),
+            ("a: 'b $x'", 2, 1, 7),
+            ("a: \"b $x\"", 2, 1, 7),
+            ("a: 'it''s $x'", 5, 1, 4),
+            ("a: b\n  $x", 2, 1, 4),
+            ("a: |\n  b\n\n  $x\nc: d", 3, 4, 1),
+            ("a: >-\n  b\n  $x", 2, 1, 4),
+        ] {
+            let Content::Map(top) = read(text).unwrap().content else {
+                panic!("not a mapping")
+            };
+            let Content::Scalar(scalar) = &top[0].1.content else {
+                panic!("not a scalar")
+            };
+            let at = scalar.position(offset);
+            assert_eq!((at.line, at.column), (line, column), "{text}");
+        }
     }
 
     #[test]

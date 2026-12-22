@@ -8,6 +8,8 @@ pub mod cron;
 pub mod expr;
 pub mod pattern;
 mod problem;
+mod template;
 pub mod yaml;
 
 pub use problem::{Position, Problem, Severity};
+pub use template::{Condition, Template};
