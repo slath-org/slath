@@ -1,0 +1,377 @@
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
+# Workflow syntax
+
+Workflows are YAML files in `.slath/workflows/`, written like those of
+GitHub Actions. This page lists what Slath reads. Anything else is an
+error with its line, so a workflow never runs differently from what it
+says.
+
+> Slath can check workflows now. Running them comes with the next
+> release.
+
+```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: linux
+    steps:
+      - uses: actions/checkout@v6
+      - run: make test
+```
+
+## Checking a workflow
+
+`slath ci lint` checks the workflows of the current directory, without a
+server. Name files or directories to check others, such as those a
+repository brings from GitHub:
+
+```sh
+slath ci lint .github/workflows
+```
+
+Each problem comes with its place in the file:
+
+```text
+.slath/workflows/ci.yml:8:21: error: `run` can't contain `${{ }}`, since the value would run as code; put it into `env` and use the variable, such as "$NAME"
+  8 |       - run: echo ${{ github.head_ref }}
+    |                   ^
+
+1 file: 1 error, 0 warnings
+```
+
+The command fails if there's an error, but not for warnings.
+`--output json` prints the same for tools
+([schema](../cli/ci-lint.schema.json)).
+
+## What differs from GitHub
+
+- **Scripts can't contain expressions.** A branch's name or a title in
+  `${{ }}` would become part of the script and could run as code. Pass it
+  through `env`:
+
+  ```yaml
+  - run: echo "$BRANCH"
+    env:
+      BRANCH: ${{ github.head_ref }}
+  ```
+
+  The same goes for the `script` input of `actions/github-script`.
+- **Actions are pinned.** An action from another repository needs its full
+  commit ID after `@`, since a tag or branch can be moved to other code.
+- **Some actions are built in.** The runner brings its own checkout,
+  cache, and artifact actions. Any version after `@` works and changes
+  nothing.
+- **Merge requests are `pull_request`.** `merge_request` means the same.
+- **YAML is read strictly.** A key given twice, a merge key (`<<`), and a
+  tag (`!!str`) are errors. `on`, `yes`, and `no` are text.
+- **Values stay as written.** `1.10` in `env` or `with` is the text
+  `1.10`. In a matrix it's the number 1.1, and Slath warns about it.
+- **Text around `${{ }}` in an `if` is an error**, because such a
+  condition is always true.
+
+## Keys
+
+<!-- The rest is generated: SLATH_UPDATE_SNAPSHOTS=1 cargo test -p slath-workflow -->
+
+### `workflow`
+
+| Key | Meaning |
+| --- | --- |
+| `name` | The name shown for its runs; the file's name if missing |
+| `run-name` | A name for each run, with expressions |
+| `on` | What starts it |
+| `env` | Variables for every step of every job |
+| `defaults` | Settings for every script |
+| `permissions` | What the token of every job may do |
+| `concurrency` | Which runs can't run at the same time |
+| `jobs` | The jobs, by ID |
+
+### `on`
+
+| Key | Meaning |
+| --- | --- |
+| `push` | A branch or tag was pushed |
+| `pull_request` | A merge request was opened or changed |
+| `merge_request` | The same as `pull_request` |
+| `workflow_dispatch` | Someone starts it by hand |
+| `schedule` | At fixed times |
+
+Not supported:
+
+- `pull_request_target`: it would run a stranger's changes with this repository's secrets; use `pull_request`
+- `workflow_run`: it would give a stranger's run a way to this repository's secrets; put the jobs into one workflow and connect them with `needs`
+
+### `on.push`
+
+| Key | Meaning |
+| --- | --- |
+| `branches` | Only these branches |
+| `branches-ignore` | All but these branches |
+| `tags` | Only these tags |
+| `tags-ignore` | All but these tags |
+| `paths` | Only if one of these files changed |
+| `paths-ignore` | Unless only these files changed |
+
+### `on.pull_request`
+
+| Key | Meaning |
+| --- | --- |
+| `types` | `opened`, `synchronize`, `reopened` (these three if it's missing), `ready_for_review`, `closed` |
+| `branches` | Only into these branches |
+| `branches-ignore` | Into all but these branches |
+| `paths` | Only if one of these files changed |
+| `paths-ignore` | Unless only these files changed |
+
+### `on.workflow_dispatch`
+
+| Key | Meaning |
+| --- | --- |
+| `inputs` | What the form asks for, by name |
+
+### `on.workflow_dispatch.inputs.<name>`
+
+| Key | Meaning |
+| --- | --- |
+| `type` | `string` (the default), `boolean`, `number`, `choice` |
+| `description` | The label in the form |
+| `required` | Whether it must be filled in |
+| `default` | The value if nothing is given |
+| `options` | The values of a `choice` |
+
+Not supported:
+
+- `deprecationMessage`: it has no meaning for a form
+
+### `on.schedule[*]`
+
+| Key | Meaning |
+| --- | --- |
+| `cron` | Minute, hour, day, month, weekday; in UTC, at most every 5 minutes |
+
+Not supported:
+
+- `timezone`: schedules are in UTC
+
+### `permissions`
+
+| Key | Meaning |
+| --- | --- |
+| `contents` | Commits, branches, and tags; `read` if missing |
+| `statuses` | Statuses of commits; `write` if missing |
+| `issues` | Issues |
+| `pull-requests` | Merge requests |
+| `merge-requests` | The same as `pull-requests` |
+
+Not supported:
+
+- `checks`: use `statuses`
+- `id-token`: signing in to other services with the run's identity comes later
+- `packages`: Slath has no packages
+- `pages`: Slath has no pages
+- `deployments`: Slath has no deployments
+- `actions`: a job can't control runs
+- `attestations`: attestations come later
+- `discussions`: Slath has no discussions
+- `security-events`: Slath takes no security reports from jobs
+
+### `concurrency`
+
+| Key | Meaning |
+| --- | --- |
+| `group` | Of those with the same name, one runs at a time |
+| `cancel-in-progress` | Whether a new one stops the one that runs |
+
+### `defaults`
+
+| Key | Meaning |
+| --- | --- |
+| `run` | `shell` and `working-directory` of every script |
+
+### `defaults.run`
+
+| Key | Meaning |
+| --- | --- |
+| `shell` | `bash` or `sh` |
+| `working-directory` | Where scripts run |
+
+### `jobs.<job>`
+
+| Key | Meaning |
+| --- | --- |
+| `name` | The name shown for it; its ID if missing |
+| `runs-on` | The labels a runner must have |
+| `needs` | The jobs to wait for |
+| `if` | Whether it runs |
+| `strategy` | Runs it several times with different values |
+| `container` | The image its steps run in |
+| `services` | Containers that run beside it, by name |
+| `env` | Variables for every step |
+| `defaults` | Settings for its scripts |
+| `permissions` | What its token may do |
+| `concurrency` | Which jobs can't run at the same time |
+| `outputs` | Values for the jobs that need this one |
+| `timeout-minutes` | When to stop it |
+| `continue-on-error` | Whether the run may succeed although this job fails |
+| `steps` | What it does, in this order |
+
+Not supported:
+
+- `environment`: environments and their protection rules come later
+- `uses`: reusable workflows come later; use a local action (`uses: ./path` in a step)
+- `with`: it belongs to reusable workflows, which come later
+- `secrets`: it belongs to reusable workflows, which come later
+
+### `jobs.<job>.strategy`
+
+| Key | Meaning |
+| --- | --- |
+| `matrix` | Lists of values by name; `include` and `exclude` add and remove combinations |
+| `fail-fast` | Whether one failure cancels the others; `true` if missing |
+| `max-parallel` | How many run at the same time |
+
+### `jobs.<job>.container`
+
+| Key | Meaning |
+| --- | --- |
+| `image` | The image |
+| `env` | Variables inside it |
+
+Not supported:
+
+- `credentials`: sign-in to registries comes later
+- `ports`: a job can't reach the machine it runs on
+- `volumes`: a job can't reach the machine it runs on
+- `options`: a job can't reach the machine it runs on
+
+### `jobs.<job>.services.<name>`
+
+| Key | Meaning |
+| --- | --- |
+| `image` | The image |
+| `env` | Variables inside it |
+| `ports` | Ports the job reaches at `localhost`, such as `5432:5432` |
+| `options` | Only `--health-cmd`, `--health-interval`, `--health-timeout`, `--health-retries`, and `--health-start-period` |
+
+Not supported:
+
+- `credentials`: sign-in to registries comes later
+- `volumes`: a job can't reach the machine it runs on
+
+### `jobs.<job>.steps[*]`
+
+| Key | Meaning |
+| --- | --- |
+| `id` | The name other steps use for its outputs |
+| `name` | The name shown for it |
+| `if` | Whether it runs |
+| `run` | A script; without expressions, which belong in `env` |
+| `shell` | `bash` (the default) or `sh` |
+| `working-directory` | Where the script runs |
+| `uses` | An action: built in, `./path`, or `owner/repo@commit` |
+| `with` | The inputs of the action |
+| `env` | Variables for this step |
+| `continue-on-error` | Whether the job goes on if the step fails |
+| `timeout-minutes` | When to stop it |
+
+## Built-in actions
+
+### `actions/checkout`
+
+| Key | Meaning |
+| --- | --- |
+| `repository` | `namespace/name`; this repository if missing |
+| `ref` | The branch, tag, or commit; the run's commit if missing |
+| `path` | Where to put it in the workspace |
+| `fetch-depth` | How many commits of history; 1 if missing, 0 for all |
+| `fetch-tags` | Whether to fetch tags |
+| `persist-credentials` | Whether later steps can push; `false` if missing |
+
+Not supported:
+
+- `token`: it always uses the job's token
+- `ssh-key`: it always uses the job's token
+- `submodules`: fetch them in a step of their own
+- `lfs`: fetch them in a step of their own
+
+### `actions/cache`
+
+| Key | Meaning |
+| --- | --- |
+| `path` | The files and directories, one per line |
+| `key` | The name of the entry |
+| `restore-keys` | Beginnings of other names to take instead, one per line |
+| `fail-on-cache-miss` | Whether a missing entry is an error |
+| `lookup-only` | Only look whether there's an entry |
+
+### `actions/cache/restore`
+
+| Key | Meaning |
+| --- | --- |
+| `path` | The files and directories, one per line |
+| `key` | The name of the entry |
+| `restore-keys` | Beginnings of other names to take instead, one per line |
+| `fail-on-cache-miss` | Whether a missing entry is an error |
+| `lookup-only` | Only look whether there's an entry |
+
+### `actions/cache/save`
+
+| Key | Meaning |
+| --- | --- |
+| `path` | The files and directories, one per line |
+| `key` | The name of the entry |
+
+### `actions/upload-artifact`
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Its name; `artifact` if missing |
+| `path` | The files and directories, one per line |
+| `if-no-files-found` | `warn` (the default), `error`, or `ignore` |
+| `retention-days` | How long to keep it |
+| `overwrite` | Whether to replace one of the same name |
+| `include-hidden-files` | Whether to take files such as `.env` |
+
+Not supported:
+
+- `compression-level`: the runner chooses it
+
+### `actions/download-artifact`
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Its name; all of the run if missing |
+| `pattern` | Only those with a matching name |
+| `path` | Where to put it in the workspace |
+| `merge-multiple` | Whether to put all into one directory |
+
+Not supported:
+
+- `run-id`: it takes artifacts only from its own run
+- `repository`: it takes artifacts only from its own run
+- `github-token`: it always uses the job's token
+
+## Expressions
+
+What `${{ }}` can use depends on its place. `slath` holds the same as `github`.
+
+| Place | Contexts |
+| --- | --- |
+| `run-name`, `concurrency`, `defaults` | `github`, `slath`, `inputs`, `vars` |
+| `env` of the workflow | `github`, `slath`, `inputs`, `vars`, `secrets` |
+| `if` of a job | `github`, `slath`, `inputs`, `vars`, `needs` |
+| `strategy` | `github`, `slath`, `inputs`, `vars`, `needs` |
+| Other settings of a job | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix` |
+| `env` of a job or container | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix`, `secrets` |
+| Steps and the `outputs` of a job | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix`, `secrets`, `env`, `job`, `runner`, `steps` |
+
+The `if` of a step can use the contexts of a step except `secrets`.
+
+These functions work everywhere: `case`, `contains`, `startsWith`, `endsWith`, `format`, `join`, `toJSON`, `fromJSON`. The `if` of a job or step also has `success`, `failure`, `always`, `cancelled`, and everything in a step has `hashFiles`.

@@ -63,7 +63,7 @@ pub struct Site {
 
 /// The folders whose files are published. Their order on the pages comes
 /// from the contents (`README.md`), not from here.
-pub const SECTIONS: &[&str] = &["start", "user", "admin", "cli", "dev", "api"];
+pub const SECTIONS: &[&str] = &["start", "user", "admin", "ci", "cli", "dev", "api"];
 
 /// The contents: the start page, which lists every page in order.
 const CONTENTS: &str = "README.md";

@@ -3,7 +3,7 @@
 //! The documentation of this version, embedded in the binary and served
 //! at `/-/docs/` to everyone, so an instance without internet access has
 //! all of it. Only the contents (`docs/README.md`), the published folders
-//! (`docs/start`, `docs/user`, `docs/admin`, `docs/cli`, `docs/dev`, with
+//! (`docs/start`, `docs/user`, `docs/admin`, `docs/ci`, `docs/cli`, `docs/dev`, with
 //! their screenshots), the OpenAPI document, and the theme are embedded;
 //! planning documents never are.
 
@@ -27,6 +27,7 @@ use crate::routes::{Access, RouteExt};
 #[include = "*/images/*.png"]
 #[include = "user/*.md"]
 #[include = "admin/*.md"]
+#[include = "ci/*.md"]
 #[include = "cli/*.md"]
 #[include = "cli/*.json"]
 #[include = "dev/*.md"]

@@ -50,6 +50,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 ## Automate
 
+- [Workflow syntax](ci/features.md): what CI workflows can use, and how to
+  check them.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and
   limits.
 - [Webhooks](user/webhooks.md): telling other services what happened.

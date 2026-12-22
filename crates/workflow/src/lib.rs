@@ -7,6 +7,8 @@
 pub mod container;
 pub mod cron;
 pub mod expr;
+#[cfg(test)]
+mod features;
 pub mod job;
 pub mod pattern;
 mod problem;
