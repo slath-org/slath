@@ -23,6 +23,12 @@ pub(crate) const JOB_IF: Scope<'static> = Scope {
     functions: &STATUS,
 };
 
+/// `strategy`, which `matrix` comes from.
+pub(crate) const JOB_START: Scope<'static> = Scope {
+    contexts: &["github", "slath", "inputs", "vars", "needs"],
+    functions: &[],
+};
+
 /// The settings of a job.
 pub(crate) const JOB: Scope<'static> = Scope {
     contexts: &[

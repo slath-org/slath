@@ -3,6 +3,7 @@
 //! Reads whole workflow files.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use slath_workflow::settings::Access;
 use slath_workflow::step::{Action, Shell, Source};
 use slath_workflow::{Options, Setting, Workflow, parse};
 
@@ -296,5 +297,141 @@ jobs:
     assert_eq!(found.len(), expected.len(), "{found:?}");
     for (found, expected) in found.iter().zip(expected) {
         assert!(found.starts_with(expected), "{found}");
+    }
+}
+
+#[test]
+fn a_job_may_have_a_matrix_containers_and_permissions() {
+    let workflow = good(
+        "on: push
+permissions: {contents: write}
+defaults: {run: {shell: sh}}
+concurrency: {group: '${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  a:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [linux, macos]
+        version: ['3.10', 3.9]
+        include: [{os: linux, extra: true}]
+    container: alpine:3
+    services:
+      db:
+        image: postgres:18
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready
+    permissions: read-all
+    concurrency: deploy
+    steps:
+      - run: test
+        if: matrix.extra
+  b:
+    runs-on: x
+    strategy: {matrix: '${{ fromJSON(vars.MATRIX) }}'}
+    steps: [{run: 'x', env: {A: '${{ matrix.anything }}'}}]
+",
+    );
+    let permissions = workflow.permissions.unwrap();
+    assert_eq!(permissions.contents, Access::Write);
+    assert_eq!(permissions.statuses, Access::None);
+    assert_eq!(workflow.defaults.shell, Some(Shell::Sh));
+    let concurrency = workflow.concurrency.unwrap();
+    assert!(matches!(
+        concurrency.cancel_in_progress,
+        Setting::Fixed(true)
+    ));
+    let job = &workflow.jobs[0];
+    assert!(matches!(job.strategy.fail_fast, Setting::Fixed(false)));
+    assert!(matches!(job.strategy.max_parallel, Some(Setting::Fixed(2))));
+    assert_eq!(
+        job.container.as_ref().unwrap().image.fixed(),
+        Some("alpine:3")
+    );
+    let (name, service) = &job.services[0];
+    assert_eq!((name.as_str(), service.ports[0].inside), ("db", 5432));
+    assert_eq!(service.health.as_ref().unwrap().command, "pg_isready");
+    assert_eq!(job.permissions.unwrap().merge_requests, Access::Read);
+    assert_eq!(
+        job.concurrency.as_ref().unwrap().group.fixed(),
+        Some("deploy")
+    );
+}
+
+#[test]
+fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
+    for (setting, problem) in [
+        (
+            "strategy: {matrix: [a]}",
+            "4:24: error: `matrix` must be a mapping",
+        ),
+        (
+            "strategy: {matrix: {}}",
+            "4:24: error: `matrix` needs values",
+        ),
+        (
+            "strategy: {matrix: {a: []}}",
+            "4:28: error: `a` must be a list with at least one",
+        ),
+        (
+            "strategy: {matrix: {a: b}}",
+            "4:28: error: `a` must be a list",
+        ),
+        (
+            "strategy: {matrix: {a: [1], include: [b]}}",
+            "4:42: error: `include` must be a list of",
+        ),
+        (
+            "strategy: {max-parallel: 0}",
+            "4:30: error: `max-parallel` must be a whole number",
+        ),
+        (
+            "container: {image: x, volumes: [a]}",
+            "4:27: error: `volumes` isn't supported",
+        ),
+        (
+            "container: {env: {A: 1}}",
+            "4:16: error: `container` needs `image`",
+        ),
+        (
+            "services: {db: {image: x, options: --privileged}}",
+            "4:40: error: `--privileged`",
+        ),
+        (
+            "services: {db: {image: x, ports: [a]}}",
+            "4:39: error: `a` isn't a port",
+        ),
+        ("services: {db: {}}", "4:20: error: a service needs `image`"),
+        (
+            "permissions: {id-token: write}",
+            "4:19: error: `id-token` isn't supported",
+        ),
+        (
+            "permissions: {contents: all}",
+            "4:29: error: `contents` must be `read`",
+        ),
+        ("permissions: all", "4:18: error: `permissions` must be"),
+        (
+            "concurrency: {cancel-in-progress: true}",
+            "4:18: error: `concurrency` needs `group`",
+        ),
+        (
+            "defaults: {run: {shell: pwsh}}",
+            "4:29: error: `pwsh` isn't supported",
+        ),
+        (
+            "env: {A: '${{ matrix.b }}'}",
+            "4:15: warning: `matrix.b` is always empty",
+        ),
+        (
+            "strategy: {matrix: {a: [1.5, 3.10]}}",
+            "4:34: warning: `3.10` is the number 3.1; write `'3.10'`",
+        ),
+    ] {
+        let job = format!("runs-on: x, steps: [{{run: x}}],\n{setting}");
+        let found = problems(&with_job(&job));
+        assert!(found[0].starts_with(problem), "{setting}: {found:?}");
     }
 }

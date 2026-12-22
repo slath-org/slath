@@ -4,6 +4,7 @@
 //! command line all read it. Nothing here does IO or runs anything.
 #![forbid(unsafe_code)]
 
+pub mod container;
 pub mod cron;
 pub mod expr;
 pub mod job;
@@ -12,7 +13,9 @@ mod problem;
 mod reader;
 pub mod schema;
 mod scopes;
+pub mod settings;
 pub mod step;
+pub mod strategy;
 mod template;
 pub mod trigger;
 mod workflow;

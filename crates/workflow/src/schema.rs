@@ -63,6 +63,9 @@ pub static WORKFLOW: Place = Place {
         yes("run-name", "A name for each run, with expressions"),
         yes("on", "What starts it"),
         yes("env", "Variables for every step of every job"),
+        yes("defaults", "Settings for every script"),
+        yes("permissions", "What the token of every job may do"),
+        yes("concurrency", "Which runs can't run at the same time"),
         yes("jobs", "The jobs, by ID"),
     ],
 };
@@ -152,7 +155,13 @@ pub static JOB: Place = Place {
         yes("runs-on", "The labels a runner must have"),
         yes("needs", "The jobs to wait for"),
         yes("if", "Whether it runs"),
+        yes("strategy", "Runs it several times with different values"),
+        yes("container", "The image its steps run in"),
+        yes("services", "Containers that run beside it, by name"),
         yes("env", "Variables for every step"),
+        yes("defaults", "Settings for its scripts"),
+        yes("permissions", "What its token may do"),
+        yes("concurrency", "Which jobs can't run at the same time"),
         yes("outputs", "Values for the jobs that need this one"),
         yes("timeout-minutes", "When to stop it"),
         yes(
@@ -172,6 +181,107 @@ pub static JOB: Place = Place {
         no(
             "secrets",
             "it belongs to reusable workflows, which come later",
+        ),
+    ],
+};
+
+pub static STRATEGY: Place = Place {
+    name: "jobs.<job>.strategy",
+    keys: &[
+        yes(
+            "matrix",
+            "Lists of values by name; `include` and `exclude` add and remove combinations",
+        ),
+        yes(
+            "fail-fast",
+            "Whether one failure cancels the others; `true` if missing",
+        ),
+        yes("max-parallel", "How many run at the same time"),
+    ],
+};
+
+const NO_HOST: &str = "a job can't reach the machine it runs on";
+
+pub static CONTAINER: Place = Place {
+    name: "jobs.<job>.container",
+    keys: &[
+        yes("image", "The image"),
+        yes("env", "Variables inside it"),
+        no("credentials", "sign-in to registries comes later"),
+        no("ports", NO_HOST),
+        no("volumes", NO_HOST),
+        no("options", NO_HOST),
+    ],
+};
+
+pub static SERVICE: Place = Place {
+    name: "jobs.<job>.services.<name>",
+    keys: &[
+        yes("image", "The image"),
+        yes("env", "Variables inside it"),
+        yes(
+            "ports",
+            "Ports the job reaches at `localhost`, such as `5432:5432`",
+        ),
+        yes(
+            "options",
+            "Only `--health-cmd`, `--health-interval`, `--health-timeout`, \
+             `--health-retries`, and `--health-start-period`",
+        ),
+        no("credentials", "sign-in to registries comes later"),
+        no("volumes", NO_HOST),
+    ],
+};
+
+pub static DEFAULTS: Place = Place {
+    name: "defaults",
+    keys: &[yes(
+        "run",
+        "`shell` and `working-directory` of every script",
+    )],
+};
+
+pub static DEFAULTS_RUN: Place = Place {
+    name: "defaults.run",
+    keys: &[
+        yes("shell", "`bash` or `sh`"),
+        yes("working-directory", "Where scripts run"),
+    ],
+};
+
+pub static CONCURRENCY: Place = Place {
+    name: "concurrency",
+    keys: &[
+        yes("group", "Of those with the same name, one runs at a time"),
+        yes(
+            "cancel-in-progress",
+            "Whether a new one stops the one that runs",
+        ),
+    ],
+};
+
+pub static PERMISSIONS: Place = Place {
+    name: "permissions",
+    keys: &[
+        yes("contents", "Commits, branches, and tags; `read` if missing"),
+        yes("statuses", "Statuses of commits; `write` if missing"),
+        yes("issues", "Issues"),
+        yes("pull-requests", "Merge requests"),
+        yes("merge-requests", "The same as `pull-requests`"),
+        no("checks", "use `statuses`"),
+        no(
+            "id-token",
+            "signing in to other services with the run's identity comes later",
+        ),
+        no("packages", "Slath has no packages"),
+        no("pages", "Slath has no pages"),
+        no("deployments", "Slath has no deployments"),
+        no("actions", "a job can't control runs"),
+        no("attestations", "attestations come later"),
+        no("discussions", "Slath has no discussions"),
+        no(
+            "security-events",
+            "Slath takes no security reports from jobs",
         ),
     ],
 };

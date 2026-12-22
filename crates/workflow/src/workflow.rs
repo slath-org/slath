@@ -5,6 +5,7 @@
 use crate::job::Job;
 use crate::reader::{Options, Reader, Values};
 use crate::schema::WORKFLOW;
+use crate::settings::{Concurrency, Defaults, Permissions};
 use crate::trigger::Triggers;
 use crate::{Problem, Severity, Template, scopes, yaml};
 
@@ -14,6 +15,9 @@ pub struct Workflow {
     pub run_name: Option<Template>,
     pub on: Triggers,
     pub env: Values,
+    pub defaults: Defaults,
+    pub permissions: Option<Permissions>,
+    pub concurrency: Option<Concurrency>,
     pub jobs: Vec<Job>,
 }
 
@@ -68,6 +72,9 @@ impl Workflow {
             env: fields.get("env").map_or_else(Vec::new, |node| {
                 reader.values(node, "`env`", scopes::RUN_ENV)
             }),
+            defaults: Defaults::read(fields, scopes::RUN, reader),
+            permissions: Permissions::read(fields, reader),
+            concurrency: Concurrency::read(fields, scopes::RUN, reader),
             jobs: match fields.get("jobs") {
                 Some(node) => Job::read_all(node, reader),
                 None => {

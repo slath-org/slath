@@ -4,9 +4,12 @@
 
 use std::collections::HashSet;
 
+use crate::container::{Container, Service};
 use crate::reader::{Fields, Reader, Values};
 use crate::schema::JOB;
+use crate::settings::{Concurrency, Defaults, Permissions};
 use crate::step::Step;
+use crate::strategy::Strategy;
 use crate::trigger::is_name;
 use crate::yaml::{Content, Node};
 use crate::{Condition, Position, Setting, Template, scopes};
@@ -24,7 +27,15 @@ pub struct Job {
     /// The IDs of the jobs to wait for.
     pub needs: Vec<String>,
     pub condition: Option<Condition>,
+    pub strategy: Strategy,
+    pub container: Option<Container>,
+    /// Containers beside the job, by name.
+    pub services: Vec<(String, Service)>,
     pub env: Values,
+    pub defaults: Defaults,
+    /// Those of the workflow if it's missing.
+    pub permissions: Option<Permissions>,
+    pub concurrency: Option<Concurrency>,
     pub outputs: Values,
     pub timeout_minutes: Option<Setting<u32>>,
     pub continue_on_error: Option<Setting<bool>>,
@@ -78,7 +89,19 @@ impl Job {
             condition: fields
                 .get("if")
                 .and_then(|n| reader.condition(n, scopes::JOB_IF)),
+            strategy: fields
+                .get("strategy")
+                .map_or_else(Strategy::default, |n| Strategy::read(n, reader)),
+            container: fields
+                .get("container")
+                .and_then(|n| Container::read(n, reader)),
+            services: fields
+                .get("services")
+                .map_or_else(Vec::new, |n| Service::read_all(n, reader)),
             env,
+            defaults: Defaults::read(fields, scopes::JOB, reader),
+            permissions: Permissions::read(fields, reader),
+            concurrency: Concurrency::read(fields, scopes::JOB, reader),
             outputs,
             timeout_minutes: fields
                 .get("timeout-minutes")
@@ -109,6 +132,14 @@ impl Job {
             },
             "no step of this job has that `id`",
         );
+        if let Some(names) = self.strategy.names() {
+            reader.check_references(
+                start,
+                "matrix",
+                |name| names.iter().any(|known| same(known, name)),
+                "this job's `strategy.matrix` has no such name",
+            );
+        }
     }
 }
 
