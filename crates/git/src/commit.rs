@@ -76,7 +76,7 @@ impl RawCommit {
             message: rest.to_vec(),
             has_separator,
         };
-        if commit.header(b"tree").is_none() {
+        if commit.tree().is_none() {
             return Err("commit without tree header");
         }
         Ok(commit)
@@ -106,13 +106,38 @@ impl RawCommit {
         out
     }
 
-    /// The first header with this name.
+    /// The first header with this name; one of Git's own four only where
+    /// Git reads it (see [`RawCommit::own_headers`]).
     #[must_use]
     pub fn header(&self, name: &[u8]) -> Option<&[u8]> {
-        self.headers
+        let own = matches!(name, b"tree" | b"parent" | b"author" | b"committer");
+        let headers = if own {
+            &self.headers[..self.own_headers()]
+        } else {
+            &self.headers[..]
+        };
+        headers
             .iter()
             .find(|h| h.name == name)
             .and_then(|h| h.value.as_deref())
+    }
+
+    /// How many headers from the first are Git's own: the tree, the
+    /// parents right after it, then the author and the committer. Git
+    /// takes a header with one of these names further down for an unknown
+    /// one, and so do we: otherwise a commit would show other parents, and
+    /// with them another diff, than the one people check out.
+    #[must_use]
+    pub fn own_headers(&self) -> usize {
+        let is = |i: usize, name: &[u8]| self.headers.get(i).is_some_and(|h| h.name == name);
+        let mut n = usize::from(is(0, b"tree"));
+        while n > 0 && is(n, b"parent") {
+            n += 1;
+        }
+        for name in [&b"author"[..], b"committer"] {
+            n += usize::from(n > 0 && is(n, name));
+        }
+        n
     }
 
     #[must_use]
@@ -121,7 +146,7 @@ impl RawCommit {
     }
 
     pub fn parents(&self) -> impl Iterator<Item = &[u8]> {
-        self.headers
+        self.headers[..self.own_headers()]
             .iter()
             .filter(|h| h.name == b"parent")
             .filter_map(|h| h.value.as_deref())
@@ -186,6 +211,34 @@ mod tests {
             RawCommit::parse(twice.as_bytes()).unwrap().change_id(),
             None
         );
+    }
+
+    #[test]
+    fn own_headers_count_only_where_git_reads_them() {
+        let other = "1".repeat(40);
+        let raw = format!(
+            "tree {TREE}\nparent {TREE}\nauthor A <a@x> 1 +0000\ncommitter C <c@x> 1 +0000\n\
+             change-id {}\ntree {other}\nparent {other}\nauthor B <b@x> 2 +0000\n\
+             committer D <d@x> 2 +0000\n\nm",
+            "k".repeat(32)
+        );
+        let c = RawCommit::parse(raw.as_bytes()).unwrap();
+        assert_eq!(c.own_headers(), 4);
+        assert_eq!(c.tree(), Some(TREE.as_bytes()));
+        assert_eq!(c.parents().collect::<Vec<_>>(), [TREE.as_bytes()]);
+        assert_eq!(c.header(b"author"), Some(&b"A <a@x> 1 +0000"[..]));
+        assert_eq!(c.header(b"committer"), Some(&b"C <c@x> 1 +0000"[..]));
+        assert_eq!(c.change_id(), Some("k".repeat(32).as_str()));
+        assert_eq!(c.to_bytes(), raw.as_bytes());
+        // A root commit stays one.
+        let root = format!(
+            "tree {TREE}\nauthor A <a@x> 1 +0000\ncommitter C <c@x> 1 +0000\nparent {other}\n\nm"
+        );
+        let c = RawCommit::parse(root.as_bytes()).unwrap();
+        assert_eq!(c.parents().count(), 0);
+        // Git doesn't read a commit that starts with anything else.
+        let late = format!("author A <a@x> 1 +0000\ntree {TREE}\n\nm");
+        assert!(RawCommit::parse(late.as_bytes()).is_err());
     }
 
     #[test]

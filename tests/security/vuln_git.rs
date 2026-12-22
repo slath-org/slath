@@ -410,6 +410,93 @@ fn conf_git_04_fsck_variants_rejected() {
     );
 }
 
+/// Git reads a commit's tree, parents, author, and committer only at the
+/// start of its header; further down, headers with these names mean
+/// nothing. Showing them would show another diff than the one people check
+/// out (Forgejo 17.0.2, 17.0.3).
+#[test]
+fn conf_git_04_late_headers_show_as_git_reads_them() {
+    let s = TestServer::start();
+    let git = GitClient::new();
+    let d = scratch(&git);
+    let p = d.path();
+    let (a, b) = (blob(&git, p, b"a\n"), blob(&git, p, b"b\n"));
+    let one = literal_tree(&git, p, &[("100644", b"a", &a)]);
+    let two = literal_tree(&git, p, &[("100644", b"a", &a), ("100644", b"evil", &b)]);
+    let base = commit(&git, p, &one);
+    let other = commit(&git, p, &two);
+    let who = |n: &str| format!("{n} <{n}@example.org> 1700000000 +0000");
+    let late = format!(
+        "parent {other}\ntree {one}\nauthor {}\ncommitter {}\n",
+        who("late"),
+        who("late")
+    );
+    let url = s.url(&DEMO);
+    git.ok(
+        p,
+        &["push", "-q", &url, &format!("{other}:refs/heads/other")],
+    );
+    let mut c = s.login("alice", PASSWORD);
+    let token = slath_tests::http::create_token(&mut c, "t", &["repo:read"]);
+    for (name, parent) in [
+        ("root", String::new()),
+        ("child", format!("parent {base}\n")),
+    ] {
+        let raw = format!(
+            "tree {two}\n{parent}author {}\ncommitter {}\n{late}\nLate headers\n",
+            who("real"),
+            who("real")
+        );
+        let args = [
+            "hash-object",
+            "-t",
+            "commit",
+            "-w",
+            "--literally",
+            "--stdin",
+        ];
+        let oid = git_stdin(&git, p, &args, raw.as_bytes());
+        git.ok(
+            p,
+            &["push", "-q", &url, &format!("{oid}:refs/heads/{name}")],
+        );
+        let parents = git.ok(p, &["rev-list", "--parents", "-1", &oid]);
+        let parents: Vec<&str> = parents.split_whitespace().skip(1).collect();
+        assert_eq!(parents.len(), usize::from(name == "child"));
+        let files = ["show", "--format=", "--name-only", "--root", &oid];
+        let files = git.ok(p, &files);
+        let files: Vec<&str> = files.lines().collect();
+
+        let path = format!("/api/v1/repos/alice/demo/commits/{oid}");
+        let r = c.api("GET", &path, Some(&token), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        let detail = r.json();
+        assert_eq!(detail["parents"], serde_json::json!(parents), "{name}");
+        assert_eq!(detail["author_name"], "real");
+        assert_eq!(detail["committer_name"], "real");
+        let shown: Vec<&str> = detail["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(shown, files, "{name}");
+
+        let page = c.get(&format!("/alice/demo/commit/{oid}")).body;
+        assert!(page.contains("evil"), "{name}");
+        assert!(
+            !page.contains(&other),
+            "{name} shows a parent it doesn't have"
+        );
+        assert_eq!(page.contains("<dt>Parent"), name == "child");
+        assert!(page.contains("real") && !page.contains("late"), "{name}");
+
+        let diff = c.get(&format!("/alice/demo/commit/{oid}.diff")).body;
+        assert!(diff.contains("diff --git a/evil b/evil"), "{name}: {diff}");
+        assert_eq!(diff.contains("diff --git a/a b/a"), name == "root");
+    }
+}
+
 // --- SSH ----------------------------------------------------------------------
 
 struct SshEnv {

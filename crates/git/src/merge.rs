@@ -119,8 +119,9 @@ fn header(name: &str, value: impl Into<Vec<u8>>) -> Header {
 
 /// A rewritten copy of `c` (rebase): new tree, parents, and committer;
 /// signatures dropped; `change-id` set to `change_id` if given (in place,
-/// or after the committer). Every other header, including unknown ones,
-/// keeps its bytes and order.
+/// or after the committer). Every other header, including unknown ones
+/// (a second tree or parent after the committer is one), keeps its bytes
+/// and order.
 #[must_use]
 pub fn rewrite(
     c: &RawCommit,
@@ -132,8 +133,10 @@ pub fn rewrite(
     let mut headers: Vec<Header> = Vec::with_capacity(c.headers.len() + 1);
     let mut wrote_parents = false;
     let mut wrote_change_id = false;
-    for h in &c.headers {
+    let own = c.own_headers();
+    for (i, h) in c.headers.iter().enumerate() {
         match h.name.as_slice() {
+            b"tree" | b"parent" | b"author" | b"committer" if i >= own => headers.push(h.clone()),
             b"tree" => headers.push(header("tree", tree.as_str())),
             b"parent" => {
                 if !wrote_parents {
@@ -400,6 +403,25 @@ mod tests {
                 "tree {T}\nparent {Q}\nauthor A <a@x> 1 +0000\ncommitter M <m@x> 2 +0000\n\
                  change-id {}\nx-unknown keep me\n\nmsg\n",
                 "k".repeat(32)
+            )
+        );
+    }
+
+    #[test]
+    fn rewrite_replaces_only_the_headers_git_reads() {
+        // Git sees a root commit with an unknown header here.
+        let raw = format!(
+            "tree {T}\nauthor A <a@x> 1 +0000\ncommitter A <a@x> 1 +0000\n\
+             parent {P}\ntree {P}\n\nmsg\n"
+        );
+        let c = RawCommit::parse(raw.as_bytes()).unwrap();
+        let r = rewrite(&c, &oid(T), &[oid(Q)], "M <m@x> 2 +0000", None);
+        assert_eq!(r.parents().collect::<Vec<_>>(), [Q.as_bytes()]);
+        assert_eq!(
+            String::from_utf8(r.to_bytes()).unwrap(),
+            format!(
+                "tree {T}\nparent {Q}\nauthor A <a@x> 1 +0000\ncommitter M <m@x> 2 +0000\n\
+                 parent {P}\ntree {P}\n\nmsg\n"
             )
         );
     }
