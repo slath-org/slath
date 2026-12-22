@@ -18097,6 +18097,13 @@
             ],
             "description": "`ns/name` of the source repository: this repository or a fork in\nits network. `None` once that fork is deleted."
           },
+          "source_waits": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Merge requests from a less visible repository: why new commits\nthere aren't taken over, so that the merge request keeps its current\nrevision. `access_ended`: whoever agreed to publish them can't push\nthere any more; `less_visible`: the source became less visible, and\nnobody has agreed since. Someone who can push there agrees again\nwith `publish_source` when editing the merge request."
+          },
           "state": {
             "type": "string",
             "description": "`open`, `merged`, or `closed`."
@@ -22394,6 +22401,13 @@
               "boolean",
               "null"
             ]
+          },
+          "publish_source": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` agrees that the commits of a less visible source become\nreadable to everyone who can read this repository, for a merge\nrequest with `source_waits`. Only someone who can push to the\nsource can agree."
           },
           "state": {
             "type": [

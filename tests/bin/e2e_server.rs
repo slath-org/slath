@@ -905,6 +905,52 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
     assert_eq!(r.status, 201, "{}", r.body);
 }
 
+/// "Consent fixture": a merge request to alice/contrib from the private
+/// e2e-org/contrib that `e2e-outsider` opened and agreed to publish. They
+/// lost access since, so what alice pushed there isn't taken over.
+fn seed_ended_consent(server: &TestServer, git: &GitClient) {
+    let mut api = server.client();
+    let mut alice = server.login("alice", PASSWORD);
+    let token =
+        slath_tests::http::create_token(&mut alice, "consent", &["repo:write", "mrs:write"]);
+    let mut outsider = server.login("e2e-outsider", PASSWORD);
+    let theirs =
+        slath_tests::http::create_token(&mut outsider, "consent", &["repo:write", "mrs:write"]);
+    let mut call = |method: &str, path: &str, token: &str, body: Option<serde_json::Value>| {
+        let path = format!("/api/v1/repos/{path}");
+        let r = api.api(method, &path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r
+    };
+    let fork = serde_json::json!({"namespace": "e2e-org", "visibility": "private"});
+    call("POST", "alice/contrib/forks", &token, Some(fork));
+    let start = std::time::Instant::now();
+    while call("GET", "e2e-org/contrib/fork", &token, None).json()["state"] != "done" {
+        assert!(start.elapsed().as_secs() < 60, "no fork\n{}", server.log());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let person = "e2e-org/contrib/collaborators/e2e-outsider";
+    let role = serde_json::json!({"role": "write"});
+    call("PUT", person, &token, Some(role));
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    let url = |token: &str| format!("http://git:{token}@{}/e2e-org/contrib.git", server.addr);
+    git.ok(w, &["clone", "-q", &url(&token), "."]);
+    git.ok(w, &["switch", "-q", "-c", "consent"]);
+    let push = |subject: &str, token: &str| {
+        std::fs::write(w.join("consent.md"), format!("{subject}\n")).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", subject]);
+        git.ok(w, &["push", "-q", &url(token), "consent"]);
+    };
+    push("Add what may be read by everyone", &theirs);
+    let mr = serde_json::json!({"source_repo": "e2e-org/contrib", "source_branch": "consent",
+                                "title": "Consent fixture", "publish_source": true});
+    call("POST", "alice/contrib/merge-requests", &theirs, Some(mr));
+    call("DELETE", person, &token, None);
+    push("Hidden from the target", &token);
+}
+
 /// The private repository alice/mono: a Cargo workspace with two members,
 /// one renamed and described in `.slath/projects.toml`, an owner file, and
 /// a required check per project, for the Projects pages and conditional
@@ -1309,6 +1355,7 @@ fn main() {
     timed("outside contribution", || {
         seed_outside_contribution(&server, &git)
     });
+    timed("ended consent", || seed_ended_consent(&server, &git));
     timed("facts", || seed_facts(&server, &git, w, &url));
     timed("projects", || seed_projects(&server, &git));
     timed("org bot fixture", || {

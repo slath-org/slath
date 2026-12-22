@@ -12,6 +12,11 @@ id = "approvals-checked-again"
 severity = "recommended"
 text = "An approval no longer carries over to a version that changes only whitespace or puts the same lines in another place. Versions pushed before the upgrade are checked again in the background, open merge requests first; approvals that had carried over such a version become stale, and the merge request's timeline says so. Ask for another review there."
 
+[[action]]
+id = "source-consent-ends"
+severity = "recommended"
+text = "A merge request from a repository that fewer people can read than its target takes over new commits only while whoever agreed to publish them can push to that repository. Open ones whose opener lost that access, and ones whose source became less visible later, stay at their current revision after the next push until someone who can push to the source agrees on the merge request's page."
+
 [[background_migration]]
 name = "mr_only_rebased"
 impact = "Approvals of earlier revisions don't count in merge requests it hasn't reached yet, and their changes show as updated instead of unchanged"

@@ -1366,6 +1366,15 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             "pencil",
             "stopped allowing edits by maintainers of this repository".to_owned(),
         ),
+        // Agreed again: the source isn't named, since it may have been
+        // renamed since it became private.
+        "source_published" if str_of("source").is_empty() => (
+            "eye",
+            format!(
+                "confirmed that new commits from the source, a {} repository, become readable here",
+                str_of("visibility")
+            ),
+        ),
         "source_published" => (
             "eye",
             format!(
@@ -1581,6 +1590,8 @@ struct MrHeading {
     facts: Option<super::facts::Panel>,
     /// A fork source head push protection held back.
     held: Option<HeldView>,
+    /// New commits in a less visible source aren't taken over.
+    waits: Option<WaitsView>,
     /// `ns/name` of a fork source.
     source_repo: Option<String>,
     /// The viewer may turn edits by maintainers on or off.
@@ -1605,6 +1616,15 @@ struct MrHeading {
     /// The viewer is accountable for a bot's work here and may record
     /// their review of it.
     bot_review: bool,
+}
+
+/// Why new commits in a less visible source aren't taken over.
+struct WaitsView {
+    /// Whoever agreed to publish them can't push to the source any more;
+    /// otherwise nobody has agreed since it became less visible.
+    access_ended: bool,
+    /// The viewer may agree.
+    may_agree: bool,
 }
 
 /// A held-back fork source on the merge request page.
@@ -2139,6 +2159,13 @@ async fn heading(
         Some(id) if id != m.repo_id => state.services.mr_source_name(&m).await?,
         _ => None,
     };
+    let waits = match state.services.source_waits(&m).await? {
+        Some(why) => Some(WaitsView {
+            access_ended: why == slath_service::source_consent::SourceWaits::AccessEnded,
+            may_agree: state.services.may_publish_source(subject, &m).await?,
+        }),
+        None => None,
+    };
     let can_set_edits =
         m.state == "open" && state.services.may_set_maintainer_edits(subject, &m).await;
     let n = m.number;
@@ -2219,6 +2246,7 @@ async fn heading(
         can_set_edits,
         can_hand_over,
         held,
+        waits,
         card,
         perms,
         source_change: source_change(&a.repo, &m),
@@ -4811,6 +4839,19 @@ async fn set_maintainer_edits(
     Ok(Redirect::to(&mr_url(&ns, &repo, n, "")).into_response())
 }
 
+async fn publish_source(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, String)>,
+) -> Result<Response, AppError> {
+    let n = number(&n)?;
+    state
+        .services
+        .publish_source(&s.subject, &ns, &repo, n)
+        .await?;
+    Ok(Redirect::to(&mr_url(&ns, &repo, n, "")).into_response())
+}
+
 async fn restore(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -5487,6 +5528,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/merge-requests/{n}/draft",
             Access::Resource,
             post(set_draft),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/publish-source",
+            Access::Resource,
+            post(publish_source),
         )
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/maintainer-edits",

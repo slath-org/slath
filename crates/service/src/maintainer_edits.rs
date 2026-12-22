@@ -34,7 +34,7 @@ impl Services {
                 Err(ServiceError::NotFound | ServiceError::Forbidden) => continue,
                 Err(e) => return Err(e),
             }
-            if !self.author_can_push(m.author, fork).await? {
+            if !self.user_can_push(m.author, fork).await? {
                 continue;
             }
             out.push((m.source_ref, m.id));
@@ -42,13 +42,14 @@ impl Services {
         Ok(out)
     }
 
-    /// Whether a merge request's author can (still) push to `repo`.
-    async fn author_can_push(
+    /// Whether a user (the author of a merge request, say) can still push
+    /// to `repo`.
+    pub(crate) async fn user_can_push(
         &self,
-        author: Option<slath_core::ids::UserId>,
+        user: Option<slath_core::ids::UserId>,
         repo: RepoId,
     ) -> Result<bool> {
-        let Some(u) = author else {
+        let Some(u) = user else {
             return Ok(false);
         };
         let Some(user) = slath_db::users::get(&self.pool, u).await? else {

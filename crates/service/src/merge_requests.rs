@@ -596,10 +596,10 @@ impl Services {
                 *id.as_uuid(),
                 Some(author),
                 "source_published",
-                &serde_json::json!({
-                    "source": format!("{}/{}", p.repo.namespace, p.repo.name),
-                    "visibility": p.repo.visibility,
-                }),
+                &crate::source_consent::agreed(
+                    Some(&format!("{}/{}", p.repo.namespace, p.repo.name)),
+                    p.repo.visibility,
+                ),
             )
             .await?;
         }
@@ -1363,7 +1363,8 @@ impl Services {
     /// A fork MR's source head, fetched into the target as
     /// `refs/slath/mr/<id>/incoming` (only that commit's history comes
     /// along) once the target's push protection admits it; a head held
-    /// back leaves the previously fetched one. `None` when the source
+    /// back leaves the previously fetched one, and so does a less visible
+    /// source nobody agrees to publish any more. `None` when the source
     /// branch or repository is gone, or nothing was admitted yet.
     async fn fetch_mr_source(
         &self,
@@ -1394,6 +1395,9 @@ impl Services {
                 slath_db::merge_requests::set_source_findings(&self.pool, m.id, None).await?;
             }
             return Ok(Some(head));
+        }
+        if self.source_waits(m).await?.is_some() {
+            return Ok(current);
         }
         // The target's push protection decides before anything is copied.
         if !self.admit_fetch(m, &src_dir, &head).await? {

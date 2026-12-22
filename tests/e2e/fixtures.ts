@@ -184,6 +184,9 @@ export const USERS = {
   alice: { name: "alice", password: "slath test password" },
 } as const;
 
+/** Contributes to alice/contrib from forks. */
+export const OUTSIDER = { name: "e2e-outsider", password: USERS.alice.password } as const;
+
 /** Signs in through the login form. */
 export async function signIn(page: Page, user: { name: string; password: string }): Promise<void> {
   await page.goto("/-/login");

@@ -148,6 +148,21 @@ that (**Make these commits readable here** on the compare page,
 `"publish_source": true` in the API) and notes it in the merge request's
 timeline.
 
+That consent lasts as long as whoever gave it can push to the fork. If
+they lose that access, or their account is suspended, commits pushed to
+the fork from then on aren't copied to the original: the merge request
+stays at its current revision and says so. The same happens when a fork
+becomes less visible than the original after the merge request was
+opened, since nobody agreed to publish its commits. To go on, someone who
+can push to the fork chooses **Agree** on the merge request, or sends this
+through the API, where `source_waits` says why a merge request stands
+still:
+
+```text
+PATCH /api/v1/repos/<owner>/<repo>/merge-requests/<number>
+{"publish_source": true}
+```
+
 The original's push protection checks every push to the branch before
 the merge request takes it over, even if your fork has push protection
 off. If it finds a possible secret, the merge request stays at its

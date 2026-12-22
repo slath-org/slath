@@ -65,6 +65,7 @@ mod reserved_refs;
 mod reviews;
 mod saved_views;
 mod suggestions;
+mod source_consent;
 mod tag_rules;
 mod threads;
 mod tiers;

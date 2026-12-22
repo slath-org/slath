@@ -205,6 +205,13 @@ same way, but you have to rename those yourself.
   earlier revisions don't count. Where branch protection keeps approvals
   whatever changes, nothing changes, except for owners' and accountable
   reviews.
+- **Some merge requests from private forks wait for consent.** Whoever
+  opens a merge request from a repository that fewer people can read
+  agrees to publish its commits. That consent now ends when they can no
+  longer push there, and a fork made less visible after its merge request
+  was opened needs it, too. From the next push to such a fork on, the
+  merge request stays at its current revision and says so, until someone
+  who can push to the fork [agrees on its page](../user/forks.md#merge-requests-from-a-fork).
 
 ### 0.4.0
 

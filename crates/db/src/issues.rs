@@ -469,6 +469,27 @@ pub async fn insert_event(
     Ok(())
 }
 
+/// Who caused the subject's latest event of `kind` (`None` for a deleted
+/// account), and its data.
+pub async fn latest_event(
+    exec: impl PgExecutor<'_>,
+    kind_of_subject: &str,
+    subject: uuid::Uuid,
+    kind: &str,
+) -> Result<Option<(Option<UserId>, Value)>, DbError> {
+    let r = sqlx::query!(
+        "SELECT actor_id, data FROM timeline_events
+          WHERE subject_kind = $1 AND subject_id = $2 AND kind = $3
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+        kind_of_subject,
+        subject,
+        kind,
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(r.map(|r| (r.actor_id.map(UserId::from_uuid), r.data)))
+}
+
 /// Whether the subject already has an event of `kind` whose data contains
 /// `data`.
 pub async fn has_event(

@@ -1,6 +1,7 @@
 {#- A merge request's heading on each of its pages: the path line, the title, its state
-    line, and the actions on the whole merge request; a notice when the
-    latest push was held back; the readiness card. -#}
+    line, and the actions on the whole merge request; notices when the
+    latest push was held back, or the source needs someone's consent; the
+    readiness card. -#}
 {%- let mr_base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests/" ~ h.mr.number %}
 {%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% endcall %}
 <header class="page-head">
@@ -97,6 +98,19 @@
     <li>{{ fd.description }} (<code>{{ fd.rule }}</code>) in {{ fd.place }}: <code>{{ fd.excerpt }}</code>{% if let Some(href) = fd.allow %} · <a href="{{ href }}">Allow</a>{% endif %}</li>
   {%- endfor %}
   </ul>
+  {%- endif %}
+{%- endcall %}
+{%- endif %}
+{%- if let Some(w) = h.waits %}
+{%- call msg::notice("warning") %}
+  <h2>{% call m::icon(ctx, "lock") %}{% endcall %} New commits in the source aren't taken over</h2>
+  <p>Fewer people can read the source repository than this one, {% if w.access_ended %}and whoever agreed to make its commits readable here can no longer push to it{% else %}and nobody has agreed yet to make its new commits readable here{% endif %}. This merge request stays at its current revision{% if !w.may_agree %} until someone who can push to the source agrees on this page{% endif %}.</p>
+  {%- if w.may_agree %}
+  <p>If you agree, everyone who can read this repository can read what is pushed to the source branch, for as long as you can push to it yourself.</p>
+  <form method="post" action="{{ mr_base }}/publish-source">
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    {%- call f::buttons() %}<button type="submit" class="button">Agree<span class="visually-hidden"> and take over new commits</span></button>{% endcall %}
+  </form>
   {%- endif %}
 {%- endcall %}
 {%- endif %}

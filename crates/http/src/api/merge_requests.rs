@@ -63,6 +63,13 @@ pub struct MergeRequest {
     /// held back. It isn't fetched, and the merge request keeps its previous
     /// revision until the findings are removed or allowed.
     pub held_source: Option<HeldSource>,
+    /// Merge requests from a less visible repository: why new commits
+    /// there aren't taken over, so that the merge request keeps its current
+    /// revision. `access_ended`: whoever agreed to publish them can't push
+    /// there any more; `less_visible`: the source became less visible, and
+    /// nobody has agreed since. Someone who can push there agrees again
+    /// with `publish_source` when editing the merge request.
+    pub source_waits: Option<String>,
     /// Head commit of the current revision.
     pub head_oid: Option<String>,
     /// Number of revisions (pushes that changed the source).
@@ -165,10 +172,12 @@ fn mr_json(
     m: slath_db::merge_requests::MergeRequest,
     html: String,
     (source_repo, change_source): (Option<String>, bool),
+    source_waits: Option<slath_service::source_consent::SourceWaits>,
     auto_merge: Option<slath_db::merge_requests::AutoMerge>,
     accountable: slath_service::accountable::Accountable,
 ) -> MergeRequest {
     MergeRequest {
+        source_waits: source_waits.map(|w| w.as_str().to_owned()),
         accountable: accountable_json(accountable),
         change_source,
         untrusted_content: true,
@@ -218,12 +227,14 @@ pub(crate) async fn render(
         .await?;
     let source = state.services.mr_source_name(&m).await?;
     let change_source = state.services.is_change_source(&m).await?;
+    let source_waits = state.services.source_waits(&m).await?;
     let auto_merge = state.services.mr_auto_merge(&m).await?;
     let accountable = state.services.accountable(&m).await?;
     Ok(mr_json(
         m,
         html,
         (source, change_source),
+        source_waits,
         auto_merge,
         accountable,
     ))
@@ -454,6 +465,11 @@ pub struct UpdateMergeRequest {
     /// Fork merge requests: let writers of this repository push to the
     /// source branch. Only someone who can push to the source may change it.
     pub allow_maintainer_edits: Option<bool>,
+    /// `true` agrees that the commits of a less visible source become
+    /// readable to everyone who can read this repository, for a merge
+    /// request with `source_waits`. Only someone who can push to the
+    /// source can agree.
+    pub publish_source: Option<bool>,
 }
 
 /// Edits, closes or reopens, or marks a merge request draft or ready
@@ -488,6 +504,12 @@ pub async fn update_mr(
         state
             .services
             .set_maintainer_edits(&s, &ns, &repo, number, allow)
+            .await?;
+    }
+    if b.publish_source == Some(true) {
+        state
+            .services
+            .publish_source(&s, &ns, &repo, number)
             .await?;
     }
     if let Some(st) = b.state.as_deref() {

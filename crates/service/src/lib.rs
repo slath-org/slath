@@ -91,6 +91,7 @@ pub mod secrets;
 pub mod sensitive_paths;
 pub mod sessions;
 pub mod settings;
+pub mod source_consent;
 pub mod stars;
 pub mod statuses;
 pub mod suggestions;
