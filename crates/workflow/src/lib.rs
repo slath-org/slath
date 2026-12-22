@@ -19,6 +19,6 @@ mod workflow;
 pub mod yaml;
 
 pub use problem::{Position, Problem, Severity};
-pub use reader::{Setting, Values};
+pub use reader::{Options, Setting, Values};
 pub use template::{Condition, Template};
 pub use workflow::{Parsed, Workflow, parse};

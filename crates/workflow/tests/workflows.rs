@@ -3,17 +3,17 @@
 //! Reads whole workflow files.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use slath_workflow::step::{Action, Shell};
-use slath_workflow::{Setting, Workflow, parse};
+use slath_workflow::step::{Action, Shell, Source};
+use slath_workflow::{Options, Setting, Workflow, parse};
 
 fn problems(text: &str) -> Vec<String> {
-    let parsed = parse(text);
+    let parsed = parse(text, &Options::default());
     parsed.problems.iter().map(ToString::to_string).collect()
 }
 
 fn good(text: &str) -> Workflow {
     assert_eq!(problems(text), [""; 0], "{text}");
-    parse(text).workflow.unwrap()
+    parse(text, &Options::default()).workflow.unwrap()
 }
 
 /// A workflow with these lines in its only job, from line 3.
@@ -32,55 +32,79 @@ fn with_step(lines: &str) -> String {
     format!("{head}{}", lines.collect::<String>())
 }
 
+const PINNED: &str = "0123456789abcdef0123456789abcdef01234567";
+
 #[test]
 fn a_usual_workflow_is_read() {
-    let workflow = good(
+    let workflow = good(&format!(
         "name: CI
 on:
   push:
     branches: [main]
   pull_request:
-env: {RUST_BACKTRACE: 1, EMPTY: }
+env: {{RUST_BACKTRACE: 1, EMPTY: }}
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      version: ${{ steps.version.outputs.value }}
+      version: ${{{{ steps.version.outputs.value }}}}
     steps:
+      - uses: actions/checkout@v6
+        with: {{fetch-depth: 0}}
       - id: version
         run: |
           echo \"value=1.0\" >> \"$GITHUB_OUTPUT\"
         shell: sh
-      - run: make scan
+      - uses: tools/scan/deep@{PINNED}
         if: always()
   release:
     needs: test
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux]
-    continue-on-error: ${{ vars.LAX == 'yes' }}
+    continue-on-error: ${{{{ vars.LAX == 'yes' }}}}
     steps:
-      - run: make release
+      - uses: ./.slath/actions/release/
         env:
-          VERSION: ${{ needs.test.outputs.version }}
-",
-    );
+          VERSION: ${{{{ needs.test.outputs.version }}}}
+"
+    ));
     assert_eq!(workflow.env[0].1.fixed(), Some("1"));
     assert_eq!(workflow.env[1].1.fixed(), Some(""));
     let [test, release] = &workflow.jobs[..] else {
         panic!("not two jobs")
     };
     assert!(matches!(test.timeout_minutes, Some(Setting::Fixed(30))));
-    let Action::Run { script, shell, .. } = &test.steps[0].action;
+    let Action::Use { action, with } = &test.steps[0].action else {
+        panic!("not an action")
+    };
+    assert_eq!(*action, Source::BuiltIn("actions/checkout"));
+    assert_eq!(with[0].1.fixed(), Some("0"));
+    let Action::Run { script, shell, .. } = &test.steps[1].action else {
+        panic!("not a script")
+    };
     assert_eq!(script, "echo \"value=1.0\" >> \"$GITHUB_OUTPUT\"\n");
     assert_eq!(*shell, Some(Shell::Sh));
-    assert!(test.steps[1].condition.as_ref().unwrap().checks_status);
+    let Action::Use { action, .. } = &test.steps[2].action else {
+        panic!("not an action")
+    };
+    let remote = Source::Remote {
+        repository: "tools/scan".into(),
+        path: "deep".into(),
+        commit: PINNED.into(),
+    };
+    assert_eq!(*action, remote);
+    assert!(test.steps[2].condition.as_ref().unwrap().checks_status);
     assert_eq!(release.needs, ["test"]);
     assert_eq!(release.runs_on.len(), 2);
     assert!(matches!(
         release.continue_on_error,
         Some(Setting::Computed(_))
     ));
+    let Action::Use { action, .. } = &release.steps[0].action else {
+        panic!("not an action")
+    };
+    assert_eq!(*action, Source::Local(".slath/actions/release".into()));
 }
 
 #[test]
@@ -90,6 +114,49 @@ fn conf_ci_07_scripts_cannot_contain_expressions() {
     assert_eq!(found.len(), 2);
     assert!(found[0].starts_with("9:1: error: `run` can't contain `${{ }}`"));
     assert!(found[0].contains("`env`"), "{found:?}");
+    let script = format!(
+        "uses: actions/github-script@{PINNED}\nwith:\n  script: return '${{{{ github.actor }}}}'"
+    );
+    let found = problems(&with_step(&script));
+    assert!(
+        found[0].starts_with("9:27: error: `script` can't contain"),
+        "{found:?}"
+    );
+    // Other inputs, and other actions, aren't scripts.
+    good(&with_step(&script.replace("github-script", "other")));
+    good(&with_step(&script.replace("script: ", "scripts: ")));
+}
+
+#[test]
+fn conf_ci_07_actions_are_pinned() {
+    let short = &PINNED[..39];
+    for version in [
+        "@v4",
+        "@main",
+        "",
+        &format!("@{short}"),
+        &format!("@{short}G"),
+    ] {
+        let found = problems(&with_step(&format!("uses: tools/scan{version}")));
+        assert_eq!(found.len(), 1);
+        assert!(found[0].contains("full commit ID"), "{found:?}");
+        assert!(found[0].contains("slath ci pin"), "{found:?}");
+    }
+    for uses in [
+        "./../x",
+        "./a//b",
+        "./a/./b",
+        "scan",
+        "/x@v1",
+        "docker://alpine",
+        "a/b/../c@v1",
+    ] {
+        assert_eq!(
+            problems(&with_step(&format!("uses: {uses}"))).len(),
+            1,
+            "{uses}"
+        );
+    }
 }
 
 #[test]
@@ -147,7 +214,16 @@ fn conf_ci_05_jobs_every_mistake_is_reported_where_it_is() {
 #[test]
 fn conf_ci_05_steps_every_mistake_is_reported_where_it_is() {
     for (step, problem) in [
-        ("name: x", "7:9: error: a step needs `run`"),
+        ("name: x", "7:9: error: a step needs `run` or `uses`"),
+        ("run: x\nuses: ./x", "8:15: error: a step has either"),
+        (
+            "run: x\nwith: {a: 1}",
+            "8:15: error: `with` works only together with `uses`",
+        ),
+        (
+            "uses: ./x\nshell: sh",
+            "8:16: error: `shell` works only together with `run`",
+        ),
         (
             "run: x\nshell: python",
             "8:16: error: `python` isn't supported",
@@ -164,6 +240,14 @@ fn conf_ci_05_steps_every_mistake_is_reported_where_it_is() {
         (
             "run: x\nworking_directory: x",
             "8:9: error: `jobs.<job>.steps[*]` doesn't know `working_directory`; did you mean `working-directory`?",
+        ),
+        (
+            "uses: actions/checkout@v6\nwith: {lfs: true}",
+            "8:16: error: `lfs` isn't supported in `actions/checkout`",
+        ),
+        (
+            "uses: Actions/Cache/restore@v5\nwith: {paths: x}",
+            "8:16: error: `actions/cache/restore` doesn't know `paths`; did you mean `path`?",
         ),
     ] {
         let found = problems(&with_step(step));
@@ -201,7 +285,7 @@ jobs:
       - {id: one, run: x}
       - {if: steps.One.outcome && steps.two.outcome, run: x}
 ";
-    let parsed = parse(text);
+    let parsed = parse(text, &Options::default());
     assert!(parsed.workflow.is_some());
     let found = problems(text);
     let expected = [

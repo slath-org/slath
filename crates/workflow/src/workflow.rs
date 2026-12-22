@@ -3,7 +3,7 @@
 //! A workflow file as a whole.
 
 use crate::job::Job;
-use crate::reader::{Reader, Values};
+use crate::reader::{Options, Reader, Values};
 use crate::schema::WORKFLOW;
 use crate::trigger::Triggers;
 use crate::{Problem, Severity, Template, scopes, yaml};
@@ -28,7 +28,7 @@ pub struct Parsed {
 
 /// Reads a workflow file. Whatever Slath doesn't support is an error with
 /// its place, so a workflow never runs differently from what it says.
-pub fn parse(text: &str) -> Parsed {
+pub fn parse(text: &str, options: &Options) -> Parsed {
     let root = match yaml::read(text) {
         Ok(root) => root,
         Err(problems) => {
@@ -38,7 +38,10 @@ pub fn parse(text: &str) -> Parsed {
             };
         }
     };
-    let mut reader = Reader::default();
+    let mut reader = Reader {
+        options: options.clone(),
+        ..Reader::default()
+    };
     let workflow = Workflow::read(&root, &mut reader);
     let mut problems = reader.problems;
     problems.sort_by_key(|problem| problem.at);
@@ -90,7 +93,7 @@ mod tests {
     use super::*;
 
     fn parsed(text: &str) -> Parsed {
-        parse(text)
+        parse(text, &Options::default())
     }
 
     #[test]

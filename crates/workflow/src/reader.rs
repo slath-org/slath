@@ -10,9 +10,26 @@ use crate::{Condition, Position, Problem, Template};
 
 #[derive(Default)]
 pub(crate) struct Reader {
+    pub options: Options,
     pub problems: Vec<Problem>,
     /// Every `context.name` in an expression read so far.
     pub references: Vec<Reference>,
+}
+
+/// What the instance decides about workflows.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// Inputs that an action runs as a script, as action and input. Like
+    /// `run`, they can't contain expressions.
+    pub script_inputs: Vec<(String, String)>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            script_inputs: vec![("actions/github-script".into(), "script".into())],
+        }
+    }
 }
 
 /// An expression reads `context.name`.

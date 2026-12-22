@@ -3,7 +3,7 @@
 //! The steps of a job.
 
 use crate::reader::{Fields, Reader, Values};
-use crate::schema::STEP;
+use crate::schema::{ACTIONS, STEP};
 use crate::trigger::is_name;
 use crate::yaml::Node;
 use crate::{Condition, Position, Setting, Template, scopes};
@@ -28,12 +28,31 @@ pub enum Action {
         shell: Option<Shell>,
         working_directory: Option<Template>,
     },
+    Use {
+        action: Source,
+        with: Values,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
     Bash,
     Sh,
+}
+
+/// Where an action comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// The runner brings it along; one of the names in [`ACTIONS`].
+    BuiltIn(&'static str),
+    /// A directory of the workspace, without the `./`.
+    Local(String),
+    /// A repository at exactly this commit, and a directory in it.
+    Remote {
+        repository: String,
+        path: String,
+        commit: String,
+    },
 }
 
 impl Step {
@@ -96,17 +115,43 @@ impl Step {
 
 impl Action {
     fn read(at: Position, fields: Fields, reader: &mut Reader) -> Option<Self> {
-        let Some(script) = fields.get("run") else {
-            reader.error(at, "a step needs `run`");
-            return None;
-        };
-        Some(Self::Run {
-            script: read_script(script, "`run`", reader)?,
-            shell: fields.get("shell").and_then(|n| Shell::read(n, reader)),
-            working_directory: fields
-                .get("working-directory")
-                .and_then(|n| reader.template(n, "`working-directory`", scopes::STEP)),
-        })
+        match (fields.get("run"), fields.get("uses")) {
+            (Some(script), None) => {
+                refuse(fields, &["with"], "`uses`", reader);
+                Some(Self::Run {
+                    script: read_script(script, "`run`", reader)?,
+                    shell: fields.get("shell").and_then(|n| Shell::read(n, reader)),
+                    working_directory: fields
+                        .get("working-directory")
+                        .and_then(|n| reader.template(n, "`working-directory`", scopes::STEP)),
+                })
+            }
+            (None, Some(uses)) => {
+                refuse(fields, &["shell", "working-directory"], "`run`", reader);
+                let action = Source::read(uses, reader)?;
+                let with = fields
+                    .get("with")
+                    .map_or_else(Vec::new, |node| read_inputs(node, &action, reader));
+                Some(Self::Use { action, with })
+            }
+            (Some(_), Some(uses)) => {
+                reader.error(uses.at, "a step has either `run` or `uses`, not both");
+                None
+            }
+            (None, None) => {
+                reader.error(at, "a step needs `run` or `uses`");
+                None
+            }
+        }
+    }
+}
+
+fn refuse(fields: Fields, names: &[&str], with: &str, reader: &mut Reader) {
+    for name in names {
+        if let Some(node) = fields.get(name) {
+            let message = format!("`{name}` works only together with {with}");
+            reader.error(node.at, message);
+        }
     }
 }
 
@@ -143,4 +188,107 @@ impl Shell {
             }
         }
     }
+}
+
+fn read_inputs(node: &Node, action: &Source, reader: &mut Reader) -> Values {
+    let scripts: Vec<String> = match action {
+        Source::BuiltIn(name) => {
+            if let Some(place) = ACTIONS.iter().find(|place| place.name == *name) {
+                reader.fields(node, place);
+            }
+            Vec::new()
+        }
+        Source::Local(_) => Vec::new(),
+        Source::Remote {
+            repository, path, ..
+        } => {
+            let name = format!("{repository}/{path}");
+            let name = name.trim_end_matches('/');
+            let inputs = reader.options.script_inputs.iter();
+            inputs
+                .filter(|(action, _)| action.eq_ignore_ascii_case(name))
+                .map(|(_, input)| input.clone())
+                .collect()
+        }
+    };
+    if !scripts.is_empty() {
+        for (key, node) in reader.entries(node, "`with`") {
+            if scripts.iter().any(|s| s.eq_ignore_ascii_case(&key.name)) {
+                read_script(node, &format!("`{}`", key.name), reader);
+            }
+        }
+    }
+    reader.values(node, "`with`", scopes::STEP)
+}
+
+impl Source {
+    fn read(node: &Node, reader: &mut Reader) -> Option<Self> {
+        let text = reader.text(node, "`uses`")?;
+        match Self::parse(text) {
+            Ok(source) => Some(source),
+            Err(problem) => {
+                reader.error(node.at, format!("`{text}`: {problem}"));
+                None
+            }
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, String> {
+        if let Some(path) = text.strip_prefix("./") {
+            let path = path.trim_end_matches('/');
+            if !is_inside(path) {
+                return Err("the path has to stay inside the repository".into());
+            }
+            return Ok(Self::Local(path.to_owned()));
+        }
+        if text.starts_with("docker://") {
+            return Err(
+                "images as actions aren't supported; set `container` for the job, \
+                 or run the program in a script"
+                    .into(),
+            );
+        }
+        let (name, version) = match text.split_once('@') {
+            Some((name, version)) => (name, Some(version)),
+            None => (text, None),
+        };
+        // The runner's own actions come with the runner, whatever version
+        // a workflow names.
+        if let Some(place) = ACTIONS.iter().find(|a| a.name.eq_ignore_ascii_case(name)) {
+            return Ok(Self::BuiltIn(place.name));
+        }
+        let mut parts = name.splitn(3, '/');
+        let (Some(owner), Some(repository)) = (parts.next(), parts.next()) else {
+            return Err("use `./path`, or `owner/repository@commit`".into());
+        };
+        let path = parts.next().unwrap_or_default().trim_end_matches('/');
+        if [owner, repository].iter().any(|p| p.is_empty()) || !is_inside(path) {
+            return Err("use `./path`, or `owner/repository@commit`".into());
+        }
+        match version {
+            Some(commit) if is_commit(commit) => Ok(Self::Remote {
+                repository: format!("{owner}/{repository}"),
+                path: path.to_owned(),
+                commit: commit.to_owned(),
+            }),
+            _ => Err(
+                "name the full commit ID after `@`, since a tag or branch can be moved; \
+                 `slath ci pin` looks it up"
+                    .into(),
+            ),
+        }
+    }
+}
+
+/// A path without a way out; the empty path is the top directory.
+fn is_inside(path: &str) -> bool {
+    path.is_empty()
+        || path
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', '\0']))
+}
+
+/// A full SHA-1 or SHA-256 commit ID.
+fn is_commit(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }

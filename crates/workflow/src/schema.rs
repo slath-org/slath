@@ -201,3 +201,106 @@ pub static STEP: Place = Place {
         yes("timeout-minutes", "When to stop it"),
     ],
 };
+
+/// The actions the runner brings along, with the inputs they know.
+pub static ACTIONS: [&Place; 6] = [
+    &CHECKOUT,
+    &CACHE,
+    &CACHE_RESTORE,
+    &CACHE_SAVE,
+    &UPLOAD_ARTIFACT,
+    &DOWNLOAD_ARTIFACT,
+];
+
+static CHECKOUT: Place = Place {
+    name: "actions/checkout",
+    keys: &[
+        yes("repository", "`namespace/name`; this repository if missing"),
+        yes(
+            "ref",
+            "The branch, tag, or commit; the run's commit if missing",
+        ),
+        yes("path", "Where to put it in the workspace"),
+        yes(
+            "fetch-depth",
+            "How many commits of history; 1 if missing, 0 for all",
+        ),
+        yes("fetch-tags", "Whether to fetch tags"),
+        yes(
+            "persist-credentials",
+            "Whether later steps can push; `false` if missing",
+        ),
+        no("token", "it always uses the job's token"),
+        no("ssh-key", "it always uses the job's token"),
+        no("submodules", "fetch them in a step of their own"),
+        no("lfs", "fetch them in a step of their own"),
+    ],
+};
+
+const CACHE_PATH: Key = yes("path", "The files and directories, one per line");
+const CACHE_KEY: Key = yes("key", "The name of the entry");
+const CACHE_FALLBACKS: Key = yes(
+    "restore-keys",
+    "Beginnings of other names to take instead, one per line",
+);
+const CACHE_REQUIRED: Key = yes("fail-on-cache-miss", "Whether a missing entry is an error");
+const CACHE_LOOKUP: Key = yes("lookup-only", "Only look whether there's an entry");
+
+static CACHE: Place = Place {
+    name: "actions/cache",
+    keys: &[
+        CACHE_PATH,
+        CACHE_KEY,
+        CACHE_FALLBACKS,
+        CACHE_REQUIRED,
+        CACHE_LOOKUP,
+    ],
+};
+
+static CACHE_RESTORE: Place = Place {
+    name: "actions/cache/restore",
+    keys: &[
+        CACHE_PATH,
+        CACHE_KEY,
+        CACHE_FALLBACKS,
+        CACHE_REQUIRED,
+        CACHE_LOOKUP,
+    ],
+};
+
+static CACHE_SAVE: Place = Place {
+    name: "actions/cache/save",
+    keys: &[CACHE_PATH, CACHE_KEY],
+};
+
+static UPLOAD_ARTIFACT: Place = Place {
+    name: "actions/upload-artifact",
+    keys: &[
+        yes("name", "Its name; `artifact` if missing"),
+        yes("path", "The files and directories, one per line"),
+        yes(
+            "if-no-files-found",
+            "`warn` (the default), `error`, or `ignore`",
+        ),
+        yes("retention-days", "How long to keep it"),
+        yes("overwrite", "Whether to replace one of the same name"),
+        yes(
+            "include-hidden-files",
+            "Whether to take files such as `.env`",
+        ),
+        no("compression-level", "the runner chooses it"),
+    ],
+};
+
+static DOWNLOAD_ARTIFACT: Place = Place {
+    name: "actions/download-artifact",
+    keys: &[
+        yes("name", "Its name; all of the run if missing"),
+        yes("pattern", "Only those with a matching name"),
+        yes("path", "Where to put it in the workspace"),
+        yes("merge-multiple", "Whether to put all into one directory"),
+        no("run-id", "it takes artifacts only from its own run"),
+        no("repository", "it takes artifacts only from its own run"),
+        no("github-token", "it always uses the job's token"),
+    ],
+};
