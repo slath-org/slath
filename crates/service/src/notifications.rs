@@ -887,11 +887,13 @@ impl Services {
         if text.is_empty() {
             return Ok(Vec::new());
         }
-        let html = slath_markup::render_with_refs(
-            text,
-            slath_markup::MarkdownOptions::default(),
-            Some(ctx),
-        );
+        let html = match self.render_with_refs(text, Some(ctx)).await {
+            Ok(html) => html,
+            Err(e) => {
+                tracing::error!(error = %e, "rendering a text for its mentions failed");
+                return Ok(Vec::new());
+            }
+        };
         let mut out = Vec::new();
         for r in slath_markup::refs::references(&html)
             .into_iter()

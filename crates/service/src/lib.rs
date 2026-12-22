@@ -144,6 +144,8 @@ pub struct Services {
     /// Image decodes running at once (`limits.image_max_concurrent`); each
     /// may allocate up to eight bytes per allowed pixel.
     pub image_decodes: Arc<tokio::sync::Semaphore>,
+    /// Documents rendering at once: one per CPU core.
+    renders: Arc<tokio::sync::Semaphore>,
     /// Push protection's rules (built-in plus the configuration's).
     pub scan_rules: Arc<slath_core::secret_scan::RuleSet>,
     /// The names of all bots, cached.
@@ -187,6 +189,43 @@ impl Services {
             .map_err(ServiceError::internal)
     }
 
+    /// Renders a document on the blocking pool, so that requests are served
+    /// meanwhile, and at most one per CPU core at once; the others wait
+    /// their turn. A document keeps its turn until it's done, also when
+    /// nobody waits for it any more.
+    pub async fn render_document<T: Send + 'static>(
+        &self,
+        f: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T> {
+        let turn = Arc::clone(&self.renders)
+            .acquire_owned()
+            .await
+            .map_err(ServiceError::internal)?;
+        tokio::task::spawn_blocking(move || {
+            let out = f();
+            drop(turn);
+            out
+        })
+        .await
+        .map_err(ServiceError::internal)
+    }
+
+    /// Markdown rendered with reference markers, from the cache if it has
+    /// it (see [`slath_markup::render_with_refs`]).
+    pub(crate) async fn render_with_refs(
+        &self,
+        src: &str,
+        ctx: Option<&slath_markup::refs::RefContext>,
+    ) -> Result<Arc<str>> {
+        let opts = self.markdown_options();
+        if let Some(html) = slath_markup::rendered_with_refs(src, &opts, ctx) {
+            return Ok(html);
+        }
+        let (src, ctx) = (src.to_owned(), ctx.cloned());
+        self.render_document(move || slath_markup::render_with_refs(&src, opts, ctx.as_ref()))
+            .await
+    }
+
     /// How the configuration says documents are rendered, without diagrams.
     #[must_use]
     pub fn markdown_options(&self) -> slath_markup::MarkdownOptions {
@@ -228,8 +267,10 @@ impl Services {
         let image_decodes = Arc::new(tokio::sync::Semaphore::new(
             config.limits.image_max_concurrent.max(1),
         ));
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         Self {
             image_decodes,
+            renders: Arc::new(tokio::sync::Semaphore::new(cores)),
             facts_cache: Arc::default(),
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),

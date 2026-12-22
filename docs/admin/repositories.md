@@ -496,7 +496,9 @@ ambiguous.
   limits too, so that no document can hold the server up. Quotes, lists,
   and other markup nested deeper than `limits.markdown_max_nesting` (100)
   keep only their text, and a document whose HTML would be larger than
-  `limits.markdown_max_html_bytes` (4 MiB) is shown as its source.
+  `limits.markdown_max_html_bytes` (4 MiB) is shown as its source. At most
+  as many documents as the host has CPU cores are rendered at once; the
+  others wait their turn. Previews need a signed-in person.
 
 ### Search
 

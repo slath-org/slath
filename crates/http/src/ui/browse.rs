@@ -356,8 +356,8 @@ fn doc_kind(name: &str) -> Option<DocKind> {
 }
 
 /// A document rendered as sanitized HTML, its Mermaid diagrams drawn,
-/// within two seconds plus the time its diagrams may take; `None` past
-/// them.
+/// within two seconds plus the time its diagrams may take, waiting for its
+/// turn included; `None` past them.
 async fn render_document(
     state: &AppState,
     kind: DocKind,
@@ -378,7 +378,7 @@ async fn render_document(
     };
     let rendered = tokio::time::timeout(
         budget,
-        tokio::task::spawn_blocking(move || match kind {
+        state.services.render_document(move || match kind {
             DocKind::Markdown => slath_markup::render_markdown_at(&text, opts, base.as_ref()),
             DocKind::Rst => slath_markup::rst::render_rst_at(&text, opts, base.as_ref()),
         }),

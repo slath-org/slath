@@ -15,6 +15,7 @@ mod auth;
 mod bot_stop;
 mod bots;
 mod browse;
+mod costs;
 mod email;
 mod emails;
 mod git;

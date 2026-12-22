@@ -13,7 +13,7 @@ use slath_core::authz::Action;
 use slath_markup::refs::RefContext;
 
 use crate::AppState;
-use crate::auth::{MaybeSession, RequireSession, form_pairs};
+use crate::auth::{RequireSession, form_pairs};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
@@ -28,10 +28,11 @@ struct PreviewQuery {
 }
 
 /// `POST /-/ui/markdown/preview`: renders the posted text as the server
-/// will show it to the viewer.
+/// will show it to the viewer. Only for people who are signed in: nobody
+/// else can write a text, and rendering takes time.
 async fn preview(
     State(state): State<AppState>,
-    session: MaybeSession,
+    RequireSession(session): RequireSession,
     Query(q): Query<PreviewQuery>,
     body: Bytes,
 ) -> Result<Response, AppError> {
@@ -53,7 +54,7 @@ async fn preview(
             "Text too long",
         ));
     }
-    let subject = session.subject();
+    let subject = session.subject;
     // References resolve against the repository only if the viewer can read it.
     let rc = match q.repo.split_once('/') {
         Some((ns, repo)) => state
@@ -98,6 +99,6 @@ async fn set_mode(
 pub fn router() -> Router<AppState> {
     use axum::routing::post;
     Router::new()
-        .route_as("/-/ui/markdown/preview", Access::Public, post(preview))
+        .route_as("/-/ui/markdown/preview", Access::Account, post(preview))
         .route_as("/-/settings/editor-mode", Access::Account, post(set_mode))
 }

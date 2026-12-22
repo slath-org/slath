@@ -118,11 +118,9 @@ impl Services {
             ns: a.repo.namespace.clone(),
             repo: a.repo.name.clone(),
         };
-        let html = slath_markup::render_with_refs(
-            body,
-            slath_markup::MarkdownOptions::default(),
-            Some(&ctx),
-        );
+        let Ok(html) = self.render_with_refs(body, Some(&ctx)).await else {
+            return;
+        };
         for r in slath_markup::refs::references(&html) {
             let Some((target, kind, id, number)) = self.referenced_item(subject, &r).await else {
                 continue;

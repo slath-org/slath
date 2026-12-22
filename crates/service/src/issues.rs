@@ -570,7 +570,7 @@ impl Services {
         ctx: Option<&RefContext>,
         src: &str,
     ) -> Result<String> {
-        let html = slath_markup::render_with_refs(src, self.markdown_options(), ctx);
+        let html = self.render_with_refs(src, ctx).await?;
         let refs = slath_markup::refs::references(&html);
         if refs.is_empty() {
             return Ok(html.to_string());
