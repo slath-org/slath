@@ -8,11 +8,7 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-    # Marvin attack on RSA private-key operations. The rsa crate comes in through
-    # webauthn-rs, which only verifies RS256 signatures with public keys.
-    { id = "RUSTSEC-2023-0071", reason = "rsa is used only to verify WebAuthn signatures (public-key operations)" },
-]
+ignore = []
 
 [licenses]
 version = 2

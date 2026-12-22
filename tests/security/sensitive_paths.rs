@@ -150,6 +150,50 @@ fn conf_agent_11_bots_cannot_push_changes_to_sensitive_paths() {
     git.ok(w, &["push", "-q", &bot, "agent/ok"]);
 }
 
+/// Names that Git quotes in its output, or that aren't text, are matched
+/// as they are (Gitea GHSA-w87g-xmrp-86v2).
+#[test]
+fn conf_agent_11_unusual_names_are_sensitive_too() {
+    use std::os::unix::ffi::OsStrExt;
+    let s = TestServer::start();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path();
+    let bot = setup(&s, w);
+    let names: [&[u8]; 9] = [
+        b"a \"quoted\".yml",
+        b"back\\slash.yml",
+        b"tab\there.yml",
+        b"line\nbreak.yml",
+        b"carriage\rreturn.yml",
+        "\u{fc}ml\u{e4}ut.yml".as_bytes(),
+        b"not-\xff-utf8.yml",
+        b"-option.yml",
+        b" space.yml ",
+    ];
+    for (i, name) in names.into_iter().enumerate() {
+        let branch = format!("agent/{i}");
+        git.ok(w, &["switch", "-q", "-c", &branch, "main"]);
+        let dir = w.join(".github/workflows");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(std::ffi::OsStr::from_bytes(name)), "x\n").unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", "sneaky"]);
+        let shown = String::from_utf8_lossy(name);
+        let err = git.fails(w, &["push", "-q", &bot, &branch]);
+        assert!(
+            err.contains("bots can't change sensitive paths"),
+            "{shown}: {err}"
+        );
+        // The name can't forge lines of the answer.
+        assert!(
+            err.lines()
+                .all(|l| l.starts_with("remote:") || !l.starts_with("break.yml")),
+            "{shown}: {err}"
+        );
+    }
+}
+
 #[test]
 fn conf_agent_11_bots_cannot_apply_suggestions_to_sensitive_paths() {
     let s = TestServer::start();

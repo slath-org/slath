@@ -18,6 +18,7 @@ mod browse;
 mod costs;
 mod email;
 mod emails;
+mod foreign_ids;
 mod git;
 mod headers;
 mod issues;

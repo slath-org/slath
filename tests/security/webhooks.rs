@@ -17,7 +17,7 @@ const LOCAL: &str = "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.
 
 /// A request the receiver got.
 #[derive(Debug, Clone)]
-struct Got {
+pub(crate) struct Got {
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
@@ -37,7 +37,7 @@ impl Got {
 
 /// A receiver on 127.0.0.1 that answers each request with the next status
 /// of `statuses` (the last one repeats) and records what it got.
-fn receiver(statuses: Vec<u16>) -> (u16, Arc<Mutex<Vec<Got>>>) {
+pub(crate) fn receiver(statuses: Vec<u16>) -> (u16, Arc<Mutex<Vec<Got>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let got = Arc::new(Mutex::new(Vec::new()));
