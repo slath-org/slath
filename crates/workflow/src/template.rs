@@ -93,7 +93,7 @@ impl Template {
 }
 
 /// Where the `}}` stands that isn't inside quotes.
-fn expression_end(text: &str) -> Option<usize> {
+pub(crate) fn expression_end(text: &str) -> Option<usize> {
     let mut quoted = false;
     text.char_indices().find_map(|(i, c)| {
         quoted ^= c == '\'';
