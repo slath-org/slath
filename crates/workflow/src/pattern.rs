@@ -1,0 +1,260 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! Patterns for the names of branches, tags, and files.
+//!
+//! `*` stands for anything within a directory, `**` across directories,
+//! `[a-z]` for one of these characters. `?` makes the character before it
+//! optional, and `+` lets it repeat: they aren't the wildcards of a shell.
+
+/// One pattern, matched in time proportional to its length and the name's.
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone)]
+enum Step {
+    One(Class),
+    Optional(Class),
+    Repeated(Class),
+    /// `*`
+    Name,
+    /// `**`
+    Path,
+    /// Goes on with the next step or behind the two that follow, so `**/`
+    /// also matches no directory at all.
+    Fork,
+}
+
+/// The characters one place allows, as ranges.
+type Class = Vec<(char, char)>;
+
+impl Pattern {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        if text.is_empty() {
+            return Err("a pattern can't be empty".into());
+        }
+        let mut steps = Vec::new();
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            let step = match c {
+                '*' if chars.next_if_eq(&'*').is_some() => {
+                    if chars.next_if_eq(&'/').is_some() {
+                        steps.extend([Step::Fork, Step::Path]);
+                        Step::One(vec![('/', '/')])
+                    } else {
+                        Step::Path
+                    }
+                }
+                '*' => Step::Name,
+                '[' => Step::One(class(&mut chars)?),
+                '?' | '+' => {
+                    let Some(Step::One(class)) = steps.pop() else {
+                        return Err(format!("`{c}` has to follow the character it applies to"));
+                    };
+                    if c == '?' {
+                        Step::Optional(class)
+                    } else {
+                        Step::Repeated(class)
+                    }
+                }
+                '\\' => {
+                    let c = chars.next().ok_or("`\\` has to stand before a character")?;
+                    Step::One(vec![(c, c)])
+                }
+                _ => Step::One(vec![(c, c)]),
+            };
+            steps.push(step);
+        }
+        Ok(Self { steps })
+    }
+
+    pub fn matches(&self, name: &str) -> bool {
+        // Which steps the name read so far can have reached; the last one
+        // is the end.
+        let mut reached = vec![false; self.steps.len() + 1];
+        reached[0] = true;
+        self.skip_optional(&mut reached);
+        for c in name.chars() {
+            let mut next = vec![false; reached.len()];
+            for (i, step) in self.steps.iter().enumerate().filter(|(i, _)| reached[*i]) {
+                let (stay, go_on) = match step {
+                    Step::One(class) | Step::Optional(class) => (false, contains(class, c)),
+                    Step::Repeated(class) => (contains(class, c), contains(class, c)),
+                    Step::Name => (c != '/', false),
+                    Step::Path => (true, false),
+                    Step::Fork => (false, false),
+                };
+                next[i] |= stay;
+                next[i + 1] |= go_on;
+            }
+            self.skip_optional(&mut next);
+            reached = next;
+        }
+        reached[self.steps.len()]
+    }
+
+    /// Marks the steps that need no character to be reached.
+    fn skip_optional(&self, reached: &mut [bool]) {
+        for (i, step) in self.steps.iter().enumerate() {
+            if !reached[i] {
+                continue;
+            }
+            match step {
+                Step::One(_) | Step::Repeated(_) => {}
+                Step::Optional(_) | Step::Name | Step::Path => reached[i + 1] = true,
+                Step::Fork => {
+                    reached[i + 1] = true;
+                    reached[i + 3] = true;
+                }
+            }
+        }
+    }
+}
+
+fn contains(class: &Class, c: char) -> bool {
+    class.iter().any(|(from, to)| (*from..=*to).contains(&c))
+}
+
+fn class(chars: &mut impl Iterator<Item = char>) -> Result<Class, String> {
+    let mut inside = Vec::new();
+    loop {
+        match chars.next() {
+            Some(']') if !inside.is_empty() => break,
+            Some(c) if c != ']' => inside.push(c),
+            _ => return Err("`[` needs characters and a closing `]`".into()),
+        }
+    }
+    let mut class = Vec::new();
+    let mut rest = &inside[..];
+    while let [from, after @ ..] = rest {
+        let (to, after) = match after {
+            ['-', to, after @ ..] => (to, after),
+            _ => (from, after),
+        };
+        if from > to {
+            return Err(format!("the range `{from}-{to}` is the wrong way round"));
+        }
+        class.push((*from, *to));
+        rest = after;
+    }
+    Ok(class)
+}
+
+/// Which names start a run.
+#[derive(Debug, Clone)]
+pub enum Filter {
+    /// The last pattern that matches decides; `true` is one after a `!`.
+    Only(Vec<(bool, Pattern)>),
+    Except(Vec<Pattern>),
+}
+
+impl Filter {
+    pub fn allows(&self, name: &str) -> bool {
+        match self {
+            Self::Only(patterns) => patterns
+                .iter()
+                .rev()
+                .find(|(_, pattern)| pattern.matches(name))
+                .is_some_and(|(negated, _)| !negated),
+            Self::Except(patterns) => !patterns.iter().any(|p| p.matches(name)),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The examples of GitHub's documentation, and what they leave open.
+    #[test]
+    fn patterns_match_as_on_github() {
+        for (pattern, matching, others) in [
+            ("feature/*", "feature/a feature/", "feature/a/b feature"),
+            ("feature/**", "feature/a feature/a/b", "feature"),
+            ("*", "main v1.0", "a/b"),
+            ("**", "main a/b", ""),
+            ("*feature", "my-feature feature", "a/feature features"),
+            ("v2*", "v2 v2.0 v2-x", "v1 v2/a"),
+            (
+                "v[12].[0-9]+.[0-9]+",
+                "v1.10.1 v2.0.0",
+                "v3.0.0 v1.1 v1.a.0",
+            ),
+            ("*.jsx?", "page.js page.jsx", "page.jsxx js/page.js"),
+            ("**.js", "index.js js/index.js", "index.jsx"),
+            ("docs/*", "docs/a.md", "docs/a/b.md"),
+            ("docs/**", "docs/a.md docs/a/b.md", "other/docs/a.md"),
+            (
+                "docs/**/*.md",
+                "docs/a.md docs/a/b.md docs/a/b/c.md",
+                "docs/a.txt",
+            ),
+            (
+                "**/docs/**",
+                "docs/a.md x/docs/a.md x/y/docs/a.md",
+                "xdocs/a.md",
+            ),
+            ("**/README.md", "README.md js/README.md", "js/xREADME.md"),
+            ("**/*src/**", "a/src/app.js my-src/code/js/app.js", "src"),
+            ("**/*-post.md", "my-post.md path/their-post.md", "post.md"),
+            (
+                "**/migrate-*.sql",
+                "migrate-10909.sql db/migrate-v1.0.sql",
+                "a.sql",
+            ),
+            (r"\*x", "*x", "ax"),
+            ("ü+", "ü üü", "u"),
+        ] {
+            let parsed = Pattern::parse(pattern).unwrap();
+            for name in matching.split_whitespace() {
+                assert!(parsed.matches(name), "{pattern} should match {name}");
+            }
+            for name in others.split_whitespace() {
+                assert!(!parsed.matches(name), "{pattern} shouldn't match {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn broken_patterns_say_what_is_wrong() {
+        for (pattern, problem) in [
+            ("", "can't be empty"),
+            ("*?", "has to follow the character"),
+            ("+a", "has to follow the character"),
+            ("a++", "has to follow the character"),
+            ("[ab", "closing"),
+            ("[]", "closing"),
+            ("[z-a]", "wrong way round"),
+            ("a\\", "before a character"),
+        ] {
+            let error = Pattern::parse(pattern).map(|_| ()).unwrap_err();
+            assert!(error.contains(problem), "{pattern}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_cannot_take_forever() {
+        let pattern = Pattern::parse(&"**a+".repeat(200)).unwrap();
+        assert!(!pattern.matches(&format!("{}b", "a".repeat(2000))));
+        assert!(pattern.matches(&"a".repeat(2000)));
+    }
+
+    #[test]
+    fn the_last_matching_pattern_decides() {
+        let pattern = |text| Pattern::parse(text).unwrap();
+        let only = Filter::Only(vec![
+            (false, pattern("releases/**")),
+            (true, pattern("releases/**-alpha")),
+            (false, pattern("releases/1-alpha")),
+        ]);
+        assert!(only.allows("releases/10"));
+        assert!(!only.allows("releases/2-alpha"));
+        assert!(only.allows("releases/1-alpha"));
+        assert!(!only.allows("main"));
+        let except = Filter::Except(vec![pattern("docs/**")]);
+        assert!(!except.allows("docs/a.md"));
+        assert!(except.allows("src/a.rs"));
+    }
+}
