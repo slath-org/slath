@@ -16,13 +16,13 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
-    "@milkdown/kit": "7.26.0",
+    "@milkdown/kit": "7.26.1",
     "htmx.org": "4.0.2"
   },
   "devDependencies": {
-    "lucide-static": "1.94.0",
+    "lucide-static": "1.95.0",
     "stylelint": "18.2.0",
     "typescript": "7.1.2",
-    "vite": "8.4.4"
+    "vite": "8.4.5"
   }
 }
