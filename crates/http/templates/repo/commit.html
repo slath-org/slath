@@ -12,11 +12,11 @@
   <p class="page-head-meta"><span>{% call p::git_identity(ctx, author, author_account) %}{% endcall %} authored {% call c::time(author_time) %}{% endcall %}{% if committer != author || committer_account != author_account %}, committed by {% call p::git_identity(ctx, committer, committer_account) %}{% endcall %}{% endif %}</span></p>
 </header>
 <div class="stack">
-{%- if !body.is_empty() %}
-<pre class="commit-body">{{ body }}</pre>
-{%- endif %}
 {%- if message_cut %}
 {%- call msg::notice() %}<p>This message is too long to display; showing its start.</p>{% endcall %}
+{%- endif %}
+{%- if !body.is_empty() %}
+<pre class="commit-body">{{ body }}</pre>
 {%- endif %}
 <dl class="facts">
   <dt>Commit</dt><dd><code>{{ oid }}</code></dd>

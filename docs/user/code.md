@@ -67,8 +67,8 @@ reStructuredText `code-block`, `code`, and `sourcecode` (in Python when
 they name no language, and in the language their code looks like when
 they name `guess`, as in Sphinx). Inline code (``` ``like this`` ```
 in reStructuredText, `` `like this` `` in Markdown) shows in the code
-font, unhighlighted. A document too large to render in time shows its
-source with a notice.
+font, unhighlighted. A document too large or too complex to render shows
+its source with a notice.
 
 ### Diagrams
 

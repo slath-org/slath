@@ -427,7 +427,9 @@ fn conf_sec_10_subjects_are_cut_in_lists() {
     // The commit's own page shows as much of the message as of a file.
     let page = check(&format!("alice/demo/commit/{oid}"), 600);
     assert!(page.contains(&cut) && page.contains(&"é".repeat(500_000)));
-    assert!(page.contains("This message is too long to display; showing its start."));
+    // The notice comes first, not after a megabyte of text.
+    let notice = page.find("This message is too long to display; showing its start.");
+    assert!(notice.unwrap() < page.find("commit-body").unwrap());
     let detail = check(&format!("api/v1/repos/alice/demo/commits/{oid}"), 600);
     let detail: serde_json::Value = serde_json::from_str(&detail).unwrap();
     assert_eq!(detail["message_truncated"], true);

@@ -109,9 +109,15 @@ fn is_item<'a>(node: &'a AstNode<'a>) -> bool {
     )
 }
 
-/// The source of a document that isn't rendered, as HTML.
+/// Before a text that isn't rendered.
+const NOT_RENDERED: &str =
+    "<p><em>This text is too large or too complex to render; showing its source.</em></p>\n";
+
+/// The source of a text that isn't rendered, as HTML, after a note that
+/// says so.
 pub(crate) fn source(src: &str) -> String {
-    let mut html = String::with_capacity(src.len() + 32);
+    let mut html = String::with_capacity(src.len() + 128);
+    html.push_str(NOT_RENDERED);
     html.push_str("<pre><code>");
     // Writing to a string can't fail.
     let _ = comrak::html::escape(&mut html, src);
@@ -132,6 +138,13 @@ mod tests {
             },
             ..MarkdownOptions::default()
         }
+    }
+
+    /// The source shown in place of the rendered text, which comes after a
+    /// note that says so.
+    fn source(html: &str) -> &str {
+        html.strip_prefix(super::NOT_RENDERED)
+            .unwrap_or_else(|| panic!("no note: {html}"))
     }
 
     fn md(src: &str, max_nesting: usize) -> String {
@@ -166,7 +179,7 @@ mod tests {
         let table = format!("{}|\n{}|\n{row}", "|<b>".repeat(20), "|-".repeat(20));
         let html = render_markdown(&table, within(100, 10_000));
         assert!(
-            html.starts_with("<pre tabindex=\"0\"><code>|&lt;b&gt;|"),
+            source(&html).starts_with("<pre tabindex=\"0\"><code>|&lt;b&gt;|"),
             "{html}"
         );
         assert!(!html.contains("<table"));
@@ -175,7 +188,7 @@ mod tests {
         // Links back to the references are counted, too.
         let notes = "[^a] ".repeat(200) + "\n\n[^a]: x";
         let html = render_markdown(&notes, within(100, 20_000));
-        assert!(html.starts_with("<pre"), "{html}");
+        assert!(source(&html).starts_with("<pre"), "{html}");
         assert!(render_markdown(&notes, within(100, 100_000)).contains("footnote-ref"));
     }
 
@@ -184,10 +197,16 @@ mod tests {
         // Nothing is left out without a word.
         let nested = "- ".repeat(50) + "a\n";
         let html = render_rst_at(&nested, within(10, 10_000), None);
-        assert!(html.starts_with("<pre") && html.contains("- a"), "{html}");
+        assert!(
+            source(&html).starts_with("<pre") && html.contains("- a"),
+            "{html}"
+        );
         let many = "a\n\n".repeat(3000);
         let html = render_rst_at(&many, within(100, 10_000), None);
-        assert!(html.starts_with("<pre tabindex=\"0\"><code>a"), "{html}");
+        assert!(
+            source(&html).starts_with("<pre tabindex=\"0\"><code>a"),
+            "{html}"
+        );
         assert!(render_rst_at(&many, within(100, 100_000), None).contains("<p>a</p>"));
     }
 }
