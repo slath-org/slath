@@ -212,7 +212,6 @@ same way, but you have to rename those yourself.
   was opened needs it, too. From the next push to such a fork on, the
   merge request stays at its current revision and says so, until someone
   who can push to the fork [agrees on its page](../user/forks.md#merge-requests-from-a-fork).
-
 - **Pushes take slightly longer.** Every object and branch is now synced
   to disk before Slath confirms a push or a merge, so that it survives a
   power cut: about 13 ms more per push on a fast solid-state disk, more on

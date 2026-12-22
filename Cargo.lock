@@ -4195,7 +4195,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slath"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -4230,7 +4230,7 @@ dependencies = [
 
 [[package]]
 name = "slath-auth"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -4250,11 +4250,11 @@ dependencies = [
 
 [[package]]
 name = "slath-ci"
-version = "0.4.0"
+version = "0.4.1"
 
 [[package]]
 name = "slath-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "jiff 1.1.1",
  "jiff-tzdb 1.0.0",
@@ -4270,7 +4270,7 @@ dependencies = [
 
 [[package]]
 name = "slath-db"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "futures-util",
  "serde",
@@ -4287,7 +4287,7 @@ dependencies = [
 
 [[package]]
 name = "slath-git"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -4306,7 +4306,7 @@ dependencies = [
 
 [[package]]
 name = "slath-http"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "askama",
  "async-compression",
@@ -4340,7 +4340,7 @@ dependencies = [
 
 [[package]]
 name = "slath-markup"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ammonia",
  "comrak",
@@ -4358,7 +4358,7 @@ dependencies = [
 
 [[package]]
 name = "slath-service"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "askama",
  "base64 0.23.1",
@@ -4396,7 +4396,7 @@ dependencies = [
 
 [[package]]
 name = "slath-tests"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "flate2",

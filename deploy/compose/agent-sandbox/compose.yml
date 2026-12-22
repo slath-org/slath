@@ -19,7 +19,7 @@
 # secrets/* as well to start over. See docs/user/agents.md.
 name: slath-agent-sandbox
 
-x-image: &image ${SLATH_IMAGE:-ghcr.io/slath-org/slath:${SLATH_VERSION:-0.4.0}}
+x-image: &image ${SLATH_IMAGE:-ghcr.io/slath-org/slath:${SLATH_VERSION:-0.4.1}}
 x-env: &env
   SLATH__DATABASE__URL: postgres://slath:sandbox@postgres/slath
   SLATH__SERVER__PUBLIC_URL: http://127.0.0.1:${SANDBOX_HTTP_PORT:-3080}

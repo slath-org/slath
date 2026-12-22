@@ -8,6 +8,23 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+Security fixes for sign-in, approvals, private forks, and pages that could be made slow or huge, and pushes that are on disk before Slath confirms them. Some approvals of open merge requests may become stale; see `docs/admin/upgrading.md` before upgrading.
+
+### Security
+
+- Second-factor codes are limited to 10 wrong ones per 15 minutes even for someone who has the password; signing in with it reset the count.
+- Passwords, second-factor codes, and registrations sent at the same moment can no longer pass their limits together.
+- Approvals no longer carry over to a version that changes only whitespace or puts the same lines in another place; they stay over plain rebases by Git, jj, or Update branch.
+- A private fork stops feeding a public merge request when whoever agreed to publish its commits loses access; someone who can push to it can agree again.
+- A fork made less visible than the original after its merge request was opened publishes no new commits until someone who can push to it agrees.
+- Deeply nested Markdown quotes no longer hold up the server: nesting and the size of the HTML are limited, and rendering no longer blocks other requests.
+- The editor's preview (`/-/ui/markdown/preview`) needs a signed-in person.
+- Lists of files, branches, tags, and commits cut commit subjects and author names after 1 KB; one commit with a huge subject could make such a page many megabytes large.
+- The source and blame views of files with very many lines show the first ones and say how many there are; a 1 MB file could make a page of over 100 MB.
+- A commit whose header repeats `parent` or `author` lines after the committer shows the parents, changes, and author that Git sees.
+
 ### Added
 
 - Backups and restores keep repositories that use Git's reftable ref format, with every ref; such a backup needs this release or newer to restore.
@@ -27,21 +44,11 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
-- Approvals no longer carry over to a version that changes only whitespace or puts the same lines in another place; they stay over plain rebases by Git, jj, or Update branch.
 - A commit pushed to the target branch no longer counts as a landed change when it differs in whitespace or has the lines in another place.
 - Comparing two versions after a rebase says when their patches read the same but the lines are in another place.
-- Deeply nested Markdown quotes no longer hold up the server: nesting and the size of the HTML are limited, and rendering no longer blocks other requests.
-- The source and blame views of files with very many lines show the first ones and say how many there are; a 1 MB file could make a page of over 100 MB.
-- Lists of files, branches, tags, and commits cut commit subjects and author names after 1 KB; one commit with a huge subject could make such a page many megabytes large.
-- A commit whose header repeats `parent` or `author` lines after the committer shows the parents, changes, and author that Git sees.
-- Second-factor codes are limited to 10 wrong ones per 15 minutes even for someone who has the password; signing in with it reset the count.
-- Passwords, second-factor codes, and registrations sent at the same moment can no longer pass their limits together.
-- A private fork stops feeding a public merge request when whoever agreed to publish its commits loses access; someone who can push to it can agree again.
-- A fork made less visible than the original after its merge request was opened publishes no new commits until someone who can push to it agrees.
 - The last way to sign in can't be removed: an account without a password keeps its last sign-in provider or passkey until its owner sets one.
 - A server's only administrator can't delete their own account anymore; `slath admin delete-user` still can, and warns.
-- A push or merge that Slath confirmed survives a power cut: every object and branch is synced to disk first. Pushes take a few milliseconds longer.
-- The editor's preview (`/-/ui/markdown/preview`) needs a signed-in person.
+- Slath confirms a push or merge only when every object and branch is synced to disk, so a power cut doesn't lose it. A push takes about 13 ms longer on a fast solid-state disk.
 - `slath admin rotate-key` no longer retires the old master key while a queued email or import still needs it; it says how many wait.
 - The upgrade guide names the binary the install guide puts in place (`/usr/local/bin/slath`) instead of `/usr/bin/slath`.
 
@@ -822,7 +829,8 @@ First release: self-hosted Git and Jujutsu hosting for small teams.
 - API tokens without `user:read` could list the user's organizations and their members.
 - API tokens without `repo:read` could list the user's private repositories.
 
-[Unreleased]: https://github.com/slath-org/slath/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/slath-org/slath/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/slath-org/slath/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/slath-org/slath/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/slath-org/slath/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/slath-org/slath/compare/v0.1.1...v0.2.0

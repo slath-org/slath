@@ -18,7 +18,7 @@ workflow from the release tag. It doesn't prove the code is free of bugs.
 ## With the GitHub CLI
 
 ```sh
-v=0.4.0
+v=0.4.1
 gh release download "v$v" --repo slath-org/slath --pattern "slath-$v-x86_64-linux"
 gh attestation verify "slath-$v-x86_64-linux" --repo slath-org/slath \
     --signer-workflow slath-org/slath/.github/workflows/release.yml \
