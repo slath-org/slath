@@ -30,6 +30,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Approvals no longer carry over to a version that changes only whitespace or puts the same lines in another place; they stay over plain rebases by Git, jj, or Update branch.
 - A commit pushed to the target branch no longer counts as a landed change when it differs in whitespace or has the lines in another place.
 - Comparing two versions after a rebase says when their patches read the same but the lines are in another place.
+- Deeply nested Markdown quotes no longer hold up the server: nesting and the size of the HTML are limited.
 - `slath admin rotate-key` no longer retires the old master key while a queued email or import still needs it; it says how many wait.
 - The upgrade guide names the binary the install guide puts in place (`/usr/local/bin/slath`) instead of `/usr/bin/slath`.
 

@@ -234,6 +234,7 @@ async fn family(
                     timeout: limits.diagram_render_timeout.0,
                     icons_url: ctx.icons_url.as_str().into(),
                 }),
+                ..slath_markup::MarkdownOptions::default()
             };
             let page = CodeFamily {
                 ctx: ctx.clone(),

@@ -121,6 +121,7 @@ fn corpus_matches_snapshots_and_is_safe() {
                 MarkdownOptions {
                     external_images: true,
                     diagrams: None,
+                    ..MarkdownOptions::default()
                 },
             ),
             (
@@ -128,6 +129,7 @@ fn corpus_matches_snapshots_and_is_safe() {
                 MarkdownOptions {
                     external_images: false,
                     diagrams: None,
+                    ..MarkdownOptions::default()
                 },
             ),
         ] {

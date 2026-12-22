@@ -393,18 +393,6 @@ impl<S: Send + Sync> FromRequestParts<S> for HxRequest {
 pub struct MarkupHtml(String);
 
 impl MarkupHtml {
-    /// Sanitized Markdown.
-    #[must_use]
-    pub fn markdown(src: &str, external_images: bool) -> Self {
-        Self(slath_markup::render_markdown(
-            src,
-            slath_markup::MarkdownOptions {
-                external_images,
-                diagrams: None,
-            },
-        ))
-    }
-
     /// Wraps output of `slath_markup` functions that escape their input.
     #[must_use]
     pub fn from_markup(html: String) -> Self {

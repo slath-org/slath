@@ -187,6 +187,19 @@ impl Services {
             .map_err(ServiceError::internal)
     }
 
+    /// How the configuration says documents are rendered, without diagrams.
+    #[must_use]
+    pub fn markdown_options(&self) -> slath_markup::MarkdownOptions {
+        slath_markup::MarkdownOptions {
+            external_images: self.config.ui.external_images,
+            diagrams: None,
+            limits: slath_markup::DocumentLimits {
+                max_nesting: self.config.limits.markdown_max_nesting,
+                max_html_bytes: self.config.limits.markdown_max_html_bytes.as_usize(),
+            },
+        }
+    }
+
     #[must_use]
     pub fn new(
         pool: PgPool,

@@ -492,6 +492,11 @@ ambiguous.
   can read where the mention was made.
 - Titles have up to 256 characters; descriptions and comments are limited
   by `limits.text_max_bytes` (256 KiB by default).
+- Rendering Markdown and reStructuredText, in texts and in files, has
+  limits too, so that no document can hold the server up. Quotes, lists,
+  and other markup nested deeper than `limits.markdown_max_nesting` (100)
+  keep only their text, and a document whose HTML would be larger than
+  `limits.markdown_max_html_bytes` (4 MiB) is shown as its source.
 
 ### Search
 

@@ -409,6 +409,11 @@ pub struct Limits {
     pub blob_grace_period: Dur,
     /// Issue and merge request descriptions and comments.
     pub text_max_bytes: Bytes,
+    /// How deep quotes, lists, and other markup of a rendered document may
+    /// be nested; deeper markup is left out and its text kept.
+    pub markdown_max_nesting: usize,
+    /// HTML of a rendered document; one with more is shown as its source.
+    pub markdown_max_html_bytes: Bytes,
     /// Maximum `limit` of list endpoints.
     pub api_page_max: usize,
     pub archive_timeout: Dur,
@@ -543,6 +548,8 @@ impl Default for Limits {
             import_timeout: Dur::secs(3600),
             blob_grace_period: Dur::secs(86_400),
             text_max_bytes: Bytes(256 * 1024),
+            markdown_max_nesting: 100,
+            markdown_max_html_bytes: Bytes(4 * MIB),
             api_page_max: 100,
             archive_timeout: Dur::secs(120),
             webhooks_per_owner: 20,

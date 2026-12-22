@@ -340,6 +340,7 @@ mod tests {
         MarkdownOptions {
             external_images: false,
             diagrams: Some(limits),
+            ..MarkdownOptions::default()
         }
     }
 

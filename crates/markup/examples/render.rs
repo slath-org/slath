@@ -16,6 +16,7 @@ fn main() -> std::io::Result<()> {
         MarkdownOptions {
             external_images: true,
             diagrams: None,
+            ..MarkdownOptions::default()
         },
     );
     std::io::stdout().write_all(html.as_bytes())

@@ -373,8 +373,8 @@ async fn render_document(
     };
     let budget = Duration::from_secs(2).saturating_add(diagrams.timeout);
     let opts = slath_markup::MarkdownOptions {
-        external_images: state.config.ui.external_images,
         diagrams: Some(diagrams),
+        ..state.services.markdown_options()
     };
     let rendered = tokio::time::timeout(
         budget,

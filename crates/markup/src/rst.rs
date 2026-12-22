@@ -219,7 +219,7 @@ impl DocumentTransform for Mermaid {
 
 /// A reStructuredText document as sanitized HTML: its title, bibliographic
 /// fields, and body. Hidden characters are revealed in the source first.
-/// Input rstx refuses (over its limits) renders as nothing.
+/// A document over the limits is shown as its source.
 #[must_use]
 pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBase>) -> String {
     let src = crate::reveal_hidden(src);
@@ -227,6 +227,9 @@ pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBas
     parse.dialect = rstx::Dialect::SphinxSubset;
     parse.file_insertion_enabled = false;
     parse.raw_enabled = false;
+    parse.limits.max_nesting_depth = u32::try_from(opts.limits.max_nesting).unwrap_or(u32::MAX);
+    // Each node writes a few bytes at least.
+    parse.limits.max_nodes = u32::try_from(opts.limits.max_html_bytes / 8).unwrap_or(u32::MAX);
     // Code blocks get Pygments' short token classes, which the sanitizer
     // keeps behind `hl-`, as the code view writes them.
     parse.syntax_highlight = rstx::SyntaxHighlight::Short;
@@ -247,9 +250,17 @@ pub fn render_rst_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBas
     let mut host = rstx::Host::default();
     host.extensions = Some(&extensions);
     let Ok(doc) = rstx::parse_with(&src, &parse, &host) else {
-        return String::new();
+        return crate::bounds::source(&src);
     };
+    // rstx leaves out what's beyond a limit and reports that.
+    let cut = |d: &rstx::Diagnostic| d.level == rstx::Level::Severe && d.message.contains("limit");
+    if doc.diagnostics().iter().any(cut) {
+        return crate::bounds::source(&src);
+    }
     let html = rstx::html::parts(&doc, &rstx::html::HtmlOptions::default());
+    if html.html_body.len() > opts.limits.max_html_bytes {
+        return crate::bounds::source(&src);
+    }
     let html = crate::sanitizer().clean(&html.html_body).to_string();
     match diagrams.as_ref().and_then(|d| d.lock().ok()) {
         Some(d) => d.fill(html),
@@ -300,6 +311,7 @@ mod tests {
             MarkdownOptions {
                 external_images: false,
                 diagrams: None,
+                ..MarkdownOptions::default()
             },
             Some(&base()),
         );

@@ -11,6 +11,7 @@
 //! and text can't look different from what they are.
 #![forbid(unsafe_code)]
 
+mod bounds;
 mod diagram;
 pub mod docs;
 mod highlight;
@@ -23,13 +24,14 @@ mod title;
 
 use std::collections::HashSet;
 
+pub use bounds::DocumentLimits;
 pub use diagram::DiagramOptions;
 pub use highlight::{Highlighted, emphasize, highlight, plain, shell};
 pub use slath_core::work_scope::shell_quote;
 pub use title::title_html;
 
 /// Bumped whenever rendering output changes, so cached renders are discarded.
-pub const RENDERER_VERSION: u32 = 8;
+pub const RENDERER_VERSION: u32 = 9;
 
 /// How many leading bytes [`is_binary`] inspects.
 pub const BINARY_SNIFF: usize = 8 * 1024;
@@ -53,6 +55,7 @@ pub struct MarkdownOptions {
     /// Draw Mermaid blocks as diagrams, within these limits; only
     /// repository documents set it, so comments keep them as code.
     pub diagrams: Option<DiagramOptions>,
+    pub limits: DocumentLimits,
 }
 
 impl Default for MarkdownOptions {
@@ -60,6 +63,7 @@ impl Default for MarkdownOptions {
         Self {
             external_images: true,
             diagrams: None,
+            limits: DocumentLimits::default(),
         }
     }
 }
@@ -165,16 +169,18 @@ impl comrak::adapters::SyntaxHighlighterAdapter for CodeBlocks {
     }
 }
 
-/// comrak's HTML of a parsed document, code blocks highlighted.
+/// comrak's HTML of a parsed document, code blocks highlighted; `None` if
+/// it's longer than `max` bytes.
 fn format_html<'a>(
     root: &'a comrak::nodes::AstNode<'a>,
     options: &comrak::Options<'_>,
+    max: usize,
 ) -> Option<String> {
     let mut plugins = comrak::options::Plugins::default();
     plugins.render.codefence_syntax_highlighter = Some(&CodeBlocks);
-    let mut html = String::new();
-    comrak::format_html_with_plugins(root, options, &mut html, &plugins).ok()?;
-    Some(html)
+    let mut out = bounds::Capped::new(max);
+    comrak::format_html_with_plugins(root, options, &mut out, &plugins).ok()?;
+    Some(out.html)
 }
 
 pub(crate) fn is_external(url: &str) -> bool {
@@ -368,10 +374,26 @@ pub fn render_with_refs(
     opts: MarkdownOptions,
     ctx: Option<&refs::RefContext>,
 ) -> std::sync::Arc<str> {
+    CACHE.get_or(cache_key(src, &opts, ctx), || render(src, opts, ctx))
+}
+
+/// What [`render_with_refs`] gives, if it's in the cache.
+#[must_use]
+pub fn rendered_with_refs(
+    src: &str,
+    opts: &MarkdownOptions,
+    ctx: Option<&refs::RefContext>,
+) -> Option<std::sync::Arc<str>> {
+    CACHE.get(&cache_key(src, opts, ctx))
+}
+
+fn cache_key(src: &str, opts: &MarkdownOptions, ctx: Option<&refs::RefContext>) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
     h.update(RENDERER_VERSION.to_be_bytes());
     h.update([u8::from(opts.external_images)]);
+    h.update(opts.limits.max_nesting.to_be_bytes());
+    h.update(opts.limits.max_html_bytes.to_be_bytes());
     if let Some(c) = ctx {
         h.update(c.ns.as_bytes());
         h.update([0]);
@@ -379,8 +401,7 @@ pub fn render_with_refs(
     }
     h.update([1]);
     h.update(src.as_bytes());
-    let key: [u8; 32] = h.finalize().into();
-    CACHE.get_or(key, || render(src, opts, ctx))
+    h.finalize().into()
 }
 
 fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> String {
@@ -388,6 +409,7 @@ fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> S
     let options = comrak_options();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
+    bounds::flatten(root, opts.limits.max_nesting);
     if !opts.external_images {
         for node in root.descendants() {
             let mut data = node.data_mut();
@@ -400,8 +422,8 @@ fn render(src: &str, opts: MarkdownOptions, ctx: Option<&refs::RefContext>) -> S
         }
     }
     refs::mark(&arena, root, ctx);
-    let Some(html) = format_html(root, &options) else {
-        return String::new();
+    let Some(html) = format_html(root, &options, opts.limits.max_html_bytes) else {
+        return bounds::source(&src);
     };
     sanitizer().clean(&html).to_string()
 }
@@ -420,6 +442,7 @@ pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&Relati
     let options = comrak_options();
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
+    bounds::flatten(root, opts.limits.max_nesting);
     if let Some(b) = base {
         for node in root.descendants() {
             let mut data = node.data_mut();
@@ -453,8 +476,8 @@ pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&Relati
     if let Some(d) = diagrams.as_mut() {
         mermaid_placeholders(&arena, root, d);
     }
-    let Some(html) = format_html(root, &options) else {
-        return String::new();
+    let Some(html) = format_html(root, &options, opts.limits.max_html_bytes) else {
+        return bounds::source(&src);
     };
     let html = sanitizer().clean(&html).to_string();
     match diagrams {
@@ -637,6 +660,7 @@ mod tests {
             MarkdownOptions {
                 external_images: true,
                 diagrams: None,
+                ..MarkdownOptions::default()
             },
         );
         assert!(
@@ -648,6 +672,7 @@ mod tests {
             MarkdownOptions {
                 external_images: false,
                 diagrams: None,
+                ..MarkdownOptions::default()
             },
         );
         assert!(!off.contains("img.example/b.svg\" alt"), "{off}");
