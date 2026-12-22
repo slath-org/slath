@@ -24,6 +24,7 @@ pub mod trigger;
 mod workflow;
 pub mod yaml;
 
+pub use fix::{Fixed, fix};
 pub use problem::{Position, Problem, Severity};
 pub use reader::{Options, Setting, Values};
 pub use template::{Condition, Template};

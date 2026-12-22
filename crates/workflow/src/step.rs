@@ -175,17 +175,23 @@ fn read_script(node: &Node, what: &str, reader: &mut Reader) -> Option<String> {
 
 impl Shell {
     pub(crate) fn read(node: &Node, reader: &mut Reader) -> Option<Self> {
-        match reader.text(node, "`shell`")? {
+        let name = reader.text(node, "`shell`")?;
+        let shell = Self::named(name);
+        if shell.is_none() {
+            let message = format!(
+                "`{name}` isn't supported; use `bash` or `sh`, \
+                 and start other interpreters in the script"
+            );
+            reader.error(node.at, message);
+        }
+        shell
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        match name {
             "bash" => Some(Self::Bash),
             "sh" => Some(Self::Sh),
-            other => {
-                let message = format!(
-                    "`{other}` isn't supported; use `bash` or `sh`, \
-                     and start other interpreters in the script"
-                );
-                reader.error(node.at, message);
-                None
-            }
+            _ => None,
         }
     }
 }
