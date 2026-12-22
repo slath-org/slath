@@ -8,24 +8,24 @@
 //!
 //! When the commits were rebased or cherry-picked first, each change of
 //! the current revision lands on its own: when the target gained a commit
-//! with the change's latest patch that names no other change of the merge
-//! request. Once all have, the merge request is merged. A commit that names
-//! a change but brings another patch only notes that the change possibly
-//! landed with modifications; it never merges anything.
+//! that is the change's latest version, only rebased, and names no other
+//! change of the merge request. Once all have, the merge request is merged.
+//! A commit that names a change but brings other content only notes that the
+//! change possibly landed with modifications; it never merges anything.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use slath_core::change_identity::{self, TargetCommit};
 use slath_core::ids::{RepoId, UserId};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_changes as db;
 use slath_git::ObjectId;
-use slath_git::changes::StackCommit;
+use slath_git::changes::{Placed, StackCommit};
 use slath_git::ipc::RefUpdate;
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
-use crate::mr_changes::{MAX_PATCH_BYTES, alias_of, aliases_of};
+use crate::mr_changes::{MAX_PATCH_BYTES, alias_of, aliases_of, placed, placed_commit};
 use crate::notifications::MrActivity;
 
 /// At most this many new target commits are compared with the changes.
@@ -201,10 +201,27 @@ impl Services {
             .into_iter()
             .map(|c| (c.id, c))
             .collect();
-        let pending: Vec<(uuid::Uuid, Option<String>)> = current
+        let waiting: Vec<(uuid::Uuid, Placed)> = current
             .iter()
-            .filter_map(|v| Some((v.change_id?, v.patch_id.clone())))
+            .filter_map(|v| Some((v.change_id?, placed(v)?)))
             .filter(|(k, _)| changes.get(k).is_some_and(|c| c.state != "merged"))
+            .collect();
+        let pending: Vec<uuid::Uuid> = waiting.iter().map(|(k, _)| *k).collect();
+        // Which target commit is which change, only rebased.
+        let (at, pairs): (Vec<_>, Vec<_>) = targets
+            .iter()
+            .enumerate()
+            .flat_map(|(i, t)| {
+                waiting
+                    .iter()
+                    .filter(|(_, v)| v.patch_id.is_some() && v.patch_id == t.patch_id)
+                    .map(move |(k, v)| ((i, *k), (v.clone(), placed_commit(t))))
+            })
+            .unzip();
+        let same: HashSet<(usize, uuid::Uuid)> = at
+            .into_iter()
+            .zip(self.only_rebased(&self.repo_path(m.repo_id), &pairs).await)
+            .filter_map(|(k, same)| same.then_some(k))
             .collect();
         let bound: HashMap<_, uuid::Uuid> = db::aliases(&self.pool, m.id)
             .await?
@@ -213,7 +230,8 @@ impl Services {
             .collect();
         let named: Vec<TargetCommit<uuid::Uuid>> = targets
             .iter()
-            .map(|c| {
+            .enumerate()
+            .map(|(i, c)| {
                 let mut names: Vec<uuid::Uuid> = aliases_of(c)
                     .iter()
                     .filter_map(|a| bound.get(a).copied())
@@ -222,7 +240,11 @@ impl Services {
                 names.dedup();
                 TargetCommit {
                     names,
-                    patch_id: c.patch_id.clone(),
+                    same: pending
+                        .iter()
+                        .copied()
+                        .filter(|k| same.contains(&(i, *k)))
+                        .collect(),
                 }
             })
             .collect();

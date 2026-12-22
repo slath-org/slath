@@ -286,6 +286,31 @@ fn conf_review_07_git_cherry_picks_land_change_by_change() {
     c.wait_state(n, "merged");
 }
 
+/// A commit that differs from a change in whitespace only has the same
+/// `git patch-id`, but it isn't what was proposed: nothing landed.
+#[test]
+fn conf_review_36_a_change_of_whitespace_lands_nothing() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    seed(&c, &w);
+    c.git.ok(&w, &["switch", "-q", "-c", "topic", "main"]);
+    commit(&c, &w, "a.py", "if ok:\n    run()\n", "Add a");
+    commit(&c, &w, "b.txt", "b\n", "Add b");
+    c.push(&w, &["topic"]);
+    let n = c.open_mr("topic");
+    c.wait_changes(n, &["active", "active"]);
+    c.git.ok(&w, &["switch", "-q", "main"]);
+    commit(&c, &w, "a.py", "if ok:\n  run()\n", "Add a");
+    c.push(&w, &["main"]);
+    // The second change, picked as it is, lands: by then the first commit
+    // was looked at, too.
+    c.git.ok(&w, &["cherry-pick", "topic"]);
+    c.push(&w, &["main"]);
+    c.wait_changes(n, &["active", "merged"]);
+    assert_eq!(c.mr(n)["state"], "open");
+}
+
 /// A rebase merge in Slath of a merge request whose bottom changes landed
 /// by cherry-picks leaves them out instead of writing empty commits.
 #[test]

@@ -538,43 +538,37 @@ pub fn patch_lines(patch: &[u8]) -> Vec<u64> {
 pub struct TargetCommit<K> {
     /// The merge request's changes its aliases name.
     pub names: Vec<K>,
-    /// `git patch-id --stable`; `None` for an empty or unreadable patch.
-    pub patch_id: Option<String>,
+    /// The changes whose latest version it is, only rebased.
+    pub same: Vec<K>,
 }
 
 /// What a push of the target did to a merge request's changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Landing<K> {
-    /// Changes whose latest patch landed in a commit that names no other
+    /// Changes whose latest version landed as a commit that names no other
     /// change, in stack order.
     pub merged: Vec<K>,
     /// (change, index of the target commit): commits that name a change
-    /// that didn't land, with another patch.
+    /// that didn't land, but isn't its latest version.
     pub modified: Vec<(K, usize)>,
 }
 
-/// Which changes landed by a push of the target: a change (with its
-/// latest version's patch ID) landed when a new target commit has that
-/// patch and names no other change. Each target commit lands at most one
-/// change, and a patch shared by several unnamed changes lands none,
-/// since it can't say which. A commit naming a change that didn't land,
-/// with another patch, is reported as possibly landed with modifications.
+/// Which of `changes` landed by a push of the target: a change landed when
+/// a new target commit is its latest version, only rebased, and names no
+/// other change. Each target commit lands at most one change, and one that
+/// is the same as several unnamed changes lands none, since it can't say
+/// which. A commit naming a change that didn't land, with other content,
+/// is reported as possibly landed with modifications.
 #[must_use]
-pub fn landed<K: Copy + Eq + Hash>(
-    changes: &[(K, Option<String>)],
-    targets: &[TargetCommit<K>],
-) -> Landing<K> {
+pub fn landed<K: Copy + Eq + Hash>(changes: &[K], targets: &[TargetCommit<K>]) -> Landing<K> {
     let mut merged: Vec<K> = Vec::new();
     for t in targets {
-        let Some(p) = t.patch_id.as_deref() else {
-            continue;
-        };
         let fits: Vec<K> = changes
             .iter()
-            .filter(|(k, patch)| {
-                patch.as_deref() == Some(p) && !merged.contains(k) && t.names.iter().all(|n| n == k)
+            .filter(|k| {
+                t.same.contains(k) && !merged.contains(k) && t.names.iter().all(|n| n == *k)
             })
-            .map(|(k, _)| *k)
+            .copied()
             .collect();
         // Several fit only when the commit names none: it can't say which.
         if let [k] = fits.as_slice() {
@@ -583,18 +577,17 @@ pub fn landed<K: Copy + Eq + Hash>(
     }
     let mut modified = Vec::new();
     for (i, t) in targets.iter().enumerate() {
-        for (k, patch) in changes {
+        for k in changes {
             if t.names.contains(k)
                 && !merged.contains(k)
-                && (t.patch_id.is_none() || t.patch_id != *patch)
+                && !t.same.contains(k)
                 && !modified.iter().any(|(m, _)| m == k)
             {
                 modified.push((*k, i));
             }
         }
     }
-    let order: Vec<K> = changes.iter().map(|(k, _)| *k).collect();
-    merged.sort_by_key(|k| order.iter().position(|o| o == k));
+    merged.sort_by_key(|k| changes.iter().position(|o| o == k));
     Landing { merged, modified }
 }
 
@@ -916,59 +909,50 @@ mod tests {
         assert_eq!(a.len(), 2);
     }
 
-    fn target(names: &[u8], patch: Option<&str>) -> TargetCommit<u8> {
+    fn target(names: &[u8], same: &[u8]) -> TargetCommit<u8> {
         TargetCommit {
             names: names.to_vec(),
-            patch_id: patch.map(str::to_owned),
+            same: same.to_vec(),
         }
     }
 
-    fn changes(list: &[(u8, &str)]) -> Vec<(u8, Option<String>)> {
-        list.iter()
-            .map(|(k, p)| (*k, Some((*p).to_owned())))
-            .collect()
-    }
-
     #[test]
-    fn landing_needs_the_identical_patch_naming_no_other_change() {
-        let cs = changes(&[(1, "p1"), (2, "p2"), (3, "p3")]);
-        // A Git rebase: no names, the same patches for 1 and 2.
-        let l = landed(&cs, &[target(&[], Some("p2")), target(&[], Some("p1"))]);
+    fn landing_needs_the_same_change_naming_no_other() {
+        let cs = [1, 2, 3];
+        // A Git rebase of 1 and 2: no names.
+        let l = landed(&cs, &[target(&[], &[2]), target(&[], &[1])]);
         assert_eq!(l.merged, vec![1, 2]);
         assert!(l.modified.is_empty());
-        // A jj rebase: named, the same patch.
-        let l = landed(&cs, &[target(&[3], Some("p3"))]);
+        // A jj rebase: named.
+        let l = landed(&cs, &[target(&[3], &[3])]);
         assert_eq!(l.merged, vec![3]);
-        // The same patch, but the commit names another change.
-        let l = landed(&cs, &[target(&[2], Some("p1"))]);
+        // The same as 1, but the commit names another change.
+        let l = landed(&cs, &[target(&[2], &[1])]);
         assert!(l.merged.is_empty());
         assert_eq!(l.modified, vec![(2, 0)]);
-        // Named, another patch: possibly landed with modifications.
-        let l = landed(&cs, &[target(&[1], Some("px")), target(&[], None)]);
+        // Named, with other content: possibly landed with modifications.
+        let l = landed(&cs, &[target(&[1], &[]), target(&[], &[])]);
         assert!(l.merged.is_empty());
         assert_eq!(l.modified, vec![(1, 0)]);
         // A commit naming two changes lands neither.
-        let l = landed(&cs, &[target(&[1, 2], Some("p1"))]);
+        let l = landed(&cs, &[target(&[1, 2], &[1])]);
         assert!(l.merged.is_empty());
         assert_eq!(l.modified, vec![(2, 0)]);
     }
 
     #[test]
     fn one_commit_lands_one_change() {
-        // Two changes with the same patch: an unnamed commit can't say
+        // Two changes that are the same: an unnamed commit can't say
         // which, a named one can, and a second commit lands the other.
-        let cs = changes(&[(1, "p"), (2, "p")]);
-        assert!(landed(&cs, &[target(&[], Some("p"))]).merged.is_empty());
-        assert_eq!(landed(&cs, &[target(&[2], Some("p"))]).merged, vec![2]);
+        let (cs, both) = ([1, 2], [1, 2]);
+        assert!(landed(&cs, &[target(&[], &both)]).merged.is_empty());
+        assert_eq!(landed(&cs, &[target(&[2], &both)]).merged, vec![2]);
         assert_eq!(
-            landed(&cs, &[target(&[2], Some("p")), target(&[], Some("p"))]).merged,
+            landed(&cs, &[target(&[2], &both), target(&[], &both)]).merged,
             vec![1, 2]
         );
         // A landed change isn't also reported as modified.
-        let l = landed(
-            &changes(&[(1, "p1")]),
-            &[target(&[1], Some("p1")), target(&[1], Some("px"))],
-        );
+        let l = landed(&[1], &[target(&[1], &[1]), target(&[1], &[])]);
         assert_eq!(l.merged, vec![1]);
         assert!(l.modified.is_empty());
     }
