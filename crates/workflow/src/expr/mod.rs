@@ -4,9 +4,11 @@
 //!
 //! [`parse`] checks an expression against the contexts and functions its
 //! place in a workflow offers, so a mistake shows before anything runs.
-//! The rules are GitHub's.
+//! [`Expr::evaluate`] computes it from an [`Env`]. The rules are GitHub's,
+//! and GitHub's own test cases run against this engine.
 
 mod compare;
+mod eval;
 mod functions;
 mod lexer;
 mod parser;
@@ -14,6 +16,7 @@ mod parser;
 mod tests;
 mod value;
 
+pub use eval::Env;
 pub use functions::Function;
 pub use parser::{Expr, Index, Operator, Scope, parse};
 pub use value::{Object, Value};
@@ -22,6 +25,10 @@ pub use value::{Object, Value};
 pub const MAX_LENGTH: usize = 21_000;
 /// How deeply an expression may nest.
 pub const MAX_DEPTH: usize = 50;
+/// How much text one evaluation may hold at a time, in bytes of UTF-16, as
+/// GitHub counts it.
+pub const MAX_MEMORY: usize = 1024 * 1024;
+
 /// What's wrong with an expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
@@ -36,6 +43,13 @@ impl Error {
         Self {
             message: message.into(),
             at: Some(at),
+        }
+    }
+
+    fn evaluation(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            at: None,
         }
     }
 }
