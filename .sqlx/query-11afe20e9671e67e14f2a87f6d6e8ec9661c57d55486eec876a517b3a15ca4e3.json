@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH k AS (SELECT key, window_start FROM login_attempts\n                        WHERE key = ANY($1) AND window_start = $2 ORDER BY key FOR UPDATE)\n             UPDATE login_attempts a SET count = a.count - 1 FROM k\n             WHERE a.key = k.key AND a.window_start = k.window_start AND a.count > 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11afe20e9671e67e14f2a87f6d6e8ec9661c57d55486eec876a517b3a15ca4e3"
+}

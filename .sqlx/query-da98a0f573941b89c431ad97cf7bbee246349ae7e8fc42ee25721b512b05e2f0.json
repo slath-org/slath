@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO login_attempts (key, window_start, count)\n           SELECT k, date_bin($2::text::interval, now(), 'epoch'), 1\n           FROM unnest($1::text[]) AS k ORDER BY k\n           ON CONFLICT (key, window_start) DO UPDATE SET count = login_attempts.count + 1\n           RETURNING key, window_start, count",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "login_attempts",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "window_start",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "login_attempts",
+            "name": "window_start"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "login_attempts",
+            "name": "count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "da98a0f573941b89c431ad97cf7bbee246349ae7e8fc42ee25721b512b05e2f0"
+}

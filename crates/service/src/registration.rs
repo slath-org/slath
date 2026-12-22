@@ -71,12 +71,28 @@ impl Services {
         info: &NewSessionInfo,
     ) -> Result<(SessionCookie, UserId)> {
         let gate = self.registration_gate(r.invite.as_deref()).await?;
-        if let Some(ip) = ip {
-            let n = slath_db::sessions::failures(&self.pool, &format!("register-ip:{ip}")).await?;
-            if n >= REGISTRATIONS_PER_IP {
-                return Err(ServiceError::RateLimited { retry_after: 900 });
-            }
+        let Some(ip) = ip else {
+            return self.register_checked(r, gate, info).await;
+        };
+        // Counted first, so that registrations sent together can't all pass
+        // the limit; one that fails doesn't count.
+        let limit = (format!("register-ip:{ip}"), REGISTRATIONS_PER_IP);
+        let Some(attempt) = slath_db::sessions::begin_attempt(&self.pool, &[limit]).await? else {
+            return Err(ServiceError::RateLimited { retry_after: 900 });
+        };
+        let done = self.register_checked(r, gate, info).await;
+        if done.is_err() {
+            attempt.take_back(&self.pool).await?;
         }
+        done
+    }
+
+    async fn register_checked(
+        &self,
+        r: RegisterInput,
+        gate: Gate,
+        info: &NewSessionInfo,
+    ) -> Result<(SessionCookie, UserId)> {
         let email = r.email.trim().to_owned();
         let mut errors = Vec::new();
         if email.is_empty() {
@@ -145,9 +161,6 @@ impl Services {
             }
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        if let Some(ip) = ip {
-            slath_db::sessions::record_failures(&self.pool, &[format!("register-ip:{ip}")]).await?;
-        }
         let who = Subject::User {
             id,
             kind: slath_core::authz::UserKind::Human,

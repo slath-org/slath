@@ -189,8 +189,10 @@ fn conf_auth_03_reset_links_expire_and_need_a_confirmed_address() {
     assert_eq!(smtp.messages().len(), 2);
 }
 
-#[test]
-fn conf_auth_03_reset_still_requires_the_second_factor() {
+/// A server with a user who has a second factor and a link to reset the
+/// password: its path, the token in it, and the seed and step of the code
+/// that was used last.
+fn reset_with_second_factor() -> (TestServer, SmtpServer, String, String, Vec<u8>, i64) {
     let smtp = SmtpServer::start();
     let s = TestServer::start_full(&[], &smtp.config());
     s.create_user("alice", PW, false);
@@ -233,6 +235,31 @@ fn conf_auth_03_reset_still_requires_the_second_factor() {
     let reset = smtp.wait_for_text("reset the password", Duration::from_secs(20));
     let path = link(&reset, "/-/password/reset/confirm?token=");
     let token = path.split("token=").nth(1).unwrap().to_owned();
+    (s, smtp, path, token, secret, step)
+}
+
+/// Codes for one link, sent together, must not all be checked before the
+/// first one counts.
+#[test]
+fn conf_auth_02_parallel_reset_codes_stay_within_the_limit() {
+    let (s, _smtp, path, token, _, _) = reset_with_second_factor();
+    let clients = (0..32).map(|_| s.client()).collect();
+    let statuses = slath_tests::http::submit_at_once(clients, |_| {
+        let fields = vec![
+            ("token", token.clone()),
+            ("new_password", NEW_PW.to_owned()),
+            ("confirm_password", NEW_PW.to_owned()),
+            ("code", "000000".to_owned()),
+        ];
+        (&path, "/-/password/reset/confirm", fields)
+    });
+    assert_eq!(statuses[..10], [422; 10], "{statuses:?}");
+    assert_eq!(statuses[10..], [429; 22], "{statuses:?}");
+}
+
+#[test]
+fn conf_auth_03_reset_still_requires_the_second_factor() {
+    let (s, _smtp, path, token, secret, step) = reset_with_second_factor();
     let mut c = s.client();
     assert!(c.get(&path).body.contains("Two-factor code"));
     let fields = |code: &str| {

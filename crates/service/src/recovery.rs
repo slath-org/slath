@@ -78,9 +78,12 @@ impl Services {
             ));
         }
         if let Some(ip) = ip {
-            let key = format!("reset-ip:{ip}");
-            let n = slath_db::sessions::record_failures(&self.pool, &[key]).await?;
-            if n.first().is_some_and(|n| *n > RESET_REQUESTS_PER_IP) {
+            let limit = (format!("reset-ip:{ip}"), RESET_REQUESTS_PER_IP);
+            // Every request counts, whatever comes of it.
+            if slath_db::sessions::begin_attempt(&self.pool, &[limit])
+                .await?
+                .is_none()
+            {
                 return Err(ServiceError::RateLimited { retry_after: 900 });
             }
         }
@@ -249,19 +252,17 @@ impl Services {
             return Err(ServiceError::Invalid(errors));
         }
         if self.has_second_factor(user_id).await? {
-            let key = format!("account:{}", user.name.to_lowercase());
-            let failures = slath_db::sessions::failures(&self.pool, &key).await?;
-            if i64::from(failures) >= i64::from(self.config.limits.login_failures_per_account) {
+            let Some(attempt) = self.begin_account_attempt(&user.name).await? else {
                 return Err(ServiceError::RateLimited { retry_after: 900 });
-            }
+            };
             if self.check_second_factor(user_id, code).await?.is_none() {
-                slath_db::sessions::record_failures(&self.pool, &[key]).await?;
                 return Err(ServiceError::invalid(
                     "code",
                     "invalid",
                     "Enter the current code from your authenticator app, or a recovery code.",
                 ));
             }
+            attempt.take_back(&self.pool).await?;
         }
         let hash = hash_password(new).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

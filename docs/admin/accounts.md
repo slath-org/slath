@@ -23,6 +23,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 Registrations are limited to 5 per IP address per 15 minutes.
 
+## Limits on sign-in attempts
+
+After 10 wrong passwords or second-factor codes for one account within 15
+minutes (`limits.login_failures_per_account`), or 50 from one IP address
+(`limits.login_failures_per_ip`), further attempts are refused until those
+15 minutes are over, even with the right password. An attempt counts before
+it's checked, and the right password takes back only its own attempt: it
+doesn't give more tries at the code. Entering the password again for a
+sensitive action and resetting it by email count towards the same limit.
+
 ## Email addresses and password resets
 
 With [email](email.md) configured, each new account's address gets a

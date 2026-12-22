@@ -202,23 +202,19 @@ impl Services {
                 .collect::<String>()
         );
         let ip_key = info.ip.as_deref().map(|ip| format!("ip:{ip}"));
-        let over = |n: i32, max: u32| i64::from(n) >= i64::from(max);
-        let account_failures = slath_db::sessions::failures(&self.pool, &account_key)
+        let at_most = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+        let mut keys = vec![(account_key, at_most(limits.login_failures_per_account))];
+        keys.extend(ip_key.map(|k| (k, at_most(limits.login_failures_per_ip))));
+        // Counted before the password is checked, and taken back if it's
+        // right: attempts sent together can't all pass the limit.
+        let Some(attempt) = slath_db::sessions::begin_attempt(&self.pool, &keys)
             .await
-            .map_err(LoginError::from_db)?;
-        let ip_failures = match &ip_key {
-            Some(k) => slath_db::sessions::failures(&self.pool, k)
-                .await
-                .map_err(LoginError::from_db)?,
-            None => 0,
-        };
-        if over(account_failures, limits.login_failures_per_account)
-            || over(ip_failures, limits.login_failures_per_ip)
-        {
+            .map_err(LoginError::from_db)?
+        else {
             // Throttled responses are deliberately slow and say nothing about the account.
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             return Err(LoginError::Throttled);
-        }
+        };
         let pw = password::normalize(password.expose());
         let record = slath_db::users::find_for_login(&self.pool, username.trim())
             .await
@@ -248,13 +244,8 @@ impl Services {
             }
         };
         let Some(record) = record.filter(|_| ok) else {
-            let mut keys = vec![account_key];
-            keys.extend(ip_key);
-            let counts = slath_db::sessions::record_failures(&self.pool, &keys)
-                .await
-                .map_err(LoginError::from_db)?;
             // Aggregated: the first failure of a window and reaching the throttle.
-            let n = counts.first().copied().unwrap_or(0);
+            let n = attempt.count;
             if n == 1 || i64::from(n) == i64::from(limits.login_failures_per_account) {
                 let name: String = username.trim().to_lowercase().chars().take(64).collect();
                 self.audit(
@@ -267,7 +258,10 @@ impl Services {
             }
             return Err(LoginError::Invalid);
         };
-        slath_db::sessions::clear_failures(&self.pool, &account_key)
+        // Only this attempt: forgetting the others would let someone who has
+        // the password try second-factor codes without end.
+        attempt
+            .take_back(&self.pool)
             .await
             .map_err(LoginError::from_db)?;
         if let Some(phc) = &record.password_hash
@@ -333,8 +327,25 @@ pub enum LoginError {
     Internal(String),
 }
 
+impl Services {
+    /// Counts an attempt to prove who a user is, by the account's own limit
+    /// (see [`Services::login`]). `None` if there were too many.
+    pub(crate) async fn begin_account_attempt(
+        &self,
+        user_name: &str,
+    ) -> std::result::Result<Option<slath_db::sessions::Attempt>, slath_db::DbError> {
+        let max = self.config.limits.login_failures_per_account;
+        let key = format!("account:{}", user_name.to_lowercase());
+        slath_db::sessions::begin_attempt(
+            &self.pool,
+            &[(key, i32::try_from(max).unwrap_or(i32::MAX))],
+        )
+        .await
+    }
+}
+
 impl LoginError {
-    fn from_db(e: slath_db::DbError) -> Self {
+    pub(crate) fn from_db(e: slath_db::DbError) -> Self {
         Self::Internal(e.to_string())
     }
 }

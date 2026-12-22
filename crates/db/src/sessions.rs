@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Browser sessions (stored by the SHA-256 of the cookie value) and the
-//! failed-login counters.
+//! counters of sign-in attempts.
 
 use slath_core::authz::{UserKind, UserState};
 use slath_core::ids::UserId;
@@ -204,42 +204,70 @@ pub async fn purge_expired(
 /// Start of the 15-minute window containing now.
 const WINDOW: &str = "15 minutes";
 
-/// Counts a failed sign-in for each key and returns the new counts.
-pub async fn record_failures(
-    exec: impl PgExecutor<'_>,
-    keys: &[String],
-) -> Result<Vec<i32>, DbError> {
-    let counts = sqlx::query_scalar!(
+/// An attempt to sign in (or to do something else with a limit) that was
+/// counted before anything was checked.
+#[derive(Debug)]
+#[must_use = "a success takes its attempt back"]
+pub struct Attempt {
+    keys: Vec<String>,
+    window: OffsetDateTime,
+    /// What the first key's counter says with this attempt.
+    pub count: i32,
+}
+
+/// Counts an attempt for each key and says whether all of them allow it:
+/// `limits` has the most attempts for each. `None` if one doesn't; then it
+/// counts for none. The attempt counts in the statement that reads the
+/// counter, so of attempts at the same moment no more pass than allowed.
+pub async fn begin_attempt(
+    pool: &sqlx::PgPool,
+    limits: &[(String, i32)],
+) -> Result<Option<Attempt>, DbError> {
+    let keys: Vec<String> = limits.iter().map(|(k, _)| k.clone()).collect();
+    // In the order of the keys, like taking back, so that two attempts
+    // never wait for each other.
+    let rows = sqlx::query!(
         r#"INSERT INTO login_attempts (key, window_start, count)
-           SELECT k, date_bin($2::text::interval, now(), 'epoch'), 1 FROM unnest($1::text[]) AS k
+           SELECT k, date_bin($2::text::interval, now(), 'epoch'), 1
+           FROM unnest($1::text[]) AS k ORDER BY k
            ON CONFLICT (key, window_start) DO UPDATE SET count = login_attempts.count + 1
-           RETURNING count"#,
-        keys,
+           RETURNING key, window_start, count"#,
+        &keys,
         WINDOW,
     )
-    .fetch_all(exec)
+    .fetch_all(pool)
     .await?;
-    Ok(counts)
+    let count = |key: &str| rows.iter().find(|r| r.key == key).map_or(0, |r| r.count);
+    let attempt = Attempt {
+        count: keys.first().map_or(0, |k| count(k)),
+        window: rows
+            .first()
+            .map_or(OffsetDateTime::UNIX_EPOCH, |r| r.window_start),
+        keys,
+    };
+    if limits.iter().all(|(k, max)| count(k) <= *max) {
+        return Ok(Some(attempt));
+    }
+    attempt.take_back(pool).await?;
+    Ok(None)
 }
 
-/// Failures recorded for `key` in the current window.
-pub async fn failures(exec: impl PgExecutor<'_>, key: &str) -> Result<i32, DbError> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT COALESCE(sum(count), 0)::int AS "n!" FROM login_attempts
-           WHERE key = $1 AND window_start = date_bin($2::text::interval, now(), 'epoch')"#,
-        key,
-        WINDOW,
-    )
-    .fetch_one(exec)
-    .await?)
-}
-
-/// Forgets the failures for `key` (after a successful sign-in).
-pub async fn clear_failures(exec: impl PgExecutor<'_>, key: &str) -> Result<(), DbError> {
-    sqlx::query!("DELETE FROM login_attempts WHERE key = $1", key)
-        .execute(exec)
+impl Attempt {
+    /// Uncounts this attempt, and no other: it succeeded, or never got to
+    /// a check.
+    pub async fn take_back(self, pool: &sqlx::PgPool) -> Result<(), DbError> {
+        sqlx::query!(
+            "WITH k AS (SELECT key, window_start FROM login_attempts
+                        WHERE key = ANY($1) AND window_start = $2 ORDER BY key FOR UPDATE)
+             UPDATE login_attempts a SET count = a.count - 1 FROM k
+             WHERE a.key = k.key AND a.window_start = k.window_start AND a.count > 0",
+            &self.keys,
+            self.window,
+        )
+        .execute(pool)
         .await?;
-    Ok(())
+        Ok(())
+    }
 }
 
 /// Removes counters of past windows.

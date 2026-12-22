@@ -362,19 +362,21 @@ impl Services {
             .map_err(|e| LoginError::Internal(e.to_string()))?
             .filter(|u| u.state == UserState::Active)
             .ok_or(LoginError::Expired)?;
-        let account_key = format!("account:{}", user.name.to_lowercase());
-        let failures = slath_db::sessions::failures(&self.pool, &account_key)
+        let attempt = self
+            .begin_account_attempt(&user.name)
             .await
-            .map_err(|e| LoginError::Internal(e.to_string()))?;
-        if i64::from(failures) >= i64::from(self.config.limits.login_failures_per_account) {
-            return Err(LoginError::Throttled);
-        }
+            .map_err(LoginError::from_db)?
+            .ok_or(LoginError::Throttled)?;
         match self
             .check_second_factor(c.user_id, code)
             .await
             .map_err(internal)?
         {
             Some(factor) => {
+                attempt
+                    .take_back(&self.pool)
+                    .await
+                    .map_err(LoginError::from_db)?;
                 slath_db::mfa::delete_challenge(&self.pool, &hash)
                     .await
                     .map_err(|e| LoginError::Internal(e.to_string()))?;
@@ -413,9 +415,6 @@ impl Services {
             }
             None => {
                 let n = slath_db::mfa::challenge_failed(&self.pool, &hash)
-                    .await
-                    .map_err(|e| LoginError::Internal(e.to_string()))?;
-                slath_db::sessions::record_failures(&self.pool, &[account_key])
                     .await
                     .map_err(|e| LoginError::Internal(e.to_string()))?;
                 if n >= CHALLENGE_TRIES {

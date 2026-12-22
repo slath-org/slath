@@ -318,3 +318,30 @@ fn conf_sec_04_login_redirect_stays_on_site() {
         assert_eq!(r.header("location"), Some(want), "next={next}");
     }
 }
+
+/// Attempts sent together must not all be checked before the first one
+/// counts.
+#[test]
+fn conf_auth_02_parallel_passwords_stay_within_the_limit() {
+    let s = TestServer::start_with(&[]);
+    s.create_user("alice", PW, false);
+    // A few wrong ones don't get in the way of the right one.
+    for _ in 0..4 {
+        assert_eq!(
+            login(&mut s.client(), "alice", "wrong password!!").status,
+            401
+        );
+    }
+    assert_eq!(login(&mut s.client(), "alice", PW).status, 303);
+    let clients = (0..32).map(|_| s.client()).collect();
+    let statuses = slath_tests::http::submit_at_once(clients, |_| {
+        let fields = vec![
+            ("username", "alice".to_owned()),
+            ("password", "wrong password!!".to_owned()),
+        ];
+        ("/-/login", "/-/login", fields)
+    });
+    let checked = statuses.iter().filter(|s| **s == 401).count();
+    assert_eq!(checked, 6, "ten in all: {statuses:?}");
+    assert!(statuses[6..].iter().all(|s| *s == 429), "{statuses:?}");
+}

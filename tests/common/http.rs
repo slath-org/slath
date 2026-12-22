@@ -275,6 +275,35 @@ pub fn submit(c: &mut Client, page: &str, action: &str, fields: &[(&str, &str)])
     c.post_form(action, &all)
 }
 
+/// Submits a form from every client at the same moment: `form` gives each
+/// its page, the action, and the fields. Returns the statuses, sorted.
+pub fn submit_at_once<'a>(
+    clients: Vec<Client>,
+    form: impl Fn(usize) -> (&'a str, &'a str, Vec<(&'a str, String)>),
+) -> Vec<u16> {
+    let start = std::sync::Barrier::new(clients.len());
+    let mut statuses: Vec<u16> = std::thread::scope(|scope| {
+        let running: Vec<_> = clients
+            .into_iter()
+            .enumerate()
+            .map(|(i, mut c)| {
+                let ((page, action, fields), start) = (form(i), &start);
+                let p = c.get(page);
+                let token = csrf_token(&p.body).unwrap_or_else(|| panic!("no form on {page}"));
+                scope.spawn(move || {
+                    let mut all = vec![("_csrf", token.as_str())];
+                    all.extend(fields.iter().map(|(k, v)| (*k, v.as_str())));
+                    start.wait();
+                    c.post_form(action, &all).status
+                })
+            })
+            .collect();
+        running.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    statuses.sort_unstable();
+    statuses
+}
+
 /// Signs in through the login form.
 pub fn login(c: &mut Client, name: &str, password: &str) -> Resp {
     submit(

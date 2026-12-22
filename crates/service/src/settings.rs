@@ -274,13 +274,11 @@ impl Services {
         pw: Secret<String>,
         code: Option<&str>,
     ) -> Result<(), LoginError> {
-        let key = format!("account:{}", session.row.user_name.to_lowercase());
-        let failures = slath_db::sessions::failures(&self.pool, &key)
+        let attempt = self
+            .begin_account_attempt(&session.row.user_name)
             .await
-            .map_err(|e| LoginError::Internal(e.to_string()))?;
-        if i64::from(failures) >= i64::from(self.config.limits.login_failures_per_account) {
-            return Err(LoginError::Throttled);
-        }
+            .map_err(LoginError::from_db)?
+            .ok_or(LoginError::Throttled)?;
         let phc = slath_db::users::password_hash(&self.pool, session.user_id())
             .await
             .map_err(|e| LoginError::Internal(e.to_string()))?;
@@ -295,9 +293,6 @@ impl Services {
         .await
         .map_err(|e| LoginError::Internal(e.to_string()))?;
         if !ok {
-            slath_db::sessions::record_failures(&self.pool, &[key])
-                .await
-                .map_err(|e| LoginError::Internal(e.to_string()))?;
             return Err(LoginError::Invalid);
         }
         // Users with a second factor confirm it too.
@@ -308,6 +303,10 @@ impl Services {
             .map_err(|e| LoginError::Internal(e.to_string()))?
         {
             let Some(code) = code.map(str::trim).filter(|c| !c.is_empty()) else {
+                attempt
+                    .take_back(&self.pool)
+                    .await
+                    .map_err(LoginError::from_db)?;
                 return Err(LoginError::CodeRequired);
             };
             if self
@@ -316,12 +315,13 @@ impl Services {
                 .map_err(|e| LoginError::Internal(e.to_string()))?
                 .is_none()
             {
-                slath_db::sessions::record_failures(&self.pool, &[key])
-                    .await
-                    .map_err(|e| LoginError::Internal(e.to_string()))?;
                 return Err(LoginError::CodeRequired);
             }
         }
+        attempt
+            .take_back(&self.pool)
+            .await
+            .map_err(LoginError::from_db)?;
         slath_db::sessions::set_sudo(
             &self.pool,
             &session.row.id_hash,

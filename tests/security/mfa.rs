@@ -250,3 +250,56 @@ fn conf_auth_03_admin_reset_removes_factors_and_sessions() {
     let (ok, _, err) = s.slath(&["admin", "reset-mfa", "--username", "nobody"], None);
     assert!(!ok && err.contains("no user named"), "{err}");
 }
+
+/// Someone who has the password must not get more tries at the code by
+/// giving the password again.
+#[test]
+fn conf_auth_02_the_password_gives_no_more_tries_at_the_code() {
+    let s = TestServer::start_with(&[]);
+    s.create_user("alice", PW, false);
+    let (secret, step, _) = enroll(&mut s.login("alice", PW));
+    let mut checked = 0;
+    for _ in 0..25 {
+        let mut c = s.client();
+        let r = login(&mut c, "alice", PW);
+        if r.status == 429 {
+            break;
+        }
+        assert_eq!(r.status, 303);
+        let to = r.header("location").unwrap().to_owned();
+        let r = submit(&mut c, &to, "/-/login/two-factor", &[("code", "000000")]);
+        assert_eq!(r.status, 401);
+        checked += 1;
+    }
+    assert_eq!(checked, 10);
+    // The limit is on the account for the rest of the window, and gone
+    // with it.
+    assert_eq!(login(&mut s.client(), "alice", PW).status, 429);
+    s.db.execute("DELETE FROM login_attempts");
+    let (_, r) = login_with_code(&s, "alice", &totp::code_at(&secret, step + 1));
+    assert_eq!(r.status, 303, "{}", r.body);
+}
+
+#[test]
+fn conf_auth_02_parallel_codes_stay_within_the_limit() {
+    let s = TestServer::start_with(&[]);
+    s.create_user("alice", PW, false);
+    enroll(&mut s.login("alice", PW));
+    let mut page = String::new();
+    let clients = (0..32)
+        .map(|_| {
+            let mut c = s.client();
+            let r = login(&mut c, "alice", PW);
+            assert_eq!(r.status, 303);
+            page = r.header("location").unwrap().to_owned();
+            c
+        })
+        .collect();
+    let statuses = slath_tests::http::submit_at_once(clients, |_| {
+        let fields = vec![("code", "000000".to_owned())];
+        (&page, "/-/login/two-factor", fields)
+    });
+    let checked = statuses.iter().filter(|s| **s == 401).count();
+    assert_eq!(checked, 10, "{statuses:?}");
+    assert!(statuses[10..].iter().all(|s| *s == 429), "{statuses:?}");
+}
