@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! Which keys a workflow file may use, and what the others get as an
+//! answer. The parser reads only keys listed here, and the documentation's
+//! table is made from the same lists.
+
+/// A mapping of the file whose keys are fixed.
+#[derive(Debug)]
+pub struct Place {
+    /// As the documentation writes it, such as `jobs.<job>`.
+    pub name: &'static str,
+    pub keys: &'static [Key],
+}
+
+#[derive(Debug)]
+pub struct Key {
+    pub name: &'static str,
+    pub support: Support,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Support {
+    /// What it does, for the documentation.
+    Yes(&'static str),
+    /// Why not, or what to do instead.
+    No(&'static str),
+}
+
+const fn yes(name: &'static str, does: &'static str) -> Key {
+    Key {
+        name,
+        support: Support::Yes(does),
+    }
+}
+
+const fn no(name: &'static str, instead: &'static str) -> Key {
+    Key {
+        name,
+        support: Support::No(instead),
+    }
+}
+
+impl Place {
+    pub(crate) fn key(&self, name: &str) -> Option<&Key> {
+        self.keys.iter().find(|key| key.name == name)
+    }
+
+    pub(crate) fn supported(&self) -> impl Iterator<Item = &'static str> {
+        self.keys
+            .iter()
+            .filter(|key| matches!(key.support, Support::Yes(_)))
+            .map(|key| key.name)
+    }
+}
+
+pub static WORKFLOW: Place = Place {
+    name: "workflow",
+    keys: &[
+        yes(
+            "name",
+            "The name shown for its runs; the file's name if missing",
+        ),
+        yes("run-name", "A name for each run, with expressions"),
+        yes("on", "What starts it"),
+    ],
+};
+
+pub static EVENTS: Place = Place {
+    name: "on",
+    keys: &[
+        yes("push", "A branch or tag was pushed"),
+        yes("pull_request", "A merge request was opened or changed"),
+        yes("merge_request", "The same as `pull_request`"),
+        yes("workflow_dispatch", "Someone starts it by hand"),
+        yes("schedule", "At fixed times"),
+        no(
+            "pull_request_target",
+            "it would run a stranger's changes with this repository's secrets; use `pull_request`",
+        ),
+        no(
+            "workflow_run",
+            "it would give a stranger's run a way to this repository's secrets; \
+             put the jobs into one workflow and connect them with `needs`",
+        ),
+    ],
+};
+
+pub static PUSH: Place = Place {
+    name: "on.push",
+    keys: &[
+        yes("branches", "Only these branches"),
+        yes("branches-ignore", "All but these branches"),
+        yes("tags", "Only these tags"),
+        yes("tags-ignore", "All but these tags"),
+        yes("paths", "Only if one of these files changed"),
+        yes("paths-ignore", "Unless only these files changed"),
+    ],
+};
+
+pub static MERGE_REQUEST: Place = Place {
+    name: "on.pull_request",
+    keys: &[
+        yes(
+            "types",
+            "`opened`, `synchronize`, `reopened` (these three if it's missing), \
+             `ready_for_review`, `closed`",
+        ),
+        yes("branches", "Only into these branches"),
+        yes("branches-ignore", "Into all but these branches"),
+        yes("paths", "Only if one of these files changed"),
+        yes("paths-ignore", "Unless only these files changed"),
+    ],
+};
+
+pub static DISPATCH: Place = Place {
+    name: "on.workflow_dispatch",
+    keys: &[yes("inputs", "What the form asks for, by name")],
+};
+
+pub static INPUT: Place = Place {
+    name: "on.workflow_dispatch.inputs.<name>",
+    keys: &[
+        yes(
+            "type",
+            "`string` (the default), `boolean`, `number`, `choice`",
+        ),
+        yes("description", "The label in the form"),
+        yes("required", "Whether it must be filled in"),
+        yes("default", "The value if nothing is given"),
+        yes("options", "The values of a `choice`"),
+        no("deprecationMessage", "it has no meaning for a form"),
+    ],
+};
+
+pub static SCHEDULE: Place = Place {
+    name: "on.schedule[*]",
+    keys: &[
+        yes(
+            "cron",
+            "Minute, hour, day, month, weekday; in UTC, at most every 5 minutes",
+        ),
+        no("timezone", "schedules are in UTC"),
+    ],
+};
