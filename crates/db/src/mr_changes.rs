@@ -237,6 +237,25 @@ pub async fn insert_version(
     Ok(id)
 }
 
+/// Records for versions of before 0.4.1 whether each was only rebased.
+/// Versions that already say so keep what they say.
+pub async fn set_only_rebased(
+    exec: impl PgExecutor<'_>,
+    versions: &[uuid::Uuid],
+    only_rebased: &[bool],
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE mr_change_versions v SET only_rebased = u.only_rebased
+           FROM unnest($1::uuid[], $2::bool[]) AS u (id, only_rebased)
+          WHERE v.id = u.id AND v.only_rebased IS NULL",
+        versions,
+        only_rebased
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// Rebinds a version (split, join, resolve). `only_rebased` compares it
 /// with the version of `change` it now follows.
 pub async fn set_version(

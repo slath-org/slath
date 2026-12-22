@@ -392,6 +392,15 @@ impl History {
         }
     }
 
+    /// The first revision after `seq` that did more than rebase what a
+    /// verdict on change `k` (`None`: the whole) is about.
+    pub(crate) fn changed_in(&self, seq: i32, k: Option<uuid::Uuid>) -> Option<i32> {
+        ((seq + 1)..=self.current).find(|s| match k {
+            None => self.same_patches.get(s) != Some(&true),
+            Some(k) => self.rebased.get(s).and_then(|m| m.get(&k)) != Some(&true),
+        })
+    }
+
     /// Whether a verdict on the whole of revision `seq` still counts: on
     /// the current revision, or every revision since only rebased it.
     fn carried(&self, seq: i32) -> bool {

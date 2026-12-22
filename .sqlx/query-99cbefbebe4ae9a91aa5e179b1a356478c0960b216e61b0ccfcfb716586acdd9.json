@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_change_versions v SET only_rebased = u.only_rebased\n           FROM unnest($1::uuid[], $2::bool[]) AS u (id, only_rebased)\n          WHERE v.id = u.id AND v.only_rebased IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99cbefbebe4ae9a91aa5e179b1a356478c0960b216e61b0ccfcfb716586acdd9"
+}

@@ -201,6 +201,9 @@ impl Services {
         let revision_dirs: Arc<dyn slath_db::bgmigrations::BackgroundMigration> = Arc::new(
             bgmigrations::RevisionDirs::new(config.storage.data_dir.clone(), runner.clone()),
         );
+        let only_rebased: Arc<dyn slath_db::bgmigrations::BackgroundMigration> = Arc::new(
+            bgmigrations::OnlyRebased::new(config.storage.data_dir.clone(), runner.clone()),
+        );
         let blobs = blobs::LocalBlobStore::new(&config.storage.data_dir);
         // Loading the configuration already checked the operator's rules.
         let scan_rules = Arc::new(
@@ -225,7 +228,7 @@ impl Services {
             unsubscribe_keys: Arc::new(Csrf::new(master.derive("unsubscribe"))),
             runner,
             envelope: Arc::new(slath_auth::Envelope::new(master, &[])),
-            background_registry: Arc::new(vec![repo_config, revision_dirs]),
+            background_registry: Arc::new(vec![repo_config, revision_dirs, only_rebased]),
             maintenance: Arc::default(),
             webauthn,
             blobs,

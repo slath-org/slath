@@ -1393,6 +1393,31 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                     .unwrap_or(0)
             ),
         ),
+        // An approval that an older release kept, found stale after the
+        // upgrade to one that compares versions more strictly.
+        "approvals_stale" if e.data.get("recheck").is_some() => (
+            "history",
+            format!(
+                "made earlier approvals{} stale: checked again after an upgrade of Slath, revision {} did more than rebase",
+                e.data
+                    .get("changes")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|a| {
+                        let ids: Vec<&str> =
+                            a.iter().filter_map(serde_json::Value::as_str).collect();
+                        format!(
+                            " of {} {}",
+                            if ids.len() == 1 { "change" } else { "changes" },
+                            ids.join(", ")
+                        )
+                    })
+                    .unwrap_or_default(),
+                e.data
+                    .get("revision")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(0)
+            ),
+        ),
         "approvals_stale" if e.data.get("changes").is_some() => {
             let ids: Vec<&str> = e
                 .data

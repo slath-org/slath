@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(DISTINCT r.mr_id) AS \"n!\"\n                     FROM mr_change_versions v JOIN mr_revisions r ON r.id = v.revision_id\n                    WHERE v.only_rebased IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f5d117ae4e11b090c25ea492e4b463429e048d920a7a04edbb4c25ad74ca38c9"
+}

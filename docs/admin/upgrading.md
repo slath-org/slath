@@ -193,6 +193,19 @@ same way, but you have to rename those yourself.
 
 ## Changes that may need you
 
+### 0.4.1
+
+- **Some approvals of open merge requests may become stale.** Until now,
+  an approval also carried over to a version that changed only whitespace,
+  or had the same lines in another place. After the upgrade, a background
+  migration checks the versions of every merge request again, open ones
+  first. Where an approval had carried over to such a version, it no
+  longer counts, and the merge request's timeline says so: ask for another
+  look. Until the migration has reached a merge request, approvals of its
+  earlier revisions don't count. Where branch protection keeps approvals
+  whatever changes, nothing changes, except for owners' and accountable
+  reviews.
+
 ### 0.4.0
 
 - **Git 2.56.1 or newer.** Before 1.0, Slath requires the newest stable

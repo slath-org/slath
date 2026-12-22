@@ -395,3 +395,68 @@ fn conf_review_36_owners_sensitive_paths_and_tiers_follow() {
     revision(3);
     assert_eq!(states(), ["unmet", "unmet", "unmet"]);
 }
+
+/// Approvals that a release before 0.4.1 carried over are looked at again
+/// after the upgrade: the honest one stays, the other goes stale.
+#[test]
+fn conf_review_36_approvals_kept_by_older_releases_are_checked_again() {
+    let mut w = World::start();
+    let approved = twins("", GRANT);
+    let mut mrs = Vec::new();
+    for (branch, second) in [
+        ("rebased", moved(&approved)),
+        ("indented", moved(&twins("", "  grant(u)\n"))),
+    ] {
+        w.stack(branch, "old", "n\n", &approved);
+        let mr = open(&w.s, &w.alice, branch);
+        w.approve(&mr);
+        w.stack(branch, "new", "n\n", &second);
+        w.revision(&mr, 2);
+        mrs.push(mr);
+    }
+    // As the older release left it: patch IDs compared, nothing else.
+    w.s.stop();
+    for sql in [
+        "UPDATE mr_change_versions SET only_rebased = NULL",
+        "UPDATE mr_revisions SET same_patches = true WHERE seq = 2",
+        "DELETE FROM timeline_events WHERE kind = 'approvals_stale'",
+        "DELETE FROM mr_ledger WHERE kind = 'approval_stale'",
+        "DELETE FROM background_migrations WHERE name = 'mr_only_rebased'",
+    ] {
+        w.s.db.execute(sql);
+    }
+    w.s.start_again(&slath_tests::server::slath_bin()).unwrap();
+    eventually(&w.s, "the versions weren't checked again", || {
+        w.s.db
+            .query_one("SELECT COALESCE((SELECT state FROM background_migrations WHERE name = 'mr_only_rebased'), 'not yet')")
+            == "done"
+    });
+    assert_eq!(w.approvals(&mrs[0]), "met");
+    assert_eq!(w.counting(&mrs[0]), [true, true, true]);
+    assert_eq!(w.approvals(&mrs[1]), "unmet");
+    assert_eq!(w.counting(&mrs[1]), [false, true, false]);
+    // The timeline and the ledger of the second one say so, once each.
+    let grant = w.stack_entries(&mrs[1])[1]["change_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut c = w.s.login("alice", slath_tests::server::PASSWORD);
+    const WHY: &str =
+        "stale: checked again after an upgrade of Slath, revision 2 did more than rebase";
+    assert!(!c.get(&mrs[0]).body.contains(WHY));
+    let page = c.get(&mrs[1]).body;
+    for text in [
+        format!("made earlier approvals {WHY}"),
+        format!("made earlier approvals of change {} {WHY}", &grant[..8]),
+    ] {
+        assert_eq!(page.matches(&text).count(), 1, "{text}: {page}");
+    }
+    let ledger = api(&w.s, &w.alice, "GET", &format!("{}/ledger", mrs[1]), None).json();
+    let stale: Vec<&Value> = ledger
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "approval_stale")
+        .collect();
+    assert_eq!(stale.len(), 2, "{ledger}");
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id FROM merge_requests m\n                  WHERE (NOT $1 OR m.state = 'open') AND ($2::uuid IS NULL OR m.id > $2)\n                    AND EXISTS (SELECT 1 FROM mr_change_versions v\n                                  JOIN mr_revisions r ON r.id = v.revision_id\n                                 WHERE r.mr_id = m.id AND v.only_rebased IS NULL)\n                  ORDER BY m.id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "859e1217dacf61b3e2a1ca6d9f977b70a943078b24ebb1463af37f16ee8810f4"
+}
