@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `slath --help` describes `upgrade` again; its description stood at `docs`.
+
 ## [0.4.1] - 2026-12-22
 
 Security fixes for sign-in, approvals, private forks, and pages that could be made slow or huge, and pushes that are on disk before Slath confirms them. Some approvals of open merge requests may become stale; see `docs/admin/upgrading.md` before upgrading.

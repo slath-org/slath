@@ -64,8 +64,6 @@ enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
-    /// Upgrade the database and data directory to this version: preflight,
-    /// automatic backup, migrations, verification. `--check` only reports.
     /// Write this version's documentation as static HTML, as `/-/docs/`
     /// serves it, with a noindex directive. `--published` builds slath.org's
     /// copy instead: indexable, with the version switcher.
@@ -114,6 +112,8 @@ enum Command {
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
+    /// Upgrade the database and data directory to this version: preflight,
+    /// automatic backup, migrations, verification. `--check` only reports.
     Upgrade {
         #[arg(long)]
         config: Option<PathBuf>,
