@@ -234,4 +234,11 @@ fn conf_ci_05_lint_prints_schema_valid_json_and_fails_on_errors() {
         (&2.into(), &"error".into())
     );
     assert_eq!(lint(&[".slath/workflows/good.yml"])["ok"], true);
+
+    let v = lint(&["--fix"]);
+    assert_eq!(
+        (&v["ok"], &v["files"][0]["fixed"]),
+        (&true.into(), &1.into())
+    );
+    assert_eq!(v["files"][1]["fixed"], 0);
 }

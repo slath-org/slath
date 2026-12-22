@@ -48,6 +48,25 @@ Each problem comes with its place in the file:
 ```
 
 The command fails if there's an error, but not for warnings.
+
+`slath ci lint --fix` moves the expressions out of scripts for you, into
+variables in `env`:
+
+```yaml
+- env:
+    HEAD_REF: ${{ github.head_ref }}
+  run: echo ${HEAD_REF}
+```
+
+- The script does the same as before, except that characters which mean
+  something to the shell, such as quotes or `$(…)`, are now plain text.
+- An expression stays, with its error, where a variable wouldn't do the
+  same or could still run as code: as the command itself, in arithmetic,
+  or in text for `eval` or `bash -c`. So does the `script` input of
+  `actions/github-script`. Those need a person.
+- Nothing else in the file changes. Look at the difference before you
+  commit it.
+
 `--output json` prints the same for tools
 ([schema](../cli/ci-lint.schema.json)).
 

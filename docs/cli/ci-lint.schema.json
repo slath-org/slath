@@ -21,12 +21,18 @@
             "type": "object",
             "required": [
               "path",
+              "fixed",
               "problems"
             ],
             "additionalProperties": false,
             "properties": {
               "path": {
                 "type": "string"
+              },
+              "fixed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many expressions `--fix` moved out of scripts. The problems are those left after it."
               },
               "problems": {
                 "type": "array",

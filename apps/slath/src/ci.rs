@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde_json::json;
-use slath_workflow::{DIRECTORY, MAX_FILES, Options, Problem, Severity, is_workflow_file, parse};
+use slath_workflow::{
+    DIRECTORY, MAX_FILES, Options, Problem, Severity, fix, is_workflow_file, parse,
+};
 
 use crate::output::{OutputFormat, fail, print_json};
 
@@ -16,10 +18,14 @@ struct File {
     path: PathBuf,
     text: String,
     problems: Vec<Problem>,
+    /// How many expressions were moved out of scripts.
+    fixed: usize,
 }
 
-/// Checks workflow files; fails if one has an error.
-pub fn lint(paths: &[PathBuf], output: OutputFormat) -> ExitCode {
+/// Checks workflow files, after fixing them if asked to; fails if one has
+/// an error.
+pub fn lint(paths: &[PathBuf], fix: bool, output: OutputFormat) -> ExitCode {
+    let check = |path| check(path, fix);
     let checked: Result<Vec<File>, String> =
         find(paths).and_then(|paths| paths.into_iter().map(check).collect());
     let files = match checked {
@@ -38,14 +44,24 @@ pub fn lint(paths: &[PathBuf], output: OutputFormat) -> ExitCode {
     }
 }
 
-fn check(path: PathBuf) -> Result<File, String> {
-    let text = std::fs::read_to_string(&path)
+fn check(path: PathBuf, fixing: bool) -> Result<File, String> {
+    let mut text = std::fs::read_to_string(&path)
         .map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    let mut fixed = 0;
+    if fixing {
+        let result = fix(&text);
+        if result.expressions > 0 {
+            std::fs::write(&path, &result.text)
+                .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+            (text, fixed) = (result.text, result.expressions);
+        }
+    }
     let problems = parse(&text, &Options::default()).problems;
     Ok(File {
         path,
         text,
         problems,
+        fixed,
     })
 }
 
@@ -120,6 +136,14 @@ fn report(files: &[File]) -> String {
         }
     }
     let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    for file in files.iter().filter(|file| file.fixed > 0) {
+        let _ = writeln!(
+            out,
+            "{}: moved {} from scripts to variables",
+            printable(&file.path.to_string_lossy()),
+            plural(file.fixed, "expression"),
+        );
+    }
     let _ = writeln!(
         out,
         "{}: {}, {}",
@@ -152,6 +176,7 @@ fn as_json(files: &[File]) -> Vec<serde_json::Value> {
         .map(|file| {
             json!({
                 "path": file.path.to_string_lossy(),
+                "fixed": file.fixed,
                 "problems": file.problems.iter().map(problem).collect::<Vec<_>>(),
             })
         })
@@ -173,7 +198,7 @@ mod tests {
         std::fs::write(directory.path().join("README.md"), "no workflow").unwrap();
         let files = find(&[directory.path().to_owned()]).unwrap();
         assert_eq!(files, std::slice::from_ref(&path));
-        let report = report(&[check(path.clone()).unwrap()]);
+        let report = report(&[check(path.clone(), false).unwrap()]);
         let start = format!("{}:7:16: error: `run` can't contain", path.display());
         assert!(report.starts_with(&start), "{report}");
         let excerpt = "\n  7 |           echo ${{ github.ref }}\n    |                ^\n";
@@ -182,6 +207,25 @@ mod tests {
             report.ends_with("\n1 file: 1 error, 0 warnings\n"),
             "{report}"
         );
+    }
+
+    #[test]
+    fn conf_ci_07_fix_changes_the_file_and_says_so() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("ci.yml");
+        let text = "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      \
+                    - run: echo ${{ github.ref }}\n";
+        std::fs::write(&path, text).unwrap();
+        let file = check(path.clone(), true).unwrap();
+        assert_eq!((file.problems.len(), file.fixed), (0, 1));
+        let fixed = std::fs::read_to_string(&path).unwrap();
+        assert!(fixed.contains("run: echo ${RUN_REF}\n"), "{fixed}");
+        let report = report(&[file]);
+        let moved = "ci.yml: moved 1 expression from scripts to variables\n\
+                     1 file: 0 errors, 0 warnings\n";
+        assert!(report.ends_with(moved), "{report}");
+        // Nothing left to do.
+        assert_eq!(check(path, true).unwrap().fixed, 0);
     }
 
     #[test]
@@ -194,6 +238,6 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let error = find(&[directory.path().to_owned()]).unwrap_err();
         assert!(error.contains("has no workflows"), "{error}");
-        assert!(check(directory.path().join("missing.yml")).is_err());
+        assert!(check(directory.path().join("missing.yml"), false).is_err());
     }
 }

@@ -49,6 +49,10 @@ enum CiCommand {
     Lint {
         /// Files or directories (default: .slath/workflows).
         paths: Vec<PathBuf>,
+        /// Move expressions out of scripts and into variables, where the
+        /// script then does the same. Changes the files.
+        #[arg(long)]
+        fix: bool,
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
@@ -533,8 +537,8 @@ fn main() -> ExitCode {
         Command::Serve { config } => serve::run(&config::resolve_path(config)),
         Command::Doctor { config, output } => doctor::run(&config::resolve_path(config), output),
         Command::Ci {
-            command: CiCommand::Lint { paths, output },
-        } => ci::lint(&paths, output),
+            command: CiCommand::Lint { paths, fix, output },
+        } => ci::lint(&paths, fix, output),
         Command::Docs {
             command: DocsCommand::Build { out, published },
         } => docs_build(&out, published),
