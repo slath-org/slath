@@ -503,6 +503,11 @@ ambiguous.
   `limits.source_max_html_bytes` (8 MiB) of HTML: without highlighting if
   that would take more, and cut after the lines that fit, with a note. The
   raw file has them all.
+- Lists of files, branches, tags, and commits, in pages, the API, and
+  webhooks, cut the subject of a commit and its author's name and address
+  after `limits.commit_subject_max_bytes` (1 KiB) and end them with "…". A
+  commit's own page shows its message up to `limits.render_max_file_bytes`
+  (1 MiB).
 
 ### Search
 

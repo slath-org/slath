@@ -1310,6 +1310,8 @@ struct CommitPage {
     short: String,
     subject: String,
     body: String,
+    /// The message is longer than what the page shows.
+    message_cut: bool,
     author: String,
     /// The accounts whose confirmed addresses the commit uses, or empty.
     author_account: String,
@@ -1321,6 +1323,13 @@ struct CommitPage {
     too_big: bool,
     tree_href: String,
     statuses: Vec<super::StatusRow>,
+}
+
+/// The start of `text`, at most `max` bytes of whole characters, and
+/// whether that isn't all.
+pub(crate) fn cut_text(text: &str, max: usize) -> (&str, bool) {
+    let end = text.floor_char_boundary(max);
+    (&text[..end], end < text.len())
 }
 
 /// Name, address, and time from a raw `author`/`committer` header value.
@@ -1401,12 +1410,18 @@ async fn commit(
             oid.as_str()
         ),
     );
-    let message = String::from_utf8_lossy(&c.message).into_owned();
-    let (subject_line, body) = message
-        .split_once('\n')
-        .map_or((message.as_str(), ""), |(s, b)| (s, b));
+    let message = String::from_utf8_lossy(&c.message);
+    let (message, message_cut) = cut_text(&message, limits.render_max_file_bytes.as_usize());
+    let (subject_line, body) = message.split_once('\n').unwrap_or((message, ""));
+    let max = limits.commit_subject_max_bytes.as_usize();
+    let (heading, heading_cut) = cut_text(subject_line, max);
+    // A subject that's too long for the heading is in the text below it.
+    let body = if heading_cut { message } else { body };
+    let ellipsis = |(text, cut): (&str, bool)| format!("{text}{}", if cut { "…" } else { "" });
     let (author, author_email, author_t) = ident(c.header(b"author").unwrap_or_default());
     let (committer, committer_email, _) = ident(c.header(b"committer").unwrap_or_default());
+    let author = ellipsis(cut_text(&author, max));
+    let committer = ellipsis(cut_text(&committer, max));
     let people = state
         .services
         .commit_people(
@@ -1432,8 +1447,9 @@ async fn commit(
         statuses,
         header: RepoHeader::load(&state, &a, &subject, "commits").await,
         short: oid.as_str()[..12].to_owned(),
-        subject: slath_markup::reveal_hidden(subject_line).into_owned(),
+        subject: slath_markup::reveal_hidden(&ellipsis((heading, heading_cut))).into_owned(),
         body: slath_markup::reveal_hidden(body.trim()).into_owned(),
+        message_cut,
         author_account: people.author,
         committer_account: people.committer,
         author,
@@ -1441,6 +1457,7 @@ async fn commit(
         committer,
         parents: parents
             .iter()
+            .take(browse::MAX_PARENTS)
             .map(|p| (p.as_str().to_owned(), p.as_str()[..12].to_owned()))
             .collect(),
         diff,

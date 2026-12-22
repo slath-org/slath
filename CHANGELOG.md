@@ -32,6 +32,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Comparing two versions after a rebase says when their patches read the same but the lines are in another place.
 - Deeply nested Markdown quotes no longer hold up the server: nesting and the size of the HTML are limited, and rendering no longer blocks other requests.
 - The source and blame views of files with very many lines show the first ones and say how many there are; a 1 MB file could make a page of over 100 MB.
+- Lists of files, branches, tags, and commits cut commit subjects and author names after 1 KB; one commit with a huge subject could make such a page many megabytes large.
 - A commit whose header repeats `parent` or `author` lines after the committer shows the parents, changes, and author that Git sees.
 - Second-factor codes are limited to 10 wrong ones per 15 minutes even for someone who has the password; signing in with it reset the count.
 - Passwords, second-factor codes, and registrations sent at the same moment can no longer pass their limits together.

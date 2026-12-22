@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::args::{RefName, RepoPath};
 use crate::error::GitError;
 use crate::object::{Blob, ObjectId, ObjectReader, TreeEntry};
-use crate::runner::Runner;
+use crate::runner::{Runner, Texts};
 
 /// The ID of the empty tree (base for a root commit's diff).
 pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -33,6 +33,18 @@ pub struct RefInfo {
     pub time: i64,
     pub subject: String,
 }
+
+/// The fields of a commit in [`LOG_FORMAT`]: author name, address, and
+/// subject are texts.
+const LOG_TEXTS: Texts = Texts {
+    ends: b"\0",
+    is_text: |i, _| matches!(i % 6, 2 | 3 | 5),
+};
+const LOG_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s";
+
+/// Parents of a commit that pages and lists show. Git doesn't limit them, and takes
+/// the same one many times.
+pub const MAX_PARENTS: usize = 1000;
 
 /// Lists branches or tags, newest first, at most `limit`. Branches under
 /// `hide` (a branch name prefix the caller validated, or empty for none)
@@ -64,7 +76,15 @@ pub async fn list_refs(
         args.push(format!("--exclude=refs/heads/{hide}*/**"));
     }
     args.push(prefix.to_owned());
-    let out = runner.repo(git_dir).args(args).run().await?;
+    let out = runner
+        .repo(git_dir)
+        .args(args)
+        .cut_texts(Texts {
+            ends: b"\0\n",
+            is_text: |i, _| i % 5 == 4,
+        })
+        .run()
+        .await?;
     let mut refs = Vec::new();
     for line in out.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
         let f: Vec<&[u8]> = line.splitn(5, |&b| b == 0).collect();
@@ -304,7 +324,7 @@ pub async fn log(
         "log",
         "--no-color",
         "-z",
-        "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
+        LOG_FORMAT,
         &format!("--skip={skip}"),
         &format!("--max-count={max}"),
         "--end-of-options",
@@ -314,7 +334,7 @@ pub async fn log(
     if !path.is_root() {
         inv = inv.arg_bytes(path.as_bytes());
     }
-    let out = inv.run().await?;
+    let out = inv.cut_texts(LOG_TEXTS).run().await?;
     Ok(parse_log(&out.stdout))
 }
 
@@ -333,6 +353,7 @@ fn parse_log(stdout: &[u8]) -> Vec<LogEntry> {
             parents: chunk[1]
                 .split(|&b| b == b' ')
                 .filter_map(|p| ObjectId::parse(p).ok())
+                .take(MAX_PARENTS)
                 .collect(),
             author_name: String::from_utf8_lossy(chunk[2]).into_owned(),
             author_email: String::from_utf8_lossy(chunk[3]).into_owned(),
@@ -366,12 +387,13 @@ pub async fn log_range(
             "--no-color",
             "-z",
             "--topo-order",
-            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
+            LOG_FORMAT,
             &format!("--max-count={max}"),
             "--end-of-options",
             &range,
             "--",
         ])
+        .cut_texts(LOG_TEXTS)
         .run()
         .await?;
     let mut entries = parse_log(&out.stdout);
@@ -635,7 +657,14 @@ pub async fn commit_stats(
     for c in commits {
         cmd = cmd.arg(c.as_str());
     }
-    let out = cmd.arg("--").run().await?;
+    let out = cmd
+        .arg("--")
+        .cut_texts(Texts {
+            ends: b"\0",
+            is_text: |i, _| matches!(i % 4, 1 | 2),
+        })
+        .run()
+        .await?;
     Ok(parse_stats(&out.stdout))
 }
 
@@ -1025,6 +1054,11 @@ pub async fn blame(
             "--",
         ])
         .arg_bytes(path.as_bytes())
+        // All but the lines of the file, which start with a tab.
+        .cut_texts(Texts {
+            ends: b"\n",
+            is_text: |_, first| first != b'\t',
+        })
         .run()
         .await?;
     parse_blame(&out.stdout)
@@ -1245,6 +1279,10 @@ pub async fn last_changes(
             ])
             .stdin(stdin)
             .timeout(timeout.saturating_sub(started.elapsed()))
+            .cut_texts(Texts {
+                ends: b"\0",
+                is_text: |i, _| i % 3 == 2,
+            })
             .run()
             .await?;
         let fields: Vec<&[u8]> = out.stdout.split(|b| *b == 0).collect();

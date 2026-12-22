@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use slath_tests::http::csrf_token;
+use slath_tests::http::{create_token, csrf_token};
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 /// The most text a comment or description takes (`limits.text_max_bytes`).
@@ -316,4 +316,120 @@ fn conf_sec_10_source_and_blame_stay_within_a_size() {
     // Others are shown as before.
     let short = page("blob/main/short.rs");
     assert!(short.contains("class=\"hl-") && !short.contains(cut));
+}
+
+/// A commit's subject and its author's name can be megabytes long: lists
+/// cut them, for as many files, branches, and tags as have that commit.
+#[test]
+fn conf_sec_10_subjects_are_cut_in_lists() {
+    const LIMIT: usize = 1024;
+    let s = server();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    git.ok(d.path(), &["init", "-q", "-b", "main", "w"]);
+    let subject = "é".repeat(1_500_000);
+    let name = "n".repeat(100_000);
+    let who = format!("{name} <{name}@example.org> 1700000000 +0000");
+    let mut stream = format!(
+        "commit refs/heads/main\ncommitter A <a@example.org> 1700000000 +0000\n\
+         data 5\nStart\nM 100644 inline README\ndata 1\nx\n\
+         commit refs/heads/long\nauthor {who}\ncommitter {who}\ndata {}\n{subject}\n\
+         from refs/heads/main\n",
+        subject.len()
+    );
+    for i in 0..1000 {
+        stream.push_str(&format!("M 100644 inline many/{i}\ndata 1\n{}\n", i % 10));
+    }
+    std::fs::write(d.path().join("stream"), stream).unwrap();
+    let import = git
+        .cmd(&w)
+        .args(["fast-import", "--quiet"])
+        .stdin(std::fs::File::open(d.path().join("stream")).unwrap())
+        .status()
+        .unwrap();
+    assert!(import.success());
+    // Tags of more than 1 MiB can't be pushed.
+    std::fs::write(d.path().join("tag"), "é".repeat(200_000)).unwrap();
+    for i in 0..100 {
+        git.ok(&w, &["branch", &format!("b{i}"), "long"]);
+        git.ok(&w, &["tag", &format!("t{i}"), "long"]);
+    }
+    let tag = ["tag", "-a", "-F", "../tag", "annotated", "long"];
+    git.ok(&w, &tag);
+    let url = s.url(&DEMO);
+    git.ok(&w, &["push", "-q", &url, "main"]);
+    git.ok(&w, &["push", "-q", "--all", &url]);
+    git.ok(&w, &["push", "-q", "--tags", &url]);
+    let oid = git.ok(&w, &["rev-parse", "long"]).trim().to_owned();
+
+    let mut c = s.login("alice", PASSWORD);
+    let token = create_token(&mut c, "costs", &["repo:write", "mrs:write"]);
+    let mr = c.api(
+        "POST",
+        "/api/v1/repos/alice/demo/merge-requests",
+        Some(&token),
+        Some(&serde_json::json!({"source_branch": "long", "title": "Long"})),
+    );
+    assert_eq!(mr.status, 201, "{}", mr.body);
+    let started = Instant::now();
+    loop {
+        let path = "/api/v1/repos/alice/demo/merge-requests/1";
+        if c.api("GET", path, Some(&token), None).json()["revisions"] == 1 {
+            break;
+        }
+        assert!(started.elapsed().as_secs() < 30, "no revision");
+        std::thread::sleep(Duration::from_millis(150));
+    }
+
+    // At most this many copies of the subject, escaped or as a tooltip;
+    // more for pages that also show the changes.
+    let mut check = |path: &str, copies: usize| {
+        let r = if path.starts_with("api/") {
+            c.api("GET", &format!("/{path}"), Some(&token), None)
+        } else {
+            c.get(&format!("/{path}"))
+        };
+        assert_eq!(r.status, 200, "{path}");
+        println!("{path}: {} bytes", r.body.len());
+        let max = 256 * 1024 + copies * (3 * LIMIT + 1024);
+        assert!(r.body.len() < max, "{path}: {} bytes", r.body.len());
+        assert!(!r.body.contains('\u{fffd}'), "{path} splits a character");
+        r.body
+    };
+    // Blame's limit is for the whole line of Git's output.
+    let cut = format!("{}…", "é".repeat(LIMIT / 2 - 8));
+    for (path, copies) in [
+        ("alice/demo/tree/long", 3),
+        ("alice/demo/tree/long/many", 1002),
+        ("alice/demo/branches", 104),
+        ("alice/demo/tags", 104),
+        ("alice/demo/commits/long", 4),
+        ("alice/demo/blame/long/many/1", 4),
+        ("api/v1/repos/alice/demo/commits?ref=long", 3),
+        ("alice/demo/compare?source=long", 100),
+        ("alice/demo/merge-requests/1/changes", 100),
+    ] {
+        let body = check(path, copies);
+        assert!(body.contains(&cut), "{path} doesn't show the subject");
+        assert!(
+            !body.contains(&format!("{}é", "é".repeat(LIMIT / 2))),
+            "{path}"
+        );
+    }
+    // These may leave it out.
+    check("api/v1/repos/alice/demo/branches?limit=100", 100);
+    check("api/v1/repos/alice/demo/tags?limit=100", 100);
+    check("alice/demo/merge-requests/1", 100);
+    check("alice/demo/merge-requests/1/files", 100);
+    check("api/v1/repos/alice/demo/merge-requests/1/stack", 8);
+
+    // The commit's own page shows as much of the message as of a file.
+    let page = check(&format!("alice/demo/commit/{oid}"), 600);
+    assert!(page.contains(&cut) && page.contains(&"é".repeat(500_000)));
+    assert!(page.contains("This message is too long to display; showing its start."));
+    let detail = check(&format!("api/v1/repos/alice/demo/commits/{oid}"), 600);
+    let detail: serde_json::Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail["message_truncated"], true);
+    assert_eq!(detail["message"].as_str().unwrap().len(), 1024 * 1024);
 }

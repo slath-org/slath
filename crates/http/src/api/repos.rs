@@ -605,11 +605,15 @@ pub struct ChangedFile {
 #[derive(Serialize, ToSchema)]
 pub struct CommitDetail {
     pub oid: String,
+    /// At most 1,000.
     pub parents: Vec<String>,
     pub author_name: String,
     pub authored_at: String,
     pub committer_name: String,
     pub message: String,
+    /// The message is longer: `message` is its start, up to the
+    /// instance's limit for shown files.
+    pub message_truncated: bool,
     pub files: Vec<ChangedFile>,
     /// The change list was cut off at the instance's diff limits.
     pub truncated: bool,
@@ -704,13 +708,26 @@ pub async fn get_commit(
     };
     let (author, at) = who(c.header(b"author").unwrap_or_default());
     let (committer, _) = who(c.header(b"committer").unwrap_or_default());
+    let max = limits.commit_subject_max_bytes.as_usize();
+    let name = |name: &str| match crate::ui::browse::cut_text(name, max) {
+        (start, true) => format!("{start}…"),
+        (all, false) => all.to_owned(),
+    };
+    let message = lossy(&c.message);
+    let (message, message_truncated) =
+        crate::ui::browse::cut_text(&message, limits.render_max_file_bytes.as_usize());
     Ok(Json(CommitDetail {
         oid: oid.as_str().to_owned(),
-        parents: parents.iter().map(|p| p.as_str().to_owned()).collect(),
-        author_name: author,
+        parents: parents
+            .iter()
+            .take(browse::MAX_PARENTS)
+            .map(|p| p.as_str().to_owned())
+            .collect(),
+        author_name: name(&author),
         authored_at: unix(at),
-        committer_name: committer,
-        message: lossy(&c.message),
+        committer_name: name(&committer),
+        message: message.to_owned(),
+        message_truncated,
         files: diff
             .files
             .iter()

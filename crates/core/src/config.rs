@@ -411,6 +411,10 @@ pub struct Limits {
     /// How long an unused attachment or avatar file is kept before it is
     /// deleted (backups taken meanwhile still find it).
     pub blob_grace_period: Dur,
+    /// The subject of a commit or tag, and a person's name and address in
+    /// it, where lists show them; longer ones are cut (at least 256 bytes
+    /// stay).
+    pub commit_subject_max_bytes: Bytes,
     /// Issue and merge request descriptions and comments.
     pub text_max_bytes: Bytes,
     /// How deep quotes, lists, and other markup of a rendered document may
@@ -552,6 +556,7 @@ impl Default for Limits {
             logo_max_bytes: Bytes(MIB),
             import_timeout: Dur::secs(3600),
             blob_grace_period: Dur::secs(86_400),
+            commit_subject_max_bytes: Bytes(1024),
             text_max_bytes: Bytes(256 * 1024),
             markdown_max_nesting: 100,
             markdown_max_html_bytes: Bytes(4 * MIB),

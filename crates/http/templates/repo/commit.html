@@ -15,6 +15,9 @@
 {%- if !body.is_empty() %}
 <pre class="commit-body">{{ body }}</pre>
 {%- endif %}
+{%- if message_cut %}
+{%- call msg::notice() %}<p>This message is too long to display; showing its start.</p>{% endcall %}
+{%- endif %}
 <dl class="facts">
   <dt>Commit</dt><dd><code>{{ oid }}</code></dd>
   {%- if !parents.is_empty() %}

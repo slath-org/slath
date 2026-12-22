@@ -50,6 +50,9 @@ pub struct RunnerConfig {
     pub read_timeout: Duration,
     /// Default cap on captured stdout.
     pub max_output_bytes: usize,
+    /// `limits.commit_subject_max_bytes`: where texts from commits are cut
+    /// in lists (see [`Texts`]).
+    pub max_text_bytes: usize,
 }
 
 impl RunnerConfig {
@@ -64,6 +67,7 @@ impl RunnerConfig {
             max_concurrent: 2 * cpus,
             read_timeout: Duration::from_secs(30),
             max_output_bytes: 64 * 1024 * 1024,
+            max_text_bytes: 1024,
         }
     }
 }
@@ -280,6 +284,7 @@ pub struct Invocation {
     stdin: Option<Vec<u8>>,
     timeout: Duration,
     max_output: usize,
+    texts: Option<Texts>,
     /// Doesn't count against `max_concurrent` (see [`Invocation::uncounted`]).
     uncounted: bool,
 }
@@ -303,6 +308,7 @@ impl Invocation {
             stdin: None,
             timeout,
             max_output,
+            texts: None,
             uncounted: false,
         }
     }
@@ -416,6 +422,13 @@ impl Invocation {
         Ok(self)
     }
 
+    /// Cuts the texts from commits in the output as it's read, so that a
+    /// list of commits stays small whatever their authors wrote.
+    pub(crate) fn cut_texts(mut self, texts: Texts) -> Self {
+        self.texts = Some(texts);
+        self
+    }
+
     /// Reads `path` as the global Git configuration (instead of none). Used
     /// for import credentials, which must not appear in the argument list
     /// (visible to every local user) but only in the environment and a file
@@ -516,6 +529,9 @@ impl Invocation {
     pub async fn output(mut self) -> Result<Output, GitError> {
         let timeout = self.timeout;
         let max_output = self.max_output;
+        let cut = self
+            .texts
+            .map(|t| TextCutter::new(t, self.runner.cfg.max_text_bytes));
         let input = self.stdin.take();
         let mut child = self.spawn().await?;
         let (stdin, stdout, stderr) = child.take_stdio()?;
@@ -531,8 +547,11 @@ impl Invocation {
                 drop(stdin);
                 Ok::<(), GitError>(())
             };
-            let (_, out, err) =
-                tokio::try_join!(write, read_capped(stdout, max_output), read_stderr(stderr))?;
+            let (_, out, err) = tokio::try_join!(
+                write,
+                read_capped(stdout, max_output, cut),
+                read_stderr(stderr)
+            )?;
             let status = child.child.wait().await?;
             child.group.reaped();
             Ok::<_, GitError>(Output {
@@ -625,7 +644,13 @@ fn is_valid_git_protocol(value: &str) -> bool {
     })
 }
 
-async fn read_capped(mut r: impl AsyncRead + Unpin, cap: usize) -> Result<Vec<u8>, GitError> {
+/// Reads all of stdout, with its texts cut if `cut` says how. More than
+/// `cap` bytes after that is an error.
+async fn read_capped(
+    mut r: impl AsyncRead + Unpin,
+    cap: usize,
+    mut cut: Option<TextCutter>,
+) -> Result<Vec<u8>, GitError> {
     let mut buf = Vec::new();
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
@@ -633,11 +658,115 @@ async fn read_capped(mut r: impl AsyncRead + Unpin, cap: usize) -> Result<Vec<u8
         if n == 0 {
             return Ok(buf);
         }
-        if buf.len() + n > cap {
+        if let Some(cut) = &mut cut {
+            cut.push(&chunk[..n], &mut buf);
+        } else if buf.len() + n <= cap {
+            buf.extend_from_slice(&chunk[..n]);
+        } else {
             return Err(GitError::Limit(LimitKind::Output));
         }
-        buf.extend_from_slice(&chunk[..n]);
+        if buf.len() > cap {
+            return Err(GitError::Limit(LimitKind::Output));
+        }
     }
+}
+
+/// Which fields of a command's output are texts from commits (subjects,
+/// names, addresses), which can be as long as their author likes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Texts {
+    /// The bytes that end a field.
+    pub ends: &'static [u8],
+    /// Whether a field is such a text, by its place in the output (from 0)
+    /// and its first byte.
+    pub is_text: fn(usize, u8) -> bool,
+}
+
+/// What of the current field is still kept.
+#[derive(Debug, Clone, Copy)]
+enum Keep {
+    All,
+    AtMost(usize),
+    Nothing,
+}
+
+/// Keeps at most `max` bytes of each text, whole characters only, and ends
+/// a text it cut with an ellipsis.
+#[derive(Debug)]
+struct TextCutter {
+    texts: Texts,
+    max: usize,
+    /// The place of the current field in the output.
+    field: usize,
+    /// `None` before the first byte of the field.
+    keep: Option<Keep>,
+}
+
+impl TextCutter {
+    /// The shortest limit: other lines of `git blame` have to fit.
+    const MIN: usize = 256;
+
+    fn new(texts: Texts, max: usize) -> Self {
+        Self {
+            texts,
+            max: max.max(Self::MIN),
+            field: 0,
+            keep: None,
+        }
+    }
+
+    fn push(&mut self, mut chunk: &[u8], out: &mut Vec<u8>) {
+        while let Some(&first) = chunk.first() {
+            let keep = *self.keep.get_or_insert_with(|| {
+                if (self.texts.is_text)(self.field, first) {
+                    Keep::AtMost(self.max)
+                } else {
+                    Keep::All
+                }
+            });
+            let end = match self.texts.ends {
+                &[a] => memchr::memchr(a, chunk),
+                &[a, b] => memchr::memchr2(a, b, chunk),
+                ends => chunk.iter().position(|b| ends.contains(b)),
+            };
+            let piece = &chunk[..end.unwrap_or(chunk.len())];
+            match keep {
+                Keep::All => out.extend_from_slice(piece),
+                Keep::AtMost(n) if piece.len() <= n => {
+                    out.extend_from_slice(piece);
+                    self.keep = Some(Keep::AtMost(n - piece.len()));
+                }
+                Keep::AtMost(n) => {
+                    out.extend_from_slice(&piece[..n]);
+                    out.truncate(out.len() - split_char(out));
+                    out.extend_from_slice("…".as_bytes());
+                    self.keep = Some(Keep::Nothing);
+                }
+                Keep::Nothing => {}
+            }
+            let Some(end) = end else { return };
+            out.push(chunk[end]);
+            self.field += 1;
+            self.keep = None;
+            chunk = &chunk[end + 1..];
+        }
+    }
+}
+
+/// How many bytes at the end of `text` are the start of a UTF-8 character
+/// whose rest is missing.
+fn split_char(text: &[u8]) -> usize {
+    for (i, b) in text.iter().rev().take(3).enumerate() {
+        let len = match b {
+            0x80..=0xBF => continue,
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1,
+        };
+        return if len > i + 1 { i + 1 } else { 0 };
+    }
+    0
 }
 
 /// Reads all of stderr but keeps only the first [`STDERR_CAP`] bytes, so a
@@ -764,6 +893,60 @@ mod log_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `input` with its texts cut, read in pieces of `size` bytes.
+    fn cut(input: &[u8], size: usize, texts: Texts) -> Vec<u8> {
+        let mut cutter = TextCutter::new(texts, 0);
+        let mut out = Vec::new();
+        for piece in input.chunks(size) {
+            cutter.push(piece, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn long_texts_are_cut_and_the_rest_is_kept() {
+        let records = Texts {
+            ends: b"\0",
+            is_text: |i, _| i % 3 == 1,
+        };
+        let long = "x".repeat(1000);
+        let max = "x".repeat(TextCutter::MIN);
+        let input = format!("{long}\0{long}\0b\0\0\0\0a\0{max}\0c");
+        let want = format!("{long}\0{max}…\0b\0\0\0\0a\0{max}\0c");
+        for size in [1, 7, 256, 4096] {
+            let got = cut(input.as_bytes(), size, records);
+            assert_eq!(String::from_utf8(got).unwrap(), want, "{size}");
+        }
+        // By the first byte: a line of code stays whole.
+        let lines = Texts {
+            ends: b"\n",
+            is_text: |_, first| first != b'\t',
+        };
+        let got = cut(format!("{long}\n\t{long}\n").as_bytes(), 100, lines);
+        assert_eq!(got, format!("{max}…\n\t{long}\n").as_bytes());
+    }
+
+    #[test]
+    fn a_cut_never_splits_a_character() {
+        let all = Texts {
+            ends: b"\0",
+            is_text: |_, _| true,
+        };
+        for c in ["é", "€", "🦀"] {
+            for shift in 0..4 {
+                let input = "x".repeat(shift) + &c.repeat(300);
+                for size in [1, 3, 4096] {
+                    let got = String::from_utf8(cut(input.as_bytes(), size, all)).unwrap();
+                    assert!(got.ends_with(&format!("{c}…")), "{c} {shift} {size}");
+                    assert!(got.len() <= TextCutter::MIN + 3, "{c} {shift} {size}");
+                    assert!(got.len() > TextCutter::MIN - 4, "{c} {shift} {size}");
+                }
+            }
+        }
+        // Bytes that aren't UTF-8 are cut, too.
+        assert_eq!(cut(&[0x80; 1000], 9, all).len(), TextCutter::MIN + 3);
+    }
 
     #[test]
     fn git_protocol_values() {

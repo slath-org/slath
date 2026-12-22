@@ -4290,6 +4290,7 @@ name = "slath-git"
 version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
+ "memchr",
  "nix",
  "proptest",
  "rustix",

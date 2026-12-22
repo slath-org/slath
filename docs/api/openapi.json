@@ -15731,6 +15731,7 @@
           "authored_at",
           "committer_name",
           "message",
+          "message_truncated",
           "files",
           "truncated",
           "left_out"
@@ -15766,6 +15767,10 @@
           "message": {
             "type": "string"
           },
+          "message_truncated": {
+            "type": "boolean",
+            "description": "The message is longer: `message` is its start, up to the\ninstance's limit for shown files."
+          },
           "oid": {
             "type": "string"
           },
@@ -15773,7 +15778,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "At most 1,000."
           },
           "truncated": {
             "type": "boolean",

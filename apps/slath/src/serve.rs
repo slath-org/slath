@@ -106,6 +106,7 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     let cpus = std::thread::available_parallelism().map_or(1, usize::from);
     rc.max_concurrent = cfg.limits.git_max_concurrent(cpus);
     rc.read_timeout = cfg.limits.git_read_timeout.get();
+    rc.max_text_bytes = cfg.limits.commit_subject_max_bytes.as_usize();
     let runner = Runner::new(rc).map_err(|e| e.to_string())?;
     let version = runner.check_version().await.map_err(|e| e.to_string())?;
     tracing::info!(%version, "git version ok");
