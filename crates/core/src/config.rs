@@ -374,6 +374,10 @@ pub struct Limits {
     pub repo_soft_quota_bytes: Bytes,
     /// Largest file that is highlighted or rendered as Markdown.
     pub render_max_file_bytes: Bytes,
+    /// HTML of a file's lines in the source and blame views: shown without
+    /// highlighting if that would take more, and cut after the lines that
+    /// fit.
+    pub source_max_html_bytes: Bytes,
     pub diff_max_files: usize,
     pub diff_max_lines: usize,
     /// Longer lines get no character-level emphasis.
@@ -531,6 +535,7 @@ impl Default for Limits {
             push_max_bytes: Bytes(2 * 1024 * MIB),
             repo_soft_quota_bytes: Bytes(0),
             render_max_file_bytes: Bytes(MIB),
+            source_max_html_bytes: Bytes(8 * MIB),
             diff_max_files: 300,
             diff_max_lines: 20_000,
             diff_intraline_max_line_bytes: 1000,

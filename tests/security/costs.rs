@@ -15,9 +15,13 @@ const RENDERS_WITHIN: Duration = Duration::from_secs(10);
 const ANSWERS_WITHIN: Duration = Duration::from_secs(1);
 
 fn server() -> TestServer {
+    server_with("")
+}
+
+fn server_with(config: &str) -> TestServer {
     // Two threads serve requests, so two documents that rendered on them
     // would hold everyone up.
-    TestServer::start_opts(&[DEMO], "", &[("TOKIO_WORKER_THREADS", "2")])
+    TestServer::start_opts(&[DEMO], config, &[("TOKIO_WORKER_THREADS", "2")])
 }
 
 /// `piece` as often as it fits into `len` bytes.
@@ -223,6 +227,7 @@ fn conf_sec_10_markdown_files_leave_the_server_responsive() {
                         let took = start.elapsed();
                         println!("{name}: {took:?}, {} bytes", r.body.len());
                         assert_eq!(r.status, 200, "{name}");
+                        assert!(r.body.contains("</html>"), "{name}");
                         assert!(took < 2 * RENDERS_WITHIN, "{name} took {took:?}");
                     }
                 });
@@ -247,4 +252,68 @@ fn conf_sec_10_markdown_previews_need_a_signed_in_person() {
     let form = [("_csrf", token.as_str()), ("text", "*a*")];
     let r = alice.post_form("/-/ui/markdown/preview", &form);
     assert_eq!((r.status, r.body.trim()), (200, "<p><em>a</em></p>"));
+}
+
+/// A file's source and blame stay within a size, whatever is in the file,
+/// and say what they leave out.
+#[test]
+fn conf_sec_10_source_and_blame_stay_within_a_size() {
+    // Smaller than the default, so that a few hundred commits are enough.
+    let s = server_with("[limits]\nsource_max_html_bytes = \"1MiB\"\n");
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    git.ok(d.path(), &["init", "-q", "-b", "main", "w"]);
+    let len = 1024 * 1024;
+    std::fs::write(w.join("empty.txt"), "\n".repeat(len)).unwrap();
+    let dense = "1+".repeat(40) + "1;\n";
+    std::fs::write(w.join("dense.rs"), fill(&dense, len / 4)).unwrap();
+    std::fs::write(w.join("short.rs"), "fn main() {}\n").unwrap();
+    git.ok(&w, &["add", "-A"]);
+    git.ok(&w, &["commit", "-q", "-m", "Files"]);
+    // A commit for each line, by someone with a long name.
+    let commits = 500;
+    let name = "n".repeat(500);
+    let mut stream = String::new();
+    let mut text = String::new();
+    for i in 0..commits {
+        text.push_str(&format!("{i}\n"));
+        stream.push_str(&format!(
+            "commit refs/heads/blame\ncommitter {name} <n@example.org> {i} +0000\ndata 1\nx\n\
+             M 100644 inline many.txt\ndata {}\n{text}\n",
+            text.len()
+        ));
+    }
+    std::fs::write(d.path().join("stream"), stream).unwrap();
+    let import = git
+        .cmd(&w)
+        .args(["fast-import", "--quiet"])
+        .stdin(std::fs::File::open(d.path().join("stream")).unwrap())
+        .status()
+        .unwrap();
+    assert!(import.success());
+    git.ok(&w, &["push", "-q", &s.url(&DEMO), "main", "blame"]);
+
+    let mut c = s.login("alice", PASSWORD);
+    let mut page = |path: &str| {
+        let r = c.get(&format!("/{}/{}/{path}", DEMO.namespace, DEMO.name));
+        assert_eq!(r.status, 200, "{path}");
+        assert!(r.body.contains("</html>"), "{path}");
+        println!("{path}: {} bytes", r.body.len());
+        assert!(r.body.len() < 5 * len / 4, "{path}: {}", r.body.len());
+        r.body
+    };
+    let cut = "This file has too many lines to display; showing the first ";
+    let empty = page("blob/main/empty.txt");
+    assert!(empty.contains(cut) && empty.contains(" of 1048576."));
+    assert!(empty.contains("1048576 lines") && empty.contains("Download the raw file"));
+    assert!(page("blame/main/empty.txt").contains(cut));
+    // Too large with highlighting, so it's shown without.
+    let dense = page("blob/main/dense.rs");
+    assert!(!dense.contains(cut) && !dense.contains("class=\"hl-"));
+    let many = page("blame/blame/many.txt");
+    assert!(many.contains(cut) && many.contains(" of 500."));
+    // Others are shown as before.
+    let short = page("blob/main/short.rs");
+    assert!(short.contains("class=\"hl-") && !short.contains(cut));
 }

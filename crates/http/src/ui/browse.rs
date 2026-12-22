@@ -618,6 +618,49 @@ async fn tree(
     tree_page(&state, ctx, &subject, &a, r, (false, hx, q.poll, q.show)).await
 }
 
+/// What a line takes up in a page besides its code.
+const LINE_HTML: usize = 130;
+/// What a commit takes up in the blame view besides its subject and author.
+const BLAME_HTML: usize = 1000;
+
+/// The room left in a page of limited size.
+struct Room(usize);
+
+impl Room {
+    fn new(state: &AppState) -> Self {
+        Self(state.config.limits.source_max_html_bytes.as_usize())
+    }
+
+    /// Takes `n` bytes, unless there's less room.
+    fn take(&mut self, n: usize) -> bool {
+        let left = self.0.checked_sub(n);
+        self.0 = left.unwrap_or(0);
+        left.is_some()
+    }
+}
+
+/// A file's lines, highlighted if that's quick and doesn't make the page
+/// too large.
+async fn source_lines(state: &AppState, path: String, text: &str) -> slath_markup::Highlighted {
+    let owned = text.to_owned();
+    let highlighted = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::task::spawn_blocking(move || slath_markup::highlight(&path, &owned)),
+    )
+    .await;
+    if let Ok(Ok(h)) = highlighted {
+        let mut room = Room::new(state);
+        if h.lines.iter().all(|l| room.take(LINE_HTML + l.len())) {
+            return h;
+        }
+    }
+    slath_markup::highlight("", text)
+}
+
+fn cut_notice(shown: usize, of: usize) -> String {
+    format!("This file has too many lines to display; showing the first {shown} of {of}.")
+}
+
 /// One line of a file view.
 struct CodeLine {
     no: usize,
@@ -635,11 +678,13 @@ struct BlobPage {
     raw_href: String,
     commits_href: String,
     permalink: String,
-    /// Why the content isn't shown, if it isn't.
+    /// Why the content isn't shown, or not all of it.
     notice: Option<String>,
     /// Symlink target or submodule commit.
     special: Option<String>,
+    /// The lines shown, of `line_count`.
     lines: Vec<CodeLine>,
+    line_count: usize,
     language: String,
     size: u64,
     /// For a document: the links to its rendered view and its source, and
@@ -718,6 +763,7 @@ async fn blob(
         notice: None,
         special: None,
         lines: Vec::new(),
+        line_count: 0,
         language: String::new(),
         size: 0,
         views: kind.map(|_| (here.clone(), format!("{here}?view=source"), want_rendered)),
@@ -769,27 +815,27 @@ async fn blob(
                             }
                         }
                     }
-                    let p = path_str.clone();
-                    let t2 = text.clone();
-                    let h = match tokio::time::timeout(
-                        Duration::from_secs(2),
-                        tokio::task::spawn_blocking(move || slath_markup::highlight(&p, &t2)),
-                    )
-                    .await
-                    {
-                        Ok(Ok(h)) => h,
-                        _ => slath_markup::highlight("", &text),
-                    };
+                    let h = source_lines(&state, path_str, &text).await;
                     page.language = h.language;
+                    page.line_count = h.lines.len();
+                    let mut room = Room::new(&state);
                     page.lines = h
                         .lines
                         .into_iter()
+                        .take_while(|l| room.take(LINE_HTML + l.len()))
                         .enumerate()
                         .map(|(i, html)| CodeLine {
                             no: i + 1,
                             html: MarkupHtml::from_markup(html),
                         })
                         .collect();
+                    if page.lines.len() < page.line_count {
+                        let cut = cut_notice(page.lines.len(), page.line_count);
+                        page.notice = Some(match page.notice {
+                            Some(n) => format!("{n} {cut}"),
+                            None => cut,
+                        });
+                    }
                 }
             }
         },
@@ -827,8 +873,11 @@ struct BlamePage {
     crumbs: Vec<Crumb>,
     blob_href: String,
     commits_href: String,
+    /// Why there's no blame, or not all of it.
     notice: Option<String>,
+    /// The lines shown, of `line_count`.
     rows: Vec<BlameRow>,
+    line_count: usize,
 }
 
 /// `GET /{ns}/{repo}/blame/{ref}/{path}`: who last changed each line. Git
@@ -875,6 +924,7 @@ async fn blame(
         commits_href: link(&a, "commits", &r, r.path.as_bytes()),
         notice: None,
         rows: Vec::new(),
+        line_count: 0,
         ctx,
     };
     let limit = state.config.limits.render_max_file_bytes.as_usize();
@@ -906,18 +956,7 @@ async fn blame(
         Err(e) => return Err(git_err(&e)),
     };
     let path_str = String::from_utf8_lossy(r.path.as_bytes()).into_owned();
-    let h = match tokio::time::timeout(
-        Duration::from_secs(2),
-        tokio::task::spawn_blocking({
-            let text = text.clone();
-            move || slath_markup::highlight(&path_str, &text)
-        }),
-    )
-    .await
-    {
-        Ok(Ok(h)) => h,
-        _ => slath_markup::highlight("", &text),
-    };
+    let h = source_lines(&state, path_str, &text).await;
     let blamed: Vec<(&slath_git::ObjectId, &browse::BlameCommit)> = blame.commits.iter().collect();
     let idents: Vec<CommitIdent<'_>> = blamed
         .iter()
@@ -936,19 +975,31 @@ async fn blame(
         .zip(people)
         .map(|((oid, _), p)| (oid.as_str().to_owned(), p.author))
         .collect();
-    let mut htmls = h.lines.into_iter();
+    let mut htmls = h.lines.into_iter().peekable();
+    let mut room = Room::new(&state);
     let n = blame.lines.len();
     let mut i = 0;
     while i < n {
         let commit = blame.lines[i].commit.clone();
-        let span = blame.lines[i..]
-            .iter()
-            .take_while(|l| l.commit == commit)
-            .count();
         let info = blame.commits.get(&commit).cloned().unwrap_or_default();
+        // The subject is written twice when it's cut short, both escaped.
+        if !room.take(BLAME_HTML + 4 * (info.summary.len() + info.author_name.len())) {
+            break;
+        }
+        let mut lines = Vec::new();
+        for l in &blame.lines[i..] {
+            let len = htmls.peek().map_or(0, String::len);
+            if l.commit != commit || !room.take(LINE_HTML + len) {
+                break;
+            }
+            lines.push(htmls.next().unwrap_or_default());
+        }
+        let span = lines.len();
+        if span == 0 {
+            break;
+        }
         let author_account = accounts.get(commit.as_str()).cloned().unwrap_or_default();
-        for j in 0..span {
-            let html = htmls.next().unwrap_or_default();
+        for (j, html) in lines.into_iter().enumerate() {
             page.rows.push(BlameRow {
                 no: i + j + 1,
                 html: MarkupHtml::from_markup(html),
@@ -972,6 +1023,10 @@ async fn blame(
         }
         i += span;
     }
+    if page.rows.len() < n {
+        page.notice = Some(cut_notice(page.rows.len(), n));
+    }
+    page.line_count = n;
     Ok(render(&page))
 }
 

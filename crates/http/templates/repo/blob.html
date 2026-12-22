@@ -9,7 +9,7 @@
 {% include "repo/crumbs.html" %}
 <p class="file-actions">
   <a href="{{ raw_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>Raw</a> · <a href="{{ self.blame_href() }}">Blame</a> · <a href="{{ commits_href }}">History</a> · <a href="{{ permalink }}">Permalink</a>
-  {%- if !language.is_empty() %} · <span class="text-secondary">{{ language }}, {{ lines.len() }} lines</span>{% endif %}
+  {%- if !language.is_empty() %} · <span class="text-secondary">{{ language }}, {{ line_count }} lines</span>{% endif %}
 </p>
 {%- if let Some((rendered_href, source_href, rendered_current)) = views %}
 {%- call m::tabs("View") %}

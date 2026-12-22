@@ -9,7 +9,7 @@
 {% include "repo/crumbs.html" %}
 <p class="file-actions">
   <a href="{{ blob_href }}">File</a> · <a href="{{ commits_href }}">History</a>
-  {%- if !rows.is_empty() %} · <span class="text-secondary">{{ rows.len() }} lines</span>{% endif %}
+  {%- if !rows.is_empty() %} · <span class="text-secondary">{{ line_count }} lines</span>{% endif %}
 </p>
 {%- if let Some(n) = notice %}
 {%- call msg::notice() %}<p>{{ n }}</p>{% endcall %}

@@ -499,6 +499,10 @@ ambiguous.
   `limits.markdown_max_html_bytes` (4 MiB) is shown as its source. At most
   as many documents as the host has CPU cores are rendered at once; the
   others wait their turn. Previews need a signed-in person.
+- The source and blame views of a file show at most
+  `limits.source_max_html_bytes` (8 MiB) of HTML: without highlighting if
+  that would take more, and cut after the lines that fit, with a note. The
+  raw file has them all.
 
 ### Search
 
