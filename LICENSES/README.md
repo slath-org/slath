@@ -5,7 +5,7 @@ Copyright © 2026 Erich Seifert <dev@erichseifert.de>
 | License | Applies to |
 |---|---|
 | [AGPL-3.0-or-later](AGPL-3.0-or-later.txt) | The server, web UI, and all crates unless stated otherwise |
-| [Apache-2.0](Apache-2.0.txt) | Client SDK crates, the runner protocol crate, the future `slath-runner`, and code examples in docs |
+| [Apache-2.0](Apache-2.0.txt) | Client SDK crates, the workflow crate (`crates/workflow`), the future runner and its protocol, and code examples in docs |
 | [CC-BY-SA-4.0](CC-BY-SA-4.0.txt) | Documentation |
 | [OFL-1.1](OFL-1.1.txt), [ISC](ISC.txt), [0BSD](0BSD.txt), [MIT](MIT.txt) | Third-party fonts, icons, and scripts bundled in the web UI (see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)) |
 

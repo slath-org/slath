@@ -4421,6 +4421,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "slath-workflow"
+version = "0.4.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

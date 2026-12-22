@@ -93,8 +93,8 @@ the web UI loads nothing from other sites.
   validated arguments, sets a clean environment, and applies time,
   output, and concurrency limits. Nothing on the server runs a shell.
 - **CI runs elsewhere.** Workflows will run on separate machines with
-  Gitea Runner, which connects to Slath over HTTPS. Code from a
-  repository never runs on the forge host.
+  Slath's own runner, a program of its own that connects to Slath over
+  HTTPS. Code from a repository never runs on the forge host.
 
 ## Where data lives
 
@@ -128,7 +128,7 @@ dependencies point one way:
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 12, "rankSpacing": 36, "padding": 4}}}%%
 flowchart BT
     accTitle: Crates and their dependencies
-    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; service depends on those five; http depends on service; the slath binary depends on http.
+    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; ci also depends on workflow, which depends on nothing; service depends on those five; http depends on service; the slath binary depends on http.
     classDef io fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef pure fill:#6F8F7F2E,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef top fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
@@ -138,7 +138,8 @@ flowchart BT
     Git("git<br/>runs Git"):::io
     Markup("markup<br/>Markdown"):::io
     Auth("auth<br/>sign-in"):::io
-    Ci("ci<br/>workflows"):::io
+    Ci("ci<br/>runs and jobs"):::io
+    Workflow("workflow<br/>no IO"):::pure
     Service("service<br/>use cases, permissions"):::io
     Http("http<br/>UI, API, MCP, Git"):::io
     App("slath<br/>the binary"):::top
@@ -148,6 +149,7 @@ flowchart BT
     Markup --> Core
     Auth --> Core
     Ci --> Core
+    Ci --> Workflow
     Service --> Db
     Service --> Git
     Service --> Markup
@@ -164,7 +166,10 @@ names, domain types, and the authorization policy, and does no IO. `db`
 holds the queries, migrations, and job queue; `git` is the only code
 that runs Git; `markup` renders Markdown, highlighting, and diagrams;
 `auth` handles passwords, sessions, tokens, OIDC, and passkeys; `ci`
-will hold workflows and the runner API. `http` serves the UI, the API,
+will hold what starts a run and what happens to its jobs. `workflow`
+reads GitHub Actions' workflow syntax and computes its expressions; the
+runner and the command line will share it, so it's licensed under
+Apache-2.0 and depends on no other crate. `http` serves the UI, the API,
 MCP, Git over HTTPS, and the socket for the helpers.
 
 - **Authorization happens in `service`.** Every function there takes the

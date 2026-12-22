@@ -1,0 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! GitHub Actions workflow syntax, as Slath's server, its runner, and its
+//! command line all read it. Nothing here does IO or runs anything.
+#![forbid(unsafe_code)]
+
+pub mod expr;
