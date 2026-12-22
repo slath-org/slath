@@ -3,15 +3,35 @@
 //! Turns YAML into the parts of a workflow, collecting every problem on
 //! the way instead of stopping at the first.
 
-use crate::expr::{Error, Scope, Value};
+use crate::expr::{Error, Expr, Index, Scope, Value};
 use crate::schema::{Place, Support};
 use crate::yaml::{Content, Key, Node, Scalar};
-use crate::{Position, Problem, Template};
+use crate::{Condition, Position, Problem, Template};
 
 #[derive(Default)]
 pub(crate) struct Reader {
     pub problems: Vec<Problem>,
+    /// Every `context.name` in an expression read so far.
+    pub references: Vec<Reference>,
 }
+
+/// An expression reads `context.name`.
+pub(crate) struct Reference {
+    /// Where its text starts.
+    at: Position,
+    context: String,
+    name: String,
+}
+
+/// A value, or an expression that computes it.
+#[derive(Debug, Clone)]
+pub enum Setting<T> {
+    Fixed(T),
+    Computed(Expr),
+}
+
+/// Names and their values, in the order of the file.
+pub type Values = Vec<(String, Template)>;
 
 /// The entries of a mapping whose keys have been checked.
 #[derive(Clone, Copy)]
@@ -145,10 +165,138 @@ impl Reader {
             return None;
         };
         match Template::parse(&scalar.text, scope) {
-            Ok(template) => Some(template),
+            Ok(template) => {
+                for expr in template.expressions() {
+                    self.remember(scalar, expr);
+                }
+                Some(template)
+            }
             Err(error) => {
                 self.error_in(scalar, &error);
                 None
+            }
+        }
+    }
+
+    pub fn condition(&mut self, node: &Node, scope: Scope<'_>) -> Option<Condition> {
+        let Some(scalar) = node.scalar() else {
+            self.error(node.at, "`if` must be an expression");
+            return None;
+        };
+        match Condition::parse(&scalar.text, scope) {
+            Ok(condition) => {
+                self.remember(scalar, &condition.expr);
+                Some(condition)
+            }
+            Err(error) => {
+                self.error_in(scalar, &error);
+                None
+            }
+        }
+    }
+
+    /// A value that `fixed` accepts, or an expression with nothing around
+    /// it.
+    pub fn setting<T>(
+        &mut self,
+        node: &Node,
+        what: &str,
+        scope: Scope<'_>,
+        kind: &str,
+        fixed: impl Fn(&Value) -> Option<T>,
+    ) -> Option<Setting<T>> {
+        if let Some(value) = node.scalar().and_then(|scalar| fixed(&scalar.value)) {
+            return Some(Setting::Fixed(value));
+        }
+        if node.scalar().is_some_and(|s| s.text.contains("${{")) {
+            let template = self.template(node, what, scope)?;
+            if let Some(expr) = template.single() {
+                return Some(Setting::Computed(expr.clone()));
+            }
+        }
+        self.error(node.at, format!("{what} must be {kind}"));
+        None
+    }
+
+    pub fn boolean_setting(
+        &mut self,
+        node: &Node,
+        what: &str,
+        scope: Scope<'_>,
+    ) -> Option<Setting<bool>> {
+        let kind = "`true`, `false`, or an expression";
+        self.setting(node, what, scope, kind, |value| match value {
+            Value::Bool(value) => Some(*value),
+            _ => None,
+        })
+    }
+
+    /// A whole number from 1.
+    pub fn count_setting(
+        &mut self,
+        node: &Node,
+        what: &str,
+        scope: Scope<'_>,
+    ) -> Option<Setting<u32>> {
+        let kind = "a whole number from 1 or an expression";
+        self.setting(node, what, scope, kind, |value| match value {
+            Value::Number(n) => count(*n),
+            _ => None,
+        })
+    }
+
+    /// Names with values that may contain expressions. An empty value is
+    /// empty text.
+    pub fn values(&mut self, node: &Node, what: &str, scope: Scope<'_>) -> Values {
+        let mut values = Vec::new();
+        for (key, node) in self.entries(node, what) {
+            if key.name.is_empty() || key.name.contains(|c: char| c == '=' || c.is_control()) {
+                let message = format!("`{}` can't be a name in {what}", key.name);
+                self.error(key.at, message);
+            }
+            let value = if node.is_null() {
+                Template::default()
+            } else {
+                match self.template(node, &format!("`{}`", key.name), scope) {
+                    Some(value) => value,
+                    None => continue,
+                }
+            };
+            values.push((key.name.clone(), value));
+        }
+        values
+    }
+
+    fn remember(&mut self, scalar: &Scalar, expr: &Expr) {
+        let at = scalar.position(0);
+        expr.walk(&mut |part| {
+            let Expr::Index(of, Index::At(index)) = part else {
+                return;
+            };
+            if let (Expr::Context(context), Expr::Literal(Value::String(name))) = (&**of, &**index)
+            {
+                self.references.push(Reference {
+                    at,
+                    context: context.clone(),
+                    name: name.to_string(),
+                });
+            }
+        });
+    }
+
+    /// Warns of names in a context that will never have a value, among the
+    /// references since `start`.
+    pub fn check_references(
+        &mut self,
+        start: usize,
+        context: &str,
+        exists: impl Fn(&str) -> bool,
+        why: &str,
+    ) {
+        for reference in &self.references[start..] {
+            if reference.context == context && !exists(&reference.name) {
+                let message = format!("`{context}.{}` is always empty: {why}", reference.name);
+                self.problems.push(Problem::warning(reference.at, message));
             }
         }
     }
@@ -160,6 +308,14 @@ impl Reader {
         self.error(node.at, format!("{what} must be `true` or `false`"));
         None
     }
+}
+
+/// The number as a count, if it's a whole number from 1.
+pub(crate) fn count(n: f64) -> Option<u32> {
+    let whole = n.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&n);
+    // Exact in this range.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    whole.then_some(n as u32)
 }
 
 /// The known name that differs least, if it's likely a slip.

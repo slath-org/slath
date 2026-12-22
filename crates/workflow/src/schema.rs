@@ -62,6 +62,8 @@ pub static WORKFLOW: Place = Place {
         ),
         yes("run-name", "A name for each run, with expressions"),
         yes("on", "What starts it"),
+        yes("env", "Variables for every step of every job"),
+        yes("jobs", "The jobs, by ID"),
     ],
 };
 
@@ -140,5 +142,62 @@ pub static SCHEDULE: Place = Place {
             "Minute, hour, day, month, weekday; in UTC, at most every 5 minutes",
         ),
         no("timezone", "schedules are in UTC"),
+    ],
+};
+
+pub static JOB: Place = Place {
+    name: "jobs.<job>",
+    keys: &[
+        yes("name", "The name shown for it; its ID if missing"),
+        yes("runs-on", "The labels a runner must have"),
+        yes("needs", "The jobs to wait for"),
+        yes("if", "Whether it runs"),
+        yes("env", "Variables for every step"),
+        yes("outputs", "Values for the jobs that need this one"),
+        yes("timeout-minutes", "When to stop it"),
+        yes(
+            "continue-on-error",
+            "Whether the run may succeed although this job fails",
+        ),
+        yes("steps", "What it does, in this order"),
+        no(
+            "environment",
+            "environments and their protection rules come later",
+        ),
+        no(
+            "uses",
+            "reusable workflows come later; use a local action (`uses: ./path` in a step)",
+        ),
+        no("with", "it belongs to reusable workflows, which come later"),
+        no(
+            "secrets",
+            "it belongs to reusable workflows, which come later",
+        ),
+    ],
+};
+
+pub static STEP: Place = Place {
+    name: "jobs.<job>.steps[*]",
+    keys: &[
+        yes("id", "The name other steps use for its outputs"),
+        yes("name", "The name shown for it"),
+        yes("if", "Whether it runs"),
+        yes(
+            "run",
+            "A script; without expressions, which belong in `env`",
+        ),
+        yes("shell", "`bash` (the default) or `sh`"),
+        yes("working-directory", "Where the script runs"),
+        yes(
+            "uses",
+            "An action: built in, `./path`, or `owner/repo@commit`",
+        ),
+        yes("with", "The inputs of the action"),
+        yes("env", "Variables for this step"),
+        yes(
+            "continue-on-error",
+            "Whether the job goes on if the step fails",
+        ),
+        yes("timeout-minutes", "When to stop it"),
     ],
 };

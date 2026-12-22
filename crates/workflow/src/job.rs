@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! The jobs of a workflow.
+
+use std::collections::HashSet;
+
+use crate::reader::{Fields, Reader, Values};
+use crate::schema::JOB;
+use crate::step::Step;
+use crate::trigger::is_name;
+use crate::yaml::{Content, Node};
+use crate::{Condition, Position, Setting, Template, scopes};
+
+/// The most jobs a run may have.
+pub const MAX_JOBS: usize = 256;
+
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub id: String,
+    pub at: Position,
+    pub name: Option<Template>,
+    /// The labels a runner must have, all of them.
+    pub runs_on: Vec<Template>,
+    /// The IDs of the jobs to wait for.
+    pub needs: Vec<String>,
+    pub condition: Option<Condition>,
+    pub env: Values,
+    pub outputs: Values,
+    pub timeout_minutes: Option<Setting<u32>>,
+    pub continue_on_error: Option<Setting<bool>>,
+    pub steps: Vec<Step>,
+}
+
+impl Job {
+    pub(crate) fn read_all(node: &Node, reader: &mut Reader) -> Vec<Self> {
+        let entries = reader.entries(node, "`jobs`");
+        if entries.is_empty() {
+            reader.error(node.at, "a workflow needs at least one job");
+        }
+        if entries.len() > MAX_JOBS {
+            let message = format!("a workflow can't have more than {MAX_JOBS} jobs");
+            reader.error(node.at, message);
+            return Vec::new();
+        }
+        let mut jobs = Vec::new();
+        for (key, node) in entries {
+            if !is_name(&key.name) {
+                let message = format!(
+                    "`{}` can't be a job's ID: use letters, digits, `-`, and `_`, \
+                     starting with a letter or `_`",
+                    key.name
+                );
+                reader.error(key.at, message);
+            }
+            jobs.push(Self::read(&key.name, key.at, node, reader));
+        }
+        check_order(&jobs, reader);
+        jobs
+    }
+
+    fn read(id: &str, at: Position, node: &Node, reader: &mut Reader) -> Self {
+        let fields = reader.fields(node, &JOB);
+        let first_reference = reader.references.len();
+        let mut values = |name, scope| match fields.get(name) {
+            Some(node) => reader.values(node, &format!("`{name}`"), scope),
+            None => Vec::new(),
+        };
+        let env = values("env", scopes::JOB_ENV);
+        let outputs = values("outputs", scopes::STEP);
+        let job = Self {
+            id: id.to_owned(),
+            at,
+            name: fields
+                .get("name")
+                .and_then(|n| reader.template(n, "`name`", scopes::JOB)),
+            runs_on: read_labels(fields, at, reader),
+            needs: read_needs(fields, reader),
+            condition: fields
+                .get("if")
+                .and_then(|n| reader.condition(n, scopes::JOB_IF)),
+            env,
+            outputs,
+            timeout_minutes: fields
+                .get("timeout-minutes")
+                .and_then(|n| reader.count_setting(n, "`timeout-minutes`", scopes::JOB)),
+            continue_on_error: fields
+                .get("continue-on-error")
+                .and_then(|n| reader.boolean_setting(n, "`continue-on-error`", scopes::JOB)),
+            steps: Step::read_all(fields.get("steps"), at, reader),
+        };
+        job.check_references(first_reference, reader);
+        job
+    }
+
+    fn check_references(&self, start: usize, reader: &mut Reader) {
+        let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+        reader.check_references(
+            start,
+            "needs",
+            |name| self.needs.iter().any(|id| same(id, name)),
+            "this job's `needs` doesn't list that job",
+        );
+        reader.check_references(
+            start,
+            "steps",
+            |name| {
+                let mut ids = self.steps.iter().filter_map(|step| step.id.as_deref());
+                ids.any(|id| same(id, name))
+            },
+            "no step of this job has that `id`",
+        );
+    }
+}
+
+fn read_labels(fields: Fields, at: Position, reader: &mut Reader) -> Vec<Template> {
+    let Some(node) = fields.get("runs-on") else {
+        reader.error(at, "a job needs `runs-on`, the labels of its runner");
+        return Vec::new();
+    };
+    if let Content::Map(_) = node.content {
+        let message = "runner groups aren't supported; list the labels a runner must have";
+        reader.error(node.at, message);
+        return Vec::new();
+    }
+    let nodes = reader.one_or_more(node);
+    if nodes.is_empty() {
+        reader.error(node.at, "`runs-on` needs at least one label");
+    }
+    nodes
+        .iter()
+        .filter_map(|node| reader.template(node, "a label", scopes::JOB))
+        .collect()
+}
+
+fn read_needs(fields: Fields, reader: &mut Reader) -> Vec<String> {
+    let Some(node) = fields.get("needs") else {
+        return Vec::new();
+    };
+    let mut needs = Vec::new();
+    for node in reader.one_or_more(node) {
+        let Some(id) = reader.text(node, "a job in `needs`") else {
+            continue;
+        };
+        if needs.iter().any(|known| known == id) {
+            reader.error(node.at, format!("`needs` lists `{id}` twice"));
+        } else {
+            needs.push(id.to_owned());
+        }
+    }
+    needs
+}
+
+/// Every needed job must exist, and none may wait for itself.
+fn check_order(jobs: &[Job], reader: &mut Reader) {
+    let ids: HashSet<&str> = jobs.iter().map(|job| job.id.as_str()).collect();
+    for job in jobs {
+        for id in job.needs.iter().filter(|id| !ids.contains(id.as_str())) {
+            let message = format!("`{}` needs `{id}`, which doesn't exist", job.id);
+            reader.error(job.at, message);
+        }
+    }
+    // Take away the jobs that can run until none is left, or only those
+    // that wait for each other.
+    let mut waiting: Vec<&Job> = jobs.iter().collect();
+    loop {
+        let left: HashSet<&str> = waiting.iter().map(|job| job.id.as_str()).collect();
+        let before = waiting.len();
+        waiting.retain(|job| job.needs.iter().any(|id| left.contains(id.as_str())));
+        if waiting.len() == before {
+            break;
+        }
+    }
+    // Of the rest, some only wait for the circle: follow one to it.
+    let Some(mut job) = waiting.first().copied() else {
+        return;
+    };
+    let mut path: Vec<&str> = Vec::new();
+    while !path.contains(&job.id.as_str()) {
+        path.push(&job.id);
+        let next = waiting.iter().find(|other| job.needs.contains(&other.id));
+        job = next.copied().unwrap_or(job);
+    }
+    let start = path.iter().position(|id| *id == job.id).unwrap_or(0);
+    path.push(&job.id);
+    let circle: Vec<_> = path[start..].iter().map(|id| format!("`{id}`")).collect();
+    let message = format!("these jobs wait for each other: {}", circle.join(" needs "));
+    reader.error(job.at, message);
+}

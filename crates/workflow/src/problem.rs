@@ -34,6 +34,13 @@ impl Problem {
             message: message.into(),
         }
     }
+
+    pub(crate) fn warning(at: Position, message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Warning,
+            ..Self::error(at, message)
+        }
+    }
 }
 
 /// `3:7: error: …`, to follow a file's name and a colon.

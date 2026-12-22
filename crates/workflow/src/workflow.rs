@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A workflow file as a whole.
 
-use crate::reader::Reader;
+use crate::job::Job;
+use crate::reader::{Reader, Values};
 use crate::schema::WORKFLOW;
 use crate::trigger::Triggers;
 use crate::{Problem, Severity, Template, scopes, yaml};
@@ -12,6 +13,8 @@ pub struct Workflow {
     pub name: Option<String>,
     pub run_name: Option<Template>,
     pub on: Triggers,
+    pub env: Values,
+    pub jobs: Vec<Job>,
 }
 
 /// What reading a file gave.
@@ -55,11 +58,29 @@ impl Workflow {
         if on.is_none() {
             reader.error(root.at, "a workflow needs `on`, which says what starts it");
         }
-        Self {
+        let workflow = Self {
             name: name.map(str::to_owned),
             run_name: run_name.and_then(|n| reader.template(n, "`run-name`", scopes::RUN)),
             on: on.map_or_else(Triggers::default, |on| Triggers::read(on, reader)),
-        }
+            env: fields.get("env").map_or_else(Vec::new, |node| {
+                reader.values(node, "`env`", scopes::RUN_ENV)
+            }),
+            jobs: match fields.get("jobs") {
+                Some(node) => Job::read_all(node, reader),
+                None => {
+                    reader.error(root.at, "a workflow needs `jobs`");
+                    Vec::new()
+                }
+            },
+        };
+        let inputs = workflow.on.dispatch.as_deref().unwrap_or_default();
+        reader.check_references(
+            0,
+            "inputs",
+            |name| inputs.iter().any(|i| i.name.eq_ignore_ascii_case(name)),
+            "`on.workflow_dispatch` has no such input",
+        );
+        workflow
     }
 }
 
@@ -68,21 +89,25 @@ impl Workflow {
 mod tests {
     use super::*;
 
+    fn parsed(text: &str) -> Parsed {
+        parse(text)
+    }
+
     #[test]
     fn problems_come_in_the_order_of_the_file() {
-        let parsed = parse("on: release\nrun-name: a ${{ secrets.X }}\nnme: x\n");
+        let parsed = parsed("on: release\nrun-name: a ${{ secrets.X }}\nnme: x\njobs: {}\n");
         assert!(parsed.workflow.is_none());
         let places: Vec<_> = parsed.problems.iter().map(|p| p.at.line).collect();
-        assert_eq!(places, [1, 2, 3]);
+        assert_eq!(places, [1, 2, 3, 4]);
         let problem = &parsed.problems[1];
         assert_eq!(problem.at.column, 17);
         assert_eq!(problem.message, "Unrecognized named-value: 'secrets'");
     }
 
     #[test]
-    fn a_workflow_needs_a_trigger() {
-        let parsed = parse("name: x");
-        assert!(parsed.problems[0].message.contains("needs `on`"));
-        assert!(parse("on: push").workflow.unwrap().on.push.is_some());
+    fn a_workflow_needs_a_trigger_and_jobs() {
+        let problems = parsed("name: x").problems;
+        assert!(problems[0].message.contains("needs `on`"));
+        assert!(problems[1].message.contains("needs `jobs`"));
     }
 }

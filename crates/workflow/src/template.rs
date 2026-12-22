@@ -4,7 +4,7 @@
 
 use crate::expr::{Env, Error, Expr, Function, Scope, Value, parse};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Template {
     parts: Vec<Part>,
 }
