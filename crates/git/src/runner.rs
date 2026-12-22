@@ -7,7 +7,8 @@
 //! 1. runs the configured absolute binary;
 //! 2. gets a scrubbed, fixed environment;
 //! 3. gets `--git-dir=<abs path>` and cwd `<data_dir>/git-home`;
-//! 4. gets `-c core.hooksPath=…`, `-c core.fsmonitor=false`, `-c protocol.allow=never`;
+//! 4. gets `-c core.hooksPath=…`, `-c core.fsmonitor=false`, `-c protocol.allow=never`,
+//!    and settings that sync every object and ref to disk;
 //! 5. runs in its own process group that is killed on timeout, output overflow, or drop;
 //! 6. holds a permit of the global concurrency semaphore while it runs;
 //! 7. has its stderr captured (capped) for logs only.
@@ -34,6 +35,23 @@ pub const STDERR_CAP: usize = 64 * 1024;
 
 /// `PATH` given to every Git process.
 const CHILD_PATH: &str = "/usr/bin:/bin";
+
+/// Every object is on disk before the ref that needs it moves, and the ref
+/// before Slath confirms it, so a push or merge survives a power cut. Git
+/// by itself syncs only packs, not refs and not loose objects, which is how
+/// small pushes and everything the server writes are stored. Passed to
+/// every command, and on to those it starts, so it doesn't depend on a
+/// repository's config. `durable` does what Git has no setting for.
+const DURABLE: [&str; 4] = [
+    "-c",
+    "core.fsync=loose-object,reference",
+    "-c",
+    "core.fsyncMethod=fsync",
+];
+
+/// `core.fsync` for a command that writes very many refs, each of which is
+/// a file: they're packed into one afterwards, which is synced.
+pub(crate) const REFS_LATER: (&str, &str) = ("core.fsync", "loose-object");
 
 /// Static configuration of the runner, taken from `[git]`, `[storage]`, and `[limits]`.
 #[derive(Debug, Clone)]
@@ -476,6 +494,7 @@ impl Invocation {
         hooks_arg.push(hooks);
         cmd.arg("-c").arg(hooks_arg);
         cmd.args(["-c", "core.fsmonitor=false", "-c", "protocol.allow=never"]);
+        cmd.args(DURABLE);
         cmd.args(&self.args);
         cmd.process_group(0).kill_on_drop(true);
         cmd

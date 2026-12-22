@@ -245,24 +245,50 @@ async fn write_tree(
     git_dir: &Path,
     entries: &[TreeEntry],
 ) -> Result<ObjectId, GitError> {
-    let mut input = Vec::new();
-    for e in entries {
-        input.extend_from_slice(&e.mode);
-        input.push(b' ');
-        input.extend_from_slice(&e.kind);
-        input.push(b' ');
-        input.extend_from_slice(&e.oid);
-        input.push(b'\t');
-        input.extend_from_slice(&e.name);
-        input.push(0);
-    }
+    // `git mktree` doesn't sync what it writes, whatever `core.fsync` says.
+    // `--literally` leaves out checks that a pushed tree may not pass, such
+    // as for a file that was named `.git` long ago.
     let out = runner
         .repo(git_dir)
-        .args(["mktree", "-z"])
-        .stdin(input)
+        .args(["hash-object", "-t", "tree", "-w", "--stdin", "--literally"])
+        .stdin(tree_object(entries)?)
         .run()
         .await?;
-    ObjectId::parse(out.stdout.trim_ascii()).map_err(|_| GitError::Protocol("mktree output"))
+    ObjectId::parse(out.stdout.trim_ascii()).map_err(|_| GitError::Protocol("hash-object output"))
+}
+
+/// The content of a tree object with `entries`: modes without leading
+/// zeros, binary object IDs, and sorted by name, where a directory's ends
+/// with a slash.
+fn tree_object(entries: &[TreeEntry]) -> Result<Vec<u8>, GitError> {
+    let mut sorted: Vec<(Vec<u8>, &TreeEntry)> = entries
+        .iter()
+        .map(|e| {
+            let mut key = e.name.clone();
+            if e.kind == b"tree" {
+                key.push(b'/');
+            }
+            (key, e)
+        })
+        .collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut out = Vec::new();
+    for (_, e) in sorted {
+        let zeros = e.mode.iter().take_while(|b| **b == b'0').count();
+        out.extend_from_slice(&e.mode[zeros..]);
+        out.push(b' ');
+        out.extend_from_slice(&e.name);
+        out.push(0);
+        let hex = std::str::from_utf8(&e.oid).ok().filter(|h| h.len() == 40);
+        let hex = hex.ok_or(GitError::Protocol("object ID in a tree"))?;
+        for i in (0..hex.len()).step_by(2) {
+            let byte = hex
+                .get(i..i + 2)
+                .and_then(|h| u8::from_str_radix(h, 16).ok());
+            out.push(byte.ok_or(GitError::Protocol("object ID in a tree"))?);
+        }
+    }
+    Ok(out)
 }
 
 /// The tree of `commit` with the regular file at `path` replaced by
@@ -371,12 +397,45 @@ async fn put_file(
     }
     ObjectId::parse(&new)
         .map(Some)
-        .map_err(|_| GitError::Protocol("mktree output"))
+        .map_err(|_| GitError::Protocol("hash-object output"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tree_object_has_git_s_modes_and_order() {
+        let entry = |mode: &str, kind: &str, name: &str| TreeEntry {
+            mode: mode.into(),
+            kind: kind.into(),
+            oid: "0123456789abcdef0123456789abcdef01234567".into(),
+            name: name.into(),
+        };
+        let entries = [
+            entry("040000", "tree", "a"),
+            entry("100644", "blob", "a.txt"),
+            entry("100755", "blob", "a-b"),
+            entry("100644", "blob", "a0"),
+        ];
+        let tree = tree_object(&entries).unwrap();
+        let id =
+            b"\x01\x23\x45\x67\x89\xab\xcd\xef\x01\x23\x45\x67\x89\xab\xcd\xef\x01\x23\x45\x67";
+        // A directory sorts as if its name ended with a slash.
+        let mut expected = Vec::new();
+        for name in ["100755 a-b", "100644 a.txt", "40000 a", "100644 a0"] {
+            expected.extend_from_slice(name.as_bytes());
+            expected.push(0);
+            expected.extend_from_slice(id);
+        }
+        assert_eq!(tree, expected);
+
+        let mut bad = entry("100644", "blob", "x");
+        for oid in ["", "0123", "zz23456789abcdef0123456789abcdef01234567"] {
+            bad.oid = oid.into();
+            assert!(tree_object(std::slice::from_ref(&bad)).is_err(), "{oid}");
+        }
+    }
 
     const T: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const P: &str = "1111111111111111111111111111111111111111";

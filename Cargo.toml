@@ -52,7 +52,7 @@ qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 ring = "0.17"
 rstx = { version = "0.4.2", default-features = false, features = ["sphinx", "all-lexers"] }
 rubricator = { version = "0.7", features = ["all"] }
-rustix = { version = "1.1", default-features = false, features = ["std", "net"] }
+rustix = { version = "1.1", default-features = false, features = ["std", "fs", "net"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rust-embed = { version = "8.13", features = ["debug-embed", "include-exclude"] }
 serde = { version = "1.0", features = ["derive"] }

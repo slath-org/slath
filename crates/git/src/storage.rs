@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use slath_core::ids::RepoId;
 
 use crate::args::RefName;
+use crate::durable;
 use crate::error::GitError;
-use crate::runner::Runner;
+use crate::runner::{REFS_LATER, Runner};
 
 /// Per-repository config written at creation. Ref policy lives in the hooks,
 /// so Git itself allows non-fast-forwards and deletions.
@@ -177,10 +178,12 @@ pub async fn create_bare_with(
         .run()
         .await?;
     apply_config(runner, &tmp).await?;
+    durable::sync_repo(&tmp).await;
     if let Some(parent) = final_path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
     tokio::fs::rename(&tmp, &final_path).await?;
+    durable::sync_name(&final_path).await;
     Ok(final_path)
 }
 
@@ -233,7 +236,10 @@ fn link_packs(from: &Path, to: &Path) -> std::io::Result<()> {
             };
             let dst = to.join(name);
             if std::fs::hard_link(&src, &dst)
-                .or_else(|_| std::fs::copy(&src, &dst).map(|_| ()))
+                .or_else(|_| {
+                    std::fs::copy(&src, &dst)?;
+                    std::fs::File::open(&dst)?.sync_all()
+                })
                 .is_err()
             {
                 ok = false;
@@ -356,6 +362,7 @@ pub async fn fork_clone(
             }
             runner
                 .repo(&tmp)
+                .config(REFS_LATER.0, REFS_LATER.1)
                 .args(["update-ref", "--stdin"])
                 .stdin(script)
                 .run()
@@ -365,6 +372,7 @@ pub async fn fork_clone(
     let mut fetch = runner
         .repo(&tmp)
         .config("protocol.file.allow", "always")
+        .config(REFS_LATER.0, REFS_LATER.1)
         .args(["fetch", "--quiet", "--no-write-fetch-head", "--"])
         .arg(parent);
     match &branch {
@@ -383,16 +391,31 @@ pub async fn fork_clone(
         .timeout(std::time::Duration::from_secs(3600))
         .run()
         .await?;
+    pack_refs(runner, &tmp).await?;
+    durable::sync_repo(&tmp).await;
     if final_path.exists() {
         tokio::fs::rename(&final_path, &old).await?;
     } else if let Some(p) = final_path.parent() {
         tokio::fs::create_dir_all(p).await?;
     }
     tokio::fs::rename(&tmp, &final_path).await?;
+    durable::sync_name(&final_path).await;
     if old.exists() {
         tokio::fs::remove_dir_all(&old).await?;
     }
     Ok(final_path)
+}
+
+/// Moves every ref into one file, which Git syncs, after a command with
+/// [`REFS_LATER`].
+pub(crate) async fn pack_refs(runner: &Runner, git_dir: &Path) -> Result<(), GitError> {
+    runner
+        .repo(git_dir)
+        .args(["pack-refs", "--all"])
+        .timeout(std::time::Duration::from_secs(3600))
+        .run()
+        .await?;
+    Ok(())
 }
 
 /// True if the repository has no branches or tags yet.
@@ -420,6 +443,7 @@ pub async fn set_head(runner: &Runner, git_dir: &Path, full_ref: &str) -> Result
         .arg_bytes(r.as_bytes())
         .run()
         .await?;
+    durable::sync_head(git_dir).await;
     Ok(())
 }
 

@@ -72,6 +72,13 @@ pub fn wants_v2(git_protocol: Option<&str>) -> bool {
     git_protocol.is_some_and(|p| p.split(':').any(|kv| kv == "version=2"))
 }
 
+/// A push of this many objects or more stays the pack it came as. Each
+/// loose object is a file that gets synced, which takes some milliseconds;
+/// a pack is four files whatever it holds. Git's own limit is 100, and just
+/// below it a push would take several times as long. Smaller pushes are
+/// unpacked, so a busy repository doesn't fill up with tiny packs.
+const UNPACK_LIMIT: u32 = 20;
+
 fn invocation(
     runner: &Runner,
     git_dir: &Path,
@@ -102,6 +109,7 @@ fn invocation(
         // Pushes to refs/for/<target> go to the proc-receive hook, which
         // has the server turn them into merge request branches.
         inv = inv.config("receive.procReceiveRefs", "refs/for");
+        inv = inv.config("receive.unpackLimit", UNPACK_LIMIT);
     }
     if let Some(h) = hooks {
         inv = inv.hook_env(h.token, h.ipc_socket);

@@ -202,6 +202,7 @@ pub async fn update_cas(
         .output()
         .await?;
     if out.status.success() {
+        crate::durable::sync_refs(git_dir, [name]).await;
         return Ok(());
     }
     // Tell a lost race from other failures by looking at the ref again.

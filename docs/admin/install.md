@@ -288,6 +288,27 @@ way:
 - The `slath` user must be a member of `storage.socket_group`, or `slath
   serve` can't hand the socket to it and won't start.
 
+## Disks and power loss
+
+When Slath confirms a push or a merge, everything it wrote for it has been
+synced to disk, so it survives a power cut or a crash of the host. That
+holds only if the disk and the file system keep what they report as
+synced:
+
+- Put the data directory on a local file system such as ext4, XFS, or
+  Btrfs, and leave its handling of syncs at the default: no `nobarrier`,
+  and on ZFS no `sync=disabled`.
+- For a virtual machine, choose a disk cache mode that passes syncs on.
+  With QEMU and libvirt that's any but `unsafe`.
+- The same goes for PostgreSQL's data. Leave its settings `fsync`,
+  `synchronous_commit`, and `full_page_writes` on, as they are by default.
+
+Each object of a push of fewer than 20 objects is a file of its own that
+gets synced, so the time a small push takes depends on how fast the disk
+syncs. A solid-state disk is a good choice; a spinning disk makes small
+pushes noticeably slower. Larger pushes are stored as one pack, which
+takes a few syncs whatever its size.
+
 ## Next steps
 
 - `slath doctor` checks the installation and says what to fix

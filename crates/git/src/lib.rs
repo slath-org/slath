@@ -13,6 +13,7 @@ pub mod browse;
 pub mod changes;
 pub mod commit;
 pub mod diff;
+pub mod durable;
 pub mod error;
 pub mod forks;
 pub mod import;

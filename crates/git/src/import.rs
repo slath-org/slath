@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::error::{GitError, LimitKind};
-use crate::runner::Runner;
+use crate::runner::{REFS_LATER, Runner};
 
 /// Where to fetch from.
 #[derive(Debug, Clone)]
@@ -73,6 +73,7 @@ pub async fn fetch(
         .config("fetch.recurseSubmodules", "false")
         .config("credential.helper", "")
         .config("core.askPass", "")
+        .config(REFS_LATER.0, REFS_LATER.1)
         .config("http.lowSpeedLimit", "1000")
         .config("http.lowSpeedTime", "60")
         .config(
@@ -112,8 +113,11 @@ pub async fn fetch(
         }
     };
     tokio::select! {
-        out = inv.run() => out.map(|_| ()),
+        out = inv.run() => out.map(|_| ())?,
         // Dropping the fetch kills its process group.
-        () = watchdog => Err(GitError::Limit(LimitKind::Output)),
+        () = watchdog => return Err(GitError::Limit(LimitKind::Output)),
     }
+    crate::storage::pack_refs(runner, git_dir).await?;
+    crate::durable::sync_repo(git_dir).await;
+    Ok(())
 }

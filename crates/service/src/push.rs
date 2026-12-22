@@ -858,6 +858,13 @@ impl Services {
         updates: &[RefUpdate],
         agit: &[crate::agit::AgitUpdate],
     ) -> Vec<String> {
+        // The person's Git waits for this hook, so nobody has been told yet
+        // that the push is done.
+        let moved: Vec<_> = updates
+            .iter()
+            .filter_map(|u| slath_git::args::RefName::parse(u.name.clone()).ok())
+            .collect();
+        slath_git::durable::sync_refs(&self.repo_path(grant.repo_id), &moved).await;
         let mut messages = Vec::new();
         // Maintainer edits through mr/<n> go on to the fork.
         for u in updates

@@ -213,6 +213,12 @@ same way, but you have to rename those yourself.
   merge request stays at its current revision and says so, until someone
   who can push to the fork [agrees on its page](../user/forks.md#merge-requests-from-a-fork).
 
+- **Pushes take slightly longer.** Every object and branch is now synced
+  to disk before Slath confirms a push or a merge, so that it survives a
+  power cut: about 13 ms more per push on a fast solid-state disk, more on
+  a slow one. [Disks and power loss](install.md#disks-and-power-loss) says
+  what the disk needs to do. Nothing to change.
+
 ### 0.4.0
 
 - **Git 2.56.1 or newer.** Before 1.0, Slath requires the newest stable

@@ -40,6 +40,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A fork made less visible than the original after its merge request was opened publishes no new commits until someone who can push to it agrees.
 - The last way to sign in can't be removed: an account without a password keeps its last sign-in provider or passkey until its owner sets one.
 - A server's only administrator can't delete their own account anymore; `slath admin delete-user` still can, and warns.
+- A push or merge that Slath confirmed survives a power cut: every object and branch is synced to disk first. Pushes take a few milliseconds longer.
 - The editor's preview (`/-/ui/markdown/preview`) needs a signed-in person.
 - `slath admin rotate-key` no longer retires the old master key while a queued email or import still needs it; it says how many wait.
 - The upgrade guide names the binary the install guide puts in place (`/usr/local/bin/slath`) instead of `/usr/bin/slath`.

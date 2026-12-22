@@ -1055,6 +1055,9 @@ async fn restore_inner(
         }
     }
 
+    slath_git::durable::sync_file_system(data)
+        .map_err(|e| format!("cannot sync {}: {e}", data.display()))?;
+
     // Repair derived state against the restored refs.
     let key = slath_auth::MasterKey::generate().map_err(|e| e.to_string())?;
     let services = slath_service::Services::new(pool.clone(), Arc::new(cfg.cfg), &key, runner);
