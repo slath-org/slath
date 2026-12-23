@@ -9,18 +9,6 @@ use crate::settings::{Concurrency, Defaults, Permissions};
 use crate::trigger::Triggers;
 use crate::{Problem, Template, scopes, yaml};
 
-/// Where a repository has its workflows.
-pub const DIRECTORY: &str = ".slath/workflows";
-/// The most workflow files a repository may have.
-pub const MAX_FILES: usize = 50;
-
-/// Whether a file in [`DIRECTORY`] with this name is a workflow.
-pub fn is_workflow_file(name: &str) -> bool {
-    name.strip_suffix(".yml")
-        .or_else(|| name.strip_suffix(".yaml"))
-        .is_some_and(|stem| !stem.is_empty())
-}
-
 #[derive(Debug, Clone)]
 pub struct Workflow {
     pub name: Option<String>,
@@ -133,12 +121,6 @@ mod tests {
         assert_eq!(parsed.problems.len(), MAX_PROBLEMS + 1);
         let last = &parsed.problems[MAX_PROBLEMS].message;
         assert_eq!(last, "only 200 problems are listed; there are more");
-    }
-
-    #[test]
-    fn workflows_are_yaml_files() {
-        assert!(is_workflow_file("ci.yml") && is_workflow_file("a.b.yaml"));
-        assert!(!is_workflow_file(".yml") && !is_workflow_file("README.md"));
     }
 
     #[test]
