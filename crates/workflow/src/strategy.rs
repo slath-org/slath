@@ -155,8 +155,10 @@ fn read_matrix(node: &Node, reader: &mut Reader) -> Option<Data> {
     if values.is_empty() {
         reader.error(node.at, "`matrix` needs values");
     }
+    // Both in the same order; a value with an error is missing in one.
+    let mut values = values.iter().peekable();
     for (key, node) in entries {
-        let Some((_, value)) = values.iter().find(|(name, _)| *name == key.name) else {
+        let Some((_, value)) = values.next_if(|(name, _)| *name == key.name) else {
             continue;
         };
         let rows = matches!(key.name.as_str(), "include" | "exclude");

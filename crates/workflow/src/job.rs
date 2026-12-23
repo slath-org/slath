@@ -116,27 +116,23 @@ impl Job {
     }
 
     fn check_references(&self, start: usize, reader: &mut Reader) {
-        let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
         reader.check_references(
             start,
             "needs",
-            |name| self.needs.iter().any(|id| same(id, name)),
+            self.needs.iter().map(String::as_str),
             "this job's `needs` doesn't list that job",
         );
         reader.check_references(
             start,
             "steps",
-            |name| {
-                let mut ids = self.steps.iter().filter_map(|step| step.id.as_deref());
-                ids.any(|id| same(id, name))
-            },
+            self.steps.iter().filter_map(|step| step.id.as_deref()),
             "no step of this job has that `id`",
         );
         if let Some(names) = self.strategy.names() {
             reader.check_references(
                 start,
                 "matrix",
-                |name| names.iter().any(|known| same(known, name)),
+                names,
                 "this job's `strategy.matrix` has no such name",
             );
         }
@@ -168,14 +164,15 @@ fn read_needs(fields: Fields, reader: &mut Reader) -> Vec<String> {
         return Vec::new();
     };
     let mut needs = Vec::new();
+    let mut known = HashSet::new();
     for node in reader.one_or_more(node) {
         let Some(id) = reader.text(node, "a job in `needs`") else {
             continue;
         };
-        if needs.iter().any(|known| known == id) {
-            reader.error(node.at, format!("`needs` lists `{id}` twice"));
-        } else {
+        if known.insert(id) {
             needs.push(id.to_owned());
+        } else {
+            reader.error(node.at, format!("`needs` lists `{id}` twice"));
         }
     }
     needs

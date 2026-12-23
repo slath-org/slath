@@ -11,12 +11,15 @@ use std::collections::HashMap;
 use saphyr_parser::{Event, Marker, Parser, ScalarStyle, ScanError};
 
 use crate::expr::Value;
+use crate::problem::Problems;
 use crate::{Position, Problem};
 
 /// The largest file, in bytes.
 pub const MAX_BYTES: usize = 512 * 1024;
 /// The most values a file may hold once its aliases are replaced.
 pub const MAX_NODES: usize = 50_000;
+/// How much text the aliases of a file may repeat, in bytes.
+pub const MAX_REPEATED_BYTES: usize = MAX_BYTES;
 /// How deeply lists and mappings may nest.
 pub const MAX_DEPTH: usize = 50;
 
@@ -136,7 +139,7 @@ pub fn read(text: &str) -> Result<Node, Vec<Problem>> {
         reader.problems.push(problem);
     }
     if !reader.problems.is_empty() {
-        return Err(reader.problems);
+        return Err(reader.problems.into_list());
     }
     reader
         .root
@@ -167,6 +170,7 @@ enum Items {
 /// A value other places can repeat, with its size.
 struct Anchored {
     node: Node,
+    bytes: usize,
     nodes: usize,
     depth: usize,
 }
@@ -179,7 +183,9 @@ struct Reader {
     documents: usize,
     /// Values read so far, with those that aliases repeat.
     nodes: usize,
-    problems: Vec<Problem>,
+    /// How much text the aliases read so far repeat.
+    repeated: usize,
+    problems: Problems,
 }
 
 impl Reader {
@@ -229,6 +235,12 @@ impl Reader {
                     };
                     let (nodes, depth) = (repeated.nodes, repeated.depth);
                     self.check_size(at, nodes, depth)?;
+                    self.repeated += repeated.bytes;
+                    if self.repeated > MAX_REPEATED_BYTES {
+                        let limit = MAX_REPEATED_BYTES / 1024;
+                        let message = format!("the aliases repeat more than {limit} KiB of text");
+                        return Err(Problem::error(at, message));
+                    }
                     // It keeps the place where it's written out: that's
                     // where a problem in it has to be fixed.
                     let node = repeated.node.clone();
@@ -299,7 +311,14 @@ impl Reader {
         self.nodes += nodes;
         if anchor != 0 {
             let node = node.clone();
-            self.anchors.insert(anchor, Anchored { node, nodes, depth });
+            let bytes = text_bytes(&node);
+            let anchored = Anchored {
+                node,
+                bytes,
+                nodes,
+                depth,
+            };
+            self.anchors.insert(anchor, anchored);
         }
         let Some(open) = self.open.last_mut() else {
             self.root = Some(node);
@@ -332,6 +351,18 @@ impl Reader {
             }
         }
         Ok(())
+    }
+}
+
+/// How much text a value holds, its keys included.
+fn text_bytes(node: &Node) -> usize {
+    match &node.content {
+        Content::Scalar(scalar) => scalar.text.len(),
+        Content::List(items) => items.iter().map(text_bytes).sum(),
+        Content::Map(entries) => entries
+            .iter()
+            .map(|(key, node)| key.name.len() + text_bytes(node))
+            .sum(),
     }
 }
 
@@ -516,5 +547,15 @@ mod tests {
         let brackets = "[".repeat(100_000);
         assert_eq!(problems(&brackets).len(), 1);
         assert!(problems(&"x".repeat(MAX_BYTES + 1))[0].contains("larger than 512 KiB"));
+        // Few values, but a long one many times: 1,000 times 100 KiB.
+        let long = "x".repeat(100 * 1024);
+        let text = format!("a: &a {long}\nb: [{}]\n", "*a, ".repeat(1000));
+        let found = problems(&text);
+        assert!(
+            found[0].contains("repeat more than 512 KiB"),
+            "{}",
+            found[0]
+        );
+        assert!(read(&format!("a: &a {long}\nb: [*a, *a]\n")).is_ok());
     }
 }

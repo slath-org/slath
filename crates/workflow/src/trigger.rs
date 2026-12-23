@@ -232,7 +232,8 @@ fn read_filter(fields: Fields, [only, except]: [&str; 2], reader: &mut Reader) -
         (None, None) => return None,
     };
     let mut patterns = Vec::new();
-    for node in reader.one_or_more(node) {
+    let nodes = reader.one_or_more(node);
+    for node in nodes {
         let Some(text) = reader.text(node, "a pattern") else {
             continue;
         };
@@ -253,7 +254,8 @@ fn read_filter(fields: Fields, [only, except]: [&str; 2], reader: &mut Reader) -
         let patterns = patterns.into_iter().map(|(_, pattern)| pattern);
         return Some(Filter::Except(patterns.collect()));
     }
-    if patterns.iter().all(|(negated, _)| *negated) {
+    // One with a mistake is reported already and may be what's missing.
+    if patterns.len() == nodes.len() && patterns.iter().all(|(negated, _)| *negated) {
         let message = format!("`{only}` needs a pattern without `!`, or nothing ever matches");
         reader.error(node.at, message);
     }
@@ -358,7 +360,8 @@ mod tests {
     fn read(text: &str) -> (Triggers, Vec<String>) {
         let mut reader = Reader::default();
         let triggers = Triggers::read(&crate::yaml::read(text).unwrap(), &mut reader);
-        let problems = reader.problems.iter().map(ToString::to_string).collect();
+        let problems = reader.problems.into_list();
+        let problems = problems.iter().map(ToString::to_string).collect();
         (triggers, problems)
     }
 
@@ -477,8 +480,8 @@ mod tests {
                 "1:19: error: a schedule can't run more often",
             ),
             (
-                "schedule: [{timezone: UTC}]",
-                "1:13: error: `timezone` isn't supported",
+                "schedule: [{cron: '0 0 * * *', timezone: UTC}]",
+                "1:32: error: `timezone` isn't supported",
             ),
             (
                 "workflow_dispatch: {inputs: {a: {type: environment}}}",
@@ -507,6 +510,7 @@ mod tests {
         ] {
             let problems = read(text).1;
             assert!(problems[0].starts_with(problem), "{text}: {problems:?}");
+            assert_eq!(problems.len(), 1, "{text}: {problems:?}");
         }
     }
 }

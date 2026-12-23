@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The steps of a job.
 
+use std::collections::HashSet;
+
 use crate::reader::{Fields, Reader, Values};
 use crate::schema::{ACTIONS, STEP};
 use crate::trigger::is_name;
 use crate::yaml::Node;
-use crate::{Condition, Position, Setting, Template, scopes};
+use crate::{Condition, Position, Problem, Setting, Template, scopes};
 
 #[derive(Debug, Clone)]
 pub struct Step {
@@ -62,14 +64,14 @@ impl Step {
             reader.error(job, "a job needs `steps`");
         }
         let mut steps: Vec<Self> = Vec::new();
+        let mut ids = HashSet::new();
         for node in nodes {
             let step = Self::read(node, reader);
-            if let Some(id) = step.as_ref().and_then(|step| step.id.as_deref()) {
-                let mut ids = steps.iter().filter_map(|step| step.id.as_deref());
-                if ids.any(|other| other.eq_ignore_ascii_case(id)) {
-                    let message = format!("another step of this job has the `id` `{id}`");
-                    reader.error(node.at, message);
-                }
+            if let Some(id) = step.as_ref().and_then(|step| step.id.as_deref())
+                && !ids.insert(id.to_lowercase())
+            {
+                let message = format!("another step of this job has the `id` `{id}`");
+                reader.error(node.at, message);
             }
             steps.extend(step);
         }
@@ -168,7 +170,10 @@ fn read_script(node: &Node, what: &str, reader: &mut Reader) -> Option<String> {
             "{what} can't contain `${{{{ }}}}`, since the value would run as code; \
              put it into `env` and use the variable, such as \"$NAME\""
         );
-        reader.error(scalar.position(offset), message);
+        let problem = Problem::error(scalar.position(offset), message);
+        if !reader.problems.push(problem) {
+            break;
+        }
     }
     Some(scalar.text.clone())
 }

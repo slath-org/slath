@@ -7,7 +7,7 @@ use crate::reader::{Options, Reader, Values};
 use crate::schema::WORKFLOW;
 use crate::settings::{Concurrency, Defaults, Permissions};
 use crate::trigger::Triggers;
-use crate::{Problem, Severity, Template, scopes, yaml};
+use crate::{Problem, Template, scopes, yaml};
 
 /// Where a repository has its workflows.
 pub const DIRECTORY: &str = ".slath/workflows";
@@ -59,12 +59,9 @@ pub fn parse(text: &str, options: &Options) -> Parsed {
         ..Reader::default()
     };
     let workflow = Workflow::read(&root, &mut reader);
-    let mut problems = reader.problems;
-    problems.sort_by_key(|problem| problem.at);
-    let failed = problems.iter().any(|p| p.severity == Severity::Error);
     Parsed {
-        workflow: (!failed).then_some(workflow),
-        problems,
+        workflow: (!reader.problems.failed()).then_some(workflow),
+        problems: reader.problems.into_list(),
     }
 }
 
@@ -99,7 +96,7 @@ impl Workflow {
         reader.check_references(
             0,
             "inputs",
-            |name| inputs.iter().any(|i| i.name.eq_ignore_ascii_case(name)),
+            inputs.iter().map(|input| input.name.as_str()),
             "`on.workflow_dispatch` has no such input",
         );
         workflow
@@ -110,6 +107,7 @@ impl Workflow {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::MAX_PROBLEMS;
 
     fn parsed(text: &str) -> Parsed {
         parse(text, &Options::default())
@@ -124,6 +122,17 @@ mod tests {
         let problem = &parsed.problems[1];
         assert_eq!(problem.at.column, 17);
         assert_eq!(problem.message, "Unrecognized named-value: 'secrets'");
+    }
+
+    #[test]
+    fn conf_ci_05_a_file_full_of_mistakes_is_refused_quickly() {
+        let start = "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: |\n";
+        let text = format!("{start}          {}\n", "${{ x }}".repeat(60_000));
+        let parsed = parsed(&text);
+        assert!(parsed.workflow.is_none());
+        assert_eq!(parsed.problems.len(), MAX_PROBLEMS + 1);
+        let last = &parsed.problems[MAX_PROBLEMS].message;
+        assert_eq!(last, "only 200 problems are listed; there are more");
     }
 
     #[test]

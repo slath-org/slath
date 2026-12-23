@@ -25,7 +25,7 @@ mod workflow;
 pub mod yaml;
 
 pub use fix::{Fixed, fix};
-pub use problem::{Position, Problem, Severity};
+pub use problem::{MAX_PROBLEMS, Position, Problem, Severity};
 pub use reader::{Options, Setting, Values};
 pub use template::{Condition, Template};
 pub use workflow::{DIRECTORY, MAX_FILES, Parsed, Workflow, is_workflow_file, parse};

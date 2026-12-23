@@ -3,7 +3,10 @@
 //! Turns YAML into the parts of a workflow, collecting every problem on
 //! the way instead of stopping at the first.
 
+use std::collections::HashSet;
+
 use crate::expr::{Error, Expr, Index, Scope, Value};
+use crate::problem::Problems;
 use crate::schema::{Place, Support};
 use crate::yaml::{Content, Key, Node, Scalar};
 use crate::{Condition, Position, Problem, Template};
@@ -11,7 +14,7 @@ use crate::{Condition, Position, Problem, Template};
 #[derive(Default)]
 pub(crate) struct Reader {
     pub options: Options,
-    pub problems: Vec<Problem>,
+    pub problems: Problems,
     /// Every `context.name` in an expression read so far.
     pub references: Vec<Reference>,
 }
@@ -303,15 +306,16 @@ impl Reader {
 
     /// Warns of names in a context that will never have a value, among the
     /// references since `start`.
-    pub fn check_references(
+    pub fn check_references<'n>(
         &mut self,
         start: usize,
         context: &str,
-        exists: impl Fn(&str) -> bool,
+        names: impl IntoIterator<Item = &'n str>,
         why: &str,
     ) {
+        let names: HashSet<_> = names.into_iter().map(str::to_lowercase).collect();
         for reference in &self.references[start..] {
-            if reference.context == context && !exists(&reference.name) {
+            if reference.context == context && !names.contains(&reference.name.to_lowercase()) {
                 let message = format!("`{context}.{}` is always empty: {why}", reference.name);
                 self.problems.push(Problem::warning(reference.at, message));
             }
