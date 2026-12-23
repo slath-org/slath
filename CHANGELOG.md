@@ -18,6 +18,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
+- Updates ammonia to 4.2.7 for RUSTSEC-2026-0716; Slath wasn't affected, since it allows none of the tags concerned.
 
 ## [0.4.1] - 2026-12-22
 
