@@ -44,7 +44,7 @@ pub struct Job {
 
 impl Job {
     pub(crate) fn read_all(node: &Node, reader: &mut Reader) -> Vec<Self> {
-        let entries = reader.entries(node, "`jobs`");
+        let entries = reader.named_entries(node, "`jobs`");
         if entries.is_empty() {
             reader.error(node.at, "a workflow needs at least one job");
         }
@@ -72,12 +72,13 @@ impl Job {
     fn read(id: &str, at: Position, node: &Node, reader: &mut Reader) -> Self {
         let fields = reader.fields(node, &JOB);
         let first_reference = reader.references.len();
-        let mut values = |name, scope| match fields.get(name) {
-            Some(node) => reader.values(node, &format!("`{name}`"), scope),
-            None => Vec::new(),
-        };
-        let env = values("env", scopes::JOB_ENV);
-        let outputs = values("outputs", scopes::STEP);
+        let env = fields.get("env").map_or_else(Vec::new, |node| {
+            reader.values(node, "`env`", scopes::JOB_ENV)
+        });
+        let outputs = fields.get("outputs").map_or_else(Vec::new, |node| {
+            let entries = reader.named_entries(node, "`outputs`");
+            reader.read_values(entries, "`outputs`", scopes::STEP)
+        });
         let job = Self {
             id: id.to_owned(),
             at,

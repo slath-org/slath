@@ -435,3 +435,38 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
         assert!(found[0].starts_with(problem), "{setting}: {found:?}");
     }
 }
+
+#[test]
+fn conf_ci_05_names_that_differ_only_in_case_are_refused() {
+    let job = "runs-on: x, steps: [{run: x}]";
+    for (text, place) in [
+        (
+            format!("on: push\njobs:\n  a: {{{job}}}\n  A: {{{job}}}\n"),
+            "4:3",
+        ),
+        (
+            format!(
+                "on: {{workflow_dispatch: {{inputs: {{x: ,\n    X: }}}}}}\njobs: {{a: {{{job}}}}}\n"
+            ),
+            "2:5",
+        ),
+        (
+            with_job(&format!(
+                "{job},\nstrategy: {{matrix: {{b: [1],\nB: [2]}}}}"
+            )),
+            "5:5",
+        ),
+        (
+            with_job(&format!("{job},\noutputs: {{b: 1,\nB: 2}}")),
+            "5:5",
+        ),
+    ] {
+        let found = problems(&text);
+        let start = format!("{place}: error: `");
+        assert!(found[0].starts_with(&start), "{text}: {found:?}");
+        assert!(found[0].contains("differ only in case"), "{found:?}");
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
+    // Environment variables are told apart by case.
+    good(&with_job(&format!("{job},\nenv: {{b: 1, B: 2}}")));
+}

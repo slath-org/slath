@@ -3,7 +3,7 @@
 //! Turns YAML into the parts of a workflow, collecting every problem on
 //! the way instead of stopping at the first.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::expr::{Error, Expr, Index, Scope, Value};
 use crate::problem::Problems;
@@ -110,6 +110,25 @@ impl Reader {
                 &[]
             }
         }
+    }
+
+    /// Like [`Self::entries`], for names that expressions use. They don't
+    /// tell upper and lower case apart, so one of two such names would
+    /// never be found.
+    pub fn named_entries<'n>(&mut self, node: &'n Node, what: &str) -> &'n [(Key, Node)] {
+        let entries = self.entries(node, what);
+        let mut known: HashMap<String, &str> = HashMap::new();
+        for (key, _) in entries {
+            if let Some(other) = known.insert(key.name.to_lowercase(), &key.name) {
+                let message = format!(
+                    "`{}` and `{other}` differ only in case, which expressions ignore; \
+                     rename one",
+                    key.name
+                );
+                self.error(key.at, message);
+            }
+        }
+        entries
     }
 
     /// The entries of a mapping with fixed keys. A key that isn't
@@ -268,8 +287,13 @@ impl Reader {
     /// Names with values that may contain expressions. An empty value is
     /// empty text.
     pub fn values(&mut self, node: &Node, what: &str, scope: Scope<'_>) -> Values {
+        let entries = self.entries(node, what);
+        self.read_values(entries, what, scope)
+    }
+
+    pub fn read_values(&mut self, entries: &[(Key, Node)], what: &str, scope: Scope<'_>) -> Values {
         let mut values = Vec::new();
-        for (key, node) in self.entries(node, what) {
+        for (key, node) in entries {
             if key.name.is_empty() || key.name.contains(|c: char| c == '=' || c.is_control()) {
                 let message = format!("`{}` can't be a name in {what}", key.name);
                 self.error(key.at, message);

@@ -147,7 +147,7 @@ fn read_matrix(node: &Node, reader: &mut Reader) -> Option<Data> {
     if matrix.computed().is_some() {
         return Some(matrix);
     }
-    let (Data::Map(values), Content::Map(entries)) = (&matrix, &node.content) else {
+    let (Data::Map(values), Content::Map(_)) = (&matrix, &node.content) else {
         let message = "`matrix` must be a mapping of lists or an expression";
         reader.error(node.at, message);
         return None;
@@ -157,7 +157,7 @@ fn read_matrix(node: &Node, reader: &mut Reader) -> Option<Data> {
     }
     // Both in the same order; a value with an error is missing in one.
     let mut values = values.iter().peekable();
-    for (key, node) in entries {
+    for (key, node) in reader.named_entries(node, "`matrix`") {
         let Some((_, value)) = values.next_if(|(name, _)| *name == key.name) else {
             continue;
         };

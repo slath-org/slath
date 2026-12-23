@@ -153,7 +153,7 @@ impl Triggers {
                     .and_then(|fields| fields.get("inputs"));
                 self.dispatch = Some(match inputs {
                     Some(node) => reader
-                        .entries(node, "`inputs`")
+                        .named_entries(node, "`inputs`")
                         .iter()
                         .filter_map(|(key, node)| {
                             check_input_name(key, reader);
