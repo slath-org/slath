@@ -11684,6 +11684,87 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/runs/{number}/approve": {
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Lets an external run start, and with it all others of its commit that\nwait for approval, also those that come later. Another commit needs an\napproval of its own. For people only.",
+        "operationId": "approve_run",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel": {
       "post": {
         "tags": [
@@ -16378,6 +16459,20 @@
               "null"
             ],
             "description": "Who started it; `null` if nobody did, and once that account is gone."
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When an external run was approved."
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who approved it; `null` if a setting did, and once that account is\ngone."
           },
           "cancel_requested_at": {
             "type": [

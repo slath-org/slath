@@ -17,6 +17,7 @@ mod change_identity;
 mod change_outcomes;
 mod change_reviews;
 mod change_sources;
+mod ci_approvals;
 mod ci_dispatch;
 mod ci_job_groups;
 mod ci_mr_runs;

@@ -267,9 +267,11 @@ fn conf_ci_02_a_job_pushes_if_its_workflow_says_so() {
          WHERE number = 1",
     );
     git.ok(&dir, &["push", "-q", &all, "HEAD:refs/heads/w"]);
-    w.s.db.execute("UPDATE merge_requests SET source_repo_id = NULL");
+    w.s.db
+        .execute("UPDATE merge_requests SET source_repo_id = NULL");
     git.fails(&dir, &["push", "-q", &all, "HEAD:refs/heads/z"]);
-    w.s.db.execute("UPDATE workflow_runs SET mr_id = NULL, revision = NULL");
+    w.s.db
+        .execute("UPDATE workflow_runs SET mr_id = NULL, revision = NULL");
     w.s.db.execute("UPDATE ci_jobs SET trust = 'external'");
     git.fails(&dir, &["push", "-q", &all, "HEAD:refs/heads/y"]);
 }

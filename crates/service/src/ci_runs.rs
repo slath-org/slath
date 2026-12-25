@@ -318,10 +318,11 @@ impl Services {
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
         contexts.insert("vars".to_owned(), Object::default().into());
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
+        let approval = self.approval_of(trigger).await?;
         let state = match (&start.workflow, trigger.trust) {
             (Err(_), _) => "error",
-            (Ok(_), Trust::Trusted) => "waiting",
-            (Ok(_), Trust::External) => "awaiting_approval",
+            (Ok(_), Trust::External) if approval.is_none() => "awaiting_approval",
+            (Ok(_), _) => "waiting",
         };
         let jobs = start.workflow.as_ref().map(|w| w.jobs.as_slice());
         let jobs: Vec<NewFileJob<'_>> = jobs
@@ -345,6 +346,7 @@ impl Services {
             actor_id: trigger.actor,
             mr: trigger.mr,
             trust: trigger.trust.name(),
+            approval,
             contexts: &stored,
             state,
             error: start.workflow.as_ref().err().map(String::as_str),
@@ -355,11 +357,7 @@ impl Services {
         };
         let reported = match &start.workflow {
             Ok(workflow) if state == "waiting" => match db::lock(&mut tx, run).await? {
-                Some(run) => match self.arrive(&mut tx, &run, workflow).await? {
-                    Arrived::Runs => self.go_on(&mut tx, &run, workflow).await?,
-                    Arrived::Waits => Vec::new(),
-                    Arrived::Fails(why) => fail(&mut tx, &run, &why).await?,
-                },
+                Some(run) => self.enter(&mut tx, &run, workflow).await?,
                 None => Vec::new(),
             },
             Ok(_) => Vec::new(),
@@ -389,9 +387,23 @@ impl Services {
         Ok(Some(number))
     }
 
+    /// Starts a run that may run, as soon as its group has room.
+    async fn enter(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        run: &Run,
+        workflow: &Workflow,
+    ) -> Result<Vec<CiStatus>> {
+        match self.arrive(tx, run, workflow).await? {
+            Arrived::Runs => self.go_on(tx, run, workflow).await,
+            Arrived::Waits => Ok(Vec::new()),
+            Arrived::Fails(why) => fail(tx, run, &why).await,
+        }
+    }
+
     /// Puts a run that may run into the group that its workflow names, if
-    /// it names one. The caller holds no run that others can see, since the
-    /// group has to be held first.
+    /// it names one. The caller holds no run that is in a group already,
+    /// since the group has to be held first.
     async fn arrive(
         &self,
         tx: &mut sqlx::PgConnection,
@@ -469,22 +481,24 @@ impl Services {
         let Some(run) = db::lock(&mut tx, id).await? else {
             return Ok(());
         };
-        match run.state.as_str() {
-            "running" => {}
-            "waiting" => {
-                if let Some(group) = &run.concurrency_group {
-                    let others = db::others_in_group(&mut *tx, id, group).await?;
-                    // When that one ends, this one gets its turn.
-                    if others.iter().any(|other| other.state == "running") {
-                        return Ok(());
-                    }
+        let has_arrived = match (run.state.as_str(), &run.concurrency_group) {
+            ("running", _) => true,
+            ("waiting", Some(group)) => {
+                let others = db::others_in_group(&mut *tx, id, group).await?;
+                // When that one ends, this one gets its turn.
+                if others.iter().any(|other| other.state == "running") {
+                    return Ok(());
                 }
                 db::start(&mut *tx, id).await?;
+                true
             }
+            // It has just been approved.
+            ("waiting", None) => false,
             _ => return Ok(()),
-        }
+        };
         let reported = match workflow {
-            Ok(workflow) => self.go_on(&mut tx, &run, &workflow).await?,
+            Ok(workflow) if has_arrived => self.go_on(&mut tx, &run, &workflow).await?,
+            Ok(workflow) => self.enter(&mut tx, &run, &workflow).await?,
             // It was fine when the run started, but Slath has changed since.
             Err(why) => fail(&mut tx, &run, &why).await?,
         };

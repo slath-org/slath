@@ -44,6 +44,7 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
         actor_id: None,
         mr: None,
         trust: "external",
+        approval: None,
         contexts,
         state: "running",
         error: None,

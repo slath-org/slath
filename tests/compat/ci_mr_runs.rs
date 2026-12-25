@@ -49,12 +49,12 @@ fn new_runs(w: &World, known: &mut usize) -> Vec<String> {
     new
 }
 
-fn open(w: &World, who: &str, body: Value) {
+pub(crate) fn open(w: &World, who: &str, body: Value) {
     let r = w.api(who, "POST", "/merge-requests", Some(body));
     assert_eq!(r.status, 201, "{}", r.body);
 }
 
-fn update(w: &World, who: &str, body: Value) {
+pub(crate) fn update(w: &World, who: &str, body: Value) {
     let r = w.api(who, "PATCH", MR, Some(body));
     assert!(r.status < 300, "{}", r.body);
 }
@@ -221,26 +221,40 @@ fn conf_ci_08_a_click_does_not_vouch_for_code() {
     assert_eq!(new(), ["Both push trusted"]);
 }
 
+/// Dave, who may only read alice/demo, opens a merge request that adds a
+/// workflow, from the branch `topic` of a fork. `dir` has it checked out.
+/// Returns Dave's token and the address of the fork.
+pub(crate) fn open_from_fork(
+    w: &World,
+    git: &GitClient,
+    dir: &Path,
+    workflow: &str,
+) -> (String, String) {
+    clone(w, git, dir);
+    commit(git, dir, &[("README", "x")]);
+    git.ok(dir, &["push", "-q", "origin", "HEAD:main"]);
+    let r = w.api(&w.alice, "PATCH", "", Some(json!({"visibility": "public"})));
+    assert!(r.status < 300, "{}", r.body);
+    let dave = token(&w.s, "dave", &["repo:write", "mrs:write"]);
+    fork(&w.s, &dave, json!({"namespace": "dave"}), "/dave/demo/fork");
+    git.ok(dir, &["switch", "-qc", "topic"]);
+    commit(git, dir, &[(".slath/workflows/check.yml", workflow)]);
+    let of_dave = http_url(&w.s, &dave, "dave/demo");
+    git.ok(dir, &["push", "-q", &of_dave, "topic"]);
+    let body = json!({"title": "Add x", "source_repo": "dave/demo", "source_branch": "topic"});
+    open(w, &dave, body);
+    settled(&w.s);
+    (dave, of_dave)
+}
+
 #[test]
 fn conf_ci_08_forks_run_in_the_target_and_wait_for_approval() {
     let w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
     let dir = tmp.path().join("work");
-    clone(&w, &git, &dir);
-    commit(&git, &dir, &[("README", "x")]);
-    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
-    let r = w.api(&w.alice, "PATCH", "", Some(json!({"visibility": "public"})));
-    assert!(r.status < 300, "{}", r.body);
-    let dave = token(&w.s, "dave", &["repo:write", "mrs:write"]);
-    fork(&w.s, &dave, json!({"namespace": "dave"}), "/dave/demo/fork");
-    git.ok(&dir, &["switch", "-qc", "topic"]);
-    commit(&git, &dir, &[(".slath/workflows/check.yml", CHECK)]);
-    let of_dave = http_url(&w.s, &dave, "dave/demo");
-    git.ok(&dir, &["push", "-q", &of_dave, "topic"]);
+    let (dave, of_dave) = open_from_fork(&w, &git, &dir, CHECK);
     let mut known = 0;
     let mut new = || new_runs(&w, &mut known);
-    let body = json!({"title": "Add x", "source_repo": "dave/demo", "source_branch": "topic"});
-    open(&w, &dave, body);
     assert_eq!(new(), ["Check pull_request opened 1 external"]);
     let run = w.api(&w.alice, "GET", "/runs/1", None).json();
     assert_eq!(run["state"], "awaiting_approval");

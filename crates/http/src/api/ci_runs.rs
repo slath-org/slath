@@ -40,6 +40,11 @@ pub struct CiRun {
     /// `trusted` or `external`. An external run gets no secrets and needs
     /// approval.
     pub trust: String,
+    /// When an external run was approved.
+    pub approved_at: Option<String>,
+    /// Who approved it; `null` if a setting did, and once that account is
+    /// gone.
+    pub approved_by: Option<String>,
     /// `awaiting_approval`, `waiting` (for its concurrency group),
     /// `running`, `success`, `failure`, `cancelled`, or `error` (it
     /// couldn't run).
@@ -118,6 +123,8 @@ impl From<RunInfo> for CiRun {
             event: run.event,
             actor: run.actor,
             trust: run.trust,
+            approved_at: run.approved_at.map(iso),
+            approved_by: run.approved_by,
             state: run.state,
             error: run.error,
             concurrency_group: run.concurrency_group,
@@ -300,6 +307,21 @@ pub async fn cancel_run(
     Ok(Json(run.into()))
 }
 
+/// Lets an external run start, and with it all others of its commit that
+/// wait for approval, also those that come later. Another commit needs an
+/// approval of its own. For people only.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/approve", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
+    responses((status = 200, body = CiRunDetails), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn approve_run(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+) -> Result<Json<CiRunDetails>, AppError> {
+    let services = &state.services;
+    let run = services.approve_ci_run(&s, (&ns, &repo), number).await?;
+    Ok(Json(run.into()))
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::{get, post};
     Router::new()
@@ -317,5 +339,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel",
             Access::Resource,
             post(cancel_run),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/runs/{number}/approve",
+            Access::Resource,
+            post(approve_run),
         )
 }

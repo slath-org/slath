@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::DbError;
+use crate::ci_approvals::Approval;
 
 /// A new run of one workflow file.
 #[derive(Debug, Clone)]
@@ -34,6 +35,8 @@ pub struct NewRun<'a> {
     pub mr: Option<(Uuid, i32)>,
     /// `trusted` or `external`.
     pub trust: &'a str,
+    /// Of its commit, if it's external.
+    pub approval: Option<Approval>,
     /// What expressions can read. Never secrets.
     pub contexts: &'a Value,
     pub state: &'a str,
@@ -111,6 +114,7 @@ pub async fn insert(
     jobs: &[NewFileJob<'_>],
 ) -> Result<Option<(RunId, i32)>, DbError> {
     let id = RunId::new();
+    let approved_by = run.approval.and_then(|approval| approval.by);
     let created = sqlx::query!(
         r#"WITH next AS (
              UPDATE repositories SET next_run_number = next_run_number + 1
@@ -120,9 +124,9 @@ pub async fn insert(
              RETURNING next_run_number - 1 AS number)
          INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,
-             state, error, triggered_at, finished_at)
+             state, error, triggered_at, approved_by, approved_at, finished_at)
          SELECT $1, $2, number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-             $17, CASE WHEN $15 = 'error' THEN now() END
+             $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
          RETURNING number"#,
@@ -142,7 +146,9 @@ pub async fn insert(
         run.contexts,
         run.state,
         run.error,
-        run.triggered_at
+        run.triggered_at,
+        approved_by.as_ref().map(UserId::as_uuid),
+        run.approval.is_some()
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -552,6 +558,9 @@ pub struct RunInfo {
     /// Missing if nobody did, or if the account was deleted.
     pub actor: Option<String>,
     pub trust: String,
+    pub approved_at: Option<OffsetDateTime>,
+    /// Missing also if a setting did, or if the account was deleted.
+    pub approved_by: Option<String>,
     pub concurrency_group: Option<String>,
     pub state: String,
     pub error: Option<String>,
@@ -582,12 +591,15 @@ pub async fn list(
 ) -> Result<Vec<RunInfo>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,
-             an.name::text AS actor, r.trust, r.concurrency_group, r.state, r.error,
+             an.name::text AS actor, r.trust, r.approved_at, bn.name::text AS approved_by,
+             r.concurrency_group, r.state, r.error,
              r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
              r.started_at, r.finished_at
          FROM workflow_runs r
          LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
          LEFT JOIN namespaces an ON an.id = a.namespace_id
+         LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'
+         LEFT JOIN namespaces bn ON bn.id = b.namespace_id
          LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'
          LEFT JOIN namespaces cn ON cn.id = c.namespace_id
          WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)
@@ -616,6 +628,8 @@ pub async fn list(
             event: r.event,
             actor: r.actor,
             trust: r.trust,
+            approved_at: r.approved_at,
+            approved_by: r.approved_by,
             concurrency_group: r.concurrency_group,
             state: r.state,
             error: r.error,

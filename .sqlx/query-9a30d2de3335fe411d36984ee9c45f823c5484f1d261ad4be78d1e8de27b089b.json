@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,\n             an.name::text AS actor, r.trust, r.concurrency_group, r.state, r.error,\n             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n             r.started_at, r.finished_at\n         FROM workflow_runs r\n         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n         LEFT JOIN namespaces cn ON cn.id = c.namespace_id\n         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)\n             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)\n             AND ($5::text IS NULL OR r.state = $5)\n         ORDER BY r.number DESC OFFSET $6 LIMIT $7",
+  "query": "SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,\n             an.name::text AS actor, r.trust, r.approved_at, bn.name::text AS approved_by,\n             r.concurrency_group, r.state, r.error,\n             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n             r.started_at, r.finished_at\n         FROM workflow_runs r\n         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n         LEFT JOIN namespaces cn ON cn.id = c.namespace_id\n         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)\n             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)\n             AND ($5::text IS NULL OR r.state = $5)\n         ORDER BY r.number DESC OFFSET $6 LIMIT $7",
   "describe": {
     "columns": [
       {
@@ -99,6 +99,23 @@
       },
       {
         "ordinal": 9,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "approved_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
         "name": "concurrency_group",
         "type_info": "Text",
         "origin": {
@@ -109,7 +126,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -120,7 +137,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "error",
         "type_info": "Text",
         "origin": {
@@ -131,7 +148,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "cancel_requested_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -142,13 +159,13 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "cancel_requested_by",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -159,7 +176,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -170,7 +187,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -203,6 +220,8 @@
       null,
       false,
       true,
+      null,
+      true,
       false,
       true,
       true,
@@ -212,5 +231,5 @@
       true
     ]
   },
-  "hash": "65b72e7bf0b41ac5a98cecaf8b61276963f512ce291def62ebc1c2179a91bb9f"
+  "hash": "9a30d2de3335fe411d36984ee9c45f823c5484f1d261ad4be78d1e8de27b089b"
 }

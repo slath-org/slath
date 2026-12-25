@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT approved_by FROM workflow_runs\n         WHERE repo_id = $1 AND commit_oid = $2 AND approved_at IS NOT NULL\n         ORDER BY approved_at DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "approved_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "approved_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "d9e4b383951d00547d37bf5f82bad28ac77f45096788bcb88b7a4d1d094e1811"
+}

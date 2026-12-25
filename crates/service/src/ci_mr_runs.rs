@@ -102,6 +102,7 @@ impl Services {
         if happened.activity == Activity::Synchronize && m.revisions > happened.revision {
             return Ok(());
         }
+        self.drop_outdated_runs(&m, happened.revision).await?;
         let Some(repo) = slath_db::repos::get(&self.pool, m.repo_id).await? else {
             return Ok(());
         };
