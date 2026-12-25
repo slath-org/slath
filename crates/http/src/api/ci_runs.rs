@@ -265,8 +265,11 @@ pub async fn dispatch_run(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
-    Json(body): Json<DispatchBody>,
+    Json(body): Json<serde_json::Value>,
 ) -> Result<(StatusCode, Json<CiRunDetails>), AppError> {
+    let action = slath_core::authz::Action::CiDispatch;
+    let body: DispatchBody =
+        super::support::body_for(&state, &s, (&ns, &repo), action, body).await?;
     let inputs = body.inputs.iter();
     let request = DispatchRequest {
         workflow: body.workflow,

@@ -244,6 +244,23 @@ pub(crate) async fn may_write_merge_requests(
     }
 }
 
+/// Reads the body of a write to a repository, once the caller may do
+/// `action` there: otherwise a malformed body would answer in place of the
+/// decision.
+pub(crate) async fn body_for<T: serde::de::DeserializeOwned>(
+    state: &AppState,
+    subject: &Subject,
+    (namespace, name): (&str, &str),
+    action: slath_core::authz::Action,
+    body: serde_json::Value,
+) -> Result<T, AppError> {
+    let services = &state.services;
+    services
+        .repo_access(subject, namespace, name, action)
+        .await?;
+    strict_body(body)
+}
+
 /// Reads a request body into `T`, refusing what it doesn't know: the
 /// bodies of the agents' write tools say which member is wrong (an
 /// unknown one, such as `tool` for `tools`, or one of the wrong type) in

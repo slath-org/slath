@@ -146,14 +146,14 @@ fn conf_ci_01_dispatch_refuses_what_does_not_fit_before_there_is_a_run() {
     // Only people who may write, and nobody else learns of the repository.
     let dave = token(&w.s, "dave", &["repo:write"]);
     let reads = token(&w.s, "bob", &["repo:read"]);
-    for (who, status) in [
-        (&w.carol, 403),
-        (&w.agent, 403),
-        (&reads, 403),
-        (&dave, 404),
-    ] {
-        let r = w.api(who, "POST", "/runs", Some(good.clone()));
-        assert_eq!(r.status, status, "{}", r.body);
+    let r = w.api(&w.agent, "POST", "/runs", Some(good.clone()));
+    assert_eq!(r.status, 403, "{}", r.body);
+    for (who, status) in [(&w.carol, 403), (&reads, 403), (&dave, 404)] {
+        // That doesn't depend on what they send.
+        for body in [&good, &json!({"workflow": 1})] {
+            let r = w.api(who, "POST", "/runs", Some(body.clone()));
+            assert_eq!(r.status, status, "{}", r.body);
+        }
     }
     let r = w.api(&w.alice, "PATCH", "", Some(json!({"archived": true})));
     assert!(r.status < 300, "{}", r.body);
