@@ -10,6 +10,7 @@ use crate::expr::{Env, Error, Function, Object, Value};
 use crate::job::Job;
 use crate::matrix::label;
 use crate::reader::count;
+use crate::settings::Concurrency;
 use crate::{Setting, Template, Workflow};
 
 /// How a job ended, as `needs.<id>.result` says it.
@@ -85,7 +86,7 @@ pub struct PlannedJob {
     pub strategy: Value,
 }
 
-/// Of the jobs in a group, one runs at a time.
+/// Of the runs or jobs in a group, one runs at a time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
@@ -150,6 +151,19 @@ impl Workflow {
             fail_fast,
             max_parallel,
         })
+    }
+
+    /// The group that the whole run belongs to, if it has one.
+    pub fn group(&self, state: &RunState) -> Result<Option<Group>, Error> {
+        let env = JobEnv {
+            state,
+            before: Vec::new(),
+            needs: Value::Null,
+            matrix: Value::Null,
+            strategy: Value::Null,
+        };
+        let concurrency = self.concurrency.as_ref();
+        concurrency.map(|c| env.group(c)).transpose()
     }
 
     /// The outcomes of all jobs that a job needs, and that those need.
@@ -267,20 +281,11 @@ impl JobEnv<'_> {
         if labels.is_empty() || labels.iter().any(|label| label.trim().is_empty()) {
             return Err(problem("runs-on", "a label is empty"));
         }
-        let concurrency = match &job.concurrency {
-            None => None,
-            Some(concurrency) => {
-                let name = self.text(&concurrency.group, "concurrency")?;
-                if name.is_empty() {
-                    return Err(problem("concurrency", "the group is empty"));
-                }
-                let cancel = &concurrency.cancel_in_progress;
-                Some(Group {
-                    name,
-                    cancel_in_progress: self.boolean(cancel, "cancel-in-progress")?,
-                })
-            }
-        };
+        let concurrency = job
+            .concurrency
+            .as_ref()
+            .map(|c| self.group(c))
+            .transpose()?;
         let mut services = Vec::new();
         for (name, service) in &job.services {
             let image = self.image(&service.image, "services")?;
@@ -316,6 +321,18 @@ impl JobEnv<'_> {
             format!("{name} ({suffix})")
         } else {
             name.clone()
+        })
+    }
+
+    fn group(&self, concurrency: &Concurrency) -> Result<Group, Error> {
+        let name = self.text(&concurrency.group, "concurrency")?;
+        if name.is_empty() {
+            return Err(problem("concurrency", "the group is empty"));
+        }
+        let cancel = &concurrency.cancel_in_progress;
+        Ok(Group {
+            name,
+            cancel_in_progress: self.boolean(cancel, "cancel-in-progress")?,
         })
     }
 
@@ -510,6 +527,41 @@ mod tests {
         assert_eq!(jobs[0].image.as_deref(), Some("debian:13"));
         assert_eq!(jobs[1].image, None);
         assert_eq!(jobs[0].services, [("db".into(), "pg:18".into())]);
+    }
+
+    #[test]
+    fn conf_ci_01_plan_computes_the_group_of_a_run() {
+        let group = |concurrency: &str| {
+            let text = format!(
+                "on: push\nconcurrency: {concurrency}\n\
+                 jobs: {{a: {{runs-on: x, steps: [{{run: x}}]}}}}\n"
+            );
+            let workflow = parse(&text, &Options::default()).workflow.unwrap();
+            let github = value(r#"{"workflow": "CI", "ref": "refs/heads/a"}"#);
+            let state = RunState {
+                contexts: [("github".to_owned(), github)].into(),
+                ..RunState::default()
+            };
+            workflow.group(&state).map_err(|e| e.message)
+        };
+        let of = |name: &str, cancel_in_progress| {
+            Ok(Some(Group {
+                name: name.to_owned(),
+                cancel_in_progress,
+            }))
+        };
+        assert_eq!(group("deploy"), of("deploy", false));
+        assert_eq!(
+            group(
+                "{group: '${{ github.workflow }}-${{ github.ref }}', \
+                 cancel-in-progress: \"${{ github.ref != 'refs/heads/main' }}\"}"
+            ),
+            of("CI-refs/heads/a", true)
+        );
+        let empty = group("'${{ vars.NONE }}'");
+        assert_eq!(empty, Err("`concurrency`: the group is empty".to_owned()));
+        let none = workflow("  a: {runs-on: x, steps: [{run: x}]}\n");
+        assert_eq!(none.group(&RunState::default()).unwrap(), None);
     }
 
     #[test]
