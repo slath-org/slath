@@ -11,6 +11,7 @@ pub mod budget;
 pub mod change_briefs;
 pub mod ci_runs;
 pub mod ci_settings;
+pub mod ci_values;
 pub mod content_trust;
 pub mod context_records;
 pub mod instructions;
@@ -253,6 +254,10 @@ impl utoipa::Modify for SecurityAddon {
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
         workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::dispatch_run,
         ci_settings::get_ci_settings, ci_settings::update_ci_settings,
+        ci_values::list_repo_ci_secrets, ci_values::set_repo_ci_secret, ci_values::delete_repo_ci_secret,
+        ci_values::list_repo_ci_variables, ci_values::set_repo_ci_variable, ci_values::delete_repo_ci_variable,
+        ci_values::list_org_ci_secrets, ci_values::set_org_ci_secret, ci_values::delete_org_ci_secret,
+        ci_values::list_org_ci_variables, ci_values::set_org_ci_variable, ci_values::delete_org_ci_variable,
         runners::register_repo_runner, runners::register_org_runner, runners::register_instance_runner,
         labels::list_labels, labels::create_label, labels::update_label, labels::delete_label,
         labels::list_milestones, labels::create_milestone, labels::update_milestone, labels::delete_milestone,
@@ -312,6 +317,7 @@ pub fn router() -> Router<AppState> {
         .merge(workflows::router())
         .merge(ci_runs::router())
         .merge(ci_settings::router())
+        .merge(ci_values::router())
         .merge(runners::router())
         .merge(labels::router())
         .merge(crate::attachments::api_router())
