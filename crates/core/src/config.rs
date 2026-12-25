@@ -436,6 +436,14 @@ pub struct Limits {
     /// The inputs of a workflow that is started by hand, names and values
     /// together, in characters.
     pub ci_input_chars: usize,
+    /// The log of one CI job.
+    pub ci_log_bytes: Bytes,
+    /// All outputs of one CI job together.
+    pub ci_output_bytes: Bytes,
+    /// The log rows that a runner sends at once.
+    pub ci_report_bytes: Bytes,
+    /// How long a runner's request for a job waits until there is one.
+    pub ci_task_wait: Dur,
     /// Line annotations (findings) per commit status.
     pub status_annotations: usize,
     /// The longest message of one annotation.
@@ -573,6 +581,10 @@ impl Default for Limits {
             emails_per_account: 10,
             ci_refs_per_push: 20,
             ci_input_chars: 65_535,
+            ci_log_bytes: Bytes(64 * 1024 * 1024),
+            ci_output_bytes: Bytes(1024 * 1024),
+            ci_report_bytes: Bytes(1024 * 1024),
+            ci_task_wait: Dur::secs(30),
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),

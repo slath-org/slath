@@ -1,0 +1,143 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.run_id, r.number, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,\n             j.payload, j.trust, j.timeout_minutes,\n             (SELECT coalesce(jsonb_object_agg(n.key,\n                  jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')\n              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)) AS \"needs!\"\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key\n         WHERE j.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workflow_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "contexts",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "contexts"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "matrix",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "matrix"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "strategy",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "strategy"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "trust",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "trust"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "timeout_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "timeout_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "needs!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "0f148b800dc417d0c95b1487d54d476005e2e3ca7a7b3e0db057e41e04a3e4b7"
+}

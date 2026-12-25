@@ -383,6 +383,7 @@ impl Services {
         .await
         .map_err(ServiceError::internal)?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.ci_news.spread();
         self.announce(trigger.repo.id, trigger.commit.as_str(), &reported)
             .await?;
         Ok(Some(number))
@@ -488,6 +489,7 @@ impl Services {
             Err(why) => fail(&mut tx, &run, &why).await?,
         };
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.ci_news.spread();
         self.announce(run.repo_id, &run.commit_oid, &reported).await
     }
 
@@ -676,25 +678,31 @@ fn problem(context: String, why: &str) -> CiStatus {
 /// What expressions of a run can read. No job has finished yet.
 fn state_of(run: &Run) -> Result<RunState> {
     let contexts = run.contexts.clone();
+    Ok(RunState {
+        contexts: contexts_of(contexts, &run.workflow_name, run.id, run.number)?,
+        is_cancelled: run.cancel_requested_at.is_some(),
+        ..RunState::default()
+    })
+}
+
+/// The contexts of a run as they're stored, with what its number and name
+/// add.
+pub(crate) fn contexts_of(
+    stored: serde_json::Value,
+    workflow_name: &str,
+    run: RunId,
+    number: i32,
+) -> Result<BTreeMap<String, Value>> {
     let mut contexts: BTreeMap<String, Value> =
-        serde_json::from_value(contexts).map_err(ServiceError::internal)?;
+        serde_json::from_value(stored).map_err(ServiceError::internal)?;
     if let Some(Value::Object(github)) = contexts.get("github") {
         let mut github = Object::clone(github);
-        github::of_run(
-            &mut github,
-            &run.workflow_name,
-            &run.id.to_string(),
-            run.number,
-        );
+        github::of_run(&mut github, workflow_name, &run.to_string(), number);
         // `slath` is another name for the same.
         contexts.insert("slath".to_owned(), github.clone().into());
         contexts.insert("github".to_owned(), github.into());
     }
-    Ok(RunState {
-        contexts,
-        is_cancelled: run.cancel_requested_at.is_some(),
-        ..RunState::default()
-    })
+    Ok(contexts)
 }
 
 fn object(json: serde_json::Value) -> Result<Object> {

@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Handing out CI jobs. A runner's request waits until there's a job for
+//! it, so that jobs start at once and nobody has to ask again and again.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use slath_auth::token::{self, CredentialKind};
+use slath_db::ci_tasks::{self as db, Assigned};
+use slath_db::runners::Runner;
+use slath_runner_protocol::{Limits, NextTask, Offer, Secret, Task, Trust};
+use slath_workflow::expr::{Object, Value};
+use tokio::time::{Instant, timeout_at};
+use uuid::Uuid;
+
+use crate::Services;
+use crate::error::{Result, ServiceError};
+
+/// How often it looks although nobody has said that there's news, for
+/// example since another process queued the job.
+const LOOK: Duration = Duration::from_secs(10);
+
+/// Tells waiting runners that there may be a job for them.
+#[derive(Debug, Default)]
+pub struct News {
+    notify: tokio::sync::Notify,
+    is_closing: AtomicBool,
+}
+
+impl News {
+    /// A job is waiting for a runner, or there's room for another one.
+    pub(crate) fn spread(&self) {
+        self.notify.notify_waiters();
+    }
+
+    /// Lets the waiting runners go, so that the server can stop.
+    pub fn close(&self) {
+        self.is_closing.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+}
+
+impl Services {
+    /// A job for this runner as soon as there is one, or nothing after a
+    /// while.
+    pub async fn next_task(&self, runner: &Runner, request: &NextTask) -> Result<Offer> {
+        let version: String = request.version.chars().take(50).collect();
+        slath_db::ci_tasks::seen(&self.pool, runner.id, &version).await?;
+        let end = Instant::now() + self.config.limits.ci_task_wait.get();
+        loop {
+            // From here on no news is missed.
+            let news = self.ci_news.notify.notified();
+            tokio::pin!(news);
+            news.as_mut().enable();
+            if self.ci_news.is_closing.load(Ordering::SeqCst) {
+                return Ok(Offer { task: None });
+            }
+            if request.free > 0
+                && let Some(task) = self.assign(runner).await?
+            {
+                return Ok(Offer { task: Some(task) });
+            }
+            let look = end.min(Instant::now() + LOOK);
+            if timeout_at(look, news).await.is_err() && look == end {
+                return Ok(Offer { task: None });
+            }
+        }
+    }
+
+    async fn assign(&self, runner: &Runner) -> Result<Option<Task>> {
+        let most = i64::from(self.config.ci.max_concurrent_per_repo);
+        // Mostly there's nothing, and then no other runner has to wait.
+        if db::next_job(&self.pool, runner.id, most).await?.is_none() {
+            return Ok(None);
+        }
+        let task = Uuid::now_v7();
+        let token =
+            token::new_credential(CredentialKind::JobToken).map_err(ServiceError::internal)?;
+        let hash = token::storage_hash(token.expose());
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        db::lock_assignment(&mut *tx).await?;
+        let Some(job) = db::next_job(&mut *tx, runner.id, most).await? else {
+            return Ok(None);
+        };
+        if !db::assign(&mut *tx, job, runner.id, task, &hash).await? {
+            return Ok(None);
+        }
+        let job = db::assigned(&mut *tx, job).await?;
+        let limits = &self.config.limits;
+        let limits = Limits {
+            seconds: u64::try_from(job.timeout_minutes).unwrap_or(0) * 60,
+            log_bytes: limits.ci_log_bytes.0,
+            output_bytes: limits.ci_output_bytes.0,
+            report_bytes: limits.ci_report_bytes.0,
+        };
+        let task = Task {
+            id: task.to_string(),
+            trust: match job.trust.as_str() {
+                "trusted" => Trust::Trusted,
+                _ => Trust::External,
+            },
+            job: serde_json::from_value(job.payload.clone()).map_err(ServiceError::internal)?,
+            contexts: contexts(job)?,
+            secrets: BTreeMap::new(),
+            token: Secret::new(token.expose().as_str()),
+            limits,
+        };
+        tx.commit().await.map_err(ServiceError::internal)?;
+        Ok(Some(task))
+    }
+}
+
+/// What the expressions of a job's steps can read, as far as the server
+/// knows it.
+fn contexts(job: Assigned) -> Result<BTreeMap<String, Value>> {
+    let mut contexts =
+        crate::ci_runs::contexts_of(job.contexts, &job.workflow_name, job.run_id, job.run_number)?;
+    for name in ["github", "slath"] {
+        if let Some(Value::Object(of_run)) = contexts.get(name) {
+            let mut of_job = Object::clone(of_run);
+            of_job.insert("job", job.key.as_str().into());
+            contexts.insert(name.to_owned(), of_job.into());
+        }
+    }
+    let of_job = [
+        ("needs", Some(job.needs)),
+        ("matrix", job.matrix),
+        ("strategy", Some(job.strategy)),
+    ];
+    for (name, value) in of_job {
+        let value = value.unwrap_or(serde_json::Value::Null);
+        let value = serde_json::from_value(value).map_err(ServiceError::internal)?;
+        contexts.insert(name.to_owned(), value);
+    }
+    Ok(contexts)
+}

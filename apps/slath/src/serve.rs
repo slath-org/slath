@@ -500,10 +500,16 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     }
     // Machine-readable line for scripts and the test launcher.
     println!("slath: listening on http://{addr}");
+    let news = Arc::clone(&state.services.ci_news);
+    let stopping = async move {
+        shutdown_signal().await;
+        // Or the server would wait for runners that wait for a job.
+        news.close();
+    };
     let app =
         slath_http::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
     let result = axum::serve(tcp, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(stopping)
         .await
         .map_err(|e| e.to_string());
     let _ = stop_tx.send(true);

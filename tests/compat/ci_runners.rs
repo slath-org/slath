@@ -10,16 +10,16 @@ use crate::work_orders::{World, token};
 
 const REGISTER: &str = "/api/runner/v1/register";
 const BOB: &str = "namespace_id = (SELECT id FROM namespaces WHERE name = 'bob')";
-const DEMO: &str = "/api/v1/repos/alice/demo/ci/runners/registration-token";
+pub(crate) const DEMO: &str = "/api/v1/repos/alice/demo/ci/runners/registration-token";
 
 /// Calls the runner API with version 1 of the protocol.
-fn call(s: &TestServer, path: &str, credential: Option<&str>, body: &Value) -> Resp {
+pub(crate) fn call(s: &TestServer, path: &str, credential: Option<&str>, body: &Value) -> Resp {
     let version = [("slath-runner-protocol", "1")];
     s.client()
         .api_with("POST", path, credential, Some(body), &version)
 }
 
-fn runner(token: &str) -> Value {
+pub(crate) fn runner(token: &str) -> Value {
     json!({
         "token": token, "name": "build-1", "version": "0.5.0", "os": "linux", "arch": "x86_64",
         "labels": ["linux", "ubuntu-24.04"], "mode": "container",
@@ -27,7 +27,7 @@ fn runner(token: &str) -> Value {
 }
 
 /// A registration token that `who` makes at `path`.
-fn registration(s: &TestServer, who: &str, path: &str) -> String {
+pub(crate) fn registration(s: &TestServer, who: &str, path: &str) -> String {
     let r = s.client().api("POST", path, Some(who), None);
     assert_eq!(r.status, 201, "{}", r.body);
     assert_eq!(r.header("cache-control"), Some("no-store"));

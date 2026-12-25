@@ -33,6 +33,7 @@ pub mod ci_run_access;
 pub mod ci_runs;
 mod ci_schedules;
 pub mod ci_settings;
+pub mod ci_tasks;
 mod ci_trust;
 mod conflicts;
 pub mod context_records;
@@ -170,6 +171,8 @@ pub struct Services {
     pub logo_cache: Arc<logos::LogoCache>,
     /// What Git says about recent diffs, for their facts.
     pub facts_cache: Arc<facts::FactsCache>,
+    /// Wakes the CI runners that wait for a job.
+    pub ci_news: Arc<ci_tasks::News>,
     pub owners_cache: Arc<owners::OwnersCache>,
     pub projects_cache: Arc<projects::ProjectsCache>,
 }
@@ -295,6 +298,7 @@ impl Services {
             image_decodes,
             renders: Arc::new(tokio::sync::Semaphore::new(cores)),
             facts_cache: Arc::default(),
+            ci_news: Arc::default(),
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
             scan_rules,

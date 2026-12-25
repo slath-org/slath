@@ -81,6 +81,8 @@ impl Services {
                 continue_later(&mut tx, run).await?;
             }
         }
-        tx.commit().await.map_err(ServiceError::internal)
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.ci_news.spread();
+        Ok(())
     }
 }

@@ -24,15 +24,18 @@ pub enum CredentialKind {
     RunnerToken,
     /// The token with which a CI runner registers, once.
     RunnerRegistration,
+    /// The token of a single CI job.
+    JobToken,
 }
 
 impl CredentialKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::PersonalAccessToken,
         Self::BotToken,
         Self::TaskToken,
         Self::RunnerToken,
         Self::RunnerRegistration,
+        Self::JobToken,
     ];
 
     /// The fixed prefix, for example `slath_pat_`.
@@ -44,6 +47,7 @@ impl CredentialKind {
             Self::TaskToken => "slath_tsk_",
             Self::RunnerToken => "slath_rnr_",
             Self::RunnerRegistration => "slath_reg_",
+            Self::JobToken => "slath_job_",
         }
     }
 
@@ -56,6 +60,7 @@ impl CredentialKind {
             Self::TaskToken => "Slath task token",
             Self::RunnerToken => "Slath runner token",
             Self::RunnerRegistration => "Slath runner registration token",
+            Self::JobToken => "Slath CI job token",
         }
     }
 

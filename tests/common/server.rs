@@ -248,6 +248,13 @@ impl TestServer {
         }
     }
 
+    /// Asks the server to stop, as an administrator does, and waits for it.
+    pub fn terminate(&mut self) {
+        let pid = self.child.id().to_string();
+        let _ = Command::new("kill").args(["-TERM", &pid]).status();
+        let _ = self.child.wait();
+    }
+
     /// Stops the server (its data stays).
     pub fn stop(&mut self) {
         let _ = self.child.kill();

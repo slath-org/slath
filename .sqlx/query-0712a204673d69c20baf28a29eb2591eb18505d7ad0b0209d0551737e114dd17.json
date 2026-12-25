@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET state = 'running', attempt = attempt + 1, runner_id = $2,\n             task_id = $3, token_hash = $4, started_at = now(), last_report_at = now()\n         WHERE id = $1 AND state = 'queued'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0712a204673d69c20baf28a29eb2591eb18505d7ad0b0209d0551737e114dd17"
+}
