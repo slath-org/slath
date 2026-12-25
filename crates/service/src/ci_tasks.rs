@@ -24,6 +24,9 @@ use crate::error::{Result, ServiceError};
 /// example since another process queued the job.
 const LOOK: Duration = Duration::from_secs(10);
 
+/// The longest it waits after looking in vain before it looks again.
+const LONGEST_REST: Duration = Duration::from_secs(1);
+
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
 pub struct News {
@@ -59,11 +62,16 @@ impl Services {
             if self.ci_news.is_closing.load(Ordering::SeqCst) {
                 return Ok(Offer { task: None });
             }
+            let start = Instant::now();
             if request.free > 0
                 && let Some(task) = self.assign(runner).await?
             {
                 return Ok(Offer { task: Some(task) });
             }
+            // Where it takes long, since many jobs wait for other runners,
+            // it's done less often. News that comes meanwhile isn't lost.
+            let rest = (start.elapsed() * 10).min(LONGEST_REST);
+            tokio::time::sleep_until(end.min(Instant::now() + rest)).await;
             let look = end.min(Instant::now() + LOOK);
             if timeout_at(look, news).await.is_err() && look == end {
                 return Ok(Offer { task: None });
