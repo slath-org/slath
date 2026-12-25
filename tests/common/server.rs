@@ -449,9 +449,22 @@ fn spawn_server(
 
 /// A currently free TCP port on the loopback interface. The server needs
 /// its port before it starts, because `public_url` must name it.
-fn free_port() -> u16 {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    l.local_addr().unwrap().port()
+///
+/// It lies below those that systems give to outgoing connections (from 32768
+/// on Linux). One of these could be taken while a test restarts its server.
+#[must_use]
+pub fn free_port() -> u16 {
+    use std::hash::{BuildHasher, RandomState};
+    const PORTS: std::ops::Range<u16> = 10_000..32_000;
+    // Tests run in processes of their own, so each starts somewhere else.
+    let offset = RandomState::new().hash_one(std::process::id()) % PORTS.len() as u64;
+    let offset = usize::try_from(offset).unwrap();
+    PORTS
+        .cycle()
+        .skip(offset)
+        .take(PORTS.len())
+        .find(|port| std::net::TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        .expect("no free port")
 }
 
 /// A Git client with an isolated configuration, run in `cwd`.
@@ -636,5 +649,18 @@ impl Instance {
     #[must_use]
     pub fn start_bin(self, bin: &Path, env: &[(&str, &str)]) -> TestServer {
         TestServer::launch_bin(self.dir, self.db, env, bin.to_path_buf())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_port_of_a_stopped_server_is_not_given_away() {
+        let range = std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range").unwrap();
+        let mut range = range.split_whitespace().map(|n| n.parse::<u16>().unwrap());
+        let outgoing = range.next().unwrap()..=range.next().unwrap();
+        let port = super::free_port();
+        assert!(!outgoing.contains(&port), "{port} is in {outgoing:?}");
     }
 }

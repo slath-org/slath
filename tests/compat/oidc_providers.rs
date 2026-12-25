@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use slath_tests::http::{Client, Resp, submit};
-use slath_tests::server::TestServer;
+use slath_tests::server::{TestServer, free_port};
 
 const SECRET: &str = "s3cret-client";
 /// Dex's documented example hash of "password".
@@ -20,15 +20,6 @@ const KEYCLOAK_IMAGE: &str = "quay.io/keycloak/keycloak:26.4.2";
 
 fn engine() -> String {
     std::env::var("SLATH_CONTAINER_ENGINE").unwrap_or_else(|_| "docker".to_owned())
-}
-
-/// A free TCP port on 127.0.0.1.
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 /// A container that is removed when dropped.
