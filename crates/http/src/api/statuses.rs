@@ -28,10 +28,11 @@ pub struct CommitStatus {
     pub state: String,
     pub description: Option<String>,
     pub target_url: Option<String>,
-    /// Who reported it (a user or bot); `null` once that account is gone.
+    /// Who reported it (a user or bot); `null` once that account is gone,
+    /// and for Slath's own CI.
     pub reporter: Option<String>,
-    /// Always `reported`: Slath knows who reported it, not that the check
-    /// ran.
+    /// `observed` for Slath's own CI. Otherwise `reported`: Slath knows who
+    /// reported it, not that the check ran.
     pub evidence: &'static str,
     pub created_at: String,
     /// Its line annotations (findings), in the order reported.
@@ -65,7 +66,7 @@ impl From<slath_db::statuses::Status> for CommitStatus {
             description: s.description,
             target_url: s.target_url,
             reporter: s.reporter,
-            evidence: "reported",
+            evidence: if s.is_ci { "observed" } else { "reported" },
             created_at: crate::ui::Time::from(s.created_at).iso,
             annotations: s
                 .annotations

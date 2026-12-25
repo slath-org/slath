@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Commit statuses: reports by authenticated reporters on a commit.
 
-use slath_core::ids::{RepoId, UserId};
+use slath_core::ids::{RepoId, RunId, UserId};
 use slath_core::origin::Origin;
 use sqlx::PgExecutor;
 
@@ -18,6 +18,8 @@ pub struct Status {
     pub state: String,
     pub description: Option<String>,
     pub target_url: Option<String>,
+    /// Whether Slath's own CI reported it, which has no account.
+    pub is_ci: bool,
     /// The reporting user or bot.
     pub reporter_id: Option<UserId>,
     pub reporter: Option<String>,
@@ -106,6 +108,73 @@ pub async fn insert(
     Ok(id)
 }
 
+/// A status that Slath's own CI has just reported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CiStatus {
+    pub context: String,
+    pub state: String,
+    pub description: Option<&'static str>,
+}
+
+/// Reports the jobs of a CI run whose state has changed since the last
+/// time. The caller holds the run.
+pub async fn report_ci(
+    conn: &mut sqlx::PgConnection,
+    run: RunId,
+) -> Result<Vec<CiStatus>, DbError> {
+    let changed = sqlx::query!(
+        r#"UPDATE ci_jobs j SET reported = s.status
+           FROM (SELECT id, CASE WHEN state IN ('queued', 'running') THEN 'pending'
+                       WHEN state IN ('success', 'failure') THEN state
+                       ELSE 'error' END AS status
+                 FROM ci_jobs WHERE run_id = $1) s
+           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status
+           RETURNING j.context, j.state, s.status AS "status!""#,
+        run.as_uuid()
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let statuses: Vec<CiStatus> = changed
+        .into_iter()
+        .map(|job| CiStatus {
+            context: job.context,
+            description: (job.state == "cancelled").then_some("Cancelled"),
+            state: job.status,
+        })
+        .collect();
+    if statuses.is_empty() {
+        return Ok(statuses);
+    }
+    let ids: Vec<uuid::Uuid> = statuses.iter().map(|_| uuid::Uuid::now_v7()).collect();
+    let contexts: Vec<String> = statuses.iter().map(|s| s.context.clone()).collect();
+    let states: Vec<String> = statuses.iter().map(|s| s.state.clone()).collect();
+    let descriptions: Vec<Option<String>> = statuses
+        .iter()
+        .map(|s| s.description.map(str::to_owned))
+        .collect();
+    // The time at which it's written, not at which the transaction began:
+    // one that had to wait for the run would report the past, and an
+    // earlier status would stay the latest.
+    sqlx::query!(
+        "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
+             creator_kind, origin, created_at)
+         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', 'bot',
+             clock_timestamp()
+         FROM workflow_runs r,
+             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[])
+                 AS s (id, context, state, description)
+         WHERE r.id = $1",
+        run.as_uuid(),
+        &ids,
+        &contexts,
+        &states,
+        &descriptions as &[Option<String>]
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(statuses)
+}
+
 /// How many statuses a commit has for a context.
 pub async fn count(
     exec: impl PgExecutor<'_>,
@@ -130,7 +199,8 @@ pub async fn for_commit(
     oid: &str,
 ) -> Result<Vec<Status>, DbError> {
     let rows = sqlx::query!(
-        r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url, s.creator_id,
+        r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,
+                  s.creator_kind = 'ci' AS "is_ci!", s.creator_id,
                   n.name::text AS reporter, s.origin, s.created_at
            FROM commit_statuses s
            LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'
@@ -176,6 +246,7 @@ pub async fn for_commit(
             state: r.state,
             description: r.description,
             target_url: r.target_url,
+            is_ci: r.is_ci,
             reporter_id: r.creator_id.map(UserId::from_uuid),
             reporter: r.reporter,
             origin: crate::origin(&r.origin),

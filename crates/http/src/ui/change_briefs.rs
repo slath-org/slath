@@ -456,7 +456,10 @@ pub async fn parts(
                     it.checks = Some(
                         statuses
                             .into_iter()
-                            .map(|st| (st.context, st.state, Who::account(st.reporter)))
+                            .map(|st| {
+                                let who = Who::from(&st);
+                                (st.context, st.state, who)
+                            })
                             .collect(),
                     );
                 }

@@ -295,8 +295,8 @@ impl Services {
                     applies_to: None,
                     why: None,
                 });
-            for s in all.iter().filter(|s| s.context == *ctx) {
-                if self.not_counting(m, &check, s.reporter_id).await?.is_none() {
+            for s in crate::statuses::candidates(&all, &check) {
+                if self.not_counting(m, &check, s).await?.is_none() {
                     if matches!(s.state.as_str(), "failure" | "error") {
                         out.insert((*ctx).to_owned());
                     }

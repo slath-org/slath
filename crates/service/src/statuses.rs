@@ -8,7 +8,6 @@
 use std::fmt::Write as _;
 
 use slath_core::authz::{Action, Subject};
-use slath_core::ids::UserId;
 use slath_db::merge_requests::MergeRequest;
 use slath_db::statuses::{Annotation, NewStatus, Status};
 use slath_git::ObjectId;
@@ -156,20 +155,47 @@ pub fn annotation_json(a: &Annotation) -> serde_json::Value {
     })
 }
 
-/// The latest status of each context, newest first.
+/// The latest status of each context, newest first. Where Slath's own CI
+/// has reported, only that counts, so nobody can hide its result.
 #[must_use]
 pub fn latest_per_context(all: &[Status]) -> Vec<Status> {
     let mut out: Vec<Status> = Vec::new();
     for s in all {
-        if !out.iter().any(|o| o.context == s.context) {
-            out.push(s.clone());
+        match out.iter_mut().find(|o| o.context == s.context) {
+            None => out.push(s.clone()),
+            Some(o) if s.is_ci && !o.is_ci => *o = s.clone(),
+            Some(_) => {}
         }
     }
     out
 }
 
+/// The statuses that can meet a required check, newest first. Once Slath's
+/// own CI has reported it, those of others can't, unless the rule names
+/// who has to report it.
+pub(crate) fn candidates<'a>(
+    all: &'a [Status],
+    check: &RequiredCheck,
+) -> impl Iterator<Item = &'a Status> {
+    let of_context = |s: &&Status| s.context == check.context;
+    let only_ci = check.reporters.is_none() && all.iter().filter(of_context).any(|s| s.is_ci);
+    let context = check.context.clone();
+    all.iter()
+        .filter(move |s| s.context == context && (s.is_ci || !only_ci))
+}
+
+/// Who reported a status, in a sentence.
+fn reporter_name(s: &Status) -> &str {
+    if s.is_ci {
+        return "Slath";
+    }
+    s.reporter.as_deref().unwrap_or("a deleted user")
+}
+
 /// A status by the merge request's author doesn't count.
 const OWN: &str = "the author can't report their own checks";
+/// The rule says who has to report the check.
+const NOT_LISTED: &str = "only the listed reporters count";
 /// A status by a bot of the author doesn't count.
 const OWN_BOTS: &str = "bots of the author can't report its checks";
 
@@ -435,9 +461,14 @@ impl Services {
         &self,
         m: &MergeRequest,
         check: &RequiredCheck,
-        reporter: Option<UserId>,
+        status: &Status,
     ) -> Result<Option<&'static str>> {
-        let Some(u) = reporter else {
+        if status.is_ci {
+            // What Slath has seen itself counts whoever's push started it.
+            let is_listed = check.reporters.is_none();
+            return Ok((!is_listed).then_some(NOT_LISTED));
+        }
+        let Some(u) = status.reporter_id else {
             return Ok(Some("its reporter's account was deleted"));
         };
         if m.author_id == Some(u) {
@@ -449,7 +480,7 @@ impl Services {
             return Ok(Some(OWN_BOTS));
         }
         if check.reporters.as_ref().is_some_and(|r| !r.contains(&u)) {
-            return Ok(Some("only the listed reporters count"));
+            return Ok(Some(NOT_LISTED));
         }
         Ok(None)
     }
@@ -505,8 +536,8 @@ impl Services {
             let mut counted_by_policy = false;
             // Every ignored report is the author's own (or their bots').
             let mut only_own = true;
-            for s in all.iter().filter(|s| s.context == *ctx) {
-                let why = self.not_counting(m, check, s.reporter_id).await?;
+            for s in candidates(&all, check) {
+                let why = self.not_counting(m, check, s).await?;
                 if why == Some(OWN_BOTS)
                     && self
                         .maintainers_ci_bot(m, eff, check, s, (&mut policy, &mut pushers))
@@ -525,16 +556,12 @@ impl Services {
                         only_own &= why == OWN || why == OWN_BOTS;
                         ignored.push(format!(
                             "the report by {} doesn't count: {why}",
-                            s.reporter.as_deref().unwrap_or("a deleted user")
+                            reporter_name(s)
                         ));
                     }
                 }
             }
-            let by = |s: &Status| {
-                s.reporter
-                    .clone()
-                    .unwrap_or_else(|| "a deleted user".to_owned())
-            };
+            let by = reporter_name;
             let under = if counted_by_policy {
                 " under the one-maintainer policy"
             } else {
@@ -655,6 +682,7 @@ impl Services {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slath_core::ids::UserId;
 
     fn note(path: &str, start: i32, end: Option<i32>, message: &str) -> AnnotationInput {
         AnnotationInput {
@@ -723,5 +751,52 @@ mod tests {
         ] {
             assert!(check_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn conf_ci_01_nobody_hides_what_slaths_own_ci_reported() {
+        let status = |context: &str, state: &str, is_ci: bool| Status {
+            id: uuid::Uuid::now_v7(),
+            commit_oid: "1".repeat(40),
+            context: context.to_owned(),
+            state: state.to_owned(),
+            description: None,
+            target_url: None,
+            is_ci,
+            reporter_id: (!is_ci).then(UserId::new),
+            reporter: (!is_ci).then(|| "bob".to_owned()),
+            origin: slath_core::origin::Origin::Bot,
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+            annotations: Vec::new(),
+        };
+        // Newest first: bob reported after CI did.
+        let all = [
+            status("ci/CI/test", "success", false),
+            status("ci/CI/test", "failure", true),
+            status("ci/CI/test", "pending", true),
+            status("lint", "success", false),
+        ];
+        let shown: Vec<(String, String)> = latest_per_context(&all)
+            .into_iter()
+            .map(|s| (s.context, s.state))
+            .collect();
+        let of = |context: &str, state: &str| (context.to_owned(), state.to_owned());
+        let expected = [of("ci/CI/test", "failure"), of("lint", "success")];
+        assert_eq!(shown, expected);
+
+        let check = |context: &str, reporters| RequiredCheck {
+            context: context.to_owned(),
+            reporters,
+            applies_to: None,
+            why: None,
+        };
+        let states = |check: &RequiredCheck| -> Vec<&str> {
+            candidates(&all, check).map(|s| s.state.as_str()).collect()
+        };
+        assert_eq!(states(&check("ci/CI/test", None)), ["failure", "pending"]);
+        assert_eq!(states(&check("lint", None)), ["success"]);
+        // The rule asks for someone's report by name.
+        let named = check("ci/CI/test", Some(vec![UserId::new()]));
+        assert_eq!(states(&named), ["success", "failure", "pending"]);
     }
 }

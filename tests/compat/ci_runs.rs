@@ -5,7 +5,8 @@
 
 use std::path::Path;
 
-use slath_tests::server::{DEMO, GitClient, TestServer};
+use serde_json::json;
+use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::fork_merge_requests::{eventually, http_url};
 use crate::work_orders::World;
@@ -281,6 +282,86 @@ fn conf_ci_01_a_run_goes_on_when_its_jobs_end() {
     );
     let expected = "build success, test failure, deploy skipped, report success";
     assert_eq!(outcomes, expected);
+}
+
+#[test]
+fn conf_ci_01_each_job_reports_a_status_that_nobody_can_replace() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[("README", "a")]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    let ok = |r: slath_tests::http::Resp| {
+        assert!(r.status < 300, "{}", r.body);
+        r.json()
+    };
+    let rule = json!({"pattern": "main", "required_approvals": 0,
+        "required_status_contexts": ["ci/Tests/build"]});
+    ok(w.api(&w.alice, "POST", "/protections", Some(rule)));
+
+    // bob's own push starts the run, and its result still counts for his
+    // merge request: Slath saw it itself.
+    commit(&git, &dir, &[(".slath/workflows/tests.yml", TESTS)]);
+    let bob = http_url(&w.s, &w.bob, "alice/demo");
+    git.ok(&dir, &["push", "-q", &bob, "HEAD:topic"]);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let mr = json!({"title": "Tests", "source_branch": "topic", "target_branch": "main"});
+    ok(w.api(&w.bob, "POST", "/merge-requests", Some(mr)));
+    let check = || {
+        settled(&w.s);
+        let path = "/merge-requests/2/mergeability";
+        let m = ok(w.api(&w.alice, "GET", path, None));
+        let all = m["requirements"].as_array().unwrap();
+        let check = all.iter().find(|r| r["key"] == "statuses").unwrap();
+        check["reason"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(check(), "ci/Tests/build: pending, reported by Slath.");
+    end_jobs(&w.s, 1, "success", "{}");
+    let passed = "ci/Tests/build: success, reported by Slath.";
+    assert_eq!(check(), passed);
+
+    // Others can still report, but it changes nothing.
+    let mut alice = w.s.login("alice", PASSWORD);
+    let reporter = slath_tests::http::create_token(&mut alice, "reports", &["statuses:write"]);
+    let report = format!("/statuses/{head}");
+    for state in ["failure", "pending"] {
+        let forged = json!({"state": state, "context": "ci/Tests/build"});
+        ok(w.api(&reporter, "POST", &report, Some(forged)));
+        assert_eq!(check(), passed);
+    }
+    w.s.db.execute(
+        "UPDATE ci_jobs SET state = 'cancelled', finished_at = now() WHERE name = 'test (1)'",
+    );
+    end_jobs(&w.s, 1, "failure", "{}");
+    go_on(&w.s, 1);
+    settled(&w.s);
+    let statuses = format!("/commits/{head}/statuses");
+    let shown = ok(w.api(&w.alice, "GET", &statuses, None));
+    let shown = shown.as_array().unwrap().iter();
+    let mut shown: Vec<String> = shown
+        .map(|s| {
+            assert_eq!(
+                (&s["evidence"], &s["reporter"]),
+                (&json!("observed"), &json!(null))
+            );
+            let text = |key: &str| s[key].as_str().unwrap_or("-").to_owned();
+            [text("context"), text("state"), text("description")].join(" ")
+        })
+        .collect();
+    shown.sort_unstable();
+    let expected = [
+        "ci/Tests/build success -",
+        "ci/Tests/test 1 error Cancelled",
+        "ci/Tests/test 2 failure -",
+    ];
+    assert_eq!(shown, expected);
+    // Each change once: two states of three jobs.
+    let count = "SELECT count(*)::text FROM commit_statuses WHERE creator_kind = 'ci'";
+    assert_eq!(w.s.db.query_one(count), "6");
+
+    let page = alice.get("/alice/demo/merge-requests/2");
+    assert!(page.body.contains("<bdi>Slath</bdi>"), "{}", page.body);
 }
 
 const DEPLOY: &str = "\

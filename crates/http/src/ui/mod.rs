@@ -483,11 +483,20 @@ pub struct StatusRow {
     pub state: String,
     /// The status line's tone: `done`, `waiting`, or `blocking`.
     pub tone: &'static str,
-    /// `None` when the reporting account was deleted.
-    pub reporter: Option<String>,
+    pub reporter: Who,
     pub description: Option<String>,
     pub url: Option<String>,
     pub time: Time,
+}
+
+impl From<&slath_db::statuses::Status> for Who {
+    fn from(s: &slath_db::statuses::Status) -> Self {
+        if s.is_ci {
+            Self::Slath
+        } else {
+            Self::account(s.reporter.clone())
+        }
+    }
 }
 
 impl From<slath_db::statuses::Status> for StatusRow {
@@ -498,9 +507,9 @@ impl From<slath_db::statuses::Status> for StatusRow {
                 "pending" => "waiting",
                 _ => "blocking",
             },
+            reporter: Who::from(&s),
             context: s.context,
             state: s.state,
-            reporter: s.reporter,
             description: s.description,
             url: s.target_url,
             time: s.created_at.into(),

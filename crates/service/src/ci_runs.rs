@@ -16,6 +16,7 @@ use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
 use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
+use slath_db::statuses::CiStatus;
 use slath_db::worker::JobError;
 use slath_git::args::RepoPath;
 use slath_git::browse::{self, PathObject};
@@ -346,12 +347,13 @@ impl Services {
         let Some((run, _)) = db::insert(&mut tx, &new, &jobs).await? else {
             return Ok(());
         };
+        let mut reported = Vec::new();
         if state == "waiting"
             && let Ok(workflow) = &start.workflow
             && let Some(run) = db::lock(&mut tx, run).await?
             && self.arrive(&mut tx, &run, workflow).await?
         {
-            self.go_on(&mut tx, &run, workflow).await?;
+            reported = self.go_on(&mut tx, &run, workflow).await?;
         }
         // Before the run is there for others, so that it always finds its
         // commit. If the transaction fails, the job tries again, and the
@@ -366,7 +368,9 @@ impl Services {
         )
         .await
         .map_err(ServiceError::internal)?;
-        tx.commit().await.map_err(ServiceError::internal)
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.announce(trigger.repo.id, trigger.commit.as_str(), &reported)
+            .await
     }
 
     /// Puts a run that may run into the group that its workflow names, if
@@ -459,12 +463,53 @@ impl Services {
             }
             _ => return Ok(()),
         }
-        match workflow {
+        let reported = match workflow {
             Ok(workflow) => self.go_on(&mut tx, &run, &workflow).await?,
             // It was fine when the run started, but Slath has changed since.
-            Err(why) => end(&mut tx, &run, "error", Some(&why)).await?,
+            Err(why) => {
+                end(&mut tx, &run, "error", Some(&why)).await?;
+                slath_db::statuses::report_ci(&mut tx, id).await?
+            }
+        };
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.announce(run.repo_id, &run.commit_oid, &reported).await
+    }
+
+    /// Tells those who wait for statuses about new ones.
+    async fn announce(&self, repo: RepoId, commit: &str, statuses: &[CiStatus]) -> Result<()> {
+        if statuses.is_empty() {
+            return Ok(());
         }
-        tx.commit().await.map_err(ServiceError::internal)
+        if statuses.iter().any(|status| status.state == "success") {
+            self.queue_auto_merges_in(repo).await;
+            self.queue_attention_in(repo).await;
+        }
+        let Some(repo) = slath_db::repos::get(&self.pool, repo).await? else {
+            return Ok(());
+        };
+        let api_url = format!(
+            "{}/api/v1/repos/{}/{}/commits/{commit}/statuses",
+            self.web_base(),
+            repo.namespace,
+            repo.name
+        );
+        for status in statuses {
+            let object = serde_json::json!({"status": {
+                "commit": commit,
+                "context": status.context,
+                "state": status.state,
+                "description": status.description,
+                "untrusted_content": true,
+                "origin": "bot",
+                "target_url": null,
+                "annotations": [],
+                "api_url": api_url,
+            }});
+            let event = ("status", Some(status.state.as_str()));
+            let needs = crate::webhooks::Needs::Repo;
+            self.emit_webhook(repo.id, None, event, needs, object).await;
+        }
+        Ok(())
     }
 
     /// The workflow of a run, or what's wrong with its file.
@@ -484,13 +529,14 @@ impl Services {
     }
 
     /// Records how jobs ended, queues those that are ready now, and ends
-    /// the run if nothing is left. The caller holds the run and its group.
+    /// the run if nothing is left. Returns the statuses that this changed.
+    /// The caller holds the run and its group.
     async fn go_on(
         &self,
         tx: &mut sqlx::PgConnection,
         run: &Run,
         workflow: &Workflow,
-    ) -> Result<()> {
+    ) -> Result<Vec<CiStatus>> {
         let mut progress = Progress {
             state: state_of(run)?,
             ..Progress::default()
@@ -542,7 +588,7 @@ impl Services {
         if let Some(outcome) = progress.outcome(workflow) {
             end(tx, run, run_state(outcome), None).await?;
         }
-        Ok(())
+        Ok(slath_db::statuses::report_ci(tx, run.id).await?)
     }
 }
 

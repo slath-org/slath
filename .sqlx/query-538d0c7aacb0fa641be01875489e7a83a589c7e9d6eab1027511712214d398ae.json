@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url, s.creator_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.creator_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,12 @@
       },
       {
         "ordinal": 6,
+        "name": "is_ci!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "creator_id",
         "type_info": "Uuid",
         "origin": {
@@ -81,13 +87,13 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "reporter",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "origin",
         "type_info": "Text",
         "origin": {
@@ -98,7 +104,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -122,11 +128,12 @@
       false,
       true,
       true,
+      null,
       true,
       null,
       false,
       false
     ]
   },
-  "hash": "ffacb164e128ae10bcf412d30bfdaed83cf09515d168bf6af9a960c5d8a04b7b"
+  "hash": "538d0c7aacb0fa641be01875489e7a83a589c7e9d6eab1027511712214d398ae"
 }
