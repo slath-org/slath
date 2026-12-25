@@ -101,6 +101,10 @@ test-compose:
 test-sandbox:
     scripts/test-sandbox.sh
 
+# The CI runner with real containers of Podman and Docker, or only one of them.
+test-runner *ENGINE:
+    scripts/test-runner.sh {{ENGINE}}
+
 # `slath setup` on a clean Debian host container (`docker build -t slath:test .` first).
 test-setup:
     scripts/test-setup.sh

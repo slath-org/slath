@@ -15,7 +15,8 @@ clap.workspace = true
 slath-runner-lib.workspace = true
 
 [dev-dependencies]
-rustix = { workspace = true, features = ["process"] }
+slath-runner-protocol.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

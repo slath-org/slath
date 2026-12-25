@@ -3,6 +3,7 @@
 //! The CI runner: takes jobs from a Slath server and runs them.
 
 pub mod command;
+pub mod engine;
 pub mod env_file;
 pub mod inside;
 pub mod mask;

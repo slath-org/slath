@@ -1,0 +1,304 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! Jobs in containers of the real engines. `just test-runner` runs these
+//! with Podman and Docker, and with a runner that needs no libraries of the
+//! image.
+#![allow(clippy::unwrap_used)]
+
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, ChildStdout, Command};
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
+use slath_runner_lib::engine::{Engine, Kind, Limits, Until, stage};
+use slath_runner_lib::wire::{Order, Said, receive, send};
+use slath_runner_protocol::{Container, Health, Service};
+use tempfile::TempDir;
+
+const SHELL: &str = "docker.io/library/busybox:1.37\
+    @sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028";
+const DATABASE: &str = "docker.io/valkey/valkey:9-alpine\
+    @sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c";
+
+const LIMITS: Limits = Limits {
+    memory_bytes: 512 << 20,
+    cpu_millis: 1000,
+    processes: 200,
+    may_change_users: false,
+};
+
+static GOES_ON: AtomicBool = AtomicBool::new(false);
+
+fn within(seconds: u64) -> Until<'static> {
+    Until {
+        deadline: Instant::now() + Duration::from_secs(seconds),
+        cancelled: &GOES_ON,
+    }
+}
+
+/// A runner of its own for each test. What it made is gone at the end.
+struct Runner {
+    engine: Engine,
+    program: &'static str,
+    directory: TempDir,
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.engine.remove_leftovers().unwrap();
+    }
+}
+
+struct Job {
+    client: Child,
+    orders: Option<ChildStdin>,
+    answers: BufReader<ChildStdout>,
+}
+
+impl Runner {
+    fn new(kind: Kind) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let id = directory.path().file_name().unwrap().to_str().unwrap();
+        let id = format!("test-{}", id.trim_start_matches('.'));
+        let program = match kind {
+            Kind::Podman => "podman",
+            Kind::Docker => "docker",
+        };
+        let engine = Engine::new(kind, PathBuf::from(program), &id).unwrap();
+        assert!(!engine.version().unwrap().is_empty());
+        Self {
+            engine,
+            program,
+            directory,
+        }
+    }
+
+    /// Makes the network and the job's container, and starts it.
+    fn start(&self, task: &str) -> Job {
+        let helper = std::env::var_os("SLATH_RUNNER_BIN").unwrap();
+        let files = stage(self.directory.path(), &PathBuf::from(helper)).unwrap();
+        self.engine.create_network(task).unwrap();
+        self.engine.pull(SHELL, within(120)).unwrap();
+        let container = Container {
+            image: SHELL.to_owned(),
+            env: Vec::new(),
+        };
+        let name = self.engine.create_job(task, &container, &LIMITS, &files);
+        let mut client = self.engine.start_job(&name.unwrap()).unwrap();
+        let mut job = Job {
+            orders: client.stdin.take(),
+            answers: BufReader::new(client.stdout.take().unwrap()),
+            client,
+        };
+        assert!(matches!(job.answer(), Said::Ready { .. }));
+        job
+    }
+
+    fn says(&self, arguments: &[&str]) -> String {
+        let output = Command::new(self.program).args(arguments).output().unwrap();
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    /// The containers and networks whose names start with this.
+    fn left(&self, name: &str) -> String {
+        let name = format!("name=^{name}");
+        let format = "{{.Names}}";
+        let containers = self.says(&["ps", "--all", "--filter", &name, "--format", format]);
+        let networks = self.says(&["network", "ls", "--filter", &name, "--format", "{{.Name}}"]);
+        containers + &networks
+    }
+}
+
+impl Job {
+    fn send(&mut self, order: &Order) {
+        send(self.orders.as_mut().unwrap(), order).unwrap();
+    }
+
+    fn answer(&mut self) -> Said {
+        receive(&mut self.answers).unwrap().unwrap()
+    }
+
+    fn run(&mut self, script: &str) -> (Vec<String>, Option<i32>) {
+        self.send(&Order::Run {
+            id: 1,
+            program: "/bin/sh".to_owned(),
+            arguments: vec!["-c".to_owned(), script.to_owned()],
+            env: vec![("PATH".to_owned(), "/bin:/usr/bin".to_owned())],
+            directory: "/slath/work".to_owned(),
+        });
+        let mut lines = Vec::new();
+        loop {
+            match self.answer() {
+                Said::Printed { line, .. } => lines.push(line),
+                Said::Ended { code, .. } => return (lines, code),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+}
+
+fn eventually(what: &str, check: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// A container can use only itself, and the limits hold.
+fn is_isolated(kind: Kind) {
+    let runner = Runner::new(kind);
+    let task = format!("a{}", std::process::id());
+    let mut job = runner.start(&task);
+    let name = format!("slath-{task}");
+    let format = "{{.HostConfig.Privileged}} {{len .Mounts}} {{.HostConfig.LogConfig.Type}} \
+        {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.PidsLimit}} \
+        {{len .HostConfig.Devices}} {{len .NetworkSettings.Networks}}";
+    let settings = runner.says(&["inspect", "--format", format, &name]);
+    assert_eq!(settings, "false 0 none 536870912 536870912 200 0 1");
+    let options = runner.says(&["inspect", "--format", "{{.HostConfig.SecurityOpt}}", &name]);
+    assert_eq!(options, "[no-new-privileges]");
+
+    let (lines, _) = job.run("grep -E '^(Cap|NoNewPrivs)' /proc/self/status | cut -f 2 | sort -u");
+    assert_eq!(lines, ["0000000000000000", "1"]);
+    let (lines, _) = job.run("cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max; ls /slath");
+    assert_eq!(lines, ["536870912", "200", "home", "slath-runner", "work"]);
+    // No socket of an engine and nothing of this machine.
+    let home = std::env::var("HOME").unwrap();
+    let (_, code) = job.run(&format!(
+        "ls {home} /var/run/docker.sock /run/podman 2>/dev/null"
+    ));
+    assert_ne!(code, Some(0));
+    assert_eq!(
+        job.run("echo x > a && cat a && pwd").0,
+        ["x", "/slath/work"]
+    );
+
+    runner.engine.remove(&task).unwrap();
+    assert_eq!(runner.left(&name), "");
+}
+
+/// Services are found by name and at `localhost`, and the job waits until
+/// they're ready.
+fn has_services(kind: Kind) {
+    let runner = Runner::new(kind);
+    let task = format!("s{}", std::process::id());
+    let mut job = runner.start(&task);
+    runner.engine.pull(DATABASE, within(120)).unwrap();
+    let mut service = Service {
+        name: "cache".to_owned(),
+        image: DATABASE.to_owned(),
+        env: Vec::new(),
+        ports: Vec::new(),
+        health: None,
+    };
+    let env = vec![("SHOWN".to_owned(), "a 'b' $HOME".to_owned())];
+    let limits = Limits {
+        may_change_users: true,
+        ..LIMITS
+    };
+    let started = runner.engine.start_service(&task, &service, &env, &limits);
+    let address = started.unwrap();
+    let mut health = Health {
+        command: "valkey-cli ping && test \"$SHOWN\" = \"a 'b' \\$HOME\"".to_owned(),
+        interval_ms: Some(500),
+        timeout_ms: None,
+        start_period_ms: None,
+        retries: Some(20),
+    };
+    let wait = |service: &Service, health: &Health| {
+        runner.engine.wait_for(&task, service, health, within(30))
+    };
+    wait(&service, &health).unwrap();
+    let ping = |at: &str| format!("printf 'PING\\r\\n' | nc -w 2 {at} 6379 | tr -d '\\r'");
+    assert_eq!(job.run(&ping("cache")).0, ["+PONG"]);
+    job.send(&Order::Forward {
+        port: Some(6379),
+        to: format!("{address}:6379").parse().unwrap(),
+    });
+    assert_eq!(job.answer(), Said::Listening { port: 6379 });
+    assert_eq!(job.run(&ping("localhost")).0, ["+PONG"]);
+    assert!(
+        runner
+            .engine
+            .log_of(&task, &service)
+            .unwrap()
+            .contains("Ready")
+    );
+
+    // One that never is, and one that has ended.
+    health.command = "echo no >&2; false".to_owned();
+    health.retries = Some(2);
+    let error = wait(&service, &health).unwrap_err().to_string();
+    assert!(error.contains("`cache` isn't ready"), "{error}");
+    service.name = "gone".to_owned();
+    service.image = SHELL.to_owned();
+    let started = runner.engine.start_service(&task, &service, &env, &LIMITS);
+    started.unwrap();
+    let error = wait(&service, &health).unwrap_err().to_string();
+    assert!(error.contains("`gone` has ended"), "{error}");
+}
+
+/// Nothing is left of a runner that was killed, and it removes only its
+/// own.
+fn leaves_nothing(kind: Kind) {
+    let (runner, other) = (Runner::new(kind), Runner::new(kind));
+    let [mine, theirs] = ["l", "o"].map(|name| format!("{name}{}", std::process::id()));
+    let (mut job, _kept) = (runner.start(&mine), other.start(&theirs));
+    job.run("sleep 300 &");
+    // As if the runner were gone, with its end of the pipe.
+    job.orders = None;
+    let name = format!("slath-{mine}");
+    let state = || runner.says(&["inspect", "--format", "{{.State.Running}}", &name]);
+    eventually("the container ends by itself", || state() == "false");
+    let _ = job.client.wait().unwrap();
+
+    // The engine's client can be killed, too.
+    let second = format!("m{}", std::process::id());
+    let mut job = runner.start(&second);
+    job.client.kill().unwrap();
+    let mut rest = String::new();
+    let _ = job.answers.read_line(&mut rest);
+
+    runner.engine.remove_leftovers().unwrap();
+    assert_eq!(runner.left(&name), "");
+    assert_eq!(runner.left(&format!("slath-{second}")), "");
+    assert_ne!(runner.left(&format!("slath-{theirs}")), "");
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_isolates_jobs() {
+    is_isolated(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_isolates_jobs() {
+    is_isolated(Kind::Docker);
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_10_podman_runs_services() {
+    has_services(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_10_docker_runs_services() {
+    has_services(Kind::Docker);
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_keeps_nothing_of_a_killed_runner() {
+    leaves_nothing(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_keeps_nothing_of_a_killed_runner() {
+    leaves_nothing(Kind::Docker);
+}

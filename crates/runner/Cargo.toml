@@ -21,6 +21,7 @@ serde.workspace = true
 serde_json.workspace = true
 slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

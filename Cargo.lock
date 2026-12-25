@@ -4385,8 +4385,9 @@ name = "slath-runner"
 version = "0.4.1"
 dependencies = [
  "clap",
- "rustix",
  "slath-runner-lib",
+ "slath-runner-protocol",
+ "tempfile",
 ]
 
 [[package]]
@@ -4401,6 +4402,7 @@ dependencies = [
  "serde_json",
  "slath-runner-protocol",
  "slath-workflow",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
