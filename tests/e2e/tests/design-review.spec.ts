@@ -69,3 +69,19 @@ test("conf_design_03_change_graph_survives_grayscale", async ({ page }) => {
   expect(await line("ol.graph-versions > li.graph-node")).toBe("dashed");
   expect(await line(`${stack} ol > li.graph-node`)).not.toBe("dashed");
 });
+
+// However long a check's text gets, its icon stays beside the first line,
+// so it can't be taken for the icon of the check above.
+test("conf_design_03_a_checks_icon_stays_beside_its_first_line", async ({ page }) => {
+  await page.goto("/-/design/review");
+  const checks = page.locator("section[aria-labelledby=status-line] figure li");
+  await expect(checks).toHaveCount(3);
+  for (const check of await checks.all()) {
+    const icon = (await check.locator("> .icon").boundingBox())!;
+    const text = (await check.locator("> span").last().boundingBox())!;
+    const name = (await check.locator("strong").boundingBox())!;
+    expect(icon.x + icon.width).toBeLessThanOrEqual(text.x);
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(middle(icon) - middle(name))).toBeLessThan(3);
+  }
+});

@@ -31,9 +31,9 @@
 {%- endcall %}
 {%- call cat::example("Checks in a details column.") %}
 <ul class="plain-list">
-  <li class="tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span><strong>build</strong>: passed<br><span class="text-secondary">Reported by {% call p::account(ctx, "ci-bot") %}{% endcall %}, {% call c::time(recent) %}{% endcall %}</span></span></li>
+  <li class="tone-done">{% call m::tone_icon(ctx, "done") %}{% endcall %}<span><strong>build</strong>: passed<br><span class="item-meta text-secondary">Reported by {% call p::account(ctx, "ci-bot") %}{% endcall %}, {% call c::time(recent) %}{% endcall %}</span></span></li>
   <li class="tone-waiting">{% call m::tone_icon(ctx, "waiting") %}{% endcall %}<span><strong>e2e</strong>: running</span></li>
-  <li class="tone-blocking">{% call m::tone_icon(ctx, "blocking") %}{% endcall %}<span><strong>lint</strong>: failed – 2 findings</span></li>
+  <li class="tone-blocking">{% call m::tone_icon(ctx, "blocking") %}{% endcall %}<span><strong>lint</strong>: failed – <code>crates/http/src/ui/merge_requests.rs</code> has an unused import, and line 1549 is never reached<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, crate::ui::Who::Slath, false) %}{% endcall %}, {% call c::time(recent) %}{% endcall %}</span></span></li>
 </ul>
 {%- endcall %}
 {%- endcall %}

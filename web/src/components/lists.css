@@ -111,6 +111,24 @@ dl.facts {
   margin-block-start: var(--space-3);
 }
 
+/* A list of states, such as a commit's checks: the icon stays beside the
+   first line (as tall as it, so it's centered), however long the text
+   gets, and each entry stands apart. */
+.plain-list > li:is(.tone-done, .tone-waiting, .tone-blocking) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.plain-list > li:is(.tone-done, .tone-waiting, .tone-blocking) > .icon {
+  block-size: 1lh;
+}
+.plain-list > li:is(.tone-done, .tone-waiting, .tone-blocking) > span:last-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.plain-list > li + li:is(.tone-done, .tone-waiting, .tone-blocking) {
+  margin-block-start: var(--space-3);
+}
+
 /* More results: buttons for the previous and next page below the list. */
 nav.pager-nav {
   display: flex;
