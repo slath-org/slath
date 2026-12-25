@@ -1,6 +1,6 @@
 [package]
 name = "slath-ci"
-description = "Workflow parser, safety profile, and CI scheduling"
+description = "The server's CI logic"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
