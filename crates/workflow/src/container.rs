@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use crate::image::full_name;
 use crate::reader::{Reader, Values, count};
 use crate::schema::{CONTAINER, SERVICE};
 use crate::trigger::is_name;
@@ -124,21 +125,11 @@ impl Service {
 fn read_image(node: &Node, reader: &mut Reader) -> Option<Template> {
     let image = reader.template(node, "the image", scopes::JOB)?;
     if let Some(name) = image.fixed()
-        && !is_image(name)
+        && full_name(name).is_none()
     {
         reader.error(node.at, not_an_image(name));
     }
     Some(image)
-}
-
-/// Whether it looks like the name of an image. The runner passes it to the
-/// container engine, where anything else could be taken for an option.
-pub(crate) fn is_image(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-:/@".contains(&b))
-        && name.split('/').all(|part| !part.is_empty())
 }
 
 pub(crate) fn not_an_image(name: &str) -> String {
@@ -301,30 +292,6 @@ mod tests {
         ] {
             let error = Health::parse(options).unwrap_err();
             assert!(error.contains(problem), "{options}: {error}");
-        }
-    }
-
-    #[test]
-    fn conf_ci_05_containers_an_image_cannot_be_an_option() {
-        for name in [
-            "debian",
-            "debian:13",
-            "localhost:5000/a_b/c-d:1.2",
-            "ghcr.io/o/i@sha256:0123456789abcdef",
-        ] {
-            assert!(is_image(name), "{name}");
-        }
-        for name in [
-            "",
-            "--privileged",
-            "-v",
-            "a b",
-            "a\nb",
-            "docker://debian",
-            "/a",
-            "ä",
-        ] {
-            assert!(!is_image(name), "{name}");
         }
     }
 

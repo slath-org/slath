@@ -5,8 +5,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::container::{is_image, not_an_image};
+use crate::container::not_an_image;
 use crate::expr::{Env, Error, Function, Object, Value};
+use crate::image::full_name;
 use crate::job::Job;
 use crate::matrix::label;
 use crate::reader::count;
@@ -359,7 +360,7 @@ impl JobEnv<'_> {
         if name.is_empty() {
             return Ok(None);
         }
-        if !is_image(&name) {
+        if full_name(&name).is_none() {
             return Err(problem(what, &not_an_image(&name)));
         }
         Ok(Some(name))

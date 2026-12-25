@@ -4484,6 +4484,7 @@ dependencies = [
 name = "slath-workflow"
 version = "0.4.1"
 dependencies = [
+ "proptest",
  "saphyr-parser",
  "serde",
  "serde_json",

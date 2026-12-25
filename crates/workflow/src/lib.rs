@@ -13,6 +13,7 @@ pub mod expr;
 #[cfg(test)]
 mod features;
 mod fix;
+pub mod image;
 pub mod job;
 pub mod matrix;
 pub mod pattern;
