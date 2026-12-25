@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id, j.run_id, j.finished_at IS NOT NULL AS \"is_finished!\",\n             (j.cancel_requested_at IS NOT NULL OR r.cancel_requested_at IS NOT NULL)\n                 AS \"is_cancelled!\",\n             j.steps, jsonb_array_length(j.payload->'steps') AS \"step_count!\",\n             j.log_rows, j.log_size\n         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n         WHERE j.task_id = $1 AND j.runner_id = $2 FOR UPDATE OF j",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_finished!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_cancelled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "steps",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "steps"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "step_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "log_rows",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "log_rows"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "log_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "log_size"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "72e61fa342983a78c7a30c4a50a77afdbc8fa920885323bdd77bec018db3a068"
+}

@@ -4,7 +4,7 @@
 //! `slath-runner-protocol`, which the runner shares. No account gets in
 //! here, and a runner's credential works nowhere else.
 
-use axum::extract::{FromRequestParts, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderName, HeaderValue, header};
 use axum::middleware::Next;
@@ -13,7 +13,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
-use slath_runner_protocol::{NextTask, Offer, Register, Registered};
+use slath_runner_protocol::{Answer, NextTask, Offer, Register, Registered, Report};
 
 use crate::AppState;
 use crate::error::AppError;
@@ -77,9 +77,32 @@ async fn next_task(
     Ok(Json(state.services.next_task(&runner, &request).await?))
 }
 
-pub fn router() -> Router<AppState> {
+async fn report(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+    Json(report): Json<Report>,
+) -> Result<Json<Answer>, AppError> {
+    let services = &state.services;
+    Ok(Json(services.report_task(&runner, &task, report).await?))
+}
+
+/// The largest report as JSON: its rows, and the outputs, in which each
+/// character may be escaped.
+fn report_limit(limits: &slath_core::config::Limits) -> usize {
+    let outputs = limits.ci_output_bytes.as_usize().saturating_mul(6);
+    let rows = limits.ci_report_bytes.as_usize();
+    rows.saturating_add(outputs).saturating_add(256 * 1024)
+}
+
+pub fn router(limits: &slath_core::config::Limits) -> Router<AppState> {
     Router::new()
         .route_as("/api/runner/v1/register", Access::Runner, post(register))
         .route_as("/api/runner/v1/tasks/next", Access::Runner, post(next_task))
+        .route_as(
+            "/api/runner/v1/tasks/{id}/report",
+            Access::Runner,
+            post(report).layer(DefaultBodyLimit::max(report_limit(limits))),
+        )
         .route_layer(axum::middleware::from_fn(known_version))
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM runners r USING ci_jobs j\n         WHERE j.id = $1 AND r.id = j.runner_id AND r.is_ephemeral",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28d9c051a065e438a27bc3c7f0e6199a7c5b3c96a3ff532622ef61eaa9be7a23"
+}

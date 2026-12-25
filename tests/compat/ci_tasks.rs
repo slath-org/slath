@@ -18,7 +18,7 @@ const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
 
 /// A runner of alice/demo that differs from the usual one in `with`;
 /// returns its credential.
-fn register(w: &World, with: &Value) -> String {
+pub(crate) fn register(w: &World, with: &Value) -> String {
     let mut request = runner(&registration(&w.s, &w.alice, DEMO));
     for (field, value) in with.as_object().unwrap() {
         request[field] = value.clone();
@@ -34,17 +34,17 @@ fn ask(s: &TestServer, credential: &str) -> Resp {
 }
 
 /// The job that a runner gets, or null.
-fn next(s: &TestServer, credential: &str) -> Value {
+pub(crate) fn next(s: &TestServer, credential: &str) -> Value {
     let r = ask(s, credential);
     assert_eq!(r.status, 200, "{}", r.body);
     r.json()["task"].clone()
 }
 
-fn name(task: &Value) -> &str {
+pub(crate) fn name(task: &Value) -> &str {
     task["job"]["name"].as_str().unwrap_or("-")
 }
 
-fn push(w: &World, git: &GitClient, dir: &Path, workflow: &str) {
+pub(crate) fn push(w: &World, git: &GitClient, dir: &Path, workflow: &str) {
     if !dir.exists() {
         clone(w, git, dir);
     }

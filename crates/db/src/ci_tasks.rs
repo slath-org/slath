@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Which runner gets which job.
+//! Which runner gets which job, and what it reports about it.
 
 use serde_json::Value;
 use slath_core::ids::{RunId, RunnerId};
@@ -165,4 +165,153 @@ pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, 
         trust: row.trust,
         timeout_minutes: row.timeout_minutes,
     })
+}
+
+/// A job as its runner has reported it so far.
+#[derive(Debug)]
+pub struct Reported {
+    pub id: Uuid,
+    pub run_id: RunId,
+    pub is_finished: bool,
+    /// The run is to stop, or just this job.
+    pub is_cancelled: bool,
+    /// Empty before the first report.
+    pub steps: Value,
+    pub step_count: i32,
+    pub log_rows: i64,
+    pub log_size: i64,
+}
+
+/// The job behind a task, if it's still this runner's. No other report
+/// about it is taken until the transaction ends.
+pub async fn lock(
+    tx: &mut sqlx::PgConnection,
+    task: Uuid,
+    runner: RunnerId,
+) -> Result<Option<Reported>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT j.id, j.run_id, j.finished_at IS NOT NULL AS "is_finished!",
+             (j.cancel_requested_at IS NOT NULL OR r.cancel_requested_at IS NOT NULL)
+                 AS "is_cancelled!",
+             j.steps, jsonb_array_length(j.payload->'steps') AS "step_count!",
+             j.log_rows, j.log_size
+         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
+         WHERE j.task_id = $1 AND j.runner_id = $2 FOR UPDATE OF j"#,
+        task,
+        runner.as_uuid()
+    )
+    .fetch_optional(tx)
+    .await?;
+    Ok(row.map(|row| Reported {
+        id: row.id,
+        run_id: RunId::from_uuid(row.run_id),
+        is_finished: row.is_finished,
+        is_cancelled: row.is_cancelled,
+        steps: row.steps,
+        step_count: row.step_count,
+        log_rows: row.log_rows,
+        log_size: row.log_size,
+    }))
+}
+
+/// Stores how far a job is.
+pub async fn store(
+    exec: impl PgExecutor<'_>,
+    job: Uuid,
+    steps: &Value,
+    log_rows: i64,
+    log_size: i64,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_jobs SET steps = $2, log_rows = $3, log_size = $4, last_report_at = now()
+         WHERE id = $1",
+        job,
+        steps,
+        log_rows,
+        log_size
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Ends a job, and with it its token. A runner for a single job is gone
+/// then.
+pub async fn finish(
+    tx: &mut sqlx::PgConnection,
+    job: Uuid,
+    state: &str,
+    message: Option<&str>,
+    outputs: &Value,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_jobs SET state = $2, message = $3, outputs = $4, token_hash = NULL,
+             finished_at = now()
+         WHERE id = $1",
+        job,
+        state,
+        message,
+        outputs
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM runners r USING ci_jobs j
+         WHERE j.id = $1 AND r.id = j.runner_id AND r.is_ephemeral",
+        job
+    )
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Takes jobs away from runners that have said nothing for so many
+/// seconds, or that are ten minutes over the job's time. A job of which no
+/// step has started goes to another runner, once; others fail. Returns the
+/// runs of those that ended, and whether any is waiting for a runner again.
+pub async fn lose(
+    tx: &mut sqlx::PgConnection,
+    idle_seconds: f64,
+) -> Result<(Vec<RunId>, bool), DbError> {
+    let lost = sqlx::query!(
+        r#"WITH lost AS (
+             SELECT j.id, j.runner_id,
+                 j.cancel_requested_at IS NOT NULL OR r.cancel_requested_at IS NOT NULL AS stops,
+                 j.attempt < 2
+                     AND NOT jsonb_path_exists(j.steps,
+                         '$[*] ? (@.type() != "string" || @ != "waiting")') AS is_new
+             FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
+             WHERE j.state = 'running'
+               AND (j.last_report_at < now() - make_interval(secs => $1)
+                 OR j.started_at < now() - make_interval(mins => j.timeout_minutes + 10))
+             LIMIT 500 FOR UPDATE OF j SKIP LOCKED
+         )
+         UPDATE ci_jobs j SET
+             state = CASE WHEN stops THEN 'cancelled' WHEN is_new THEN 'queued' ELSE 'error' END,
+             finished_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE now() END,
+             started_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE j.started_at END,
+             message = CASE WHEN is_new AND NOT stops THEN NULL
+                 ELSE 'The runner stopped reporting.' END,
+             steps = CASE WHEN is_new THEN '[]' ELSE j.steps END,
+             log_rows = CASE WHEN is_new THEN 0 ELSE j.log_rows END,
+             log_size = CASE WHEN is_new THEN 0 ELSE j.log_size END,
+             task_id = NULL, token_hash = NULL
+         FROM lost WHERE j.id = lost.id
+         RETURNING j.run_id, lost.runner_id, j.finished_at IS NOT NULL AS "has_ended!""#,
+        idle_seconds
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let runners: Vec<Uuid> = lost.iter().filter_map(|job| job.runner_id).collect();
+    sqlx::query!(
+        "DELETE FROM runners WHERE id = ANY($1) AND is_ephemeral",
+        &runners
+    )
+    .execute(tx)
+    .await?;
+    let ended = lost.iter().filter(|job| job.has_ended);
+    let mut runs: Vec<RunId> = ended.map(|job| RunId::from_uuid(job.run_id)).collect();
+    runs.sort_unstable();
+    runs.dedup();
+    Ok((runs, lost.iter().any(|job| !job.has_ended)))
 }

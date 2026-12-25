@@ -650,6 +650,10 @@ pub struct Ci {
     pub enabled: bool,
     #[serde(default = "default_ci_concurrent")]
     pub max_concurrent_per_repo: u32,
+    /// How long a runner can say nothing about its job before the job is
+    /// taken away from it.
+    #[serde(default = "default_ci_idle")]
+    pub task_idle_timeout: Dur,
     #[serde(default = "default_ci_artifacts")]
     pub max_artifact_bytes_per_repo: Bytes,
     #[serde(default = "default_ci_retention")]
@@ -665,6 +669,10 @@ const fn default_ci_concurrent() -> u32 {
     4
 }
 
+const fn default_ci_idle() -> Dur {
+    Dur::secs(120)
+}
+
 const fn default_ci_artifacts() -> Bytes {
     Bytes(2 * 1024 * 1024 * 1024)
 }
@@ -678,6 +686,7 @@ impl Default for Ci {
         Self {
             enabled: false,
             max_concurrent_per_repo: default_ci_concurrent(),
+            task_idle_timeout: default_ci_idle(),
             max_artifact_bytes_per_repo: default_ci_artifacts(),
             run_retention_days: default_ci_retention(),
             script_inputs: BTreeMap::new(),

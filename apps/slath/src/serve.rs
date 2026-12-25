@@ -375,11 +375,23 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
             let mut sweep = tokio::time::interval(std::time::Duration::from_secs(600));
+            let mut silent = tokio::time::interval(std::time::Duration::from_secs(5));
+            // Runners can't report while the server is away or read-only.
+            let mut reachable_since = tokio::time::Instant::now();
             loop {
                 tokio::select! {
                     _ = tick.tick() => {
                         if let Err(e) = svc.start_due_schedules().await {
                             tracing::warn!(error = %e, "starting scheduled workflows failed");
+                        }
+                    }
+                    _ = silent.tick() => {
+                        if svc.maintenance().is_on() {
+                            reachable_since = tokio::time::Instant::now();
+                        } else if reachable_since.elapsed() > svc.config.ci.task_idle_timeout.get()
+                            && let Err(e) = svc.lose_silent_runners().await
+                        {
+                            tracing::warn!(error = %e, "looking for silent CI runners failed");
                         }
                     }
                     _ = sweep.tick() => match svc.wake_stuck_runs().await {

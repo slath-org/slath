@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET steps = $2, log_rows = $3, log_size = $4, last_report_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd7674517b9ee057c34d360fd53f335fc57e8ee9be64ab35faba1ff8e4a0d290"
+}
