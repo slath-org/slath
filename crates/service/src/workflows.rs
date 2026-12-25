@@ -20,7 +20,7 @@ pub struct CheckedWorkflow {
 
 impl Services {
     /// How this instance reads workflows.
-    fn workflow_options(&self) -> Options {
+    pub(crate) fn workflow_options(&self) -> Options {
         let mut options = Options::default();
         let more = self.config.ci.script_inputs.iter();
         let more = more.flat_map(|(action, inputs)| {

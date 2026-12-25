@@ -26,6 +26,7 @@ pub mod brief_schema;
 pub mod change_briefs;
 pub mod change_sources;
 mod check_scope;
+pub mod ci_runs;
 mod conflicts;
 pub mod context_records;
 pub mod cross_refs;

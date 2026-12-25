@@ -430,6 +430,9 @@ pub struct Limits {
     pub webhooks_per_owner: usize,
     /// Email addresses of one account, its primary one included.
     pub emails_per_account: usize,
+    /// Branches and tags of one push that start workflows. A push of more,
+    /// such as that of a whole mirror, does so only for the default branch.
+    pub ci_refs_per_push: usize,
     /// Line annotations (findings) per commit status.
     pub status_annotations: usize,
     /// The longest message of one annotation.
@@ -565,6 +568,7 @@ impl Default for Limits {
             archive_timeout: Dur::secs(120),
             webhooks_per_owner: 20,
             emails_per_account: 10,
+            ci_refs_per_push: 20,
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
