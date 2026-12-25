@@ -11,6 +11,8 @@ homepage.workspace = true
 publish.workspace = true
 
 [dependencies]
+slath-runner-protocol.workspace = true
+slath-workflow.workspace = true
 
 [lints]
 workspace = true

@@ -95,7 +95,7 @@ pub struct Group {
 impl Workflow {
     /// The jobs that haven't finished although all they need has, in the
     /// order of the file.
-    pub fn ready<'w>(&'w self, state: &'w RunState) -> impl Iterator<Item = &'w Job> {
+    pub fn ready<'w>(&'w self, state: &RunState) -> impl Iterator<Item = &'w Job> {
         let is_finished = |id: &String| state.finished.contains_key(id);
         self.jobs
             .iter()

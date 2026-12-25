@@ -4268,6 +4268,10 @@ dependencies = [
 [[package]]
 name = "slath-ci"
 version = "0.4.1"
+dependencies = [
+ "slath-runner-protocol",
+ "slath-workflow",
+]
 
 [[package]]
 name = "slath-core"
