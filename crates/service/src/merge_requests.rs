@@ -1188,7 +1188,7 @@ impl Services {
         self.record_push(
             a.repo.id,
             subject_user(subject),
-            "internal",
+            slath_db::refs::Cause::Relayed,
             &[slath_git::ipc::RefUpdate {
                 name: m.source_ref.clone(),
                 old: zero,

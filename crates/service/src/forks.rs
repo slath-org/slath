@@ -454,7 +454,7 @@ impl Services {
         self.record_push(
             a.repo.id,
             Some(*user),
-            "internal",
+            slath_db::refs::Cause::Relayed,
             &[slath_git::ipc::RefUpdate {
                 name: name.as_bytes().to_vec(),
                 old: ours.as_ref().map_or(zero, |o| o.as_str().to_owned()),

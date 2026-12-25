@@ -447,7 +447,7 @@ impl Services {
             self.record_push(
                 a.repo.id,
                 user,
-                "internal",
+                slath_db::refs::Cause::Vouched,
                 &[slath_git::ipc::RefUpdate {
                     name: name.as_bytes().to_vec(),
                     old: "0".repeat(40),

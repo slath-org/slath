@@ -5,6 +5,7 @@
 
 use slath_core::authz::{Action, Credential, RepoState, Subject, UserState};
 use slath_core::ids::{RepoId, SshKeyId, UserId};
+use slath_db::refs::Cause;
 use slath_git::args::RefName;
 use slath_git::ipc::{Quarantine, RefUpdate};
 
@@ -882,7 +883,7 @@ impl Services {
             .record_push(
                 grant.repo_id,
                 grant.user_id(),
-                grant.transport.as_str(),
+                Cause::Push(grant.transport.as_str()),
                 updates,
             )
             .await
@@ -920,17 +921,16 @@ impl Services {
         Ok(size)
     }
 
-    /// Writes a push event (also used by the reconciler with transport `reconcile`).
+    /// Writes down how refs moved.
     pub async fn record_push(
         &self,
         repo: RepoId,
         pusher: Option<UserId>,
-        transport: &str,
+        cause: Cause<'_>,
         updates: &[RefUpdate],
     ) -> Result<()> {
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let push_id =
-            slath_db::refs::record_push(&mut tx, repo, pusher, transport, updates).await?;
+        let push_id = slath_db::refs::record_push(&mut tx, repo, pusher, cause, updates).await?;
         slath_db::jobs::enqueue(
             &mut *tx,
             &slath_db::jobs::NewJob::new(

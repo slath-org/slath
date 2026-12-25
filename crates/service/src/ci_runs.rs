@@ -12,7 +12,7 @@ use slath_ci::group::{Other, Place, arrive};
 use slath_ci::progress::{Next, Progress};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
-use slath_core::authz::{RepoState, Role, UserKind};
+use slath_core::authz::RepoState;
 use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
 use slath_db::jobs::LeasedJob;
@@ -33,6 +33,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Services;
+use crate::ci_trust::Trust;
 use crate::error::{Result, ServiceError};
 
 /// Starts the workflows of one branch or tag that a push moved.
@@ -133,7 +134,9 @@ impl Services {
             return Ok(());
         }
         let changed = self.changed_files(&repo, update, &commit, &files).await;
-        let (trust, actor) = self.trust_of_push(&repo, pusher).await?;
+        let head = (repo.id, update.name.as_slice());
+        let trust = self.trust_of_head(&repo, head, &update.new).await?;
+        let actor = self.ci_actor(pusher).await?;
 
         let options = self.workflow_options();
         let full_ref = full_ref.to_owned();
@@ -281,30 +284,6 @@ impl Services {
         }
     }
 
-    /// Whether a push runs with secrets, and who made it. Only people who
-    /// may write now are trusted, and bots if the repository says so. A
-    /// push by a deploy key or a deleted account isn't.
-    async fn trust_of_push(
-        &self,
-        repo: &Repo,
-        pusher: Option<UserId>,
-    ) -> Result<(&'static str, String)> {
-        const EXTERNAL: &str = "external";
-        let user = match pusher {
-            Some(id) => slath_db::users::get(&self.pool, id).await?,
-            None => None,
-        };
-        let Some(user) = user else {
-            return Ok((EXTERNAL, String::new()));
-        };
-        let subject = crate::notifications::user_subject(user.id, &user);
-        let role = self.effective_role(&subject, repo).await?;
-        let may_write = role.is_some_and(|role| role >= Role::Write);
-        let is_trusted = may_write
-            && (user.kind == UserKind::Human || db::trusts_bots(&self.pool, repo.id).await?);
-        Ok((if is_trusted { "trusted" } else { EXTERNAL }, user.name))
-    }
-
     /// Creates a run, unless this trigger has already created it, and
     /// queues its first jobs if it may run.
     async fn start_run(&self, trigger: &Trigger<'_>, start: Start) -> Result<()> {
@@ -315,8 +294,8 @@ impl Services {
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let state = match (&start.workflow, trigger.trust) {
             (Err(_), _) => "error",
-            (Ok(_), "trusted") => "waiting",
-            (Ok(_), _) => "awaiting_approval",
+            (Ok(_), Trust::Trusted) => "waiting",
+            (Ok(_), Trust::External) => "awaiting_approval",
         };
         let jobs = start.workflow.as_ref().map(|w| w.jobs.as_slice());
         let jobs: Vec<NewFileJob<'_>> = jobs
@@ -339,7 +318,7 @@ impl Services {
             triggered_at: trigger.at,
             actor_id: trigger.actor,
             mr: None,
-            trust: trigger.trust,
+            trust: trigger.trust.name(),
             contexts: &stored,
             state,
             error: start.workflow.as_ref().err().map(String::as_str),
@@ -710,7 +689,7 @@ struct Trigger<'a> {
     ref_name: &'a [u8],
     at: OffsetDateTime,
     actor: Option<UserId>,
-    trust: &'static str,
+    trust: Trust,
     github: Object,
 }
 

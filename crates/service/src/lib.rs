@@ -28,6 +28,7 @@ pub mod change_sources;
 mod check_scope;
 pub mod ci_run_access;
 pub mod ci_runs;
+mod ci_trust;
 mod conflicts;
 pub mod context_records;
 pub mod cross_refs;

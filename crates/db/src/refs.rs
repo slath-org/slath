@@ -13,22 +13,43 @@ fn oid(s: &str) -> Option<&str> {
     (!s.bytes().all(|b| b == b'0')).then_some(s)
 }
 
+/// How refs moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause<'a> {
+    /// Someone pushed (`http` or `ssh`), or the reconciler found it
+    /// (`reconcile`).
+    Push(&'a str),
+    /// Slath did it for someone who stands behind the result, as when
+    /// merging.
+    Vouched,
+    /// Slath did it for someone, but the code stays that of whoever pushed
+    /// the branch before, as when updating it from its target.
+    Relayed,
+}
+
 /// Inserts a push event with its updates and applies them to the snapshot.
 /// Returns the push ID. Run in a transaction.
 pub async fn record_push(
     tx: &mut sqlx::PgConnection,
     repo: RepoId,
     pusher: Option<UserId>,
-    transport: &str,
+    cause: Cause<'_>,
     updates: &[RefUpdate],
 ) -> Result<uuid::Uuid, DbError> {
     let push_id = uuid::Uuid::now_v7();
+    let (transport, relayed) = match cause {
+        Cause::Push(transport) => (transport, None),
+        Cause::Vouched => ("internal", Some(false)),
+        Cause::Relayed => ("internal", Some(true)),
+    };
     sqlx::query!(
-        "INSERT INTO push_events (id, repo_id, pusher_id, transport) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO push_events (id, repo_id, pusher_id, transport, relayed)
+         VALUES ($1, $2, $3, $4, $5)",
         push_id,
         repo.as_uuid(),
         pusher.map(|p| *p.as_uuid()),
-        transport
+        transport,
+        relayed
     )
     .execute(&mut *tx)
     .await?;
@@ -178,4 +199,67 @@ pub async fn push_transport(
             .fetch_optional(exec)
             .await?,
     )
+}
+
+/// Everyone who has had a part in the head of a branch or tag: the last who
+/// stood behind it, by a push or a merge, and those for whom Slath has
+/// updated it since. An entry is `None` for a deploy key or a deleted
+/// account. `None` as a whole if the log doesn't tell: it doesn't know the
+/// head, nobody stood behind it, or there are more than `most`.
+pub async fn pushers_of_head(
+    exec: impl PgExecutor<'_> + Copy,
+    repo: RepoId,
+    name: &[u8],
+    head: &str,
+    most: i64,
+) -> Result<Option<Vec<Option<UserId>>>, DbError> {
+    let last = sqlx::query!(
+        "SELECT p.id, p.created_at FROM push_events p JOIN ref_updates u ON u.push_id = p.id
+         WHERE p.repo_id = $1 AND u.name = $2 AND u.new_oid = $3
+         ORDER BY p.created_at DESC, p.id DESC LIMIT 1",
+        repo.as_uuid(),
+        name,
+        head
+    )
+    .fetch_optional(exec)
+    .await?;
+    let Some(last) = last else {
+        return Ok(None);
+    };
+    let vouched = sqlx::query!(
+        "SELECT p.id, p.created_at FROM push_events p JOIN ref_updates u ON u.push_id = p.id
+         WHERE p.repo_id = $1 AND u.name = $2 AND u.new_oid IS NOT NULL
+             AND (p.transport <> 'internal' OR p.relayed IS FALSE)
+             AND (p.created_at, p.id) <= ($3, $4)
+         ORDER BY p.created_at DESC, p.id DESC LIMIT 1",
+        repo.as_uuid(),
+        name,
+        last.created_at,
+        last.id
+    )
+    .fetch_optional(exec)
+    .await?;
+    let Some(vouched) = vouched else {
+        return Ok(None);
+    };
+    let pushers = sqlx::query_scalar!(
+        "SELECT p.pusher_id FROM push_events p JOIN ref_updates u ON u.push_id = p.id
+         WHERE p.repo_id = $1 AND u.name = $2 AND u.new_oid IS NOT NULL
+             AND (p.created_at, p.id) BETWEEN ($3, $4) AND ($5, $6)
+         LIMIT $7",
+        repo.as_uuid(),
+        name,
+        vouched.created_at,
+        vouched.id,
+        last.created_at,
+        last.id,
+        most.saturating_add(1)
+    )
+    .fetch_all(exec)
+    .await?;
+    if i64::try_from(pushers.len()).unwrap_or(i64::MAX) > most {
+        return Ok(None);
+    }
+    let pushers = pushers.into_iter().map(|id| id.map(UserId::from_uuid));
+    Ok(Some(pushers.collect()))
 }

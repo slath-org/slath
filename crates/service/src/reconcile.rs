@@ -122,8 +122,13 @@ impl Services {
             }
         }
         if repair && !check.ref_differences.is_empty() {
-            self.record_push(id, None, "reconcile", &check.ref_differences)
-                .await?;
+            self.record_push(
+                id,
+                None,
+                slath_db::refs::Cause::Push("reconcile"),
+                &check.ref_differences,
+            )
+            .await?;
             check.repaired = true;
         }
         self.check_revision_pins(id, repair, &mut check).await?;

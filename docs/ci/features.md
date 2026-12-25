@@ -126,6 +126,9 @@ slath ci pin --from https://github.com
   cache, and artifact actions. Any version after `@` works and changes
   nothing.
 - **Merge requests are `pull_request`.** `merge_request` means the same.
+- **A click doesn't vouch for code.** After "Update branch" and the like,
+  a run is trusted only if whoever last pushed the branch may write to
+  the repository. Runs for anyone else get no secrets and need approval.
 - **YAML is read strictly.** A key given twice, a merge key (`<<`), and a
   tag (`!!str`) are errors. `on`, `yes`, and `no` are text.
 - **Values stay as written.** `1.10` in `env` or `with` is the text

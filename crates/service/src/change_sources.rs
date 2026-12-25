@@ -114,7 +114,7 @@ impl Services {
             .record_push(
                 m.repo_id,
                 None,
-                "internal",
+                slath_db::refs::Cause::Vouched,
                 &[slath_git::ipc::RefUpdate {
                     name: m.source_ref.clone(),
                     old: head.as_str().to_owned(),
