@@ -242,6 +242,11 @@ fn conf_rbac_01_route_markers_hold_for_strangers_and_anonymous_visitors() {
                 match access {
                     // Checked through the routes it runs (MCP tests).
                     Access::Public | Access::Delegated => {}
+                    Access::Runner => {
+                        if success {
+                            failures.push(format!("{ctx}: an account got in as a runner"));
+                        }
+                    }
                     Access::PublicRead => {
                         if !read && success {
                             failures.push(format!("{ctx}: write succeeded"));

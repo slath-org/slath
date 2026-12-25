@@ -29,6 +29,7 @@ slath-db.workspace = true
 slath-git.workspace = true
 slath-markup.workspace = true
 slath-service.workspace = true
+slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
 subtle.workspace = true
 thiserror.workspace = true

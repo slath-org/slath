@@ -26,6 +26,7 @@ pub mod mr_threads;
 pub mod orgs;
 pub mod projects;
 pub mod repos;
+pub mod runners;
 pub mod state;
 pub mod statuses;
 pub mod support;
@@ -252,6 +253,7 @@ impl utoipa::Modify for SecurityAddon {
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
         workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_runs::cancel_run, ci_runs::dispatch_run,
         ci_settings::get_ci_settings, ci_settings::update_ci_settings,
+        runners::register_repo_runner, runners::register_org_runner, runners::register_instance_runner,
         labels::list_labels, labels::create_label, labels::update_label, labels::delete_label,
         labels::list_milestones, labels::create_milestone, labels::update_milestone, labels::delete_milestone,
         crate::attachments::api_upload, crate::attachments::api_serve, crate::attachments::api_remove, crate::references::api_references,
@@ -310,6 +312,7 @@ pub fn router() -> Router<AppState> {
         .merge(workflows::router())
         .merge(ci_runs::router())
         .merge(ci_settings::router())
+        .merge(runners::router())
         .merge(labels::router())
         .merge(crate::attachments::api_router())
         .merge(crate::references::api_router())

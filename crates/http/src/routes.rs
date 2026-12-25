@@ -29,6 +29,8 @@ pub enum Access {
     Git,
     /// Site administrators with a browser session; everyone else gets 404.
     SiteAdmin,
+    /// CI runners with a credential of their own. No account gets in.
+    Runner,
     /// Runs other routes for the same subject and adds no access of its
     /// own: their markers apply to everything it returns (`/api/mcp`).
     Delegated,
@@ -66,6 +68,7 @@ pub fn route_table() -> Vec<(&'static str, Access)> {
     let _ = crate::ui::router();
     let _ = crate::api::router();
     let _ = crate::githttp::router();
+    let _ = crate::runner_api::router();
     let _ = crate::probes();
     let _ = crate::metrics::router(std::sync::Arc::default());
     REGISTRY

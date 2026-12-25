@@ -18,6 +18,7 @@ pub mod middleware;
 pub mod plain;
 pub mod references;
 pub mod routes;
+pub mod runner_api;
 pub mod ui;
 
 use std::path::PathBuf;
@@ -125,11 +126,20 @@ pub fn router(state: AppState) -> axum::Router {
         .layer(from_fn_with_state(state.clone(), api::support::api_context))
         .layer(from_fn_with_state(state.clone(), middleware::render_errors))
         .layer(DefaultBodyLimit::max(body_limit));
+    let runners = runner_api::router()
+        .layer(from_fn_with_state(
+            state.clone(),
+            middleware::maintenance_guard,
+        ))
+        .layer(from_fn_with_state(state.clone(), middleware::render_errors))
+        .layer(axum::middleware::from_fn(runner_api::send_version))
+        .layer(DefaultBodyLimit::max(body_limit));
     axum::Router::new()
         .merge(githttp::router())
         .merge(probes())
         .merge(docs::router())
         .merge(api)
+        .merge(runners)
         .merge(pages)
         .layer(from_fn_with_state(
             state.clone(),
