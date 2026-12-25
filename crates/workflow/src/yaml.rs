@@ -204,6 +204,10 @@ impl Reader {
                 }
                 Event::Scalar(text, style, anchor, tag) => {
                     self.check_tag(at, tag.is_some());
+                    if text.contains('\0') {
+                        let message = "a text can't contain the null character (`\\0`)";
+                        self.problems.push(Problem::error(at, message));
+                    }
                     let scalar = Scalar {
                         value: match style {
                             ScalarStyle::Plain => plain(&text),
@@ -513,6 +517,14 @@ mod tests {
         );
         assert_eq!(problems("? [a]\n: b\n"), ["1:3: error: a key must be text"]);
         assert_eq!(problems("# nothing\n"), ["1:1: error: the file is empty"]);
+        // No variable or argument of a program can hold it.
+        assert_eq!(
+            problems("a: [b, \"c\\0\"]\n\"\\x00\": d\n"),
+            [
+                "1:8: error: a text can't contain the null character (`\\0`)",
+                "2:1: error: a text can't contain the null character (`\\0`)",
+            ]
+        );
         let [broken] = &problems("a: [1,\nb: 2")[..] else {
             panic!("not one problem")
         };

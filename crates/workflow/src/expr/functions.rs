@@ -239,11 +239,28 @@ fn from_json(text: &str) -> Result<Value, Error> {
         return Err(Error::evaluation("fromJSON: the text is empty"));
     }
     // The message leaves out the text, which may hold a secret.
-    serde_json::from_str(text).map_err(|e| {
+    let value = serde_json::from_str(text).map_err(|e| {
         Error::evaluation(format!(
             "fromJSON: not valid JSON at line {}, column {}",
             e.line(),
             e.column()
         ))
-    })
+    })?;
+    // Like in the file itself: no variable or argument can hold it.
+    if has_null_character(&value) {
+        let message = "fromJSON: a text can't contain the null character (`\\u0000`)";
+        return Err(Error::evaluation(message));
+    }
+    Ok(value)
+}
+
+fn has_null_character(value: &Value) -> bool {
+    match value {
+        Value::String(text) => text.contains('\0'),
+        Value::Array(items) => items.iter().any(has_null_character),
+        Value::Object(object) => object
+            .iter()
+            .any(|(key, value)| key.contains('\0') || has_null_character(value)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => false,
+    }
 }

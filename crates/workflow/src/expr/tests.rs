@@ -90,6 +90,20 @@ fn json_errors_never_repeat_the_text() {
 }
 
 #[test]
+fn json_holds_no_null_character() {
+    for json in [
+        r#""\u0000""#,
+        r#"[1, {"a": "b\u0000"}]"#,
+        r#"{"\u0000": 1}"#,
+    ] {
+        let error = error(&format!("fromJSON('{json}')"));
+        assert!(error.message.contains("null character"), "{json}: {error}");
+    }
+    // Only looks like one.
+    assert_eq!(text(r#"fromJSON('"\\u0000"')"#), r"\u0000");
+}
+
+#[test]
 fn only_text_still_in_use_counts() {
     // Each part takes 600 KB and gives them back.
     let big = format!("format('{}', '{}')", "{0}".repeat(1000), "x".repeat(300));
