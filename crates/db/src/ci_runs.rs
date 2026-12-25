@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use slath_core::ids::{RepoId, UserId};
+use slath_core::ids::{RepoId, RunId, UserId};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -65,7 +65,7 @@ pub struct NewJob {
 
 #[derive(Debug, Clone)]
 pub struct Run {
-    pub id: Uuid,
+    pub id: RunId,
     pub repo_id: RepoId,
     pub number: i32,
     pub workflow_path: String,
@@ -99,7 +99,8 @@ pub async fn insert(
     tx: &mut sqlx::PgConnection,
     run: &NewRun<'_>,
     jobs: &[NewFileJob<'_>],
-) -> Result<Option<(Uuid, i32)>, DbError> {
+) -> Result<Option<(RunId, i32)>, DbError> {
+    let id = RunId::new();
     let created = sqlx::query!(
         r#"WITH next AS (
              UPDATE repositories SET next_run_number = next_run_number + 1
@@ -114,8 +115,8 @@ pub async fn insert(
              CASE WHEN $15 = 'error' THEN now() END
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
-         RETURNING id, number"#,
-        Uuid::now_v7(),
+         RETURNING number"#,
+        id.as_uuid(),
         run.repo_id.as_uuid(),
         run.trigger_key,
         run.workflow_path,
@@ -142,26 +143,26 @@ pub async fn insert(
          SELECT $1, j.value->>'key', j.position::int - 1,
              ARRAY(SELECT jsonb_array_elements_text(j.value->'needs'))
          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS j (value, position)",
-        created.id,
+        id.as_uuid(),
         json(jobs)?
     )
     .execute(&mut *tx)
     .await?;
-    Ok(Some((created.id, created.number)))
+    Ok(Some((id, created.number)))
 }
 
 /// The run, which nobody else can change until the transaction ends.
-pub async fn lock(tx: &mut sqlx::PgConnection, run: Uuid) -> Result<Option<Run>, DbError> {
+pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>, DbError> {
     let row = sqlx::query!(
         "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,
              ref, event, actor_id, trust, contexts, state, error, cancel_requested_at, created_at
          FROM workflow_runs WHERE id = $1 FOR UPDATE",
-        run
+        run.as_uuid()
     )
     .fetch_optional(tx)
     .await?;
     Ok(row.map(|r| Run {
-        id: r.id,
+        id: RunId::from_uuid(r.id),
         repo_id: RepoId::from_uuid(r.repo_id),
         number: r.number,
         workflow_path: r.workflow_path,
@@ -181,11 +182,11 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: Uuid) -> Result<Option<Run>,
 }
 
 /// The jobs of the run's file, in its order.
-pub async fn file_jobs(exec: impl PgExecutor<'_>, run: Uuid) -> Result<Vec<FileJob>, DbError> {
+pub async fn file_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<FileJob>, DbError> {
     Ok(sqlx::query_as!(
         FileJob,
         "SELECT key, outcome, outputs FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
-        run
+        run.as_uuid()
     )
     .fetch_all(exec)
     .await?)
@@ -195,14 +196,14 @@ pub async fn file_jobs(exec: impl PgExecutor<'_>, run: Uuid) -> Result<Vec<FileJ
 /// combination of its matrix.
 pub async fn queue(
     tx: &mut sqlx::PgConnection,
-    run: Uuid,
+    run: RunId,
     key: &str,
     (fail_fast, max_parallel): (bool, Option<i32>),
     jobs: &[NewJob],
 ) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE workflow_jobs SET fail_fast = $3, max_parallel = $4 WHERE run_id = $1 AND key = $2",
-        run,
+        run.as_uuid(),
         key,
         fail_fast,
         max_parallel
@@ -221,7 +222,7 @@ pub async fn queue(
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
          WHERE r.id = $1",
-        run,
+        run.as_uuid(),
         key,
         json(jobs)?
     )
@@ -230,25 +231,52 @@ pub async fn queue(
     Ok(())
 }
 
-/// Records how a job of the file ended. The first outcome stays.
+/// Records how a job of the file ended, and for one that couldn't be
+/// planned why. The first outcome stays.
 pub async fn finish_file_job(
     exec: impl PgExecutor<'_>,
-    run: Uuid,
+    run: RunId,
     key: &str,
     outcome: &str,
     outputs: &Value,
+    error: Option<&str>,
 ) -> Result<bool, DbError> {
     let done = sqlx::query!(
-        "UPDATE workflow_jobs SET outcome = $3, outputs = $4
+        "UPDATE workflow_jobs SET outcome = $3, outputs = $4, error = $5
          WHERE run_id = $1 AND key = $2 AND outcome IS NULL",
-        run,
+        run.as_uuid(),
         key,
         outcome,
-        outputs
+        outputs,
+        error
     )
     .execute(exec)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Ends a run. The first end stays.
+pub async fn finish(exec: impl PgExecutor<'_>, run: RunId, state: &str) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE workflow_runs SET state = $2, finished_at = now()
+         WHERE id = $1 AND finished_at IS NULL",
+        run.as_uuid(),
+        state
+    )
+    .execute(exec)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Whether what the repository's bots push runs like what people push.
+pub async fn trusts_bots(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool, DbError> {
+    let trusts = sqlx::query_scalar!(
+        "SELECT trust_bot_runs FROM repositories WHERE id = $1",
+        repo.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(trusts.unwrap_or(false))
 }
 
 fn json(rows: &(impl Serialize + ?Sized)) -> Result<Value, DbError> {

@@ -94,6 +94,8 @@ id_type!(
     MergeRequestId,
     /// A revision of a merge request (one push of its source).
     RevisionId,
+    /// A CI run.
+    RunId,
 );
 
 #[cfg(test)]

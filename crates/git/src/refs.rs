@@ -11,12 +11,13 @@
 //!   garbage collection keeps it; hidden from fetches.
 //! - `refs/slath/mr/<mr-id>/incoming` holds the latest fetched head of a
 //!   merge request from a fork; hidden from fetches.
+//! - `refs/slath/ci/<run-id>` pins the commit of a CI run in the same way.
 //! - `refs/merge-requests/<n>/head` points at a merge request's current
 //!   head; advertised, so clients can fetch it.
 
 use std::path::Path;
 
-use slath_core::ids::MergeRequestId;
+use slath_core::ids::{MergeRequestId, RunId};
 
 use crate::args::RefName;
 use crate::error::GitError;
@@ -37,6 +38,12 @@ pub enum RefUpdateError {
 #[must_use]
 pub fn mr_revision_pin(mr: MergeRequestId, seq: u32) -> RefName {
     reserved(format!("refs/slath/mr/{}/r{seq}", mr.as_uuid()))
+}
+
+/// The pin of the commit that a CI run is about.
+#[must_use]
+pub fn ci_run_pin(run: RunId) -> RefName {
+    reserved(format!("refs/slath/ci/{}", run.as_uuid()))
 }
 
 /// The latest fetched head of a merge request from a fork.

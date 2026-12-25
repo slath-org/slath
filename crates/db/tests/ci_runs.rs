@@ -126,7 +126,7 @@ async fn jobs_keep_their_order_and_what_their_runner_gets(pool: PgPool) {
         .await
         .unwrap();
     let rows = sqlx::query("SELECT * FROM ci_jobs WHERE run_id = $1 ORDER BY position")
-        .bind(id)
+        .bind(id.as_uuid())
         .fetch_all(&mut *tx)
         .await
         .unwrap();
@@ -145,7 +145,7 @@ async fn jobs_keep_their_order_and_what_their_runner_gets(pool: PgPool) {
 
     let outputs = json!({"version": "1"});
     let finish = async |tx: &mut sqlx::PgConnection, outcome| {
-        ci_runs::finish_file_job(tx, id, "lint", outcome, &outputs)
+        ci_runs::finish_file_job(tx, id, "lint", outcome, &outputs, None)
             .await
             .unwrap()
     };
@@ -163,7 +163,7 @@ async fn jobs_keep_their_order_and_what_their_runner_gets(pool: PgPool) {
     );
     let stored: Vec<String> =
         sqlx::query_scalar("SELECT needs FROM workflow_jobs WHERE run_id = $1 AND key = 'test'")
-            .bind(id)
+            .bind(id.as_uuid())
             .fetch_one(&mut *tx)
             .await
             .unwrap();
