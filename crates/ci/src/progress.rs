@@ -10,6 +10,7 @@ use slath_workflow::Workflow;
 use slath_workflow::expr::{Error, Object};
 use slath_workflow::job::{Job, MAX_JOBS};
 use slath_workflow::plan::{Finished, Outcome, Plan, PlannedJob, RunState};
+use slath_workflow::settings::Permissions;
 
 use crate::context::job_context;
 
@@ -53,6 +54,8 @@ pub struct QueuedJob {
     /// The name of its status.
     pub context: String,
     pub planned: PlannedJob,
+    /// What its token may do.
+    pub permissions: Permissions,
     /// What its runner gets, without the token and secrets.
     pub payload: Payload,
 }
@@ -130,6 +133,7 @@ impl Progress {
         self.names = names;
         let jobs = planned.into_iter().map(|planned| QueuedJob {
             context: job_context(name, &planned.name, &mut self.contexts),
+            permissions: job.permissions.or(workflow.permissions).unwrap_or_default(),
             payload: Payload::new(workflow, job, &planned, &url),
             planned,
         });

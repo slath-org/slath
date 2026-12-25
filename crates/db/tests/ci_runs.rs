@@ -63,6 +63,7 @@ fn job(name: &str, context: &str) -> NewJob {
         timeout_minutes: 60,
         concurrency_group: None,
         cancel_in_progress: false,
+        token_scopes: vec!["repo:read".to_owned()],
     }
 }
 

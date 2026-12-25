@@ -26,6 +26,7 @@ mod ci_runs;
 mod ci_schedules;
 mod ci_settings;
 mod ci_tasks;
+mod ci_tokens;
 mod code_browser;
 mod conditional_checks;
 mod content_trust;

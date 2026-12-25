@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, repo_id, trust = 'trusted' AS \"is_trusted!\", token_scopes FROM ci_jobs\n         WHERE token_hash = $1 AND state = 'running'\n           AND started_at > now() - make_interval(mins => timeout_minutes + 10)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_trusted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "token_scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "token_scopes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "e19323db21b2c9380619e4eb553189e26df320e9b51a6d78c7b8b0cfb913d441"
+}

@@ -21,7 +21,7 @@ jobs: {a: {runs-on: linux, steps: [{run: x}, {run: y}]}}
 
 /// Sends a report and returns the row that the server expects next, and
 /// what the runner is to do.
-fn report(s: &TestServer, runner: &str, task: &Value, report: &Value) -> (u64, String) {
+pub(crate) fn report(s: &TestServer, runner: &str, task: &Value, report: &Value) -> (u64, String) {
     let path = format!(
         "/api/runner/v1/tasks/{}/report",
         task["id"].as_str().unwrap()
@@ -38,7 +38,7 @@ fn rows(texts: &[&str]) -> Value {
     texts.iter().map(row).collect()
 }
 
-fn end(result: &str) -> Value {
+pub(crate) fn end(result: &str) -> Value {
     json!({"from": 0, "end": {"result": result, "message": null}})
 }
 

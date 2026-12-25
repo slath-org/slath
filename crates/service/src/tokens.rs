@@ -42,15 +42,7 @@ pub struct TokenInfo {
     pub expired: bool,
 }
 
-/// A request authenticated by a token.
-#[derive(Debug, Clone)]
-pub struct TokenAuth {
-    pub subject: Subject,
-    pub user_id: UserId,
-    pub token_id: TokenId,
-}
-
-fn parse_scopes(raw: &[String]) -> Vec<Scope> {
+pub(crate) fn parse_scopes(raw: &[String]) -> Vec<Scope> {
     raw.iter().filter_map(|s| s.parse().ok()).collect()
 }
 
@@ -233,14 +225,12 @@ impl Services {
     /// Authenticates a bearer token. Unknown, malformed, revoked, and expired
     /// tokens and tokens of inactive users all give `None`. A token whose
     /// prefix or checksum is wrong is rejected before any database lookup.
-    pub async fn authenticate_token(&self, raw: &str) -> Result<Option<TokenAuth>> {
-        if token::token_kind(raw) == Some(CredentialKind::TaskToken) {
-            return self.authenticate_task_token(raw).await;
-        }
-        let Some(kind @ (CredentialKind::PersonalAccessToken | CredentialKind::BotToken)) =
-            token::token_kind(raw)
-        else {
-            return Ok(None);
+    pub async fn authenticate_token(&self, raw: &str) -> Result<Option<Subject>> {
+        let kind = match token::token_kind(raw) {
+            Some(kind @ (CredentialKind::PersonalAccessToken | CredentialKind::BotToken)) => kind,
+            Some(CredentialKind::TaskToken) => return self.authenticate_task_token(raw).await,
+            Some(CredentialKind::JobToken) => return self.authenticate_job(raw).await,
+            _ => return Ok(None),
         };
         let Some(row) =
             slath_db::tokens::find_active(&self.pool, &token::storage_hash(raw)).await?
@@ -283,27 +273,23 @@ impl Services {
         let is_site_admin = user.is_admin
             && scopes.contains(&Scope::Admin)
             && self.admin_mfa_satisfied(user.id, None).await?;
-        Ok(Some(TokenAuth {
-            subject: Subject::User {
-                id: user.id,
-                kind: user.kind,
-                state: user.state,
-                is_site_admin,
-                credential: Credential::Token {
-                    id: row.id,
-                    scopes,
-                    repo_ids: row.repo_ids,
-                },
+        Ok(Some(Subject::User {
+            id: user.id,
+            kind: user.kind,
+            state: user.state,
+            is_site_admin,
+            credential: Credential::Token {
+                id: row.id,
+                scopes,
+                repo_ids: row.repo_ids,
             },
-            user_id: user.id,
-            token_id: row.id,
         }))
     }
 
     /// Authenticates a work order's task token: unrevoked, unexpired, its
     /// order open and within its time, and its bot active and not frozen.
     /// The subject is the bot, confined to the order.
-    async fn authenticate_task_token(&self, raw: &str) -> Result<Option<TokenAuth>> {
+    async fn authenticate_task_token(&self, raw: &str) -> Result<Option<Subject>> {
         let Some(t) =
             slath_db::work_orders::find_task_token(&self.pool, &token::storage_hash(raw)).await?
         else {
@@ -330,20 +316,16 @@ impl Services {
         {
             slath_db::work_orders::touch_task_token(&self.pool, t.id).await?;
         }
-        Ok(Some(TokenAuth {
-            subject: Subject::User {
-                id: bot.id,
-                kind: bot.kind,
-                state: bot.state,
-                is_site_admin: false,
-                credential: Credential::Task {
-                    id: t.id,
-                    order_id: t.order_id,
-                    repo_id: t.repo_id,
-                },
+        Ok(Some(Subject::User {
+            id: bot.id,
+            kind: bot.kind,
+            state: bot.state,
+            is_site_admin: false,
+            credential: Credential::Task {
+                id: t.id,
+                order_id: t.order_id,
+                repo_id: t.repo_id,
             },
-            user_id: bot.id,
-            token_id: TokenId::from_uuid(t.id),
         }))
     }
 }
@@ -370,7 +352,7 @@ pub fn user_with_scope(subject: &Subject, scope: Scope) -> Result<UserId> {
         },
         Subject::User { .. } | Subject::Anonymous => Err(ServiceError::Unauthenticated),
         // A deploy key belongs to a repository, not to an account.
-        Subject::DeployKey { .. } => Err(ServiceError::Forbidden),
+        Subject::DeployKey { .. } | Subject::Job { .. } => Err(ServiceError::Forbidden),
         Subject::System => Err(ServiceError::NotFound),
     }
 }

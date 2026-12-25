@@ -75,14 +75,14 @@ impl FromRequestParts<AppState> for ApiSubject {
             .ok_or_else(|| {
                 AppError::unauthenticated().detail("Use \"Authorization: Bearer <token>\".")
             })?;
-        let auth = state
+        let subject = state
             .services
             .authenticate_token(token)
             .await?
             .ok_or_else(|| {
                 AppError::unauthenticated().detail("The token is invalid, expired, or revoked.")
             })?;
-        let s = Self(auth.subject);
+        let s = Self(subject);
         parts.extensions.insert(s.clone());
         Ok(s)
     }

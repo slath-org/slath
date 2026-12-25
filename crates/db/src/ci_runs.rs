@@ -65,6 +65,8 @@ pub struct NewJob {
     /// With one, it waits until it's given its turn.
     pub concurrency_group: Option<String>,
     pub cancel_in_progress: bool,
+    /// What its token may do, as scopes of access tokens.
+    pub token_scopes: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -275,13 +277,14 @@ pub async fn queue(
     sqlx::query!(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
-             cancel_in_progress, state)
+             cancel_in_progress, token_scopes, state)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
              j.value->'payload', nullif(j.value->'matrix', 'null'), j.value->'strategy',
              (j.value->>'continue_on_error')::bool, (j.value->>'timeout_minutes')::int,
              j.value->>'concurrency_group', (j.value->>'cancel_in_progress')::bool,
+             ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)

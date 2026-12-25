@@ -267,7 +267,17 @@ pub enum Subject {
         repo_id: crate::ids::RepoId,
         write: bool,
     },
+    /// A CI job with its token: what its workflow's `permissions` allow, in
+    /// its own repository only. Elsewhere it's nobody.
+    Job {
+        id: uuid::Uuid,
+        repo_id: crate::ids::RepoId,
+        scopes: Vec<Scope>,
+    },
 }
+
+/// What a CI job may do at all, whatever its workflow says.
+pub const JOB_ACTIONS: &[Action] = &[Action::RepoRead];
 
 impl Subject {
     /// Whether the credential covers `scope`: always for sessions, SSH
@@ -284,6 +294,7 @@ impl Subject {
                 credential: Credential::Task { .. },
                 ..
             } => TASK_SCOPES.contains(&scope),
+            Self::Job { scopes, .. } => scopes.iter().any(|s| s.implies(scope)),
             _ => true,
         }
     }
@@ -697,6 +708,17 @@ pub fn check(subject: &Subject, action: Action, res: &ResourceCtx) -> Decision {
             }
             let role = if *write { Role::Write } else { Role::Read };
             (Some(role), true, None)
+        }
+        Subject::Job {
+            repo_id, scopes, ..
+        } => {
+            if *repo_id != res.repo_id {
+                (None, false, None)
+            } else if JOB_ACTIONS.contains(&action) {
+                (Some(Role::Write), true, Some(scopes.as_slice()))
+            } else {
+                return Decision::Deny { visible: true };
+            }
         }
         Subject::User {
             state, credential, ..

@@ -157,6 +157,10 @@ impl Services {
                     Role::Read
                 }));
             }
+            // What it may do with it depends on its workflow.
+            Subject::Job { repo_id, .. } => {
+                return Ok((*repo_id == repo.id).then_some(Role::Write));
+            }
             _ => return Ok(None),
         };
         if site_admin {

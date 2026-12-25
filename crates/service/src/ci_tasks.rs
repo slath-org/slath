@@ -8,10 +8,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use slath_auth::token::{self, CredentialKind};
+use slath_core::authz::{Scope, Subject};
 use slath_db::ci_tasks::{self as db, Assigned};
 use slath_db::runners::Runner;
 use slath_runner_protocol::{Limits, NextTask, Offer, Secret, Task, Trust};
 use slath_workflow::expr::{Object, Value};
+use slath_workflow::settings::{Access, Permissions};
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
@@ -69,6 +71,22 @@ impl Services {
         }
     }
 
+    /// The job with this token, for as long as it runs. An external one can
+    /// only read, whatever its workflow says.
+    pub(crate) async fn authenticate_job(&self, raw: &str) -> Result<Option<Subject>> {
+        let hash = token::storage_hash(raw);
+        let Some(job) = db::by_token(&self.pool, &hash).await? else {
+            return Ok(None);
+        };
+        let mut scopes = crate::tokens::parse_scopes(&job.scopes);
+        scopes.retain(|scope| job.is_trusted || *scope == Scope::RepoRead);
+        Ok(Some(Subject::Job {
+            id: job.id,
+            repo_id: job.repo_id,
+            scopes,
+        }))
+    }
+
     async fn assign(&self, runner: &Runner) -> Result<Option<Task>> {
         let most = i64::from(self.config.ci.max_concurrent_per_repo);
         // Mostly there's nothing, and then no other runner has to wait.
@@ -110,6 +128,25 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok(Some(task))
     }
+}
+
+/// The scopes that a workflow's `permissions` stand for.
+pub(crate) fn token_scopes(permissions: Permissions) -> Vec<String> {
+    let Permissions {
+        contents,
+        statuses,
+        issues,
+        merge_requests,
+    } = permissions;
+    let scopes = [
+        (contents != Access::None, Scope::RepoRead),
+        (contents == Access::Write, Scope::RepoWrite),
+        (statuses == Access::Write, Scope::StatusesWrite),
+        (issues == Access::Write, Scope::IssuesWrite),
+        (merge_requests == Access::Write, Scope::MrsWrite),
+    ];
+    let given = scopes.iter().filter(|(is_given, _)| *is_given);
+    given.map(|(_, scope)| scope.to_string()).collect()
 }
 
 /// What the expressions of a job's steps can read, as far as the server

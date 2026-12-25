@@ -28,6 +28,7 @@ use base64::Engine;
 use futures_util::{StreamExt, TryStreamExt};
 use serde::Deserialize;
 use slath_core::authz::Subject;
+use slath_core::credential::CredentialKind;
 use slath_git::transport::{self, HookEnv, Service};
 use slath_service::ServiceError;
 use slath_service::push::{PushGrant, Transport};
@@ -193,14 +194,16 @@ async fn subject(state: &AppState, headers: &HeaderMap) -> Result<Subject, Denie
     if user.is_empty() {
         return Err(Denied::Unauthorized);
     }
-    // Personal and bot tokens, and a work order's task token.
-    let task = slath_auth::token::token_kind(password)
-        == Some(slath_core::credential::CredentialKind::TaskToken);
-    if !slath_auth::token::is_pat(password) && !task {
+    // Personal and bot tokens, a work order's task token, and a CI job's.
+    let of_task = matches!(
+        slath_auth::token::token_kind(password),
+        Some(CredentialKind::TaskToken | CredentialKind::JobToken)
+    );
+    if !slath_auth::token::is_pat(password) && !of_task {
         return Err(Denied::PasswordRejected);
     }
     match state.services.authenticate_token(password).await {
-        Ok(Some(auth)) => Ok(auth.subject),
+        Ok(Some(subject)) => Ok(subject),
         Ok(None) => Err(Denied::Unauthorized),
         Err(e) => {
             tracing::error!(error = %e, "token lookup failed");

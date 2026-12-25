@@ -3,7 +3,7 @@
 //! Which runner gets which job, and what it reports about it.
 
 use serde_json::Value;
-use slath_core::ids::{RunId, RunnerId};
+use slath_core::ids::{RepoId, RunId, RunnerId};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -314,4 +314,35 @@ pub async fn lose(
     runs.sort_unstable();
     runs.dedup();
     Ok((runs, lost.iter().any(|job| !job.has_ended)))
+}
+
+/// The job that a token belongs to.
+#[derive(Debug)]
+pub struct TokenJob {
+    pub id: Uuid,
+    pub repo_id: RepoId,
+    pub is_trusted: bool,
+    pub scopes: Vec<String>,
+}
+
+/// The running job with this token. Ten minutes after the job's time is up,
+/// the token ends, whether or not its runner has said anything.
+pub async fn by_token(
+    exec: impl PgExecutor<'_>,
+    token_hash: &[u8],
+) -> Result<Option<TokenJob>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT id, repo_id, trust = 'trusted' AS "is_trusted!", token_scopes FROM ci_jobs
+         WHERE token_hash = $1 AND state = 'running'
+           AND started_at > now() - make_interval(mins => timeout_minutes + 10)"#,
+        token_hash
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|row| TokenJob {
+        id: row.id,
+        repo_id: RepoId::from_uuid(row.repo_id),
+        is_trusted: row.is_trusted,
+        scopes: row.token_scopes,
+    }))
 }

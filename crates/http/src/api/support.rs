@@ -93,6 +93,7 @@ pub async fn api_context(State(state): State<AppState>, req: Request, next: Next
             ..
         } => (format!("u:{id}"), limits.bot_requests_per_hour),
         Subject::User { id, .. } => (format!("u:{id}"), limits.api_requests_per_hour),
+        Subject::Job { id, .. } => (format!("job:{id}"), limits.bot_requests_per_hour),
         _ => (
             format!(
                 "ip:{}",
