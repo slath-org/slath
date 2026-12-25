@@ -397,11 +397,16 @@ pub async fn start(exec: impl PgExecutor<'_>, run: RunId) -> Result<bool, DbErro
 
 /// Asks a run to stop: what no runner has yet is cancelled at once. The
 /// run itself ends when the jobs that run have ended.
-pub async fn request_cancel(tx: &mut sqlx::PgConnection, run: RunId) -> Result<bool, DbError> {
+pub async fn request_cancel(
+    tx: &mut sqlx::PgConnection,
+    run: RunId,
+    by: Option<UserId>,
+) -> Result<bool, DbError> {
     let done = sqlx::query!(
-        "UPDATE workflow_runs SET cancel_requested_at = now()
+        "UPDATE workflow_runs SET cancel_requested_at = now(), cancel_requested_by = $2
          WHERE id = $1 AND finished_at IS NULL AND cancel_requested_at IS NULL",
-        run.as_uuid()
+        run.as_uuid(),
+        by.as_ref().map(UserId::as_uuid)
     )
     .execute(&mut *tx)
     .await?;
@@ -468,6 +473,140 @@ pub async fn trusts_bots(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool
     .fetch_optional(exec)
     .await?;
     Ok(trusts.unwrap_or(false))
+}
+
+/// A run as lists show it.
+#[derive(Debug, Clone)]
+pub struct RunInfo {
+    pub id: RunId,
+    pub number: i32,
+    pub workflow_path: String,
+    pub workflow_name: String,
+    pub commit_oid: String,
+    pub ref_name: Vec<u8>,
+    pub event: String,
+    /// Missing if nobody did, or if the account was deleted.
+    pub actor: Option<String>,
+    pub trust: String,
+    pub concurrency_group: Option<String>,
+    pub state: String,
+    pub error: Option<String>,
+    pub cancel_requested_at: Option<OffsetDateTime>,
+    /// Missing also if a newer run did.
+    pub cancel_requested_by: Option<String>,
+    pub created_at: OffsetDateTime,
+    pub started_at: Option<OffsetDateTime>,
+    pub finished_at: Option<OffsetDateTime>,
+}
+
+/// Which runs a list has; everything that's given must hold.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunFilter<'a> {
+    pub number: Option<i32>,
+    pub commit_oid: Option<&'a str>,
+    /// Full name of the branch or tag.
+    pub ref_name: Option<&'a [u8]>,
+    pub state: Option<&'a str>,
+}
+
+/// A repository's runs, newest first.
+pub async fn list(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    filter: RunFilter<'_>,
+    (offset, limit): (i64, i64),
+) -> Result<Vec<RunInfo>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,
+             an.name::text AS actor, r.trust, r.concurrency_group, r.state, r.error,
+             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
+             r.started_at, r.finished_at
+         FROM workflow_runs r
+         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
+         LEFT JOIN namespaces an ON an.id = a.namespace_id
+         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'
+         LEFT JOIN namespaces cn ON cn.id = c.namespace_id
+         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)
+             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)
+             AND ($5::text IS NULL OR r.state = $5)
+         ORDER BY r.number DESC OFFSET $6 LIMIT $7"#,
+        repo.as_uuid(),
+        filter.number,
+        filter.commit_oid,
+        filter.ref_name,
+        filter.state,
+        offset,
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| RunInfo {
+            id: RunId::from_uuid(r.id),
+            number: r.number,
+            workflow_path: r.workflow_path,
+            workflow_name: r.workflow_name,
+            commit_oid: r.commit_oid,
+            ref_name: r.r#ref,
+            event: r.event,
+            actor: r.actor,
+            trust: r.trust,
+            concurrency_group: r.concurrency_group,
+            state: r.state,
+            error: r.error,
+            cancel_requested_at: r.cancel_requested_at,
+            cancel_requested_by: r.cancel_requested_by,
+            created_at: r.created_at,
+            started_at: r.started_at,
+            finished_at: r.finished_at,
+        })
+        .collect())
+}
+
+/// A job of a run's file, in its order.
+#[derive(Debug, Clone)]
+pub struct JobInfo {
+    pub key: String,
+    pub needs: Vec<String>,
+    pub outcome: Option<String>,
+    /// Why it couldn't be planned.
+    pub error: Option<String>,
+}
+
+pub async fn job_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<JobInfo>, DbError> {
+    Ok(sqlx::query_as!(
+        JobInfo,
+        "SELECT key, needs, outcome, error FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
+        run.as_uuid()
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
+/// What a job of the file has become: a job for a runner.
+#[derive(Debug, Clone)]
+pub struct TaskInfo {
+    pub key: String,
+    pub name: String,
+    /// The name of its status.
+    pub context: String,
+    pub labels: Vec<String>,
+    pub state: String,
+    pub queued_at: OffsetDateTime,
+    pub started_at: Option<OffsetDateTime>,
+    pub finished_at: Option<OffsetDateTime>,
+}
+
+pub async fn task_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<TaskInfo>, DbError> {
+    Ok(sqlx::query_as!(
+        TaskInfo,
+        "SELECT key, name, context, labels, state, queued_at, started_at, finished_at
+         FROM ci_jobs WHERE run_id = $1 ORDER BY position",
+        run.as_uuid()
+    )
+    .fetch_all(exec)
+    .await?)
 }
 
 fn json(rows: &(impl Serialize + ?Sized)) -> Result<Value, DbError> {

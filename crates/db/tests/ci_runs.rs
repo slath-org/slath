@@ -283,8 +283,8 @@ async fn a_run_that_should_stop_hands_out_no_more_jobs(pool: PgPool) {
         .execute(&mut *tx)
         .await
         .unwrap();
-    assert!(ci_runs::request_cancel(&mut tx, id).await.unwrap());
-    assert!(!ci_runs::request_cancel(&mut tx, id).await.unwrap());
+    assert!(ci_runs::request_cancel(&mut tx, id, None).await.unwrap());
+    assert!(!ci_runs::request_cancel(&mut tx, id, None).await.unwrap());
     let states: Vec<String> = sqlx::query_scalar("SELECT state FROM ci_jobs ORDER BY position")
         .fetch_all(&mut *tx)
         .await

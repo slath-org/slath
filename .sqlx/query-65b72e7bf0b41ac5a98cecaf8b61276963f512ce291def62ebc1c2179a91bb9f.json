@@ -1,0 +1,216 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,\n             an.name::text AS actor, r.trust, r.concurrency_group, r.state, r.error,\n             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n             r.started_at, r.finished_at\n         FROM workflow_runs r\n         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n         LEFT JOIN namespaces cn ON cn.id = c.namespace_id\n         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)\n             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)\n             AND ($5::text IS NULL OR r.state = $5)\n         ORDER BY r.number DESC OFFSET $6 LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workflow_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "ref",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "event",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "event"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "actor",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "trust",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "trust"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "concurrency_group",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "concurrency_group"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "cancel_requested_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "cancel_requested_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "cancel_requested_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "finished_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true,
+      false,
+      true,
+      true,
+      null,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "65b72e7bf0b41ac5a98cecaf8b61276963f512ce291def62ebc1c2179a91bb9f"
+}

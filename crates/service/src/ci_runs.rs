@@ -419,7 +419,7 @@ impl Services {
         }
         db::join_group(&mut *tx, run.id, &group.name).await?;
         for stopped in arrival.stopped {
-            if db::request_cancel(tx, stopped).await? {
+            if db::request_cancel(tx, stopped, None).await? {
                 continue_later(tx, stopped).await?;
             }
         }
@@ -621,7 +621,7 @@ enum Arrived {
 /// Ends a run that can't go on, with a status that says why. Jobs that no
 /// runner has yet are cancelled.
 async fn fail(tx: &mut sqlx::PgConnection, run: &Run, why: &str) -> Result<Vec<CiStatus>> {
-    db::request_cancel(tx, run.id).await?;
+    db::request_cancel(tx, run.id, None).await?;
     end(tx, run, "error", Some(why)).await?;
     let mut statuses = vec![problem(file_context(&run.workflow_path), why)];
     slath_db::statuses::insert_ci(tx, run.id, &statuses).await?;
