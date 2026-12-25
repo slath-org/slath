@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n             SELECT 1 FROM workflow_runs\n             WHERE repo_id = $1 AND finished_at IS NULL\n               AND workflow_path = $2 AND event = 'schedule'\n               AND (state <> 'awaiting_approval' OR commit_oid = $3)) AS \"any!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "any!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "567dc7e0bf4f463882b0b7c0a964e6dea908983b7cb5aa875ae3b879b6f7cd08"
+}

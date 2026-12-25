@@ -20,6 +20,7 @@ mod change_sources;
 mod ci_dispatch;
 mod ci_mr_runs;
 mod ci_runs;
+mod ci_schedules;
 mod code_browser;
 mod conditional_checks;
 mod content_trust;

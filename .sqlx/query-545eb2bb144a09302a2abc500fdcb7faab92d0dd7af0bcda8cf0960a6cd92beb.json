@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_schedules (repo_id, workflow_path, cron, next_at)\n         SELECT $1, path, cron, at\n         FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS n (path, cron, at)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "545eb2bb144a09302a2abc500fdcb7faab92d0dd7af0bcda8cf0960a6cd92beb"
+}

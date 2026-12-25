@@ -367,6 +367,25 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
             }
         });
     }
+    if state.config.ci.enabled {
+        // CI workflows on a schedule. Finding none costs one look into an
+        // index, so they start within seconds of their time.
+        let svc = state.services.clone();
+        let mut stop = stop_tx.subscribe();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
+            loop {
+                tokio::select! {
+                    _ = tick.tick() => {
+                        if let Err(e) = svc.start_due_schedules().await {
+                            tracing::warn!(error = %e, "starting scheduled workflows failed");
+                        }
+                    }
+                    _ = stop.changed() => return,
+                }
+            }
+        });
+    }
     {
         // Review reminders: every maintenance.review_reminder_interval (an
         // hour), for whatever has waited past one of its repository's ages.

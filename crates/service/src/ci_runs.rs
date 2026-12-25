@@ -92,6 +92,9 @@ impl Services {
         if job.payload.get("mr_id").is_some() {
             return self.run_mr_trigger(job).await;
         }
+        if job.payload.get("schedules").is_some() {
+            return self.run_schedule_trigger(job).await;
+        }
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
         let push: Option<Uuid> = text("push_id").and_then(|id| id.parse().ok());
@@ -133,6 +136,14 @@ impl Services {
             return Ok(());
         };
         let files = self.workflow_files(&repo, &commit).await?;
+        if full_ref.strip_prefix("refs/heads/") == Some(&repo.default_branch) {
+            let mentions = |file: &File| file.text.as_ref().is_ok_and(|t| t.contains("schedule"));
+            if files.iter().any(mentions)
+                || slath_db::ci_schedules::has_any(&self.pool, repo.id).await?
+            {
+                self.read_schedules(&repo).await?;
+            }
+        }
         if files.is_empty() {
             return Ok(());
         }

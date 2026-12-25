@@ -9,8 +9,7 @@ use crate::trigger::{Activity, Triggers};
 /// filters need for tens of thousands of files, and well under a second.
 const MAX_WORK: usize = 10_000_000;
 
-/// Something that happened in a repository. Times on a schedule aren't
-/// here, since each belongs to one workflow already.
+/// Something that happened in a repository.
 #[derive(Debug, Clone, Copy)]
 pub enum Event<'a> {
     PushedBranch {
@@ -31,6 +30,8 @@ pub enum Event<'a> {
     },
     /// Somebody starts a run by hand.
     Dispatch,
+    /// It's time for what a workflow has in `on.schedule`.
+    Schedule { cron: &'a str },
 }
 
 /// The files that an event changes.
@@ -94,6 +95,7 @@ impl Triggers {
                     && files.pass(on.paths.as_ref(), work)?
             }
             (Event::Dispatch, _, _) => self.dispatch.is_some(),
+            (Event::Schedule { cron }, _, _) => self.schedule.iter().any(|at| at.text == cron),
             _ => false,
         })
     }
@@ -211,6 +213,14 @@ mod tests {
     #[test]
     fn only_a_workflow_that_says_so_is_started_by_hand() {
         assert!(starts("workflow_dispatch", Event::Dispatch));
+        let on = "{push: , schedule: [{cron: '0  4 * * *'}, {cron: '0 5 * * *'}]}";
+        for (cron, expected) in [
+            ("0 4 * * *", true),
+            ("0 5 * * *", true),
+            ("0 6 * * *", false),
+        ] {
+            assert_eq!(starts(on, Event::Schedule { cron }), expected, "{cron}");
+        }
         assert!(!starts("[push, pull_request]", Event::Dispatch));
     }
 }

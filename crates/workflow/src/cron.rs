@@ -5,9 +5,15 @@
 /// The shortest time between two runs, in minutes.
 pub const MIN_INTERVAL: u32 = 5;
 
+/// The longest text of a schedule, in bytes: enough for a list of minutes
+/// and hours.
+const MAX_LEN: usize = 200;
+
 /// When a schedule is due. Each field is a set of numbers, one bit each.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cron {
+    /// As it was written, with single spaces.
+    pub text: String,
     minutes: u64,
     hours: u64,
     days: u64,
@@ -38,7 +44,14 @@ impl Cron {
         let [minute, hour, day, month, weekday] = fields[..] else {
             return Err("a schedule has five fields: minute, hour, day, month, weekday".into());
         };
+        let text = fields.join(" ");
+        if text.len() > MAX_LEN {
+            return Err(format!(
+                "a schedule can't have more than {MAX_LEN} characters"
+            ));
+        }
         let cron = Self {
+            text,
             minutes: field(minute, "minute", 0..=59, &[])?,
             hours: field(hour, "hour", 0..=23, &[])?,
             days: field(day, "day", 1..=31, &[])?,
@@ -55,12 +68,14 @@ impl Cron {
     }
 
     pub fn is_due(&self, at: Moment) -> bool {
-        let has = |set: u64, n: u32| n < 64 && set & (1 << n) != 0;
+        has(self.minutes, at.minute) && has(self.hours, at.hour) && self.is_due_on_day(at)
+    }
+
+    /// Whether it's due at some time of the moment's day.
+    pub fn is_due_on_day(&self, at: Moment) -> bool {
         let day = has(self.days, at.day);
         let weekday = has(self.weekdays, at.weekday);
-        has(self.minutes, at.minute)
-            && has(self.hours, at.hour)
-            && has(self.months, at.month)
+        has(self.months, at.month)
             && if self.either_day {
                 day || weekday
             } else {
@@ -81,6 +96,10 @@ impl Cron {
         };
         within.unwrap_or(60).min(across)
     }
+}
+
+fn has(set: u64, n: u32) -> bool {
+    n < 64 && set & (1 << n) != 0
 }
 
 /// `*`, `5`, `MON-FRI`, `*/15`, `10-50/20`, or several with commas.
@@ -177,6 +196,7 @@ mod tests {
             ("*/0 * * * *", "`*/0` isn't a valid minute"),
             ("0 +3 * * *", "`+3` isn't a valid hour"),
             ("0 , * * *", "`` isn't"),
+            (&format!("0 {}5 * * *", "5,".repeat(100)), "200 characters"),
         ] {
             let error = Cron::parse(cron).unwrap_err();
             assert!(error.contains(problem), "{cron}: {error}");

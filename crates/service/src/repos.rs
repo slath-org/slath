@@ -485,6 +485,9 @@ impl Services {
         slath_git::storage::set_head(&self.runner, &self.repo_path(a.repo.id), &head)
             .await
             .map_err(ServiceError::internal)?;
+        if branch != a.repo.default_branch {
+            self.queue_schedules(a.repo.id).await?;
+        }
         Ok(())
     }
 

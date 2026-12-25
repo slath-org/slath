@@ -111,6 +111,32 @@ impl Dispatch<'_> {
     }
 }
 
+/// The time that a workflow has in `on.schedule` has come. Nobody did it, so
+/// there's no `sender`.
+#[derive(Debug, Clone, Copy)]
+pub struct Scheduled<'a> {
+    pub place: Place<'a>,
+    /// The default branch.
+    pub full_ref: &'a str,
+    pub commit: &'a str,
+    /// The path of its file.
+    pub workflow: &'a str,
+    pub cron: &'a str,
+}
+
+impl Scheduled<'_> {
+    pub fn context(&self) -> Object {
+        let event = object([
+            ("schedule", self.cron.into()),
+            ("workflow", self.workflow.into()),
+            ("repository", self.place.repository()),
+        ]);
+        let mut context = self.place.context("schedule", event);
+        set_ref(&mut context, self.full_ref, self.commit);
+        context
+    }
+}
+
 /// The branch or tag that runs, for events that aren't of a merge request.
 fn set_ref(context: &mut Object, full_ref: &str, commit: &str) {
     let (kind, name) = match full_ref.strip_prefix("refs/tags/") {

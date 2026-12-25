@@ -70,6 +70,9 @@ impl Activity {
     }
 }
 
+/// The most times in `on.schedule`.
+const MAX_SCHEDULES: usize = 20;
+
 /// A value to give when starting a run by hand.
 #[derive(Debug, Clone)]
 pub struct Input {
@@ -182,9 +185,15 @@ impl Triggers {
                         continue;
                     };
                     match Cron::parse(text) {
+                        Ok(parsed) if self.schedule.contains(&parsed) => {}
                         Ok(parsed) => self.schedule.push(parsed),
                         Err(problem) => reader.error(cron.at, problem),
                     }
+                }
+                if self.schedule.len() > MAX_SCHEDULES {
+                    let message =
+                        format!("a workflow can't have more than {MAX_SCHEDULES} schedules");
+                    reader.error(node.at, message);
                 }
             }
         }
@@ -482,6 +491,15 @@ mod tests {
             (
                 "schedule: [{cron: '* * * * *'}]",
                 "1:19: error: a schedule can't run more often",
+            ),
+            (
+                &format!(
+                    "schedule: [{}]",
+                    (0..21)
+                        .map(|m| format!("{{cron: '{m} 0 * * *'}}, "))
+                        .collect::<String>()
+                ),
+                "1:11: error: a workflow can't have more than 20 schedules",
             ),
             (
                 "schedule: [{cron: '0 0 * * *', timezone: UTC}]",

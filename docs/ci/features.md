@@ -125,6 +125,9 @@ slath ci pin --from https://github.com
 - **Some actions are built in.** The runner brings its own checkout,
   cache, and artifact actions. Any version after `@` works and changes
   nothing.
+- **Schedules run the default branch**, and start nothing while the last
+  scheduled run of the same workflow hasn't finished. If the server was
+  off, what was due starts once. `github.actor` is empty.
 - **Whoever starts a workflow by hand doesn't vouch for the code.** On a
   branch that a bot pushed, the run waits for approval.
 - **Merge requests are `pull_request`.** `merge_request` means the same.
