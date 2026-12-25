@@ -16,6 +16,8 @@ name = "slath_runner_lib"
 [dependencies]
 aho-corasick.workspace = true
 base64.workspace = true
+slath-runner-protocol.workspace = true
+slath-workflow.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

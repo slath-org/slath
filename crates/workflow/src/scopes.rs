@@ -38,7 +38,7 @@ pub(crate) const JOB: Scope<'static> = Scope {
 };
 
 /// `env` of a job.
-pub(crate) const JOB_ENV: Scope<'static> = Scope {
+pub const JOB_ENV: Scope<'static> = Scope {
     contexts: &[
         "github", "slath", "inputs", "vars", "needs", "strategy", "matrix", "secrets",
     ],
@@ -46,7 +46,7 @@ pub(crate) const JOB_ENV: Scope<'static> = Scope {
 };
 
 /// Whatever is computed on the runner.
-pub(crate) const STEP: Scope<'static> = Scope {
+pub const STEP: Scope<'static> = Scope {
     contexts: &[
         "github", "slath", "inputs", "vars", "needs", "strategy", "matrix", "secrets", "env",
         "job", "runner", "steps",
@@ -56,7 +56,7 @@ pub(crate) const STEP: Scope<'static> = Scope {
 
 /// The `if` of a step. It can't see secrets, since what a condition asks
 /// for would show in the log.
-pub(crate) const STEP_IF: Scope<'static> = Scope {
+pub const STEP_IF: Scope<'static> = Scope {
     contexts: &[
         "github", "slath", "inputs", "vars", "needs", "strategy", "matrix", "env", "job", "runner",
         "steps",
