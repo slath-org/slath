@@ -194,7 +194,7 @@ fn conf_ci_05_a_broken_workflow_is_a_run_that_says_so() {
     git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
     assert_eq!(settled(&w.s), "1 a.yml heads/main trusted error");
     let error = w.s.db.query_one("SELECT error FROM workflow_runs");
-    assert!(error.starts_with("2:"), "{error}");
+    assert!(error.starts_with("Line 2: "), "{error}");
     let reports = |commit: &str| {
         w.s.db.query_one(&format!(
             "SELECT coalesce(string_agg(concat_ws(' ', context, state, description), E'\\n'

@@ -3,7 +3,7 @@
 //! Which workflows of a commit an event starts.
 
 use slath_workflow::event::Event;
-use slath_workflow::{Options, Severity, Workflow, parse};
+use slath_workflow::{Options, Problem, Severity, Workflow, parse};
 
 use crate::context::workflow_names;
 
@@ -80,7 +80,8 @@ pub fn workflow(text: &str, options: &Options) -> Result<Workflow, String> {
     parsed.workflow.ok_or_else(|| {
         let is_error = |severity| severity == Severity::Error;
         let errors = parsed.problems.iter().filter(|p| is_error(p.severity));
-        let mut lines: Vec<String> = errors.map(ToString::to_string).collect();
+        let line = |p: &Problem| format!("Line {}: {}", p.at.line, p.message);
+        let mut lines: Vec<String> = errors.map(line).collect();
         let more = lines.len().saturating_sub(MAX_LISTED);
         if more > 0 {
             lines.truncate(MAX_LISTED);
@@ -157,7 +158,7 @@ mod tests {
             .iter()
             .map(|s| s.workflow.as_ref().unwrap_err())
             .collect();
-        assert_eq!(errors[0], "2:1: error: `on` is already given in line 1");
+        assert_eq!(errors[0], "Line 2: `on` is already given in line 1");
         assert_eq!(errors[1], "the file is larger than 512 KiB");
         assert_eq!(errors[2].lines().count(), MAX_LISTED + 1);
         assert!(errors[2].ends_with("\nand 5 more"), "{}", errors[2]);
