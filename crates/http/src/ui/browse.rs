@@ -624,6 +624,7 @@ const LINE_HTML: usize = 130;
 const BLAME_HTML: usize = 1000;
 
 /// The room left in a page of limited size.
+#[derive(Clone, Copy)]
 struct Room(usize);
 
 impl Room {
@@ -639,22 +640,45 @@ impl Room {
     }
 }
 
-/// A file's lines, highlighted if that's quick and doesn't make the page
-/// too large.
-async fn source_lines(state: &AppState, path: String, text: &str) -> slath_markup::Highlighted {
-    let owned = text.to_owned();
-    let highlighted = tokio::time::timeout(
-        Duration::from_secs(2),
-        tokio::task::spawn_blocking(move || slath_markup::highlight(&path, &owned)),
-    )
-    .await;
-    if let Ok(Ok(h)) = highlighted {
-        let mut room = Room::new(state);
-        if h.lines.iter().all(|l| room.take(LINE_HTML + l.len())) {
-            return h;
-        }
+/// The most HTML that's made while other requests may have to wait.
+const HTML_AT_ONCE: usize = 256 * 1024;
+
+/// Makes the page of a file. For a large file this takes a while, so it
+/// takes its turn beside the threads that serve requests.
+async fn file_page(
+    state: &AppState,
+    html: usize,
+    page: impl FnOnce() -> Response + Send + 'static,
+) -> Result<Response, AppError> {
+    if html <= HTML_AT_ONCE {
+        return Ok(page());
     }
-    slath_markup::highlight("", text)
+    Ok(state.services.render_document(page).await?)
+}
+
+/// About how much HTML the lines of a file make.
+fn lines_html(text: &str) -> usize {
+    text.len() + LINE_HTML * text.bytes().filter(|b| *b == b'\n').count()
+}
+
+/// A file's lines highlighted, if that's quick.
+async fn highlighted(path: String, text: &str) -> Option<slath_markup::Highlighted> {
+    let text = text.to_owned();
+    let work = tokio::task::spawn_blocking(move || slath_markup::highlight(&path, &text));
+    let lines = tokio::time::timeout(Duration::from_secs(2), work).await;
+    lines.ok()?.ok()
+}
+
+/// The highlighted lines if there's room for all of them, otherwise the
+/// lines as they are.
+fn fitting(
+    lines: Option<slath_markup::Highlighted>,
+    text: &str,
+    mut room: Room,
+) -> slath_markup::Highlighted {
+    lines
+        .filter(|h| h.lines.iter().all(|l| room.take(LINE_HTML + l.len())))
+        .unwrap_or_else(|| slath_markup::highlight("", text))
 }
 
 fn cut_notice(shown: usize, of: usize) -> String {
@@ -709,6 +733,29 @@ impl BlobPage {
 
     fn blame_href(&self) -> String {
         self.raw_href.replacen("/raw/", "/blame/", 1)
+    }
+
+    /// Puts in as many of the file's lines as there's room for.
+    fn show(&mut self, h: slath_markup::Highlighted, mut room: Room) {
+        self.language = h.language;
+        self.line_count = h.lines.len();
+        self.lines = h
+            .lines
+            .into_iter()
+            .take_while(|l| room.take(LINE_HTML + l.len()))
+            .enumerate()
+            .map(|(i, html)| CodeLine {
+                no: i + 1,
+                html: MarkupHtml::from_markup(html),
+            })
+            .collect();
+        if self.lines.len() < self.line_count {
+            let cut = cut_notice(self.lines.len(), self.line_count);
+            self.notice = Some(match self.notice.take() {
+                Some(n) => format!("{n} {cut}"),
+                None => cut,
+            });
+        }
     }
 }
 
@@ -815,27 +862,14 @@ async fn blob(
                             }
                         }
                     }
-                    let h = source_lines(&state, path_str, &text).await;
-                    page.language = h.language;
-                    page.line_count = h.lines.len();
-                    let mut room = Room::new(&state);
-                    page.lines = h
-                        .lines
-                        .into_iter()
-                        .take_while(|l| room.take(LINE_HTML + l.len()))
-                        .enumerate()
-                        .map(|(i, html)| CodeLine {
-                            no: i + 1,
-                            html: MarkupHtml::from_markup(html),
-                        })
-                        .collect();
-                    if page.lines.len() < page.line_count {
-                        let cut = cut_notice(page.lines.len(), page.line_count);
-                        page.notice = Some(match page.notice {
-                            Some(n) => format!("{n} {cut}"),
-                            None => cut,
-                        });
-                    }
+                    let h = highlighted(path_str, &text).await;
+                    let room = Room::new(&state);
+                    let html = lines_html(&text);
+                    return file_page(&state, html, move || {
+                        page.show(fitting(h, &text, room), room);
+                        render(&page)
+                    })
+                    .await;
                 }
             }
         },
@@ -878,6 +912,66 @@ struct BlamePage {
     /// The lines shown, of `line_count`.
     rows: Vec<BlameRow>,
     line_count: usize,
+}
+
+impl BlamePage {
+    /// Puts in as many of the file's lines as there's room for, each run of
+    /// lines with its commit.
+    fn show(
+        &mut self,
+        htmls: Vec<String>,
+        blame: &browse::Blame,
+        accounts: &std::collections::HashMap<String, String>,
+        commits_at: &str,
+        mut room: Room,
+    ) {
+        let mut htmls = htmls.into_iter().peekable();
+        let n = blame.lines.len();
+        let mut i = 0;
+        while i < n {
+            let commit = blame.lines[i].commit.clone();
+            let info = blame.commits.get(&commit).cloned().unwrap_or_default();
+            // The subject is written twice when it's cut short, both escaped.
+            if !room.take(BLAME_HTML + 4 * (info.summary.len() + info.author_name.len())) {
+                break;
+            }
+            let mut lines = Vec::new();
+            for l in &blame.lines[i..] {
+                let len = htmls.peek().map_or(0, String::len);
+                if l.commit != commit || !room.take(LINE_HTML + len) {
+                    break;
+                }
+                lines.push(htmls.next().unwrap_or_default());
+            }
+            let span = lines.len();
+            if span == 0 {
+                break;
+            }
+            let author_account = accounts.get(commit.as_str()).cloned().unwrap_or_default();
+            for (j, html) in lines.into_iter().enumerate() {
+                self.rows.push(BlameRow {
+                    no: i + j + 1,
+                    html: MarkupHtml::from_markup(html),
+                    hunk: (j == 0).then(|| BlameHunk {
+                        href: format!("{commits_at}{}", commit.as_str()),
+                        oid: commit.as_str().to_owned(),
+                        summary: info.summary.clone(),
+                        author: info.author_name.clone(),
+                        author_account: author_account.clone(),
+                        when: time::OffsetDateTime::from_unix_timestamp(info.author_time)
+                            .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
+                            .into(),
+                        span,
+                    }),
+                });
+            }
+            i += span;
+        }
+        if self.rows.len() < n {
+            self.notice = Some(cut_notice(self.rows.len(), n));
+        }
+        self.line_count = n;
+    }
 }
 
 /// `GET /{ns}/{repo}/blame/{ref}/{path}`: who last changed each line. Git
@@ -956,7 +1050,7 @@ async fn blame(
         Err(e) => return Err(git_err(&e)),
     };
     let path_str = String::from_utf8_lossy(r.path.as_bytes()).into_owned();
-    let h = source_lines(&state, path_str, &text).await;
+    let h = highlighted(path_str, &text).await;
     let blamed: Vec<(&slath_git::ObjectId, &browse::BlameCommit)> = blame.commits.iter().collect();
     let idents: Vec<CommitIdent<'_>> = blamed
         .iter()
@@ -975,59 +1069,15 @@ async fn blame(
         .zip(people)
         .map(|((oid, _), p)| (oid.as_str().to_owned(), p.author))
         .collect();
-    let mut htmls = h.lines.into_iter().peekable();
-    let mut room = Room::new(&state);
-    let n = blame.lines.len();
-    let mut i = 0;
-    while i < n {
-        let commit = blame.lines[i].commit.clone();
-        let info = blame.commits.get(&commit).cloned().unwrap_or_default();
-        // The subject is written twice when it's cut short, both escaped.
-        if !room.take(BLAME_HTML + 4 * (info.summary.len() + info.author_name.len())) {
-            break;
-        }
-        let mut lines = Vec::new();
-        for l in &blame.lines[i..] {
-            let len = htmls.peek().map_or(0, String::len);
-            if l.commit != commit || !room.take(LINE_HTML + len) {
-                break;
-            }
-            lines.push(htmls.next().unwrap_or_default());
-        }
-        let span = lines.len();
-        if span == 0 {
-            break;
-        }
-        let author_account = accounts.get(commit.as_str()).cloned().unwrap_or_default();
-        for (j, html) in lines.into_iter().enumerate() {
-            page.rows.push(BlameRow {
-                no: i + j + 1,
-                html: MarkupHtml::from_markup(html),
-                hunk: (j == 0).then(|| BlameHunk {
-                    href: format!(
-                        "/{}/{}/commit/{}",
-                        a.repo.namespace,
-                        a.repo.name,
-                        commit.as_str()
-                    ),
-                    oid: commit.as_str().to_owned(),
-                    summary: info.summary.clone(),
-                    author: info.author_name.clone(),
-                    author_account: author_account.clone(),
-                    when: time::OffsetDateTime::from_unix_timestamp(info.author_time)
-                        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
-                        .into(),
-                    span,
-                }),
-            });
-        }
-        i += span;
-    }
-    if page.rows.len() < n {
-        page.notice = Some(cut_notice(page.rows.len(), n));
-    }
-    page.line_count = n;
-    Ok(render(&page))
+    let html = lines_html(&text) + BLAME_HTML * blame.commits.len();
+    let commits_at = format!("/{}/{}/commit/", a.repo.namespace, a.repo.name);
+    let room = Room::new(&state);
+    file_page(&state, html, move || {
+        let h = fitting(h, &text, room);
+        page.show(h.lines, &blame, &accounts, &commits_at, room);
+        render(&page)
+    })
+    .await
 }
 
 /// Content type for raw files: text, an allowlisted image (by its bytes),
