@@ -4375,6 +4375,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "slath-runner-protocol"
+version = "0.4.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "slath-workflow",
+]
+
+[[package]]
 name = "slath-service"
 version = "0.4.1"
 dependencies = [

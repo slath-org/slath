@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde::ser::{Serialize, Serializer};
 
 /// A value. Cloning is cheap: text, arrays, and objects are shared.
 #[derive(Debug, Clone)]
@@ -210,6 +211,25 @@ fn number_to_text(n: f64) -> String {
     }
 }
 
+/// Writes JSON, whole numbers without a decimal point.
+impl Serialize for Value {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Null => serializer.serialize_unit(),
+            Self::Bool(value) => serializer.serialize_bool(*value),
+            // Below 2^53 every whole number has a double of its own.
+            #[allow(clippy::cast_possible_truncation)]
+            Self::Number(n) if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 => {
+                serializer.serialize_i64(*n as i64)
+            }
+            Self::Number(n) => serializer.serialize_f64(*n),
+            Self::String(text) => serializer.serialize_str(text),
+            Self::Array(items) => serializer.collect_seq(items.iter()),
+            Self::Object(object) => serializer.collect_map(object.iter()),
+        }
+    }
+}
+
 /// Reads JSON, keeping the order of keys.
 impl<'de> Deserialize<'de> for Value {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -268,6 +288,26 @@ mod tests {
     fn json_keeps_the_order_of_keys_and_the_first_of_a_name() {
         let value: Value = serde_json::from_str(r#"{"b": 1, "a": [], "B": 2}"#).unwrap();
         assert_eq!(value.to_json(), "{\n  \"b\": 1,\n  \"a\": []\n}");
+        assert_eq!(serde_json::to_string(&value).unwrap(), r#"{"b":1,"a":[]}"#);
+    }
+
+    #[test]
+    fn a_written_value_reads_back_the_same() {
+        for json in [
+            r#"[null,true,-3,0.1,1e+21,"\u001b ü",{"a":{}}]"#,
+            "9007199254740991",
+            "9.007199254740992e+15",
+        ] {
+            let value: Value = serde_json::from_str(json).unwrap();
+            let written = serde_json::to_string(&value).unwrap();
+            let again: Value = serde_json::from_str(&written).unwrap();
+            assert_eq!(value.to_json(), again.to_json(), "{written}");
+        }
+        assert_eq!(
+            serde_json::to_string(&Value::Number(f64::NAN)).unwrap(),
+            "null"
+        );
+        assert_eq!(serde_json::to_string(&Value::Number(-0.0)).unwrap(), "0");
     }
 
     #[test]
