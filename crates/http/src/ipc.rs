@@ -276,10 +276,42 @@ async fn handle_conn(mut stream: UnixStream, ctx: &IpcContext) -> std::io::Resul
             return ssh_session(stream, ctx, &session).await;
         }
         // A hook's Git commands ride on its push's process limit permit.
-        Some(req) => slath_git::runner::for_hook(handle(req, ctx)).await,
+        Some(req) => {
+            let work = slath_git::runner::for_hook(handle(req, ctx));
+            keep_waiting(&mut stream, SIGN_OF_LIFE, work).await
+        }
         None => Response::deny("slath: malformed request"),
     };
     write_response(&mut stream, &response).await
+}
+
+/// How often a helper that waits hears that the server is still working.
+/// It gives up after [`proto::HOOK_TIMEOUT`] without a sign of life.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(1);
+/// How often at most, so that work that never ends can't hold a push
+/// forever. Longer than any check of a push may take by default.
+const MAX_SIGNS_OF_LIFE: usize = 600;
+
+/// Does the work for a request, and sends a space whenever `every` has
+/// passed. JSON may start with spaces, so they don't change the answer.
+/// Without them, a push whose checks take longer than the helper waits for
+/// one answer was refused, however often it was tried.
+async fn keep_waiting(
+    stream: &mut UnixStream,
+    every: Duration,
+    work: impl Future<Output = Response>,
+) -> Response {
+    let mut work = std::pin::pin!(work);
+    for _ in 0..MAX_SIGNS_OF_LIFE {
+        if let Ok(response) = tokio::time::timeout(every, &mut work).await {
+            return response;
+        }
+        // Nobody waits any more, but the work isn't left half done.
+        if stream.write_all(b" ").await.is_err() {
+            break;
+        }
+    }
+    work.await
 }
 
 async fn write_response(stream: &mut UnixStream, response: &Response) -> std::io::Result<()> {
@@ -570,6 +602,40 @@ mod tests {
     use super::*;
     use slath_core::authz::Subject;
     use slath_core::ids::RepoId;
+
+    /// A push can take longer to check than its hook waits for an answer.
+    #[tokio::test]
+    async fn a_helper_waits_as_long_as_the_server_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("s");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let patience = Duration::from_millis(500);
+        // Asks the server, which takes three times as long as that.
+        let ask = async |every: Duration| {
+            let socket = socket.clone();
+            let request = Request::PostReceive {
+                token: "t".into(),
+                updates: Vec::new(),
+            };
+            let helper = tokio::task::spawn_blocking(move || {
+                proto::call(&socket, &request, patience).map_err(|e| e.to_string())
+            });
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let work = async {
+                tokio::time::sleep(3 * patience).await;
+                Response::deny("because")
+            };
+            let response = keep_waiting(&mut stream, every, work).await;
+            let _ = write_response(&mut stream, &response).await;
+            helper.await.unwrap()
+        };
+        let answer = ask(patience / 10).await.unwrap();
+        assert!(!answer.allow);
+        assert_eq!(answer.messages, ["because"]);
+        // Silence still ends it, so a server that hangs refuses the push.
+        let error = ask(10 * patience).await.unwrap_err();
+        assert!(error.contains("answer in time"), "{error}");
+    }
 
     fn grant() -> PushGrant {
         PushGrant {
