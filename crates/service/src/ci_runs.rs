@@ -317,7 +317,11 @@ impl Services {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
-        contexts.insert("vars".to_owned(), Object::default().into());
+        let is_external = trigger.trust == Trust::External;
+        let repo = trigger.repo.id;
+        let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
+        let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
+        contexts.insert("vars".to_owned(), vars.collect::<Object>().into());
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let approval = self.approval_of(trigger).await?;
         let state = match (&start.workflow, trigger.trust) {

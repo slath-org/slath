@@ -37,6 +37,7 @@ mod ci_schedules;
 pub mod ci_settings;
 pub mod ci_tasks;
 mod ci_trust;
+pub mod ci_values;
 mod conflicts;
 pub mod context_records;
 pub mod cross_refs;

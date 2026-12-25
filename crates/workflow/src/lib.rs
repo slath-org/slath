@@ -21,6 +21,7 @@ mod problem;
 mod reader;
 pub mod schema;
 mod scopes;
+pub mod secrets;
 pub mod settings;
 pub mod step;
 pub mod strategy;

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_variables WHERE (repo_id = $1 OR org_id = $2) AND name = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "291241deca86f345412358020552ebdf0f378e499c8487641ab403098a30d5ef"
+}

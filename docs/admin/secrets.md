@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Secrets and the master key
 
 Slath stores passwords and access tokens only as hashes. Secrets it must be
-able to read again (two-factor seeds, webhook secrets, queued emails, the
-credentials of a running import, and later CI secrets) are encrypted with AES-256-GCM under a key derived from the **master key**
+able to read again (two-factor seeds, webhook secrets, CI secrets, queued
+emails, and the credentials of a running import) are encrypted with
+AES-256-GCM under a key derived from the **master key**
 (`secrets.master_key_file`). A database dump on its own contains no
 readable secret.
 
@@ -24,12 +25,12 @@ What the master key protects, and where each part is kept:
 ```mermaid
 flowchart TD
     accTitle: What the master key protects
-    accDescr: The master key file is never in the database or a backup. Keys derived from it sign forms, API cursors, and unsubscribe links, and encrypt the secrets in the database: two-factor seeds, webhook secrets, queued emails and import credentials, and the keys of context records. Each context record key encrypts the file of its record in the blob store.
+    accDescr: The master key file is never in the database or a backup. Keys derived from it sign forms, API cursors, and unsubscribe links, and encrypt the secrets in the database: two-factor seeds, webhook secrets, CI secrets, queued emails and import credentials, and the keys of context records. Each context record key encrypts the file of its record in the blob store.
 
     Key[Master key file, never in a backup] --> Sign[Signing keys for forms, API cursors, unsubscribe links]
     Key --> Enc[Encryption key derived from it]
     subgraph Db [Database]
-        Seeds[Two-factor seeds, webhook secrets]
+        Seeds[Two-factor seeds, webhook and CI secrets]
         Jobs[Queued emails, import credentials]
         RecKeys[Context record keys]
     end

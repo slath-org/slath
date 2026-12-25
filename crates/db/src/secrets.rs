@@ -41,6 +41,12 @@ pub const ENCRYPTED_COLUMNS: &[EncryptedColumn] = &[
         value: "payload_key_enc",
         key: "key_id",
     },
+    EncryptedColumn {
+        table: "ci_secrets",
+        id: "id",
+        value: "value_enc",
+        key: "key_id",
+    },
 ];
 
 /// One encrypted value.

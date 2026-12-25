@@ -444,6 +444,12 @@ pub struct Limits {
     pub ci_report_bytes: Bytes,
     /// How long a runner's request for a job waits until there is one.
     pub ci_task_wait: Dur,
+    /// The CI secrets of a repository or an organization, and as many
+    /// variables.
+    pub ci_values_per_owner: usize,
+    pub ci_secret_bytes: Bytes,
+    /// Each run keeps its variables, so they're small.
+    pub ci_variable_bytes: Bytes,
     /// Line annotations (findings) per commit status.
     pub status_annotations: usize,
     /// The longest message of one annotation.
@@ -585,6 +591,9 @@ impl Default for Limits {
             ci_output_bytes: Bytes(1024 * 1024),
             ci_report_bytes: Bytes(1024 * 1024),
             ci_task_wait: Dur::secs(30),
+            ci_values_per_owner: 100,
+            ci_secret_bytes: Bytes(48 * 1024),
+            ci_variable_bytes: Bytes(4 * 1024),
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),

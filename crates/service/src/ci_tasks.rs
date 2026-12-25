@@ -18,6 +18,7 @@ use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
 use crate::Services;
+use crate::ci_runs::continue_later;
 use crate::error::{Result, ServiceError};
 
 /// How often it looks although nobody has said that there's news, for
@@ -118,7 +119,33 @@ impl Services {
         if !db::assign(&mut *tx, job, runner.id, task, &hash).await? {
             return Ok(None);
         }
-        let job = db::assigned(&mut *tx, job).await?;
+        let id = job;
+        let job = db::assigned(&mut *tx, id).await?;
+        let trust = match job.trust.as_str() {
+            "trusted" => Trust::Trusted,
+            _ => Trust::External,
+        };
+        let secrets = match trust {
+            Trust::External => BTreeMap::new(),
+            Trust::Trusted => {
+                match self
+                    .secrets_for_job(&mut tx, job.repo_id, &job.payload)
+                    .await?
+                {
+                    Ok(secrets) => secrets,
+                    // Without it the job would do something else.
+                    Err(name) => {
+                        let why = format!("The secret {name} can't be read. Set it again.");
+                        let nothing = serde_json::json!({});
+                        db::finish(&mut tx, id, "error", Some(&why), &nothing).await?;
+                        continue_later(&mut tx, job.run_id).await?;
+                        tx.commit().await.map_err(ServiceError::internal)?;
+                        self.ci_news.spread();
+                        return Ok(None);
+                    }
+                }
+            }
+        };
         let limits = &self.config.limits;
         let limits = Limits {
             seconds: u64::try_from(job.timeout_minutes).unwrap_or(0) * 60,
@@ -128,13 +155,10 @@ impl Services {
         };
         let task = Task {
             id: task.to_string(),
-            trust: match job.trust.as_str() {
-                "trusted" => Trust::Trusted,
-                _ => Trust::External,
-            },
+            trust,
             job: serde_json::from_value(job.payload.clone()).map_err(ServiceError::internal)?,
             contexts: contexts(job)?,
-            secrets: BTreeMap::new(),
+            secrets,
             token: Secret::new(token.expose().as_str()),
             limits,
         };

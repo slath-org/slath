@@ -122,6 +122,7 @@ pub async fn assign(
 /// What a runner needs to know about a job.
 #[derive(Debug)]
 pub struct Assigned {
+    pub repo_id: RepoId,
     pub run_id: RunId,
     pub run_number: i32,
     pub workflow_name: String,
@@ -139,7 +140,7 @@ pub struct Assigned {
 
 pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, DbError> {
     let row = sqlx::query!(
-        r#"SELECT j.run_id, r.number, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
+        r#"SELECT j.repo_id, j.run_id, r.number, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
              j.payload, j.trust, j.timeout_minutes,
              (SELECT coalesce(jsonb_object_agg(n.key,
                   jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')
@@ -153,6 +154,7 @@ pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, 
     .fetch_one(exec)
     .await?;
     Ok(Assigned {
+        repo_id: RepoId::from_uuid(row.repo_id),
         run_id: RunId::from_uuid(row.run_id),
         run_number: row.number,
         workflow_name: row.workflow_name,
