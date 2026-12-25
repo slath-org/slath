@@ -29,7 +29,7 @@ else
 fi
 
 server_out="$(mktemp)"
-coproc SERVER { exec target/debug/slath-e2e-server >"$server_out"; }
+coproc SERVER { exec "${CARGO_TARGET_DIR:-target}/debug/slath-e2e-server" >"$server_out"; }
 cleanup() {
     exec {SERVER[1]}>&- 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true

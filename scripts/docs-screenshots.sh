@@ -41,7 +41,7 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     echo "docs-screenshots: not found: ${missing[*]} (see docs/dev/setup.md#screenshots)" >&2
     exit 1
 fi
-[[ -x target/debug/slath-docs-server ]] || {
+[[ -x "${CARGO_TARGET_DIR:-target}/debug/slath-docs-server" ]] || {
     echo "docs-screenshots: build first: cargo build --locked -p slath -p slath-tests --bins" >&2
     exit 1
 }
@@ -56,7 +56,7 @@ fi
 WORK="$(mktemp -d)"
 export WORK
 server_out="$WORK/server.out"
-coproc SERVER { exec target/debug/slath-docs-server >"$server_out"; }
+coproc SERVER { exec "${CARGO_TARGET_DIR:-target}/debug/slath-docs-server" >"$server_out"; }
 cleanup() {
     exec {SERVER[1]}>&- 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
