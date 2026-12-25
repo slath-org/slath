@@ -4,5 +4,6 @@
 #![forbid(unsafe_code)]
 
 pub mod context;
+pub mod github;
 pub mod progress;
 pub mod start;
