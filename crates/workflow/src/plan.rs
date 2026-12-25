@@ -1,0 +1,517 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! What becomes of a job once the jobs it needs have finished: whether it
+//! runs, how often, and with which settings.
+
+use std::collections::{BTreeMap, HashSet};
+
+use crate::expr::{Env, Error, Function, Object, Value};
+use crate::job::Job;
+use crate::matrix::label;
+use crate::reader::count;
+use crate::{Setting, Template, Workflow};
+
+/// How a job ended, as `needs.<id>.result` says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Success,
+    Failure,
+    Cancelled,
+    Skipped,
+}
+
+impl Outcome {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Failure => "failure",
+            Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+        }
+    }
+}
+
+/// A job of the workflow that has finished; with a matrix, all its jobs
+/// together.
+#[derive(Debug, Clone)]
+pub struct Finished {
+    pub outcome: Outcome,
+    pub outputs: Object,
+}
+
+/// How far a run is.
+#[derive(Debug, Clone, Default)]
+pub struct RunState {
+    /// The contexts of the whole run by name: `github`, `slath`, `inputs`,
+    /// and `vars`.
+    pub contexts: BTreeMap<String, Value>,
+    /// By the ID of the job.
+    pub finished: BTreeMap<String, Finished>,
+    pub is_cancelled: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum Plan {
+    /// Its `if` doesn't hold, or by default something before it didn't
+    /// succeed.
+    Skip,
+    Run {
+        /// More than one only with a matrix.
+        jobs: Vec<PlannedJob>,
+        /// Whether a failure cancels the others of the matrix.
+        fail_fast: bool,
+        max_parallel: Option<u32>,
+    },
+}
+
+/// One job as a runner will get it.
+#[derive(Debug, Clone)]
+pub struct PlannedJob {
+    /// No other job of the run has the same.
+    pub name: String,
+    /// The labels a runner must have, all of them.
+    pub labels: Vec<String>,
+    pub timeout_minutes: Option<u32>,
+    pub continue_on_error: bool,
+    pub concurrency: Option<Group>,
+    /// The contexts `matrix` and `strategy`.
+    pub matrix: Value,
+    pub strategy: Value,
+}
+
+/// Of the jobs in a group, one runs at a time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    pub cancel_in_progress: bool,
+}
+
+impl Workflow {
+    /// The jobs that haven't finished although all they need has, in the
+    /// order of the file.
+    pub fn ready<'w>(&'w self, state: &'w RunState) -> impl Iterator<Item = &'w Job> {
+        let is_finished = |id: &String| state.finished.contains_key(id);
+        self.jobs
+            .iter()
+            .filter(move |job| !is_finished(&job.id) && job.needs.iter().all(is_finished))
+    }
+
+    /// Decides about a job that's [`ready`](Self::ready). `names` are those
+    /// of the run's other jobs, and get the new ones.
+    pub fn plan(
+        &self,
+        job: &Job,
+        state: &RunState,
+        names: &mut HashSet<String>,
+    ) -> Result<Plan, Error> {
+        let mut env = JobEnv {
+            state,
+            before: self.before(job, state),
+            needs: needs(job, state),
+            matrix: Value::Null,
+            strategy: Value::Null,
+        };
+        if !env.holds(job)? {
+            return Ok(Plan::Skip);
+        }
+        let strategy = &job.strategy;
+        let combinations = strategy.combinations(&env).map_err(within("strategy"))?;
+        let fail_fast = env.boolean(&strategy.fail_fast, "fail-fast")?;
+        let max_parallel = env.count(strategy.max_parallel.as_ref(), "max-parallel")?;
+        let combinations = match combinations {
+            Some(found) => found.into_iter().map(Some).collect(),
+            None => vec![None],
+        };
+        let total = combinations.len();
+        let mut jobs = Vec::with_capacity(total);
+        for (index, combination) in combinations.into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)] // at most 256
+            let number = |n: usize| Value::Number(n as f64);
+            let parallel = max_parallel.map_or(number(total), |n| f64::from(n).into());
+            let entries = [
+                ("fail-fast", fail_fast.into()),
+                ("job-index", number(index)),
+                ("job-total", number(total)),
+                ("max-parallel", parallel),
+            ];
+            env.strategy = entries.into_iter().collect::<Object>().into();
+            let suffix = combination.as_ref().map(label).unwrap_or_default();
+            env.matrix = combination.map_or(Value::Null, Value::from);
+            jobs.push(env.planned(job, &suffix, names)?);
+        }
+        Ok(Plan::Run {
+            jobs,
+            fail_fast,
+            max_parallel,
+        })
+    }
+
+    /// The outcomes of all jobs that a job needs, and that those need.
+    fn before(&self, job: &Job, state: &RunState) -> Vec<Outcome> {
+        let mut known: HashSet<&str> = HashSet::new();
+        let mut open: Vec<&str> = job.needs.iter().map(String::as_str).collect();
+        while let Some(id) = open.pop() {
+            if known.insert(id) {
+                let job = self.jobs.iter().find(|job| job.id == id);
+                open.extend(job.iter().flat_map(|job| &job.needs).map(String::as_str));
+            }
+        }
+        let finished = known.iter().filter_map(|id| state.finished.get(*id));
+        finished.map(|job| job.outcome).collect()
+    }
+}
+
+/// The `needs` of a job.
+fn needs(job: &Job, state: &RunState) -> Value {
+    let needed = job.needs.iter().filter_map(|id| {
+        let job = state.finished.get(id)?;
+        let entries = [
+            ("result", job.outcome.name().into()),
+            ("outputs", job.outputs.clone().into()),
+        ];
+        Some((id.as_str(), entries.into_iter().collect::<Object>().into()))
+    });
+    needed.collect::<Object>().into()
+}
+
+fn within(what: &'static str) -> impl Fn(Error) -> Error {
+    move |error| Error {
+        message: format!("`{what}`: {}", error.message),
+        at: None,
+    }
+}
+
+fn problem(what: &'static str, message: &str) -> Error {
+    within(what)(Error {
+        message: message.to_owned(),
+        at: None,
+    })
+}
+
+struct JobEnv<'a> {
+    state: &'a RunState,
+    before: Vec<Outcome>,
+    needs: Value,
+    matrix: Value,
+    strategy: Value,
+}
+
+impl Env for JobEnv<'_> {
+    fn context(&self, name: &str) -> Value {
+        match name {
+            "needs" => self.needs.clone(),
+            "matrix" => self.matrix.clone(),
+            "strategy" => self.strategy.clone(),
+            _ => self
+                .state
+                .contexts
+                .get(name)
+                .cloned()
+                .unwrap_or(Value::Null),
+        }
+    }
+
+    /// As on GitHub, these look at all jobs before this one, not only at
+    /// those it names in `needs`.
+    fn call(&self, function: Function, _: &[Value]) -> Result<Value, String> {
+        let is_cancelled = self.state.is_cancelled;
+        Ok(match function {
+            Function::Success => {
+                !is_cancelled && self.before.iter().all(|o| *o == Outcome::Success)
+            }
+            Function::Failure => !is_cancelled && self.before.contains(&Outcome::Failure),
+            Function::Cancelled => is_cancelled,
+            Function::Always => true,
+            _ => return Err(format!("`{}` works only in steps", function.name())),
+        }
+        .into())
+    }
+}
+
+impl JobEnv<'_> {
+    fn holds(&self, job: &Job) -> Result<bool, Error> {
+        let succeeded = || {
+            self.call(Function::Success, &[])
+                .is_ok_and(|v| v.is_truthy())
+        };
+        match &job.condition {
+            Some(condition) if condition.checks_status || succeeded() => {
+                let value = condition.expr.evaluate(self).map_err(within("if"))?;
+                Ok(value.is_truthy())
+            }
+            Some(_) => Ok(false),
+            None => Ok(succeeded()),
+        }
+    }
+
+    fn planned(
+        &self,
+        job: &Job,
+        suffix: &str,
+        names: &mut HashSet<String>,
+    ) -> Result<PlannedJob, Error> {
+        let mut labels = Vec::new();
+        for label in &job.runs_on {
+            // An expression may give a list of labels.
+            match label.evaluate(self).map_err(within("runs-on"))? {
+                Value::Array(items) => labels.extend(items.iter().map(Value::to_text)),
+                value => labels.push(value.to_text()),
+            }
+        }
+        if labels.is_empty() || labels.iter().any(|label| label.trim().is_empty()) {
+            return Err(problem("runs-on", "a label is empty"));
+        }
+        let concurrency = match &job.concurrency {
+            None => None,
+            Some(concurrency) => {
+                let name = self.text(&concurrency.group, "concurrency")?;
+                if name.is_empty() {
+                    return Err(problem("concurrency", "the group is empty"));
+                }
+                let cancel = &concurrency.cancel_in_progress;
+                Some(Group {
+                    name,
+                    cancel_in_progress: self.boolean(cancel, "cancel-in-progress")?,
+                })
+            }
+        };
+        let is_tolerated = job.continue_on_error.as_ref();
+        Ok(PlannedJob {
+            name: unique(self.name(job, suffix)?, names),
+            labels: labels.iter().map(ToString::to_string).collect(),
+            timeout_minutes: self.count(job.timeout_minutes.as_ref(), "timeout-minutes")?,
+            continue_on_error: is_tolerated
+                .map_or(Ok(false), |s| self.boolean(s, "continue-on-error"))?,
+            concurrency,
+            matrix: self.matrix.clone(),
+            strategy: self.strategy.clone(),
+        })
+    }
+
+    /// The values of the matrix belong to the name, unless it's made of
+    /// expressions and so can name what matters itself.
+    fn name(&self, job: &Job, suffix: &str) -> Result<String, Error> {
+        let (name, is_fixed) = match &job.name {
+            Some(name) => (self.text(name, "name")?, name.fixed().is_some()),
+            None => (String::new(), true),
+        };
+        let name = if name.is_empty() { &job.id } else { &name };
+        Ok(if is_fixed && !suffix.is_empty() {
+            format!("{name} ({suffix})")
+        } else {
+            name.clone()
+        })
+    }
+
+    /// Text on one line.
+    fn text(&self, template: &Template, what: &'static str) -> Result<String, Error> {
+        let value = template.evaluate(self).map_err(within(what))?;
+        let text = value.to_text().replace(char::is_control, " ");
+        Ok(text.trim().to_owned())
+    }
+
+    fn boolean(&self, setting: &Setting<bool>, what: &'static str) -> Result<bool, Error> {
+        match setting {
+            Setting::Fixed(value) => Ok(*value),
+            Setting::Computed(expr) => match expr.evaluate(self).map_err(within(what))? {
+                Value::Bool(value) => Ok(value),
+                _ => Err(problem(what, "must be `true` or `false`")),
+            },
+        }
+    }
+
+    fn count(
+        &self,
+        setting: Option<&Setting<u32>>,
+        what: &'static str,
+    ) -> Result<Option<u32>, Error> {
+        match setting {
+            None => Ok(None),
+            Some(Setting::Fixed(value)) => Ok(Some(*value)),
+            Some(Setting::Computed(expr)) => {
+                let value = expr.evaluate(self).map_err(within(what))?;
+                let number = count(value.to_number());
+                let number =
+                    number.ok_or_else(|| problem(what, "must be a whole number from 1"))?;
+                Ok(Some(number))
+            }
+        }
+    }
+}
+
+/// Each job reports under its name, so with the same name one could hide
+/// the failure of another.
+fn unique(name: String, names: &mut HashSet<String>) -> String {
+    let mut candidate = name.clone();
+    let mut number = 1;
+    while !names.insert(candidate.clone()) {
+        number += 1;
+        candidate = format!("{name} #{number}");
+    }
+    candidate
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::{Options, parse};
+
+    fn workflow(jobs: &str) -> Workflow {
+        let parsed = parse(&format!("on: push\njobs:\n{jobs}"), &Options::default());
+        assert!(parsed.workflow.is_some(), "{:?}", parsed.problems);
+        parsed.workflow.unwrap()
+    }
+
+    fn value(json: &str) -> Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    /// Runs all jobs, with these outcomes instead of success, and lists
+    /// what each round started or skipped.
+    fn rounds(jobs: &str, outcomes: &[(&str, Outcome)], state: RunState) -> Vec<String> {
+        let (workflow, mut state) = (workflow(jobs), state);
+        let mut names = HashSet::new();
+        let mut rounds = Vec::new();
+        loop {
+            let mut round = Vec::new();
+            let mut finished = Vec::new();
+            for job in workflow.ready(&state) {
+                let outcome = match workflow.plan(job, &state, &mut names).unwrap() {
+                    Plan::Skip => {
+                        round.push(format!("-{}", job.id));
+                        Outcome::Skipped
+                    }
+                    Plan::Run { jobs, .. } => {
+                        round.extend(jobs.into_iter().map(|job| job.name));
+                        let known = outcomes.iter().find(|(id, _)| *id == job.id);
+                        known.map_or(Outcome::Success, |(_, outcome)| *outcome)
+                    }
+                };
+                let outputs = [("id", job.id.as_str().into())].into_iter().collect();
+                finished.push((job.id.clone(), Finished { outcome, outputs }));
+            }
+            if finished.is_empty() {
+                return rounds;
+            }
+            state.finished.extend(finished);
+            rounds.push(round.join(" | "));
+        }
+    }
+
+    const DIAMOND: &str = "
+  build: {runs-on: x, steps: [{run: x}]}
+  test:
+    needs: build
+    strategy: {matrix: {os: [a, b], v: [1, 2], exclude: [{os: b, v: 1}]}}
+    runs-on: '${{ matrix.os }}'
+    steps: [{run: x}]
+  lint: {needs: build, if: \"needs.build.outputs.id == 'build'\", runs-on: x, steps: [{run: x}]}
+  extra: {needs: build, if: \"github.ref == 'x'\", runs-on: x, steps: [{run: x}]}
+  report: {needs: [test, lint], if: always(), runs-on: x, steps: [{run: x}]}
+  alarm: {needs: [test, lint], if: failure(), runs-on: x, steps: [{run: x}]}
+  publish: {needs: [test, lint], runs-on: x, steps: [{run: x}]}
+";
+
+    #[test]
+    fn conf_ci_01_plan_runs_a_diamond_in_order() {
+        let success = rounds(DIAMOND, &[], RunState::default());
+        let tests = "test (a, 1) | test (a, 2) | test (b, 2) | lint | -extra";
+        assert_eq!(success, ["build", tests, "report | -alarm | publish"]);
+        let failure = rounds(DIAMOND, &[("test", Outcome::Failure)], RunState::default());
+        assert_eq!(failure, ["build", tests, "report | alarm | -publish"]);
+        // What fails at the start reaches everything behind it.
+        let early = rounds(DIAMOND, &[("build", Outcome::Failure)], RunState::default());
+        let skipped = "-test | -lint | -extra";
+        assert_eq!(early, ["build", skipped, "report | alarm | -publish"]);
+        let cancelled = RunState {
+            is_cancelled: true,
+            ..RunState::default()
+        };
+        let cancelled = rounds(DIAMOND, &[], cancelled);
+        assert_eq!(cancelled, ["-build", skipped, "report | -alarm | -publish"]);
+    }
+
+    fn planned(job: &str, contexts: &[(&str, &str)]) -> Result<Vec<PlannedJob>, String> {
+        let workflow = workflow(&format!("  a: {{steps: [{{run: x}}], {job}}}\n"));
+        let contexts = contexts.iter().map(|(k, v)| ((*k).to_owned(), value(v)));
+        let state = RunState {
+            contexts: contexts.collect(),
+            ..RunState::default()
+        };
+        let plan = workflow.plan(&workflow.jobs[0], &state, &mut HashSet::new());
+        match plan.map_err(|e| e.message)? {
+            Plan::Skip => Ok(Vec::new()),
+            Plan::Run { jobs, .. } => Ok(jobs),
+        }
+    }
+
+    #[test]
+    fn conf_ci_01_plan_computes_the_settings_of_each_job() {
+        let job = "runs-on: '${{ fromJSON(vars.LABELS) }}', \
+                   timeout-minutes: '${{ matrix.t }}', continue-on-error: '${{ matrix.t == 5 }}', \
+                   concurrency: {group: 'g-${{ github.ref }}', cancel-in-progress: true}, \
+                   strategy: {max-parallel: 1, matrix: {t: [5, 6]}}, \
+                   name: 'n ${{ strategy.job-index }}/${{ strategy.job-total }}'";
+        let contexts = [
+            ("vars", r#"{"LABELS": "[\"x\",\"y\"]"}"#),
+            ("github", r#"{"ref": "m"}"#),
+        ];
+        let jobs = planned(job, &contexts).unwrap();
+        let names: Vec<_> = jobs.iter().map(|job| job.name.as_str()).collect();
+        assert_eq!(names, ["n 0/2", "n 1/2"]);
+        assert_eq!(jobs[0].labels, ["x", "y"]);
+        assert_eq!(jobs[1].timeout_minutes, Some(6));
+        assert_eq!(
+            [jobs[0].continue_on_error, jobs[1].continue_on_error],
+            [true, false]
+        );
+        let group = Group {
+            name: "g-m".into(),
+            cancel_in_progress: true,
+        };
+        assert_eq!(jobs[0].concurrency, Some(group));
+        assert_eq!(jobs[1].matrix.to_json(), value(r#"{"t": 6}"#).to_json());
+    }
+
+    #[test]
+    fn conf_ci_01_plan_gives_every_job_a_name_of_its_own() {
+        let names = |job: &str| {
+            let jobs = planned(job, &[("github", r#"{"ref": "a\nb"}"#)]).unwrap();
+            jobs.into_iter().map(|job| job.name).collect::<Vec<_>>()
+        };
+        let matrix = "runs-on: x, strategy: {matrix: {v: [1, 2]}}";
+        assert_eq!(names(matrix), ["a (1)", "a (2)"]);
+        assert_eq!(names(&format!("name: T, {matrix}")), ["T (1)", "T (2)"]);
+        let computed = format!("name: 'T ${{{{ github.ref }}}}', {matrix}");
+        assert_eq!(names(&computed), ["T a b", "T a b #2"]);
+        assert_eq!(names("runs-on: x, name: \"${{ '' }}\""), ["a"]);
+    }
+
+    #[test]
+    fn what_cannot_be_computed_names_the_setting() {
+        for (job, message) in [
+            ("runs-on: '${{ vars.X }}'", "`runs-on`: a label is empty"),
+            (
+                "runs-on: x, timeout-minutes: '${{ vars.X }}'",
+                "`timeout-minutes`: must be",
+            ),
+            (
+                "runs-on: x, continue-on-error: '${{ vars.X }}'",
+                "`continue-on-error`: must be",
+            ),
+            (
+                "runs-on: x, concurrency: '${{ vars.X }}'",
+                "`concurrency`: the group is empty",
+            ),
+            (
+                "runs-on: x, strategy: {matrix: '${{ vars.X }}'}",
+                "`strategy`: `matrix` must be",
+            ),
+            (r#"runs-on: x, if: "fromJSON('{')""#, "`if`: "),
+        ] {
+            let error = planned(job, &[]).unwrap_err();
+            assert!(error.starts_with(message), "{job}: {error}");
+        }
+    }
+}

@@ -23,7 +23,7 @@ impl Value {
         !matches!(self, Self::Array(_) | Self::Object(_))
     }
 
-    pub(super) fn to_number(&self) -> f64 {
+    pub(crate) fn to_number(&self) -> f64 {
         match self {
             Self::Null => 0.0,
             Self::Bool(value) => f64::from(u8::from(*value)),
