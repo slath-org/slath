@@ -553,6 +553,7 @@ impl Services {
             state: state_of(run)?,
             ..Progress::default()
         };
+        db::stop_failed_matrices(&mut *tx, run.id).await?;
         let mut handed_out: HashMap<String, Vec<RunnerJob>> = HashMap::new();
         for job in db::runner_jobs(&mut *tx, run.id).await? {
             progress.names.insert(job.name.clone());

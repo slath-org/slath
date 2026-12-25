@@ -319,6 +319,60 @@ fn conf_ci_01_a_run_goes_on_when_its_jobs_end() {
     assert_eq!(outcomes, expected);
 }
 
+const MATRICES: &str = "\
+name: M
+on: push
+jobs:
+  fast: {runs-on: x, strategy: {matrix: {n: [1, 2, 3]}}, steps: [{run: x}]}
+  slow: {runs-on: x, strategy: {fail-fast: false, matrix: {n: [1, 2]}}, steps: [{run: x}]}
+  may:
+    runs-on: x
+    strategy: {matrix: {n: [1, 2]}}
+    continue-on-error: ${{ matrix.n == 1 }}
+    steps: [{run: x}]
+";
+
+#[test]
+fn conf_ci_01_a_failed_combination_stops_the_others_of_its_matrix() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[(".slath/workflows/m.yml", MATRICES)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    settled(&w.s);
+    let jobs = |key: &str| {
+        go_on(&w.s, 1);
+        settled(&w.s);
+        w.s.db.query_one(&format!(
+            "SELECT string_agg(state || CASE WHEN cancel_requested_at IS NULL THEN '' ELSE '!' END,
+                 ' ' ORDER BY position) FROM ci_jobs WHERE key = '{key}'"
+        ))
+    };
+    w.s.db.execute(
+        "UPDATE ci_jobs SET state = 'running', started_at = now() WHERE name = 'fast (2)'",
+    );
+    assert_eq!(jobs("fast"), "queued running queued");
+    w.s.db.execute(
+        "UPDATE ci_jobs SET state = 'failure', finished_at = now()
+         WHERE name IN ('fast (1)', 'slow (1)', 'may (1)')",
+    );
+    // A runner has the second one: it's told, and the job ends with it.
+    assert_eq!(jobs("fast"), "failure running! cancelled!");
+    assert_eq!(jobs("slow"), "failure queued");
+    assert_eq!(jobs("may"), "failure queued");
+    let outcomes = || {
+        w.s.db.query_one(
+            "SELECT string_agg(key || ' ' || coalesce(outcome, '-'), ', ' ORDER BY position)
+             FROM workflow_jobs",
+        )
+    };
+    assert_eq!(outcomes(), "fast -, slow -, may -");
+    end_jobs(&w.s, 1, "success", "{}");
+    settled(&w.s);
+    assert_eq!(outcomes(), "fast failure, slow failure, may success");
+}
+
 #[test]
 fn conf_ci_01_each_job_reports_a_status_that_nobody_can_replace() {
     let w = World::start_with(CONFIG);

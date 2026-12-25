@@ -420,6 +420,28 @@ pub async fn request_cancel(
     Ok(done.rows_affected() > 0)
 }
 
+/// Stops the other combinations of a matrix that is set to fail fast, once
+/// one has failed that mustn't: at once if no runner has them yet.
+pub async fn stop_failed_matrices(exec: impl PgExecutor<'_>, run: RunId) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_jobs c SET cancel_requested_at = now(),
+             state = CASE c.state WHEN 'queued' THEN 'cancelled' ELSE c.state END,
+             finished_at = CASE c.state WHEN 'queued' THEN now() END
+         FROM workflow_jobs j
+         WHERE j.run_id = $1 AND j.fail_fast AND j.outcome IS NULL
+           AND c.run_id = j.run_id AND c.key = j.key
+           AND c.state IN ('queued', 'running') AND c.cancel_requested_at IS NULL
+           AND EXISTS (
+               SELECT 1 FROM ci_jobs f
+               WHERE f.run_id = j.run_id AND f.key = j.key
+                 AND f.state IN ('failure', 'error') AND NOT f.continue_on_error)",
+        run.as_uuid()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// The run that waits for a group, if there is one.
 pub async fn waiting_in_group(
     exec: impl PgExecutor<'_>,

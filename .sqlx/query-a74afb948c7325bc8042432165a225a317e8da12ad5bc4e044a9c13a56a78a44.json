@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs c SET cancel_requested_at = now(),\n             state = CASE c.state WHEN 'queued' THEN 'cancelled' ELSE c.state END,\n             finished_at = CASE c.state WHEN 'queued' THEN now() END\n         FROM workflow_jobs j\n         WHERE j.run_id = $1 AND j.fail_fast AND j.outcome IS NULL\n           AND c.run_id = j.run_id AND c.key = j.key\n           AND c.state IN ('queued', 'running') AND c.cancel_requested_at IS NULL\n           AND EXISTS (\n               SELECT 1 FROM ci_jobs f\n               WHERE f.run_id = j.run_id AND f.key = j.key\n                 AND f.state IN ('failure', 'error') AND NOT f.continue_on_error)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a74afb948c7325bc8042432165a225a317e8da12ad5bc4e044a9c13a56a78a44"
+}
