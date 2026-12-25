@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET state = 'cancelled', finished_at = now()\n         WHERE run_id = $1 AND state IN ('waiting', 'queued')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b43a1adc889e7e6be9752330769084ed413714a5c70fc4985c9354f54081e44"
+}

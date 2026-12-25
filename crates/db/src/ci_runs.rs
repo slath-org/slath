@@ -62,7 +62,9 @@ pub struct NewJob {
     pub strategy: Value,
     pub continue_on_error: bool,
     pub timeout_minutes: i32,
+    /// With one, it waits until it's given its turn.
     pub concurrency_group: Option<String>,
+    pub cancel_in_progress: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -272,13 +274,15 @@ pub async fn queue(
     .await?;
     sqlx::query!(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
-             payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group)
+             payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
+             cancel_in_progress, state)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
              j.value->'payload', nullif(j.value->'matrix', 'null'), j.value->'strategy',
              (j.value->>'continue_on_error')::bool, (j.value->>'timeout_minutes')::int,
-             j.value->>'concurrency_group'
+             j.value->>'concurrency_group', (j.value->>'cancel_in_progress')::bool,
+             CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
          WHERE r.id = $1",
@@ -344,7 +348,9 @@ pub async fn lock_group(
 }
 
 /// The other runs of a group that haven't finished: at most one that runs
-/// and one that waits. The caller holds the group.
+/// and one that waits. The caller holds the group. Trusted and external
+/// runs never share one, or foreign code could cancel a deployment by
+/// naming its group.
 pub async fn others_in_group(
     exec: impl PgExecutor<'_>,
     run: RunId,
@@ -354,7 +360,7 @@ pub async fn others_in_group(
         r#"SELECT o.id, o.state,
              (o.triggered_at, o.number) > (r.triggered_at, r.number) AS "is_newer!"
          FROM workflow_runs r
-         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.id <> r.id
+         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.trust = r.trust AND o.id <> r.id
          WHERE r.id = $1 AND o.concurrency_group = $2 AND o.finished_at IS NULL"#,
         run.as_uuid(),
         group
@@ -412,7 +418,7 @@ pub async fn request_cancel(
     .await?;
     sqlx::query!(
         "UPDATE ci_jobs SET state = 'cancelled', finished_at = now()
-         WHERE run_id = $1 AND state = 'queued'",
+         WHERE run_id = $1 AND state IN ('waiting', 'queued')",
         run.as_uuid()
     )
     .execute(&mut *tx)
@@ -425,12 +431,12 @@ pub async fn request_cancel(
 pub async fn stop_failed_matrices(exec: impl PgExecutor<'_>, run: RunId) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE ci_jobs c SET cancel_requested_at = now(),
-             state = CASE c.state WHEN 'queued' THEN 'cancelled' ELSE c.state END,
-             finished_at = CASE c.state WHEN 'queued' THEN now() END
+             state = CASE c.state WHEN 'running' THEN c.state ELSE 'cancelled' END,
+             finished_at = CASE c.state WHEN 'running' THEN NULL ELSE now() END
          FROM workflow_jobs j
          WHERE j.run_id = $1 AND j.fail_fast AND j.outcome IS NULL
            AND c.run_id = j.run_id AND c.key = j.key
-           AND c.state IN ('queued', 'running') AND c.cancel_requested_at IS NULL
+           AND c.finished_at IS NULL AND c.cancel_requested_at IS NULL
            AND EXISTS (
                SELECT 1 FROM ci_jobs f
                WHERE f.run_id = j.run_id AND f.key = j.key
@@ -445,13 +451,14 @@ pub async fn stop_failed_matrices(exec: impl PgExecutor<'_>, run: RunId) -> Resu
 /// The run that waits for a group, if there is one.
 pub async fn waiting_in_group(
     exec: impl PgExecutor<'_>,
-    repo: RepoId,
+    (repo, trust): (RepoId, &str),
     group: &str,
 ) -> Result<Option<RunId>, DbError> {
     let waiting = sqlx::query_scalar!(
-        "SELECT id FROM workflow_runs WHERE repo_id = $1 AND concurrency_group = $2
-             AND state = 'waiting' AND finished_at IS NULL",
+        "SELECT id FROM workflow_runs WHERE repo_id = $1 AND trust = $2
+             AND concurrency_group = $3 AND state = 'waiting' AND finished_at IS NULL",
         repo.as_uuid(),
+        trust,
         group
     );
     Ok(waiting.fetch_optional(exec).await?.map(RunId::from_uuid))

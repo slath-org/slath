@@ -253,7 +253,7 @@ fn end_jobs(s: &TestServer, run: u32, state: &str, outputs: &str) {
     go_on(s, run);
 }
 
-fn go_on(s: &TestServer, run: u32) {
+pub(crate) fn go_on(s: &TestServer, run: u32) {
     s.db.execute(&format!(
         "INSERT INTO jobs (queue, kind, payload)
          SELECT 'default', 'workflow.continue', jsonb_build_object('run_id', id)

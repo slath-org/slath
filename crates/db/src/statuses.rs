@@ -126,7 +126,7 @@ pub async fn report_ci(
 ) -> Result<Vec<CiStatus>, DbError> {
     let changed = sqlx::query!(
         r#"UPDATE ci_jobs j SET reported = s.status
-           FROM (SELECT id, CASE WHEN state IN ('queued', 'running') THEN 'pending'
+           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'
                        WHEN state IN ('success', 'failure') THEN state
                        ELSE 'error' END AS status
                  FROM ci_jobs WHERE run_id = $1) s

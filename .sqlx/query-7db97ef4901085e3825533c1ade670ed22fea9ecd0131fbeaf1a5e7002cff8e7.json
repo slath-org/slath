@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET state = 'queued', queued_at = now()\n         WHERE id = $1 AND state = 'waiting'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7db97ef4901085e3825533c1ade670ed22fea9ecd0131fbeaf1a5e7002cff8e7"
+}

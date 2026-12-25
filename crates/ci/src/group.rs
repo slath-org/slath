@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What happens in a concurrency group when another run arrives. One runs
-//! and at most one waits, so a series of pushes never leaves a queue of
-//! outdated runs behind.
+//! What happens in a concurrency group when another run arrives, or a job
+//! with a group of its own. One runs and at most one waits, so a series of
+//! pushes never leaves a queue of outdated runs behind.
 
 /// Another run of the group that hasn't finished.
 #[derive(Debug, Clone, Copy)]
@@ -62,6 +62,68 @@ pub fn arrive<Id: Copy>(others: &[Other<Id>], cancel_in_progress: bool) -> Arriv
     arrival
 }
 
+/// A job of a group that hasn't finished.
+#[derive(Debug, Clone, Copy)]
+pub struct Member<Id, Run> {
+    pub id: Id,
+    /// Its run; a later one compares as greater.
+    pub run: Run,
+    /// Whether it has its turn: a runner has it, or can take it.
+    pub has_turn: bool,
+    /// Whether it has been asked to stop.
+    pub is_stopping: bool,
+    pub cancel_in_progress: bool,
+}
+
+/// What to do about the jobs of a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turns<Id> {
+    /// The one whose turn it is now.
+    pub next: Option<Id>,
+    /// Those that are cancelled: a newer one waits, or this one is asked
+    /// to make room.
+    pub stopped: Vec<Id>,
+}
+
+/// Decides about all jobs of a group, sorted by run and place in it. Asking
+/// again after nothing has changed changes nothing. As with runs, one has
+/// its turn and at most one waits, and a job of an older run never comes
+/// after one of a newer run.
+pub fn take_turns<Id: Copy, Run: Copy + Ord>(jobs: &[Member<Id, Run>]) -> Turns<Id> {
+    let mut turns = Turns {
+        next: None,
+        stopped: Vec::new(),
+    };
+    let current = jobs.iter().find(|job| job.has_turn);
+    let waiting: Vec<_> = jobs.iter().filter(|job| !job.has_turn).collect();
+    let Some(last) = waiting.last() else {
+        return turns;
+    };
+    let mut kept = waiting.len() - 1;
+    match current {
+        Some(current) if last.run < current.run => kept = waiting.len(),
+        Some(current) => {
+            if last.cancel_in_progress && !current.is_stopping {
+                turns.stopped.push(current.id);
+            }
+        }
+        None => {
+            // Jobs of one run come one after the other, as far as there's
+            // room: the first has its turn, the last waits.
+            let first = waiting.iter().position(|job| job.run == last.run);
+            let next = first.filter(|_| !last.cancel_in_progress).unwrap_or(kept);
+            turns.next = waiting.get(next).map(|job| job.id);
+            let others = waiting.iter().enumerate();
+            let others = others.filter(|(index, _)| *index != next && *index != kept);
+            turns.stopped.extend(others.map(|(_, job)| job.id));
+            return turns;
+        }
+    }
+    let replaced = waiting.iter().take(kept);
+    turns.stopped.extend(replaced.map(|job| job.id));
+    turns
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,5 +174,44 @@ mod tests {
                 assert_eq!(of(&[RUNNING, newer], cancel), expected);
             }
         }
+    }
+
+    /// Jobs as `<run><has turn: *, stopping: x, waits: .><cancels: !>`, named
+    /// by their place.
+    fn turns(jobs: &[&str]) -> (Option<usize>, Vec<usize>) {
+        let members = jobs.iter().enumerate().map(|(id, job)| Member {
+            id,
+            run: job.chars().next(),
+            has_turn: job.contains(['*', 'x']),
+            is_stopping: job.contains('x'),
+            cancel_in_progress: job.contains('!'),
+        });
+        let turns = take_turns(&members.collect::<Vec<_>>());
+        (turns.next, turns.stopped)
+    }
+
+    #[test]
+    fn conf_ci_01_jobs_of_a_group_take_turns() {
+        for (jobs, next, stopped) in [
+            (&["1."][..], Some(0), vec![]),
+            (&["1*"], None, vec![]),
+            (&["1*", "2."], None, vec![]),
+            (&["1*", "2.", "3."], None, vec![1]),
+            (&["1.", "2."], Some(1), vec![0]),
+            // An older run arrives after a newer one.
+            (&["1.", "2*"], None, vec![0]),
+            (&["1.", "2*", "3."], None, vec![0]),
+            // All combinations of a matrix.
+            (&["1.", "1.", "1."], Some(0), vec![1]),
+            (&["1*", "1.", "1."], None, vec![1]),
+            // The one that runs makes room, but the next waits until it has.
+            (&["1*", "2.!"], None, vec![0]),
+            (&["1x", "2.!"], None, vec![]),
+            (&["1x", "2.!", "3.!"], None, vec![1]),
+            (&["1.!", "1.!"], Some(1), vec![0]),
+        ] {
+            assert_eq!(turns(jobs), (next, stopped), "{jobs:?}");
+        }
+        assert_eq!(turns(&[]), (None, vec![]));
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN state IN ('queued', 'running') THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.state, s.status AS \"status!\"",
+  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.state, s.status AS \"status!\"",
   "describe": {
     "columns": [
       {
@@ -43,5 +43,5 @@
       null
     ]
   },
-  "hash": "840c11bd38d60ac013284f5ad80b97f77d14c93330b1b311c160a6ae9f8b257d"
+  "hash": "a6f07be29fa0b7b3a1e53ddf981a937f9fbc527e3f68b8f6ef0d9b92b952cb12"
 }

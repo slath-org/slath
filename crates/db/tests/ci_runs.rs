@@ -62,6 +62,7 @@ fn job(name: &str, context: &str) -> NewJob {
         continue_on_error: false,
         timeout_minutes: 60,
         concurrency_group: None,
+        cancel_in_progress: false,
     }
 }
 
@@ -255,7 +256,7 @@ async fn conf_ci_01_one_run_of_a_group_runs_and_one_waits(pool: PgPool) {
             .unwrap()
     );
     tx.commit().await.unwrap();
-    let next = ci_runs::waiting_in_group(&pool, repo, "deploy").await;
+    let next = ci_runs::waiting_in_group(&pool, (repo, "external"), "deploy").await;
     assert_eq!(next.unwrap(), Some(second));
     assert!(ci_runs::start(&pool, second).await.unwrap());
     ci_runs::join_group(&pool, late, "deploy").await.unwrap();

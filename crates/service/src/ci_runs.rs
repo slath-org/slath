@@ -33,6 +33,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Services;
+use crate::ci_job_groups::look_later;
 use crate::ci_trust::Trust;
 use crate::error::{Result, ServiceError};
 
@@ -604,6 +605,7 @@ impl Services {
             store(tx, run.id, &key, next).await?;
         }
         slath_db::statuses::insert_ci(tx, run.id, &statuses).await?;
+        look_later(tx, run.id).await?;
         // Also at the start, for example if no job's condition holds.
         if let Some(outcome) = progress.outcome(workflow) {
             end(tx, run, run_state(outcome), None).await?;
@@ -691,7 +693,7 @@ pub(crate) async fn end(
 ) -> Result<()> {
     db::finish(tx, run.id, state, error).await?;
     if let Some(group) = &run.concurrency_group
-        && let Some(next) = db::waiting_in_group(&mut *tx, run.repo_id, group).await?
+        && let Some(next) = db::waiting_in_group(&mut *tx, (run.repo_id, &run.trust), group).await?
     {
         continue_later(tx, next).await?;
     }
@@ -760,6 +762,10 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
                     strategy: serde_json::to_value(&planned.strategy)?,
                     continue_on_error: planned.continue_on_error,
                     timeout_minutes: planned.timeout_minutes.map_or(TIMEOUT_MINUTES, count),
+                    cancel_in_progress: planned
+                        .concurrency
+                        .as_ref()
+                        .is_some_and(|group| group.cancel_in_progress),
                     concurrency_group: planned.concurrency.map(|group| group.name),
                 })
             });

@@ -76,9 +76,9 @@ pub struct CiJob {
     /// Its ID in the file.
     pub id: String,
     pub needs: Vec<String>,
-    /// `blocked` (jobs it needs haven't finished), `queued`, `running`,
-    /// `success`, `failure`, `cancelled`, or `skipped`. With a matrix, of
-    /// all its tasks together.
+    /// `blocked` (jobs it needs haven't finished), `waiting` (for its
+    /// concurrency group), `queued`, `running`, `success`, `failure`,
+    /// `cancelled`, or `skipped`. With a matrix, of all its tasks together.
     pub state: String,
     /// Why its settings couldn't be computed.
     pub error: Option<String>,
@@ -94,7 +94,8 @@ pub struct CiTask {
     pub status_context: String,
     /// The runner must have all of them.
     pub labels: Vec<String>,
-    /// `queued`, `running`, `success`, `failure`, `cancelled`, or `error`.
+    /// `waiting` (for its concurrency group), `queued`, `running`, `success`,
+    /// `failure`, `cancelled`, or `error`.
     pub state: String,
     pub queued_at: String,
     pub started_at: Option<String>,
@@ -131,12 +132,17 @@ impl From<RunInfo> for CiRun {
 
 impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
     fn from((job, tasks): (JobInfo, Vec<TaskInfo>)) -> Self {
+        let any = |state: &str| tasks.iter().any(|task| task.state == state);
+        let all_wait = tasks
+            .iter()
+            .all(|t| t.state == "queued" || t.state == "waiting");
         let state = match job.outcome {
             Some(outcome) => outcome,
             None if tasks.is_empty() => "blocked".to_owned(),
             // Some have ended, or a runner has one.
-            None if tasks.iter().any(|task| task.state != "queued") => "running".to_owned(),
-            None => "queued".to_owned(),
+            None if !all_wait => "running".to_owned(),
+            None if any("queued") => "queued".to_owned(),
+            None => "waiting".to_owned(),
         };
         let task = |task: TaskInfo| CiTask {
             name: task.name,

@@ -16020,7 +16020,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`blocked` (jobs it needs haven't finished), `queued`, `running`,\n`success`, `failure`, `cancelled`, or `skipped`. With a matrix, of\nall its tasks together."
+            "description": "`blocked` (jobs it needs haven't finished), `waiting` (for its\nconcurrency group), `queued`, `running`, `success`, `failure`,\n`cancelled`, or `skipped`. With a matrix, of all its tasks together."
           },
           "tasks": {
             "type": "array",
@@ -16212,7 +16212,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`queued`, `running`, `success`, `failure`, `cancelled`, or `error`."
+            "description": "`waiting` (for its concurrency group), `queued`, `running`, `success`,\n`failure`, `cancelled`, or `error`."
           },
           "status_context": {
             "type": "string",

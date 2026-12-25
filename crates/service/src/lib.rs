@@ -27,6 +27,7 @@ pub mod change_briefs;
 pub mod change_sources;
 mod check_scope;
 pub mod ci_dispatch;
+mod ci_job_groups;
 mod ci_mr_runs;
 pub mod ci_run_access;
 pub mod ci_runs;

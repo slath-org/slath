@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id, o.state,\n             (o.triggered_at, o.number) > (r.triggered_at, r.number) AS \"is_newer!\"\n         FROM workflow_runs r\n         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.id <> r.id\n         WHERE r.id = $1 AND o.concurrency_group = $2 AND o.finished_at IS NULL",
+  "query": "SELECT o.id, o.state,\n             (o.triggered_at, o.number) > (r.triggered_at, r.number) AS \"is_newer!\"\n         FROM workflow_runs r\n         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.trust = r.trust AND o.id <> r.id\n         WHERE r.id = $1 AND o.concurrency_group = $2 AND o.finished_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -44,5 +44,5 @@
       null
     ]
   },
-  "hash": "1aec68d122858099d07625cbe6070c1ea1dc65489bc0e75f330f9610d5d2ca2b"
+  "hash": "fb2d6abd45e9f8d2cc4bdc581ece7882693d3662a2db20345e49408366fef2df"
 }
