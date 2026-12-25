@@ -180,6 +180,7 @@ impl Services {
             actor: None,
             mr: None,
             trust,
+            is_by_known_author: false,
             github,
             inputs: Object::default(),
         };

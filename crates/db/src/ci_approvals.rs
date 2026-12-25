@@ -59,6 +59,27 @@ pub async fn of_commit(
     }))
 }
 
+/// The author of a merge request, if the repository's settings approve what
+/// they push: a person whose merge requests have been merged there before.
+pub async fn known_author(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+) -> Result<Option<UserId>, DbError> {
+    let author = sqlx::query_scalar!(
+        "SELECT u.id FROM merge_requests m
+         JOIN repositories r ON r.id = m.repo_id
+         JOIN users u ON u.id = m.author_id AND u.kind = 'human' AND u.state = 'active'
+         WHERE m.id = $1 AND r.auto_approve_external_for = 'previous_contributors'
+             AND EXISTS (SELECT 1 FROM merge_requests o
+                 WHERE o.repo_id = m.repo_id AND o.author_id = u.id AND o.state = 'merged'
+                     AND o.id <> m.id)",
+        mr.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(author.map(UserId::from_uuid))
+}
+
 /// The runs of older revisions that still wait for approval.
 pub async fn outdated(
     exec: impl PgExecutor<'_>,

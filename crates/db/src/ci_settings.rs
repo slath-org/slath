@@ -22,16 +22,53 @@ pub async fn reads_github_workflows(
 }
 
 /// Returns whether that changed anything.
-pub async fn set_reads_github_workflows(
+/// A repository's settings of CI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    pub read_github_workflows: bool,
+    pub trust_bot_runs: bool,
+    /// `none` or `previous_contributors`.
+    pub auto_approve_external_for: String,
+}
+
+/// What to change; the rest stays.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Change<'a> {
+    pub read_github_workflows: Option<bool>,
+    pub trust_bot_runs: Option<bool>,
+    pub auto_approve_external_for: Option<&'a str>,
+}
+
+pub async fn get(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Option<Settings>, DbError> {
+    Ok(sqlx::query_as!(
+        Settings,
+        "SELECT read_github_workflows, trust_bot_runs, auto_approve_external_for
+         FROM repositories WHERE id = $1",
+        repo.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?)
+}
+
+/// Whether anything is different now.
+pub async fn set(
     exec: impl PgExecutor<'_>,
     repo: RepoId,
-    reads: bool,
+    change: Change<'_>,
 ) -> Result<bool, DbError> {
     let done = sqlx::query!(
-        "UPDATE repositories SET read_github_workflows = $2, updated_at = now()
-         WHERE id = $1 AND read_github_workflows <> $2",
+        "UPDATE repositories r SET read_github_workflows = n.reads, trust_bot_runs = n.trusts,
+             auto_approve_external_for = n.approves, updated_at = now()
+         FROM (SELECT id, coalesce($2, read_github_workflows) AS reads,
+                   coalesce($3, trust_bot_runs) AS trusts,
+                   coalesce($4, auto_approve_external_for) AS approves
+               FROM repositories WHERE id = $1) n
+         WHERE r.id = n.id AND (r.read_github_workflows, r.trust_bot_runs, r.auto_approve_external_for)
+             IS DISTINCT FROM (n.reads, n.trusts, n.approves)",
         repo.as_uuid(),
-        reads
+        change.read_github_workflows,
+        change.trust_bot_runs,
+        change.auto_approve_external_for
     )
     .execute(exec)
     .await?;

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT read_github_workflows, trust_bot_runs, auto_approve_external_for\n         FROM repositories WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "read_github_workflows",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "read_github_workflows"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "trust_bot_runs",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "trust_bot_runs"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "auto_approve_external_for",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "auto_approve_external_for"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8467584d45eb9f37c26d3518339453feeee2810ea1411a0d19346fcc3e2c5b07"
+}

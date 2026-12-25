@@ -16598,12 +16598,22 @@
       "CiSettings": {
         "type": "object",
         "required": [
-          "read_github_workflows"
+          "read_github_workflows",
+          "trust_bot_runs",
+          "auto_approve_external_for"
         ],
         "properties": {
+          "auto_approve_external_for": {
+            "type": "string",
+            "description": "Whose external runs start without approval: `none`, or\n`previous_contributors` for people of whom a merge request has been\nmerged before. They still get no secrets."
+          },
           "read_github_workflows": {
             "type": "boolean",
             "description": "Whether workflows are also read from `.github/workflows`. Off by\ndefault, so that a repository that comes from GitHub doesn't\nsuddenly run them."
+          },
+          "trust_bot_runs": {
+            "type": "boolean",
+            "description": "Whether what bots with write access push is trusted as what people\npush: it runs without approval and gets the secrets."
           }
         }
       },
@@ -23520,7 +23530,19 @@
         "type": "object",
         "description": "What's left out stays as it is.",
         "properties": {
+          "auto_approve_external_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "read_github_workflows": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "trust_bot_runs": {
             "type": [
               "boolean",
               "null"

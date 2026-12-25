@@ -42,7 +42,11 @@ fn conf_ci_11_github_workflows_run_only_if_the_repository_wants_it() {
     git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
     assert_eq!((runs().as_str(), schedules().as_str()), ("", "0"));
     let settings = w.api(&w.carol, "GET", "/ci/settings", None);
-    assert_eq!(settings.json(), json!({"read_github_workflows": false}));
+    let defaults = json!({
+        "read_github_workflows": false, "trust_bot_runs": false,
+        "auto_approve_external_for": "none",
+    });
+    assert_eq!(settings.json(), defaults);
 
     let set = |who: &str, on: bool| {
         let body = json!({"read_github_workflows": on});
@@ -59,7 +63,7 @@ fn conf_ci_11_github_workflows_run_only_if_the_repository_wants_it() {
     for _ in 0..2 {
         let r = set(&w.alice, true);
         assert_eq!(r.status, 200, "{}", r.body);
-        assert_eq!(r.json(), json!({"read_github_workflows": true}));
+        assert_eq!(r.json()["read_github_workflows"], true);
     }
     let audited = "SELECT count(*)::text FROM audit_events WHERE action = 'repo.ci_settings'";
     assert_eq!(

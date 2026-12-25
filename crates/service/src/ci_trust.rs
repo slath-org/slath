@@ -46,12 +46,21 @@ impl Services {
         (source, name): (RepoId, &[u8]),
         head: &str,
     ) -> Result<Trust> {
-        let pushers =
-            slath_db::refs::pushers_of_head(&self.pool, source, name, head, MAX_UPDATES).await?;
-        match pushers {
+        match self.pushers_of_head((source, name), head).await? {
             Some(pushers) => self.trust_of_people(repo, &pushers).await,
             None => Ok(Trust::External),
         }
+    }
+
+    /// Everyone who has had a part in the head of a branch or tag, if the
+    /// log tells.
+    pub(crate) async fn pushers_of_head(
+        &self,
+        (source, name): (RepoId, &[u8]),
+        head: &str,
+    ) -> Result<Option<Vec<Option<UserId>>>> {
+        let log = slath_db::refs::pushers_of_head(&self.pool, source, name, head, MAX_UPDATES);
+        Ok(log.await?)
     }
 
     /// Only people who may write now are trusted, and bots if the

@@ -5,8 +5,9 @@
 use serde_json::{Value, json};
 use slath_tests::server::GitClient;
 
-use crate::ci_mr_runs::{open_from_fork, update};
+use crate::ci_mr_runs::{open, open_from_fork, update};
 use crate::ci_runs::{CONFIG, commit, settled};
+use crate::fork_merge_requests::http_url;
 use crate::work_orders::{World, token};
 
 const CHECK: &str = "\
@@ -100,4 +101,70 @@ fn conf_ci_03_an_approval_counts_for_one_commit() {
         "5 waiting alice",
     ];
     assert_eq!(runs(&w), last);
+}
+
+#[test]
+fn conf_ci_03_settings_approve_known_contributors_and_trust_bots() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    let (dave, of_dave) = open_from_fork(&w, &git, &dir, &CHECK.replace("concurrency: one\n", ""));
+    let set = |who: &str, body: Value| w.api(who, "PATCH", "/ci/settings", Some(body)).status;
+    let known = json!({"auto_approve_external_for": "previous_contributors"});
+    assert_eq!(set(&w.bob, known.clone()), 403);
+    assert_eq!(
+        set(&w.alice, json!({"auto_approve_external_for": "all"})),
+        422
+    );
+    assert_eq!(set(&w.alice, known), 200);
+    // It's the first of Dave's, and whoever waits goes on waiting.
+    commit(&git, &dir, &[("a.txt", "a")]);
+    git.ok(&dir, &["push", "-q", &of_dave, "topic"]);
+    assert_eq!(runs(&w), ["1 cancelled -", "2 awaiting_approval -"]);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let body = json!({"method": "merge", "expected_head_oid": head});
+    let r = w.api(&w.alice, "POST", "/merge-requests/2/merge", Some(body));
+    assert!(r.status < 300, "{}", r.body);
+    let mut before = runs(&w);
+    let mut new = || {
+        let all = runs(&w);
+        let new = all[before.len()..].to_vec();
+        before = all;
+        new
+    };
+    // The next one starts by itself, but not what somebody else pushes.
+    git.ok(&dir, &["switch", "-qc", "next"]);
+    commit(&git, &dir, &[("b.txt", "b")]);
+    git.ok(&dir, &["push", "-q", &of_dave, "next"]);
+    let body = json!({"title": "Add b", "source_repo": "dave/demo", "source_branch": "next"});
+    open(&w, &dave, body);
+    let states = |all: Vec<String>| {
+        all.iter()
+            .map(|run| run[2..].to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(states(new()), ["running -"]);
+    let approved = "SELECT trust || ' ' || (approved_at IS NOT NULL) FROM workflow_runs
+                    ORDER BY number DESC LIMIT 1";
+    assert_eq!(w.s.db.query_one(approved), "external true");
+    let path = "/api/v1/repos/dave/demo/collaborators/carol";
+    let role = json!({"role": "write"});
+    let r = w.s.client().api("PUT", path, Some(&dave), Some(&role));
+    assert!(r.status < 300, "{}", r.body);
+    commit(&git, &dir, &[("c.txt", "c")]);
+    let of_carol = http_url(&w.s, &w.carol, "dave/demo");
+    git.ok(&dir, &["push", "-q", &of_carol, "next"]);
+    assert_eq!(states(new()), ["awaiting_approval -"]);
+
+    // A bot that may write counts as a person if the repository says so.
+    let as_agent = http_url(&w.s, &w.agent, "alice/demo");
+    for (trusts, state) in [(false, "awaiting_approval -"), (true, "running -")] {
+        assert_eq!(set(&w.alice, json!({"trust_bot_runs": trusts})), 200);
+        let branch = format!("agent-{trusts}");
+        commit(&git, &dir, &[("d.txt", &branch)]);
+        git.ok(&dir, &["push", "-q", &as_agent, &format!("HEAD:{branch}")]);
+        let body = json!({"title": branch, "source_branch": branch});
+        open(&w, &w.agent, body);
+        assert_eq!(states(new()), [state], "{trusts}");
+    }
 }

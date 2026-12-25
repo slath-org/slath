@@ -195,6 +195,8 @@ impl Services {
             actor: happened.actor,
             mr: Some((*m.id.as_uuid(), revision.seq)),
             trust,
+            is_by_known_author: trust == Trust::External
+                && self.is_by_known_author(&m, revision).await?,
             github,
             inputs: Object::default(),
         };

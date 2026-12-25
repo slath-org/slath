@@ -198,6 +198,7 @@ impl Services {
             actor: pusher,
             mr: None,
             trust,
+            is_by_known_author: false,
             github,
             inputs: Object::default(),
         };
@@ -764,6 +765,8 @@ pub(crate) struct Trigger<'a> {
     /// The merge request and its revision.
     pub mr: Option<(Uuid, i32)>,
     pub trust: Trust,
+    /// Whether the settings approve it, should it be external.
+    pub is_by_known_author: bool,
     pub github: Object,
     /// Given by whoever started it by hand, typed.
     pub inputs: Object,

@@ -129,6 +129,7 @@ impl Services {
             actor: Some(*by),
             mr: None,
             trust,
+            is_by_known_author: false,
             github,
             inputs,
         };

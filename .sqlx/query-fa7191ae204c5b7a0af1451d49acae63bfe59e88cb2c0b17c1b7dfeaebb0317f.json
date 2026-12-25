@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories r SET read_github_workflows = n.reads, trust_bot_runs = n.trusts,\n             auto_approve_external_for = n.approves, updated_at = now()\n         FROM (SELECT id, coalesce($2, read_github_workflows) AS reads,\n                   coalesce($3, trust_bot_runs) AS trusts,\n                   coalesce($4, auto_approve_external_for) AS approves\n               FROM repositories WHERE id = $1) n\n         WHERE r.id = n.id AND (r.read_github_workflows, r.trust_bot_runs, r.auto_approve_external_for)\n             IS DISTINCT FROM (n.reads, n.trusts, n.approves)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa7191ae204c5b7a0af1451d49acae63bfe59e88cb2c0b17c1b7dfeaebb0317f"
+}

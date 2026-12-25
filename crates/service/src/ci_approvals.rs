@@ -5,7 +5,7 @@
 
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::ci_approvals::{self as db, Approval};
-use slath_db::merge_requests::MergeRequest;
+use slath_db::merge_requests::{MergeRequest, Revision};
 
 use crate::Services;
 use crate::ci_run_access::RunDetails;
@@ -56,8 +56,30 @@ impl Services {
         if trigger.trust == Trust::Trusted {
             return Ok(None);
         }
+        if trigger.is_by_known_author {
+            return Ok(Some(Approval { by: None }));
+        }
         let commit = trigger.commit.as_str();
         Ok(db::of_commit(&self.pool, trigger.repo.id, commit).await?)
+    }
+
+    /// Whether the repository's settings approve this revision: it's by a
+    /// person who has contributed before, and nobody else had a part in it.
+    pub(crate) async fn is_by_known_author(
+        &self,
+        m: &MergeRequest,
+        revision: &Revision,
+    ) -> Result<bool> {
+        let Some(author) = db::known_author(&self.pool, m.id).await? else {
+            return Ok(false);
+        };
+        let Some(source) = m.source_repo_id else {
+            return Ok(false);
+        };
+        let pushers = self
+            .pushers_of_head((source, &m.source_ref), &revision.head_oid)
+            .await?;
+        Ok(pushers.is_some_and(|all| all.iter().all(|by| *by == Some(author))))
     }
 
     /// Runs that wait for approval of an older revision never get it, so

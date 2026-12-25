@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id FROM merge_requests m\n         JOIN repositories r ON r.id = m.repo_id\n         JOIN users u ON u.id = m.author_id AND u.kind = 'human' AND u.state = 'active'\n         WHERE m.id = $1 AND r.auto_approve_external_for = 'previous_contributors'\n             AND EXISTS (SELECT 1 FROM merge_requests o\n                 WHERE o.repo_id = m.repo_id AND o.author_id = u.id AND o.state = 'merged'\n                     AND o.id <> m.id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "04d4fdf2ee53310a369a373f6ab372dab53da66430bb18107097c2da0076e402"
+}

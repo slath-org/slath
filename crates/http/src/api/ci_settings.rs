@@ -7,6 +7,7 @@ use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use slath_db::ci_settings::Change;
 use utoipa::ToSchema;
 
 use super::{ApiSubject, ApiUser};
@@ -20,6 +21,23 @@ pub struct CiSettings {
     /// default, so that a repository that comes from GitHub doesn't
     /// suddenly run them.
     pub read_github_workflows: bool,
+    /// Whether what bots with write access push is trusted as what people
+    /// push: it runs without approval and gets the secrets.
+    pub trust_bot_runs: bool,
+    /// Whose external runs start without approval: `none`, or
+    /// `previous_contributors` for people of whom a merge request has been
+    /// merged before. They still get no secrets.
+    pub auto_approve_external_for: String,
+}
+
+impl From<slath_db::ci_settings::Settings> for CiSettings {
+    fn from(settings: slath_db::ci_settings::Settings) -> Self {
+        Self {
+            read_github_workflows: settings.read_github_workflows,
+            trust_bot_runs: settings.trust_bot_runs,
+            auto_approve_external_for: settings.auto_approve_external_for,
+        }
+    }
 }
 
 /// What's left out stays as it is.
@@ -27,6 +45,8 @@ pub struct CiSettings {
 #[serde(deny_unknown_fields)]
 pub struct UpdateCiSettings {
     pub read_github_workflows: Option<bool>,
+    pub trust_bot_runs: Option<bool>,
+    pub auto_approve_external_for: Option<String>,
 }
 
 /// A repository's CI settings.
@@ -38,9 +58,7 @@ pub async fn get_ci_settings(
     Path((ns, repo)): Path<(String, String)>,
 ) -> Result<Json<CiSettings>, AppError> {
     let settings = state.services.ci_settings(&s, &ns, &repo).await?;
-    Ok(Json(CiSettings {
-        read_github_workflows: settings.read_github_workflows,
-    }))
+    Ok(Json(settings.into()))
 }
 
 /// Changes a repository's CI settings (admins).
@@ -56,15 +74,14 @@ pub async fn update_ci_settings(
     let update: UpdateCiSettings =
         super::support::body_for(&state, &s, (&ns, &repo), action, update).await?;
     let services = &state.services;
-    if let Some(reads) = update.read_github_workflows {
-        services
-            .set_read_github_workflows(&s, (&ns, &repo), reads)
-            .await?;
-    }
+    let change = Change {
+        read_github_workflows: update.read_github_workflows,
+        trust_bot_runs: update.trust_bot_runs,
+        auto_approve_external_for: update.auto_approve_external_for.as_deref(),
+    };
+    services.set_ci_settings(&s, (&ns, &repo), change).await?;
     let settings = services.ci_settings(&s, &ns, &repo).await?;
-    Ok(Json(CiSettings {
-        read_github_workflows: settings.read_github_workflows,
-    }))
+    Ok(Json(settings.into()))
 }
 
 pub fn router() -> Router<AppState> {
