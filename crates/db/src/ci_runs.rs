@@ -448,6 +448,38 @@ pub async fn stop_failed_matrices(exec: impl PgExecutor<'_>, run: RunId) -> Resu
     Ok(())
 }
 
+/// Up to `most` runs, the oldest first, that have been open since `before`
+/// and that nothing will take any further: none of their jobs is left for a
+/// runner, or they or a job of theirs wait for a group that is free.
+pub async fn stuck(
+    exec: impl PgExecutor<'_>,
+    before: OffsetDateTime,
+    most: i64,
+) -> Result<Vec<RunId>, DbError> {
+    let ids = sqlx::query_scalar!(
+        "SELECT r.id FROM workflow_runs r
+         WHERE r.finished_at IS NULL AND r.created_at < $1 AND CASE r.state
+             WHEN 'running' THEN NOT EXISTS (
+                 SELECT 1 FROM ci_jobs c WHERE c.run_id = r.id AND (
+                     c.state IN ('queued', 'running') OR c.state = 'waiting' AND EXISTS (
+                         SELECT 1 FROM ci_jobs o
+                         WHERE o.repo_id = c.repo_id AND o.trust = c.trust
+                           AND o.concurrency_group = c.concurrency_group
+                           AND o.finished_at IS NULL AND o.state <> 'waiting')))
+             WHEN 'waiting' THEN NOT EXISTS (
+                 SELECT 1 FROM workflow_runs o
+                 WHERE o.repo_id = r.repo_id AND o.trust = r.trust AND o.state = 'running'
+                   AND o.concurrency_group = r.concurrency_group AND o.finished_at IS NULL)
+             ELSE false END
+         ORDER BY r.created_at LIMIT $2",
+        before,
+        most
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(ids.into_iter().map(RunId::from_uuid).collect())
+}
+
 /// The run that waits for a group, if there is one.
 pub async fn waiting_in_group(
     exec: impl PgExecutor<'_>,

@@ -488,6 +488,24 @@ impl Services {
         self.announce(run.repo_id, &run.commit_oid, &reported).await
     }
 
+    /// Wakes runs that would stay open forever, since the job that was to
+    /// take them further failed too often, for example while the disk was
+    /// full. Run periodically; returns how many there were.
+    pub async fn wake_stuck_runs(&self) -> Result<usize> {
+        if !self.config.ci.enabled {
+            return Ok(0);
+        }
+        // Anything younger may still be on its way.
+        let before = OffsetDateTime::now_utc() - time::Duration::minutes(10);
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let stuck = db::stuck(&mut *tx, before, 500).await?;
+        for run in &stuck {
+            continue_later(&mut tx, *run).await?;
+        }
+        tx.commit().await.map_err(ServiceError::internal)?;
+        Ok(stuck.len())
+    }
+
     /// Tells those who wait for statuses about new ones.
     async fn announce(&self, repo: RepoId, commit: &str, statuses: &[CiStatus]) -> Result<()> {
         if statuses.is_empty() {

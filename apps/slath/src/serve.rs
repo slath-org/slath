@@ -374,6 +374,7 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
         let mut stop = stop_tx.subscribe();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
+            let mut sweep = tokio::time::interval(std::time::Duration::from_secs(600));
             loop {
                 tokio::select! {
                     _ = tick.tick() => {
@@ -381,6 +382,11 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                             tracing::warn!(error = %e, "starting scheduled workflows failed");
                         }
                     }
+                    _ = sweep.tick() => match svc.wake_stuck_runs().await {
+                        Ok(n) if n > 0 => tracing::warn!(runs = n, "woke CI runs that were stuck"),
+                        Ok(_) => {}
+                        Err(e) => tracing::warn!(error = %e, "waking stuck CI runs failed"),
+                    },
                     _ = stop.changed() => return,
                 }
             }

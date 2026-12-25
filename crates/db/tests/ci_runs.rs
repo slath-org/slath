@@ -295,3 +295,65 @@ async fn a_run_that_should_stop_hands_out_no_more_jobs(pool: PgPool) {
     assert!(run.cancel_requested_at.is_some());
     assert_eq!(run.state, "running");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn runs_that_nothing_takes_further_are_found(pool: PgPool) {
+    let repo = repository(&pool).await;
+    let none = json!({});
+    let mut runs = Vec::new();
+    for (trigger, state) in [
+        ("holds", "running"),
+        ("waits", "waiting"),
+        ("idle", "running"),
+        ("approval", "awaiting_approval"),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        let new = NewRun {
+            state,
+            ..run(repo, trigger, "a.yml", &none)
+        };
+        let jobs = [NewFileJob {
+            key: "build",
+            needs: &[],
+        }];
+        let (id, _) = ci_runs::insert(&mut tx, &new, &jobs)
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        runs.push(id);
+    }
+    let [holds, waits, idle, _] = runs[..] else {
+        panic!("four runs");
+    };
+    ci_runs::join_group(&pool, holds, "deploy").await.unwrap();
+    ci_runs::join_group(&pool, waits, "deploy").await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    ci_runs::queue(
+        &mut tx,
+        holds,
+        "build",
+        (true, None),
+        &[job("build", "ci/a")],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let later = OffsetDateTime::now_utc() + time::Duration::hours(1);
+    let stuck = async |before| ci_runs::stuck(&pool, before, 10).await.unwrap();
+    assert_eq!(stuck(later).await, [idle]);
+    assert_eq!(stuck(OffsetDateTime::UNIX_EPOCH).await, []);
+    // Its last job has ended, but nobody has looked.
+    sqlx::query("UPDATE ci_jobs SET state = 'success', finished_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stuck(later).await, [holds, idle]);
+    let mut tx = pool.begin().await.unwrap();
+    ci_runs::finish(&mut tx, holds, "success", None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(stuck(later).await, [waits, idle]);
+}
