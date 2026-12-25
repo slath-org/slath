@@ -332,6 +332,8 @@ pub enum Action {
     CiApproveExternalRun,
     CiRerun,
     CiCancel,
+    /// Starting a workflow by hand.
+    CiDispatch,
     LabelsManage,
     MilestonesManage,
     ProtectionManage,
@@ -388,6 +390,7 @@ impl Action {
         Self::CiApproveExternalRun,
         Self::CiRerun,
         Self::CiCancel,
+        Self::CiDispatch,
         Self::LabelsManage,
         Self::MilestonesManage,
         Self::ProtectionManage,
@@ -440,6 +443,7 @@ impl Action {
             Self::CiApproveExternalRun => "ci.approve_external_run",
             Self::CiRerun => "ci.rerun",
             Self::CiCancel => "ci.cancel",
+            Self::CiDispatch => "ci.dispatch",
             Self::LabelsManage => "labels.manage",
             Self::MilestonesManage => "milestones.manage",
             Self::ProtectionManage => "protection.manage",
@@ -586,6 +590,7 @@ impl Action {
             | A::CiApproveExternalRun
             | A::CiRerun
             | A::CiCancel
+            | A::CiDispatch
             | A::WorkOrderCreate
             | A::WorkOrderStop
             | A::WorkOrderPlan => Needs::Role(Role::Write),

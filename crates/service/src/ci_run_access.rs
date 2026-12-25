@@ -10,6 +10,7 @@ use slath_db::ci_runs::{self as db, JobInfo, RunFilter, RunInfo, TaskInfo};
 use slath_git::ObjectId;
 
 use crate::Services;
+use crate::ci_dispatch::full_name;
 use crate::ci_runs::{continue_later, end};
 use crate::error::{Result, ServiceError};
 
@@ -63,13 +64,8 @@ impl Services {
         let commit = commit.map_err(|_| {
             ServiceError::invalid("commit", "invalid", "Give the full ID of a commit.")
         })?;
-        let ref_name = query.ref_name.as_ref().map(|name| {
-            if name.starts_with("refs/") {
-                name.clone()
-            } else {
-                format!("refs/heads/{name}")
-            }
-        });
+        let ref_name = query.ref_name.as_deref();
+        let ref_name = ref_name.map(|name| full_name(Some(name), &a.repo.default_branch));
         let filter = RunFilter {
             number: None,
             commit_oid: commit.as_ref().map(ObjectId::as_str),

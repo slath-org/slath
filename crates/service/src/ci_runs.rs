@@ -187,6 +187,7 @@ impl Services {
             mr: None,
             trust,
             github,
+            inputs: Object::default(),
         };
         for start in started {
             self.start_run(&trigger, start).await?;
@@ -291,11 +292,15 @@ impl Services {
     }
 
     /// Creates a run, unless this trigger has already created it, and
-    /// queues its first jobs if it may run.
-    pub(crate) async fn start_run(&self, trigger: &Trigger<'_>, start: Start) -> Result<()> {
+    /// queues its first jobs if it may run. Returns the number of a new one.
+    pub(crate) async fn start_run(
+        &self,
+        trigger: &Trigger<'_>,
+        start: Start,
+    ) -> Result<Option<i32>> {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
-        contexts.insert("inputs".to_owned(), Object::default().into());
+        contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
         contexts.insert("vars".to_owned(), Object::default().into());
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let state = match (&start.workflow, trigger.trust) {
@@ -330,8 +335,8 @@ impl Services {
             error: start.workflow.as_ref().err().map(String::as_str),
         };
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let Some((run, _)) = db::insert(&mut tx, &new, &jobs).await? else {
-            return Ok(());
+        let Some((run, number)) = db::insert(&mut tx, &new, &jobs).await? else {
+            return Ok(None);
         };
         let reported = match &start.workflow {
             Ok(workflow) if state == "waiting" => match db::lock(&mut tx, run).await? {
@@ -364,7 +369,8 @@ impl Services {
         .map_err(ServiceError::internal)?;
         tx.commit().await.map_err(ServiceError::internal)?;
         self.announce(trigger.repo.id, trigger.commit.as_str(), &reported)
-            .await
+            .await?;
+        Ok(Some(number))
     }
 
     /// Puts a run that may run into the group that its workflow names, if
@@ -702,6 +708,8 @@ pub(crate) struct Trigger<'a> {
     pub mr: Option<(Uuid, i32)>,
     pub trust: Trust,
     pub github: Object,
+    /// Given by whoever started it by hand, typed.
+    pub inputs: Object,
 }
 
 /// Whether a workflow may depend on which files changed. Finding out costs
@@ -714,7 +722,7 @@ pub(crate) fn asks_for_paths(files: &[File]) -> bool {
 /// Branches and tags do, but not the branches that show the merge requests
 /// of forks: a maintainer who pushes there would run foreign code as their
 /// own, with the repository's secrets.
-fn starts_workflows(name: &[u8]) -> bool {
+pub(crate) fn starts_workflows(name: &[u8]) -> bool {
     (name.starts_with(b"refs/heads/") && !name.starts_with(MR_BRANCH_PREFIX))
         || name.starts_with(b"refs/tags/")
 }

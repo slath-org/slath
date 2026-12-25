@@ -63,13 +63,6 @@ pub struct Push<'a> {
 impl Push<'_> {
     /// What's the same for all workflows that the push starts.
     pub fn context(&self) -> Object {
-        let (kind, name) = match self.full_ref.strip_prefix("refs/tags/") {
-            Some(name) => ("tag", name),
-            None => {
-                let name = self.full_ref.strip_prefix("refs/heads/");
-                ("branch", name.unwrap_or(self.full_ref))
-            }
-        };
         let event = object([
             ("ref", self.full_ref.into()),
             ("before", self.before.into()),
@@ -81,15 +74,59 @@ impl Push<'_> {
             ("sender", login(self.place.actor)),
         ]);
         let mut context = self.place.context("push", event);
-        context.set("sha", self.commit.into());
-        context.set("ref", self.full_ref.into());
-        context.set("ref_name", name.into());
-        context.set("ref_type", kind.into());
-        // Only merge requests have them.
-        context.set("head_ref", "".into());
-        context.set("base_ref", "".into());
+        set_ref(&mut context, self.full_ref, self.commit);
         context
     }
+}
+
+/// Somebody who starts a workflow by hand.
+#[derive(Debug, Clone, Copy)]
+pub struct Dispatch<'a> {
+    pub place: Place<'a>,
+    /// `refs/heads/…` or `refs/tags/…`.
+    pub full_ref: &'a str,
+    pub commit: &'a str,
+    /// The path of its file.
+    pub workflow: &'a str,
+    /// Its inputs, typed. The event has them as text.
+    pub inputs: &'a Object,
+}
+
+impl Dispatch<'_> {
+    pub fn context(&self) -> Object {
+        let inputs = self.inputs.iter();
+        let inputs: Object = inputs
+            .map(|(name, value)| (name, Value::from(&*value.to_text())))
+            .collect();
+        let event = object([
+            ("ref", self.full_ref.into()),
+            ("workflow", self.workflow.into()),
+            ("inputs", inputs.into()),
+            ("repository", self.place.repository()),
+            ("sender", login(self.place.actor)),
+        ]);
+        let mut context = self.place.context("workflow_dispatch", event);
+        set_ref(&mut context, self.full_ref, self.commit);
+        context
+    }
+}
+
+/// The branch or tag that runs, for events that aren't of a merge request.
+fn set_ref(context: &mut Object, full_ref: &str, commit: &str) {
+    let (kind, name) = match full_ref.strip_prefix("refs/tags/") {
+        Some(name) => ("tag", name),
+        None => {
+            let name = full_ref.strip_prefix("refs/heads/");
+            ("branch", name.unwrap_or(full_ref))
+        }
+    };
+    context.set("sha", commit.into());
+    context.set("ref", full_ref.into());
+    context.set("ref_name", name.into());
+    context.set("ref_type", kind.into());
+    // Only merge requests have them.
+    context.set("head_ref", "".into());
+    context.set("base_ref", "".into());
 }
 
 /// One side of a merge request.
@@ -238,6 +275,38 @@ mod tests {
             ..push
         };
         assert_eq!(read(&tag.context(), "ref_type"), "tag");
+    }
+
+    #[test]
+    fn conf_ci_10_a_start_by_hand_looks_as_on_github() {
+        let inputs: Object = [("Dry", true.into()), ("count", 3.0.into())]
+            .into_iter()
+            .collect();
+        let dispatch = Dispatch {
+            place: PLACE,
+            full_ref: "refs/tags/v1",
+            commit: "abcd",
+            workflow: ".slath/workflows/release.yml",
+            inputs: &inputs,
+        };
+        let context = dispatch.context();
+        for (path, expected) in [
+            ("event_name", "workflow_dispatch"),
+            ("sha", "abcd"),
+            ("ref_name", "v1"),
+            ("ref_type", "tag"),
+            ("actor", "alice"),
+            ("event.workflow", ".slath/workflows/release.yml"),
+            ("event.inputs.Dry", "true"),
+            ("event.inputs.count", "3"),
+        ] {
+            assert_eq!(read(&context, path), expected, "{path}");
+        }
+        let given = Value::from(context).to_json();
+        assert!(
+            given.contains(r#""Dry": "true""#),
+            "text, as on GitHub: {given}"
+        );
     }
 
     #[test]

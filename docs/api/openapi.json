@@ -11204,6 +11204,95 @@
             ]
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Starts a workflow by hand, at the commit that the branch or tag has now.\nThe workflow has to declare `workflow_dispatch`. For people only.",
+        "operationId": "dispatch_run",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/repos/{ns}/{repo}/runs/{number}": {
@@ -16933,6 +17022,35 @@
             "type": "string"
           }
         }
+      },
+      "DispatchBody": {
+        "type": "object",
+        "description": "What to start.",
+        "required": [
+          "workflow"
+        ],
+        "properties": {
+          "inputs": {
+            "type": "object",
+            "description": "Values for the inputs that the workflow declares. They're shown to\neveryone who can read the run, so they must not contain secrets.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A branch, or the full name of a branch or tag (`refs/tags/v1`).\nDefault: the default branch."
+          },
+          "workflow": {
+            "type": "string",
+            "description": "The workflow's file in `.slath/workflows`, such as `release.yml`."
+          }
+        },
+        "additionalProperties": false
       },
       "EventBody": {
         "type": "object",

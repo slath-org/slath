@@ -13,6 +13,7 @@ use slath_db::worker::JobError;
 use slath_git::ObjectId;
 use slath_git::browse;
 use slath_workflow::event::{Event, Files};
+use slath_workflow::expr::Object;
 use slath_workflow::trigger::Activity;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -194,6 +195,7 @@ impl Services {
             mr: Some((*m.id.as_uuid(), revision.seq)),
             trust,
             github,
+            inputs: Object::default(),
         };
         for start in started {
             self.start_run(&trigger, start).await?;

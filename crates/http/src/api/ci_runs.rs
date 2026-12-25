@@ -3,10 +3,12 @@
 //! `/repos/{ns}/{repo}/runs`: CI runs.
 
 use axum::extract::{OriginalUri, Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_service::ci_dispatch::DispatchRequest;
 use slath_service::ci_run_access::{RunDetails, RunQuery};
 use utoipa::{IntoParams, ToSchema};
 
@@ -213,6 +215,67 @@ pub async fn get_run(
     Ok(Json(run.into()))
 }
 
+/// What to start.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DispatchBody {
+    /// The workflow's file in `.slath/workflows`, such as `release.yml`.
+    pub workflow: String,
+    /// A branch, or the full name of a branch or tag (`refs/tags/v1`).
+    /// Default: the default branch.
+    #[serde(rename = "ref")]
+    pub ref_name: Option<String>,
+    /// Values for the inputs that the workflow declares. They're shown to
+    /// everyone who can read the run, so they must not contain secrets.
+    #[serde(default)]
+    #[schema(value_type = std::collections::BTreeMap<String, serde_json::Value>)]
+    pub inputs: std::collections::BTreeMap<String, InputValue>,
+}
+
+/// Text, a number, or a yes or no.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum InputValue {
+    Text(String),
+    Boolean(bool),
+    Number(serde_json::Number),
+}
+
+impl std::fmt::Display for InputValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text(text) => f.write_str(text),
+            Self::Boolean(yes) => yes.fmt(f),
+            Self::Number(number) => number.fmt(f),
+        }
+    }
+}
+
+/// Starts a workflow by hand, at the commit that the branch or tag has now.
+/// The workflow has to declare `workflow_dispatch`. For people only.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/runs", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path)), request_body = DispatchBody,
+    responses((status = 201, body = CiRunDetails), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn dispatch_run(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo)): Path<(String, String)>,
+    Json(body): Json<DispatchBody>,
+) -> Result<(StatusCode, Json<CiRunDetails>), AppError> {
+    let inputs = body.inputs.iter();
+    let request = DispatchRequest {
+        workflow: body.workflow,
+        ref_name: body.ref_name,
+        inputs: inputs
+            .map(|(name, value)| (name.clone(), value.to_string()))
+            .collect(),
+    };
+    let services = &state.services;
+    let run = services
+        .dispatch_workflow(&s, (&ns, &repo), &request)
+        .await?;
+    Ok((StatusCode::CREATED, Json(run.into())))
+}
+
 /// Stops a CI run. Jobs that no runner has yet are cancelled at once; the
 /// run ends when the others have stopped. A run that has already ended
 /// stays as it is.
@@ -234,7 +297,7 @@ pub fn router() -> Router<AppState> {
         .route_as(
             "/api/v1/repos/{ns}/{repo}/runs",
             Access::Resource,
-            get(list_runs),
+            get(list_runs).post(dispatch_run),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/runs/{number}",

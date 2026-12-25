@@ -53,6 +53,9 @@ TABLE = {
     "ci.approve_external_run": (N, N, Y, Y, Y),
     "ci.rerun": (N, N, Y, Y, Y),
     "ci.cancel": (N, N, Y, Y, Y),
+    # Starting a workflow by hand: people only (the service's check, since
+    # bots hold roles too).
+    "ci.dispatch": (N, N, Y, Y, Y),
     "labels.manage": (N, N, N, Y, Y),
     "milestones.manage": (N, N, N, Y, Y),
     "protection.manage": (N, N, N, N, Y),

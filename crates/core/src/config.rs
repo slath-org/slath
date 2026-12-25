@@ -433,6 +433,9 @@ pub struct Limits {
     /// Branches and tags of one push that start workflows. A push of more,
     /// such as that of a whole mirror, does so only for the default branch.
     pub ci_refs_per_push: usize,
+    /// The inputs of a workflow that is started by hand, names and values
+    /// together, in characters.
+    pub ci_input_chars: usize,
     /// Line annotations (findings) per commit status.
     pub status_annotations: usize,
     /// The longest message of one annotation.
@@ -569,6 +572,7 @@ impl Default for Limits {
             webhooks_per_owner: 20,
             emails_per_account: 10,
             ci_refs_per_push: 20,
+            ci_input_chars: 65_535,
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),

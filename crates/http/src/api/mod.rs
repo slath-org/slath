@@ -249,7 +249,7 @@ impl utoipa::Modify for SecurityAddon {
         context_records::create_record, context_records::import_entire, context_records::list_records, context_records::get_record, context_records::delete_record,
         mr_groups::get_group, mr_groups::put_group, mr_groups::delete_group, mr_groups::merge_group,
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
-        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_runs::cancel_run,
+        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_runs::cancel_run, ci_runs::dispatch_run,
         labels::list_labels, labels::create_label, labels::update_label, labels::delete_label,
         labels::list_milestones, labels::create_milestone, labels::update_milestone, labels::delete_milestone,
         crate::attachments::api_upload, crate::attachments::api_serve, crate::attachments::api_remove, crate::references::api_references,
