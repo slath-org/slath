@@ -155,33 +155,46 @@ pub fn annotation_json(a: &Annotation) -> serde_json::Value {
     })
 }
 
-/// The latest status of each context, newest first. Where Slath's own CI
-/// has reported, only that counts, so nobody can hide its result.
+/// The status of each context, newest first: the latest one. Where Slath's
+/// own CI has reported, only that counts, so nobody can hide its result.
 #[must_use]
 pub fn latest_per_context(all: &[Status]) -> Vec<Status> {
     let mut out: Vec<Status> = Vec::new();
     for s in all {
-        match out.iter_mut().find(|o| o.context == s.context) {
-            None => out.push(s.clone()),
-            Some(o) if s.is_ci && !o.is_ci => *o = s.clone(),
-            Some(_) => {}
+        if out.iter().all(|o| o.context != s.context) {
+            out.push(of_ci(all, &s.context).unwrap_or(s).clone());
         }
     }
     out
 }
 
+/// What Slath's own CI says about a context. A push and a merge request can
+/// both run it on the same commit: the latest result of each counts, and of
+/// these the worst, so a success doesn't hide a failure of the other.
+fn of_ci<'a>(all: &'a [Status], context: &str) -> Option<&'a Status> {
+    let mut latest: Vec<&Status> = Vec::new();
+    for s in all.iter().filter(|s| s.is_ci && s.context == context) {
+        if latest.iter().all(|l| l.ci_event != s.ci_event) {
+            latest.push(s);
+        }
+    }
+    let badness = |s: &&Status| match s.state.as_str() {
+        "success" => 0,
+        "pending" => 1,
+        _ => 2,
+    };
+    // Of equally bad ones, the newest.
+    latest.into_iter().rev().max_by_key(badness)
+}
+
 /// The statuses that can meet a required check, newest first. Once Slath's
 /// own CI has reported it, those of others can't, unless the rule names
 /// who has to report it.
-pub(crate) fn candidates<'a>(
-    all: &'a [Status],
-    check: &RequiredCheck,
-) -> impl Iterator<Item = &'a Status> {
-    let of_context = |s: &&Status| s.context == check.context;
-    let only_ci = check.reporters.is_none() && all.iter().filter(of_context).any(|s| s.is_ci);
-    let context = check.context.clone();
-    all.iter()
-        .filter(move |s| s.context == context && (s.is_ci || !only_ci))
+pub(crate) fn candidates<'a>(all: &'a [Status], check: &RequiredCheck) -> Vec<&'a Status> {
+    match of_ci(all, &check.context) {
+        Some(status) if check.reporters.is_none() => vec![status],
+        _ => all.iter().filter(|s| s.context == check.context).collect(),
+    }
 }
 
 /// Who reported a status, in a sentence.
@@ -755,19 +768,23 @@ mod tests {
 
     #[test]
     fn conf_ci_01_nobody_hides_what_slaths_own_ci_reported() {
-        let status = |context: &str, state: &str, is_ci: bool| Status {
+        let report = |context: &str, state: &str, event: Option<&str>| Status {
             id: uuid::Uuid::now_v7(),
             commit_oid: "1".repeat(40),
             context: context.to_owned(),
             state: state.to_owned(),
             description: None,
             target_url: None,
-            is_ci,
-            reporter_id: (!is_ci).then(UserId::new),
-            reporter: (!is_ci).then(|| "bob".to_owned()),
+            is_ci: event.is_some(),
+            ci_event: event.map(str::to_owned),
+            reporter_id: event.is_none().then(UserId::new),
+            reporter: event.is_none().then(|| "bob".to_owned()),
             origin: slath_core::origin::Origin::Bot,
             created_at: time::OffsetDateTime::UNIX_EPOCH,
             annotations: Vec::new(),
+        };
+        let status = |context: &str, state: &str, is_ci: bool| {
+            report(context, state, is_ci.then_some("push"))
         };
         // Newest first: bob reported after CI did.
         let all = [
@@ -791,12 +808,40 @@ mod tests {
             why: None,
         };
         let states = |check: &RequiredCheck| -> Vec<&str> {
-            candidates(&all, check).map(|s| s.state.as_str()).collect()
+            let found = candidates(&all, check).into_iter();
+            found.map(|s| s.state.as_str()).collect()
         };
-        assert_eq!(states(&check("ci/CI/test", None)), ["failure", "pending"]);
+        assert_eq!(states(&check("ci/CI/test", None)), ["failure"]);
         assert_eq!(states(&check("lint", None)), ["success"]);
         // The rule asks for someone's report by name.
         let named = check("ci/CI/test", Some(vec![UserId::new()]));
         assert_eq!(states(&named), ["success", "failure", "pending"]);
+
+        // A push and a merge request ran the same check, newest first.
+        for (reports, expected) in [
+            (
+                &[("push", "success"), ("pull_request", "failure")][..],
+                "failure",
+            ),
+            (
+                &[("pull_request", "success"), ("push", "pending")],
+                "pending",
+            ),
+            (&[("pull_request", "pending"), ("push", "error")], "error"),
+            // Running it again replaces the result of its own event.
+            (
+                &[
+                    ("push", "success"),
+                    ("pull_request", "success"),
+                    ("push", "failure"),
+                ],
+                "success",
+            ),
+        ] {
+            let of = |(event, state): &(&str, &str)| report("test", state, Some(event));
+            let all: Vec<Status> = reports.iter().map(of).collect();
+            assert_eq!(latest_per_context(&all)[0].state, expected, "{reports:?}");
+            assert_eq!(candidates(&all, &check("test", None))[0].state, expected);
+        }
     }
 }

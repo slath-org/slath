@@ -20,6 +20,8 @@ pub struct Status {
     pub target_url: Option<String>,
     /// Whether Slath's own CI reported it, which has no account.
     pub is_ci: bool,
+    /// What started the run that reported it.
+    pub ci_event: Option<String>,
     /// The reporting user or bot.
     pub reporter_id: Option<UserId>,
     pub reporter: Option<String>,
@@ -165,8 +167,8 @@ pub async fn insert_ci(
     // earlier status would stay the latest.
     sqlx::query!(
         "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
-             creator_kind, origin, created_at)
-         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', 'bot',
+             creator_kind, ci_event, origin, created_at)
+         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event, 'bot',
              clock_timestamp()
          FROM workflow_runs r,
              UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[])
@@ -208,7 +210,7 @@ pub async fn for_commit(
 ) -> Result<Vec<Status>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,
-                  s.creator_kind = 'ci' AS "is_ci!", s.creator_id,
+                  s.creator_kind = 'ci' AS "is_ci!", s.ci_event, s.creator_id,
                   n.name::text AS reporter, s.origin, s.created_at
            FROM commit_statuses s
            LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'
@@ -255,6 +257,7 @@ pub async fn for_commit(
             description: r.description,
             target_url: r.target_url,
             is_ci: r.is_ci,
+            ci_event: r.ci_event,
             reporter_id: r.creator_id.map(UserId::from_uuid),
             reporter: r.reporter,
             origin: crate::origin(&r.origin),
