@@ -242,8 +242,12 @@ Not supported:
 
 | Key | Meaning |
 | --- | --- |
-| `group` | Of those with the same name, one runs at a time |
+| `group` | Of those with the same name, one runs and one waits; case doesn't matter |
 | `cancel-in-progress` | Whether a new one stops the one that runs |
+
+Not supported:
+
+- `queue`: one waits; a longer queue comes later
 
 ### `defaults`
 

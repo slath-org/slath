@@ -252,11 +252,15 @@ pub static DEFAULTS_RUN: Place = Place {
 pub static CONCURRENCY: Place = Place {
     name: "concurrency",
     keys: &[
-        yes("group", "Of those with the same name, one runs at a time"),
+        yes(
+            "group",
+            "Of those with the same name, one runs and one waits; case doesn't matter",
+        ),
         yes(
             "cancel-in-progress",
             "Whether a new one stops the one that runs",
         ),
+        no("queue", "one waits; a longer queue comes later"),
     ],
 };
 

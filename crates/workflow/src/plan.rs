@@ -86,6 +86,10 @@ pub struct PlannedJob {
     pub strategy: Value,
 }
 
+/// The most characters in the name of a group: the database has an index on
+/// it.
+const MAX_GROUP: usize = 400;
+
 /// Of the runs or jobs in a group, one runs at a time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
@@ -325,9 +329,14 @@ impl JobEnv<'_> {
     }
 
     fn group(&self, concurrency: &Concurrency) -> Result<Group, Error> {
-        let name = self.text(&concurrency.group, "concurrency")?;
+        // As on GitHub, `Prod` and `prod` are the same group.
+        let name = self.text(&concurrency.group, "concurrency")?.to_lowercase();
         if name.is_empty() {
             return Err(problem("concurrency", "the group is empty"));
+        }
+        if name.chars().count() > MAX_GROUP {
+            let message = format!("the group is longer than {MAX_GROUP} characters");
+            return Err(problem("concurrency", &message));
         }
         let cancel = &concurrency.cancel_in_progress;
         Ok(Group {
@@ -556,8 +565,13 @@ mod tests {
                 "{group: '${{ github.workflow }}-${{ github.ref }}', \
                  cancel-in-progress: \"${{ github.ref != 'refs/heads/main' }}\"}"
             ),
-            of("CI-refs/heads/a", true)
+            of("ci-refs/heads/a", true)
         );
+        // Otherwise two deployments could overlap.
+        assert_eq!(group("Deploy"), group("deploy"));
+        assert_eq!(group(&"x".repeat(400)), of(&"x".repeat(400), false));
+        let long = "`concurrency`: the group is longer than 400 characters";
+        assert_eq!(group(&"x".repeat(401)), Err(long.to_owned()));
         let empty = group("'${{ vars.NONE }}'");
         assert_eq!(empty, Err("`concurrency`: the group is empty".to_owned()));
         let none = workflow("  a: {runs-on: x, steps: [{run: x}]}\n");
