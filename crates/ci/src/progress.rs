@@ -37,6 +37,8 @@ pub enum Next {
     },
     /// Its `if` doesn't hold, or by default something before it failed.
     Skip,
+    /// The run is cancelled, and the job doesn't run in spite of that.
+    Cancel,
     /// One of its settings can't be computed. It counts as failed.
     Fail {
         /// The name of the status that says so.
@@ -85,6 +87,7 @@ impl Progress {
                 let outcome = match &next {
                     Next::Queue { .. } => None,
                     Next::Skip => Some(Outcome::Skipped),
+                    Next::Cancel => Some(Outcome::Cancelled),
                     Next::Fail { .. } => Some(Outcome::Failure),
                 };
                 if let Some(outcome) = outcome {
@@ -110,6 +113,7 @@ impl Progress {
         let mut names = self.names.clone();
         let (planned, fail_fast, max_parallel) =
             match workflow.plan(job, &self.state, &mut names)? {
+                Plan::Skip if self.state.is_cancelled => return Ok(Next::Cancel),
                 Plan::Skip => return Ok(Next::Skip),
                 Plan::Run {
                     jobs,
@@ -177,6 +181,7 @@ mod tests {
                 contexts.join(" | ")
             }
             Next::Skip => format!("-{id}"),
+            Next::Cancel => format!("x{id}"),
             Next::Fail { context, why } => format!("!{id}: {context}: {why}"),
         });
         text.collect()
@@ -241,6 +246,24 @@ mod tests {
     }
 
     /// Each matrix alone is within the limit.
+    #[test]
+    fn conf_ci_01_what_a_cancelled_run_leaves_out_is_cancelled() {
+        let workflow = workflow(
+            "
+  a: {runs-on: x, steps: [{run: x}]}
+  b: {needs: a, runs-on: x, steps: [{run: x}]}
+  c: {needs: b, if: always(), runs-on: x, steps: [{run: x}]}
+",
+        );
+        let mut run = Progress::default();
+        assert_eq!(advance(&mut run, &workflow), ["ci/CI/a"]);
+        run.state.is_cancelled = true;
+        finish(&mut run, "a", Outcome::Cancelled);
+        assert_eq!(advance(&mut run, &workflow), ["xb", "ci/CI/c"]);
+        finish(&mut run, "c", Outcome::Success);
+        assert_eq!(run.outcome(&workflow), Some(Outcome::Cancelled));
+    }
+
     #[test]
     fn a_run_has_a_limited_number_of_jobs() {
         let list: Vec<String> = (0..200).map(|n| n.to_string()).collect();

@@ -755,6 +755,10 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
             let outcome = Outcome::Skipped.name();
             db::finish_file_job(tx, run, key, outcome, &none, None).await?;
         }
+        Next::Cancel => {
+            let outcome = Outcome::Cancelled.name();
+            db::finish_file_job(tx, run, key, outcome, &none, None).await?;
+        }
         Next::Fail { context, why } => {
             let outcome = Outcome::Failure.name();
             db::finish_file_job(tx, run, key, outcome, &none, Some((&context, &why))).await?;
