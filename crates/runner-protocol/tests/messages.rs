@@ -9,7 +9,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use slath_runner_protocol::version::{CURRENT, Mismatch, Side, check};
-use slath_runner_protocol::{Mode, NextTask, Offer, Register, Registered, Task, Trust};
+use slath_runner_protocol::{
+    Answer, Mode, NextTask, Offer, Register, Registered, Report, Task, Trust,
+};
 
 /// Reads and writes the message, also with fields it doesn't know.
 fn round_trip<T: Serialize + DeserializeOwned>(message: &Value) -> T {
@@ -143,6 +145,25 @@ fn a_task_carries_the_whole_job() {
     }));
     let shown = format!("{task:?}");
     assert!(!shown.contains("hunter2") && !shown.contains("job-token"));
+}
+
+#[test]
+fn a_report_and_its_answer() {
+    let _: Report = round_trip(&json!({
+        "from": 7,
+        "rows": [
+            {"at_ms": 12, "step": 0, "text": "a \u{1b}[1mb"},
+            {"at_ms": 13, "step": null, "text": ""},
+        ],
+        "steps": [
+            {"step": 0, "state": {"finished": {
+                "started_ms": 1, "took_ms": 11, "outcome": "ignored_failure",
+            }}},
+            {"step": 1, "state": {"running": {"started_ms": 13}}},
+        ],
+        "end": {"result": "error", "message": "no engine", "outputs": {"a": "1"}},
+    }));
+    let _: Answer = round_trip(&json!({"next_row": 9, "then": "cancel"}));
 }
 
 #[test]

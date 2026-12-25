@@ -170,9 +170,10 @@ that runs Git; `markup` renders Markdown, highlighting, and diagrams;
 `auth` handles passwords, sessions, tokens, OIDC, and passkeys; `ci`
 will hold what starts a run and what happens to its jobs. `workflow`
 reads GitHub Actions' workflow syntax and computes its expressions, and
-`runner-protocol` has the messages between the server and a runner. The
-runner will share both, so they're licensed under Apache-2.0 and depend
-on none of the others. `http` serves the UI, the API, MCP, Git over HTTPS, and
+`runner-protocol` has the messages between the server and a runner, with
+the rules for reports that come twice, late, or not at all. The runner
+will share both, so they're licensed under Apache-2.0 and depend on none
+of the others. `http` serves the UI, the API, MCP, Git over HTTPS, and
 the socket for the helpers.
 
 - **Authorization happens in `service`.** Every function there takes the

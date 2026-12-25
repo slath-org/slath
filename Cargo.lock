@@ -4378,6 +4378,7 @@ dependencies = [
 name = "slath-runner-protocol"
 version = "0.4.1"
 dependencies = [
+ "proptest",
  "serde",
  "serde_json",
  "slath-workflow",
