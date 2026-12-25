@@ -680,7 +680,7 @@ fn object(json: serde_json::Value) -> Result<Object> {
 
 /// Ends a run and has the one that waits for its group continue. A run that
 /// ends right as it starts has kept nobody waiting.
-async fn end(
+pub(crate) async fn end(
     tx: &mut sqlx::PgConnection,
     run: &Run,
     state: &str,
@@ -695,7 +695,7 @@ async fn end(
     Ok(())
 }
 
-async fn continue_later(tx: &mut sqlx::PgConnection, run: RunId) -> Result<()> {
+pub(crate) async fn continue_later(tx: &mut sqlx::PgConnection, run: RunId) -> Result<()> {
     let payload = serde_json::json!({ "run_id": run.to_string() });
     let job = slath_db::jobs::NewJob::new("default", WORKFLOW_CONTINUE, payload);
     slath_db::jobs::enqueue(tx, &job).await?;

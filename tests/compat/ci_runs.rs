@@ -462,3 +462,138 @@ fn conf_ci_01_runs_of_a_group_never_overlap() {
     );
     assert_eq!(handed_out, "1 3 4 5");
 }
+
+#[test]
+fn conf_ci_01_runs_are_read_and_cancelled_through_the_api() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[(".slath/workflows/ci.yml", STAGES)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main", "HEAD:topic"]);
+    settled(&w.s);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let get = |path: &str| {
+        let r = w.api(&w.carol, "GET", path, None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()
+    };
+    let numbers = |path: &str| -> Vec<i64> {
+        let page = get(path);
+        let items = page["items"].as_array().unwrap().iter();
+        items.map(|run| run["number"].as_i64().unwrap()).collect()
+    };
+    assert_eq!(numbers("/runs"), [2, 1]);
+    assert_eq!(
+        numbers(&format!("/runs?commit={head}&state=running")),
+        [2, 1]
+    );
+    assert_eq!(numbers("/runs?state=success"), [0; 0]);
+    let of_topic = numbers("/runs?ref=topic");
+    assert_eq!(numbers("/runs?ref=refs/heads/topic"), of_topic);
+    assert_eq!(of_topic.len(), 1);
+    for wrong in ["state=done", "commit=abc"] {
+        let r = w.api(&w.carol, "GET", &format!("/runs?{wrong}"), None);
+        assert_eq!(r.status, 422, "{}", r.body);
+    }
+    // The next page has the same filter.
+    let r = w.api(&w.carol, "GET", "/runs?state=running&limit=1", None);
+    let link = r.header("link").unwrap().to_owned();
+    assert!(
+        link.contains("/runs?state=running&limit=1&cursor="),
+        "{link}"
+    );
+
+    let jobs = |run: &serde_json::Value| -> Vec<String> {
+        let jobs = run["jobs"].as_array().unwrap().iter();
+        jobs.map(|job| {
+            let tasks = job["tasks"].as_array().unwrap().iter();
+            let tasks = tasks.map(|t| format!("{}: {}", t["status_context"], t["state"]));
+            let tasks: Vec<String> = tasks.collect();
+            format!("{} {} [{}]", job["id"], job["state"], tasks.join(", ")).replace('"', "")
+        })
+        .collect()
+    };
+    let run = get("/runs/1");
+    assert_eq!(
+        (&run["commit_oid"], &run["actor"]),
+        (&json!(head), &json!("alice"))
+    );
+    let expected = [
+        "build queued [ci/ci.yml/build: queued]",
+        "test blocked []",
+        "deploy blocked []",
+        "report blocked []",
+    ];
+    assert_eq!(jobs(&run), expected);
+
+    // Only those who may write can stop it, and people who can't see the
+    // repository learn nothing.
+    let dave = crate::work_orders::token(&w.s, "dave", &["repo:write"]);
+    for (who, path, status) in [
+        (&w.carol, "/runs/1/cancel", 403),
+        (&dave, "/runs/1/cancel", 404),
+        (&w.bob, "/runs/3/cancel", 404),
+    ] {
+        assert_eq!(w.api(who, "POST", path, None).status, status, "{path}");
+    }
+    assert_eq!(w.api(&dave, "GET", "/runs/1", None).status, 404);
+    assert_eq!(w.api(&dave, "GET", "/runs", None).status, 404);
+
+    // No runner has the job, so the run goes on at once with what always
+    // runs, and ends as cancelled.
+    let cancel = |who: &str, run: u32| {
+        let r = w.api(who, "POST", &format!("/runs/{run}/cancel"), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()
+    };
+    assert_eq!(cancel(&w.bob, 1)["cancel_requested_by"], "bob");
+    settled(&w.s);
+    let expected = [
+        "build cancelled [ci/ci.yml/build: cancelled]",
+        "test cancelled []",
+        "deploy cancelled []",
+        "report queued [ci/ci.yml/report: queued]",
+    ];
+    assert_eq!(jobs(&get("/runs/1")), expected);
+    end_jobs(&w.s, 1, "success", "{}");
+    settled(&w.s);
+    let done = get("/runs/1");
+    assert_eq!(done["state"], "cancelled");
+    // Again: nothing changes, also not who did it.
+    assert_eq!(cancel(&w.alice, 1), done);
+    // The other run isn't affected.
+    assert_eq!(get("/runs/2")["state"], "running");
+}
+
+#[test]
+fn conf_ci_01_a_cancelled_run_makes_room_in_its_group() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[(".slath/workflows/deploy.yml", DEPLOY)]);
+    for _ in 0..2 {
+        git.ok(&dir, &["commit", "-q", "--allow-empty", "-m", "again"]);
+        git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+        settled(&w.s);
+    }
+    let states = || {
+        settled(&w.s);
+        w.s.db
+            .query_one("SELECT string_agg(state, ', ' ORDER BY number) FROM workflow_runs")
+    };
+    let cancel = |run: u32| {
+        let r = w.api(&w.bob, "POST", &format!("/runs/{run}/cancel"), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+    };
+    assert_eq!(states(), "running, waiting");
+    cancel(1);
+    assert_eq!(states(), "cancelled, running");
+    git.ok(&dir, &["commit", "-q", "--allow-empty", "-m", "again"]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    assert_eq!(states(), "cancelled, running, waiting");
+    // One that only waits ends at once, and the other goes on.
+    cancel(3);
+    assert_eq!(states(), "cancelled, running, cancelled");
+}

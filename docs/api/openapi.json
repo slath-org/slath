@@ -11097,6 +11097,260 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/runs": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "A repository's CI runs, newest first.",
+        "operationId": "list_runs",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "query",
+            "description": "Full ID of a commit.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "description": "A branch, or the full name of a branch or tag (`refs/tags/v1`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/runs/{number}": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "A CI run with its jobs.",
+        "operationId": "get_run",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel": {
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Stops a CI run. Jobs that no runner has yet are cancelled at once; the\nrun ends when the others have stopped. A run that has already ended\nstays as it is.",
+        "operationId": "cancel_run",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/sensitive-paths": {
       "get": {
         "tags": [
@@ -15645,6 +15899,235 @@
           "head_ref": {
             "type": "string",
             "description": "`refs/merge-requests/<n>/head`, for scripts."
+          }
+        }
+      },
+      "CiJob": {
+        "type": "object",
+        "description": "A job of the workflow file.",
+        "required": [
+          "id",
+          "needs",
+          "state",
+          "tasks"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its settings couldn't be computed."
+          },
+          "id": {
+            "type": "string",
+            "description": "Its ID in the file."
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "`blocked` (jobs it needs haven't finished), `queued`, `running`,\n`success`, `failure`, `cancelled`, or `skipped`. With a matrix, of\nall its tasks together."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiTask"
+            },
+            "description": "What runners get: one, or one for each combination of its matrix.\nEmpty until the jobs it needs have finished."
+          }
+        }
+      },
+      "CiRun": {
+        "type": "object",
+        "description": "One workflow file at one commit, started by an event.",
+        "required": [
+          "number",
+          "untrusted_content",
+          "workflow_path",
+          "workflow_name",
+          "commit_oid",
+          "ref",
+          "event",
+          "trust",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who started it; `null` if nobody did, and once that account is gone."
+          },
+          "cancel_requested_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was asked to stop. It ends once its jobs have."
+          },
+          "cancel_requested_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who asked; `null` if a newer run of its group did."
+          },
+          "commit_oid": {
+            "type": "string"
+          },
+          "concurrency_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it couldn't run."
+          },
+          "event": {
+            "type": "string",
+            "description": "`push`, `pull_request`, `workflow_dispatch`, or `schedule`."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up in the repository."
+          },
+          "ref": {
+            "type": "string",
+            "description": "Full name of the branch or tag."
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`awaiting_approval`, `waiting` (for its concurrency group),\n`running`, `success`, `failure`, `cancelled`, or `error` (it\ncouldn't run)."
+          },
+          "trust": {
+            "type": "string",
+            "description": "`trusted` or `external`. An external run gets no secrets and needs\napproval."
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: names and errors come from the workflow file."
+          },
+          "workflow_name": {
+            "type": "string",
+            "description": "As the names of its statuses have it."
+          },
+          "workflow_path": {
+            "type": "string"
+          }
+        }
+      },
+      "CiRunDetails": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CiRun"
+          },
+          {
+            "type": "object",
+            "required": [
+              "jobs"
+            ],
+            "properties": {
+              "jobs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CiJob"
+                },
+                "description": "The jobs of the workflow file, in its order."
+              }
+            }
+          }
+        ]
+      },
+      "CiRunPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiRun"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CiTask": {
+        "type": "object",
+        "required": [
+          "name",
+          "status_context",
+          "labels",
+          "state",
+          "queued_at"
+        ],
+        "properties": {
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The runner must have all of them."
+          },
+          "name": {
+            "type": "string"
+          },
+          "queued_at": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`queued`, `running`, `success`, `failure`, `cancelled`, or `error`."
+          },
+          "status_context": {
+            "type": "string",
+            "description": "The context of its commit status, as branch rules require it."
           }
         }
       },

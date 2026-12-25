@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! `/repos/{ns}/{repo}/runs`: CI runs.
+
+use axum::extract::{OriginalUri, Path, Query, State};
+use axum::response::Response;
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_service::ci_run_access::{RunDetails, RunQuery};
+use utoipa::{IntoParams, ToSchema};
+
+use super::support::{PageParams, page_of};
+use super::{ApiSubject, ApiUser};
+use crate::AppState;
+use crate::error::AppError;
+use crate::routes::{Access, RouteExt};
+use crate::ui::Time;
+
+/// One workflow file at one commit, started by an event.
+#[derive(Serialize, ToSchema)]
+pub struct CiRun {
+    /// Counts up in the repository.
+    pub number: i32,
+    /// Always `true`: names and errors come from the workflow file.
+    pub untrusted_content: bool,
+    pub workflow_path: String,
+    /// As the names of its statuses have it.
+    pub workflow_name: String,
+    pub commit_oid: String,
+    /// Full name of the branch or tag.
+    #[serde(rename = "ref")]
+    pub ref_name: String,
+    /// `push`, `pull_request`, `workflow_dispatch`, or `schedule`.
+    pub event: String,
+    /// Who started it; `null` if nobody did, and once that account is gone.
+    pub actor: Option<String>,
+    /// `trusted` or `external`. An external run gets no secrets and needs
+    /// approval.
+    pub trust: String,
+    /// `awaiting_approval`, `waiting` (for its concurrency group),
+    /// `running`, `success`, `failure`, `cancelled`, or `error` (it
+    /// couldn't run).
+    pub state: String,
+    /// Why it couldn't run.
+    pub error: Option<String>,
+    pub concurrency_group: Option<String>,
+    /// When it was asked to stop. It ends once its jobs have.
+    pub cancel_requested_at: Option<String>,
+    /// Who asked; `null` if a newer run of its group did.
+    pub cancel_requested_by: Option<String>,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CiRunPage {
+    pub items: Vec<CiRun>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CiRunDetails {
+    #[serde(flatten)]
+    pub run: CiRun,
+    /// The jobs of the workflow file, in its order.
+    pub jobs: Vec<CiJob>,
+}
+
+/// A job of the workflow file.
+#[derive(Serialize, ToSchema)]
+pub struct CiJob {
+    /// Its ID in the file.
+    pub id: String,
+    pub needs: Vec<String>,
+    /// `blocked` (jobs it needs haven't finished), `queued`, `running`,
+    /// `success`, `failure`, `cancelled`, or `skipped`. With a matrix, of
+    /// all its tasks together.
+    pub state: String,
+    /// Why its settings couldn't be computed.
+    pub error: Option<String>,
+    /// What runners get: one, or one for each combination of its matrix.
+    /// Empty until the jobs it needs have finished.
+    pub tasks: Vec<CiTask>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CiTask {
+    pub name: String,
+    /// The context of its commit status, as branch rules require it.
+    pub status_context: String,
+    /// The runner must have all of them.
+    pub labels: Vec<String>,
+    /// `queued`, `running`, `success`, `failure`, `cancelled`, or `error`.
+    pub state: String,
+    pub queued_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+fn iso(at: time::OffsetDateTime) -> String {
+    Time::from(at).iso
+}
+
+impl From<RunInfo> for CiRun {
+    fn from(run: RunInfo) -> Self {
+        Self {
+            number: run.number,
+            untrusted_content: true,
+            workflow_path: run.workflow_path,
+            workflow_name: run.workflow_name,
+            commit_oid: run.commit_oid,
+            ref_name: String::from_utf8_lossy(&run.ref_name).into_owned(),
+            event: run.event,
+            actor: run.actor,
+            trust: run.trust,
+            state: run.state,
+            error: run.error,
+            concurrency_group: run.concurrency_group,
+            cancel_requested_at: run.cancel_requested_at.map(iso),
+            cancel_requested_by: run.cancel_requested_by,
+            created_at: iso(run.created_at),
+            started_at: run.started_at.map(iso),
+            finished_at: run.finished_at.map(iso),
+        }
+    }
+}
+
+impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
+    fn from((job, tasks): (JobInfo, Vec<TaskInfo>)) -> Self {
+        let state = match job.outcome {
+            Some(outcome) => outcome,
+            None if tasks.is_empty() => "blocked".to_owned(),
+            // Some have ended, or a runner has one.
+            None if tasks.iter().any(|task| task.state != "queued") => "running".to_owned(),
+            None => "queued".to_owned(),
+        };
+        let task = |task: TaskInfo| CiTask {
+            name: task.name,
+            status_context: task.context,
+            labels: task.labels,
+            state: task.state,
+            queued_at: iso(task.queued_at),
+            started_at: task.started_at.map(iso),
+            finished_at: task.finished_at.map(iso),
+        };
+        Self {
+            id: job.key,
+            needs: job.needs,
+            state,
+            error: job.error,
+            tasks: tasks.into_iter().map(task).collect(),
+        }
+    }
+}
+
+impl From<RunDetails> for CiRunDetails {
+    fn from(details: RunDetails) -> Self {
+        Self {
+            run: details.run.into(),
+            jobs: details.jobs.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CiRunQuery {
+    /// Full ID of a commit.
+    pub commit: Option<String>,
+    /// A branch, or the full name of a branch or tag (`refs/tags/v1`).
+    #[serde(rename = "ref")]
+    #[param(rename = "ref")]
+    pub ref_name: Option<String>,
+    pub state: Option<String>,
+}
+
+/// A repository's CI runs, newest first.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), CiRunQuery, PageParams),
+    responses((status = 200, body = CiRunPage), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn list_runs(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo)): Path<(String, String)>,
+    OriginalUri(uri): OriginalUri,
+    Query(q): Query<CiRunQuery>,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    let query = RunQuery {
+        commit: q.commit,
+        ref_name: q.ref_name,
+        state: q.state,
+    };
+    let (runs, more) = state
+        .services
+        .ci_runs(&s, (&ns, &repo), &query, (offset, limit))
+        .await?;
+    let runs: Vec<CiRun> = runs.into_iter().map(Into::into).collect();
+    Ok(page_of(&state, &uri, runs, offset, limit, more))
+}
+
+/// A CI run with its jobs.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs/{number}", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
+    responses((status = 200, body = CiRunDetails), (status = 404, body = super::Problem)))]
+pub async fn get_run(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+) -> Result<Json<CiRunDetails>, AppError> {
+    let run = state.services.ci_run(&s, (&ns, &repo), number).await?;
+    Ok(Json(run.into()))
+}
+
+/// Stops a CI run. Jobs that no runner has yet are cancelled at once; the
+/// run ends when the others have stopped. A run that has already ended
+/// stays as it is.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
+    responses((status = 200, body = CiRunDetails), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn cancel_run(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+) -> Result<Json<CiRunDetails>, AppError> {
+    let services = &state.services;
+    let run = services.cancel_ci_run(&s, (&ns, &repo), number).await?;
+    Ok(Json(run.into()))
+}
+
+pub fn router() -> Router<AppState> {
+    use axum::routing::{get, post};
+    Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/runs",
+            Access::Resource,
+            get(list_runs),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/runs/{number}",
+            Access::Resource,
+            get(get_run),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel",
+            Access::Resource,
+            post(cancel_run),
+        )
+}
