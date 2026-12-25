@@ -6,6 +6,7 @@
 //! where it can run as code. With the name in `env`, the script reads a
 //! variable, and whatever is in it stays text.
 
+mod pin;
 mod shell;
 
 use std::ops::Range;
@@ -16,14 +17,15 @@ use crate::scopes;
 use crate::step::Shell;
 use crate::yaml::{self, Content, Key, Node};
 
+pub use pin::{Movable, movable, pin};
 use shell::Place;
 
-/// A file after [`fix`].
+/// A file after [`fix`] or [`pin()`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fixed {
     pub text: String,
-    /// How many expressions were moved.
-    pub expressions: usize,
+    /// How many expressions were moved, or actions pinned.
+    pub count: usize,
 }
 
 /// Rewrites the scripts of a workflow file so that they do the same without
@@ -33,7 +35,7 @@ pub struct Fixed {
 pub fn fix(text: &str) -> Fixed {
     let mut fixed = Fixed {
         text: text.to_owned(),
-        expressions: 0,
+        count: 0,
     };
     let Ok(mut root) = yaml::read(text) else {
         return fixed;
@@ -41,7 +43,7 @@ pub fn fix(text: &str) -> Fixed {
     for (job, step) in steps(&root) {
         if let Some((text, new_root, moved)) = fix_step(&fixed.text, &root, job, step) {
             fixed.text = text;
-            fixed.expressions += moved;
+            fixed.count += moved;
             root = new_root;
         }
     }

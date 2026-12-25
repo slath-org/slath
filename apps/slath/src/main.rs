@@ -7,6 +7,7 @@ mod admin;
 mod backup;
 mod check;
 mod ci;
+mod ci_pin;
 mod config;
 mod doctor;
 mod healthcheck;
@@ -53,6 +54,18 @@ enum CiCommand {
         /// script then does the same. Changes the files.
         #[arg(long)]
         fix: bool,
+        #[arg(long, value_enum, default_value_t)]
+        output: OutputFormat,
+    },
+    /// Replace the tags and branches of actions with the commits they
+    /// point to now, and note them in a comment. Changes the files.
+    Pin {
+        /// Files or directories (default: .slath/workflows).
+        paths: Vec<PathBuf>,
+        /// Where the actions' repositories are, such as https://github.com.
+        /// Only this server is asked.
+        #[arg(long)]
+        from: String,
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
@@ -539,6 +552,14 @@ fn main() -> ExitCode {
         Command::Ci {
             command: CiCommand::Lint { paths, fix, output },
         } => ci::lint(&paths, fix, output),
+        Command::Ci {
+            command:
+                CiCommand::Pin {
+                    paths,
+                    from,
+                    output,
+                },
+        } => ci_pin::run(&from, &paths, output),
         Command::Docs {
             command: DocsCommand::Build { out, published },
         } => docs_build(&out, published),

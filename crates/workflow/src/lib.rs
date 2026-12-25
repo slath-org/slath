@@ -26,7 +26,7 @@ mod workflow;
 pub mod yaml;
 
 pub use directory::{DIRECTORY, GITHUB_DIRECTORY, MAX_FILES, is_workflow_file, select};
-pub use fix::{Fixed, fix};
+pub use fix::{Fixed, Movable, fix, movable, pin};
 pub use problem::{MAX_PROBLEMS, Position, Problem, Severity};
 pub use reader::{Options, Setting, Values};
 pub use template::{Condition, Template};

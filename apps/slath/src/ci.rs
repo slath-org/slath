@@ -50,10 +50,10 @@ fn check(path: PathBuf, fixing: bool) -> Result<File, String> {
     let mut fixed = 0;
     if fixing {
         let result = fix(&text);
-        if result.expressions > 0 {
+        if result.count > 0 {
             std::fs::write(&path, &result.text)
                 .map_err(|e| format!("can't write {}: {e}", path.display()))?;
-            (text, fixed) = (result.text, result.expressions);
+            (text, fixed) = (result.text, result.count);
         }
     }
     let problems = parse(&text, &Options::default()).problems;
@@ -66,7 +66,7 @@ fn check(path: PathBuf, fixing: bool) -> Result<File, String> {
 }
 
 /// The files to check: those named, and the workflows of directories.
-fn find(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+pub fn find(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     if paths.is_empty() {
         if !Path::new(DIRECTORY).is_dir() {
             return Err(format!(
@@ -135,7 +135,6 @@ fn report(files: &[File]) -> String {
             }
         }
     }
-    let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
     for file in files.iter().filter(|file| file.fixed > 0) {
         let _ = writeln!(
             out,
@@ -154,8 +153,13 @@ fn report(files: &[File]) -> String {
     out
 }
 
+/// `1 file`, `2 files`
+pub fn plural(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
 /// The text without characters that control a terminal.
-fn printable(text: &str) -> String {
+pub fn printable(text: &str) -> String {
     text.replace(|c: char| c.is_control() && c != '\t', "\u{fffd}")
 }
 

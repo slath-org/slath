@@ -4,7 +4,8 @@
 //! schema in docs/cli/, on success and on failure.
 
 use serde_json::Value;
-use slath_tests::server::{PASSWORD, TestServer};
+use slath_tests::http::create_repo;
+use slath_tests::server::{GitClient, PASSWORD, TestRepo, TestServer};
 
 fn validate(command: &str, out: &str) -> Value {
     let v: Value =
@@ -241,4 +242,91 @@ fn conf_ci_05_lint_prints_schema_valid_json_and_fails_on_errors() {
         (&true.into(), &1.into())
     );
     assert_eq!(v["files"][1]["fixed"], 0);
+}
+
+/// `slath ci pin` asks the server it's told to, here one with a tag, an
+/// annotated tag, a branch, and a private repository.
+#[test]
+fn conf_ci_07_pin_writes_the_commits_of_tags() {
+    let s = TestServer::start();
+    let tool = TestRepo {
+        namespace: "alice",
+        name: "tool",
+    };
+    create_repo(&mut s.login("alice", PASSWORD), "alice", "tool", "public");
+    let git = GitClient::new();
+    let dir = tempfile::tempdir().unwrap();
+    let action = dir.path().join("action");
+    std::fs::create_dir(&action).unwrap();
+    git.ok(&action, &["init", "-q", "-b", "main"]);
+    git.ok(&action, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    git.ok(&action, &["tag", "v1"]);
+    git.ok(
+        &action,
+        &["-c", "tag.gpgSign=false", "tag", "-a", "-m", "x", "v2"],
+    );
+    git.ok(&action, &["push", "-q", &s.url(&tool), "main", "v1", "v2"]);
+    let commit = git.ok(&action, &["rev-parse", "HEAD"]).trim().to_owned();
+
+    let file = dir.path().join("ci.yml");
+    let uses = |versions: &[&str]| {
+        let step = |v: &&str| format!("      - uses: {}/{}@{v}\n", tool.namespace, tool.name);
+        let steps: String = versions.iter().map(step).collect();
+        format!("on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n{steps}")
+    };
+    let pin = |from: &str| {
+        let out = std::process::Command::new(slath_tests::server::slath_bin())
+            .args(["ci", "pin", "--output", "json", "--from", from])
+            .arg(&file)
+            .output()
+            .unwrap();
+        let v = validate("ci-pin", &String::from_utf8(out.stdout).unwrap());
+        assert_eq!(v["ok"] == true, out.status.success(), "{v}");
+        v
+    };
+
+    std::fs::write(&file, uses(&["v1", "v2", "main"])).unwrap();
+    let v = pin(&s.base());
+    assert_eq!(
+        (&v["ok"], &v["files"][0]["pinned"]),
+        (&true.into(), &3.into()),
+        "{v}"
+    );
+    let expected = uses(
+        &["v1", "v2", "main"]
+            .map(|v| format!("{commit} # {v}"))
+            .each_ref()
+            .map(String::as_str),
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+    // Nothing left to do.
+    assert_eq!(pin(&s.base())["actions"], serde_json::json!([]));
+
+    // What isn't there stays, with the reason; the rest is pinned.
+    std::fs::write(&file, uses(&["v1", "v9"])).unwrap();
+    let v = pin(&s.base());
+    assert_eq!(
+        (&v["ok"], &v["files"][0]["pinned"]),
+        (&false.into(), &1.into())
+    );
+    let error = v["actions"][1]["error"].as_str().unwrap();
+    assert!(error.contains("no such tag or branch"), "{error}");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("@v9\n"));
+    assert!(
+        pin("http://a.example")["error"]
+            .as_str()
+            .unwrap()
+            .contains("https")
+    );
+
+    // A private repository looks like one that doesn't exist.
+    let private = uses(&["v1"]).replace("alice/tool", "alice/demo");
+    std::fs::write(&file, &private).unwrap();
+    let v = pin(&s.base());
+    let error = v["actions"][0]["error"].as_str().unwrap();
+    assert!(
+        error.contains("doesn't exist or needs signing in"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), private);
 }

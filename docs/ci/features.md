@@ -83,6 +83,29 @@ instance's administrator added:
 "acme/run-script" = ["code"]
 ```
 
+## Pinning actions
+
+`slath ci pin` looks up the commit of every action that names a tag or a
+branch, and writes it into your workflows:
+
+```sh
+slath ci pin --from https://github.com
+```
+
+```yaml
+- uses: acme/setup-tool@0123456789abcdef0123456789abcdef01234567 # v4
+```
+
+- `--from` says where the actions' repositories are. Only this server is
+  asked, over HTTPS and without signing in, and nothing is downloaded.
+- The commit is the one the tag points to now. Look at what it contains
+  before you trust it.
+- The built-in actions need no pin and stay as they are. An action that
+  isn't found stays too, and the command fails and names it.
+
+`--output json` prints the same for tools
+([schema](../cli/ci-pin.schema.json)).
+
 ## What differs from GitHub
 
 - **Scripts can't contain expressions.** A branch's name or a title in
@@ -98,6 +121,7 @@ instance's administrator added:
   The same goes for the `script` input of `actions/github-script`.
 - **Actions are pinned.** An action from another repository needs its full
   commit ID after `@`, since a tag or branch can be moved to other code.
+  [`slath ci pin`](#pinning-actions) looks it up.
 - **Some actions are built in.** The runner brings its own checkout,
   cache, and artifact actions. Any version after `@` works and changes
   nothing.

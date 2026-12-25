@@ -17,7 +17,7 @@ fn with_step(step: &str) -> String {
 
 fn unchanged(text: &str) {
     let fixed = fix(text);
-    assert_eq!((fixed.text.as_str(), fixed.expressions), (text, 0));
+    assert_eq!((fixed.text.as_str(), fixed.count), (text, 0));
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn conf_ci_07_fix_writes_what_a_person_would() {
     );
     let fixed = fix(&before);
     assert_eq!(fixed.text, after);
-    assert_eq!(fixed.expressions, 7);
+    assert_eq!(fixed.count, 7);
     let parsed = parse(&fixed.text, &Options::default());
     assert!(parsed.workflow.is_some(), "{:?}", parsed.problems);
     unchanged(&after);
@@ -121,7 +121,7 @@ fn conf_ci_07_fix_leaves_alone_what_it_is_not_sure_of() {
     let some =
         "      - run: |\n          ${{ inputs.command }}\n          echo ${{ github.sha }}\n";
     let fixed = fix(&with_step(some));
-    assert_eq!(fixed.expressions, 1);
+    assert_eq!(fixed.count, 1);
     assert!(
         fixed
             .text

@@ -23,6 +23,7 @@ pub mod linemap;
 pub mod merge;
 pub mod object;
 pub mod refs;
+pub mod remote;
 pub mod runner;
 pub mod scan;
 pub mod ssh;

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/ci-pin.schema.json",
+  "title": "slath ci pin --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "files",
+        "actions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Whether every action is pinned now."
+        },
+        "files": {
+          "type": "array",
+          "description": "The files that were read.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "pinned"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "pinned": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many places changed in it."
+              }
+            }
+          }
+        },
+        "actions": {
+          "type": "array",
+          "description": "The actions that named a tag or branch, each once.",
+          "items": {
+            "type": "object",
+            "required": [
+              "repository",
+              "version",
+              "commit",
+              "error"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "repository": {
+                "type": "string",
+                "description": "`owner/name`"
+              },
+              "version": {
+                "type": "string",
+                "description": "The tag or branch."
+              },
+              "commit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What it points to; `null` if that's not known."
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why there's no commit, for people."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    }
+  }
+}

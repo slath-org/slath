@@ -300,6 +300,6 @@ fn is_inside(path: &str) -> bool {
 }
 
 /// A full SHA-1 or SHA-256 commit ID.
-fn is_commit(text: &str) -> bool {
+pub(crate) fn is_commit(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
