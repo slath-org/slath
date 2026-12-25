@@ -364,6 +364,10 @@ jobs:
 fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
     for (setting, problem) in [
         (
+            "container: --privileged",
+            "4:16: error: `--privileged` isn't the name of an image",
+        ),
+        (
             "strategy: {matrix: [a]}",
             "4:24: error: `matrix` must be a mapping",
         ),

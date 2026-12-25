@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::container::{is_image, not_an_image};
 use crate::expr::{Env, Error, Function, Object, Value};
 use crate::job::Job;
 use crate::matrix::label;
@@ -74,6 +75,11 @@ pub struct PlannedJob {
     pub timeout_minutes: Option<u32>,
     pub continue_on_error: bool,
     pub concurrency: Option<Group>,
+    /// What the steps run in.
+    pub image: Option<String>,
+    /// The names and images of the services that run. As on GitHub, a
+    /// container whose image is computed to nothing is left out.
+    pub services: Vec<(String, String)>,
     /// The contexts `matrix` and `strategy`.
     pub matrix: Value,
     pub strategy: Value,
@@ -275,6 +281,11 @@ impl JobEnv<'_> {
                 })
             }
         };
+        let mut services = Vec::new();
+        for (name, service) in &job.services {
+            let image = self.image(&service.image, "services")?;
+            services.extend(image.map(|image| (name.clone(), image)));
+        }
         let is_tolerated = job.continue_on_error.as_ref();
         Ok(PlannedJob {
             name: unique(self.name(job, suffix)?, names),
@@ -283,6 +294,11 @@ impl JobEnv<'_> {
             continue_on_error: is_tolerated
                 .map_or(Ok(false), |s| self.boolean(s, "continue-on-error"))?,
             concurrency,
+            image: match &job.container {
+                Some(container) => self.image(&container.image, "container")?,
+                None => None,
+            },
+            services,
             matrix: self.matrix.clone(),
             strategy: self.strategy.clone(),
         })
@@ -301,6 +317,17 @@ impl JobEnv<'_> {
         } else {
             name.clone()
         })
+    }
+
+    fn image(&self, template: &Template, what: &'static str) -> Result<Option<String>, Error> {
+        let name = self.text(template, what)?;
+        if name.is_empty() {
+            return Ok(None);
+        }
+        if !is_image(&name) {
+            return Err(problem(what, &not_an_image(&name)));
+        }
+        Ok(Some(name))
     }
 
     /// Text on one line.
@@ -475,6 +502,17 @@ mod tests {
     }
 
     #[test]
+    fn conf_ci_01_plan_computes_the_images_of_containers() {
+        let job = "runs-on: x, container: '${{ matrix.image }}', \
+                   services: {db: {image: 'pg:${{ vars.PG }}'}, cache: {image: '${{ vars.NO }}'}}, \
+                   strategy: {matrix: {image: ['debian:13', '']}}";
+        let jobs = planned(job, &[("vars", r#"{"PG": 18}"#)]).unwrap();
+        assert_eq!(jobs[0].image.as_deref(), Some("debian:13"));
+        assert_eq!(jobs[1].image, None);
+        assert_eq!(jobs[0].services, [("db".into(), "pg:18".into())]);
+    }
+
+    #[test]
     fn conf_ci_01_plan_gives_every_job_a_name_of_its_own() {
         let names = |job: &str| {
             let jobs = planned(job, &[("github", r#"{"ref": "a\nb"}"#)]).unwrap();
@@ -509,8 +547,17 @@ mod tests {
                 "`strategy`: `matrix` must be",
             ),
             (r#"runs-on: x, if: "fromJSON('{')""#, "`if`: "),
+            (
+                "runs-on: x, container: '${{ vars.OPTION }}'",
+                "`container`: `--privileged` isn't the name of an image",
+            ),
+            (
+                "runs-on: x, services: {a: {image: '${{ vars.OPTION }}'}}",
+                "`services`: `--privileged` isn't the name of an image",
+            ),
         ] {
-            let error = planned(job, &[]).unwrap_err();
+            let contexts = [("vars", r#"{"OPTION": "--privileged"}"#)];
+            let error = planned(job, &contexts).unwrap_err();
             assert!(error.starts_with(message), "{job}: {error}");
         }
     }
