@@ -3204,6 +3204,97 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/ci/lint": {
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Checks CI workflow files before you commit them: every key, expression,\nand action Slath doesn't support or considers unsafe, with its place.\nThe files are sent in the request; nothing is stored or run. Unlike\n`slath ci lint`, this knows the instance's settings.",
+        "operationId": "check_workflows",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWorkflowsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckedWorkflows"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/collaborators": {
       "get": {
         "tags": [
@@ -15479,6 +15570,61 @@
           }
         }
       },
+      "CheckWorkflowsBody": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowFileBody"
+            },
+            "description": "At most 50."
+          }
+        }
+      },
+      "CheckedWorkflowFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "problems"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowProblem"
+            },
+            "description": "In the order of the file; the first 200, and then one that says\nthat there are more."
+          }
+        }
+      },
+      "CheckedWorkflows": {
+        "type": "object",
+        "description": "The same as `slath ci lint --output json`, but without `fixed`.",
+        "required": [
+          "ok",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedWorkflowFile"
+            },
+            "description": "In the order they were given."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether no file has an error. Warnings don't count."
+          }
+        }
+      },
       "Checkout": {
         "type": "object",
         "description": "Where to fetch a merge request as a branch.",
@@ -22887,6 +23033,58 @@
             "description": "`done` (ready to merge), `blocking`, or `waiting`."
           }
         }
+      },
+      "WorkflowFileBody": {
+        "type": "object",
+        "required": [
+          "path",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The file's text, at most 512 KiB."
+          },
+          "path": {
+            "type": "string",
+            "description": "Only repeated in the answer; the file needn't exist."
+          }
+        }
+      },
+      "WorkflowProblem": {
+        "type": "object",
+        "required": [
+          "line",
+          "column",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "column": {
+            "type": "integer",
+            "description": "In characters, from 1.",
+            "minimum": 0
+          },
+          "line": {
+            "type": "integer",
+            "description": "From 1.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string",
+            "description": "It may quote the file."
+          },
+          "severity": {
+            "$ref": "#/components/schemas/WorkflowProblemSeverity"
+          }
+        }
+      },
+      "WorkflowProblemSeverity": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warning"
+        ]
       }
     },
     "securitySchemes": {
@@ -22927,6 +23125,9 @@
     },
     {
       "name": "work orders"
+    },
+    {
+      "name": "ci"
     }
   ]
 }

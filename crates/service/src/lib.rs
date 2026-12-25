@@ -107,6 +107,7 @@ pub mod updates;
 pub mod waiting;
 pub mod webhooks;
 pub mod work_orders;
+pub mod workflows;
 pub mod your_work;
 
 use std::sync::Arc;

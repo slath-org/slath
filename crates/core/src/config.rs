@@ -6,6 +6,7 @@
 //! environment overrides, `*_file` secrets) lives in the `slath` binary.
 //! Every struct rejects unknown keys, so a typo is an error that names the key.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -633,6 +634,11 @@ pub struct Ci {
     pub max_artifact_bytes_per_repo: Bytes,
     #[serde(default = "default_ci_retention")]
     pub run_retention_days: u32,
+    /// Inputs that an action runs as a script, by action (`owner/name`).
+    /// Like `run`, they can't contain expressions. `script` of
+    /// `actions/github-script` always counts.
+    #[serde(default)]
+    pub script_inputs: BTreeMap<String, Vec<String>>,
 }
 
 const fn default_ci_concurrent() -> u32 {
@@ -654,6 +660,7 @@ impl Default for Ci {
             max_concurrent_per_repo: default_ci_concurrent(),
             max_artifact_bytes_per_repo: default_ci_artifacts(),
             run_retention_days: default_ci_retention(),
+            script_inputs: BTreeMap::new(),
         }
     }
 }

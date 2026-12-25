@@ -30,6 +30,7 @@ slath-core.workspace = true
 slath-db.workspace = true
 slath-git.workspace = true
 slath-markup.workspace = true
+slath-workflow.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true

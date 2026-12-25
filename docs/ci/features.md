@@ -70,6 +70,19 @@ variables in `env`:
 `--output json` prints the same for tools
 ([schema](../cli/ci-lint.schema.json)).
 
+Without `slath` at hand, a program can send up to 50 files to
+`POST /api/v1/repos/<ns>/<repo>/ci/lint` as
+`{"files": [{"path": "ci.yml", "content": "on: push\n…"}]}` and gets the
+same problems back. Any token that can read the repository works, and
+nothing is stored or run. This also counts the script inputs that the
+instance's administrator added:
+
+```toml
+# /etc/slath/slath.toml: inputs that an action runs as a script
+[ci.script_inputs]
+"acme/run-script" = ["code"]
+```
+
 ## What differs from GitHub
 
 - **Scripts can't contain expressions.** A branch's name or a title in

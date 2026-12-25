@@ -175,6 +175,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "message",
         "Slath's own wording about the default branch's .slath/projects.toml and workspace manifests, which are Git content",
     ),
+    (
+        "WorkflowProblem",
+        "message",
+        "Slath's own wording, which quotes only files sent in the same request",
+    ),
     ("SshKey", "title", "a key's title, seen only by its owner"),
     (
         "DeployKey",

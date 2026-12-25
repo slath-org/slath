@@ -526,6 +526,9 @@ bots can't, since what agents are told is for people to decide.
   `git apply` and `git am`, at
   `GET /api/v1/repos/<ns>/<repo>/merge-requests/<n>/diff` and `/patch`
   (and `…/commits/<oid>/diff` and `/patch`).
+- **Checking CI workflows** before you commit them: `slath ci lint`, or
+  `POST …/repos/<ns>/<repo>/ci/lint` with the files' text
+  ([CI workflows](../ci/features.md#checking-a-workflow)).
 - **What blocks a merge:** `GET …/merge-requests/<n>/mergeability` lists
   every requirement with its state and reason.
 - **One call per round:** `GET …/merge-requests/<n>/iteration?since=<revision>`

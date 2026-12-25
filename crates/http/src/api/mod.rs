@@ -31,6 +31,7 @@ pub mod tag_rules;
 pub mod user;
 pub mod webhooks;
 pub mod work_orders;
+pub mod workflows;
 
 use axum::extract::FromRequestParts;
 use axum::http::header;
@@ -247,6 +248,7 @@ impl utoipa::Modify for SecurityAddon {
         context_records::create_record, context_records::import_entire, context_records::list_records, context_records::get_record, context_records::delete_record,
         mr_groups::get_group, mr_groups::put_group, mr_groups::delete_group, mr_groups::merge_group,
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
+        workflows::check_workflows,
         labels::list_labels, labels::create_label, labels::update_label, labels::delete_label,
         labels::list_milestones, labels::create_milestone, labels::update_milestone, labels::delete_milestone,
         crate::attachments::api_upload, crate::attachments::api_serve, crate::attachments::api_remove, crate::references::api_references,
@@ -260,7 +262,7 @@ impl utoipa::Modify for SecurityAddon {
     ),
     components(schemas(Problem, ProblemField)),
     modifiers(&SecurityAddon),
-    tags((name = "meta"), (name = "user"), (name = "bots"), (name = "orgs"), (name = "repos"), (name = "issues"), (name = "merge requests"), (name = "statuses"), (name = "webhooks"), (name = "work orders"))
+    tags((name = "meta"), (name = "user"), (name = "bots"), (name = "orgs"), (name = "repos"), (name = "issues"), (name = "merge requests"), (name = "statuses"), (name = "webhooks"), (name = "work orders"), (name = "ci"))
 )]
 pub struct ApiDoc;
 
@@ -302,6 +304,7 @@ pub fn router() -> Router<AppState> {
         .merge(state::router())
         .merge(context_records::router())
         .merge(mr_threads::router())
+        .merge(workflows::router())
         .merge(labels::router())
         .merge(crate::attachments::api_router())
         .merge(crate::references::api_router())

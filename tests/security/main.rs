@@ -59,4 +59,5 @@ mod vuln_m2;
 mod vuln_rbac;
 mod vuln_web;
 mod webhooks;
+mod workflows;
 mod your_work;
