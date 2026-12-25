@@ -113,7 +113,7 @@ pub async fn insert(
 pub struct CiStatus {
     pub context: String,
     pub state: String,
-    pub description: Option<&'static str>,
+    pub description: Option<String>,
 }
 
 /// Reports the jobs of a CI run whose state has changed since the last
@@ -138,20 +138,28 @@ pub async fn report_ci(
         .into_iter()
         .map(|job| CiStatus {
             context: job.context,
-            description: (job.state == "cancelled").then_some("Cancelled"),
+            description: (job.state == "cancelled").then(|| "Cancelled".to_owned()),
             state: job.status,
         })
         .collect();
+    insert_ci(conn, run, &statuses).await?;
+    Ok(statuses)
+}
+
+/// Writes statuses of a CI run on its commit.
+pub async fn insert_ci(
+    conn: &mut sqlx::PgConnection,
+    run: RunId,
+    statuses: &[CiStatus],
+) -> Result<(), DbError> {
     if statuses.is_empty() {
-        return Ok(statuses);
+        return Ok(());
     }
     let ids: Vec<uuid::Uuid> = statuses.iter().map(|_| uuid::Uuid::now_v7()).collect();
     let contexts: Vec<String> = statuses.iter().map(|s| s.context.clone()).collect();
     let states: Vec<String> = statuses.iter().map(|s| s.state.clone()).collect();
-    let descriptions: Vec<Option<String>> = statuses
-        .iter()
-        .map(|s| s.description.map(str::to_owned))
-        .collect();
+    let descriptions: Vec<Option<String>> =
+        statuses.iter().map(|s| s.description.clone()).collect();
     // The time at which it's written, not at which the transaction began:
     // one that had to wait for the run would report the past, and an
     // earlier status would stay the latest.
@@ -172,7 +180,7 @@ pub async fn report_ci(
     )
     .execute(&mut *conn)
     .await?;
-    Ok(statuses)
+    Ok(())
 }
 
 /// How many statuses a commit has for a context.

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workflow_jobs SET outcome = $3, outputs = $4, context = $5, error = $6\n         WHERE run_id = $1 AND key = $2 AND outcome IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9cc28e4575068dddc10f7f52aae091d989588999dd6e8abff6248b80289fb120"
+}

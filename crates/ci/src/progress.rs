@@ -38,7 +38,11 @@ pub enum Next {
     /// Its `if` doesn't hold, or by default something before it failed.
     Skip,
     /// One of its settings can't be computed. It counts as failed.
-    Fail(String),
+    Fail {
+        /// The name of the status that says so.
+        context: String,
+        why: String,
+    },
 }
 
 /// A job for a runner.
@@ -72,13 +76,16 @@ impl Progress {
             }
             // Each of them is queued or finished afterwards, so this ends.
             for job in ready {
-                let next = self
-                    .decide(workflow, job, name, &url)
-                    .unwrap_or_else(|error| Next::Fail(error.message));
+                let next = self.decide(workflow, job, name, &url);
+                // Its ID is what branch rules know if it has no name.
+                let next = next.unwrap_or_else(|error| Next::Fail {
+                    context: job_context(name, &job.id, &mut self.contexts),
+                    why: error.message,
+                });
                 let outcome = match &next {
                     Next::Queue { .. } => None,
                     Next::Skip => Some(Outcome::Skipped),
-                    Next::Fail(_) => Some(Outcome::Failure),
+                    Next::Fail { .. } => Some(Outcome::Failure),
                 };
                 if let Some(outcome) = outcome {
                     let outputs = Object::default();
@@ -170,7 +177,7 @@ mod tests {
                 contexts.join(" | ")
             }
             Next::Skip => format!("-{id}"),
-            Next::Fail(why) => format!("!{id}: {why}"),
+            Next::Fail { context, why } => format!("!{id}: {context}: {why}"),
         });
         text.collect()
     }
@@ -227,7 +234,7 @@ mod tests {
         let [a, c, b] = &advance(&mut run, &workflow)[..] else {
             panic!("not three jobs")
         };
-        assert!(a.starts_with("!a: `runs-on`: fromJSON"), "{a}");
+        assert!(a.starts_with("!a: ci/CI/a: `runs-on`: fromJSON"), "{a}");
         assert_eq!((c.as_str(), b.as_str()), ("ci/CI/c", "-b"));
         finish(&mut run, "c", Outcome::Success);
         assert_eq!(run.outcome(&workflow), Some(Outcome::Failure));
@@ -246,13 +253,18 @@ mod tests {
         let workflow = workflow(&format!("{}{}\n", job("a"), job("b")));
         let mut run = Progress::default();
         let decided = run.advance(&workflow, "CI", |name| name.to_owned());
-        let [(_, Next::Queue { jobs, .. }), (_, Next::Fail(why))] = &decided[..] else {
+        let [
+            (_, Next::Queue { jobs, .. }),
+            (_, Next::Fail { context, why }),
+        ] = &decided[..]
+        else {
             panic!("not one of each")
         };
         assert_eq!(
             (jobs.len(), run.names.len(), run.contexts.len()),
-            (200, 200, 200)
+            (200, 200, 201)
         );
+        assert_eq!(context, "ci/CI/b");
         assert_eq!(why, "the run would have more than 256 jobs");
     }
 

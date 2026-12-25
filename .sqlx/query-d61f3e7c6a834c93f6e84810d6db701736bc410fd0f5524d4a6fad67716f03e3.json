@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, outcome, outputs FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
+  "query": "SELECT key, outcome, outputs, context FROM workflow_jobs WHERE run_id = $1\n         ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "outputs"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "context",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "context"
+          }
+        }
       }
     ],
     "parameters": {
@@ -45,8 +56,9 @@
     "nullable": [
       false,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "2f93793918c55de913c9a1e33b31156d50f1ac26a38b50b8568ab934f8d27fbe"
+  "hash": "d61f3e7c6a834c93f6e84810d6db701736bc410fd0f5524d4a6fad67716f03e3"
 }

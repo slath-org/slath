@@ -94,6 +94,8 @@ pub struct FileJob {
     /// Missing until all its combinations have finished.
     pub outcome: Option<String>,
     pub outputs: Value,
+    /// The name under which it reported that it couldn't be planned.
+    pub context: Option<String>,
 }
 
 /// Creates a run with the repository's next number and the jobs of its
@@ -217,7 +219,8 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
 pub async fn file_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<FileJob>, DbError> {
     Ok(sqlx::query_as!(
         FileJob,
-        "SELECT key, outcome, outputs FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
+        "SELECT key, outcome, outputs, context FROM workflow_jobs WHERE run_id = $1
+         ORDER BY position",
         run.as_uuid()
     )
     .fetch_all(exec)
@@ -289,23 +292,25 @@ pub async fn queue(
 }
 
 /// Records how a job of the file ended, and for one that couldn't be
-/// planned why. The first outcome stays.
+/// planned the name under which it reports that, and why. The first outcome
+/// stays.
 pub async fn finish_file_job(
     exec: impl PgExecutor<'_>,
     run: RunId,
     key: &str,
     outcome: &str,
     outputs: &Value,
-    error: Option<&str>,
+    error: Option<(&str, &str)>,
 ) -> Result<bool, DbError> {
     let done = sqlx::query!(
-        "UPDATE workflow_jobs SET outcome = $3, outputs = $4, error = $5
+        "UPDATE workflow_jobs SET outcome = $3, outputs = $4, context = $5, error = $6
          WHERE run_id = $1 AND key = $2 AND outcome IS NULL",
         run.as_uuid(),
         key,
         outcome,
         outputs,
-        error
+        error.map(|(context, _)| context),
+        error.map(|(_, why)| why)
     )
     .execute(exec)
     .await?;

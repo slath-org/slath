@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
 use slath_ci::progress::{Next, Progress};
@@ -347,14 +348,22 @@ impl Services {
         let Some((run, _)) = db::insert(&mut tx, &new, &jobs).await? else {
             return Ok(());
         };
-        let mut reported = Vec::new();
-        if state == "waiting"
-            && let Ok(workflow) = &start.workflow
-            && let Some(run) = db::lock(&mut tx, run).await?
-            && self.arrive(&mut tx, &run, workflow).await?
-        {
-            reported = self.go_on(&mut tx, &run, workflow).await?;
-        }
+        let reported = match &start.workflow {
+            Ok(workflow) if state == "waiting" => match db::lock(&mut tx, run).await? {
+                Some(run) => match self.arrive(&mut tx, &run, workflow).await? {
+                    Arrived::Runs => self.go_on(&mut tx, &run, workflow).await?,
+                    Arrived::Waits => Vec::new(),
+                    Arrived::Fails(why) => fail(&mut tx, &run, &why).await?,
+                },
+                None => Vec::new(),
+            },
+            Ok(_) => Vec::new(),
+            Err(why) => {
+                let statuses = vec![problem(file_context(&start.path), why)];
+                slath_db::statuses::insert_ci(&mut tx, run, &statuses).await?;
+                statuses
+            }
+        };
         // Before the run is there for others, so that it always finds its
         // commit. If the transaction fails, the job tries again, and the
         // ref of the run that never was is removed with the old ones.
@@ -374,22 +383,22 @@ impl Services {
     }
 
     /// Puts a run that may run into the group that its workflow names, if
-    /// it names one. Returns whether it runs now. The caller holds no run
-    /// that others can see, since the group has to be held first.
+    /// it names one. The caller holds no run that others can see, since the
+    /// group has to be held first.
     async fn arrive(
         &self,
         tx: &mut sqlx::PgConnection,
         run: &Run,
         workflow: &Workflow,
-    ) -> Result<bool> {
+    ) -> Result<Arrived> {
         let state = state_of(run)?;
         let group = match self.render_in_place(|| workflow.group(&state)).await? {
             Ok(Some(group)) => group,
-            Ok(None) => return Ok(db::start(tx, run.id).await?),
-            Err(e) => {
-                db::finish(tx, run.id, "error", Some(&e.message)).await?;
-                return Ok(false);
+            Ok(None) => {
+                db::start(tx, run.id).await?;
+                return Ok(Arrived::Runs);
             }
+            Err(e) => return Ok(Arrived::Fails(e.message)),
         };
         db::lock_group(tx, run.repo_id, &group.name).await?;
         let others: Vec<Other<RunId>> = db::others_in_group(&mut *tx, run.id, &group.name)
@@ -414,7 +423,11 @@ impl Services {
                 continue_later(tx, stopped).await?;
             }
         }
-        Ok(arrival.place == Place::Runs && db::start(tx, run.id).await?)
+        if arrival.place != Place::Runs {
+            return Ok(Arrived::Waits);
+        }
+        db::start(tx, run.id).await?;
+        Ok(Arrived::Runs)
     }
 
     /// The `workflow.continue` job.
@@ -466,10 +479,7 @@ impl Services {
         let reported = match workflow {
             Ok(workflow) => self.go_on(&mut tx, &run, &workflow).await?,
             // It was fine when the run started, but Slath has changed since.
-            Err(why) => {
-                end(&mut tx, &run, "error", Some(&why)).await?;
-                slath_db::statuses::report_ci(&mut tx, id).await?
-            }
+            Err(why) => fail(&mut tx, &run, &why).await?,
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         self.announce(run.repo_id, &run.commit_oid, &reported).await
@@ -548,6 +558,7 @@ impl Services {
             handed_out.entry(job.key.clone()).or_default().push(job);
         }
         for job in db::file_jobs(&mut *tx, run.id).await? {
+            progress.contexts.extend(job.context);
             let jobs = handed_out.remove(&job.key);
             if jobs.is_some() {
                 progress.queued.insert(job.key.clone());
@@ -581,14 +592,58 @@ impl Services {
         let server = self.web_base();
         let url = |repository: &str| format!("{server}/{repository}.git");
         let decide = || progress.advance(workflow, &run.workflow_name, url);
-        for (key, next) in self.render_in_place(decide).await? {
+        let decided = self.render_in_place(decide).await?;
+        let mut statuses = Vec::new();
+        for (key, next) in decided {
+            if let Next::Fail { context, why } = &next {
+                statuses.push(problem(context.clone(), why));
+            }
             store(tx, run.id, &key, next).await?;
         }
+        slath_db::statuses::insert_ci(tx, run.id, &statuses).await?;
         // Also at the start, for example if no job's condition holds.
         if let Some(outcome) = progress.outcome(workflow) {
             end(tx, run, run_state(outcome), None).await?;
         }
-        Ok(slath_db::statuses::report_ci(tx, run.id).await?)
+        statuses.extend(slath_db::statuses::report_ci(tx, run.id).await?);
+        Ok(statuses)
+    }
+}
+
+enum Arrived {
+    Runs,
+    /// Or it's cancelled already, since there's a newer one.
+    Waits,
+    /// Its group can't be computed.
+    Fails(String),
+}
+
+/// Ends a run that can't go on, with a status that says why. Jobs that no
+/// runner has yet are cancelled.
+async fn fail(tx: &mut sqlx::PgConnection, run: &Run, why: &str) -> Result<Vec<CiStatus>> {
+    db::request_cancel(tx, run.id).await?;
+    end(tx, run, "error", Some(why)).await?;
+    let mut statuses = vec![problem(file_context(&run.workflow_path), why)];
+    slath_db::statuses::insert_ci(tx, run.id, &statuses).await?;
+    statuses.extend(slath_db::statuses::report_ci(tx, run.id).await?);
+    Ok(statuses)
+}
+
+/// The status that says why something couldn't run.
+fn problem(context: String, why: &str) -> CiStatus {
+    const MOST: usize = 1000;
+    // Problems of a file are lines; a status is a single one.
+    let line = why.lines().collect::<Vec<_>>().join("; ");
+    let line: String = line.replace(char::is_control, " ");
+    let mut description: String = line.chars().take(MOST).collect();
+    if line.chars().nth(MOST).is_some() {
+        description.pop();
+        description.push('…');
+    }
+    CiStatus {
+        context,
+        state: "error".to_owned(),
+        description: Some(description),
     }
 }
 
@@ -700,9 +755,9 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
             let outcome = Outcome::Skipped.name();
             db::finish_file_job(tx, run, key, outcome, &none, None).await?;
         }
-        Next::Fail(why) => {
+        Next::Fail { context, why } => {
             let outcome = Outcome::Failure.name();
-            db::finish_file_job(tx, run, key, outcome, &none, Some(&why)).await?;
+            db::finish_file_job(tx, run, key, outcome, &none, Some((&context, &why))).await?;
         }
     }
     Ok(())

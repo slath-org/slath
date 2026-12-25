@@ -58,6 +58,15 @@ pub fn job_context(workflow: &str, job: &str, taken: &mut HashSet<String>) -> St
     unique(&format!("{start}{job}"), MAX_LENGTH, taken)
 }
 
+/// The name for the status of a workflow whose file has errors. It never
+/// looks like that of a job, which has another `/`.
+pub fn file_context(path: &str) -> String {
+    let file = path.rsplit_once('/').map_or(path, |(_, file)| file);
+    let file = plain(file, MAX_WORKFLOW);
+    let file = if file.is_empty() { "workflow" } else { &file };
+    format!("ci/{file}")
+}
+
 /// The text with only what the name of a status may contain: letters,
 /// digits, spaces, and `.`, `_`, `/`, `:`, `-`. In the settings of a
 /// branch, commas and the like separate names, so `test (a, 1)` becomes
@@ -127,6 +136,17 @@ mod tests {
         for name in contexts("CI", &[&long, &long, &"é a".repeat(200)]) {
             assert!(name.len() <= MAX_LENGTH && name.is_ascii(), "{name}");
         }
+    }
+
+    #[test]
+    fn conf_ci_05_a_broken_file_reports_under_its_own_name() {
+        let path = |file: &str| file_context(&format!(".slath/workflows/{file}"));
+        assert_eq!(path("tests.yml"), "ci/tests.yml");
+        assert_eq!(path("a, b.yml"), "ci/a b.yml");
+        assert_eq!(path("漢字"), "ci/workflow");
+        assert!(path(&"x".repeat(300)).len() <= MAX_LENGTH);
+        let job = job_context("tests.yml", "", &mut HashSet::new());
+        assert_eq!(job.matches('/').count(), 2);
     }
 
     #[test]

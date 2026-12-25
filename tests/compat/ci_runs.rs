@@ -195,6 +195,41 @@ fn conf_ci_05_a_broken_workflow_is_a_run_that_says_so() {
     assert_eq!(settled(&w.s), "1 a.yml heads/main trusted error");
     let error = w.s.db.query_one("SELECT error FROM workflow_runs");
     assert!(error.starts_with("2:"), "{error}");
+    let reports = |commit: &str| {
+        w.s.db.query_one(&format!(
+            "SELECT coalesce(string_agg(concat_ws(' ', context, state, description), E'\\n'
+                 ORDER BY context), '') FROM commit_statuses WHERE commit_oid = '{commit}'"
+        ))
+    };
+    let head = || git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let error = error.replace('\n', "; ");
+    assert_eq!(reports(&head()), format!("ci/a.yml error {error}"));
+
+    // Settings that can't be computed: one job fails alone, under the name
+    // that a branch rule would require, or the group of the whole run.
+    let job = "on: push\njobs:\n  a: {runs-on: '${{ vars.NONE }}', steps: [{run: x}]}\n  \
+               b: {runs-on: linux, steps: [{run: x}]}\n";
+    let group = "on: push\nconcurrency: '${{ vars.NONE }}'\n\
+                 jobs: {c: {runs-on: linux, steps: [{run: x}]}}\n";
+    let files = [
+        (".slath/workflows/a.yml", job),
+        (".slath/workflows/b.yml", group),
+    ];
+    commit(&git, &dir, &files);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    let runs = settled(&w.s);
+    let runs: Vec<&str> = runs.lines().skip(1).collect();
+    let expected = [
+        "2 a.yml heads/main trusted running",
+        "3 b.yml heads/main trusted error",
+    ];
+    assert_eq!(runs, expected);
+    assert_eq!(
+        reports(&head()),
+        "ci/a.yml/a error `runs-on`: a label is empty\n\
+         ci/a.yml/b pending\n\
+         ci/b.yml error `concurrency`: the group is empty"
+    );
 }
 
 /// Off by default: nothing is read or stored.
