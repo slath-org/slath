@@ -23,7 +23,9 @@ slath-http = { path = "crates/http" }
 slath-ci = { path = "crates/ci" }
 slath-workflow = { path = "crates/workflow" }
 slath-runner-protocol = { path = "crates/runner-protocol" }
+slath-runner-lib = { path = "crates/runner" }
 
+aho-corasick = "1.1"
 ammonia = "4.2"
 argon2 = "0.6"
 askama = { version = "0.16", default-features = false, features = ["derive", "std", "urlencode"] }

@@ -4381,6 +4381,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "slath-runner-lib"
+version = "0.4.1"
+dependencies = [
+ "aho-corasick",
+ "base64 0.23.1",
+ "proptest",
+]
+
+[[package]]
 name = "slath-runner-protocol"
 version = "0.4.1"
 dependencies = [

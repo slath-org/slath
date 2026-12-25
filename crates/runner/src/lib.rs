@@ -1,0 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! The CI runner: takes jobs from a Slath server and runs them.
+
+pub mod mask;
