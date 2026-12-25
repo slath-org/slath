@@ -435,3 +435,49 @@ fn conf_sec_10_subjects_are_cut_in_lists() {
     assert_eq!(detail["message_truncated"], true);
     assert_eq!(detail["message"].as_str().unwrap().len(), 1024 * 1024);
 }
+
+/// Anyone may open a commit, whatever it changes.
+#[test]
+fn conf_sec_10_diffs_leave_the_server_responsive() {
+    let s = server();
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    git.ok(d.path(), &["init", "-q", "-b", "main", "w"]);
+    // As many changed lines as a page shows, each compared word by word,
+    // and a few that are long.
+    let words = "a b c d e f g h ".repeat(10);
+    let many = |v: u8| -> String { (0..10_000).map(|i| format!("{words}{i} v{v}\n")).collect() };
+    let long = |c: &str| format!("{}\n", c.repeat(1024 * 1024)).repeat(7);
+    let versions = [[many(0), long("a")], [many(1), long("b")]];
+    for [many, long] in versions {
+        std::fs::write(w.join("a.txt"), many).unwrap();
+        std::fs::write(w.join("b.txt"), long).unwrap();
+        git.ok(&w, &["add", "-A"]);
+        git.ok(&w, &["commit", "-q", "-m", "Files"]);
+    }
+    let commit = git.ok(&w, &["rev-parse", "HEAD"]);
+    let commit = commit.trim();
+    git.ok(&w, &["push", "-q", &s.url(&DEMO), "main"]);
+    let slowest = slowest_answer(&s, || {
+        std::thread::scope(|t| {
+            for _ in 0..4 {
+                let s = &s;
+                t.spawn(move || {
+                    let mut c = s.login("alice", PASSWORD);
+                    for file in ["", "?file=0", "?file=1"] {
+                        let start = Instant::now();
+                        let r = c.get(&format!(
+                            "/{}/{}/commit/{commit}{file}",
+                            DEMO.namespace, DEMO.name
+                        ));
+                        println!("{file}: {:?}, {} bytes", start.elapsed(), r.body.len());
+                        assert_eq!(r.status, 200);
+                    }
+                });
+            }
+        });
+    });
+    println!("slowest answer: {slowest:?}");
+    assert!(slowest < ANSWERS_WITHIN, "{slowest:?}");
+}

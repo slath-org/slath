@@ -1444,13 +1444,15 @@ async fn commit(
     )
     .await
     .map_err(|e| git_err(&e))?;
-    let generated = super::diff::generated(&state.runner, &git_dir, &oid, &out, limits).await;
-    let highlights = super::diff::highlights(&state.runner, &git_dir, &out, limits, &q, &ctx).await;
-    let diff = super::diff::view(
+    let origin = super::diff::Source {
+        runner: &state.runner,
+        git_dir: &git_dir,
+        head: &oid,
+    };
+    let diff = super::diff::show(
+        &state,
+        origin,
         &out,
-        limits,
-        &generated,
-        &highlights,
         &q,
         &ctx,
         format!(
@@ -1459,7 +1461,8 @@ async fn commit(
             a.repo.name,
             oid.as_str()
         ),
-    );
+    )
+    .await?;
     let message = String::from_utf8_lossy(&c.message);
     let (message, message_cut) = cut_text(&message, limits.render_max_file_bytes.as_usize());
     let (subject_line, body) = message.split_once('\n').unwrap_or((message, ""));
@@ -1521,7 +1524,7 @@ async fn commit(
         oid: oid.as_str().to_owned(),
         ctx,
     };
-    Ok(super::diff::respond(hx, &page.ctx, &page.diff, &page))
+    super::diff::respond(&state, hx, &page.ctx, &page.diff, &page).await
 }
 
 struct RefRow {

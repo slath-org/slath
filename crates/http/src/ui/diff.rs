@@ -142,6 +142,14 @@ pub struct FileView {
 }
 
 impl DiffView {
+    /// The diff of a merge request that has none yet.
+    pub fn empty(state: &AppState, q: &DiffQuery, ctx: &PageCtx, href: String) -> Self {
+        let (generated, highlights) = (HashSet::new(), Highlights::new());
+        let diff = slath_git::diff::Diff::default();
+        let limits = &state.config.limits;
+        view(&[], &diff, limits, &generated, &highlights, q, ctx, href)
+    }
+
     /// Folds the files of a merge request's diff that a folding path class
     /// leaves out of review, unless one is the file shown alone (`shown`).
     pub fn fold_by_class(
@@ -804,23 +812,21 @@ fn apply_highlights(hunks: &mut [HunkView], sides: &Sides) -> Option<String> {
     None
 }
 
-/// The shown path's highlighted sides for the files of `raw` that load
+/// The shown path's highlighted sides for the files of a diff that load
 /// with the page (all of them, or only `q.file`), within the limits:
 /// each side up to `diff_highlight_max_file_bytes`, all of them up to
 /// `diff_highlight_max_bytes`, and two seconds of highlighting. Errors
 /// only cost the highlighting.
-pub async fn highlights(
-    runner: &slath_git::Runner,
-    git_dir: &std::path::Path,
-    raw: &[u8],
+async fn highlights(
+    from: &Source<'_>,
+    diff: &slath_git::diff::Diff,
     limits: &Limits,
     q: &DiffQuery,
     ctx: &PageCtx,
 ) -> Highlights {
     let mut out = Highlights::new();
-    let diff = slath_git::diff::parse(raw, limits.diff_max_files, limits.diff_max_lines);
     let (_, ignore_whitespace) = q.options(ctx);
-    let Ok(mut reader) = slath_git::ObjectReader::open(runner, git_dir).await else {
+    let Ok(mut reader) = slath_git::ObjectReader::open(from.runner, from.git_dir).await else {
         return out;
     };
     let per_file = limits.diff_highlight_max_file_bytes.as_usize();
@@ -1017,6 +1023,7 @@ fn tree(files: &[FileView]) -> Vec<TreeEntry> {
 #[must_use]
 pub fn view(
     raw: &[u8],
+    diff: &slath_git::diff::Diff,
     limits: &Limits,
     generated: &HashSet<Vec<u8>>,
     highlights: &Highlights,
@@ -1024,7 +1031,6 @@ pub fn view(
     ctx: &PageCtx,
     href: String,
 ) -> DiffView {
-    let diff = slath_git::diff::parse(raw, limits.diff_max_files, limits.diff_max_lines);
     let (split, ignore_whitespace) = q.options(ctx);
     let bounds = Bounds {
         max_line_bytes: limits.diff_intraline_max_line_bytes,
@@ -1037,7 +1043,7 @@ pub fn view(
         .filter(|l| l.starts_with(b"diff --git "))
         .count();
     let mut inventory =
-        slath_git::inventory::inventory(&diff, total, limits.diff_max_files, generated);
+        slath_git::inventory::inventory(diff, total, limits.diff_max_files, generated);
     // `git diff -w` keeps the header of a file whose changes are all
     // whitespace; such files have nothing to show, and stay listed.
     let header_only = |f: &slath_git::diff::FileDiff| {
@@ -1198,32 +1204,52 @@ pub fn view(
     }
 }
 
-/// The paths of a raw diff (old and new), for the generated-file check.
-#[must_use]
-pub fn paths(raw: &[u8], limits: &Limits) -> Vec<Vec<u8>> {
-    slath_git::diff::parse(raw, limits.diff_max_files, limits.diff_max_lines)
-        .files
-        .iter()
-        .map(|f| f.path().to_vec())
-        .collect()
+/// Where the files of a diff come from.
+pub struct Source<'a> {
+    pub runner: &'a slath_git::Runner,
+    pub git_dir: &'a std::path::Path,
+    /// The commit whose `.gitattributes` say which files are generated.
+    pub head: &'a slath_git::ObjectId,
 }
 
-/// The paths of `raw` marked generated in `source`'s `.gitattributes`.
-/// Errors only cost the collapsing.
-pub async fn generated(
-    runner: &slath_git::Runner,
-    git_dir: &std::path::Path,
-    source: &slath_git::ObjectId,
+/// The most of a raw diff that's read, and the most lines that are written
+/// into a page, while other requests may have to wait.
+const BYTES_AT_ONCE: usize = 128 * 1024;
+const LINES_AT_ONCE: usize = 1000;
+
+/// Reads a raw diff and prepares it for its page. Errors with single files
+/// only cost their highlighting or folding.
+pub async fn show(
+    state: &AppState,
+    from: Source<'_>,
     raw: &[u8],
-    limits: &Limits,
-) -> HashSet<Vec<u8>> {
-    let paths = paths(raw, limits);
-    slath_git::browse::generated_paths(runner, git_dir, source, &paths)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "reading generated-file attributes failed");
-            HashSet::new()
-        })
+    q: &DiffQuery,
+    ctx: &PageCtx,
+    href: String,
+) -> Result<DiffView, AppError> {
+    let limits = &state.config.limits;
+    let is_large = raw.len() > BYTES_AT_ONCE;
+    let read = || slath_git::diff::parse(raw, limits.diff_max_files, limits.diff_max_lines);
+    let diff = if is_large {
+        state.services.render_in_place(read).await?
+    } else {
+        read()
+    };
+    let paths: Vec<Vec<u8>> = diff.files.iter().map(|f| f.path().to_vec()).collect();
+    let generated =
+        slath_git::browse::generated_paths(from.runner, from.git_dir, from.head, &paths)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "reading generated-file attributes failed");
+                HashSet::new()
+            });
+    let highlights = highlights(&from, &diff, limits, q, ctx).await;
+    let view = || view(raw, &diff, limits, &generated, &highlights, q, ctx, href);
+    Ok(if is_large {
+        state.services.render_in_place(view).await?
+    } else {
+        view()
+    })
 }
 
 /// One file of a diff, for htmx requests that load it.
@@ -1236,22 +1262,32 @@ pub struct FileFragment<'a> {
 
 /// The full page, or for an htmx request that loads one file, just it,
 /// with `Vary: HX-Request` so caches keep the two apart.
-pub fn respond(
+pub async fn respond(
+    state: &AppState,
     hx: super::HxRequest,
     ctx: &PageCtx,
     diff: &DiffView,
-    full: &impl Template,
-) -> Response {
-    let mut res = if hx.partial && diff.only.is_some() {
-        super::render(&FileFragment { ctx, diff })
+    full: &(impl Template + Sync),
+) -> Result<Response, AppError> {
+    let page = || {
+        if hx.partial && diff.only.is_some() {
+            super::render(&FileFragment { ctx, diff })
+        } else {
+            super::render(full)
+        }
+    };
+    let hunks = diff.files.iter().flat_map(|f| &f.hunks);
+    let lines: usize = hunks.map(|h| h.lines.len()).sum();
+    let mut res = if lines > LINES_AT_ONCE {
+        state.services.render_in_place(page).await?
     } else {
-        super::render(full)
+        page()
     };
     res.headers_mut().insert(
         axum::http::header::VARY,
         axum::http::HeaderValue::from_static("HX-Request"),
     );
-    res
+    Ok(res)
 }
 
 #[derive(Deserialize)]

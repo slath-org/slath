@@ -218,6 +218,7 @@ async fn family(
         "code" => {
             let diff = super::diff::view(
                 REVIEW_DIFF.as_bytes(),
+                &slath_git::diff::parse(REVIEW_DIFF.as_bytes(), usize::MAX, usize::MAX),
                 &state.config.limits,
                 &std::collections::HashSet::new(),
                 &super::diff::sample_highlights(REVIEW_DIFF.as_bytes(), &state.config.limits),
@@ -247,7 +248,7 @@ async fn family(
                 )),
                 tool: super::repos::ToolChoice::default(),
             };
-            Ok(super::diff::respond(hx, &ctx, &page.diff, &page))
+            super::diff::respond(&state, hx, &ctx, &page.diff, &page).await
         }
         "layout" => Ok(render(&LayoutFamily { ctx })),
         "messages" => Ok(render(&MessagesFamily { ctx })),

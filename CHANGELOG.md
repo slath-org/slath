@@ -20,7 +20,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
-- Opening a very large file, or its blame, no longer delays the answers to other people's requests.
+- Opening a very large file, its blame, or a large diff no longer delays the answers to other people's requests.
 - A push whose checks take longer than 5 seconds, such as the first push of a large repository, is no longer refused.
 - Updates ammonia to 4.2.7 for RUSTSEC-2026-0716; Slath wasn't affected, since it allows none of the tags concerned.
 

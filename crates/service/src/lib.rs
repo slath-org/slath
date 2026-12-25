@@ -213,6 +213,17 @@ impl Services {
         .map_err(ServiceError::internal)
     }
 
+    /// Like [`Self::render_document`], for work on borrowed data: it stays
+    /// on this thread, whose other tasks move to another one.
+    pub async fn render_in_place<T>(&self, f: impl FnOnce() -> T + Send) -> Result<T> {
+        let _turn = self
+            .renders
+            .acquire()
+            .await
+            .map_err(ServiceError::internal)?;
+        Ok(tokio::task::block_in_place(f))
+    }
+
     /// Markdown rendered with reference markers, from the cache if it has
     /// it (see [`slath_markup::render_with_refs`]).
     pub(crate) async fn render_with_refs(

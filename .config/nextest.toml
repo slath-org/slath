@@ -20,7 +20,7 @@ priority = 50
 # may keep the processors busy meanwhile. They start first, before others
 # that they would have to wait for.
 [[profile.default.overrides]]
-filter = 'binary(security) & test(/^costs::conf_sec_10_markdown_(files|renders)_/)'
+filter = 'binary(security) & test(/^costs::conf_sec_10_(markdown_files|markdown_renders|diffs)_/)'
 threads-required = "num-test-threads"
 priority = 100
 

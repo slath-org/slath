@@ -777,7 +777,6 @@ async fn compare_page(
             .await
         {
             Ok((_, c)) => {
-                let limits = &state.config.limits;
                 // A fork's commits are read in place.
                 let runner = match &src_dir {
                     Some(d) => state
@@ -786,11 +785,6 @@ async fn compare_page(
                         .map_err(|e| AppError::internal(&e))?,
                     None => state.runner.clone(),
                 };
-                let generated =
-                    super::diff::generated(&runner, &git_dir, &c.source_head, &c.diff, limits)
-                        .await;
-                let highlights =
-                    super::diff::highlights(&runner, &git_dir, &c.diff, limits, dq, &ctx).await;
                 let repo_param = if source_repo.is_empty() {
                     String::new()
                 } else {
@@ -801,8 +795,12 @@ async fn compare_page(
                     enc(&source),
                     enc(&target)
                 );
-                let diff =
-                    super::diff::view(&c.diff, limits, &generated, &highlights, dq, &ctx, href);
+                let origin = super::diff::Source {
+                    runner: &runner,
+                    git_dir: &git_dir,
+                    head: &c.source_head,
+                };
+                let diff = super::diff::show(state, origin, &c.diff, dq, &ctx, href).await?;
                 if form.is_none() {
                     let (title, description) = prefill(&c);
                     form = Some(CreateForm {
@@ -858,7 +856,7 @@ async fn compare_page(
         ctx,
     };
     let mut res = match &page.cmp {
-        Some(c) => super::diff::respond(hx, &page.ctx, &c.diff, &page),
+        Some(c) => super::diff::respond(state, hx, &page.ctx, &c.diff, &page).await?,
         None => render(&page),
     };
     *res.status_mut() = status;
@@ -3415,31 +3413,27 @@ async fn files(
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let (a, m) = state.services.mr(&subject, &ns, &repo, number(&n)?).await?;
-    let limits = &state.config.limits;
-    let (raw, too_big, generated, highlights) = match state
+    let raw = state
         .services
         .mr_diff(&m, q.since, dq.git_options(&ctx))
-        .await?
-    {
-        Some((raw, cut, head)) => {
-            let dir = state.services.repo_path(m.repo_id);
-            let g = super::diff::generated(&state.runner, &dir, &head, &raw, limits).await;
-            let h = super::diff::highlights(&state.runner, &dir, &raw, limits, &dq, &ctx).await;
-            (raw, cut, g, h)
-        }
-        None if q.since.is_some() => return Err(AppError::not_found()),
-        None => (
-            Vec::new(),
-            false,
-            std::collections::HashSet::new(),
-            super::diff::Highlights::new(),
-        ),
-    };
+        .await?;
     let href = match q.since {
         Some(k) => mr_url(&ns, &repo, m.number, &format!("/files?since={k}")),
         None => mr_url(&ns, &repo, m.number, "/files"),
     };
-    let mut diff = super::diff::view(&raw, limits, &generated, &highlights, &dq, &ctx, href);
+    let (mut diff, too_big) = match raw {
+        Some((raw, cut, head)) => {
+            let origin = super::diff::Source {
+                runner: &state.runner,
+                git_dir: &state.services.repo_path(m.repo_id),
+                head: &head,
+            };
+            let diff = super::diff::show(&state, origin, &raw, &dq, &ctx, href).await?;
+            (diff, cut)
+        }
+        None if q.since.is_some() => return Err(AppError::not_found()),
+        None => (super::diff::DiffView::empty(&state, &dq, &ctx, href), false),
+    };
     diff.fold_by_class(&state.services.repo_folds(&a).await?, dq.file);
     if q.since.is_none() {
         // The merge request's brief claims what its items cover; the
@@ -3464,7 +3458,7 @@ async fn files(
         since: q.since,
         ctx,
     };
-    Ok(super::diff::respond(hx, &page.ctx, &page.diff, &page))
+    super::diff::respond(&state, hx, &page.ctx, &page.diff, &page).await
 }
 
 #[derive(Template)]
@@ -3728,7 +3722,6 @@ async fn change(
         m.number,
         &format!("/changes/{}", change.display_id),
     );
-    let limits = &state.config.limits;
     let dir = state.services.repo_path(m.repo_id);
     let tree = q.tree.as_deref() == Some("1");
     let mut href = format!("{base}?rev={}", shown.revision);
@@ -3803,10 +3796,12 @@ async fn change(
         Some(raw) => {
             let head = slath_git::ObjectId::parse(&shown.commit_oid)
                 .map_err(|e| AppError::internal(&e))?;
-            let generated = super::diff::generated(&state.runner, &dir, &head, &raw, limits).await;
-            let highlights =
-                super::diff::highlights(&state.runner, &dir, &raw, limits, &dq, &ctx).await;
-            let mut d = super::diff::view(&raw, limits, &generated, &highlights, &dq, &ctx, href);
+            let origin = super::diff::Source {
+                runner: &state.runner,
+                git_dir: &dir,
+                head: &head,
+            };
+            let mut d = super::diff::show(&state, origin, &raw, &dq, &ctx, href).await?;
             d.fold_by_class(&state.services.repo_folds(&a).await?, dq.file);
             if from.is_none() && m.state == "open" && shown.revision == m.revisions {
                 attach_review(
@@ -3961,7 +3956,7 @@ async fn change(
         ctx,
     };
     match &page.diff {
-        Some(d) => Ok(super::diff::respond(hx, &page.ctx, d, &page)),
+        Some(d) => super::diff::respond(&state, hx, &page.ctx, d, &page).await,
         None => Ok(render(&page)),
     }
 }
