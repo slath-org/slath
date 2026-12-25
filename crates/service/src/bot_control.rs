@@ -24,7 +24,7 @@ pub struct Stopped {
 }
 
 /// A site administrator acting through a session or an `admin` token.
-fn site_admin(subject: &Subject) -> bool {
+pub(crate) fn site_admin(subject: &Subject) -> bool {
     matches!(
         subject,
         Subject::User {

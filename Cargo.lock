@@ -4413,6 +4413,7 @@ dependencies = [
  "slath-db",
  "slath-git",
  "slath-markup",
+ "slath-runner-protocol",
  "slath-workflow",
  "sqlx",
  "tempfile",

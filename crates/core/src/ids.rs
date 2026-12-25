@@ -96,6 +96,8 @@ id_type!(
     RevisionId,
     /// A CI run.
     RunId,
+    /// A machine that runs CI jobs.
+    RunnerId,
 );
 
 #[cfg(test)]

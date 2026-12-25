@@ -44,6 +44,7 @@ pub mod protections;
 pub mod references;
 pub mod refs;
 pub mod repos;
+pub mod runners;
 pub mod search;
 pub mod secret_allowances;
 pub mod secrets;
@@ -73,7 +74,7 @@ pub use sqlx::{PgPool, Postgres, Transaction};
 /// Schema version this binary was built for: the number of the newest file
 /// in `migrations/`. `serve` refuses to start on a mismatch unless it's told
 /// to migrate.
-pub const REQUIRED_SCHEMA: i32 = 206;
+pub const REQUIRED_SCHEMA: i32 = 207;
 
 /// A stored origin label; the column's check allows only known ones, and
 /// anything else would count as the least trusted.
