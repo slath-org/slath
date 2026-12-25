@@ -47,7 +47,8 @@ pub(crate) struct Reference {
 #[derive(Debug, Clone)]
 pub enum Setting<T> {
     Fixed(T),
-    Computed(Expr),
+    /// An expression with nothing around it.
+    Computed(Template),
 }
 
 /// Names and their values, in the order of the file.
@@ -249,8 +250,8 @@ impl Reader {
         }
         if node.scalar().is_some_and(|s| s.text.contains("${{")) {
             let template = self.template(node, what, scope)?;
-            if let Some(expr) = template.single() {
-                return Some(Setting::Computed(expr.clone()));
+            if template.single().is_some() {
+                return Some(Setting::Computed(template));
             }
         }
         self.error(node.at, format!("{what} must be {kind}"));

@@ -313,7 +313,7 @@ impl JobEnv<'_> {
     fn boolean(&self, setting: &Setting<bool>, what: &'static str) -> Result<bool, Error> {
         match setting {
             Setting::Fixed(value) => Ok(*value),
-            Setting::Computed(expr) => match expr.evaluate(self).map_err(within(what))? {
+            Setting::Computed(text) => match text.evaluate(self).map_err(within(what))? {
                 Value::Bool(value) => Ok(value),
                 _ => Err(problem(what, "must be `true` or `false`")),
             },
@@ -328,8 +328,8 @@ impl JobEnv<'_> {
         match setting {
             None => Ok(None),
             Some(Setting::Fixed(value)) => Ok(Some(*value)),
-            Some(Setting::Computed(expr)) => {
-                let value = expr.evaluate(self).map_err(within(what))?;
+            Some(Setting::Computed(text)) => {
+                let value = text.evaluate(self).map_err(within(what))?;
                 let number = count(value.to_number());
                 let number =
                     number.ok_or_else(|| problem(what, "must be a whole number from 1"))?;

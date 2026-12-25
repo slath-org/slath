@@ -2,16 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Text with `${{ }}` in it.
 
+use std::ops::Range;
+
 use crate::expr::{Env, Error, Expr, Function, Scope, Value, parse};
 
 #[derive(Debug, Clone, Default)]
 pub struct Template {
+    source: String,
     parts: Vec<Part>,
 }
 
 #[derive(Debug, Clone)]
 enum Part {
-    Text(String),
+    /// Where it stands in the source.
+    Text(Range<usize>),
     Expr(Expr),
 }
 
@@ -22,7 +26,8 @@ impl Template {
         let mut rest = text;
         while let Some(open) = rest.find("${{") {
             if open > 0 {
-                parts.push(Part::Text(rest[..open].to_owned()));
+                let start = text.len() - rest.len();
+                parts.push(Part::Text(start..start + open));
             }
             let inside = &rest[open + 3..];
             let at = |tail: &str| text[..text.len() - tail.len()].chars().count();
@@ -47,16 +52,23 @@ impl Template {
             rest = &inside[length + 2..];
         }
         if !rest.is_empty() {
-            parts.push(Part::Text(rest.to_owned()));
+            parts.push(Part::Text(text.len() - rest.len()..text.len()));
         }
-        Ok(Self { parts })
+        Ok(Self {
+            source: text.to_owned(),
+            parts,
+        })
+    }
+
+    /// The text as the file has it, for whoever computes it later.
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     /// The text, if there's nothing to compute.
     pub fn fixed(&self) -> Option<&str> {
         match &self.parts[..] {
-            [] => Some(""),
-            [Part::Text(text)] => Some(text),
+            [] | [Part::Text(_)] => Some(&self.source),
             _ => None,
         }
     }
@@ -84,7 +96,7 @@ impl Template {
         let mut text = String::new();
         for part in &self.parts {
             match part {
-                Part::Text(part) => text.push_str(part),
+                Part::Text(part) => text.push_str(&self.source[part.clone()]),
                 Part::Expr(expr) => text.push_str(&expr.evaluate(env)?.to_text()),
             }
         }
@@ -104,6 +116,8 @@ pub(crate) fn expression_end(text: &str) -> Option<usize> {
 /// The expression of an `if:`.
 #[derive(Debug, Clone)]
 pub struct Condition {
+    /// The text as the file has it, which may be inside `${{ }}`.
+    pub source: String,
     pub expr: Expr,
     /// It asks for the outcome itself, with `failure()` or the like.
     /// Otherwise it holds only while everything before has succeeded.
@@ -137,6 +151,7 @@ impl Condition {
             );
         });
         Ok(Self {
+            source: text.to_owned(),
             expr,
             checks_status,
         })
@@ -178,6 +193,9 @@ mod tests {
             Template::parse("$ {{", SCOPE).unwrap().fixed(),
             Some("$ {{")
         );
+        for text in ["", "ü ${{ n }}-${{n}} b", "${{ n }}"] {
+            assert_eq!(Template::parse(text, SCOPE).unwrap().source(), text);
+        }
     }
 
     #[test]
@@ -204,6 +222,7 @@ mod tests {
         ] {
             let condition = Condition::parse(text, SCOPE).unwrap();
             assert_eq!(condition.checks_status, checks_status, "{text}");
+            assert_eq!(condition.source, text);
         }
         let error = Condition::parse("${{ n }} == 3", SCOPE).unwrap_err();
         assert!(error.message.contains("always true"));
