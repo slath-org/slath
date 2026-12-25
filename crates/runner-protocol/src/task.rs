@@ -119,13 +119,13 @@ pub struct Step {
     pub id: Option<String>,
     /// It may contain expressions.
     pub name: Option<String>,
-    /// The expression of its `if`.
+    /// Its `if`, with or without `${{ }}` around it.
     pub condition: Option<String>,
     #[serde(default)]
     pub env: Vec<Variable>,
-    /// `true`, `false`, or an expression.
+    /// `true`, `false`, or an expression in `${{ }}`.
     pub continue_on_error: Option<String>,
-    /// A number or an expression.
+    /// A number or an expression in `${{ }}`.
     pub timeout_minutes: Option<String>,
     pub action: Action,
 }

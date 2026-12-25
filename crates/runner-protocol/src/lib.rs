@@ -8,6 +8,7 @@
 //! know is ignored, so either may be newer within a [`version`].
 #![forbid(unsafe_code)]
 
+mod planned;
 pub mod report;
 mod runner;
 mod secret;
