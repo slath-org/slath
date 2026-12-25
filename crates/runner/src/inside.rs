@@ -1,0 +1,356 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! The helper that runs where a job's steps run. [`crate::wire`] says what
+//! it's told and what it answers.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rustix::fs::{Mode, OFlags};
+use rustix::process::{Pid, Signal};
+
+use crate::wire::{Bytes, Order, Said, receive, send};
+
+/// A longer line is cut in pieces.
+const MAX_PRINTED: usize = 1024 * 1024;
+
+/// How long the output of a program that has ended may still take. What it
+/// has left running can hold its output open for good.
+const LATE_OUTPUT: Duration = Duration::from_millis(300);
+
+/// How often it looks whether something has ended.
+const LOOK: Duration = Duration::from_millis(20);
+
+type Shared<T> = Arc<Mutex<T>>;
+
+/// Works on the orders until the last one, or until they stop coming since
+/// the runner is gone. Then it ends everything that it has started.
+pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Result<()> {
+    // What a program leaves running becomes a child of this process, not of
+    // the machine's first one, so that it can be found. In a container this
+    // is the first one.
+    #[cfg(target_os = "linux")]
+    let _ = rustix::process::set_child_subreaper(Some(rustix::process::getpid()));
+    let answers: Shared<_> = Arc::new(Mutex::new(answers));
+    let running: Shared<HashMap<u32, Pid>> = Shared::default();
+    say(
+        &answers,
+        &Said::Ready {
+            env: std::env::vars_os().filter_map(text).collect(),
+        },
+    )?;
+    let mut orders = BufReader::new(orders);
+    let result = loop {
+        let order = match receive::<Order>(&mut orders) {
+            Ok(Some(order)) => order,
+            Ok(None) => break Ok(()),
+            Err(e) => break Err(e),
+        };
+        let answer = match order {
+            Order::Run {
+                id,
+                program,
+                arguments,
+                env,
+                directory,
+            } => {
+                let mut command = Command::new(program);
+                command.args(arguments).env_clear().envs(env);
+                command.current_dir(directory);
+                reap(&running);
+                match start(id, command, &answers, &running) {
+                    Ok(()) => continue,
+                    Err(e) => Said::NotStarted {
+                        id,
+                        why: e.to_string(),
+                    },
+                }
+            }
+            Order::Stop { id, grace_ms } => {
+                let group = lock(&running).get(&id).copied();
+                if let Some(group) = group {
+                    let running = running.clone();
+                    let grace = Duration::from_millis(grace_ms);
+                    thread::spawn(move || stop(id, group, grace, &running));
+                }
+                continue;
+            }
+            Order::Write {
+                path,
+                content,
+                is_executable,
+            } => match write(Path::new(&path), &content.0, is_executable) {
+                Ok(()) => Said::Written,
+                Err(e) => failed(&path, &e),
+            },
+            Order::Read { path, most } => match read(Path::new(&path), most) {
+                Ok((content, is_whole)) => Said::File {
+                    content: Bytes(content),
+                    is_whole,
+                },
+                Err(e) => failed(&path, &e),
+            },
+            Order::End => break Ok(()),
+        };
+        if let Err(e) = say(&answers, &answer) {
+            break Err(e);
+        }
+    };
+    end_all();
+    result
+}
+
+fn text((name, value): (std::ffi::OsString, std::ffi::OsString)) -> Option<(String, String)> {
+    Some((name.into_string().ok()?, value.into_string().ok()?))
+}
+
+fn lock<T>(shared: &Shared<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn say<W: Write>(answers: &Shared<W>, said: &Said) -> io::Result<()> {
+    send(&mut *lock(answers), said)
+}
+
+fn failed(path: &str, e: &io::Error) -> Said {
+    Said::Failed {
+        why: format!("{path}: {e}"),
+    }
+}
+
+fn write(path: &Path, content: &[u8], is_executable: bool) -> io::Result<()> {
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+    let mut file = open(path, OFlags::WRONLY | OFlags::CREATE)?;
+    file.set_len(0)?;
+    file.write_all(content)?;
+    if is_executable {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+/// Opens a file, and nothing else. A step could put a pipe in its place, and
+/// opening or reading that would take until somebody writes to it.
+fn open(path: &Path, how: OFlags) -> io::Result<File> {
+    let how = how | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file = File::from(rustix::fs::open(path, how, Mode::from_raw_mode(0o666))?);
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("this isn't a file"));
+    }
+    Ok(file)
+}
+
+/// The first bytes of a file, and whether those are all.
+fn read(path: &Path, most: u64) -> io::Result<(Vec<u8>, bool)> {
+    let file = match open(path, OFlags::RDONLY) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), true)),
+        file => file?,
+    };
+    let mut content = Vec::new();
+    file.take(most.saturating_add(1))
+        .read_to_end(&mut content)?;
+    let is_whole = content.len() as u64 <= most;
+    content.truncate(usize::try_from(most).unwrap_or(usize::MAX));
+    Ok((content, is_whole))
+}
+
+/// Starts a program in a process group of its own. Its output and its end
+/// are told as they come.
+fn start<W: Write + Send + 'static>(
+    id: u32,
+    mut command: Command,
+    answers: &Shared<W>,
+    running: &Shared<HashMap<u32, Pid>>,
+) -> io::Result<()> {
+    // Errors go where the rest goes, so that the order stays.
+    let (output, input) = io::pipe()?;
+    command.stdin(Stdio::null()).process_group(0);
+    command.stdout(input.try_clone()?).stderr(input);
+    let child = command.spawn()?;
+    // It holds the other end of the pipe.
+    drop(command);
+    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+        lock(running).insert(id, group);
+    }
+    // It waits for the runner to keep up, instead of filling the memory.
+    let (lines, printed) = sync_channel(1000);
+    thread::spawn(move || {
+        let mut output = BufReader::new(output);
+        while let Ok(Some(line)) = line(&mut output) {
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let (answers, running) = (answers.clone(), running.clone());
+    thread::spawn(move || {
+        let said = tell(id, child, &printed, &answers);
+        lock(&running).remove(&id);
+        // If nobody listens anymore, the runner is gone.
+        let _ = say(&answers, &said);
+        // What still runs in the background can go on printing.
+        for line in printed {
+            if say(&answers, &Said::Printed { id, line }).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Passes on what a program prints until it has ended.
+fn tell<W: Write>(
+    id: u32,
+    mut child: Child,
+    printed: &Receiver<String>,
+    answers: &Shared<W>,
+) -> Said {
+    let mut ended: Option<(std::process::ExitStatus, Instant)> = None;
+    loop {
+        match printed.recv_timeout(LOOK) {
+            Ok(line) => {
+                let _ = say(answers, &Said::Printed { id, line });
+            }
+            // Everything has been read.
+            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        match ended {
+            Some((_, at)) if at.elapsed() > LATE_OUTPUT => break,
+            Some(_) => {}
+            None => {
+                let status = child.try_wait().ok().flatten();
+                ended = status.map(|status| (status, Instant::now()));
+            }
+        }
+    }
+    let status = ended.map(|(status, _)| status);
+    let status = status.or_else(|| child.wait().ok());
+    Said::Ended {
+        id,
+        code: status.and_then(|status| status.code()),
+        signal: status.and_then(|status| status.signal()),
+    }
+}
+
+/// The next line without its end. Bytes that aren't text are replaced.
+fn line(from: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut line = Vec::new();
+    let count = from.take(MAX_PRINTED as u64).read_until(b'\n', &mut line)?;
+    if count == 0 {
+        return Ok(None);
+    }
+    if line.last() == Some(&b'\n') {
+        line.pop();
+        if line.last() == Some(&b'\r') {
+            line.pop();
+        }
+    }
+    Ok(Some(String::from_utf8_lossy(&line).into_owned()))
+}
+
+/// Asks a program and everything in its group to stop, and kills what
+/// doesn't.
+fn stop(id: u32, group: Pid, grace: Duration, running: &Shared<HashMap<u32, Pid>>) {
+    let _ = rustix::process::kill_process_group(group, Signal::TERM);
+    let end = Instant::now() + grace;
+    while Instant::now() < end && lock(running).get(&id) == Some(&group) {
+        thread::sleep(LOOK);
+    }
+    let _ = rustix::process::kill_process_group(group, Signal::KILL);
+}
+
+/// Kills everything that this process has started, directly or not. Since a
+/// process can start others meanwhile, it goes on until there are none.
+fn end_all() {
+    for _ in 0..500 {
+        let all = descendants();
+        if all.is_empty() {
+            return;
+        }
+        for process in all {
+            let _ = rustix::process::kill_process(process, Signal::KILL);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Lets go of what programs have left running and that has ended since.
+/// Until then it counts as a process, and there's a limit for those.
+fn reap(running: &Shared<HashMap<u32, Pid>>) {
+    let me = rustix::process::getpid().as_raw_nonzero().get();
+    let mine: Vec<i32> = lock(running)
+        .values()
+        .map(|p| p.as_raw_nonzero().get())
+        .collect();
+    for process in processes().iter().filter(|p| p.parent == me && p.has_ended) {
+        if !mine.contains(&process.id)
+            && let Some(id) = Pid::from_raw(process.id)
+        {
+            let _ = rustix::process::waitpid(Some(id), rustix::process::WaitOptions::NOHANG);
+        }
+    }
+}
+
+struct Process {
+    id: i32,
+    parent: i32,
+    has_ended: bool,
+}
+
+#[cfg(target_os = "linux")]
+fn processes() -> Vec<Process> {
+    let mut found = Vec::new();
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    for process in all {
+        let Ok(id) = process.file_name().to_string_lossy().parse::<i32>() else {
+            continue;
+        };
+        let Ok(stat) = std::fs::read_to_string(process.path().join("stat")) else {
+            continue;
+        };
+        // The name before it can contain anything, also parentheses.
+        let Some((_, after_name)) = stat.rsplit_once(") ") else {
+            continue;
+        };
+        let mut fields = after_name.split(' ');
+        let state = fields.next();
+        let parent = fields.next().and_then(|parent| parent.parse().ok());
+        if let (Some(state), Some(parent)) = (state, parent) {
+            let has_ended = matches!(state, "Z" | "X");
+            found.push(Process {
+                id,
+                parent,
+                has_ended,
+            });
+        }
+    }
+    found
+}
+
+/// Every process below this one that hasn't ended.
+fn descendants() -> Vec<Pid> {
+    let all = processes();
+    let mut found = Vec::new();
+    let mut next = vec![rustix::process::getpid().as_raw_nonzero().get()];
+    while let Some(parent) = next.pop() {
+        for process in all.iter().filter(|process| process.parent == parent) {
+            next.push(process.id);
+            if !process.has_ended {
+                found.extend(Pid::from_raw(process.id));
+            }
+        }
+    }
+    found
+}

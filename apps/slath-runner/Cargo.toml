@@ -1,0 +1,21 @@
+[package]
+name = "slath-runner"
+description = "Runs the jobs of Slath's CI"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+slath-runner-lib.workspace = true
+
+[dev-dependencies]
+rustix = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true

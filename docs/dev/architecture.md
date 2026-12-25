@@ -128,7 +128,7 @@ dependencies point one way:
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 12, "rankSpacing": 36, "padding": 4}}}%%
 flowchart BT
     accTitle: Crates and their dependencies
-    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; ci and runner-protocol depend on workflow, which depends on nothing; service depends on those five; http depends on service; the slath binary depends on http. Apart from these, runner depends on runner-protocol.
+    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; ci and runner-protocol depend on workflow, which depends on nothing; service depends on those five; http depends on service; the slath binary depends on http. Apart from these, runner depends on runner-protocol, and the slath-runner binary on runner.
     classDef io fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef pure fill:#6F8F7F2E,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef top fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
@@ -145,6 +145,7 @@ flowchart BT
     Http("http<br/>UI, API, MCP, Git"):::io
     App("slath<br/>the server"):::top
     Runner("runner<br/>works on jobs"):::io
+    RunnerApp("slath-runner<br/>the CI runner"):::top
 
     Db --> Core
     Git --> Core
@@ -161,6 +162,7 @@ flowchart BT
     Http --> Service
     App --> Http
     Runner --> Protocol
+    RunnerApp --> Runner
 
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
@@ -174,8 +176,9 @@ decides what starts a run and what happens to its jobs. `workflow`
 reads GitHub Actions' workflow syntax and computes its expressions, and
 `runner-protocol` has the messages between the server and a runner, with
 the rules for reports that come twice, late, or not at all. `runner`
-will work on the jobs of CI, on other machines than the server's. These
-three are licensed under Apache-2.0 and depend on none of the others.
+works on the jobs of CI and goes into a program of its own,
+`slath-runner`, for other machines than the server's. These three and the
+program are licensed under Apache-2.0 and depend on none of the others.
 `http` serves the UI, the API, MCP, Git over HTTPS, and
 the socket for the helpers.
 
