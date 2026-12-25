@@ -7,4 +7,5 @@ pub mod context;
 pub mod github;
 pub mod group;
 pub mod progress;
+pub mod settle;
 pub mod start;
