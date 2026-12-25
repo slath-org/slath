@@ -50,6 +50,13 @@ impl Services {
                 async move { s.run_workflow_trigger(&job).await }
             }
         })
+        .handle(crate::ci_runs::WORKFLOW_CONTINUE, {
+            let s = self.clone();
+            move |job: LeasedJob| {
+                let s = s.clone();
+                async move { s.run_workflow_continue(&job).await }
+            }
+        })
         .handle(crate::merge_requests::MR_SYNC, {
             let s = self.clone();
             move |job: LeasedJob| {

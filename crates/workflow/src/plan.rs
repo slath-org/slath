@@ -31,6 +31,15 @@ impl Outcome {
             Self::Skipped => "skipped",
         }
     }
+
+    /// The outcome with this name. One that isn't known never counts as
+    /// passed.
+    pub fn parse(name: &str) -> Self {
+        let all = [Self::Success, Self::Cancelled, Self::Skipped];
+        all.into_iter()
+            .find(|outcome| outcome.name() == name)
+            .unwrap_or(Self::Failure)
+    }
 }
 
 /// A job of the workflow that has finished; with a matrix, all its jobs

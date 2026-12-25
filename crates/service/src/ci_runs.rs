@@ -4,14 +4,16 @@
 //! job of its own, so that a problem with a workflow never holds up merge
 //! requests. Nothing of a repository runs here: its files are only read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use slath_ci::github;
+use slath_ci::group::{Other, Place, arrive};
 use slath_ci::progress::{Next, Progress};
-use slath_ci::start::{File, Start, starts};
+use slath_ci::settle::{Ended, settle};
+use slath_ci::start::{File, Start, starts, workflow};
 use slath_core::authz::{RepoState, Role, UserKind};
 use slath_core::ids::{RepoId, RunId, UserId};
-use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun};
+use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
 use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
 use slath_db::worker::JobError;
@@ -23,8 +25,8 @@ use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, update_cas};
 use slath_git::{ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
-use slath_workflow::plan::{Outcome, RunState};
-use slath_workflow::{DIRECTORY, MAX_FILES, is_workflow_file, yaml};
+use slath_workflow::plan::{Finished, Outcome, RunState};
+use slath_workflow::{DIRECTORY, MAX_FILES, Workflow, is_workflow_file, yaml};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -33,6 +35,9 @@ use crate::error::{Result, ServiceError};
 
 /// Starts the workflows of one branch or tag that a push moved.
 pub const WORKFLOW_TRIGGER: &str = "workflow.trigger";
+
+/// Takes a run further after something it waited for has happened.
+pub const WORKFLOW_CONTINUE: &str = "workflow.continue";
 
 /// How long a job may take that doesn't say so itself, as on GitHub.
 const TIMEOUT_MINUTES: i32 = 360;
@@ -338,35 +343,15 @@ impl Services {
             error: start.workflow.as_ref().err().map(String::as_str),
         };
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let Some((run, number)) = db::insert(&mut tx, &new, &jobs).await? else {
+        let Some((run, _)) = db::insert(&mut tx, &new, &jobs).await? else {
             return Ok(());
         };
         if state == "waiting"
             && let Ok(workflow) = &start.workflow
+            && let Some(run) = db::lock(&mut tx, run).await?
+            && self.arrive(&mut tx, &run, workflow).await?
         {
-            let mut github = trigger.github.clone();
-            github::of_run(&mut github, &start.name, &run.to_string(), number);
-            // `slath` is another name for the same.
-            contexts.insert("slath".to_owned(), github.clone().into());
-            contexts.insert("github".to_owned(), github.into());
-            let mut progress = Progress {
-                state: RunState {
-                    contexts,
-                    ..RunState::default()
-                },
-                ..Progress::default()
-            };
-            let server = self.web_base();
-            let url = |repository: &str| format!("{server}/{repository}.git");
-            let decide = || progress.advance(workflow, &start.name, url);
-            let decided = self.render_in_place(decide).await?;
-            for (key, next) in decided {
-                store(&mut tx, run, &key, next).await?;
-            }
-            // For example if the conditions of all jobs don't hold.
-            if let Some(outcome) = progress.outcome(workflow) {
-                db::finish(&mut tx, run, run_state(outcome), None).await?;
-            }
+            self.go_on(&mut tx, &run, workflow).await?;
         }
         // Before the run is there for others, so that it always finds its
         // commit. If the transaction fails, the job tries again, and the
@@ -383,6 +368,237 @@ impl Services {
         .map_err(ServiceError::internal)?;
         tx.commit().await.map_err(ServiceError::internal)
     }
+
+    /// Puts a run that may run into the group that its workflow names, if
+    /// it names one. Returns whether it runs now. The caller holds no run
+    /// that others can see, since the group has to be held first.
+    async fn arrive(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        run: &Run,
+        workflow: &Workflow,
+    ) -> Result<bool> {
+        let state = state_of(run)?;
+        let group = match self.render_in_place(|| workflow.group(&state)).await? {
+            Ok(Some(group)) => group,
+            Ok(None) => return Ok(db::start(tx, run.id).await?),
+            Err(e) => {
+                db::finish(tx, run.id, "error", Some(&e.message)).await?;
+                return Ok(false);
+            }
+        };
+        db::lock_group(tx, run.repo_id, &group.name).await?;
+        let others: Vec<Other<RunId>> = db::others_in_group(&mut *tx, run.id, &group.name)
+            .await?
+            .iter()
+            .map(|other| Other {
+                id: other.id,
+                is_running: other.state == "running",
+                is_newer: other.is_newer,
+            })
+            .collect();
+        let arrival = arrive(&others, group.cancel_in_progress);
+        for replaced in arrival.replaced {
+            db::finish(tx, replaced, "cancelled", None).await?;
+        }
+        if arrival.place == Place::Superseded {
+            db::finish(tx, run.id, "cancelled", None).await?;
+        }
+        db::join_group(&mut *tx, run.id, &group.name).await?;
+        for stopped in arrival.stopped {
+            if db::request_cancel(tx, stopped).await? {
+                continue_later(tx, stopped).await?;
+            }
+        }
+        Ok(arrival.place == Place::Runs && db::start(tx, run.id).await?)
+    }
+
+    /// The `workflow.continue` job.
+    pub(crate) async fn run_workflow_continue(
+        &self,
+        job: &LeasedJob,
+    ) -> std::result::Result<(), JobError> {
+        let run = job
+            .payload
+            .get("run_id")
+            .and_then(serde_json::Value::as_str);
+        let Some(run) = run.and_then(|id| id.parse().ok()) else {
+            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+        };
+        self.continue_run(run)
+            .await
+            .map_err(|e| JobError::Retry(e.to_string()))
+    }
+
+    /// Takes a run as far as it gets now: starts it if its group is free,
+    /// and queues what the jobs that have ended make possible. Repeating it
+    /// has no further effect.
+    async fn continue_run(&self, id: RunId) -> Result<()> {
+        let Some(open) = db::open(&self.pool, id).await? else {
+            return Ok(());
+        };
+        let workflow = self.workflow_of(&open).await?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        if let Some(group) = &open.concurrency_group {
+            db::lock_group(&mut tx, open.repo_id, group).await?;
+        }
+        let Some(run) = db::lock(&mut tx, id).await? else {
+            return Ok(());
+        };
+        match run.state.as_str() {
+            "running" => {}
+            "waiting" => {
+                if let Some(group) = &run.concurrency_group {
+                    let others = db::others_in_group(&mut *tx, id, group).await?;
+                    // When that one ends, this one gets its turn.
+                    if others.iter().any(|other| other.state == "running") {
+                        return Ok(());
+                    }
+                }
+                db::start(&mut *tx, id).await?;
+            }
+            _ => return Ok(()),
+        }
+        match workflow {
+            Ok(workflow) => self.go_on(&mut tx, &run, &workflow).await?,
+            // It was fine when the run started, but Slath has changed since.
+            Err(why) => end(&mut tx, &run, "error", Some(&why)).await?,
+        }
+        tx.commit().await.map_err(ServiceError::internal)
+    }
+
+    /// The workflow of a run, or what's wrong with its file.
+    async fn workflow_of(&self, run: &Open) -> Result<std::result::Result<Workflow, String>> {
+        let internal = |e: slath_git::GitError| ServiceError::internal(e);
+        let mut reader = ObjectReader::open(&self.runner, &self.repo_path(run.repo_id))
+            .await
+            .map_err(internal)?;
+        let blob = ObjectId::parse(&run.workflow_blob_oid).map_err(ServiceError::internal)?;
+        let blob = reader.read_blob(&blob, yaml::MAX_BYTES).await;
+        let Blob::Data(text) = blob.map_err(internal)? else {
+            return Ok(Err("the file is too large".to_owned()));
+        };
+        let options = self.workflow_options();
+        let read = move || workflow(&String::from_utf8_lossy(&text), &options);
+        self.render_document(read).await
+    }
+
+    /// Records how jobs ended, queues those that are ready now, and ends
+    /// the run if nothing is left. The caller holds the run and its group.
+    async fn go_on(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        run: &Run,
+        workflow: &Workflow,
+    ) -> Result<()> {
+        let mut progress = Progress {
+            state: state_of(run)?,
+            ..Progress::default()
+        };
+        let mut handed_out: HashMap<String, Vec<RunnerJob>> = HashMap::new();
+        for job in db::runner_jobs(&mut *tx, run.id).await? {
+            progress.names.insert(job.name.clone());
+            progress.contexts.insert(job.context.clone());
+            handed_out.entry(job.key.clone()).or_default().push(job);
+        }
+        for job in db::file_jobs(&mut *tx, run.id).await? {
+            let jobs = handed_out.remove(&job.key);
+            if jobs.is_some() {
+                progress.queued.insert(job.key.clone());
+            }
+            let finished = match (&job.outcome, jobs) {
+                (Some(outcome), _) => Finished {
+                    outcome: Outcome::parse(outcome),
+                    outputs: object(job.outputs)?,
+                },
+                (None, Some(jobs)) if jobs.iter().all(|job| job.is_finished) => {
+                    let ended = jobs.into_iter().map(|job| {
+                        Ok(Ended {
+                            state: job.state,
+                            continue_on_error: job.continue_on_error,
+                            outputs: object(job.outputs)?,
+                        })
+                    });
+                    let finished = settle(ended.collect::<Result<Vec<Ended>>>()?);
+                    let outputs = Value::from(finished.outputs.clone());
+                    let outputs = serde_json::to_value(outputs).map_err(ServiceError::internal)?;
+                    let outcome = finished.outcome.name();
+                    db::finish_file_job(&mut *tx, run.id, &job.key, outcome, &outputs, None)
+                        .await?;
+                    finished
+                }
+                _ => continue,
+            };
+            progress.state.finished.insert(job.key, finished);
+        }
+
+        let server = self.web_base();
+        let url = |repository: &str| format!("{server}/{repository}.git");
+        let decide = || progress.advance(workflow, &run.workflow_name, url);
+        for (key, next) in self.render_in_place(decide).await? {
+            store(tx, run.id, &key, next).await?;
+        }
+        // Also at the start, for example if no job's condition holds.
+        if let Some(outcome) = progress.outcome(workflow) {
+            end(tx, run, run_state(outcome), None).await?;
+        }
+        Ok(())
+    }
+}
+
+/// What expressions of a run can read. No job has finished yet.
+fn state_of(run: &Run) -> Result<RunState> {
+    let contexts = run.contexts.clone();
+    let mut contexts: BTreeMap<String, Value> =
+        serde_json::from_value(contexts).map_err(ServiceError::internal)?;
+    if let Some(Value::Object(github)) = contexts.get("github") {
+        let mut github = Object::clone(github);
+        github::of_run(
+            &mut github,
+            &run.workflow_name,
+            &run.id.to_string(),
+            run.number,
+        );
+        // `slath` is another name for the same.
+        contexts.insert("slath".to_owned(), github.clone().into());
+        contexts.insert("github".to_owned(), github.into());
+    }
+    Ok(RunState {
+        contexts,
+        is_cancelled: run.cancel_requested_at.is_some(),
+        ..RunState::default()
+    })
+}
+
+fn object(json: serde_json::Value) -> Result<Object> {
+    match serde_json::from_value(json).map_err(ServiceError::internal)? {
+        Value::Object(object) => Ok(Object::clone(&object)),
+        _ => Ok(Object::default()),
+    }
+}
+
+/// Ends a run and has the one that waits for its group continue. A run that
+/// ends right as it starts has kept nobody waiting.
+async fn end(
+    tx: &mut sqlx::PgConnection,
+    run: &Run,
+    state: &str,
+    error: Option<&str>,
+) -> Result<()> {
+    db::finish(tx, run.id, state, error).await?;
+    if let Some(group) = &run.concurrency_group
+        && let Some(next) = db::waiting_in_group(&mut *tx, run.repo_id, group).await?
+    {
+        continue_later(tx, next).await?;
+    }
+    Ok(())
+}
+
+async fn continue_later(tx: &mut sqlx::PgConnection, run: RunId) -> Result<()> {
+    let payload = serde_json::json!({ "run_id": run.to_string() });
+    let job = slath_db::jobs::NewJob::new("default", WORKFLOW_CONTINUE, payload);
+    slath_db::jobs::enqueue(tx, &job).await?;
+    Ok(())
 }
 
 /// What all runs that one event starts have in common.

@@ -169,7 +169,7 @@ fn conf_ci_08_only_people_who_may_write_are_trusted() {
         git.ok(&dir, &["push", "-q", &url, &format!("HEAD:{branch}")]);
         settled(&w.s).lines().last().unwrap().to_owned()
     };
-    assert_eq!(push(&w.bob, "bob"), "1 tests.yml heads/bob trusted waiting");
+    assert_eq!(push(&w.bob, "bob"), "1 tests.yml heads/bob trusted running");
     // Nothing of a bot's push is planned until a person agrees.
     let bot = push(&w.agent, "agent");
     assert_eq!(bot, "2 tests.yml heads/agent external awaiting_approval");
@@ -179,7 +179,7 @@ fn conf_ci_08_only_people_who_may_write_are_trusted() {
     w.s.db
         .execute("UPDATE repositories SET trust_bot_runs = true");
     let bot = push(&w.agent, "agent-2");
-    assert_eq!(bot, "3 tests.yml heads/agent-2 trusted waiting");
+    assert_eq!(bot, "3 tests.yml heads/agent-2 trusted running");
 }
 
 #[test]
@@ -206,4 +206,143 @@ fn without_ci_a_push_starts_nothing() {
     commit(&git, &dir, &[(".slath/workflows/tests.yml", TESTS)]);
     git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
     assert_eq!(settled(&w.s), "");
+}
+
+/// Ends the open jobs of a run as their runners would.
+fn end_jobs(s: &TestServer, run: u32, state: &str, outputs: &str) {
+    s.db.execute(&format!(
+        "UPDATE ci_jobs SET state = '{state}', outputs = '{outputs}', finished_at = now()
+         WHERE finished_at IS NULL AND run_id = (SELECT id FROM workflow_runs WHERE number = {run})"
+    ));
+    go_on(s, run);
+}
+
+fn go_on(s: &TestServer, run: u32) {
+    s.db.execute(&format!(
+        "INSERT INTO jobs (queue, kind, payload)
+         SELECT 'default', 'workflow.continue', jsonb_build_object('run_id', id)
+         FROM workflow_runs WHERE number = {run}"
+    ));
+    s.db.execute("SELECT pg_notify('slath_jobs', 'default')");
+}
+
+const STAGES: &str = "\
+on: push
+jobs:
+  build: {runs-on: linux, outputs: {parts: x}, steps: [{run: make}]}
+  test:
+    needs: build
+    strategy: {matrix: {part: '${{ fromJSON(needs.build.outputs.parts) }}'}}
+    runs-on: linux
+    steps: [{run: 'make test'}]
+  deploy: {needs: test, runs-on: linux, steps: [{run: 'make deploy'}]}
+  report: {needs: [test, deploy], if: always(), runs-on: linux, steps: [{run: 'make report'}]}
+";
+
+#[test]
+fn conf_ci_01_a_run_goes_on_when_its_jobs_end() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[(".slath/workflows/ci.yml", STAGES)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    let jobs = || {
+        settled(&w.s);
+        w.s.db.query_one(
+            "SELECT string_agg(c.name || ' ' || c.state, ', ' ORDER BY j.position, c.position)
+             FROM ci_jobs c JOIN workflow_jobs j ON j.run_id = c.run_id AND j.key = c.key",
+        )
+    };
+    assert_eq!(jobs(), "build queued");
+
+    // The matrix comes from what the first job found out.
+    end_jobs(&w.s, 1, "success", r#"{"parts": "[\"a\", \"b\"]"}"#);
+    assert_eq!(jobs(), "build success, test (a) queued, test (b) queued");
+
+    // As long as one of them runs, nothing else starts, however often the
+    // server looks.
+    w.s.db.execute(
+        "UPDATE ci_jobs SET state = 'success', finished_at = now() WHERE name = 'test (a)'",
+    );
+    go_on(&w.s, 1);
+    assert_eq!(jobs(), "build success, test (a) success, test (b) queued");
+
+    // One failed, so there's no deployment, but a report.
+    end_jobs(&w.s, 1, "failure", "{}");
+    let failed = "build success, test (a) success, test (b) failure, report queued";
+    assert_eq!(jobs(), failed);
+    go_on(&w.s, 1);
+    assert_eq!(jobs(), failed);
+    end_jobs(&w.s, 1, "success", "{}");
+    assert_eq!(settled(&w.s), "1 ci.yml heads/main trusted failure");
+    let outcomes = w.s.db.query_one(
+        "SELECT string_agg(key || ' ' || outcome, ', ' ORDER BY position) FROM workflow_jobs",
+    );
+    let expected = "build success, test failure, deploy skipped, report success";
+    assert_eq!(outcomes, expected);
+}
+
+const DEPLOY: &str = "\
+on: push
+concurrency:
+  group: Deploy
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs: {deploy: {runs-on: linux, steps: [{run: 'make deploy'}]}}
+";
+
+#[test]
+fn conf_ci_01_runs_of_a_group_never_overlap() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[(".slath/workflows/deploy.yml", DEPLOY)]);
+    let states = || {
+        settled(&w.s);
+        w.s.db
+            .query_one("SELECT string_agg(state, ', ' ORDER BY number) FROM workflow_runs")
+    };
+    let push = |to: &str| {
+        git.ok(&dir, &["commit", "-q", "--allow-empty", "-m", "again"]);
+        git.ok(&dir, &["push", "-q", "origin", &format!("HEAD:{to}")]);
+        states()
+    };
+
+    // One runs and one waits: the newest.
+    assert_eq!(push("main"), "running");
+    assert_eq!(push("main"), "running, waiting");
+    assert_eq!(push("main"), "running, cancelled, waiting");
+    end_jobs(&w.s, 1, "success", "{}");
+    assert_eq!(states(), "success, cancelled, running");
+
+    // On other branches a newer one stops the one that runs. No runner has
+    // its job yet, so that's immediate.
+    let done = "success, cancelled, cancelled";
+    assert_eq!(push("topic"), format!("{done}, running"));
+
+    // If a runner has it, the newer one waits until it has really ended.
+    let of_4 = "run_id = (SELECT id FROM workflow_runs WHERE number = 4)";
+    w.s.db.execute(&format!(
+        "UPDATE ci_jobs SET state = 'running' WHERE {of_4}"
+    ));
+    assert_eq!(push("topic"), format!("{done}, running, waiting"));
+    go_on(&w.s, 5);
+    assert_eq!(states(), format!("{done}, running, waiting"));
+    end_jobs(&w.s, 4, "cancelled", "{}");
+    let done = format!("{done}, cancelled");
+    assert_eq!(states(), format!("{done}, running"));
+
+    // A push that was earlier but is looked at later changes nothing.
+    w.s.db.execute(
+        "UPDATE workflow_runs SET triggered_at = now() + interval '1 hour' WHERE number = 5",
+    );
+    assert_eq!(push("topic"), format!("{done}, running, cancelled"));
+
+    // No job of a run that never started was handed out.
+    let handed_out = w.s.db.query_one(
+        "SELECT string_agg(r.number::text, ' ' ORDER BY r.number)
+         FROM ci_jobs c JOIN workflow_runs r ON r.id = c.run_id",
+    );
+    assert_eq!(handed_out, "1 3 4 5");
 }

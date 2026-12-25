@@ -73,7 +73,9 @@ fn file_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
-fn workflow(text: &str, options: &Options) -> Result<Workflow, String> {
+/// Reads the text of a file. If it has errors, they are listed with their
+/// lines.
+pub fn workflow(text: &str, options: &Options) -> Result<Workflow, String> {
     let parsed = parse(text, options);
     parsed.workflow.ok_or_else(|| {
         let is_error = |severity| severity == Severity::Error;
