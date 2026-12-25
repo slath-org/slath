@@ -147,7 +147,7 @@ impl DiffView {
         let (generated, highlights) = (HashSet::new(), Highlights::new());
         let diff = slath_git::diff::Diff::default();
         let limits = &state.config.limits;
-        view(&[], &diff, limits, &generated, &highlights, q, ctx, href)
+        view(&diff, limits, &generated, &highlights, q, ctx, href)
     }
 
     /// Folds the files of a merge request's diff that a folding path class
@@ -1018,11 +1018,10 @@ fn tree(files: &[FileView]) -> Vec<TreeEntry> {
     out
 }
 
-/// Builds the view of a raw unified diff. `generated` are the paths marked
+/// Builds the view of a diff. `generated` are the paths marked
 /// generated; `href` is the page URL without diff parameters.
 #[must_use]
 pub fn view(
-    raw: &[u8],
     diff: &slath_git::diff::Diff,
     limits: &Limits,
     generated: &HashSet<Vec<u8>>,
@@ -1038,12 +1037,8 @@ pub fn view(
         ignore_whitespace,
     };
     // The inventory: every file in one class (as the API has it).
-    let total = raw
-        .split(|&b| b == b'\n')
-        .filter(|l| l.starts_with(b"diff --git "))
-        .count();
     let mut inventory =
-        slath_git::inventory::inventory(diff, total, limits.diff_max_files, generated);
+        slath_git::inventory::inventory(diff, diff.total_files, limits.diff_max_files, generated);
     // `git diff -w` keeps the header of a file whose changes are all
     // whitespace; such files have nothing to show, and stay listed.
     let header_only = |f: &slath_git::diff::FileDiff| {
@@ -1244,7 +1239,7 @@ pub async fn show(
                 HashSet::new()
             });
     let highlights = highlights(&from, &diff, limits, q, ctx).await;
-    let view = || view(raw, &diff, limits, &generated, &highlights, q, ctx, href);
+    let view = || view(&diff, limits, &generated, &highlights, q, ctx, href);
     Ok(if is_large {
         state.services.render_in_place(view).await?
     } else {

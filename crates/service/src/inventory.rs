@@ -63,15 +63,13 @@ impl Services {
     ) -> Result<(slath_git::diff::Diff, Inventory)> {
         let dir = self.repo_path(repo);
         let limits = &self.config.limits;
-        let (diff, raw, cut) = self.parsed_diff(repo, base, head).await?;
+        let (diff, _, cut) = self.parsed_diff(repo, base, head).await?;
         let total = if cut {
             slath_git::browse::changed_file_count(&self.runner, &dir, base, head)
                 .await
                 .map_err(ServiceError::internal)?
         } else {
-            raw.split(|&b| b == b'\n')
-                .filter(|l| l.starts_with(b"diff --git "))
-                .count()
+            diff.total_files
         };
         let paths: Vec<Vec<u8>> = diff.files.iter().map(|f| f.path().to_vec()).collect();
         let generated = slath_git::browse::generated_paths(&self.runner, &dir, head, &paths)

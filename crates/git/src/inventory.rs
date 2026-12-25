@@ -305,7 +305,8 @@ index 1111111..2222222 160000
     fn every_file_in_one_class() {
         let generated: HashSet<Vec<u8>> = [b"gen.txt".to_vec()].into();
         let d = parse(DIFF, 100, 1000);
-        let inv = inventory(&d, 8, 100, &generated);
+        assert_eq!((d.files.len(), d.total_files), (8, 8));
+        let inv = inventory(&d, d.total_files, 100, &generated);
         let classes: Vec<(&str, &str)> = inv
             .files
             .iter()
@@ -337,7 +338,8 @@ index 1111111..2222222 160000
         // Two files fit, the rest is left out; the second is cut at the
         // line limit.
         let d = parse(DIFF, 2, 5);
-        let inv = inventory(&d, 8, 2, &generated);
+        assert_eq!((d.files.len(), d.total_files), (2, 8));
+        let inv = inventory(&d, d.total_files, 2, &generated);
         assert_eq!(inv.files.len(), 2);
         assert_eq!(inv.files[0].class, FileClass::Content);
         assert_eq!(inv.files[1].class, FileClass::NotShown);

@@ -217,7 +217,6 @@ async fn family(
         })),
         "code" => {
             let diff = super::diff::view(
-                REVIEW_DIFF.as_bytes(),
                 &slath_git::diff::parse(REVIEW_DIFF.as_bytes(), usize::MAX, usize::MAX),
                 &state.config.limits,
                 &std::collections::HashSet::new(),

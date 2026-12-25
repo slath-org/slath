@@ -75,6 +75,8 @@ impl FileDiff {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Diff {
     pub files: Vec<FileDiff>,
+    /// The number of files, with those that were dropped.
+    pub total_files: usize,
     /// Files or lines were dropped because of the limits.
     pub truncated: bool,
 }
@@ -207,6 +209,9 @@ fn parse_range(s: &[u8]) -> u32 {
         .unwrap_or(0)
 }
 
+/// How the first line of each file starts.
+const FILE_HEADER: &[u8] = b"diff --git ";
+
 /// Parses `git diff --patch` output, keeping at most `max_files` files and
 /// `max_lines` diff lines in total.
 #[must_use]
@@ -216,13 +221,16 @@ pub fn parse(out: &[u8], max_files: usize, max_lines: usize) -> Diff {
     let mut cur: Option<FileDiff> = None;
     let (mut old_no, mut new_no) = (0u32, 0u32);
     let mut skipping = false;
-    for raw in out.split(|&b| b == b'\n') {
-        if let Some(rest) = raw.strip_prefix(b"diff --git ") {
+    let mut lines = out.split(|&b| b == b'\n');
+    while let Some(raw) = lines.next() {
+        if let Some(rest) = raw.strip_prefix(FILE_HEADER) {
+            diff.total_files += 1;
             if let Some(f) = cur.take() {
                 diff.files.push(f);
             }
             if diff.files.len() >= max_files {
                 diff.truncated = true;
+                diff.total_files += lines.filter(|l| l.starts_with(FILE_HEADER)).count();
                 break;
             }
             skipping = false;
