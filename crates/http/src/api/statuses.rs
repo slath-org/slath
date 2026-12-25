@@ -29,8 +29,11 @@ pub struct CommitStatus {
     pub description: Option<String>,
     pub target_url: Option<String>,
     /// Who reported it (a user or bot); `null` once that account is gone,
-    /// and for Slath's own CI.
+    /// and without one.
     pub reporter: Option<String>,
+    /// `account`, `slath` for Slath's own CI, or `ci_job` for the code of a
+    /// job, which reports with the job's token.
+    pub reporter_kind: &'static str,
     /// `observed` for Slath's own CI. Otherwise `reported`: Slath knows who
     /// reported it, not that the check ran.
     pub evidence: &'static str,
@@ -66,6 +69,11 @@ impl From<slath_db::statuses::Status> for CommitStatus {
             description: s.description,
             target_url: s.target_url,
             reporter: s.reporter,
+            reporter_kind: match (s.is_ci, s.is_by_job) {
+                (true, _) => "slath",
+                (_, true) => "ci_job",
+                _ => "account",
+            },
             evidence: if s.is_ci { "observed" } else { "reported" },
             created_at: crate::ui::Time::from(s.created_at).iso,
             annotations: s

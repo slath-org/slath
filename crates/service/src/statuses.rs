@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use slath_core::authz::{Action, Subject};
 use slath_db::merge_requests::MergeRequest;
-use slath_db::statuses::{Annotation, NewStatus, Status};
+use slath_db::statuses::{Annotation, NewStatus, Reporter, Status};
 use slath_git::ObjectId;
 
 use crate::Services;
@@ -202,6 +202,9 @@ fn reporter_name(s: &Status) -> &str {
     if s.is_ci {
         return "Slath";
     }
+    if s.is_by_job {
+        return "a CI job";
+    }
     s.reporter.as_deref().unwrap_or("a deleted user")
 }
 
@@ -211,9 +214,14 @@ const OWN: &str = "the author can't report their own checks";
 const NOT_LISTED: &str = "only the listed reporters count";
 /// A status by a bot of the author doesn't count.
 const OWN_BOTS: &str = "bots of the author can't report its checks";
+/// Neither does one by a CI job.
+const BY_JOB: &str =
+    "the merge request's code decides what a job reports; require the job itself instead";
 
 impl Services {
-    /// Reports a status on a commit of the repository (`status.write`).
+    /// Reports a status on a commit of the repository (`status.write`). A
+    /// CI job reports only on the commit that it runs for, and the lines it
+    /// comments on don't become threads, since those have an author.
     pub async fn report_status(
         &self,
         subject: &Subject,
@@ -233,8 +241,20 @@ impl Services {
             .task_clear(subject, a, crate::work_orders::TaskItem::Commit(oid))
             .await?;
         self.authorize(subject, &a, Action::StatusWrite)?;
-        let Subject::User { id: reporter, .. } = subject else {
-            return Err(ServiceError::Unauthenticated);
+        let reporter = match subject {
+            Subject::User { id, .. } => Reporter::Account(*id),
+            Subject::Job { id, .. } => {
+                let own = slath_db::ci_tasks::commit_of(&self.pool, *id).await?;
+                if own.as_deref() != Some(oid) {
+                    return Err(ServiceError::Forbidden);
+                }
+                Reporter::Job(*id)
+            }
+            _ => return Err(ServiceError::Unauthenticated),
+        };
+        let account = match reporter {
+            Reporter::Account(id) => Some(id),
+            Reporter::Job(_) => None,
         };
         if !matches!(
             s.state.as_str(),
@@ -325,24 +345,26 @@ impl Services {
                 state: &s.state,
                 description,
                 target_url,
-                reporter: *reporter,
+                reporter,
                 annotations: &annotations,
             },
         )
         .await?;
-        self.project_findings(
-            &mut tx,
-            &crate::findings::Report {
-                repo: a.repo.id,
-                commit: &oid,
-                context,
-                status: id,
-                reporter: *reporter,
-                origin,
-            },
-            &annotations,
-        )
-        .await?;
+        if let Some(reporter) = account {
+            self.project_findings(
+                &mut tx,
+                &crate::findings::Report {
+                    repo: a.repo.id,
+                    commit: &oid,
+                    context,
+                    status: id,
+                    reporter,
+                    origin,
+                },
+                &annotations,
+            )
+            .await?;
+        }
         tx.commit().await.map_err(ServiceError::internal)?;
         if s.state == "success" {
             self.queue_auto_merges_in(a.repo.id).await;
@@ -350,7 +372,7 @@ impl Services {
         }
         self.emit_webhook(
             a.repo.id,
-            Some(*reporter),
+            account,
             ("status", Some(s.state.as_str())),
             crate::webhooks::Needs::Repo,
             serde_json::json!({"status": {
@@ -480,6 +502,9 @@ impl Services {
             // What Slath has seen itself counts whoever's push started it.
             let is_listed = check.reporters.is_none();
             return Ok((!is_listed).then_some(NOT_LISTED));
+        }
+        if status.is_by_job {
+            return Ok(Some(BY_JOB));
         }
         let Some(u) = status.reporter_id else {
             return Ok(Some("its reporter's account was deleted"));
@@ -777,6 +802,7 @@ mod tests {
             target_url: None,
             is_ci: event.is_some(),
             ci_event: event.map(str::to_owned),
+            is_by_job: false,
             reporter_id: event.is_none().then(UserId::new),
             reporter: event.is_none().then(|| "bob".to_owned()),
             origin: slath_core::origin::Origin::Bot,

@@ -16872,6 +16872,7 @@
           "commit_oid",
           "context",
           "state",
+          "reporter_kind",
           "evidence",
           "created_at",
           "annotations"
@@ -16915,7 +16916,11 @@
               "string",
               "null"
             ],
-            "description": "Who reported it (a user or bot); `null` once that account is gone,\nand for Slath's own CI."
+            "description": "Who reported it (a user or bot); `null` once that account is gone,\nand without one."
+          },
+          "reporter_kind": {
+            "type": "string",
+            "description": "`account`, `slath` for Slath's own CI, or `ci_job` for the code of a\njob, which reports with the job's token."
           },
           "state": {
             "type": "string",

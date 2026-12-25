@@ -7,6 +7,7 @@ use slath_tests::server::GitClient;
 
 use crate::ci_reports::{end, report};
 use crate::ci_runners::call;
+use crate::ci_runs::{clone, commit, settled};
 use crate::ci_tasks::{next, push, register};
 use crate::fork_merge_requests::http_url;
 use crate::work_orders::World;
@@ -124,4 +125,97 @@ fn conf_sec_02_the_token_of_a_job_ends_with_it() {
     report(&w.s, &runner, &all, &end("success"));
     assert_eq!(reads(&w, &git, token), (401, false));
     report(&w.s, &runner, &none, &end("success"));
+}
+
+#[test]
+fn conf_ci_02_a_job_reports_only_on_its_commit() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[("README", "x")]);
+    let (_, all, _) = start(&w, &git, &dir);
+    let token = all["token"].as_str().unwrap();
+    let own = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let before = git.ok(&dir, &["rev-parse", "HEAD~1"]).trim().to_owned();
+    let status = |state: &str, context: &str| json!({"state": state, "context": context});
+    let send = |commit: &str, body: Value| {
+        w.api(token, "POST", &format!("/statuses/{commit}"), Some(body))
+    };
+    let r = send(&own, status("success", "coverage"));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let said = (
+        &r.json()["reporter"],
+        &r.json()["reporter_kind"],
+        &r.json()["evidence"],
+    );
+    assert_eq!(said, (&Value::Null, &json!("ci_job"), &json!("reported")));
+    assert_eq!(send(&before, status("success", "coverage")).status, 403);
+    // Whatever it says about itself or others, Slath knows better.
+    assert_eq!(send(&own, status("success", "ci/ci.yml/none")).status, 201);
+    let shown = w.api(&w.alice, "GET", &format!("/commits/{own}/statuses"), None);
+    let of = |context: &str| {
+        let list = shown.json();
+        let found = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["context"] == context);
+        let found = found.unwrap();
+        format!("{} {}", found["state"], found["reporter_kind"]).replace('"', "")
+    };
+    assert_eq!(of("ci/ci.yml/none"), "pending slath");
+    assert_eq!(of("coverage"), "success ci_job");
+    // Without the permission, it can't.
+    w.s.db
+        .execute("UPDATE ci_jobs SET token_scopes = '{repo:read}'");
+    assert_eq!(send(&own, status("success", "coverage")).status, 403);
+    // Neither can one that runs code nobody has vouched for.
+    w.s.db.execute(
+        "UPDATE ci_jobs SET token_scopes = '{repo:read,statuses:write}', trust = 'external'",
+    );
+    assert_eq!(send(&own, status("success", "coverage")).status, 403);
+}
+
+#[test]
+fn conf_ci_02_a_jobs_report_meets_no_required_check() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    let (runner, ..) = start(&w, &git, &dir);
+    let send = |who: &str, path: &str, body: Value| {
+        let r = w.api(who, "POST", path, Some(body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r.json()
+    };
+    let checks = json!(["security", "ci/ci.yml/all"]);
+    let rule =
+        json!({"pattern": "main", "required_approvals": 0, "required_status_contexts": checks});
+    send(&w.alice, "/protections", rule);
+    git.ok(&dir, &["checkout", "-q", "-b", "topic"]);
+    commit(&git, &dir, &[("a.txt", "x\n")]);
+    git.ok(&dir, &["push", "-q", "origin", "topic"]);
+    settled(&w.s);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let job = next(&w.s, &runner);
+    assert_eq!(job["job"]["id"], "all");
+    let body = json!({"source_branch": "topic", "target_branch": "main", "title": "x"});
+    let number = send(&w.alice, "/merge-requests", body)["number"].clone();
+    let success = json!({"state": "success", "context": "security"});
+    let token = job["token"].as_str().unwrap();
+    send(token, &format!("/statuses/{head}"), success);
+    report(&w.s, &runner, &job, &end("success"));
+    settled(&w.s);
+    let path = format!("/merge-requests/{number}/mergeability");
+    let r = w.api(&w.alice, "GET", &path, None).json();
+    let of_checks = r["requirements"].as_array().unwrap().iter();
+    let mut reasons: Vec<_> = of_checks
+        .filter(|r| r["key"] == "statuses")
+        .map(|r| (r["state"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    let by_job = "security: no status counts; the report by a CI job doesn't count: the merge \
+                  request's code decides what a job reports; require the job itself instead.";
+    let by_slath = "ci/ci.yml/all: success, reported by Slath.";
+    reasons.sort_unstable();
+    assert_eq!(reasons, [("met", by_slath), ("unmet", by_job)]);
 }

@@ -277,7 +277,7 @@ pub enum Subject {
 }
 
 /// What a CI job may do at all, whatever its workflow says.
-pub const JOB_ACTIONS: &[Action] = &[Action::RepoRead];
+pub const JOB_ACTIONS: &[Action] = &[Action::RepoRead, Action::StatusWrite];
 
 impl Subject {
     /// Whether the credential covers `scope`: always for sessions, SSH

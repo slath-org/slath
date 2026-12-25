@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! CI jobs in `authz::check`: with its token, a job reads its own
-//! repository if its workflow allows that, and does nothing else. For any
-//! other repository it's nobody. Checked over every action, visibility,
+//! repository and reports statuses there if its workflow allows that, and
+//! does nothing else. For any other repository it's nobody. Checked over every action, visibility,
 //! and state.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -12,7 +12,7 @@ use slath_core::authz::{
 use slath_core::ids::RepoId;
 
 #[test]
-fn conf_sec_02_a_job_only_reads_its_repository() {
+fn conf_sec_02_a_job_reads_and_reports_only_in_its_repository() {
     let (own, other) = (RepoId::new(), RepoId::new());
     let job = |scopes: &[Scope]| Subject::Job {
         id: uuid::Uuid::now_v7(),
@@ -40,6 +40,7 @@ fn conf_sec_02_a_job_only_reads_its_repository() {
                     let expected = match action {
                         _ if !is_there => Decision::Deny { visible: false },
                         Action::RepoRead => Decision::Allow,
+                        Action::StatusWrite if state == RepoState::Active => Decision::Allow,
                         _ => Decision::Deny { visible: true },
                     };
                     assert_eq!(check(&everything, action, &mine), expected, "{what}");

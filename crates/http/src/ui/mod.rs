@@ -439,12 +439,14 @@ pub fn nothing_line(parts: &[(&str, bool)]) -> Option<String> {
 
 /// Who did something, as pages name them (the people component
 /// `p::who`): an account, an account that no longer exists, Slath itself
-/// (jobs, the merge queue), or someone unknown (a push no account made).
+/// (jobs, the merge queue), the code of a CI job, or someone unknown (a
+/// push no account made).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Who {
     Account(String),
     Deleted,
     Slath,
+    CiJob,
     Unknown,
 }
 
@@ -471,6 +473,7 @@ impl Who {
             Self::Account(n) => n,
             Self::Deleted => "a deleted user",
             Self::Slath => "Slath",
+            Self::CiJob => "a CI job",
             Self::Unknown => "someone",
         }
     }
@@ -493,6 +496,8 @@ impl From<&slath_db::statuses::Status> for Who {
     fn from(s: &slath_db::statuses::Status) -> Self {
         if s.is_ci {
             Self::Slath
+        } else if s.is_by_job {
+            Self::CiJob
         } else {
             Self::account(s.reporter.clone())
         }

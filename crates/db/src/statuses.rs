@@ -22,6 +22,8 @@ pub struct Status {
     pub is_ci: bool,
     /// What started the run that reported it.
     pub ci_event: Option<String>,
+    /// Whether the code of a CI job reported it, with the job's token.
+    pub is_by_job: bool,
     /// The reporting user or bot.
     pub reporter_id: Option<UserId>,
     pub reporter: Option<String>,
@@ -44,6 +46,14 @@ pub struct Annotation {
     pub message: String,
 }
 
+/// Who reports a status.
+#[derive(Debug, Clone, Copy)]
+pub enum Reporter {
+    Account(UserId),
+    /// The code of a CI job, with the job's token.
+    Job(uuid::Uuid),
+}
+
 /// What a new status records.
 #[derive(Debug)]
 pub struct NewStatus<'a> {
@@ -53,7 +63,7 @@ pub struct NewStatus<'a> {
     pub state: &'a str,
     pub description: Option<&'a str>,
     pub target_url: Option<&'a str>,
-    pub reporter: UserId,
+    pub reporter: Reporter,
     /// The reporter's origin, for the description and annotations.
     pub origin: Origin,
     pub annotations: &'a [Annotation],
@@ -65,10 +75,14 @@ pub async fn insert(
     s: &NewStatus<'_>,
 ) -> Result<uuid::Uuid, DbError> {
     let id = uuid::Uuid::now_v7();
+    let (kind, reporter) = match &s.reporter {
+        Reporter::Account(user) => ("user", user.as_uuid()),
+        Reporter::Job(job) => ("token", job),
+    };
     sqlx::query!(
         "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description, target_url,
              creator_kind, creator_id, origin)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'user', $8, $9)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         id,
         s.repo.as_uuid(),
         s.commit_oid,
@@ -76,7 +90,8 @@ pub async fn insert(
         s.state,
         s.description,
         s.target_url,
-        s.reporter.as_uuid(),
+        kind,
+        reporter,
         s.origin.as_str()
     )
     .execute(&mut *conn)
@@ -210,10 +225,13 @@ pub async fn for_commit(
 ) -> Result<Vec<Status>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,
-                  s.creator_kind = 'ci' AS "is_ci!", s.ci_event, s.creator_id,
+                  s.creator_kind = 'ci' AS "is_ci!", s.ci_event,
+                  s.creator_kind = 'token' AS "is_by_job!",
+                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,
                   n.name::text AS reporter, s.origin, s.created_at
            FROM commit_statuses s
-           LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'
+           LEFT JOIN users u
+               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
            WHERE s.repo_id = $1 AND s.commit_oid = $2
            ORDER BY s.created_at DESC, s.id DESC"#,
@@ -258,7 +276,8 @@ pub async fn for_commit(
             target_url: r.target_url,
             is_ci: r.is_ci,
             ci_event: r.ci_event,
-            reporter_id: r.creator_id.map(UserId::from_uuid),
+            is_by_job: r.is_by_job,
+            reporter_id: r.reporter_id.map(UserId::from_uuid),
             reporter: r.reporter,
             origin: crate::origin(&r.origin),
             created_at: r.created_at,

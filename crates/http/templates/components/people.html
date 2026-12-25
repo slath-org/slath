@@ -44,7 +44,7 @@
 {%- endmacro -%}
 
 {#- Who did something (a `crate::ui::Who`): an account's name, the
-    deleted placeholder, Slath itself, or someone unknown. `start` writes
+    deleted placeholder, Slath itself, a CI job, or someone unknown. `start` writes
     the words that begin a sentence capitalized; `link` false where the
     name sits inside another control (a summary, a link). -#}
 {%- macro who(ctx, w, start = true, link = true) -%}
@@ -52,6 +52,7 @@
 {%- when crate::ui::Who::Account with (n) -%}{% call account(ctx, n, link) %}{% endcall %}
 {%- when crate::ui::Who::Deleted -%}{% if start %}{% call deleted(ctx, "A deleted user") %}{% endcall %}{% else %}{% call deleted(ctx) %}{% endcall %}{% endif %}
 {%- when crate::ui::Who::Slath -%}<span class="account">{% call m::icon(ctx, "bot") %}{% endcall %}<bdi>Slath</bdi></span>
+{%- when crate::ui::Who::CiJob -%}<span class="account">{% call m::icon(ctx, "bot") %}{% endcall %}{% if start %}A{% else %}a{% endif %} CI job</span>
 {%- when crate::ui::Who::Unknown -%}<span class="account">{% if start %}Someone{% else %}someone{% endif %}</span>
 {%- endmatch -%}
 {%- endmacro -%}

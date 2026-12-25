@@ -346,3 +346,13 @@ pub async fn by_token(
         scopes: row.token_scopes,
     }))
 }
+
+/// The commit that a job runs for.
+pub async fn commit_of(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT r.commit_oid FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id WHERE j.id = $1",
+        job
+    )
+    .fetch_optional(exec)
+    .await?)
+}

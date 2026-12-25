@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, s.creator_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u ON u.id = s.creator_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -88,23 +88,24 @@
       },
       {
         "ordinal": 8,
-        "name": "creator_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "commit_statuses",
-            "name": "creator_id"
-          }
-        }
+        "name": "is_by_job!",
+        "type_info": "Bool",
+        "origin": "Expression"
       },
       {
         "ordinal": 9,
+        "name": "reporter_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
         "name": "reporter",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "origin",
         "type_info": "Text",
         "origin": {
@@ -115,7 +116,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -141,11 +142,12 @@
       true,
       null,
       true,
-      true,
+      null,
+      null,
       null,
       false,
       false
     ]
   },
-  "hash": "e460efc316ad54da5bc8122c932ccecb25b5c8eaa754eb24eec3ec48bd423f24"
+  "hash": "8916ee8d9ea030bafa3e45f92e2c072cf4ae3eb566a157dbfe05b5be156826ee"
 }

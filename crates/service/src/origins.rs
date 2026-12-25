@@ -31,9 +31,9 @@ impl Services {
                 Ok(Origin::of_person(role, org_member))
             }
             Subject::System => Ok(Origin::Writer),
-            Subject::Anonymous | Subject::DeployKey { .. } | Subject::Job { .. } => {
-                Ok(Origin::Anonymous)
-            }
+            Subject::Anonymous | Subject::DeployKey { .. } => Ok(Origin::Anonymous),
+            // Like what Slath itself writes about it.
+            Subject::Job { .. } => Ok(Origin::Bot),
         }
     }
 }
