@@ -5,5 +5,6 @@
 
 pub mod context;
 pub mod github;
+pub mod group;
 pub mod progress;
 pub mod start;
