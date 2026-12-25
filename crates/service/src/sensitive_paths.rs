@@ -106,7 +106,7 @@ impl Services {
             Subject::User {
                 kind: UserKind::Bot,
                 ..
-            }
+            } | Subject::Job { .. }
         ) {
             return;
         }
@@ -140,8 +140,12 @@ impl Services {
             return;
         }
         v.denied.push(DenyReason::SensitivePath);
+        let who = match grant.subject {
+            Subject::Job { .. } => "CI jobs",
+            _ => "bots",
+        };
         v.messages
-            .push("slath: bots can't change sensitive paths:".to_owned());
+            .push(format!("slath: {who} can't change sensitive paths:"));
         for t in touched.iter().take(SHOWN) {
             let short = t.commit.get(..10).unwrap_or(&t.commit);
             v.messages

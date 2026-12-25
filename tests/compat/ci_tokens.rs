@@ -95,8 +95,6 @@ fn conf_sec_02_a_job_reads_only_its_repository() {
             r.body
         );
     }
-    let url = http_url(&w.s, &all, "alice/demo");
-    git.fails(&dir, &["push", "-q", &url, "HEAD:refs/heads/from-ci"]);
     let r = call(
         &w.s,
         "/api/runner/v1/tasks/next",
@@ -218,4 +216,60 @@ fn conf_ci_02_a_jobs_report_meets_no_required_check() {
     let by_slath = "ci/ci.yml/all: success, reported by Slath.";
     reasons.sort_unstable();
     assert_eq!(reasons, [("met", by_slath), ("unmet", by_job)]);
+}
+
+#[test]
+fn conf_ci_02_a_job_pushes_if_its_workflow_says_so() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    let (_, all, none) = start(&w, &git, &dir);
+    let url = |task: &Value| http_url(&w.s, task["token"].as_str().unwrap(), "alice/demo");
+    let (all, none) = (url(&all), url(&none));
+    git.fails(&dir, &["push", "-q", &none, "HEAD:refs/heads/x"]);
+    commit(&git, &dir, &[("version.txt", "2\n")]);
+    for to in ["refs/heads/next", "refs/tags/v2"] {
+        git.ok(&dir, &["push", "-q", &all, &format!("HEAD:{to}")]);
+    }
+    // Otherwise workflows could start each other forever.
+    let runs = "SELECT count(*)::text FROM workflow_runs";
+    settled(&w.s);
+    assert_eq!(w.s.db.query_one(runs), "1");
+    let who = "SELECT string_agg(concat_ws(' ', transport, pusher_id, ci_job_id IS NOT NULL), ', ')
+               FROM push_events WHERE ci_job_id IS NOT NULL";
+    assert_eq!(w.s.db.query_one(who), "http t, http t");
+    // Nor is what it pushes trusted: nobody has seen it yet.
+    let body = json!({"pattern": "main", "required_approvals": 0});
+    let r = w.api(&w.alice, "POST", "/protections", Some(body));
+    assert!(r.status < 300, "{}", r.body);
+    let refused = |to: &str, why: &str| {
+        let said = git.fails(&dir, &["push", "-q", &all, &format!("HEAD:{to}")]);
+        assert!(said.contains(why), "{to}: {said}");
+    };
+    refused(
+        "refs/heads/main",
+        "CI jobs can't push to protected branches",
+    );
+    refused("refs/for/main", "only branches");
+    refused("refs/heads/mr/1", "mr/");
+    let workflow = JOBS.replace("run: x", "run: y");
+    commit(&git, &dir, &[(".slath/workflows/ci.yml", &workflow)]);
+    refused("refs/heads/next", "CI jobs can't change sensitive paths");
+    git.ok(&dir, &["reset", "-q", "--hard", "HEAD~1"]);
+    // Neither does code from a fork write, even if somebody vouched for it,
+    // nor code that nobody has vouched for, whatever the workflow says.
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:refs/heads/topic"]);
+    let body = json!({"source_branch": "topic", "target_branch": "main", "title": "x"});
+    let r = w.api(&w.alice, "POST", "/merge-requests", Some(body));
+    assert_eq!(r.status, 201, "{}", r.body);
+    w.s.db.execute(
+        "UPDATE workflow_runs SET mr_id = (SELECT id FROM merge_requests), revision = 1
+         WHERE number = 1",
+    );
+    git.ok(&dir, &["push", "-q", &all, "HEAD:refs/heads/w"]);
+    w.s.db.execute("UPDATE merge_requests SET source_repo_id = NULL");
+    git.fails(&dir, &["push", "-q", &all, "HEAD:refs/heads/z"]);
+    w.s.db.execute("UPDATE workflow_runs SET mr_id = NULL, revision = NULL");
+    w.s.db.execute("UPDATE ci_jobs SET trust = 'external'");
+    git.fails(&dir, &["push", "-q", &all, "HEAD:refs/heads/y"]);
 }

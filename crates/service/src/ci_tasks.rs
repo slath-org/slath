@@ -80,14 +80,19 @@ impl Services {
     }
 
     /// The job with this token, for as long as it runs. An external one can
-    /// only read, whatever its workflow says.
+    /// only read, whatever its workflow says, and one with the code of a
+    /// fork can't write to the repository.
     pub(crate) async fn authenticate_job(&self, raw: &str) -> Result<Option<Subject>> {
         let hash = token::storage_hash(raw);
         let Some(job) = db::by_token(&self.pool, &hash).await? else {
             return Ok(None);
         };
         let mut scopes = crate::tokens::parse_scopes(&job.scopes);
-        scopes.retain(|scope| job.is_trusted || *scope == Scope::RepoRead);
+        scopes.retain(|scope| match scope {
+            Scope::RepoRead => true,
+            Scope::RepoWrite => job.is_trusted && !job.is_from_fork,
+            _ => job.is_trusted,
+        });
         Ok(Some(Subject::Job {
             id: job.id,
             repo_id: job.repo_id,

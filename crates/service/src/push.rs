@@ -49,6 +49,13 @@ impl PushGrant {
             _ => None,
         }
     }
+
+    fn cause(&self) -> Cause<'static> {
+        match &self.subject {
+            Subject::Job { id, .. } => Cause::Job(*id),
+            _ => Cause::Push(self.transport.as_str()),
+        }
+    }
 }
 
 /// Why a ref update was refused (also the metric label).
@@ -383,9 +390,11 @@ impl Services {
         };
         // Pushes to refs/for/<target> are checked as pushes of the change
         // source each one updates.
+        let by_job = matches!(grant.subject, Subject::Job { .. });
         let mut mapped = Vec::with_capacity(updates.len());
         for u in updates {
-            if !u.name.starts_with(crate::agit::PREFIX) {
+            // A merge request needs an author, so jobs can't open them.
+            if by_job || !u.name.starts_with(crate::agit::PREFIX) {
                 mapped.push(u.clone());
                 continue;
             }
@@ -556,6 +565,13 @@ impl Services {
             let branch = &bytes[b"refs/heads/".len()..];
             let p = crate::protections::effective(&rules, branch);
             if !p.protected {
+                continue;
+            }
+            if by_job {
+                deny(
+                    DenyReason::Protected,
+                    "CI jobs can't push to protected branches",
+                );
                 continue;
             }
             if p.denies_bot(&grant.subject) {
@@ -880,12 +896,7 @@ impl Services {
             }
         }
         if let Err(e) = self
-            .record_push(
-                grant.repo_id,
-                grant.user_id(),
-                Cause::Push(grant.transport.as_str()),
-                updates,
-            )
+            .record_push(grant.repo_id, grant.user_id(), grant.cause(), updates)
             .await
         {
             tracing::error!(error = %e, repo = %grant.repo_id, "post-receive bookkeeping failed; the reconciler will repair it");

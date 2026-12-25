@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, trust = 'trusted' AS \"is_trusted!\", token_scopes FROM ci_jobs\n         WHERE token_hash = $1 AND state = 'running'\n           AND started_at > now() - make_interval(mins => timeout_minutes + 10)",
+  "query": "SELECT j.id, j.repo_id, j.trust = 'trusted' AS \"is_trusted!\", j.token_scopes,\n             m.id IS NOT NULL AND m.source_repo_id IS DISTINCT FROM j.repo_id AS \"is_from_fork!\"\n         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n         LEFT JOIN merge_requests m ON m.id = r.mr_id\n         WHERE j.token_hash = $1 AND j.state = 'running'\n           AND j.started_at > now() - make_interval(mins => j.timeout_minutes + 10)",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,12 @@
             "name": "token_scopes"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_from_fork!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -52,8 +58,9 @@
       false,
       false,
       null,
-      false
+      false,
+      null
     ]
   },
-  "hash": "e19323db21b2c9380619e4eb553189e26df320e9b51a6d78c7b8b0cfb913d441"
+  "hash": "026444066d1cf2acf4d4b8d62102c2d5de0bd68a65963292d41430e56b2c036e"
 }

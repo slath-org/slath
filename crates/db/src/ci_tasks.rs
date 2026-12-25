@@ -322,6 +322,8 @@ pub struct TokenJob {
     pub id: Uuid,
     pub repo_id: RepoId,
     pub is_trusted: bool,
+    /// Whether its code comes from another repository.
+    pub is_from_fork: bool,
     pub scopes: Vec<String>,
 }
 
@@ -332,9 +334,12 @@ pub async fn by_token(
     token_hash: &[u8],
 ) -> Result<Option<TokenJob>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT id, repo_id, trust = 'trusted' AS "is_trusted!", token_scopes FROM ci_jobs
-         WHERE token_hash = $1 AND state = 'running'
-           AND started_at > now() - make_interval(mins => timeout_minutes + 10)"#,
+        r#"SELECT j.id, j.repo_id, j.trust = 'trusted' AS "is_trusted!", j.token_scopes,
+             m.id IS NOT NULL AND m.source_repo_id IS DISTINCT FROM j.repo_id AS "is_from_fork!"
+         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
+         LEFT JOIN merge_requests m ON m.id = r.mr_id
+         WHERE j.token_hash = $1 AND j.state = 'running'
+           AND j.started_at > now() - make_interval(mins => j.timeout_minutes + 10)"#,
         token_hash
     )
     .fetch_optional(exec)
@@ -343,6 +348,7 @@ pub async fn by_token(
         id: row.id,
         repo_id: RepoId::from_uuid(row.repo_id),
         is_trusted: row.is_trusted,
+        is_from_fork: row.is_from_fork,
         scopes: row.token_scopes,
     }))
 }

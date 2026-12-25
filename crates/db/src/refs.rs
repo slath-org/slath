@@ -19,6 +19,8 @@ pub enum Cause<'a> {
     /// Someone pushed (`http` or `ssh`), or the reconciler found it
     /// (`reconcile`).
     Push(&'a str),
+    /// A CI job pushed with its token.
+    Job(uuid::Uuid),
     /// Slath did it for someone who stands behind the result, as when
     /// merging.
     Vouched,
@@ -39,17 +41,23 @@ pub async fn record_push(
     let push_id = uuid::Uuid::now_v7();
     let (transport, relayed) = match cause {
         Cause::Push(transport) => (transport, None),
+        Cause::Job(_) => ("http", None),
         Cause::Vouched => ("internal", Some(false)),
         Cause::Relayed => ("internal", Some(true)),
     };
+    let job = match cause {
+        Cause::Job(job) => Some(job),
+        _ => None,
+    };
     sqlx::query!(
-        "INSERT INTO push_events (id, repo_id, pusher_id, transport, relayed)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO push_events (id, repo_id, pusher_id, transport, relayed, ci_job_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
         push_id,
         repo.as_uuid(),
         pusher.map(|p| *p.as_uuid()),
         transport,
-        relayed
+        relayed,
+        job
     )
     .execute(&mut *tx)
     .await?;
@@ -187,6 +195,15 @@ pub async fn recent_branch_pushes(
     .fetch_all(exec)
     .await?;
     Ok(rows.into_iter().map(|r| r.name).collect())
+}
+
+/// Whether a CI job pushed this.
+pub async fn is_by_job(exec: impl PgExecutor<'_>, push: uuid::Uuid) -> Result<bool, DbError> {
+    let by_job = sqlx::query_scalar!(
+        r#"SELECT ci_job_id IS NOT NULL AS "by_job!" FROM push_events WHERE id = $1"#,
+        push
+    );
+    Ok(by_job.fetch_optional(exec).await?.unwrap_or(false))
 }
 
 /// How a push arrived: `http`, `ssh`, `internal`, or `reconcile`.

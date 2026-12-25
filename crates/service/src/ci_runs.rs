@@ -57,7 +57,7 @@ impl Services {
         push: Uuid,
         updates: &[RefUpdate],
     ) -> Result<()> {
-        if !self.config.ci.enabled {
+        if !self.config.ci.enabled || slath_db::refs::is_by_job(&self.pool, push).await? {
             return Ok(());
         }
         let mut moved: Vec<(usize, &RefUpdate)> = updates
