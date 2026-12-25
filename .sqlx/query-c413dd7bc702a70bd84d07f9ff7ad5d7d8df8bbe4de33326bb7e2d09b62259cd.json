@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_jobs (run_id, key, position, needs)\n         SELECT $1, j.value->>'key', j.position::int - 1,\n             ARRAY(SELECT jsonb_array_elements_text(j.value->'needs'))\n         FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS j (value, position)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c413dd7bc702a70bd84d07f9ff7ad5d7d8df8bbe4de33326bb7e2d09b62259cd"
+}

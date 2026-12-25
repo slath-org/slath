@@ -13,6 +13,7 @@ pub mod blobs;
 pub mod bot_commits;
 pub mod bots;
 pub mod change_briefs;
+pub mod ci_runs;
 pub mod context_records;
 pub mod email_tokens;
 pub mod forks;
