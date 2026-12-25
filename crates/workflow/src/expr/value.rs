@@ -39,6 +39,15 @@ impl Object {
         }
     }
 
+    /// Adds an entry, or changes the value of the one with this key.
+    pub fn set(&mut self, key: &str, value: Value) {
+        let known = self.by_key.get(&key.to_lowercase());
+        match known.and_then(|index| self.entries.get_mut(*index)) {
+            Some((_, known)) => *known = value,
+            None => self.insert(key, value),
+        }
+    }
+
     pub fn get(&self, key: &str) -> Option<&Value> {
         let index = self.by_key.get(&key.to_lowercase())?;
         self.entries.get(*index).map(|(_, value)| value)

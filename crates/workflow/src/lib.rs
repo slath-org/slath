@@ -12,6 +12,7 @@ pub mod expr;
 mod features;
 mod fix;
 pub mod job;
+pub mod matrix;
 pub mod pattern;
 mod problem;
 mod reader;
