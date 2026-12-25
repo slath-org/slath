@@ -27,6 +27,8 @@ pub struct NewRun<'a> {
     /// Full name of the branch or tag.
     pub ref_name: &'a [u8],
     pub event: &'a str,
+    /// When that happened, for example the push.
+    pub triggered_at: OffsetDateTime,
     pub actor_id: Option<UserId>,
     /// The merge request and its revision.
     pub mr: Option<(Uuid, i32)>,
@@ -77,6 +79,8 @@ pub struct Run {
     pub actor_id: Option<UserId>,
     pub trust: String,
     pub contexts: Value,
+    /// Missing until the run has arrived in its group.
+    pub concurrency_group: Option<String>,
     pub state: String,
     pub error: Option<String>,
     pub cancel_requested_at: Option<OffsetDateTime>,
@@ -110,9 +114,9 @@ pub async fn insert(
              RETURNING next_run_number - 1 AS number)
          INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,
-             state, error, finished_at)
+             state, error, triggered_at, finished_at)
          SELECT $1, $2, number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-             CASE WHEN $15 = 'error' THEN now() END
+             $17, CASE WHEN $15 = 'error' THEN now() END
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
          RETURNING number"#,
@@ -131,7 +135,8 @@ pub async fn insert(
         run.trust,
         run.contexts,
         run.state,
-        run.error
+        run.error,
+        run.triggered_at
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -151,11 +156,37 @@ pub async fn insert(
     Ok(Some((id, created.number)))
 }
 
+/// What has to be known about a run before it can be locked.
+#[derive(Debug, Clone)]
+pub struct Open {
+    pub repo_id: RepoId,
+    pub workflow_blob_oid: String,
+    pub concurrency_group: Option<String>,
+}
+
+/// A run that runs or waits for its group. Only its state can change
+/// afterwards.
+pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>, DbError> {
+    let row = sqlx::query!(
+        "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs
+         WHERE id = $1 AND state IN ('waiting', 'running')",
+        run.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|r| Open {
+        repo_id: RepoId::from_uuid(r.repo_id),
+        workflow_blob_oid: r.workflow_blob_oid,
+        concurrency_group: r.concurrency_group,
+    }))
+}
+
 /// The run, which nobody else can change until the transaction ends.
 pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>, DbError> {
     let row = sqlx::query!(
         "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,
-             ref, event, actor_id, trust, contexts, state, error, cancel_requested_at, created_at
+             ref, event, actor_id, trust, contexts, concurrency_group, state, error,
+             cancel_requested_at, created_at
          FROM workflow_runs WHERE id = $1 FOR UPDATE",
         run.as_uuid()
     )
@@ -174,6 +205,7 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
         actor_id: r.actor_id.map(UserId::from_uuid),
         trust: r.trust,
         contexts: r.contexts,
+        concurrency_group: r.concurrency_group,
         state: r.state,
         error: r.error,
         cancel_requested_at: r.cancel_requested_at,
@@ -186,6 +218,31 @@ pub async fn file_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<File
     Ok(sqlx::query_as!(
         FileJob,
         "SELECT key, outcome, outputs FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
+        run.as_uuid()
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
+/// A job for a runner, as far as the others of the run depend on it.
+#[derive(Debug, Clone)]
+pub struct RunnerJob {
+    pub key: String,
+    pub name: String,
+    pub context: String,
+    pub state: String,
+    pub is_finished: bool,
+    pub continue_on_error: bool,
+    pub outputs: Value,
+}
+
+/// The run's jobs for runners, in the order in which they ended.
+pub async fn runner_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<RunnerJob>, DbError> {
+    Ok(sqlx::query_as!(
+        RunnerJob,
+        r#"SELECT key, name, context, state, finished_at IS NOT NULL AS "is_finished!",
+             continue_on_error, outputs
+         FROM ci_jobs WHERE run_id = $1 ORDER BY finished_at, position"#,
         run.as_uuid()
     )
     .fetch_all(exec)
@@ -255,17 +312,146 @@ pub async fn finish_file_job(
     Ok(done.rows_affected() > 0)
 }
 
-/// Ends a run. The first end stays.
-pub async fn finish(exec: impl PgExecutor<'_>, run: RunId, state: &str) -> Result<bool, DbError> {
-    let done = sqlx::query!(
-        "UPDATE workflow_runs SET state = $2, finished_at = now()
-         WHERE id = $1 AND finished_at IS NULL",
+/// Another run of a group that waits or runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupRun {
+    pub id: RunId,
+    pub state: String,
+    /// Whether what started it happened later.
+    pub is_newer: bool,
+}
+
+/// Holds a concurrency group until the transaction ends. Whoever needs it
+/// takes it before locking any run, so that two never wait for each other.
+pub async fn lock_group(
+    tx: &mut sqlx::PgConnection,
+    repo: RepoId,
+    group: &str,
+) -> Result<(), DbError> {
+    sqlx::query_scalar!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('ci-group:' || $1::uuid::text || $2, 0))",
+        repo.as_uuid(),
+        group
+    )
+    .fetch_one(tx)
+    .await?;
+    Ok(())
+}
+
+/// The other runs of a group that haven't finished: at most one that runs
+/// and one that waits. The caller holds the group.
+pub async fn others_in_group(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    group: &str,
+) -> Result<Vec<GroupRun>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT o.id, o.state,
+             (o.triggered_at, o.number) > (r.triggered_at, r.number) AS "is_newer!"
+         FROM workflow_runs r
+         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.id <> r.id
+         WHERE r.id = $1 AND o.concurrency_group = $2 AND o.finished_at IS NULL"#,
         run.as_uuid(),
-        state
+        group
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| GroupRun {
+            id: RunId::from_uuid(r.id),
+            state: r.state,
+            is_newer: r.is_newer,
+        })
+        .collect())
+}
+
+/// Puts a run that waits into its group.
+pub async fn join_group(exec: impl PgExecutor<'_>, run: RunId, group: &str) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE workflow_runs SET concurrency_group = $2 WHERE id = $1",
+        run.as_uuid(),
+        group
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Lets a run that waited run.
+pub async fn start(exec: impl PgExecutor<'_>, run: RunId) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE workflow_runs SET state = 'running', started_at = now()
+         WHERE id = $1 AND state = 'waiting'",
+        run.as_uuid()
     )
     .execute(exec)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Asks a run to stop: what no runner has yet is cancelled at once. The
+/// run itself ends when the jobs that run have ended.
+pub async fn request_cancel(tx: &mut sqlx::PgConnection, run: RunId) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE workflow_runs SET cancel_requested_at = now()
+         WHERE id = $1 AND finished_at IS NULL AND cancel_requested_at IS NULL",
+        run.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE ci_jobs SET state = 'cancelled', finished_at = now()
+         WHERE run_id = $1 AND state = 'queued'",
+        run.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// The run that waits for a group, if there is one.
+pub async fn waiting_in_group(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    group: &str,
+) -> Result<Option<RunId>, DbError> {
+    let waiting = sqlx::query_scalar!(
+        "SELECT id FROM workflow_runs WHERE repo_id = $1 AND concurrency_group = $2
+             AND state = 'waiting' AND finished_at IS NULL",
+        repo.as_uuid(),
+        group
+    );
+    Ok(waiting.fetch_optional(exec).await?.map(RunId::from_uuid))
+}
+
+/// Ends a run, for the state `error` with the reason. Jobs of its file that
+/// never got their turn are cancelled. The first end stays.
+pub async fn finish(
+    tx: &mut sqlx::PgConnection,
+    run: RunId,
+    state: &str,
+    error: Option<&str>,
+) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE workflow_runs SET state = $2, error = $3, finished_at = now()
+         WHERE id = $1 AND finished_at IS NULL",
+        run.as_uuid(),
+        state,
+        error
+    )
+    .execute(&mut *tx)
+    .await?;
+    let has_ended = done.rows_affected() > 0;
+    if has_ended {
+        sqlx::query!(
+            "UPDATE workflow_jobs SET outcome = 'cancelled' WHERE run_id = $1 AND outcome IS NULL",
+            run.as_uuid()
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(has_ended)
 }
 
 /// Whether what the repository's bots push runs like what people push.

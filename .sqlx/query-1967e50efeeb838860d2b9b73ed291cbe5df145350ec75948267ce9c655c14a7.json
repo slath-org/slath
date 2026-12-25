@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workflow_jobs SET outcome = 'cancelled' WHERE run_id = $1 AND outcome IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1967e50efeeb838860d2b9b73ed291cbe5df145350ec75948267ce9c655c14a7"
+}

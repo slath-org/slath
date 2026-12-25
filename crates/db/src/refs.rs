@@ -105,6 +105,15 @@ pub async fn push_count(
     .await?)
 }
 
+/// When a push was recorded.
+pub async fn pushed_at(
+    exec: impl PgExecutor<'_>,
+    push: uuid::Uuid,
+) -> Result<Option<time::OffsetDateTime>, DbError> {
+    let at = sqlx::query_scalar!("SELECT created_at FROM push_events WHERE id = $1", push);
+    Ok(at.fetch_optional(exec).await?)
+}
+
 /// The pusher and ref updates of one recorded push.
 pub async fn push_updates(
     exec: impl PgExecutor<'_> + Copy,

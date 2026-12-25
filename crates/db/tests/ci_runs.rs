@@ -5,8 +5,9 @@
 
 use serde_json::{Value, json};
 use slath_core::ids::RepoId;
-use slath_db::ci_runs::{self, NewFileJob, NewJob, NewRun};
+use slath_db::ci_runs::{self, GroupRun, NewFileJob, NewJob, NewRun};
 use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 async fn repository(pool: &PgPool) -> RepoId {
@@ -39,6 +40,7 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
         commit_oid: "2222222222222222222222222222222222222222",
         ref_name: b"refs/heads/main",
         event: "push",
+        triggered_at: OffsetDateTime::UNIX_EPOCH,
         actor_id: None,
         mr: None,
         trust: "external",
@@ -189,4 +191,106 @@ async fn two_jobs_of_a_run_never_share_a_status(pool: PgPool) {
     let refused = ci_runs::queue(&mut tx, id, "test", (true, None), &jobs).await;
     let error = format!("{:?}", refused.unwrap_err());
     assert!(error.contains("ci_jobs_run_id_context_key"), "{error}");
+}
+
+/// Deployments must never overlap, whatever the code does.
+#[sqlx::test(migrations = "../../migrations")]
+async fn conf_ci_01_one_run_of_a_group_runs_and_one_waits(pool: PgPool) {
+    let repo = repository(&pool).await;
+    let none = json!({});
+    let mut runs = Vec::new();
+    // The third push was the first, but its run is created last.
+    for (trigger, minute) in [("push:1", 1), ("push:2", 2), ("push:3", 0)] {
+        let mut tx = pool.begin().await.unwrap();
+        let new = NewRun {
+            state: "waiting",
+            triggered_at: OffsetDateTime::UNIX_EPOCH + time::Duration::minutes(minute),
+            ..run(repo, trigger, "a.yml", &none)
+        };
+        let (id, _) = ci_runs::insert(&mut tx, &new, &[]).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        runs.push(id);
+    }
+    let [first, second, late] = runs[..] else {
+        panic!("three runs");
+    };
+    ci_runs::join_group(&pool, first, "deploy").await.unwrap();
+    assert!(ci_runs::start(&pool, first).await.unwrap());
+    assert!(!ci_runs::start(&pool, first).await.unwrap());
+    ci_runs::join_group(&pool, second, "deploy").await.unwrap();
+
+    let others = ci_runs::others_in_group(&pool, late, "deploy").await;
+    let mut others = others.unwrap();
+    others.sort_by_key(|other| other.state.clone());
+    let of = |id, state: &str| GroupRun {
+        id,
+        state: state.to_owned(),
+        is_newer: true,
+    };
+    assert_eq!(others, [of(first, "running"), of(second, "waiting")]);
+    let others = ci_runs::others_in_group(&pool, second, "deploy").await;
+    assert!(!others.unwrap()[0].is_newer);
+    let elsewhere = ci_runs::others_in_group(&pool, second, "test").await;
+    assert_eq!(elsewhere.unwrap(), []);
+
+    let refused = |done: Result<(), String>| {
+        let error = done.unwrap_err();
+        assert!(error.contains("workflow_runs_group"), "{error}");
+    };
+    let second_waits = ci_runs::join_group(&pool, late, "deploy").await;
+    refused(second_waits.map_err(|e| format!("{e:?}")));
+    let second_runs = ci_runs::start(&pool, second).await.map(|_| ());
+    refused(second_runs.map_err(|e| format!("{e:?}")));
+
+    // Once the first has ended, the next can run.
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        ci_runs::finish(&mut tx, first, "success", None)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !ci_runs::finish(&mut tx, first, "failure", None)
+            .await
+            .unwrap()
+    );
+    tx.commit().await.unwrap();
+    let next = ci_runs::waiting_in_group(&pool, repo, "deploy").await;
+    assert_eq!(next.unwrap(), Some(second));
+    assert!(ci_runs::start(&pool, second).await.unwrap());
+    ci_runs::join_group(&pool, late, "deploy").await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_that_should_stop_hands_out_no_more_jobs(pool: PgPool) {
+    let repo = repository(&pool).await;
+    let none = json!({});
+    let mut tx = pool.begin().await.unwrap();
+    let file = [NewFileJob {
+        key: "test",
+        needs: &[],
+    }];
+    let new = run(repo, "push:1", "a.yml", &none);
+    let (id, _) = ci_runs::insert(&mut tx, &new, &file)
+        .await
+        .unwrap()
+        .unwrap();
+    let jobs = [job("test (a)", "ci/CI/a"), job("test (b)", "ci/CI/b")];
+    ci_runs::queue(&mut tx, id, "test", (true, None), &jobs)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE ci_jobs SET state = 'running' WHERE position = 0")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(ci_runs::request_cancel(&mut tx, id).await.unwrap());
+    assert!(!ci_runs::request_cancel(&mut tx, id).await.unwrap());
+    let states: Vec<String> = sqlx::query_scalar("SELECT state FROM ci_jobs ORDER BY position")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(states, ["running", "cancelled"]);
+    let run = ci_runs::lock(&mut tx, id).await.unwrap().unwrap();
+    assert!(run.cancel_requested_at.is_some());
+    assert_eq!(run.state, "running");
 }

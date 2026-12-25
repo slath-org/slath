@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs\n         WHERE id = $1 AND state IN ('waiting', 'running')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "workflow_blob_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_blob_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "concurrency_group",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "concurrency_group"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "918e918e5e0a14c797b5df1d778c8d174e9f5a4348f6f4a26d1dee90dd05b0b5"
+}

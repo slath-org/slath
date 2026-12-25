@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, o.state,\n             (o.triggered_at, o.number) > (r.triggered_at, r.number) AS \"is_newer!\"\n         FROM workflow_runs r\n         JOIN workflow_runs o ON o.repo_id = r.repo_id AND o.id <> r.id\n         WHERE r.id = $1 AND o.concurrency_group = $2 AND o.finished_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_newer!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "1aec68d122858099d07625cbe6070c1ea1dc65489bc0e75f330f9610d5d2ca2b"
+}

@@ -25,6 +25,7 @@ use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::plan::{Outcome, RunState};
 use slath_workflow::{DIRECTORY, MAX_FILES, is_workflow_file, yaml};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Services;
@@ -103,7 +104,8 @@ impl Services {
         let Some((pusher, updates)) = slath_db::refs::push_updates(&self.pool, push).await? else {
             return Ok(());
         };
-        let Some(update) = updates.get(index) else {
+        let pushed_at = slath_db::refs::pushed_at(&self.pool, push).await?;
+        let (Some(update), Some(pushed_at)) = (updates.get(index), pushed_at) else {
             return Ok(());
         };
         // Workflows can't filter names that aren't text.
@@ -164,6 +166,7 @@ impl Services {
             key: format!("push:{push}:{index}"),
             commit: &commit,
             ref_name: &update.name,
+            at: pushed_at,
             actor: pusher,
             trust,
             github,
@@ -326,6 +329,7 @@ impl Services {
             commit_oid: trigger.commit.as_str(),
             ref_name: trigger.ref_name,
             event: "push",
+            triggered_at: trigger.at,
             actor_id: trigger.actor,
             mr: None,
             trust: trigger.trust,
@@ -361,7 +365,7 @@ impl Services {
             }
             // For example if the conditions of all jobs don't hold.
             if let Some(outcome) = progress.outcome(workflow) {
-                db::finish(&mut *tx, run, run_state(outcome)).await?;
+                db::finish(&mut tx, run, run_state(outcome), None).await?;
             }
         }
         // Before the run is there for others, so that it always finds its
@@ -387,6 +391,7 @@ struct Trigger<'a> {
     key: String,
     commit: &'a ObjectId,
     ref_name: &'a [u8],
+    at: OffsetDateTime,
     actor: Option<UserId>,
     trust: &'static str,
     github: Object,
