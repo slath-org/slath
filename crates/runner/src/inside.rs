@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
@@ -99,6 +100,10 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 },
                 Err(e) => failed(&path, &e),
             },
+            Order::Forward { port, to } => match forward(port.unwrap_or(0), to) {
+                Ok(port) => Said::Listening { port },
+                Err(e) => failed(&format!("port {}", port.unwrap_or(0)), &e),
+            },
             Order::End => break Ok(()),
         };
         if let Err(e) = say(&answers, &answer) {
@@ -163,6 +168,46 @@ fn read(path: &Path, most: u64) -> io::Result<(Vec<u8>, bool)> {
     let is_whole = content.len() as u64 <= most;
     content.truncate(usize::try_from(most).unwrap_or(usize::MAX));
     Ok((content, is_whole))
+}
+
+/// Passes connections to a port of this machine or container on to a
+/// service, and returns the port.
+fn forward(port: u16, to: SocketAddr) -> io::Result<u16> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+    let port = listener.local_addr()?.port();
+    // Some programs try only this address for `localhost`. Not every
+    // container has it.
+    let other = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).ok();
+    for listener in [Some(listener), other].into_iter().flatten() {
+        thread::spawn(move || {
+            for connection in listener.incoming() {
+                match connection {
+                    Ok(from) => {
+                        thread::spawn(move || connect(&from, to));
+                    }
+                    // Too many files are open, for example.
+                    Err(_) => thread::sleep(LOOK),
+                }
+            }
+        });
+    }
+    Ok(port)
+}
+
+/// Copies both ways until both sides are done.
+fn connect(from: &TcpStream, to: SocketAddr) {
+    let Ok(service) = TcpStream::connect_timeout(&to, Duration::from_secs(10)) else {
+        return;
+    };
+    let _ = (from.set_nodelay(true), service.set_nodelay(true));
+    let copy = |mut from: &TcpStream, mut to: &TcpStream| {
+        let _ = io::copy(&mut from, &mut to);
+        let _ = to.shutdown(Shutdown::Write);
+    };
+    thread::scope(|scope| {
+        scope.spawn(|| copy(from, &service));
+        copy(&service, from);
+    });
 }
 
 /// Starts a program in a process group of its own. Its output and its end

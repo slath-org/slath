@@ -43,6 +43,12 @@ pub enum Order {
     },
     /// Asks for a file, or its first part. One that's missing is empty.
     Read { path: String, most: u64 },
+    /// Makes a port of a service available at `localhost`; any free one if
+    /// it doesn't say which.
+    Forward {
+        port: Option<u16>,
+        to: std::net::SocketAddr,
+    },
     /// Ends everything that runs, and the helper.
     End,
 }
@@ -67,7 +73,9 @@ pub enum Said {
     Written,
     /// The answer to a `Read`.
     File { content: Bytes, is_whole: bool },
-    /// A `Write` or `Read` that didn't work.
+    /// The answer to a `Forward`: where the service is now.
+    Listening { port: u16 },
+    /// A `Write`, `Read`, or `Forward` that didn't work.
     Failed { why: String },
 }
 

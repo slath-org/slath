@@ -4,7 +4,8 @@
 //! running.
 #![allow(clippy::unwrap_used)]
 
-use std::io::BufReader;
+use std::io::{BufReader, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -242,4 +243,39 @@ fn conf_ci_10_files_are_written_and_read() {
         }
     );
     helper.run(&format!("rm -r {}", lines[0]));
+}
+
+#[test]
+fn conf_ci_10_a_port_of_a_service_is_at_localhost() {
+    // A service that turns everything around once it has got all of it.
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = service.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for connection in service.incoming() {
+            let mut connection = connection.unwrap();
+            let mut text = Vec::new();
+            connection.read_to_end(&mut text).unwrap();
+            text.reverse();
+            connection.write_all(&text).unwrap();
+        }
+    });
+    let mut helper = Helper::start();
+    helper.send(&Order::Forward { port: None, to });
+    let Said::Listening { port } = helper.answer() else {
+        panic!("no port")
+    };
+    let sent: Vec<u8> = (0..1_000_000_u32).map(|i| (i % 251) as u8).collect();
+    for _ in 0..3 {
+        let mut connection = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        connection.write_all(&sent).unwrap();
+        connection.shutdown(Shutdown::Write).unwrap();
+        let mut got = Vec::new();
+        connection.read_to_end(&mut got).unwrap();
+        got.reverse();
+        assert!(got == sent, "{} bytes", got.len());
+    }
+    // One that's taken can't be used twice.
+    let port = Some(port);
+    helper.send(&Order::Forward { port, to });
+    assert!(matches!(helper.answer(), Said::Failed { .. }));
 }
