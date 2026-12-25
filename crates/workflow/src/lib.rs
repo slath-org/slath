@@ -7,6 +7,7 @@
 pub mod container;
 pub mod cron;
 mod directory;
+pub mod event;
 pub mod expr;
 #[cfg(test)]
 mod features;
