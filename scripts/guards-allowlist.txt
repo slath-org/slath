@@ -7,3 +7,6 @@ commit-scan crates/git/src/merge.rs  # the Git library that builds merge commits
 no-shell crates/markup/src/highlight.rs  # names shells only to pick a highlighter for a file's #! line (sh and dash read as Bash); it runs nothing
 no-shell crates/workflow/src/step.rs  # reads the names a workflow may give as `shell`; it runs nothing
 no-shell crates/workflow/src/fix/shell.rs  # knows which commands in a script are shells, to leave alone what they would run; it runs nothing
+git-spawn crates/runner/src/engine.rs  # the CI runner, on a machine of its own, starts Podman or Docker
+git-spawn crates/runner/src/inside.rs  # the CI runner's helper runs a job's steps where the job runs
+no-shell crates/runner/src/engine.rs  # a service's health check, in the shell of the service's container
