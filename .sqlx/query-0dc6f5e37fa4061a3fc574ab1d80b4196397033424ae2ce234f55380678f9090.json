@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH lost AS (\n             SELECT j.id, j.runner_id,\n                 j.cancel_requested_at IS NOT NULL OR r.cancel_requested_at IS NOT NULL AS stops,\n                 j.attempt < 2\n                     AND NOT jsonb_path_exists(j.steps,\n                         '$[*] ? (@.type() != \"string\" || @ != \"waiting\")') AS is_new\n             FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n             WHERE j.state = 'running'\n               AND CASE WHEN $2::uuid IS NOT NULL THEN j.runner_id = $2\n                 ELSE j.last_report_at < now() - make_interval(secs => $1)\n                   OR j.started_at < now() - make_interval(mins => j.timeout_minutes + 10) END\n             LIMIT 500 FOR UPDATE OF j SKIP LOCKED\n         )\n         UPDATE ci_jobs j SET\n             state = CASE WHEN stops THEN 'cancelled' WHEN is_new THEN 'queued' ELSE 'error' END,\n             finished_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE now() END,\n             started_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE j.started_at END,\n             message = CASE WHEN is_new AND NOT stops THEN NULL ELSE $3 END,\n             steps = CASE WHEN is_new THEN '[]' ELSE j.steps END,\n             log_rows = CASE WHEN is_new THEN 0 ELSE j.log_rows END,\n             log_size = CASE WHEN is_new THEN 0 ELSE j.log_size END,\n             task_id = NULL, token_hash = NULL\n         FROM lost WHERE j.id = lost.id\n         RETURNING j.run_id, lost.runner_id, j.finished_at IS NOT NULL AS \"has_ended!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "runner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "runner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "has_ended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "0dc6f5e37fa4061a3fc574ab1d80b4196397033424ae2ce234f55380678f9090"
+}

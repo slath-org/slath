@@ -87,6 +87,15 @@ fn newest_after(feed: Vec<FeedEntry>, current: &str) -> Option<Release> {
         })
 }
 
+/// Whether a version of Slath is older than this one. One that can't be
+/// read isn't.
+#[must_use]
+pub fn is_outdated(version: &str) -> bool {
+    let number = |version: &str| stable(version.split('-').next().unwrap_or(version));
+    let me = number(env!("CARGO_PKG_VERSION"));
+    number(version).is_some_and(|theirs| Some(theirs) < me)
+}
+
 /// HTTPS, or HTTP to a loopback host (tests).
 fn feed_url_ok(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| match u.scheme() {

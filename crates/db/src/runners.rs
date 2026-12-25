@@ -180,3 +180,86 @@ pub async fn by_credential(
         last_seen_at: r.last_seen_at,
     }))
 }
+
+/// A runner and how many jobs it has.
+#[derive(Debug, Clone)]
+pub struct Listed {
+    /// Also seen when it last reported about a job.
+    pub runner: Runner,
+    pub running_jobs: i64,
+}
+
+/// The runners of a scope by name, at most 500, or only one of them.
+pub async fn list(
+    exec: impl PgExecutor<'_>,
+    scope: Scope,
+    only: Option<RunnerId>,
+) -> Result<Vec<Listed>, DbError> {
+    let (repo, org) = scope.ids();
+    let rows = sqlx::query!(
+        r#"SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,
+             r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS "jobs!",
+             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at
+         FROM runners r CROSS JOIN LATERAL (
+             SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs
+             WHERE runner_id = r.id AND state = 'running'
+         ) busy
+         WHERE r.repo_id IS NOT DISTINCT FROM $1 AND r.org_id IS NOT DISTINCT FROM $2
+             AND ($3::uuid IS NULL OR r.id = $3)
+         ORDER BY r.name, r.id LIMIT 500"#,
+        repo,
+        org,
+        only.as_ref().map(RunnerId::as_uuid)
+    )
+    .fetch_all(exec)
+    .await?;
+    let listed = rows.into_iter().map(|r| Listed {
+        running_jobs: r.jobs,
+        runner: Runner {
+            id: RunnerId::from_uuid(r.id),
+            scope,
+            name: r.name,
+            labels: r.labels,
+            mode: r.mode,
+            is_ephemeral: r.is_ephemeral,
+            os: r.os,
+            arch: r.arch,
+            version: r.version,
+            accepts_external: r.accepts_external,
+            is_disabled: r.is_disabled,
+            created_at: r.created_at,
+            last_seen_at: r.last_seen_at,
+        },
+    });
+    Ok(listed.collect())
+}
+
+/// Changes the switches that are given. Returns whether anything is
+/// different now.
+pub async fn update(
+    exec: impl PgExecutor<'_>,
+    id: RunnerId,
+    accepts_external: Option<bool>,
+    is_disabled: Option<bool>,
+) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE runners SET accepts_external = coalesce($2, accepts_external),
+             is_disabled = coalesce($3, is_disabled)
+         WHERE id = $1 AND (accepts_external, is_disabled)
+             IS DISTINCT FROM (coalesce($2, accepts_external), coalesce($3, is_disabled))",
+        id.as_uuid(),
+        accepts_external,
+        is_disabled
+    )
+    .execute(exec)
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Its credential is worth nothing from now on.
+pub async fn delete(exec: impl PgExecutor<'_>, id: RunnerId) -> Result<bool, DbError> {
+    let done = sqlx::query!("DELETE FROM runners WHERE id = $1", id.as_uuid())
+        .execute(exec)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}

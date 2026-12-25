@@ -6,14 +6,17 @@
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slath_core::authz::Subject;
-use slath_service::runners::RunnerScope;
+use slath_core::ids::RunnerId;
+use slath_db::runners::Listed;
+use slath_service::runners::{RunnerChange, RunnerScope};
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::support::strict_body;
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -24,6 +27,111 @@ pub struct RunnerRegistration {
     /// Shown only now.
     pub token: String,
     pub expires_at: String,
+}
+
+/// A machine that runs CI jobs.
+#[derive(Serialize, ToSchema)]
+pub struct CiRunner {
+    pub id: String,
+    pub name: String,
+    pub labels: Vec<String>,
+    /// `container` or `host`, which is directly on its machine. It can't
+    /// change.
+    pub mode: String,
+    /// Whether it's gone after one job.
+    pub ephemeral: bool,
+    pub os: String,
+    pub arch: String,
+    pub version: String,
+    /// Whether it's older than the server.
+    pub is_outdated: bool,
+    /// Whether it gets jobs with code that nobody with write access has
+    /// pushed. Only for runners that use containers.
+    pub accept_external_jobs: bool,
+    /// A disabled one finishes its jobs and gets no new ones.
+    pub disabled: bool,
+    /// Whether anything was heard of it lately.
+    pub is_online: bool,
+    pub running_jobs: i64,
+    pub created_at: String,
+    pub last_seen_at: Option<String>,
+}
+
+/// What's left out stays as it is.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateCiRunner {
+    pub accept_external_jobs: Option<bool>,
+    pub disabled: Option<bool>,
+}
+
+fn shown(state: &AppState, listed: Listed) -> CiRunner {
+    let is_online = state.services.is_online(&listed.runner);
+    let time = |at| crate::ui::Time::from(at).iso;
+    let r = listed.runner;
+    CiRunner {
+        id: r.id.to_string(),
+        name: r.name,
+        labels: r.labels,
+        mode: r.mode,
+        ephemeral: r.is_ephemeral,
+        os: r.os,
+        arch: r.arch,
+        is_outdated: slath_service::updates::is_outdated(&r.version),
+        version: r.version,
+        accept_external_jobs: r.accepts_external,
+        disabled: r.is_disabled,
+        is_online,
+        running_jobs: listed.running_jobs,
+        created_at: time(r.created_at),
+        last_seen_at: r.last_seen_at.map(time),
+    }
+}
+
+async fn list(
+    state: &AppState,
+    s: &Subject,
+    of: RunnerScope<'_>,
+) -> Result<Json<Vec<CiRunner>>, AppError> {
+    let runners = state.services.ci_runners(s, of).await?;
+    let runners = runners.into_iter().map(|runner| shown(state, runner));
+    Ok(Json(runners.collect()))
+}
+
+fn runner_id(id: &str) -> Result<RunnerId, AppError> {
+    id.parse().map_err(|_| AppError::not_found())
+}
+
+async fn update(
+    state: &AppState,
+    s: &Subject,
+    of: RunnerScope<'_>,
+    id: &str,
+    body: serde_json::Value,
+) -> Result<Json<CiRunner>, AppError> {
+    // Whoever may not change it learns nothing from a wrong body.
+    state.services.ci_runners(s, of).await?;
+    let id = runner_id(id)?;
+    let body: UpdateCiRunner = strict_body(body)?;
+    let change = RunnerChange {
+        accepts_external: body.accept_external_jobs,
+        is_disabled: body.disabled,
+    };
+    let services = &state.services;
+    let runner = services.update_ci_runner(s, of, id, change).await?;
+    Ok(Json(shown(state, runner)))
+}
+
+async fn remove(
+    state: &AppState,
+    s: &Subject,
+    of: RunnerScope<'_>,
+    id: &str,
+) -> Result<StatusCode, AppError> {
+    state.services.ci_runners(s, of).await?;
+    let id = runner_id(id)?;
+    state.services.delete_ci_runner(s, of, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn create(
@@ -77,8 +185,146 @@ pub async fn register_instance_runner(
     create(&state, &s, RunnerScope::Instance).await
 }
 
+/// The CI runners of a repository (admins). Those of its organization
+/// and the instance aren't listed.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/ci/runners", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 200, body = Vec<CiRunner>), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn list_repo_runners(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Json<Vec<CiRunner>>, AppError> {
+    list(&state, &s, RunnerScope::Repo(&ns, &repo)).await
+}
+
+/// Changes a repository's runner: whether it gets new jobs, and external ones.
+#[utoipa::path(patch, path = "/api/v1/repos/{ns}/{repo}/ci/runners/{id}", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)), request_body = UpdateCiRunner,
+    responses((status = 200, body = CiRunner), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn update_repo_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<CiRunner>, AppError> {
+    update(&state, &s, RunnerScope::Repo(&ns, &repo), &id, body).await
+}
+
+/// Removes a repository's runner and locks it out at once. Its jobs that had
+/// started fail; others go to another runner.
+#[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/ci/runners/{id}", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn delete_repo_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    remove(&state, &s, RunnerScope::Repo(&ns, &repo), &id).await
+}
+
+/// The CI runners for all repositories of an organization (owners).
+#[utoipa::path(get, path = "/api/v1/orgs/{org}/ci/runners", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path)),
+    responses((status = 200, body = Vec<CiRunner>), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn list_org_runners(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path(org): Path<String>,
+) -> Result<Json<Vec<CiRunner>>, AppError> {
+    let org = super::orgs::org_id(&state, &org).await?;
+    list(&state, &s, RunnerScope::Org(org)).await
+}
+
+/// Changes an organization's runner: whether it gets new jobs, and external ones.
+#[utoipa::path(patch, path = "/api/v1/orgs/{org}/ci/runners/{id}", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path), ("id" = String, Path)), request_body = UpdateCiRunner,
+    responses((status = 200, body = CiRunner), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn update_org_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((org, id)): Path<(String, String)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<CiRunner>, AppError> {
+    let org = super::orgs::org_id(&state, &org).await?;
+    update(&state, &s, RunnerScope::Org(org), &id, body).await
+}
+
+/// Removes an organization's runner and locks it out at once. Its jobs that had
+/// started fail; others go to another runner.
+#[utoipa::path(delete, path = "/api/v1/orgs/{org}/ci/runners/{id}", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path), ("id" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn delete_org_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((org, id)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    let org = super::orgs::org_id(&state, &org).await?;
+    remove(&state, &s, RunnerScope::Org(org), &id).await
+}
+
+/// The CI runners for every repository of the instance (site administrators).
+#[utoipa::path(get, path = "/api/v1/admin/ci/runners", tag = "ci", security(("token" = ["admin"])),
+    responses((status = 200, body = Vec<CiRunner>), (status = 401, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn list_instance_runners(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+) -> Result<Json<Vec<CiRunner>>, AppError> {
+    list(&state, &s, RunnerScope::Instance).await
+}
+
+/// Changes a runner of the instance: whether it gets new jobs, and external ones.
+#[utoipa::path(patch, path = "/api/v1/admin/ci/runners/{id}", tag = "ci", security(("token" = ["admin"])), params(("id" = String, Path)), request_body = UpdateCiRunner,
+    responses((status = 200, body = CiRunner), (status = 401, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn update_instance_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<CiRunner>, AppError> {
+    update(&state, &s, RunnerScope::Instance, &id, body).await
+}
+
+/// Removes a runner of the instance and locks it out at once. Its jobs that had
+/// started fail; others go to another runner.
+#[utoipa::path(delete, path = "/api/v1/admin/ci/runners/{id}", tag = "ci", security(("token" = ["admin"])), params(("id" = String, Path)),
+    responses((status = 204), (status = 401, body = super::Problem), (status = 404, body = super::Problem)))]
+pub async fn delete_instance_runner(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    remove(&state, &s, RunnerScope::Instance, &id).await
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/ci/runners",
+            Access::Resource,
+            get(list_repo_runners),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/ci/runners/{id}",
+            Access::Resource,
+            patch(update_repo_runner).delete(delete_repo_runner),
+        )
+        .route_as(
+            "/api/v1/orgs/{org}/ci/runners",
+            Access::Resource,
+            get(list_org_runners),
+        )
+        .route_as(
+            "/api/v1/orgs/{org}/ci/runners/{id}",
+            Access::Resource,
+            patch(update_org_runner).delete(delete_org_runner),
+        )
+        .route_as(
+            "/api/v1/admin/ci/runners",
+            Access::Resource,
+            get(list_instance_runners),
+        )
+        .route_as(
+            "/api/v1/admin/ci/runners/{id}",
+            Access::Resource,
+            patch(update_instance_runner).delete(delete_instance_runner),
+        )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/ci/runners/registration-token",
             Access::Resource,

@@ -267,14 +267,24 @@ pub async fn finish(
     Ok(())
 }
 
-/// Takes jobs away from runners that have said nothing for so many
-/// seconds, or that are ten minutes over the job's time. A job of which no
+/// Which jobs their runners lose.
+#[derive(Debug, Clone, Copy)]
+pub enum Lost {
+    /// Those of which nothing was heard for so many seconds, or that are
+    /// ten minutes over their time.
+    Silent(f64),
+    /// Those of a runner that is to be removed.
+    Of(RunnerId),
+}
+
+/// Takes jobs away from runners. A job of which no
 /// step has started goes to another runner, once; others fail. Returns the
 /// runs of those that ended, and whether any is waiting for a runner again.
-pub async fn lose(
-    tx: &mut sqlx::PgConnection,
-    idle_seconds: f64,
-) -> Result<(Vec<RunId>, bool), DbError> {
+pub async fn lose(tx: &mut sqlx::PgConnection, which: Lost) -> Result<(Vec<RunId>, bool), DbError> {
+    let (idle_seconds, runner, why) = match which {
+        Lost::Silent(seconds) => (seconds, None, "The runner stopped reporting."),
+        Lost::Of(id) => (0.0, Some(*id.as_uuid()), "The runner was removed."),
+    };
     let lost = sqlx::query!(
         r#"WITH lost AS (
              SELECT j.id, j.runner_id,
@@ -284,23 +294,25 @@ pub async fn lose(
                          '$[*] ? (@.type() != "string" || @ != "waiting")') AS is_new
              FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
              WHERE j.state = 'running'
-               AND (j.last_report_at < now() - make_interval(secs => $1)
-                 OR j.started_at < now() - make_interval(mins => j.timeout_minutes + 10))
+               AND CASE WHEN $2::uuid IS NOT NULL THEN j.runner_id = $2
+                 ELSE j.last_report_at < now() - make_interval(secs => $1)
+                   OR j.started_at < now() - make_interval(mins => j.timeout_minutes + 10) END
              LIMIT 500 FOR UPDATE OF j SKIP LOCKED
          )
          UPDATE ci_jobs j SET
              state = CASE WHEN stops THEN 'cancelled' WHEN is_new THEN 'queued' ELSE 'error' END,
              finished_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE now() END,
              started_at = CASE WHEN is_new AND NOT stops THEN NULL ELSE j.started_at END,
-             message = CASE WHEN is_new AND NOT stops THEN NULL
-                 ELSE 'The runner stopped reporting.' END,
+             message = CASE WHEN is_new AND NOT stops THEN NULL ELSE $3 END,
              steps = CASE WHEN is_new THEN '[]' ELSE j.steps END,
              log_rows = CASE WHEN is_new THEN 0 ELSE j.log_rows END,
              log_size = CASE WHEN is_new THEN 0 ELSE j.log_size END,
              task_id = NULL, token_hash = NULL
          FROM lost WHERE j.id = lost.id
          RETURNING j.run_id, lost.runner_id, j.finished_at IS NOT NULL AS "has_ended!""#,
-        idle_seconds
+        idle_seconds,
+        runner,
+        why
     )
     .fetch_all(&mut *tx)
     .await?;

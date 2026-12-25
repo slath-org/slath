@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runners SET accepts_external = coalesce($2, accepts_external),\n             is_disabled = coalesce($3, is_disabled)\n         WHERE id = $1 AND (accepts_external, is_disabled)\n             IS DISTINCT FROM (coalesce($2, accepts_external), coalesce($3, is_disabled))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09dc994787f0ede245c206e6f5654f84943c5e148a2f1e766408ea5961f1564a"
+}

@@ -6,7 +6,8 @@ use slath_auth::token::{self, CredentialKind};
 use slath_core::Secret;
 use slath_core::authz::{Action, Subject, UserState};
 use slath_core::ids::{OrgId, RunnerId};
-use slath_db::runners::{self as db, NewRunner, Runner, Scope};
+use slath_db::ci_tasks::Lost;
+use slath_db::runners::{self as db, Listed, NewRunner, Runner, Scope};
 use slath_runner_protocol::{Mode, Register, Registered};
 use time::{Duration, OffsetDateTime};
 
@@ -25,6 +26,13 @@ pub enum RunnerScope<'a> {
     Instance,
     Org(OrgId),
     Repo(&'a str, &'a str),
+}
+
+/// What the server decides about a runner; the rest is up to its machine.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunnerChange {
+    pub accepts_external: Option<bool>,
+    pub is_disabled: Option<bool>,
 }
 
 /// A token with which one runner can register.
@@ -46,16 +54,7 @@ impl Services {
         let Subject::User { id: by, .. } = subject else {
             return Err(ServiceError::Unauthenticated);
         };
-        let scope = match scope {
-            RunnerScope::Repo(ns, repo) => {
-                let action = Action::RepoSettings;
-                let a = self.repo_access(subject, ns, repo, action).await?;
-                Scope::Repo(a.repo.id)
-            }
-            RunnerScope::Org(org) => Scope::Org(org),
-            RunnerScope::Instance => Scope::Instance,
-        };
-        self.may_add_runner(subject, scope).await?;
+        let scope = self.managed_runners(subject, scope).await?;
         let token = token::new_credential(CredentialKind::RunnerRegistration)
             .map_err(ServiceError::internal)?;
         let hash = token::storage_hash(token.expose());
@@ -69,7 +68,97 @@ impl Services {
         Ok(Registration { token, expires_at })
     }
 
-    async fn may_add_runner(&self, subject: &Subject, scope: Scope) -> Result<()> {
+    async fn managed_runners(&self, subject: &Subject, of: RunnerScope<'_>) -> Result<Scope> {
+        let scope = match of {
+            RunnerScope::Repo(ns, repo) => {
+                let action = Action::RepoSettings;
+                let a = self.repo_access(subject, ns, repo, action).await?;
+                Scope::Repo(a.repo.id)
+            }
+            RunnerScope::Org(org) => Scope::Org(org),
+            RunnerScope::Instance => Scope::Instance,
+        };
+        self.may_manage_runners(subject, scope).await?;
+        Ok(scope)
+    }
+
+    /// The runners that belong to exactly this, for whoever could add one.
+    pub async fn ci_runners(&self, by: &Subject, of: RunnerScope<'_>) -> Result<Vec<Listed>> {
+        let scope = self.managed_runners(by, of).await?;
+        Ok(db::list(&self.pool, scope, None).await?)
+    }
+
+    async fn one_runner(&self, scope: Scope, id: RunnerId) -> Result<Listed> {
+        let found = db::list(&self.pool, scope, Some(id)).await?;
+        found.into_iter().next().ok_or(ServiceError::NotFound)
+    }
+
+    /// A disabled runner gets no new jobs and finishes those it has.
+    pub async fn update_ci_runner(
+        &self,
+        by: &Subject,
+        of: RunnerScope<'_>,
+        id: RunnerId,
+        change: RunnerChange,
+    ) -> Result<Listed> {
+        let scope = self.managed_runners(by, of).await?;
+        let runner = self.one_runner(scope, id).await?.runner;
+        if change.accepts_external == Some(true) && runner.mode == "host" {
+            let message = "This runner works directly on its machine, so nothing would keep \
+                           foreign code away from it. Register one that uses containers.";
+            let field = "accept_external_jobs";
+            return Err(ServiceError::invalid(field, "host_mode", message));
+        }
+        let (external, disabled) = (change.accepts_external, change.is_disabled);
+        if db::update(&self.pool, id, external, disabled).await? {
+            let data = serde_json::json!({
+                "runner": id.to_string(),
+                "name": runner.name,
+                "accept_external_jobs": external.unwrap_or(runner.accepts_external),
+                "disabled": disabled.unwrap_or(runner.is_disabled),
+            });
+            self.audit(by, "runner.update", target(scope), data).await;
+            // It may get a job now that it didn't before.
+            self.ci_news.spread();
+        }
+        self.one_runner(scope, id).await
+    }
+
+    /// Removes a runner. It's locked out at once, and so are its jobs: they
+    /// go to another runner if they hadn't started, and fail otherwise.
+    pub async fn delete_ci_runner(
+        &self,
+        by: &Subject,
+        of: RunnerScope<'_>,
+        id: RunnerId,
+    ) -> Result<()> {
+        let scope = self.managed_runners(by, of).await?;
+        let runner = self.one_runner(scope, id).await?.runner;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        // No job is assigned to it in between.
+        slath_db::ci_tasks::lock_assignment(&mut *tx).await?;
+        let is_waiting = crate::ci_reports::lose(&mut tx, Lost::Of(id)).await?;
+        db::delete(&mut *tx, id).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let data = serde_json::json!({"runner": id.to_string(), "name": runner.name});
+        self.audit(by, "runner.delete", target(scope), data).await;
+        if is_waiting {
+            self.ci_news.spread();
+        }
+        Ok(())
+    }
+
+    /// Whether anything was heard of a runner lately.
+    #[must_use]
+    pub fn is_online(&self, runner: &Runner) -> bool {
+        let limits = &self.config.limits;
+        let idle = self.config.ci.task_idle_timeout.get();
+        let idle = idle.max(limits.ci_task_wait.get() * 2);
+        let since = |at: OffsetDateTime| OffsetDateTime::now_utc() - at;
+        runner.last_seen_at.is_some_and(|at| since(at) <= idle)
+    }
+
+    async fn may_manage_runners(&self, subject: &Subject, scope: Scope) -> Result<()> {
         match scope {
             Scope::Repo(id) => {
                 let action = Action::RepoSettings;
@@ -102,7 +191,7 @@ impl Services {
         let Some(creator) = creator.map(|user| user_subject(created_by, &user)) else {
             return Err(ServiceError::Unauthenticated);
         };
-        match self.may_add_runner(&creator, scope).await {
+        match self.may_manage_runners(&creator, scope).await {
             Err(ServiceError::Forbidden | ServiceError::NotFound) => {
                 return Err(ServiceError::Unauthenticated);
             }

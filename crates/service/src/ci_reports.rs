@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use slath_core::ids::RunId;
-use slath_db::ci_tasks::{self as db, Reported};
+use slath_db::ci_tasks::{self as db, Lost, Reported};
 use slath_db::runners::Runner;
 use slath_runner_protocol::report::{
     Answer, End, JobResult, MAX_ROW_BYTES, Progress, Refused, Report, Row, StepState, Then,
@@ -79,10 +79,7 @@ impl Services {
     pub async fn lose_silent_runners(&self) -> Result<()> {
         let idle = self.config.ci.task_idle_timeout.get().as_secs_f64();
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let (ended, is_waiting) = db::lose(&mut tx, idle).await?;
-        for run in &ended {
-            continue_later(&mut tx, *run).await?;
-        }
+        let is_waiting = lose(&mut tx, Lost::Silent(idle)).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         if is_waiting {
             self.ci_news.spread();
@@ -122,6 +119,15 @@ impl Services {
         let size = written.await.map_err(ServiceError::internal)?;
         Ok(i64::try_from(size).unwrap_or(i64::MAX))
     }
+}
+
+/// Returns whether any of the lost jobs waits for a runner again.
+pub(crate) async fn lose(tx: &mut sqlx::PgConnection, which: Lost) -> Result<bool> {
+    let (ended, is_waiting) = db::lose(tx, which).await?;
+    for run in ended {
+        continue_later(tx, run).await?;
+    }
+    Ok(is_waiting)
 }
 
 fn progress(job: &Reported) -> Result<Progress> {

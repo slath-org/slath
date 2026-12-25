@@ -1,0 +1,164 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,\n             r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS \"jobs!\",\n             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at\n         FROM runners r CROSS JOIN LATERAL (\n             SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs\n             WHERE runner_id = r.id AND state = 'running'\n         ) busy\n         WHERE r.repo_id IS NOT DISTINCT FROM $1 AND r.org_id IS NOT DISTINCT FROM $2\n             AND ($3::uuid IS NULL OR r.id = $3)\n         ORDER BY r.name, r.id LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "labels",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "labels"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_ephemeral",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "is_ephemeral"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "os",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "os"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "arch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "arch"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "accepts_external",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "accepts_external"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_disabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "is_disabled"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "jobs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "24c33a3dbac17b5ff1dbcfd4512b54466f40d9c5943b06a25b27156cc22d6a7b"
+}

@@ -22,6 +22,7 @@ mod ci_dispatch;
 mod ci_job_groups;
 mod ci_mr_runs;
 mod ci_reports;
+mod ci_runner_admin;
 mod ci_runners;
 mod ci_runs;
 mod ci_schedules;
