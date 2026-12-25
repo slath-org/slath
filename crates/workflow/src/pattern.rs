@@ -10,6 +10,25 @@
 #[derive(Debug, Clone)]
 pub struct Pattern {
     steps: Vec<Step>,
+    /// The characters every match starts with. Most names differ from most
+    /// patterns right there.
+    start: String,
+}
+
+/// How much matching may still cost, in places of a pattern looked at.
+/// Patterns and the names of files both come from whoever pushes.
+#[derive(Debug)]
+pub(crate) struct Work(pub usize);
+
+/// Matching would have cost more than allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TooMuchWork;
+
+impl Work {
+    fn take(&mut self, places: usize) -> Result<(), TooMuchWork> {
+        self.0 = self.0.checked_sub(places).ok_or(TooMuchWork)?;
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -66,48 +85,88 @@ impl Pattern {
             };
             steps.push(step);
         }
-        Ok(Self { steps })
+        let start = steps.iter().map_while(|step| match step {
+            Step::One(class) => match class[..] {
+                [(from, to)] if from == to => Some(from),
+                _ => None,
+            },
+            _ => None,
+        });
+        let start = start.collect();
+        Ok(Self { steps, start })
     }
 
     pub fn matches(&self, name: &str) -> bool {
-        // Which steps the name read so far can have reached; the last one
-        // is the end.
-        let mut reached = vec![false; self.steps.len() + 1];
-        reached[0] = true;
-        self.skip_optional(&mut reached);
-        for c in name.chars() {
-            let mut next = vec![false; reached.len()];
-            for (i, step) in self.steps.iter().enumerate().filter(|(i, _)| reached[*i]) {
-                let (stay, go_on) = match step {
-                    Step::One(class) | Step::Optional(class) => (false, contains(class, c)),
-                    Step::Repeated(class) => (contains(class, c), contains(class, c)),
-                    Step::Name => (c != '/', false),
-                    Step::Path => (true, false),
-                    Step::Fork => (false, false),
-                };
-                next[i] |= stay;
-                next[i + 1] |= go_on;
-            }
-            self.skip_optional(&mut next);
-            reached = next;
-        }
-        reached[self.steps.len()]
+        self.matches_within(name, &mut Work(usize::MAX)) == Ok(true)
     }
 
-    /// Marks the steps that need no character to be reached.
-    fn skip_optional(&self, reached: &mut [bool]) {
-        for (i, step) in self.steps.iter().enumerate() {
-            if !reached[i] {
-                continue;
-            }
-            match step {
-                Step::One(_) | Step::Repeated(_) => {}
-                Step::Optional(_) | Step::Name | Step::Path => reached[i + 1] = true,
-                Step::Fork => {
-                    reached[i + 1] = true;
-                    reached[i + 3] = true;
+    fn matches_within(&self, name: &str, work: &mut Work) -> Result<bool, TooMuchWork> {
+        work.take(1)?;
+        let Some(rest) = name.strip_prefix(&self.start) else {
+            return Ok(false);
+        };
+        // Which steps the name read so far can have reached; the one after
+        // the last is the end.
+        let mut reached = Reached::new(self.steps.len() + 1);
+        let mut next = Reached::new(self.steps.len() + 1);
+        self.reach(self.start.chars().count(), &mut reached);
+        for c in rest.chars() {
+            work.take(reached.steps.len())?;
+            for i in reached.steps.drain(..) {
+                reached.is_in[i] = false;
+                let (stay, go_on) = match self.steps.get(i) {
+                    Some(Step::One(class) | Step::Optional(class)) => (false, contains(class, c)),
+                    Some(Step::Repeated(class)) => (contains(class, c), contains(class, c)),
+                    Some(Step::Name) => (c != '/', false),
+                    Some(Step::Path) => (true, false),
+                    Some(Step::Fork) | None => (false, false),
+                };
+                if stay {
+                    self.reach(i, &mut next);
+                }
+                if go_on {
+                    self.reach(i + 1, &mut next);
                 }
             }
+            std::mem::swap(&mut reached, &mut next);
+            if reached.steps.is_empty() {
+                return Ok(false);
+            }
+        }
+        Ok(reached.is_in[self.steps.len()])
+    }
+
+    /// Marks a step, and those after it that need no character.
+    fn reach(&self, step: usize, reached: &mut Reached) {
+        reached.open.push(step);
+        while let Some(i) = reached.open.pop() {
+            if std::mem::replace(&mut reached.is_in[i], true) {
+                continue;
+            }
+            reached.steps.push(i);
+            match self.steps.get(i) {
+                Some(Step::Optional(_) | Step::Name | Step::Path) => reached.open.push(i + 1),
+                Some(Step::Fork) => reached.open.extend([i + 1, i + 3]),
+                Some(Step::One(_) | Step::Repeated(_)) | None => {}
+            }
+        }
+    }
+}
+
+/// A set of steps.
+struct Reached {
+    steps: Vec<usize>,
+    is_in: Vec<bool>,
+    /// Those still to be marked; empty in between.
+    open: Vec<usize>,
+}
+
+impl Reached {
+    fn new(size: usize) -> Self {
+        Self {
+            steps: Vec::new(),
+            is_in: vec![false; size],
+            open: Vec::new(),
         }
     }
 }
@@ -151,13 +210,27 @@ pub enum Filter {
 
 impl Filter {
     pub fn allows(&self, name: &str) -> bool {
+        self.allows_within(name, &mut Work(usize::MAX)) == Ok(true)
+    }
+
+    pub(crate) fn allows_within(&self, name: &str, work: &mut Work) -> Result<bool, TooMuchWork> {
         match self {
-            Self::Only(patterns) => patterns
-                .iter()
-                .rev()
-                .find(|(_, pattern)| pattern.matches(name))
-                .is_some_and(|(negated, _)| !negated),
-            Self::Except(patterns) => !patterns.iter().any(|p| p.matches(name)),
+            Self::Only(patterns) => {
+                for (negated, pattern) in patterns.iter().rev() {
+                    if pattern.matches_within(name, work)? {
+                        return Ok(!negated);
+                    }
+                }
+                Ok(false)
+            }
+            Self::Except(patterns) => {
+                for pattern in patterns {
+                    if pattern.matches_within(name, work)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
         }
     }
 }

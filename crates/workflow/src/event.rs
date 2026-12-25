@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Which workflows an event starts.
 
-use crate::pattern::Filter;
+use crate::pattern::{Filter, TooMuchWork, Work};
 use crate::trigger::{Activity, Triggers};
+
+/// What comparing one event with one workflow may cost: far more than usual
+/// filters need for tens of thousands of files, and well under a second.
+const MAX_WORK: usize = 10_000_000;
 
 /// Something that happened in a repository. Times on a schedule aren't
 /// here, since each belongs to one workflow already.
@@ -39,43 +43,59 @@ pub enum Files<'a> {
 }
 
 impl Files<'_> {
-    fn pass(self, filter: Option<&Filter>) -> bool {
-        match (self, filter) {
-            (_, None) | (Self::Unknown, _) => true,
-            (Self::Known(files), Some(filter)) => files.iter().any(|file| filter.allows(file)),
+    fn pass(self, filter: Option<&Filter>, work: &mut Work) -> Result<bool, TooMuchWork> {
+        let (Self::Known(files), Some(filter)) = (self, filter) else {
+            return Ok(true);
+        };
+        for file in files {
+            if filter.allows_within(file, work)? {
+                return Ok(true);
+            }
         }
+        Ok(false)
     }
 }
 
-fn passes(name: &str, filter: Option<&Filter>) -> bool {
-    filter.is_none_or(|filter| filter.allows(name))
+fn passes(name: &str, filter: Option<&Filter>, work: &mut Work) -> Result<bool, TooMuchWork> {
+    filter.map_or(Ok(true), |filter| filter.allows_within(name, work))
 }
 
 impl Triggers {
-    /// Whether the event starts the workflow.
+    /// Whether the event starts the workflow. It also does if finding out
+    /// costs too much, for the same reason as with unknown files.
     pub fn start_on(&self, event: &Event<'_>) -> bool {
-        match *event {
-            Event::PushedBranch { name, files } => self.push.as_ref().is_some_and(|push| {
+        let mut work = Work(MAX_WORK);
+        self.start_within(event, &mut work).unwrap_or(true)
+    }
+
+    fn start_within(&self, event: &Event<'_>, work: &mut Work) -> Result<bool, TooMuchWork> {
+        Ok(match (*event, &self.push, &self.merge_request) {
+            (Event::PushedBranch { name, files }, Some(push), _) => {
                 let only_tags = push.branches.is_none() && push.tags.is_some();
                 !only_tags
-                    && passes(name, push.branches.as_ref())
-                    && files.pass(push.paths.as_ref())
-            }),
-            Event::PushedTag { name } => self.push.as_ref().is_some_and(|push| {
+                    && passes(name, push.branches.as_ref(), work)?
+                    && files.pass(push.paths.as_ref(), work)?
+            }
+            (Event::PushedTag { name }, Some(push), _) => {
                 let only_branches = push.tags.is_none() && push.branches.is_some();
-                !only_branches && passes(name, push.tags.as_ref())
-            }),
-            Event::MergeRequest {
-                activity,
-                target,
-                files,
-            } => self.merge_request.as_ref().is_some_and(|on| {
+                !only_branches && passes(name, push.tags.as_ref(), work)?
+            }
+            (
+                Event::MergeRequest {
+                    activity,
+                    target,
+                    files,
+                },
+                _,
+                Some(on),
+            ) => {
                 on.activities.contains(&activity)
-                    && passes(target, on.branches.as_ref())
-                    && files.pass(on.paths.as_ref())
-            }),
-            Event::Dispatch => self.dispatch.is_some(),
-        }
+                    && passes(target, on.branches.as_ref(), work)?
+                    && files.pass(on.paths.as_ref(), work)?
+            }
+            (Event::Dispatch, _, _) => self.dispatch.is_some(),
+            _ => false,
+        })
     }
 }
 
@@ -86,10 +106,14 @@ mod tests {
     use crate::{Options, parse};
 
     fn starts(on: &str, event: Event<'_>) -> bool {
+        on_of(on).start_on(&event)
+    }
+
+    fn on_of(on: &str) -> Triggers {
         let text = format!("on: {on}\njobs: {{a: {{runs-on: x, steps: [{{run: x}}]}}}}\n");
         let parsed = parse(&text, &Options::default());
         assert!(parsed.workflow.is_some(), "{on}: {:?}", parsed.problems);
-        parsed.workflow.unwrap().on.start_on(&event)
+        parsed.workflow.unwrap().on
     }
 
     fn branch<'a>(name: &'a str, files: &'a [&'a str]) -> Event<'a> {
@@ -164,6 +188,24 @@ mod tests {
         let on = "{merge_request: {paths: [b]}}";
         assert!(!starts(on, event(Activity::Opened, "main")));
         assert!(!starts("push", event(Activity::Opened, "main")));
+    }
+
+    /// Without a bound a push could keep the server busy for minutes.
+    #[test]
+    fn conf_ci_01_patterns_that_cost_too_much_start_a_run() {
+        let hostile = on_of(&format!("{{push: {{paths: ['{}b']}}}}", "*a".repeat(500)));
+        let file = "a".repeat(200);
+        let files = [file.as_str(); 20];
+        let start = |triggers: &Triggers, files, work| {
+            triggers.start_within(&branch("main", files), &mut Work(work))
+        };
+        assert_eq!(start(&hostile, &files[..1], 200_000), Ok(false));
+        assert_eq!(start(&hostile, &files, 200_000), Err(TooMuchWork));
+        assert!(!hostile.start_on(&branch("main", &files)));
+        // There's room for 50,000 files with a usual filter.
+        let usual = on_of("{push: {paths: ['docs/**', '**/*.md', 'web/*.ts']}}");
+        let files = ["crates/service/src/workflows.rs"; 1_000];
+        assert_eq!(start(&usual, &files, MAX_WORK / 50), Ok(false));
     }
 
     #[test]
