@@ -234,8 +234,8 @@ pub fn head_ref(number: i32) -> String {
 pub fn of_run(context: &mut Object, workflow: &str, id: &str, number: i32) {
     context.set("workflow", workflow.into());
     context.set("run_id", id.into());
-    context.set("run_number", f64::from(number).into());
-    context.set("run_attempt", 1.0.into());
+    context.set("run_number", number.to_string().into());
+    context.set("run_attempt", "1".into());
 }
 
 fn login(name: &str) -> Value {
