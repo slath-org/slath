@@ -28,7 +28,7 @@ use slath_git::{ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::plan::{Finished, Outcome, RunState};
-use slath_workflow::{DIRECTORY, MAX_FILES, Workflow, is_workflow_file, yaml};
+use slath_workflow::{DIRECTORY, GITHUB_DIRECTORY, Workflow, select, yaml};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -214,44 +214,47 @@ impl Services {
         let mut reader = ObjectReader::open(&self.runner, &self.repo_path(repo.id))
             .await
             .map_err(internal)?;
-        let path = RepoPath::parse(DIRECTORY).map_err(ServiceError::internal)?;
-        let found = browse::lookup_path(&mut reader, commit, &path).await;
-        let Some(PathObject::Tree(entries)) = found.map_err(internal)? else {
-            return Ok(Vec::new());
-        };
-        let mut files = Vec::new();
-        for entry in entries {
-            let is_file = matches!(entry.kind(), EntryKind::File | EntryKind::Executable);
-            let Ok(name) = std::str::from_utf8(&entry.name) else {
+        let mut blobs = HashMap::new();
+        for directory in [DIRECTORY, GITHUB_DIRECTORY] {
+            let path = RepoPath::parse(directory).map_err(ServiceError::internal)?;
+            let found = browse::lookup_path(&mut reader, commit, &path).await;
+            let Some(PathObject::Tree(entries)) = found.map_err(internal)? else {
                 continue;
             };
-            if !is_file || !is_workflow_file(name) {
-                continue;
+            let is_file = |kind| matches!(kind, EntryKind::File | EntryKind::Executable);
+            for entry in entries.into_iter().filter(|entry| is_file(entry.kind())) {
+                if let Ok(name) = std::str::from_utf8(&entry.name) {
+                    blobs.insert(format!("{directory}/{name}"), entry.oid);
+                }
             }
-            let text = if files.len() < MAX_FILES {
-                let blob = reader.read_blob(&entry.oid, yaml::MAX_BYTES).await;
-                match blob.map_err(internal)? {
-                    Blob::Data(data) => String::from_utf8(data)
-                        .map_err(|_| "the file isn't text in UTF-8".to_owned()),
-                    Blob::TooLarge { .. } => {
-                        let most = yaml::MAX_BYTES / 1024;
-                        Err(format!("the file is larger than {most} KiB"))
+        }
+        let is_githubs = |path: &String| path.starts_with(GITHUB_DIRECTORY);
+        let with_github = blobs.keys().any(is_githubs)
+            && slath_db::ci_settings::reads_github_workflows(&self.pool, repo.id).await?;
+        let mut files = Vec::new();
+        for found in select(blobs.keys().map(String::as_str), with_github) {
+            let Some(oid) = blobs.get(found.path) else {
+                continue;
+            };
+            let text = match found.problem {
+                Some(problem) => Err(problem),
+                None => {
+                    let blob = reader.read_blob(oid, yaml::MAX_BYTES).await;
+                    match blob.map_err(internal)? {
+                        Blob::Data(data) => String::from_utf8(data)
+                            .map_err(|_| "the file isn't text in UTF-8".to_owned()),
+                        Blob::TooLarge { .. } => {
+                            let most = yaml::MAX_BYTES / 1024;
+                            Err(format!("the file is larger than {most} KiB"))
+                        }
                     }
                 }
-            } else {
-                Err(format!(
-                    "a repository can't have more than {MAX_FILES} workflows"
-                ))
             };
-            let is_beyond = files.len() >= MAX_FILES;
             files.push(File {
-                path: format!("{DIRECTORY}/{name}"),
-                blob: entry.oid.as_str().to_owned(),
+                path: found.path.to_owned(),
+                blob: oid.as_str().to_owned(),
                 text,
             });
-            if is_beyond {
-                break;
-            }
         }
         Ok(files)
     }

@@ -32,6 +32,7 @@ mod ci_mr_runs;
 pub mod ci_run_access;
 pub mod ci_runs;
 mod ci_schedules;
+pub mod ci_settings;
 mod ci_trust;
 mod conflicts;
 pub mod context_records;

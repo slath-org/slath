@@ -11,7 +11,6 @@ use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::repos::Repo;
 use slath_git::args::RefName;
 use slath_git::browse;
-use slath_workflow::DIRECTORY;
 use slath_workflow::dispatch::fill_in;
 use slath_workflow::event::Event;
 use time::OffsetDateTime;
@@ -148,14 +147,16 @@ impl Services {
     ) -> Result<Start> {
         let refuse = |code, message| ServiceError::invalid("workflow", code, message);
         let files = self.workflow_files(repo, commit).await?;
-        let path = if workflow.contains('/') {
-            workflow.to_owned()
-        } else {
-            format!("{DIRECTORY}/{workflow}")
+        let is_named = |path: &str| {
+            path == workflow
+                || path
+                    .rsplit_once('/')
+                    .is_some_and(|(_, name)| name == workflow)
         };
-        if files.iter().all(|file| file.path != path) {
+        let path = files.iter().map(|file| &file.path).find(|p| is_named(p));
+        let Some(path) = path.cloned() else {
             return Err(refuse("not_found", "This commit has no such workflow."));
-        }
+        };
         // All files are read, since they decide each other's names.
         let options = self.workflow_options();
         let find = move || starts(files, &options, &Event::Dispatch);

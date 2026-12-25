@@ -19,38 +19,50 @@ pub fn is_workflow_file(name: &str) -> bool {
         .is_some_and(|stem| !stem.is_empty())
 }
 
+/// A workflow file of a commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found<'p> {
+    pub path: &'p str,
+    /// Why it can't be used, if that's clear without reading it.
+    pub problem: Option<String>,
+}
+
 /// Picks the workflows among the paths of a commit, in the order of their
-/// names. None of them counts if it isn't clear which are meant.
-pub fn select<'p>(
-    paths: impl IntoIterator<Item = &'p str>,
-    with_github: bool,
-) -> Result<Vec<&'p str>, String> {
-    let mut found: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut twice = Vec::new();
+/// names. Of two with the same name neither counts, since it isn't clear
+/// which is meant. After too many there's one more, which says so.
+pub fn select<'p>(paths: impl IntoIterator<Item = &'p str>, with_github: bool) -> Vec<Found<'p>> {
+    let mut found: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in paths {
         let Some((directory, name)) = path.rsplit_once('/') else {
             continue;
         };
         let is_read = directory == DIRECTORY || (with_github && directory == GITHUB_DIRECTORY);
-        if is_read && is_workflow_file(name) && found.insert(name, path).is_some() {
-            twice.push(format!("`{name}`"));
+        if is_read && is_workflow_file(name) {
+            found.entry(name).or_default().push(path);
         }
     }
-    if !twice.is_empty() {
-        twice.sort();
-        return Err(format!(
-            "{DIRECTORY} and {GITHUB_DIRECTORY} both have {}; keep one, \
-             or stop reading {GITHUB_DIRECTORY} in the repository's settings",
-            twice.join(", ")
+    let mut files: Vec<Found<'p>> = found
+        .into_iter()
+        .flat_map(|(name, paths)| {
+            let problem = (paths.len() > 1).then(|| {
+                format!(
+                    "{DIRECTORY} and {GITHUB_DIRECTORY} both have `{name}`; keep one, or stop \
+                     reading {GITHUB_DIRECTORY} in the repository's CI settings"
+                )
+            });
+            paths.into_iter().map(move |path| Found {
+                path,
+                problem: problem.clone(),
+            })
+        })
+        .collect();
+    files.truncate(MAX_FILES + 1);
+    if let Some(beyond) = files.get_mut(MAX_FILES) {
+        beyond.problem = Some(format!(
+            "a repository can't have more than {MAX_FILES} workflows"
         ));
     }
-    if found.len() > MAX_FILES {
-        return Err(format!(
-            "a repository can't have more than {MAX_FILES} workflows; this one has {}",
-            found.len()
-        ));
-    }
-    Ok(found.into_values().collect())
+    files
 }
 
 #[cfg(test)]
@@ -74,29 +86,52 @@ mod tests {
         assert!(!is_workflow_file(".yml") && !is_workflow_file("README.md"));
     }
 
+    /// The paths, those with a problem in brackets.
+    fn selected<'p>(paths: impl IntoIterator<Item = &'p str>, with_github: bool) -> Vec<String> {
+        let shown = |file: Found<'_>| match file.problem {
+            Some(_) => format!("({})", file.path),
+            None => file.path.to_owned(),
+        };
+        select(paths, with_github).into_iter().map(shown).collect()
+    }
+
     #[test]
     fn conf_ci_11_github_workflows_are_read_only_if_wanted() {
         let own = [".slath/workflows/a.yaml", ".slath/workflows/ci.yml"];
-        assert_eq!(select(PATHS, false).unwrap(), own);
-        let all = select(PATHS, true).unwrap();
-        assert_eq!(all, [own[0], own[1], ".github/workflows/release.yml"]);
+        assert_eq!(selected(PATHS, false), own);
+        let all = [own[0], own[1], ".github/workflows/release.yml"];
+        assert_eq!(selected(PATHS, true), all);
     }
 
     #[test]
     fn conf_ci_11_the_same_name_in_both_directories_is_an_error() {
-        let both = [".slath/workflows/ci.yml", ".github/workflows/ci.yml"];
-        let error = select(both, true).unwrap_err();
-        assert!(error.contains("both have `ci.yml`"), "{error}");
-        assert_eq!(select(both, false).unwrap(), [both[0]]);
+        let paths = [
+            ".slath/workflows/ci.yml",
+            ".slath/workflows/a.yml",
+            ".github/workflows/ci.yml",
+        ];
+        let neither = [
+            ".slath/workflows/a.yml",
+            "(.slath/workflows/ci.yml)",
+            "(.github/workflows/ci.yml)",
+        ];
+        assert_eq!(selected(paths, true), neither);
+        let problem = select(paths, true).remove(1).problem.unwrap();
+        assert!(problem.contains("both have `ci.yml`"), "{problem}");
+        assert_eq!(selected(paths, false), [paths[1], paths[0]]);
     }
 
     #[test]
     fn a_repository_has_a_limited_number_of_workflows() {
-        let paths: Vec<_> = (0..=MAX_FILES)
+        let paths: Vec<_> = (100..=101 + MAX_FILES)
             .map(|i| format!("{DIRECTORY}/{i}.yml"))
             .collect();
         let paths = || paths.iter().map(String::as_str);
-        assert_eq!(select(paths().skip(1), false).unwrap().len(), MAX_FILES);
-        assert!(select(paths(), false).unwrap_err().contains("has 51"));
+        let files = select(paths(), false);
+        assert_eq!(files.len(), MAX_FILES + 1);
+        let problems = files.iter().filter(|file| file.problem.is_some());
+        assert_eq!(problems.count(), 1);
+        let last = files.last().unwrap().problem.as_ref().unwrap();
+        assert!(last.contains("more than 50"), "{last}");
     }
 }

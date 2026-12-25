@@ -22,6 +22,7 @@ mod ci_job_groups;
 mod ci_mr_runs;
 mod ci_runs;
 mod ci_schedules;
+mod ci_settings;
 mod code_browser;
 mod conditional_checks;
 mod content_trust;

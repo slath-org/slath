@@ -10,6 +10,12 @@ GitHub Actions. This page lists what Slath reads. Anything else is an
 error with its line, so a workflow never runs differently from what it
 says.
 
+Workflows in `.github/workflows/` don't run, so that a repository you
+bring from GitHub doesn't suddenly start jobs. An admin of the repository
+can turn them on with `PATCH /api/v1/repos/{ns}/{repo}/ci/settings` and
+`{"read_github_workflows": true}`. If both folders have a file of the same
+name, neither of the two runs.
+
 > Slath can check workflows now. Running them comes with the next
 > release.
 

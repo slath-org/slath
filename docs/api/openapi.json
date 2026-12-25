@@ -3295,6 +3295,150 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/ci/settings": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "A repository's CI settings.",
+        "operationId": "get_ci_settings",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Changes a repository's CI settings (admins).",
+        "operationId": "update_ci_settings",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCiSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/collaborators": {
       "get": {
         "tags": [
@@ -16175,6 +16319,18 @@
           }
         }
       },
+      "CiSettings": {
+        "type": "object",
+        "required": [
+          "read_github_workflows"
+        ],
+        "properties": {
+          "read_github_workflows": {
+            "type": "boolean",
+            "description": "Whether workflows are also read from `.github/workflows`. Off by\ndefault, so that a repository that comes from GitHub doesn't\nsuddenly run them."
+          }
+        }
+      },
       "CiTask": {
         "type": "object",
         "required": [
@@ -23061,6 +23217,19 @@
             "description": "`rebase` (onto the target, keeping headers and change IDs) or\n`merge` (the target into the branch)."
           }
         }
+      },
+      "UpdateCiSettings": {
+        "type": "object",
+        "description": "What's left out stays as it is.",
+        "properties": {
+          "read_github_workflows": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateIssue": {
         "type": "object",
