@@ -4,64 +4,37 @@
 //! started it, named as on GitHub.
 
 use slath_workflow::expr::{Object, Value};
+use slath_workflow::trigger::Activity;
 
-/// A push of one branch or tag.
+/// The repository a run belongs to, and who started it.
 #[derive(Debug, Clone, Copy)]
-pub struct Push<'a> {
+pub struct Place<'a> {
     /// Where the instance is, without a slash at the end.
     pub server: &'a str,
     pub owner: &'a str,
     pub repository: &'a str,
     pub default_branch: &'a str,
-    /// `refs/heads/…` or `refs/tags/…`.
-    pub full_ref: &'a str,
-    /// The object before and after it; all zeros for a new one.
-    pub before: &'a str,
-    pub after: &'a str,
-    /// The commit that `after` is or points to.
-    pub commit: &'a str,
-    /// Who pushed, if that's known.
+    /// Who did it, if that's known.
     pub actor: &'a str,
 }
 
-impl Push<'_> {
-    /// What's the same for all workflows that the push starts.
-    pub fn context(&self) -> Object {
-        let (kind, name) = match self.full_ref.strip_prefix("refs/tags/") {
-            Some(name) => ("tag", name),
-            None => {
-                let name = self.full_ref.strip_prefix("refs/heads/");
-                ("branch", name.unwrap_or(self.full_ref))
-            }
-        };
+impl Place<'_> {
+    fn repository(&self) -> Value {
         let full_name = format!("{}/{}", self.owner, self.repository);
-        let login = |name: &str| object([("login", name.into())]);
-        let repository = object([
+        object([
             ("name", self.repository.into()),
             ("full_name", full_name.as_str().into()),
             ("owner", login(self.owner)),
             ("default_branch", self.default_branch.into()),
-        ]);
-        let event = object([
-            ("ref", self.full_ref.into()),
-            ("before", self.before.into()),
-            ("after", self.after.into()),
-            ("created", self.before.bytes().all(|b| b == b'0').into()),
-            ("deleted", false.into()),
-            ("repository", repository),
-            ("pusher", object([("name", self.actor.into())])),
-            ("sender", login(self.actor)),
-        ]);
+        ])
+    }
+
+    /// What every event has.
+    fn context(&self, event_name: &str, event: Value) -> Object {
+        let full_name = format!("{}/{}", self.owner, self.repository);
         [
-            ("event_name", "push".into()),
+            ("event_name", event_name.into()),
             ("event", event),
-            ("sha", self.commit.into()),
-            ("ref", self.full_ref.into()),
-            ("ref_name", name.into()),
-            ("ref_type", kind.into()),
-            // Only merge requests have them.
-            ("head_ref", "".into()),
-            ("base_ref", "".into()),
             ("repository", full_name.as_str().into()),
             ("repository_owner", self.owner.into()),
             ("actor", self.actor.into()),
@@ -74,12 +47,136 @@ impl Push<'_> {
     }
 }
 
+/// A push of one branch or tag.
+#[derive(Debug, Clone, Copy)]
+pub struct Push<'a> {
+    pub place: Place<'a>,
+    /// `refs/heads/…` or `refs/tags/…`.
+    pub full_ref: &'a str,
+    /// The object before and after it; all zeros for a new one.
+    pub before: &'a str,
+    pub after: &'a str,
+    /// The commit that `after` is or points to.
+    pub commit: &'a str,
+}
+
+impl Push<'_> {
+    /// What's the same for all workflows that the push starts.
+    pub fn context(&self) -> Object {
+        let (kind, name) = match self.full_ref.strip_prefix("refs/tags/") {
+            Some(name) => ("tag", name),
+            None => {
+                let name = self.full_ref.strip_prefix("refs/heads/");
+                ("branch", name.unwrap_or(self.full_ref))
+            }
+        };
+        let event = object([
+            ("ref", self.full_ref.into()),
+            ("before", self.before.into()),
+            ("after", self.after.into()),
+            ("created", self.before.bytes().all(|b| b == b'0').into()),
+            ("deleted", false.into()),
+            ("repository", self.place.repository()),
+            ("pusher", object([("name", self.place.actor.into())])),
+            ("sender", login(self.place.actor)),
+        ]);
+        let mut context = self.place.context("push", event);
+        context.set("sha", self.commit.into());
+        context.set("ref", self.full_ref.into());
+        context.set("ref_name", name.into());
+        context.set("ref_type", kind.into());
+        // Only merge requests have them.
+        context.set("head_ref", "".into());
+        context.set("base_ref", "".into());
+        context
+    }
+}
+
+/// One side of a merge request.
+#[derive(Debug, Clone, Copy)]
+pub struct Side<'a> {
+    /// Without `refs/heads/`.
+    pub branch: &'a str,
+    pub commit: &'a str,
+    /// `owner/name`; empty if the fork is gone.
+    pub repository: &'a str,
+}
+
+impl Side<'_> {
+    fn value(&self) -> Value {
+        object([
+            ("ref", self.branch.into()),
+            ("sha", self.commit.into()),
+            ("repo", object([("full_name", self.repository.into())])),
+        ])
+    }
+}
+
+/// Something that happened to a merge request.
+#[derive(Debug, Clone, Copy)]
+pub struct MergeRequest<'a> {
+    pub place: Place<'a>,
+    pub activity: Activity,
+    pub number: i32,
+    pub title: &'a str,
+    pub author: &'a str,
+    pub is_draft: bool,
+    pub is_merged: bool,
+    /// Where the changes come from. Its commit is the one that runs.
+    pub head: Side<'a>,
+    /// Where they go.
+    pub base: Side<'a>,
+}
+
+impl MergeRequest<'_> {
+    /// What's the same for all workflows that it starts. GitHub runs a
+    /// test merge; here it's the head itself.
+    pub fn context(&self) -> Object {
+        let number = f64::from(self.number);
+        let is_open = self.activity != Activity::Closed;
+        let request = object([
+            ("number", number.into()),
+            ("title", self.title.into()),
+            ("state", if is_open { "open" } else { "closed" }.into()),
+            ("draft", self.is_draft.into()),
+            ("merged", self.is_merged.into()),
+            ("user", login(self.author)),
+            ("head", self.head.value()),
+            ("base", self.base.value()),
+        ]);
+        let event = object([
+            ("action", self.activity.name().into()),
+            ("number", number.into()),
+            ("pull_request", request),
+            ("repository", self.place.repository()),
+            ("sender", login(self.place.actor)),
+        ]);
+        let mut context = self.place.context("pull_request", event);
+        context.set("sha", self.head.commit.into());
+        context.set("ref", head_ref(self.number).as_str().into());
+        context.set("ref_name", format!("{}/head", self.number).into());
+        context.set("ref_type", "branch".into());
+        context.set("head_ref", self.head.branch.into());
+        context.set("base_ref", self.base.branch.into());
+        context
+    }
+}
+
+/// The ref under which the head of a merge request can be fetched.
+pub fn head_ref(number: i32) -> String {
+    format!("refs/merge-requests/{number}/head")
+}
+
 /// Adds what's known once the run exists.
 pub fn of_run(context: &mut Object, workflow: &str, id: &str, number: i32) {
     context.set("workflow", workflow.into());
     context.set("run_id", id.into());
     context.set("run_number", f64::from(number).into());
     context.set("run_attempt", 1.0.into());
+}
+
+fn login(name: &str) -> Value {
+    object([("login", name.into())])
 }
 
 fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
@@ -90,32 +187,40 @@ fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
 mod tests {
     use super::*;
 
+    const PLACE: Place<'static> = Place {
+        server: "https://slath.example",
+        owner: "acme",
+        repository: "app",
+        default_branch: "main",
+        actor: "alice",
+    };
+
+    /// The value at a path, as text.
+    fn read(context: &Object, path: &str) -> String {
+        let mut value = Value::from(context.clone());
+        for key in path.split('.') {
+            value = match &value {
+                Value::Object(object) => object.get(key).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+        }
+        value.to_text().to_string()
+    }
+
     #[test]
     fn conf_ci_10_a_push_looks_as_on_github() {
         let push = Push {
-            server: "https://slath.example",
-            owner: "acme",
-            repository: "app",
-            default_branch: "main",
+            place: PLACE,
             full_ref: "refs/heads/feature/x",
             before: "0000",
             after: "abcd",
             commit: "abcd",
-            actor: "alice",
         };
         let mut context = push.context();
         of_run(&mut context, "CI", "id", 7);
-        let read = |path: &str| {
-            let mut value = Value::from(context.clone());
-            for key in path.split('.') {
-                value = match &value {
-                    Value::Object(object) => object.get(key).cloned().unwrap_or(Value::Null),
-                    _ => Value::Null,
-                };
-            }
-            value.to_text().to_string()
-        };
         for (path, expected) in [
+            ("event_name", "push"),
+            ("sha", "abcd"),
             ("ref_name", "feature/x"),
             ("ref_type", "branch"),
             ("repository", "acme/app"),
@@ -126,14 +231,65 @@ mod tests {
             ("run_number", "7"),
             ("workflow", "CI"),
         ] {
-            assert_eq!(read(path), expected, "{path}");
+            assert_eq!(read(&context, path), expected, "{path}");
         }
         let tag = Push {
             full_ref: "refs/tags/v1",
             ..push
         };
-        context = tag.context();
-        let kind = context.get("ref_type").map(Value::to_text);
-        assert_eq!(kind.as_deref(), Some("tag"));
+        assert_eq!(read(&tag.context(), "ref_type"), "tag");
+    }
+
+    #[test]
+    fn conf_ci_10_a_merge_request_looks_as_on_github() {
+        let request = MergeRequest {
+            place: PLACE,
+            activity: Activity::Synchronize,
+            number: 42,
+            title: "Add x",
+            author: "bob",
+            is_draft: true,
+            is_merged: false,
+            head: Side {
+                branch: "feature/x",
+                commit: "abcd",
+                repository: "bob/app",
+            },
+            base: Side {
+                branch: "main",
+                commit: "0123",
+                repository: "acme/app",
+            },
+        };
+        let context = request.context();
+        for (path, expected) in [
+            ("event_name", "pull_request"),
+            ("sha", "abcd"),
+            ("ref", "refs/merge-requests/42/head"),
+            ("ref_name", "42/head"),
+            ("head_ref", "feature/x"),
+            ("base_ref", "main"),
+            ("actor", "alice"),
+            ("repository", "acme/app"),
+            ("event.action", "synchronize"),
+            ("event.number", "42"),
+            ("event.pull_request.title", "Add x"),
+            ("event.pull_request.state", "open"),
+            ("event.pull_request.draft", "true"),
+            ("event.pull_request.user.login", "bob"),
+            ("event.pull_request.head.sha", "abcd"),
+            ("event.pull_request.head.repo.full_name", "bob/app"),
+            ("event.pull_request.base.ref", "main"),
+        ] {
+            assert_eq!(read(&context, path), expected, "{path}");
+        }
+        let merged = MergeRequest {
+            activity: Activity::Closed,
+            is_merged: true,
+            ..request
+        };
+        let context = merged.context();
+        assert_eq!(read(&context, "event.pull_request.state"), "closed");
+        assert_eq!(read(&context, "event.pull_request.merged"), "true");
     }
 }

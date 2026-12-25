@@ -89,6 +89,9 @@ impl Services {
         &self,
         job: &LeasedJob,
     ) -> std::result::Result<(), JobError> {
+        if job.payload.get("mr_id").is_some() {
+            return self.run_mr_trigger(job).await;
+        }
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
         let push: Option<Uuid> = text("push_id").and_then(|id| id.parse().ok());
@@ -160,24 +163,28 @@ impl Services {
         };
         let server = self.web_base();
         let github = github::Push {
-            server: &server,
-            owner: &repo.namespace,
-            repository: &repo.name,
-            default_branch: &repo.default_branch,
+            place: github::Place {
+                server: &server,
+                owner: &repo.namespace,
+                repository: &repo.name,
+                default_branch: &repo.default_branch,
+                actor: &actor,
+            },
             full_ref: &full_ref,
             before: &update.old,
             after: &update.new,
             commit: commit.as_str(),
-            actor: &actor,
         }
         .context();
         let trigger = Trigger {
             repo: &repo,
             key: format!("push:{push}:{index}"),
+            event: "push",
             commit: &commit,
             ref_name: &update.name,
             at: pushed_at,
             actor: pusher,
+            mr: None,
             trust,
             github,
         };
@@ -189,7 +196,7 @@ impl Services {
 
     /// The workflow files of a commit. Links aren't followed: they could
     /// name a file outside the directory.
-    async fn workflow_files(&self, repo: &Repo, commit: &ObjectId) -> Result<Vec<File>> {
+    pub(crate) async fn workflow_files(&self, repo: &Repo, commit: &ObjectId) -> Result<Vec<File>> {
         let internal = |e: slath_git::GitError| ServiceError::internal(e);
         let mut reader = ObjectReader::open(&self.runner, &self.repo_path(repo.id))
             .await
@@ -246,8 +253,7 @@ impl Services {
         commit: &ObjectId,
         files: &[File],
     ) -> Option<Vec<String>> {
-        let asks = |file: &File| file.text.as_ref().is_ok_and(|text| text.contains("paths"));
-        if !files.iter().any(asks) {
+        if !asks_for_paths(files) {
             return None;
         }
         let dir = self.repo_path(repo.id);
@@ -286,7 +292,7 @@ impl Services {
 
     /// Creates a run, unless this trigger has already created it, and
     /// queues its first jobs if it may run.
-    async fn start_run(&self, trigger: &Trigger<'_>, start: Start) -> Result<()> {
+    pub(crate) async fn start_run(&self, trigger: &Trigger<'_>, start: Start) -> Result<()> {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), Object::default().into());
@@ -314,10 +320,10 @@ impl Services {
             workflow_blob_oid: &start.blob,
             commit_oid: trigger.commit.as_str(),
             ref_name: trigger.ref_name,
-            event: "push",
+            event: trigger.event,
             triggered_at: trigger.at,
             actor_id: trigger.actor,
-            mr: None,
+            mr: trigger.mr,
             trust: trigger.trust.name(),
             contexts: &stored,
             state,
@@ -682,15 +688,27 @@ pub(crate) async fn continue_later(tx: &mut sqlx::PgConnection, run: RunId) -> R
 }
 
 /// What all runs that one event starts have in common.
-struct Trigger<'a> {
-    repo: &'a Repo,
-    key: String,
-    commit: &'a ObjectId,
-    ref_name: &'a [u8],
-    at: OffsetDateTime,
-    actor: Option<UserId>,
-    trust: Trust,
-    github: Object,
+pub(crate) struct Trigger<'a> {
+    pub repo: &'a Repo,
+    /// The same one starts each workflow only once.
+    pub key: String,
+    /// As on GitHub: `push`, `pull_request`, …
+    pub event: &'static str,
+    pub commit: &'a ObjectId,
+    pub ref_name: &'a [u8],
+    pub at: OffsetDateTime,
+    pub actor: Option<UserId>,
+    /// The merge request and its revision.
+    pub mr: Option<(Uuid, i32)>,
+    pub trust: Trust,
+    pub github: Object,
+}
+
+/// Whether a workflow may depend on which files changed. Finding out costs
+/// time, so it's only done for those.
+pub(crate) fn asks_for_paths(files: &[File]) -> bool {
+    let asks = |file: &File| file.text.as_ref().is_ok_and(|text| text.contains("paths"));
+    files.iter().any(asks)
 }
 
 /// Branches and tags do, but not the branches that show the merge requests

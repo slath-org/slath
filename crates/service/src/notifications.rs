@@ -300,6 +300,9 @@ impl Services {
             _ => (None, Vec::new(), None),
         };
         self.webhook_mr(actor, m, &what).await;
+        if let Some(activity) = crate::ci_mr_runs::activity_of(&what) {
+            self.trigger_mr_workflows(actor, m.id, activity).await;
+        }
         // A merge or close is where work orders on it may end.
         if matches!(what, MrActivity::Merged | MrActivity::Closed) {
             self.work_orders_after_mr(m, matches!(what, MrActivity::Merged))

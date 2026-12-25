@@ -23,6 +23,7 @@ use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
+use slath_workflow::trigger::Activity;
 
 /// The job that records a new revision when a source branch moves.
 pub const MR_SYNC: &str = "mr.sync";
@@ -1092,6 +1093,8 @@ impl Services {
         }
         tx.commit().await.map_err(ServiceError::internal)?;
         if changed && !draft {
+            self.trigger_mr_workflows(subject_user(subject), m.id, Activity::ReadyForReview)
+                .await;
             let m = slath_db::merge_requests::get_by_id(&self.pool, m.id)
                 .await?
                 .ok_or(ServiceError::NotFound)?;

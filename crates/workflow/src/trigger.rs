@@ -55,6 +55,10 @@ impl Activity {
     ];
     const DEFAULT: [Self; 3] = [Self::Opened, Self::Synchronize, Self::Reopened];
 
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.name() == name)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Opened => "opened",
@@ -197,7 +201,7 @@ impl MergeRequest {
                 .iter()
                 .filter_map(|node| {
                     let name = reader.text(node, "a type")?;
-                    let found = Activity::ALL.into_iter().find(|a| a.name() == name);
+                    let found = Activity::named(name);
                     if found.is_none() {
                         let known = Activity::ALL.map(Activity::name).join(", ");
                         let message = format!("`{name}` isn't supported; `types` knows {known}");

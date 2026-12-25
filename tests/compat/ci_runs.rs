@@ -11,7 +11,7 @@ use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 use crate::fork_merge_requests::{eventually, http_url};
 use crate::work_orders::World;
 
-const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_refs_per_push = 3\n";
+pub(crate) const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_refs_per_push = 3\n";
 
 const TESTS: &str = "\
 name: Tests
@@ -43,14 +43,14 @@ fn runs(s: &TestServer) -> String {
 }
 
 /// Waits until everything that pushes have set off is done.
-fn settled(s: &TestServer) -> String {
+pub(crate) fn settled(s: &TestServer) -> String {
     eventually(s, "jobs are still open", || {
         s.db.query_one("SELECT count(*)::text FROM jobs WHERE state IN ('ready', 'running')") == "0"
     });
     runs(s)
 }
 
-fn commit(git: &GitClient, dir: &Path, files: &[(&str, &str)]) {
+pub(crate) fn commit(git: &GitClient, dir: &Path, files: &[(&str, &str)]) {
     for (path, text) in files {
         let path = dir.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -61,7 +61,7 @@ fn commit(git: &GitClient, dir: &Path, files: &[(&str, &str)]) {
 }
 
 /// A clone of the demo repository that pushes as the owner of a token.
-fn clone(w: &World, git: &GitClient, dir: &Path) {
+pub(crate) fn clone(w: &World, git: &GitClient, dir: &Path) {
     let url = http_url(&w.s, &w.alice, "alice/demo");
     git.ok(dir.parent().unwrap(), &["clone", "-q", &url, "work"]);
 }
