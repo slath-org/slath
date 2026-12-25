@@ -509,6 +509,17 @@ pub fn page<T: serde::Serialize>(
     page_of(state, uri, items, offset, limit, more)
 }
 
+/// The address of the next page, with the filters of this one.
+fn next_page(uri: &axum::http::Uri, limit: usize, cursor: &str) -> String {
+    let is_kept = |part: &&str| {
+        let name = part.split('=').next().unwrap_or_default();
+        !part.is_empty() && !matches!(name, "limit" | "cursor")
+    };
+    let parts = uri.query().unwrap_or_default().split('&').filter(is_kept);
+    let filters: String = parts.map(|part| format!("{part}&")).collect();
+    format!("{}?{filters}limit={limit}&cursor={cursor}", uri.path())
+}
+
 /// A page whose items were filtered after fetching `limit` rows from
 /// `offset` (so it may be shorter); `more` says whether rows follow.
 pub fn page_of<T: serde::Serialize>(
@@ -523,10 +534,27 @@ pub fn page_of<T: serde::Serialize>(
     let mut res =
         axum::Json(serde_json::json!({ "items": items, "next_cursor": next })).into_response();
     if let Some(n) = &next {
-        let link = format!("<{}?limit={limit}&cursor={n}>; rel=\"next\"", uri.path());
+        let link = format!("<{}>; rel=\"next\"", next_page(uri, limit, n));
         if let Ok(v) = HeaderValue::from_str(&link) {
             res.headers_mut().insert(header::LINK, v);
         }
     }
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_page;
+
+    #[test]
+    fn the_next_page_keeps_the_filters() {
+        let next = |uri: &str| next_page(&uri.parse().unwrap(), 5, "abc.def");
+        let plain = "/api/v1/repos/a/b/issues?limit=5&cursor=abc.def";
+        assert_eq!(next("/api/v1/repos/a/b/issues"), plain);
+        assert_eq!(next("/api/v1/repos/a/b/issues?limit=9&cursor=x"), plain);
+        assert_eq!(
+            next("/i?state=open&cursor=x&labels=a%20b,c&limit=9&author=limit"),
+            "/i?state=open&labels=a%20b,c&author=limit&limit=5&cursor=abc.def"
+        );
+    }
 }
