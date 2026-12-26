@@ -5,11 +5,14 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
+use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::hidden_chars;
+use slath_core::ids::RunId;
 use slath_db::ci_artifacts::{self as db, Artifact, Holder, New, Picture};
 use slath_db::runners::Runner;
 use slath_runner_protocol as protocol;
 use slath_runner_protocol::{Upload, problem_with_name};
+use tokio::io::AsyncReadExt as _;
 use uuid::Uuid;
 
 use crate::Services;
@@ -21,12 +24,106 @@ use crate::image_meta::Format;
 /// A file without a row may belong to an upload that isn't done yet.
 const RECENTLY: Duration = Duration::from_secs(3600);
 
+/// The content of an artifact, or the image that shows it.
+#[derive(Debug)]
+pub struct Content {
+    pub artifact: Artifact,
+    pub file: tokio::fs::File,
+    pub visibility: Visibility,
+}
+
+/// An image that shows an artifact.
+#[derive(Debug)]
+pub struct Preview {
+    /// Not at its start anymore.
+    pub file: tokio::fs::File,
+    pub content_type: &'static str,
+    pub visibility: Visibility,
+}
+
 impl Services {
+    /// The content of an artifact. It's as visible as its run.
+    pub async fn ci_artifact(
+        &self,
+        subject: &Subject,
+        repo: (&str, &str),
+        (run, name): (i32, &str),
+    ) -> Result<Content> {
+        let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
+        let file = self.artifact_file(&artifact.sha256).await?;
+        Ok(Content {
+            artifact,
+            file,
+            visibility,
+        })
+    }
+
+    /// The image that shows an artifact, if it's one.
+    pub async fn ci_artifact_preview(
+        &self,
+        subject: &Subject,
+        repo: (&str, &str),
+        (run, name): (i32, &str),
+    ) -> Result<Preview> {
+        let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
+        let preview = artifact.preview.ok_or(ServiceError::NotFound)?;
+        let mut file = self.artifact_file(&preview.sha256).await?;
+        let mut head = [0; 16];
+        let read = file.read(&mut head).await;
+        let read = read.map_err(ServiceError::internal)?;
+        let format = Format::detect(&head[..read]).ok_or(ServiceError::NotFound)?;
+        Ok(Preview {
+            file,
+            content_type: format.content_type(),
+            visibility,
+        })
+    }
+
+    async fn one_artifact(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        (run, name): (i32, &str),
+    ) -> Result<(Artifact, Visibility)> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        let run = self.visible_run(subject, a.repo.id, run).await?;
+        let found = db::list(&self.pool, run.id, Some(name)).await?.pop();
+        Ok((found.ok_or(ServiceError::NotFound)?, a.repo.visibility))
+    }
+
     async fn artifact_file(&self, sha256: &str) -> Result<tokio::fs::File> {
         let file = self.artifacts.open(sha256).await;
         // It may just have made room for another one.
         file.map_err(ServiceError::internal)?
             .ok_or(ServiceError::NotFound)
+    }
+
+    /// Deletes an artifact at once, for example since it has a secret in it.
+    pub async fn remove_ci_artifact(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        (run, name): (i32, &str),
+    ) -> Result<()> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::CiCancel)
+            .await?;
+        let (artifact, _) = self.one_artifact(subject, (ns, repo), (run, name)).await?;
+        if db::remove(&self.pool, artifact.id).await? {
+            self.audit(
+                subject,
+                "ci.artifact_removed",
+                crate::audit::Target::new("ci_artifact", Some(artifact.id))
+                    .in_repo(*a.repo.id.as_uuid()),
+                serde_json::json!({ "run": run, "sha256": artifact.sha256 }),
+            )
+            .await;
+        }
+        let preview = artifact.preview.map(|picture| picture.sha256);
+        let files = [Some(artifact.sha256), preview];
+        self.remove_unneeded(files.into_iter().flatten()).await
     }
 
     /// The artifacts of the run that a runner works on.
@@ -257,6 +354,11 @@ impl Services {
             tx.commit().await.map_err(ServiceError::internal)?;
         }
         Ok(())
+    }
+
+    /// The artifacts of a run, for whoever may see it already.
+    pub(crate) async fn artifacts_of(&self, run: RunId) -> Result<Vec<Artifact>> {
+        Ok(db::list(&self.pool, run, None).await?)
     }
 }
 

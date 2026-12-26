@@ -14,6 +14,7 @@ use slath_service::ci_dispatch::DispatchRequest;
 use slath_service::ci_run_access::{RunDetails, RunQuery, StepInfo, steps_of, task_id};
 use utoipa::{IntoParams, ToSchema};
 
+use super::ci_artifacts::CiArtifact;
 use super::support::{PageParams, page_of};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
@@ -78,6 +79,8 @@ pub struct CiRunDetails {
     pub inputs: Option<BTreeMap<String, String>>,
     /// The jobs of the workflow file, in its order.
     pub jobs: Vec<CiJob>,
+    /// What its jobs have kept, by name.
+    pub artifacts: Vec<CiArtifact>,
 }
 
 /// A job of the workflow file.
@@ -214,6 +217,7 @@ impl From<RunDetails> for CiRunDetails {
             run: details.run.into(),
             inputs: details.inputs,
             jobs: details.jobs.into_iter().map(Into::into).collect(),
+            artifacts: details.artifacts.into_iter().map(Into::into).collect(),
         }
     }
 }

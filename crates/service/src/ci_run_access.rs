@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
+use slath_db::ci_artifacts::Artifact;
 use slath_db::ci_runs::{self as db, JobInfo, RunFilter, RunInfo, TaskInfo};
 use slath_git::ObjectId;
 use slath_runner_protocol::report::{Outcome, StepState};
@@ -35,6 +36,7 @@ pub struct RunDetails {
     /// What it was given, as text, if someone started it by hand.
     pub inputs: Option<BTreeMap<String, String>>,
     pub jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
+    pub artifacts: Vec<Artifact>,
 }
 
 /// What a job for a runner is called in addresses, such as `test.2`.
@@ -290,6 +292,7 @@ impl Services {
         };
         Ok(RunDetails {
             jobs: jobs.collect(),
+            artifacts: self.artifacts_of(run.id).await?,
             inputs,
             run,
         })
