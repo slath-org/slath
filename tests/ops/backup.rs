@@ -97,6 +97,21 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
         std::fs::write(from.join(format!("{run}.{name}")), text).unwrap();
     }
     std::fs::write(from.join("notes.txt"), "not a log").unwrap();
+    s.db.execute(&format!(
+        "INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path,
+             workflow_name, workflow_blob_oid, commit_oid, ref, event, trust, contexts, state)
+         SELECT '{run}', id, 1, 'x', 'ci.yml', 'CI', repeat('a', 40), repeat('b', 40),
+             'refs/heads/main', 'push', 'trusted', '{{}}', 'running'
+           FROM repositories ORDER BY created_at LIMIT 1;
+         INSERT INTO workflow_jobs (run_id, key, position, needs) VALUES ('{run}', 'a', 0, '{{}}');
+         INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
+             payload, strategy, continue_on_error, timeout_minutes)
+         SELECT '{run}', id, 'a', repo_id, trust, 0, 'a', 'ci/CI/a', '{{linux}}', '{{}}', '{{}}',
+             false, 1 FROM workflow_runs;
+         INSERT INTO ci_artifacts (id, repo_id, run_id, job_id, name, sha256, size_bytes, expires_at)
+         SELECT id, repo_id, run_id, id, 'build', repeat('c', 64), 1, now() + interval '1 day'
+           FROM ci_jobs;"
+    ));
 
     // Push new branches continuously while the backup runs.
     let url = s.url(&DEMO);
@@ -194,6 +209,10 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
     assert_eq!(log.unwrap(), "it works\n");
     assert!(logs.join(format!("{run}.index")).exists());
     assert!(!logs.join("notes.txt").exists());
+    // The backup has no artifacts, so the runs have none either.
+    let runs =
+        "SELECT (SELECT count(*) FROM ci_jobs) || ' ' || (SELECT count(*) FROM ci_artifacts)";
+    assert_eq!(target.db.query_one(runs), "1 0");
 
     // The master key isn't in the backup: put it in place, as the docs say.
     std::fs::copy(

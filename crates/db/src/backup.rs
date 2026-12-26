@@ -292,6 +292,10 @@ where
             .execute(&mut *tx)
             .await?;
     }
+    // Their files aren't in the backup.
+    if expected.iter().any(|t| t == "ci_artifacts") {
+        crate::ci_artifacts::forget_all(&mut *tx).await?;
+    }
     let sequences = sequence_names(&mut tx).await?;
     for s in &info.sequences {
         if !sequences.contains(&s.name) {

@@ -8,6 +8,7 @@
 //! know is ignored, so either may be newer within a [`version`].
 #![forbid(unsafe_code)]
 
+mod artifact;
 mod planned;
 pub mod report;
 mod runner;
@@ -15,6 +16,7 @@ mod secret;
 mod task;
 pub mod version;
 
+pub use artifact::{Artifact, Artifacts, Upload, problem_with_name};
 pub use report::{Answer, Outbox, Progress, Report};
 pub use runner::{Mode, NextTask, Offer, Register, Registered};
 pub use secret::Secret;

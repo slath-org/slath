@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_artifacts",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "3e98b4680467a2ceef74378171c4057bfc792ff78364a7fb96f2de4ef9ae4f62"
+}

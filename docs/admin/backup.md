@@ -25,6 +25,9 @@ directory, readable only by the Slath user:
 | `blobs/<aa>/<sha256>` | Attachments, uploaded avatars, and logos, named by their SHA-256 |
 | `ci/logs/<run>/<job>.log`, `.index` | What CI jobs have printed, for as long as their runs are kept |
 
+Artifacts of CI jobs aren't in backups: they can be large, are kept only for
+some weeks, and a new run makes them again. After a restore, runs have none.
+
 The database is read in a single snapshot, and Git refs are copied (or
 listed through Git, for a repository with the reftable ref format) before
 objects, so every copied ref points to objects that are in the backup.

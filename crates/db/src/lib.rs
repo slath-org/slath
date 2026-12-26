@@ -14,6 +14,7 @@ pub mod bot_commits;
 pub mod bots;
 pub mod change_briefs;
 pub mod ci_approvals;
+pub mod ci_artifacts;
 pub mod ci_job_groups;
 pub mod ci_runs;
 pub mod ci_schedules;
@@ -77,7 +78,7 @@ pub use sqlx::{PgPool, Postgres, Transaction};
 /// Schema version this binary was built for: the number of the newest file
 /// in `migrations/`. `serve` refuses to start on a mismatch unless it's told
 /// to migrate.
-pub const REQUIRED_SCHEMA: i32 = 215;
+pub const REQUIRED_SCHEMA: i32 = 216;
 
 /// A stored origin label; the column's check allows only known ones, and
 /// anything else would count as the least trusted.
