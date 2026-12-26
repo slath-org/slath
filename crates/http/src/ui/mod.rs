@@ -26,6 +26,11 @@ pub mod identicon;
 pub mod import;
 pub mod involvement;
 pub mod issues;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the page of a run draws it next")
+)]
+mod job_graph;
 pub mod labels;
 pub mod lessons;
 pub mod merge_requests;
