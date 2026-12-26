@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What admins set up for CI: the runners. A repository,
+//! What admins set up for CI: runners, and when runs start. A repository,
 //! an organization, and the instance have one page for it.
 //!
 //! Every change asks for the password again if that was too long ago: jobs
@@ -15,6 +15,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::OrgId;
+use slath_db::ci_settings::{Change, Settings};
 use slath_db::orgs::NamespaceKind;
 use slath_db::runners::Listed;
 use slath_service::ci_values::ValueOwner;
@@ -155,6 +156,7 @@ struct CiView {
     is_enabled: bool,
     runners: Vec<RunnerRow>,
     new_runner: Option<NewRunner>,
+    rules: Option<Settings>,
     message: Option<&'static str>,
     errors: Vec<FieldError>,
 }
@@ -192,6 +194,14 @@ async fn view(
     let services = &state.services;
     let runners = services.ci_runners(s, place.runners()).await?;
     let runners = runners.into_iter();
+    let rules = match place {
+        Place::Repo(a) => Some(
+            services
+                .ci_settings(s, &a.repo.namespace, &a.repo.name)
+                .await?,
+        ),
+        _ => None,
+    };
     let new_runner = outcome.registration.map(|new| NewRunner {
         command: format!(
             "slath-runner register {} --token {}",
@@ -207,6 +217,7 @@ async fn view(
         is_enabled: state.config.ci.enabled,
         runners: runners.map(|r| RunnerRow::new(state, r)).collect(),
         new_runner,
+        rules,
         message: outcome.message,
         errors: outcome.errors,
     })
@@ -252,6 +263,7 @@ fn message(status: Option<&str>) -> Option<&'static str> {
     Some(match status? {
         "runner" => "Runner changed.",
         "runner-deleted" => "Runner deleted. It's locked out.",
+        "rules" => "Rules saved.",
         _ => return None,
     })
 }
@@ -327,6 +339,42 @@ async fn change_runner(
                 ..Outcome::default()
             };
             page(state, ctx, s, place, outcome).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct RulesForm {
+    github: Option<String>,
+    bots: Option<String>,
+    #[serde(default)]
+    auto_approve: String,
+}
+
+async fn save_rules(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    Sudo(s): Sudo,
+    Path((ns, repo)): Path<(String, String)>,
+    Form(form): Form<RulesForm>,
+) -> Result<Response, AppError> {
+    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
+    let change = Change {
+        read_github_workflows: Some(form.github.is_some()),
+        trust_bot_runs: Some(form.bots.is_some()),
+        auto_approve_external_for: Some(&form.auto_approve),
+    };
+    let services = &state.services;
+    let saved = services.set_ci_settings(&s.subject, (&ns, &repo), change);
+    match saved.await {
+        Ok(()) => Ok(back(&place, "rules")),
+        Err(ServiceError::Invalid(errors)) => {
+            let outcome = Outcome {
+                errors,
+                ..Outcome::default()
+            };
+            page(&state, ctx, &s.subject, place, outcome).await
         }
         Err(e) => Err(e.into()),
     }
@@ -435,7 +483,11 @@ pub fn router() -> Router<AppState> {
     let resource = Access::Resource;
     let admin = Access::SiteAdmin;
     Router::new()
-        .route_as("/{ns}/{repo}/settings/ci", resource, get(repo_page))
+        .route_as(
+            "/{ns}/{repo}/settings/ci",
+            resource,
+            get(repo_page).post(save_rules),
+        )
         .route_as(
             "/{ns}/{repo}/settings/ci/runners",
             resource,

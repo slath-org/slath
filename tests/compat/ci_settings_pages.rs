@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The pages on which admins set up CI: the runners.
+//! The pages on which admins set up CI: runners, and what runs by itself.
 
 use serde_json::{Value, json};
 use slath_tests::http::{Client, Resp, submit};
@@ -17,6 +17,13 @@ fn get(c: &mut Client, path: &str) -> String {
     let r = c.get(path);
     assert_eq!(r.status, 200, "{path}: {}", r.body);
     r.body
+}
+
+/// Sends a form of the page `page` and expects to be sent back there.
+fn send(c: &mut Client, page: &str, rest: &str, fields: &[(&str, &str)]) {
+    let r = submit(c, page, &format!("{page}{rest}"), fields);
+    assert_eq!(r.status, 303, "{rest}: {}", r.body);
+    assert!(r.header("location").unwrap().starts_with(page));
 }
 
 /// The token in the command that a page shows.
@@ -118,6 +125,27 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
 }
 
 #[test]
+fn conf_ci_03_admins_say_what_runs_by_itself_on_a_page() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    let rules = "SELECT concat_ws(' ', read_github_workflows, trust_bot_runs,
+        auto_approve_external_for) FROM repositories WHERE name = 'demo'";
+    let fields = [("auto_approve", "previous_contributors"), ("github", "on")];
+    send(&mut alice, PAGE, "", &fields);
+    assert_eq!(w.s.db.query_one(rules), "t f previous_contributors");
+    send(
+        &mut alice,
+        PAGE,
+        "",
+        &[("auto_approve", "none"), ("bots", "on")],
+    );
+    assert_eq!(w.s.db.query_one(rules), "f t none");
+    let wrong = [("auto_approve", "everybody")];
+    let r = submit(&mut alice, PAGE, PAGE, &wrong);
+    assert_eq!(r.status, 422, "{}", r.body);
+}
+
+#[test]
 fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
     let w = World::start_with(CONFIG);
     let mut alice = w.s.login("alice", PASSWORD);
@@ -158,11 +186,17 @@ fn conf_ci_03_changes_ask_for_the_password_again() {
     w.s.db.execute("UPDATE sessions SET sudo_until = NULL");
     // Looking at it is no change.
     get(&mut alice, PAGE);
-    let r = submit(&mut alice, PAGE, &format!("{PAGE}/runners"), &[]);
-    assert_eq!(r.status, 303, "{}", r.body);
-    let to = r.header("location").unwrap();
-    assert!(to.starts_with("/-/sudo"), "{to}");
-    assert!(!r.body.contains("slath_reg_"));
-    let nothing = "SELECT count(*)::text FROM runner_registrations";
+    for (rest, fields) in [
+        ("/runners", &[][..]),
+        ("", &[("auto_approve", "none"), ("bots", "on")]),
+    ] {
+        let r = submit(&mut alice, PAGE, &format!("{PAGE}{rest}"), fields);
+        assert_eq!(r.status, 303, "{rest}: {}", r.body);
+        let to = r.header("location").unwrap();
+        assert!(to.starts_with("/-/sudo"), "{rest}: {to}");
+        assert!(!r.body.contains("slath_reg_"));
+    }
+    let nothing = "SELECT ((SELECT count(*) FROM runner_registrations)
+        + (SELECT count(*) FROM repositories WHERE trust_bot_runs))::text";
     assert_eq!(w.s.db.query_one(nothing), "0");
 }
