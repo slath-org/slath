@@ -4,6 +4,7 @@
 
 use slath_core::ids::{RepoId, RunnerId};
 use sqlx::PgExecutor;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::DbError;
@@ -226,6 +227,54 @@ pub async fn insert(
     .execute(exec)
     .await?;
     Ok(())
+}
+
+/// An entry as people see it.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub id: Uuid,
+    pub key: String,
+    /// The full name of the branch or tag that it belongs to.
+    pub ref_name: Vec<u8>,
+    pub is_external: bool,
+    pub size: i64,
+    pub created_at: OffsetDateTime,
+    pub used_at: OffsetDateTime,
+}
+
+/// The entries of a repository, the last used first: so many from an
+/// offset.
+pub async fn list(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    (offset, count): (i64, i64),
+) -> Result<Vec<Entry>, DbError> {
+    let entries = sqlx::query_as!(
+        Entry,
+        r#"SELECT id, key, ref AS ref_name, trust = 'external' AS "is_external!",
+             size_bytes AS size, created_at, used_at
+         FROM ci_caches WHERE repo_id = $1 ORDER BY used_at DESC, id OFFSET $2 LIMIT $3"#,
+        repo.as_uuid(),
+        offset,
+        count
+    );
+    Ok(entries.fetch_all(exec).await?)
+}
+
+/// Removes one entry of a repository, or all. Returns the names of files
+/// that may not be needed anymore, one for each.
+pub async fn remove(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    only: Option<Uuid>,
+) -> Result<Vec<String>, DbError> {
+    let removed = sqlx::query_scalar!(
+        "DELETE FROM ci_caches WHERE repo_id = $1 AND ($2::uuid IS NULL OR id = $2)
+         RETURNING sha256",
+        repo.as_uuid(),
+        only
+    );
+    Ok(removed.fetch_all(exec).await?)
 }
 
 /// Removes those that nobody has used for so many days.

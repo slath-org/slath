@@ -3,18 +3,62 @@
 //! Caches: what CI jobs keep for jobs of later runs. Whose entries a job
 //! can read and where its own go follows from its run alone.
 
-use slath_db::ci_caches::{self as db, Place};
+use slath_core::authz::{Action, Subject};
+use slath_db::ci_caches::{self as db, Entry, Place};
 use slath_db::runners::Runner;
 use slath_runner_protocol as protocol;
 use slath_runner_protocol::{Find, MAX_RESTORE_KEYS, Save, Saved, problem_with_key};
 use uuid::Uuid;
 
 use crate::Services;
+use crate::audit::Target;
 use crate::blobs::{BlobStore as _, BlobWriter, Staged, valid_sha256};
 use crate::ci_files::Kind;
 use crate::error::{Result, ServiceError};
 
 impl Services {
+    /// The caches of a repository, the last used first, and whether there
+    /// are more. Only for those who can also delete them.
+    pub async fn ci_caches(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        (offset, limit): (usize, usize),
+    ) -> Result<(Vec<Entry>, bool)> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::CiCancel)
+            .await?;
+        let number = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        let part = (number(offset), number(limit.saturating_add(1)));
+        let mut entries = db::list(&self.pool, a.repo.id, part).await?;
+        let has_more = entries.len() > limit;
+        entries.truncate(limit);
+        Ok((entries, has_more))
+    }
+
+    /// Deletes one entry, for example since it's broken or has a secret in
+    /// it, or all.
+    pub async fn remove_ci_caches(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        only: Option<&str>,
+    ) -> Result<()> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::CiCancel)
+            .await?;
+        let only = only.map(parsed).transpose()?;
+        let files = db::remove(&self.pool, a.repo.id, only).await?;
+        if files.is_empty() {
+            return only.map_or(Ok(()), |_| Err(ServiceError::NotFound));
+        }
+        let target = Target::new("ci_cache", only).in_repo(*a.repo.id.as_uuid());
+        let details = serde_json::json!({ "count": files.len() });
+        self.audit(subject, "ci.cache_removed", target, details)
+            .await;
+        self.remove_unneeded(Kind::Caches, files).await
+    }
+
     /// The best entry for what a job asks for.
     pub async fn find_cache(
         &self,

@@ -4124,6 +4124,231 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/ci/caches": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "The entries in a repository's CI cache, the last used first. Needs write access.",
+        "operationId": "list_caches",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiCachePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Deletes all entries of a repository's CI cache. Later runs do without and save new ones. Needs write access.",
+        "operationId": "delete_caches",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/ci/caches/{id}": {
+      "delete": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Deletes one entry of a repository's CI cache, for example since it's broken or has a secret in it. Needs write access.",
+        "operationId": "delete_cache",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/ci/lint": {
       "post": {
         "tags": [
@@ -18238,6 +18463,66 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CiCache": {
+        "type": "object",
+        "description": "An entry of the cache that `actions/cache` saves and restores.",
+        "required": [
+          "id",
+          "key",
+          "ref",
+          "is_external",
+          "size",
+          "created_at",
+          "used_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_external": {
+            "type": "boolean",
+            "description": "Made by a run with code that nobody with write access has pushed. No\nother run than such ones of the same branch or merge request reads\nit."
+          },
+          "key": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "The full name of the branch or tag whose runs made it. Runs read the\nentries of their own branch, of the branch that their merge request\nis for, and of the default branch."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "used_at": {
+            "type": "string",
+            "description": "When a job last restored it, give or take an hour."
+          }
+        }
+      },
+      "CiCachePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiCache"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

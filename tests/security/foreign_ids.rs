@@ -23,9 +23,10 @@ const NEVER: &str = "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6";
 
 /// Every kind of thing that a route takes the ID of, and some that none
 /// does.
-const KINDS: [&str; 19] = [
+const KINDS: [&str; 20] = [
     "attachments",
     "branch_protections",
+    "ci_caches",
     "comments",
     "context_records",
     "issues",
@@ -184,6 +185,11 @@ fn seed(
         &[("slath-runner-protocol", "1")],
     );
     assert_eq!(r.status, 200, "{}", r.body);
+    s.db.execute(&format!(
+        "INSERT INTO ci_caches (id, repo_id, trust, ref, key, version, sha256, size_bytes)
+         SELECT uuidv7(), id, 'trusted', 'refs/heads/main', '{secret}', repeat('a', 64),
+                repeat('b', 64), 1 FROM repositories WHERE name = '{repo}'"
+    ));
     let record = json!({"schema": "slath-context/1", "agent": {"name": "a", "model": "m", "tool": "t"},
         "summary": {"intent": secret, "outcome": "Done", "open_items": []}});
     call("POST", "/context-records", record);

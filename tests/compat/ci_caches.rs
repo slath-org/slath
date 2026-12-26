@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
-use slath_tests::http::{Resp, create_repo, form_encode};
+use slath_tests::http::{Resp, create_repo, create_token, form_encode};
 use slath_tests::server::{GitClient, PASSWORD, slath_bin};
 
 use crate::ci_artifacts::hash;
@@ -344,4 +344,64 @@ fn conf_ci_04_the_least_used_caches_make_room() {
         .chain([new])
         .collect();
     eventually(&w.s, "old caches are removed", || files(&w) == expected);
+}
+
+#[test]
+fn conf_ci_04_people_who_can_write_look_at_caches_and_delete_them() {
+    let work = Work::start();
+    let w = &work.w;
+    for (key, content) in [("a", &b"1"[..]), ("b", b"22"), ("c", b"333")] {
+        assert!(work.is_saved(key, content));
+    }
+    work.sql("UPDATE ci_caches SET used_at = now() - interval '1 day' WHERE key = 'c'");
+    let all = |token: &str, more: &str| w.api(token, "GET", &format!("/ci/caches{more}"), None);
+    let keys = |page: &Value| -> Vec<String> {
+        let items = page["items"].as_array().unwrap().iter();
+        items
+            .map(|c| c["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let page = all(&w.bob, "").json();
+    assert_eq!(keys(&page), ["b", "a", "c"], "the last used first");
+    let last = &page["items"][2];
+    let about = (&last["ref"], &last["is_external"], &last["size"]);
+    assert_eq!(about, (&json!("refs/heads/main"), &json!(false), &json!(3)));
+    let first = all(&w.bob, "?limit=2").json();
+    assert_eq!(keys(&first), ["b", "a"]);
+    let next = first["next_cursor"].as_str().unwrap();
+    let next = all(&w.bob, &format!("?limit=2&cursor={next}")).json();
+    assert_eq!(
+        (keys(&next), &next["next_cursor"]),
+        (vec!["c".to_owned()], &Value::Null)
+    );
+
+    // Only those who can write see them, and only those of this repository.
+    let mut dave = w.s.login("dave", PASSWORD);
+    let dave = create_token(&mut dave, "write", &["repo:write"]);
+    let id = |n: usize| page["items"][n]["id"].as_str().unwrap().to_owned();
+    let delete = |token: &str, rest: &str| {
+        w.api(token, "DELETE", &format!("/ci/caches{rest}"), None)
+            .status
+    };
+    let of_a = format!("/{}", id(1));
+    assert_eq!(
+        (all(&w.carol, "").status, all(&dave, "").status),
+        (403, 404)
+    );
+    assert_eq!((delete(&w.carol, &of_a), delete(&dave, "")), (403, 404));
+    let mut alice = w.s.login("alice", PASSWORD);
+    let made = create_repo(&mut alice, "alice", "other", "private");
+    assert_eq!(made.status, 303);
+    let path = format!("/api/v1/repos/alice/other/ci/caches{of_a}");
+    let r = w.s.client().api("DELETE", &path, Some(&w.alice), None);
+    assert_eq!(r.status, 404);
+    assert_eq!((delete(&w.bob, "/nothing"), files(w).len()), (404, 3));
+    assert_eq!((delete(&w.bob, &of_a), delete(&w.bob, &of_a)), (204, 404));
+    assert_eq!(files(w), [&b"22"[..], b"333"].map(hash).into());
+
+    assert_eq!((delete(&w.bob, ""), delete(&w.bob, "")), (204, 204));
+    assert_eq!(files(w), BTreeSet::new());
+    let audited = "SELECT string_agg(data->>'count', ' ' ORDER BY id) FROM audit_events
+        WHERE action = 'ci.cache_removed'";
+    assert_eq!(w.s.db.query_one(audited), "1 2");
 }
