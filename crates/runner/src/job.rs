@@ -22,10 +22,18 @@ use crate::git::Git;
 use crate::log::Log;
 use crate::place::{self, Place};
 use crate::state::{Files, JobState};
-use crate::steps::{Machine, Ports, SharedLog, Stop, Work, lock};
+use crate::steps::{self, Machine, Ports, SharedLog, Stop, Work, lock};
 
 /// What a job on this machine sees of its environment.
-const KEPT: [&str; 6] = ["PATH", "LANG", "LC_ALL", "TZ", "USER", "LOGNAME"];
+const KEPT: [&str; 7] = [
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "USER",
+    "LOGNAME",
+    steps::TOOLS,
+];
 
 /// Where jobs run.
 #[derive(Debug, Clone)]

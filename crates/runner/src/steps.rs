@@ -99,6 +99,9 @@ pub struct Work<'a> {
     pub deadline: Instant,
 }
 
+/// Where an image or a machine says that its tools are.
+pub(crate) const TOOLS: &str = "RUNNER_TOOL_CACHE";
+
 /// Where a step can leave something, each a file of its own.
 const FILES: [&str; 5] = ["OUTPUT", "ENV", "PATH", "STATE", "STEP_SUMMARY"];
 
@@ -287,7 +290,11 @@ impl Work<'_> {
     /// The context `runner`.
     fn runner(&self) -> Object {
         let temp = self.directory("temp");
-        let tools = self.directory("temp/tools");
+        // An image can bring tools along, where actions look for them
+        // before they download any.
+        let is_there = |(name, at): &&(String, String)| name == TOOLS && at.starts_with('/');
+        let tools = self.place.env.iter().find(is_there);
+        let tools = tools.map_or_else(|| self.directory("temp/tools"), |(_, at)| at.clone());
         Object::from_iter([
             ("name", self.machine.name.as_str().into()),
             ("os", self.machine.os.into()),

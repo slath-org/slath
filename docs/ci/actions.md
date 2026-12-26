@@ -100,3 +100,39 @@ owner's work.
 A job can always use what's in its own repository.
 
 If an action isn't found, the job ends before its first step and names it.
+
+## Actions that set up tools
+
+These have been tried in jobs without any network:
+
+| Action | Version | Finds in the tool folder |
+|---|---|---|
+| `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | v7.2.0 | `node/<version>/x64` |
+| `actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` | v7.1.0 | `Python/<version>/x64` |
+| `actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | v7.1.0 | `go/<version>/x64` |
+| `actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880` | v6.3.0 | `Java_Temurin-Hotspot_jdk/<version>/x64` |
+
+- They are JavaScript, so the job's image needs Node.js.
+- They look into the tool folder first, and download what isn't there. An
+  image can bring the folder along and name it in its variable
+  `RUNNER_TOOL_CACHE`. Next to each `x64` is an empty file `x64.complete`.
+  Without the variable, every job starts with an empty folder.
+- An image that has the right version already, such as `node:24`, needs
+  none of these actions.
+- `actions/setup-dotnet` always downloads.
+
+**Their own caches do nothing.** The `cache` input of these actions and
+`Swatinem/rust-cache` need a service of GitHub. The job goes on without
+them. The built-in [`actions/cache`](features.md#actionscache) does the
+same, for example for Rust in the image `rust`. In others, Cargo's downloads
+are mostly in `~/.cargo`.
+
+```yaml
+- uses: actions/cache@v5
+  with:
+    path: |
+      /usr/local/cargo/registry
+      target
+    key: rust-${{ hashFiles('**/Cargo.lock') }}
+    restore-keys: rust-
+```

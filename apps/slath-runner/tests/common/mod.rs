@@ -31,6 +31,8 @@ pub struct Job {
     pub cancel_after: Option<Duration>,
     /// What's in the workspace, by path.
     pub files: Vec<(&'static str, String)>,
+    /// What the image sets.
+    pub image: Vec<(&'static str, &'static str)>,
     /// Where the repositories of its server are.
     pub server: String,
     /// Where it keeps artifacts.
@@ -57,6 +59,7 @@ impl Job {
             limit: Duration::from_secs(60),
             cancel_after: None,
             files: Vec::new(),
+            image: Vec::new(),
             server: "http://localhost".to_owned(),
             artifacts: None,
         }
@@ -74,6 +77,7 @@ impl Job {
             .arg("inside")
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
+            .envs(self.image)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

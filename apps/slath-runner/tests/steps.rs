@@ -82,6 +82,31 @@ fn conf_ci_10_a_step_knows_what_it_runs_for() {
 }
 
 #[test]
+fn conf_ci_10_an_image_can_bring_tools_along() {
+    let steps = json!([with(
+        "echo $RUNNER_TOOL_CACHE $OF_CONTEXT",
+        json!({"env": [
+            {"name": "OF_CONTEXT", "value": "${{ runner.tool_cache }}"},
+            {"name": "RUNNER_TOOL_CACHE", "value": "/no"},
+        ]})
+    )]);
+    let own = "ROOT/temp/tools ROOT/temp/tools";
+    for (image, expected) in [
+        (vec![], own),
+        (
+            vec![("RUNNER_TOOL_CACHE", "/opt/tools")],
+            "/opt/tools /opt/tools",
+        ),
+        (vec![("RUNNER_TOOL_CACHE", "")], own),
+        (vec![("RUNNER_TOOL_CACHE", "tools")], own),
+    ] {
+        let mut job = Job::new(&steps);
+        job.image = image;
+        assert_eq!(printed(&job.run()), [expected]);
+    }
+}
+
+#[test]
 fn conf_ci_10_a_failure_skips_what_does_not_ask_to_run() {
     let done = Job::new(&json!([
         with("exit 3", json!({"continue_on_error": "true"})),
