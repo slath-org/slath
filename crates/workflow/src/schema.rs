@@ -316,6 +316,32 @@ pub static STEP: Place = Place {
     ],
 };
 
+pub static ACTION_RUNS: Place = Place {
+    name: "runs",
+    keys: &[
+        yes(
+            "using",
+            "`composite`, or `node` with a version, such as `node24`",
+        ),
+        yes("steps", "With `composite`: steps like those of a job"),
+        yes("main", "With `node`: the program"),
+        yes(
+            "post",
+            "With `node`: a program after the last step of the job",
+        ),
+        yes("post-if", "Whether `post` runs"),
+        no("pre", "nothing of an action runs before the first step"),
+        no("pre-if", "nothing of an action runs before the first step"),
+        no("image", "actions that run as an image aren't supported"),
+        no("args", "actions that run as an image aren't supported"),
+        no(
+            "entrypoint",
+            "actions that run as an image aren't supported",
+        ),
+        no("env", "actions that run as an image aren't supported"),
+    ],
+};
+
 /// The actions the runner brings along, with the inputs they know.
 pub static ACTIONS: [&Place; 6] = [
     &CHECKOUT,

@@ -6,9 +6,10 @@ use std::collections::HashSet;
 
 use crate::reader::{Fields, Reader, Values};
 use crate::schema::{ACTIONS, STEP};
+use crate::scopes::Steps;
 use crate::trigger::is_name;
 use crate::yaml::Node;
-use crate::{Condition, Position, Problem, Setting, Template, scopes};
+use crate::{Condition, Position, Problem, Setting, Template};
 
 #[derive(Debug, Clone)]
 pub struct Step {
@@ -58,19 +59,25 @@ pub enum Source {
 }
 
 impl Step {
-    pub(crate) fn read_all(node: Option<&Node>, job: Position, reader: &mut Reader) -> Vec<Self> {
+    /// `of` is what the steps belong to, and where that is.
+    pub(crate) fn read_all(
+        node: Option<&Node>,
+        (of, at): (&str, Position),
+        scopes: Steps,
+        reader: &mut Reader,
+    ) -> Vec<Self> {
         let nodes = node.map_or(&[][..], |node| reader.list(node, "`steps`"));
         if nodes.is_empty() {
-            reader.error(job, "a job needs `steps`");
+            reader.error(at, format!("{of} needs `steps`"));
         }
         let mut steps: Vec<Self> = Vec::new();
         let mut ids = HashSet::new();
         for node in nodes {
-            let step = Self::read(node, reader);
+            let step = Self::read(node, scopes, reader);
             if let Some(id) = step.as_ref().and_then(|step| step.id.as_deref())
                 && !ids.insert(id.to_lowercase())
             {
-                let message = format!("another step of this job has the `id` `{id}`");
+                let message = format!("another step here has the `id` `{id}`");
                 reader.error(node.at, message);
             }
             steps.extend(step);
@@ -78,7 +85,7 @@ impl Step {
         steps
     }
 
-    fn read(node: &Node, reader: &mut Reader) -> Option<Self> {
+    fn read(node: &Node, scopes: Steps, reader: &mut Reader) -> Option<Self> {
         let fields = reader.fields(node, &STEP);
         let id = fields.get("id").and_then(|node| {
             let id = reader.text(node, "`id`")?;
@@ -96,27 +103,27 @@ impl Step {
             id,
             name: fields
                 .get("name")
-                .and_then(|n| reader.template(n, "`name`", scopes::STEP)),
+                .and_then(|n| reader.template(n, "`name`", scopes.setting)),
             condition: fields
                 .get("if")
-                .and_then(|n| reader.condition(n, scopes::STEP_IF)),
+                .and_then(|n| reader.condition(n, scopes.condition)),
             env: fields
                 .get("env")
-                .map_or_else(Vec::new, |n| reader.values(n, "`env`", scopes::STEP)),
+                .map_or_else(Vec::new, |n| reader.values(n, "`env`", scopes.setting)),
             continue_on_error: fields
                 .get("continue-on-error")
-                .and_then(|n| reader.boolean_setting(n, "`continue-on-error`", scopes::STEP)),
+                .and_then(|n| reader.boolean_setting(n, "`continue-on-error`", scopes.setting)),
             timeout_minutes: fields
                 .get("timeout-minutes")
-                .and_then(|n| reader.count_setting(n, "`timeout-minutes`", scopes::STEP)),
-            action: Action::read(node.at, fields, reader)?,
+                .and_then(|n| reader.count_setting(n, "`timeout-minutes`", scopes.setting)),
+            action: Action::read(node.at, fields, scopes, reader)?,
         };
         Some(step)
     }
 }
 
 impl Action {
-    fn read(at: Position, fields: Fields, reader: &mut Reader) -> Option<Self> {
+    fn read(at: Position, fields: Fields, scopes: Steps, reader: &mut Reader) -> Option<Self> {
         match (fields.get("run"), fields.get("uses")) {
             (Some(script), None) => {
                 refuse(fields, &["with"], "`uses`", reader);
@@ -125,7 +132,7 @@ impl Action {
                     shell: fields.get("shell").and_then(|n| Shell::read(n, reader)),
                     working_directory: fields
                         .get("working-directory")
-                        .and_then(|n| reader.template(n, "`working-directory`", scopes::STEP)),
+                        .and_then(|n| reader.template(n, "`working-directory`", scopes.setting)),
                 })
             }
             (None, Some(uses)) => {
@@ -133,7 +140,7 @@ impl Action {
                 let action = Source::read(uses, reader)?;
                 let with = fields
                     .get("with")
-                    .map_or_else(Vec::new, |node| read_inputs(node, &action, reader));
+                    .map_or_else(Vec::new, |node| read_inputs(node, &action, scopes, reader));
                 Some(Self::Use { action, with })
             }
             (Some(_), Some(uses)) => {
@@ -201,7 +208,7 @@ impl Shell {
     }
 }
 
-fn read_inputs(node: &Node, action: &Source, reader: &mut Reader) -> Values {
+fn read_inputs(node: &Node, action: &Source, scopes: Steps, reader: &mut Reader) -> Values {
     let scripts: Vec<String> = match action {
         Source::BuiltIn(name) => {
             if let Some(place) = ACTIONS.iter().find(|place| place.name == *name) {
@@ -229,7 +236,7 @@ fn read_inputs(node: &Node, action: &Source, reader: &mut Reader) -> Values {
             }
         }
     }
-    reader.values(node, "`with`", scopes::STEP)
+    reader.values(node, "`with`", scopes.setting)
 }
 
 impl Source {

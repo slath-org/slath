@@ -70,6 +70,43 @@ pub const STEP_IF: Scope<'static> = Scope {
     ],
 };
 
+/// Where a step of a job or of an action uses expressions.
+#[derive(Debug, Clone, Copy)]
+pub struct Steps {
+    pub setting: Scope<'static>,
+    pub condition: Scope<'static>,
+}
+
+pub const JOB_STEPS: Steps = Steps {
+    setting: STEP,
+    condition: STEP_IF,
+};
+
+/// An action gets secrets and variables only through its inputs, so that a
+/// workflow shows what it hands on.
+pub const ACTION_STEPS: Steps = Steps {
+    setting: ACTION_STEP,
+    condition: ACTION_STEP_IF,
+};
+
+pub const ACTION_STEP: Scope<'static> = Scope {
+    contexts: &[
+        "github", "slath", "inputs", "strategy", "matrix", "env", "job", "runner", "steps",
+    ],
+    functions: &[Function::HashFiles],
+};
+
+pub const ACTION_STEP_IF: Scope<'static> = Scope {
+    contexts: ACTION_STEP.contexts,
+    functions: STEP_IF.functions,
+};
+
+/// What an input is if a step doesn't set it.
+pub const ACTION_INPUT: Scope<'static> = Scope {
+    contexts: &["github", "slath", "strategy", "matrix", "job", "runner"],
+    functions: &[Function::HashFiles],
+};
+
 const STATUS: [Function; 4] = [
     Function::Success,
     Function::Failure,

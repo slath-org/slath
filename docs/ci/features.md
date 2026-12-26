@@ -439,6 +439,29 @@ Not supported:
 - `repository`: it takes artifacts only from its own run
 - `github-token`: it always uses the job's token
 
+## Actions of repositories
+
+An action is a directory with an `action.yml`, in the same repository or another one. Its steps are those of a job, with the same rules, but see secrets and variables only if a workflow passes them as inputs. What such a file says besides `inputs`, `outputs`, and `runs` is for people.
+
+### `runs`
+
+| Key | Meaning |
+| --- | --- |
+| `using` | `composite`, or `node` with a version, such as `node24` |
+| `steps` | With `composite`: steps like those of a job |
+| `main` | With `node`: the program |
+| `post` | With `node`: a program after the last step of the job |
+| `post-if` | Whether `post` runs |
+
+Not supported:
+
+- `pre`: nothing of an action runs before the first step
+- `pre-if`: nothing of an action runs before the first step
+- `image`: actions that run as an image aren't supported
+- `args`: actions that run as an image aren't supported
+- `entrypoint`: actions that run as an image aren't supported
+- `env`: actions that run as an image aren't supported
+
 ## Expressions
 
 What `${{ }}` can use depends on its place. `slath` holds the same as `github`.
@@ -452,6 +475,8 @@ What `${{ }}` can use depends on its place. `slath` holds the same as `github`.
 | Other settings of a job | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix` |
 | `env` of a job or container | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix`, `secrets` |
 | Steps and the `outputs` of a job | `github`, `slath`, `inputs`, `vars`, `needs`, `strategy`, `matrix`, `secrets`, `env`, `job`, `runner`, `steps` |
+| Steps and `outputs` in an `action.yml` | `github`, `slath`, `inputs`, `strategy`, `matrix`, `env`, `job`, `runner`, `steps` |
+| `default` of an input there | `github`, `slath`, `strategy`, `matrix`, `job`, `runner` |
 
 The `if` of a step can use the contexts of a step except `secrets`.
 

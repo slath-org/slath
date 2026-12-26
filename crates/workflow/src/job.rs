@@ -110,7 +110,12 @@ impl Job {
             continue_on_error: fields
                 .get("continue-on-error")
                 .and_then(|n| reader.boolean_setting(n, "`continue-on-error`", scopes::JOB)),
-            steps: Step::read_all(fields.get("steps"), at, reader),
+            steps: Step::read_all(
+                fields.get("steps"),
+                ("a job", at),
+                scopes::JOB_STEPS,
+                reader,
+            ),
         };
         job.check_references(first_reference, reader);
         job

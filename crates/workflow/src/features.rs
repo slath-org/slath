@@ -8,8 +8,9 @@ use std::fmt::Write;
 
 use crate::expr::{Function, Scope};
 use crate::schema::{
-    ACTIONS, CONCURRENCY, CONTAINER, DEFAULTS, DEFAULTS_RUN, DISPATCH, EVENTS, INPUT, JOB,
-    MERGE_REQUEST, PERMISSIONS, PUSH, Place, SCHEDULE, SERVICE, STEP, STRATEGY, Support, WORKFLOW,
+    ACTION_RUNS, ACTIONS, CONCURRENCY, CONTAINER, DEFAULTS, DEFAULTS_RUN, DISPATCH, EVENTS, INPUT,
+    JOB, MERGE_REQUEST, PERMISSIONS, PUSH, Place, SCHEDULE, SERVICE, STEP, STRATEGY, Support,
+    WORKFLOW,
 };
 use crate::scopes;
 
@@ -31,7 +32,7 @@ const PLACES: [&Place; 16] = [
     &SERVICE,
     &STEP,
 ];
-const SCOPES: [(&str, Scope<'static>); 7] = [
+const SCOPES: [(&str, Scope<'static>); 9] = [
     ("`run-name`, `concurrency`, `defaults`", scopes::RUN),
     ("`env` of the workflow", scopes::RUN_ENV),
     ("`if` of a job", scopes::JOB_IF),
@@ -39,6 +40,11 @@ const SCOPES: [(&str, Scope<'static>); 7] = [
     ("Other settings of a job", scopes::JOB),
     ("`env` of a job or container", scopes::JOB_ENV),
     ("Steps and the `outputs` of a job", scopes::STEP),
+    (
+        "Steps and `outputs` in an `action.yml`",
+        scopes::ACTION_STEP,
+    ),
+    ("`default` of an input there", scopes::ACTION_INPUT),
 ];
 
 fn place(out: &mut String, place: &Place) {
@@ -75,6 +81,13 @@ fn generated() -> String {
     for action in ACTIONS {
         place(&mut out, action);
     }
+    out.push_str(
+        "## Actions of repositories\n\nAn action is a directory with an `action.yml`, in the \
+         same repository or another one. Its steps are those of a job, with the same rules, but \
+         see secrets and variables only if a workflow passes them as inputs. What such a file \
+         says besides `inputs`, `outputs`, and `runs` is for people.\n\n",
+    );
+    place(&mut out, &ACTION_RUNS);
     out.push_str(
         "## Expressions\n\nWhat `${{ }}` can use depends on its place. `slath` holds the \
          same as `github`.\n\n| Place | Contexts |\n| --- | --- |\n",

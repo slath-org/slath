@@ -4,6 +4,7 @@
 //! command line all read it. Nothing here does IO or runs anything.
 #![forbid(unsafe_code)]
 
+pub mod action;
 pub mod container;
 pub mod cron;
 mod directory;
