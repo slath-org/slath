@@ -33,6 +33,9 @@ enum Command {
     /// Works inside a job. The runner starts this itself.
     #[command(hide = true)]
     Inside,
+    /// Packs or unpacks files in a job. The runner starts this itself.
+    #[command(hide = true)]
+    Files { order: PathBuf },
 }
 
 fn main() -> ExitCode {
@@ -43,6 +46,7 @@ fn main() -> ExitCode {
         Command::Doctor(arguments) => return doctor::doctor(&cli.config, &arguments),
         Command::Inside => slath_runner_lib::inside::work(std::io::stdin(), std::io::stdout())
             .map_err(|e| e.to_string()),
+        Command::Files { order } => slath_runner_lib::pack::work(&order),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

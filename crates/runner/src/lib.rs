@@ -16,6 +16,7 @@ pub mod inside;
 pub mod job;
 pub mod log;
 pub mod mask;
+pub mod pack;
 pub mod place;
 pub mod state;
 pub mod steps;

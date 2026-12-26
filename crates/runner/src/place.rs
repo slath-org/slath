@@ -238,10 +238,28 @@ impl Place {
 
     /// The same, but nothing if it's missing.
     pub fn read_if_there(&self, path: &str, most: u64) -> Result<Option<(Vec<u8>, bool)>, Error> {
-        let path = path.to_owned();
-        match self.ask(&Order::Read { path, most })? {
+        let (path, from) = (path.to_owned(), 0);
+        match self.ask(&Order::Read { path, from, most })? {
             Said::File { content, is_whole } => Ok(Some((content.0, is_whole))),
             Said::Missing => Ok(None),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    /// So many bytes of a file; none at its end.
+    pub fn read_part(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Error> {
+        let path = path.to_owned();
+        match self.ask(&Order::Read { path, from, most })? {
+            Said::File { content, .. } => Ok(content.0),
+            Said::Missing => Err(Error::Said("the file is gone".to_owned())),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    pub fn append(&self, path: &str, content: Vec<u8>) -> Result<(), Error> {
+        let (path, content) = (path.to_owned(), Bytes(content));
+        match self.ask(&Order::Append { path, content })? {
+            Said::Written => Ok(()),
             other => Err(unexpected(other)),
         }
     }

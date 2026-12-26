@@ -51,8 +51,10 @@ pub enum Order {
         entries: Vec<Entry>,
         size: usize,
     },
-    /// Asks for a file, or its first part.
-    Read { path: String, most: u64 },
+    /// Adds to a file.
+    Append { path: String, content: Bytes },
+    /// Asks for a file, or a part of it.
+    Read { path: String, from: u64, most: u64 },
     /// Makes a port of a service available at `localhost`; any free one if
     /// it doesn't say which.
     Forward {
@@ -84,7 +86,7 @@ pub enum Said {
     },
     /// A program couldn't be started.
     NotStarted { id: u32, why: String },
-    /// The answer to a `Write` or an `Unpack`.
+    /// The answer to a `Write`, an `Append`, or an `Unpack`.
     Written,
     /// The answer to a `Read`.
     File { content: Bytes, is_whole: bool },

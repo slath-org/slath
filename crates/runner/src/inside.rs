@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -114,7 +114,14 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 Ok(()) => Said::Written,
                 Err(e) => failed(&path, &e),
             },
-            Order::Read { path, most } => match read(Path::new(&path), most) {
+            Order::Append { path, content } => {
+                let file = open(Path::new(&path), OFlags::WRONLY | OFlags::APPEND);
+                match file.and_then(|mut file| file.write_all(&content.0)) {
+                    Ok(()) => Said::Written,
+                    Err(e) => failed(&path, &e),
+                }
+            }
+            Order::Read { path, from, most } => match read(Path::new(&path), from, most) {
                 Ok((content, is_whole)) => Said::File {
                     content: Bytes(content),
                     is_whole,
@@ -244,9 +251,10 @@ fn open(path: &Path, how: OFlags) -> io::Result<File> {
     Ok(file)
 }
 
-/// The first bytes of a file, and whether those are all.
-fn read(path: &Path, most: u64) -> io::Result<(Vec<u8>, bool)> {
-    let file = open(path, OFlags::RDONLY)?;
+/// So many bytes of a file, and whether those are the last ones.
+fn read(path: &Path, from: u64, most: u64) -> io::Result<(Vec<u8>, bool)> {
+    let mut file = open(path, OFlags::RDONLY)?;
+    file.seek(SeekFrom::Start(from))?;
     let mut content = Vec::new();
     file.take(most.saturating_add(1))
         .read_to_end(&mut content)?;

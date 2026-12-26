@@ -48,7 +48,7 @@ pub fn hash_files(directory: &Path, patterns: &[String]) -> io::Result<String> {
     })
 }
 
-fn hash_file(path: &Path) -> io::Result<impl AsRef<[u8]>> {
+pub(crate) fn hash_file(path: &Path) -> io::Result<impl AsRef<[u8]>> {
     let mut file = File::open(path)?;
     let mut hash = Sha256::new();
     let mut part = vec![0; 64 * 1024];
@@ -85,7 +85,7 @@ fn each_file(directory: &Path, parts: &mut Vec<String>, found: &mut OnFile<'_>) 
 
 /// Whether a pattern matches a file, or a directory that it's in. `**`
 /// stands for any number of directories.
-fn matches(glob: &[&str], path: &[String]) -> bool {
+pub(crate) fn matches(glob: &[&str], path: &[String]) -> bool {
     // How many parts of the pattern may be done after each part of the path.
     let mut done = vec![false; glob.len() + 1];
     done[0] = true;
@@ -116,7 +116,7 @@ fn matches(glob: &[&str], path: &[String]) -> bool {
 }
 
 /// `*` stands for any characters, and `?` for one.
-fn matches_name(glob: &str, name: &str) -> bool {
+pub(crate) fn matches_name(glob: &str, name: &str) -> bool {
     let (glob, name): (Vec<_>, Vec<_>) = (glob.chars().collect(), name.chars().collect());
     let (mut g, mut n) = (0, 0);
     // The last star, and where what it stands for ends.

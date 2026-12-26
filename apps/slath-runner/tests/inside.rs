@@ -211,7 +211,11 @@ fn conf_ci_10_files_are_written_and_read() {
     helper.send(&write(path("a/b"), b"#!/bin/sh\necho ran\n", true));
     assert_eq!(helper.answer(), Said::Written);
     assert_eq!(helper.run(&path("a/b")).0, ["ran"]);
-    let read = |path: String, most| Order::Read { path, most };
+    let read = |path: String, most| Order::Read {
+        path,
+        from: 0,
+        most,
+    };
     for (name, most, content, is_whole) in [
         ("a/b", 9, &b"#!/bin/sh"[..], false),
         ("a/b", 19, b"#!/bin/sh\necho ran\n", true),
