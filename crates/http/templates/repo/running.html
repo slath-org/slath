@@ -1,0 +1,20 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{%- import "components/runs.html" as r -%}
+{#- What waits or runs, the longest first. Each has a bar with a part for
+    each job: passed, failed, running, and waiting. -#}
+<ul class="run-rows run-list">
+{%- for o in running.rows %}
+  <li class="run-row tone-{{ o.row.state.tone }}" id="{{ o.row.id }}">
+    <span class="run-state" data-tip="{{ o.row.state.word }}">{% call m::icon(ctx, o.row.state.icon) %}{% endcall %}<span class="visually-hidden">{{ o.row.state.word }}: </span></span>
+    <span class="run-name"><a class="item-title" href="{{ o.href }}"><bdi>{% if let Some(s) = o.row.subject %}{{ s }}{% else %}{{ o.row.name }}{% endif %}</bdi></a><span class="item-meta text-secondary">{% call r::about(ctx, o.row) %}{% endcall %}</span></span>
+    {%- if !o.jobs.segments.is_empty() %}
+    <span class="run-parts" data-tip="{{ o.words }}">{% call m::bar_track(o.jobs) %}{% endcall %}<span class="visually-hidden">Jobs: {{ o.words }}</span></span>
+    {%- endif %}
+    <span class="run-took text-secondary">{% call c::took(o.row.took) %}{% endcall %}{% if !o.left.is_empty() %}<span class="run-left">{{ o.left }}</span>{% endif %}</span>
+  </li>
+{%- endfor %}
+</ul>
+{%- if running.has_more %}
+<p class="text-secondary">These are the {{ running.rows.len() }} longest.</p>
+{%- endif %}

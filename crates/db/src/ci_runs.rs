@@ -627,9 +627,9 @@ macro_rules! run_infos {
         .fetch_all($exec)
         .await?;
         rows.into_iter()
-            .map(|r| RunInfo {
-                id: RunId::from_uuid(r.id),
-                repo_id: RepoId::from_uuid(r.repo_id),
+            .map(|r| $crate::ci_runs::RunInfo {
+                id: slath_core::ids::RunId::from_uuid(r.id),
+                repo_id: slath_core::ids::RepoId::from_uuid(r.repo_id),
                 number: r.number,
                 workflow_path: r.workflow_path,
                 workflow_name: r.workflow_name,
@@ -653,6 +653,7 @@ macro_rules! run_infos {
             .collect::<Vec<_>>()
     }};
 }
+pub(crate) use run_infos;
 
 /// A repository's runs, newest first.
 pub async fn list(

@@ -1,0 +1,17 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{%- import "components/runs.html" as r -%}
+<ul class="item-list">
+{%- for row in live.runs %}
+<li class="item-row" id="{{ row.id }}">
+  <span class="item-state run-state tone-{{ row.state.tone }}" data-tip="{{ row.state.word }}">{% call m::icon(ctx, row.state.icon) %}{% endcall %}<span class="visually-hidden">{{ row.state.word }}</span></span>
+  <div class="item-main">
+    <a class="item-title" href="{{ live.base }}/{{ row.number }}"><bdi>{% if let Some(s) = row.subject %}{{ s }}{% else %}{{ row.name }}{% endif %}</bdi></a>
+    <p class="item-meta text-secondary">{% call r::about(ctx, row) %}{% endcall %}</p>
+  </div>
+  {%- if !row.took.text.is_empty() %}
+  <span class="item-count text-secondary"><span class="visually-hidden">Took </span>{% call c::took(row.took) %}{% endcall %}</span>
+  {%- endif %}
+</li>
+{%- endfor %}
+</ul>

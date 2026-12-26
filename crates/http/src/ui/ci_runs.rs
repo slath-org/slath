@@ -23,6 +23,7 @@ use time::OffsetDateTime;
 use super::ci_artifacts::ArtifactRow;
 use super::ci_graph::{Graph, graph};
 use super::ci_left;
+use super::ci_open_runs::{MOST, Running};
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
 use crate::AppState;
@@ -154,20 +155,22 @@ pub(super) fn bar(
     }
 }
 
-struct RunRow {
-    number: i32,
-    attempt: i32,
+pub(super) struct RunRow {
+    /// Of its row, so that it stays the same one when the list changes.
+    pub id: String,
+    pub number: i32,
+    pub attempt: i32,
     /// What its commit is about, if that's known.
-    subject: Option<String>,
-    name: String,
-    state: StateView,
+    pub subject: Option<String>,
+    pub name: String,
+    pub state: StateView,
     /// `None` if nobody started it.
-    actor: Option<Who>,
-    event: &'static str,
-    ref_name: String,
+    pub actor: Option<Who>,
+    pub event: &'static str,
+    pub ref_name: String,
     commit: String,
-    created: Time,
-    took: Took,
+    pub created: Time,
+    pub took: Took,
 }
 
 fn event_words(event: &str) -> &'static str {
@@ -194,9 +197,10 @@ fn short_ref(name: &[u8]) -> String {
 }
 
 impl RunRow {
-    fn new(run: RunInfo, subjects: &HashMap<String, String>) -> Self {
+    pub fn new(run: RunInfo, subjects: &HashMap<String, String>) -> Self {
         let now = OffsetDateTime::now_utc();
         Self {
+            id: format!("run-{}", run.number),
             number: run.number,
             attempt: run.attempt,
             state: state_view(&run.state),
@@ -219,12 +223,30 @@ impl RunRow {
     }
 }
 
+struct RunsView {
+    base: String,
+    /// The first page of all runs, which starts with those that go on.
+    is_first: bool,
+    running: Running,
+    runs: Vec<RunRow>,
+    /// What to say if there are none.
+    empty: &'static str,
+}
+
+/// What of the list changes while runs go on.
+#[derive(Template)]
+#[template(path = "repo/runs_live.html")]
+struct RunsLive<'a> {
+    ctx: &'a PageCtx,
+    live: &'a RunsView,
+}
+
 #[derive(Template)]
 #[template(path = "repo/runs.html")]
 struct RunsPage {
     ctx: PageCtx,
     header: RepoHeader,
-    runs: Vec<RunRow>,
+    live: RunsView,
     can_dispatch: bool,
     /// The chosen state, or empty for all.
     state: String,
@@ -244,6 +266,7 @@ async fn runs(
     State(state): State<AppState>,
     ctx: PageCtx,
     session: MaybeSession,
+    hx: HxRequest,
     Path((ns, repo)): Path<(String, String)>,
     Query(q): Query<RunsQuery>,
 ) -> Result<Response, AppError> {
@@ -254,21 +277,45 @@ async fn runs(
         .await?;
     // An unknown state is none, as in the other lists.
     let chosen = RUN_STATES.into_iter().find(|state| *state == q.state);
+    let page = q.page.unwrap_or(1).clamp(1, 10_000);
     let query = RunQuery {
         state: chosen.map(str::to_owned),
+        is_over: chosen.is_none().then_some(true),
         ..RunQuery::default()
     };
-    let page = q.page.unwrap_or(1).clamp(1, 10_000);
     let part = ((page - 1) * PER_PAGE, PER_PAGE);
     let (runs, more) = services
         .ci_runs(&subject, (&ns, &repo), &query, part)
         .await?;
-    let chosen = chosen.unwrap_or_default();
-    let subjects = services.run_subjects(&a, &runs).await;
+    let is_first = chosen.is_none() && page == 1;
+    let open = match is_first {
+        true => services.open_ci_runs(&subject, &a, MOST).await?,
+        false => (Vec::new(), false),
+    };
+    let all: Vec<_> = open.0.iter().map(|open| &open.run).chain(&runs).collect();
+    let subjects = services.run_subjects(&all).await;
     let rows = runs.into_iter().map(|run| RunRow::new(run, &subjects));
+    let live = RunsView {
+        base: format!("/{}/{}/runs", a.repo.namespace, a.repo.name),
+        is_first,
+        running: Running::new(&a.repo.namespace, open, &subjects),
+        runs: rows.collect(),
+        empty: match chosen {
+            Some(_) => "No runs in this state.",
+            None => "No runs yet.",
+        },
+    };
+    if hx.partial {
+        let live = RunsLive {
+            ctx: &ctx,
+            live: &live,
+        };
+        return Ok(render_hx(hx, &live, &live));
+    }
+    let chosen = chosen.unwrap_or_default();
     Ok(render(&RunsPage {
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
-        runs: rows.collect(),
+        live,
         can_dispatch: services.may_dispatch(&a, &subject),
         next: more.then(|| format!("?state={chosen}&page={}", page + 1)),
         states: RUN_STATES
@@ -551,11 +598,7 @@ async fn run(
     // The part that changes doesn't show the commit.
     let subjects = match hx.partial {
         true => HashMap::new(),
-        false => {
-            services
-                .run_subjects(&a, std::slice::from_ref(&details.run))
-                .await
-        }
+        false => services.run_subjects(&[&details.run]).await,
     };
     let run = run_view(services, (&a, &subject), details, &subjects);
     if hx.partial {

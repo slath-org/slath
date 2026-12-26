@@ -91,6 +91,37 @@
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
 }
+/* Runs instead of jobs: rows as those of an item list, which can follow. */
+.run-list {
+  column-gap: var(--space-3);
+  border-block-start: var(--border-width) solid var(--border);
+}
+.run-list > .run-row {
+  align-items: start;
+  row-gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+.run-list .run-state {
+  padding-block-start: var(--space-1);
+}
+.run-list .run-name {
+  padding-block: 0;
+}
+.run-list .item-title {
+  display: inline-block;
+  min-block-size: 1.5rem;
+}
+/* A part for each job, as far as they are. */
+.run-parts {
+  grid-column: 3;
+  align-self: center;
+}
+.run-parts > .readiness-bar-track {
+  max-inline-size: none;
+}
+.run-parts .tone-waiting {
+  fill: var(--info);
+}
 .run-bar-wait,
 .run-bar .tone-unknown {
   fill: var(--control-border);
@@ -239,9 +270,12 @@
     grid-column: 3;
     grid-row: 1;
   }
+  .run-parts,
   .run-bar {
     grid-column: 2 / -1;
     grid-row: 2;
+  }
+  .run-bar {
     margin-block-end: var(--space-2);
   }
 }

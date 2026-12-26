@@ -1,0 +1,99 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.run_id, w.key, w.needs, w.outcome, min(j.started_at) AS started_at,\n             count(*) FILTER (WHERE j.state = 'success') AS \"passed!\",\n             count(*) FILTER (WHERE j.state IN ('failure', 'cancelled', 'error')) AS \"failed!\",\n             count(*) FILTER (WHERE j.state = 'running') AS \"running!\",\n             count(*) FILTER (WHERE j.state IN ('waiting', 'queued')) AS \"waiting!\"\n         FROM workflow_jobs w\n         LEFT JOIN ci_jobs j ON j.run_id = w.run_id AND j.key = w.key AND j.replaced_in IS NULL\n         WHERE w.run_id = ANY($1) AND w.replaced_in IS NULL\n         GROUP BY w.run_id, w.position, w.key, w.needs, w.outcome\n         ORDER BY w.run_id, w.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "needs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "needs"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "passed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "running!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2eac536d25a82f9b268d63fe09aebc91f0868bf5b976622b2d71051268f2c196"
+}

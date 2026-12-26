@@ -15,6 +15,7 @@ pub mod ci_dispatch;
 mod ci_graph;
 pub mod ci_jobs;
 mod ci_left;
+mod ci_open_runs;
 pub mod ci_runs;
 pub mod ci_settings;
 pub mod context_records;

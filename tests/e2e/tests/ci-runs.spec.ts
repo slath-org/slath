@@ -21,7 +21,8 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
   await page.goto("/alice/ci");
   await tapOrClick(page, (await sideMenu(page, "Repository")).getByRole("link", { name: "CI runs" }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("CI runs");
-  await expect(page.locator(".item-row")).toHaveCount(5);
+  await expect(page.getByRole("region", { name: "Running now" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Finished" }).getByRole("listitem")).toHaveCount(4);
   await expectAccessible(page);
 
   // Only those that failed.
@@ -138,6 +139,23 @@ test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) =>
   await expect(page.locator("#job-test")).toContainText("test (stable)");
   await tapOrClick(page, graph.locator('a[href$="/jobs/build"]'));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("build");
+});
+
+test("conf_ci_23_lists_start_with_what_runs", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs");
+  const running = page.getByRole("region", { name: "Running now" });
+  const row = running.getByRole("listitem");
+  await expect(row).toContainText("Jobs: 1 passed, 1 running, 2 waiting");
+  await expect(row).toContainText(/left|longer than usual/);
+  // The list asks again: a row stays the one it was, with its focus, and
+  // the time counts on.
+  const link = row.getByRole("link", { name: "Parse text with spaces" });
+  await link.focus();
+  const before = await row.locator("[data-running]").textContent();
+  await updates(page, "/alice/ci/runs");
+  await expect(link).toBeFocused();
+  await expect(row.locator("[data-running]")).not.toHaveText(before ?? "");
 });
 
 test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {

@@ -38,7 +38,7 @@ fn row(step: u32, text: &str) -> Value {
 }
 
 /// A part of a page, as htmx asks for it.
-fn part(c: &mut Client, path: &str) -> Resp {
+pub(crate) fn part(c: &mut Client, path: &str) -> Resp {
     let r = c.get_with(
         path,
         &[("HX-Request", "true"), ("HX-Request-Type", "partial")],

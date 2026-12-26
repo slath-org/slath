@@ -245,23 +245,6 @@ impl Services {
         self.run_details(run).await
     }
 
-    /// The subjects of the commits that runs are for, by commit. A run can
-    /// be shown without: a missing one is no error.
-    pub async fn run_subjects(&self, a: &RepoAccess, runs: &[RunInfo]) -> HashMap<String, String> {
-        let commits = runs.iter().map(|run| run.commit_oid.as_str());
-        let (path, timeout) = (self.repo_path(a.repo.id), std::time::Duration::from_secs(2));
-        match slath_git::browse::subjects(&self.runner, &path, commits, timeout).await {
-            Ok(found) => {
-                let subjects = found.into_iter();
-                subjects.map(|(c, (_, subject))| (c, subject)).collect()
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "reading the subjects of commits failed");
-                HashMap::new()
-            }
-        }
-    }
-
     pub(crate) async fn visible_run(
         &self,
         subject: &Subject,

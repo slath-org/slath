@@ -1,0 +1,24 @@
+{%- import "macros.html" as m -%}
+{%- import "components/messages.html" as msg -%}
+{#- The runs of a repository. The first page starts with those that go on,
+    and asks for itself again: new ones appear, and what ends moves down. -#}
+<div id="runs-live" class="stack-groups"
+  {%- if live.is_first %} hx-get="{{ live.base }}" hx-trigger="every 5s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+{%- let running = live.running %}
+{%- if !running.rows.is_empty() %}
+<section class="section" aria-labelledby="running-title">
+<h2 id="running-title">Running now</h2>
+{% include "repo/running.html" %}
+</section>
+{%- if !live.runs.is_empty() %}
+<section class="section" aria-labelledby="ended-title">
+<h2 id="ended-title">Finished</h2>
+{% include "repo/runs_ended.html" %}
+</section>
+{%- endif %}
+{%- else if !live.runs.is_empty() %}
+{% include "repo/runs_ended.html" %}
+{%- else %}
+{%- call msg::empty(live.empty) %}{% endcall %}
+{%- endif %}
+</div>

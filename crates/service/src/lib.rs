@@ -37,6 +37,7 @@ pub mod ci_files;
 mod ci_job_groups;
 pub mod ci_logs;
 mod ci_mr_runs;
+pub mod ci_open_runs;
 mod ci_reports;
 mod ci_retention;
 pub mod ci_run_access;
@@ -191,6 +192,8 @@ pub struct Services {
     pub projects_cache: Arc<projects::ProjectsCache>,
     /// How long the jobs of runs that go on usually take.
     pub times_cache: Arc<ci_times::TimesCache>,
+    /// The subjects of the commits in lists of runs.
+    pub run_subjects: Arc<ci_open_runs::Subjects>,
 }
 
 /// One person's name as typed, pasted, or left by a picker: without
@@ -320,6 +323,7 @@ impl Services {
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
             times_cache: Arc::default(),
+            run_subjects: Arc::default(),
             scan_rules,
             pool,
             config,
