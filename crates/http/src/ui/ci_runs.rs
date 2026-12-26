@@ -17,6 +17,7 @@ use slath_service::repos::RepoAccess;
 use time::OffsetDateTime;
 
 use super::ci_artifacts::ArtifactRow;
+use super::ci_graph::{Graph, graph};
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
 use crate::AppState;
@@ -227,6 +228,8 @@ async fn runs(
 }
 
 struct JobRow {
+    /// Where the diagram leads if the job has a matrix.
+    id: Option<String>,
     name: String,
     /// Its page; a job that hasn't been given to runners has none.
     href: Option<String>,
@@ -250,6 +253,7 @@ struct RunView {
     row: RunRow,
     artifacts: Vec<ArtifactRow>,
     can_delete: bool,
+    graph: Option<Graph>,
     jobs: Vec<JobRow>,
     is_over: bool,
     error: Option<String>,
@@ -290,6 +294,7 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
                 format!("Needs {}", job.needs.join(", "))
             };
             rows.push(JobRow {
+                id: Some(format!("job-{}", job.key)),
                 name: job.key,
                 href: None,
                 state: state_view(state),
@@ -299,10 +304,11 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
             });
             continue;
         }
-        for task in tasks {
+        for (number, task) in tasks.into_iter().enumerate() {
             let state = state_view(&task.state);
             let end = task.finished_at.unwrap_or(now);
             rows.push(JobRow {
+                id: (number == 0).then(|| format!("job-{}", job.key)),
                 href: Some(format!("{href}/jobs/{}", task_id(&task))),
                 state,
                 took: duration(task.started_at, end),
@@ -346,6 +352,7 @@ fn run_view(
             .map(|kept| ArtifactRow::new(kept, &href))
             .collect(),
         can_delete: a.can(subject, Action::CiCancel),
+        graph: graph(&jobs, &href),
         jobs: job_rows(jobs, &run, &href),
         is_over,
         error: run.error.clone(),

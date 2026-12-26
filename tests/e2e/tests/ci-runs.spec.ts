@@ -94,6 +94,49 @@ test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs/2");
+  const graph = page.getByRole("group", { name: "Order of the jobs" });
+  await expect(graph.getByRole("link")).toHaveText([/Succeeded: build/, /Running: test.*\/2.*needs build/, /publish.*needs test/]);
+  // From left to right, and each line meets the middle of its boxes.
+  const boxes = graph.locator(".job-graph-job");
+  const places = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().toJSON() as DOMRect));
+  const lines = await graph.locator(".job-graph-lines path").evaluateAll((all) =>
+    all.map((line) => {
+      const path = line as SVGPathElement;
+      const at = (length: number) => {
+        const point = path.getPointAtLength(length);
+        return point.matrixTransform(path.getScreenCTM() ?? undefined);
+      };
+      const [start, end] = [at(0), at(path.getTotalLength())];
+      return { from: [start.x, start.y], to: [end.x, end.y] };
+    }),
+  );
+  expect(lines).toHaveLength(2);
+  for (const [n, line] of lines.entries()) {
+    const [left, right] = [places[n], places[n + 1]];
+    expect(Math.abs(line.from[0] - left.right)).toBeLessThan(1.5);
+    expect(Math.abs(line.from[1] - (left.top + left.height / 2))).toBeLessThan(1.5);
+    expect(Math.abs(line.to[0] - right.left)).toBeLessThan(1.5);
+    expect(Math.abs(line.to[1] - (right.top + right.height / 2))).toBeLessThan(1.5);
+  }
+  // Nothing moves while the run goes on, and focus stays.
+  const test = graph.locator('a[href="#job-test"]');
+  await test.focus();
+  await updates(page, "/alice/ci/runs/2");
+  await expect(test).toBeFocused();
+  expect(await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().toJSON() as DOMRect))).toEqual(places);
+  await expectAccessible(page);
+
+  // A matrix leads to its rows, another job to its page.
+  await tapOrClick(page, test);
+  await expect(page).toHaveURL(/#job-test$/);
+  await expect(page.locator("#job-test")).toContainText("test (stable)");
+  await tapOrClick(page, graph.locator('a[href$="/jobs/build"]'));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("build");
+});
+
 test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/runs/1");

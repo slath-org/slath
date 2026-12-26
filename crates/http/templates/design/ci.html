@@ -40,6 +40,35 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("job-graph", "Job graph", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Which job of a run waits for which, with the state of each. Only where a job needs another one; otherwise the run rows say all there is.</dd>
+  <dt>Markup</dt><dd><code>.job-graph</code> (a group with a name) with <code>ul.job-graph-column</code> and, between two of them, <code>.job-graph-lines</code> around an <code>svg</code> whose rows are 10 high. A row is an <code>a.job-graph-job</code> in an <code>li</code> with its tone, or an <code>li.job-graph-pass</code> where a line passes.</dd>
+  <dt>Variants</dt><dd>The jobs of one matrix are one box with a <code>.job-graph-count</code> of those that are over; it leads to their rows. <code>.is-skipped</code> has a dashed edge.</dd>
+  <dt>Accessibility</dt><dd>The state is an icon with a hidden word, and each box says in words what it needs. The lines are hidden. Long names are cut off; the rows below have them whole.</dd>
+  <dt>Not for</dt><dd>Changes that build on each other (the change graph).</dd>
+</dl>
+{%- call cat::example("A matrix that runs, a job that failed, one that waits for two others, and one that was skipped.") %}
+<div class="job-graph" role="group" aria-label="Example of the order of jobs">
+  <ul class="job-graph-column">
+    <li class="tone-done"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-check") %}{% endcall %}<span class="visually-hidden">Succeeded: </span></span><span class="job-graph-name">build</span><span class="job-graph-took">50 s</span><span class="visually-hidden"></span></a></li>
+    <li class="tone-done"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-check") %}{% endcall %}<span class="visually-hidden">Succeeded: </span></span><span class="job-graph-name">lint</span><span class="job-graph-took">12 s</span><span class="visually-hidden"></span></a></li>
+  </ul>
+  <div class="job-graph-lines"><svg viewBox="0 0 10 30" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5C5 5 5 5 10 5M0 5C5 5 5 15 10 15M0 15C5 15 5 25 10 25"></path></svg></div>
+  <ul class="job-graph-column">
+    <li class="tone-waiting"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "activity") %}{% endcall %}<span class="visually-hidden">Running: </span></span><span class="job-graph-name">test</span><span class="job-graph-count">5/8</span><span class="job-graph-took">1 min 8 s</span><span class="visually-hidden">, needs build</span></a></li>
+    <li class="tone-blocking"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-x") %}{% endcall %}<span class="visually-hidden">Failed: </span></span><span class="job-graph-name">a name that is too long for its box</span><span class="job-graph-took">9 s</span><span class="visually-hidden">, needs build</span></a></li>
+    <li class="job-graph-pass" aria-hidden="true"></li>
+  </ul>
+  <div class="job-graph-lines"><svg viewBox="0 0 10 30" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5C5 5 5 5 10 5M0 25C5 25 5 5 10 5M0 15C5 15 5 15 10 15"></path></svg></div>
+  <ul class="job-graph-column">
+    <li class="tone-waiting"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "clock") %}{% endcall %}<span class="visually-hidden">Waiting for other jobs: </span></span><span class="job-graph-name">package</span><span class="visually-hidden">, needs test, lint</span></a></li>
+    <li class="tone-unknown is-skipped"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Skipped: </span></span><span class="job-graph-name">publish</span><span class="visually-hidden">, needs a name that is too long for its box</span></a></li>
+  </ul>
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("log", "Log", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>What a job or one of its steps printed.</dd>

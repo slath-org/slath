@@ -3,8 +3,9 @@
 {%- import "components/disclosure.html" as d -%}
 {%- import "components/messages.html" as msg -%}
 {%- import "components/people.html" as p -%}
-{#- A run's state and its jobs, each with a bar for when it waited and
-    ran. While the run goes on, this part asks for itself again. -#}
+{#- A run's state, the order of its jobs as a diagram, and the jobs, each
+    with a bar for when it waited and ran. While the run goes on, this part
+    asks for itself again. -#}
 <div id="run-live" class="stack-groups"
   {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
 <div class="cluster run-summary">
@@ -30,9 +31,12 @@
 {%- if !run.jobs.is_empty() %}
 <section class="section" aria-labelledby="jobs-title">
 <h2 id="jobs-title">{{ run.jobs.len() }} job{% if run.jobs.len() != 1 %}s{% endif %}</h2>
+{%- if let Some(graph) = run.graph %}
+{% include "repo/run_graph.html" %}
+{%- endif %}
 <ul class="run-rows">
 {%- for j in run.jobs %}
-  <li class="run-row tone-{{ j.state.tone }}">
+  <li class="run-row tone-{{ j.state.tone }}"{% if let Some(id) = j.id %} id="{{ id }}"{% endif %}>
     <span class="run-state" data-tip="{{ j.state.word }}">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span>
     <span class="run-name">{% if let Some(h) = j.href %}<a href="{{ h }}"><bdi>{{ j.name }}</bdi></a>{% else %}<bdi>{{ j.name }}</bdi>{% endif %}{% if !j.reason.is_empty() %}<span class="item-meta text-secondary">{{ j.reason }}</span>{% endif %}</span>
     {%- if let Some(b) = j.bar %}{% include "repo/run_bar.html" %}{% endif %}

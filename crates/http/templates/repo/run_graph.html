@@ -1,0 +1,18 @@
+{#- The jobs of a run from left to right, connected by what they need. The
+    lines are drawn for rows of equal height, so they need no script. -#}
+<div class="job-graph" role="group" aria-label="Order of the jobs">
+{%- for column in graph.columns %}
+  {%- if !column.lines.is_empty() %}
+  <div class="job-graph-lines"><svg viewBox="0 0 10 {{ graph.rows * 10 }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="{{ column.lines }}"></path></svg></div>
+  {%- endif %}
+  <ul class="job-graph-column">
+  {%- for cell in column.cells %}
+    {%- if let Some(j) = cell %}
+    <li class="tone-{{ j.state.tone }}{% if j.is_skipped %} is-skipped{% endif %}"><a class="job-graph-job" href="{{ j.href }}"><span class="run-state">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span><span class="job-graph-name"><bdi>{{ j.name }}</bdi></span>{% if let Some((over, all)) = j.count %}<span class="job-graph-count">{{ over }}/{{ all }}</span>{% endif %}{% if !j.took.is_empty() %}<span class="job-graph-took">{{ j.took }}</span>{% endif %}<span class="visually-hidden">{{ j.needs }}</span></a></li>
+    {%- else %}
+    <li class="job-graph-pass" aria-hidden="true"></li>
+    {%- endif %}
+  {%- endfor %}
+  </ul>
+{%- endfor %}
+</div>

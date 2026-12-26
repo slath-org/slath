@@ -85,6 +85,101 @@
   fill: var(--info);
 }
 
+/* The order of a run's jobs: columns from left to right and lines between
+   them. Every row is as high as the others, and the lines are drawn over
+   the whole height, so they meet the middle of each box. */
+.job-graph {
+  --job-graph-row: max(2.75rem, calc(var(--target-min) + var(--space-2)));
+
+  display: flex;
+  overflow-x: auto;
+  margin-block-end: var(--space-4);
+  scroll-padding-inline: var(--space-4);
+}
+.job-graph-column {
+  flex: 0 1 14rem;
+  min-inline-size: 9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.job-graph-column > li {
+  block-size: var(--job-graph-row);
+  padding-block: var(--space-1);
+}
+.job-graph-lines {
+  position: relative;
+  flex: 0 1 3rem;
+  min-inline-size: 1.5rem;
+}
+.job-graph-lines > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.job-graph-lines path {
+  fill: none;
+  stroke: var(--control-border);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.job-graph-pass {
+  display: flex;
+  align-items: center;
+}
+.job-graph-pass::before {
+  flex: 1;
+  border-block-start: 1.5px solid var(--control-border);
+  content: "";
+}
+.job-graph-job {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: 100%;
+  padding-inline: var(--space-2);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.job-graph-job:hover {
+  background: var(--surface-subtle);
+}
+/* The row scrolls, which would cut off an outline outside of the box. */
+.job-graph-job:focus-visible {
+  outline-offset: -2px;
+}
+.tone-done > .job-graph-job > .run-state {
+  color: var(--success);
+}
+.tone-blocking > .job-graph-job {
+  border-color: var(--error);
+}
+.tone-blocking > .job-graph-job > .run-state {
+  color: var(--error);
+}
+.is-skipped > .job-graph-job {
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+/* The whole name is in the list below. */
+.job-graph-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-graph-count,
+.job-graph-took {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* A job: its steps, and beside them the log where there's room. */
 .run-job {
   display: grid;

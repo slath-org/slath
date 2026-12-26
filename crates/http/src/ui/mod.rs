@@ -12,6 +12,7 @@ pub mod browse;
 pub mod change_briefs;
 pub mod ci_artifacts;
 pub mod ci_dispatch;
+mod ci_graph;
 pub mod ci_jobs;
 pub mod ci_runs;
 pub mod ci_settings;
@@ -26,10 +27,6 @@ pub mod identicon;
 pub mod import;
 pub mod involvement;
 pub mod issues;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the page of a run draws it next")
-)]
 mod job_graph;
 pub mod labels;
 pub mod lessons;
