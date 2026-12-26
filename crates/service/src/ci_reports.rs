@@ -3,16 +3,11 @@
 //! What runners report about their jobs, and what happens to jobs whose
 //! runner says nothing anymore.
 
-use std::fmt::Write as _;
-use std::path::PathBuf;
-
-use slath_core::ids::RunId;
 use slath_db::ci_tasks::{self as db, Lost, Reported};
 use slath_db::runners::Runner;
 use slath_runner_protocol::report::{
-    Answer, End, JobResult, MAX_ROW_BYTES, Progress, Refused, Report, Row, StepState, Then,
+    Answer, End, JobResult, Progress, Refused, Report, StepState, Then,
 };
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use crate::Services;
@@ -86,39 +81,6 @@ impl Services {
         }
         Ok(())
     }
-
-    /// Where a job's log is.
-    fn log_path(&self, run: RunId, job: Uuid) -> PathBuf {
-        let logs = self.config.storage.data_dir.join("ci").join("logs");
-        logs.join(run.to_string()).join(format!("{job}.log"))
-    }
-
-    /// Writes rows after those that are confirmed, and returns the log's
-    /// size. They're on the disk before the runner forgets them.
-    async fn append_log(&self, job: &Reported, rows: &[Row]) -> Result<i64> {
-        let size = u64::try_from(job.log_size).unwrap_or(0);
-        // The runner has cut it off already. This is for one that hasn't.
-        if rows.is_empty() || size > self.config.limits.ci_log_bytes.0.saturating_mul(2) {
-            return Ok(job.log_size);
-        }
-        let path = self.log_path(job.run_id, job.id);
-        let written = async {
-            if let Some(directory) = path.parent() {
-                tokio::fs::create_dir_all(directory).await?;
-            }
-            let mut options = tokio::fs::OpenOptions::new();
-            let options = options.create(true).truncate(false).write(true);
-            let mut file = options.open(&path).await?;
-            file.set_len(size).await?;
-            let size = file.seek(std::io::SeekFrom::End(0)).await?;
-            let lines = lines(rows);
-            file.write_all(lines.as_bytes()).await?;
-            file.sync_data().await?;
-            Ok::<_, std::io::Error>(size + lines.len() as u64)
-        };
-        let size = written.await.map_err(ServiceError::internal)?;
-        Ok(i64::try_from(size).unwrap_or(i64::MAX))
-    }
 }
 
 /// Returns whether any of the lost jobs waits for a runner again.
@@ -139,20 +101,6 @@ fn progress(job: &Reported) -> Result<Progress> {
         progress.steps = steps;
     }
     Ok(progress)
-}
-
-/// Each row as a line: its step, if it has one, the milliseconds since the
-/// start, and the text, with tabs between them.
-fn lines(rows: &[Row]) -> String {
-    let mut lines = String::new();
-    for row in rows {
-        let text = &row.text[..row.text.floor_char_boundary(MAX_ROW_BYTES)];
-        let text = text.replace(['\n', '\r'], " ");
-        let step = row.step.map(|step| step.to_string()).unwrap_or_default();
-        // Writing to a string can't fail.
-        let _ = writeln!(lines, "{step}\t{}\t{text}", row.at_ms);
-    }
-    lines
 }
 
 /// The state, message, and outputs of a job that has ended.
@@ -183,26 +131,6 @@ fn result(end: End, most: u64) -> Result<(&'static str, Option<String>, serde_js
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_row_is_always_one_line() {
-        let row = |step, text: &str| Row {
-            at_ms: 5,
-            step,
-            text: text.to_owned(),
-        };
-        let long = "ä".repeat(MAX_ROW_BYTES);
-        let rows = [
-            row(None, "a\tb"),
-            row(Some(2), "x\r\ny"),
-            row(Some(0), &long),
-        ];
-        let text = lines(&rows);
-        let lines: Vec<_> = text.lines().collect();
-        assert_eq!(lines[..2], ["\t5\ta\tb", "2\t5\tx  y"]);
-        assert_eq!(lines.len(), 3);
-        assert_eq!(lines[2].len(), "0\t5\t".len() + MAX_ROW_BYTES);
-    }
 
     #[test]
     fn outputs_that_are_too_large_fail_the_job() {

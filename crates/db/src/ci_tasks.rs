@@ -237,6 +237,35 @@ pub async fn store(
     Ok(())
 }
 
+/// How much of a job's log there is.
+#[derive(Debug, Clone, Copy)]
+pub struct LogSize {
+    pub job: Uuid,
+    pub has_matrix: bool,
+    pub bytes: i64,
+    pub rows: i64,
+}
+
+/// The log of a job by its place in the run: the key of its job in the file
+/// and which combination of the matrix it is.
+pub async fn log_size(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    (key, position): (&str, i32),
+) -> Result<Option<LogSize>, DbError> {
+    Ok(sqlx::query_as!(
+        LogSize,
+        r#"SELECT id AS job, matrix IS NOT NULL AS "has_matrix!", log_size AS bytes,
+             log_rows AS rows
+         FROM ci_jobs WHERE run_id = $1 AND key = $2 AND position = $3"#,
+        run.as_uuid(),
+        key,
+        position
+    )
+    .fetch_optional(exec)
+    .await?)
+}
+
 /// Ends a job, and with it its token. A runner for a single job is gone
 /// then.
 pub async fn finish(

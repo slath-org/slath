@@ -39,6 +39,17 @@ pub fn task_id(task: &TaskInfo) -> String {
     db::job_id((&task.key, task.position), task.has_matrix)
 }
 
+/// The key and position behind a [`task_id`].
+pub(crate) fn place_of(id: &str) -> Option<(&str, i32)> {
+    match id.split_once('.') {
+        None => Some((id, 0)),
+        Some((key, number)) => {
+            let number: i32 = number.parse().ok()?;
+            (number > 0).then(|| (key, number - 1))
+        }
+    }
+}
+
 /// A step of a job, as its runner has reported it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepInfo {
@@ -205,7 +216,12 @@ impl Services {
         self.run_details(run).await
     }
 
-    async fn visible_run(&self, subject: &Subject, repo: RepoId, number: i32) -> Result<RunInfo> {
+    pub(crate) async fn visible_run(
+        &self,
+        subject: &Subject,
+        repo: RepoId,
+        number: i32,
+    ) -> Result<RunInfo> {
         let filter = RunFilter {
             number: Some(number),
             ..RunFilter::default()
@@ -250,6 +266,22 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
+
+    #[test]
+    fn a_job_is_found_under_its_name() {
+        assert_eq!(place_of("build"), Some(("build", 0)));
+        assert_eq!(place_of("test.2"), Some(("test", 1)));
+        for bad in [
+            "test.0",
+            "test.-1",
+            "test.",
+            "test.x",
+            "test.1.2",
+            "test.9999999999",
+        ] {
+            assert_eq!(place_of(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn steps_have_the_times_of_the_server() {

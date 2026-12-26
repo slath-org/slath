@@ -90,9 +90,11 @@ fn conf_ci_02_reports_can_come_twice() {
     assert_eq!(jobs(&w.s), "a success 1 success");
     let logs = w.s.data_dir().join("ci/logs");
     let run = std::fs::read_dir(logs).unwrap().next().unwrap().unwrap();
-    let log = std::fs::read_dir(run.path()).unwrap().next().unwrap();
-    let log = std::fs::read_to_string(log.unwrap().path()).unwrap();
-    assert_eq!(log, "0\t5\ta\n0\t5\tb\n0\t5\tc\n0\t5\td\n0\t5\te\n");
+    let files = std::fs::read_dir(run.path()).unwrap();
+    let mut files = files.map(|file| file.unwrap().path());
+    let log = files.find(|path| path.extension().is_some_and(|e| e == "log"));
+    let log = std::fs::read_to_string(log.unwrap()).unwrap();
+    assert_eq!(log, "a\nb\nc\nd\ne\n");
     let left = "SELECT count(*)::text FROM ci_jobs WHERE token_hash IS NOT NULL";
     assert_eq!(w.s.db.query_one(left), "0");
 }

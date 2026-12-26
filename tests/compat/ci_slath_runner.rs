@@ -125,8 +125,11 @@ fn logs(s: &TestServer) -> String {
         .into_iter()
         .flatten()
     {
-        for log in std::fs::read_dir(run.unwrap().path()).unwrap() {
-            all += &std::fs::read_to_string(log.unwrap().path()).unwrap();
+        for file in std::fs::read_dir(run.unwrap().path()).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "log") {
+                all += &std::fs::read_to_string(path).unwrap();
+            }
         }
     }
     all

@@ -29,6 +29,7 @@ mod check_scope;
 mod ci_approvals;
 pub mod ci_dispatch;
 mod ci_job_groups;
+pub mod ci_logs;
 mod ci_mr_runs;
 mod ci_reports;
 pub mod ci_run_access;
