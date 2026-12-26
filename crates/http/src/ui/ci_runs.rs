@@ -54,8 +54,31 @@ pub(super) fn state_view(state: &str) -> StateView {
     StateView { tone, icon, word }
 }
 
-/// How long something took, or has been running.
-pub(super) fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
+/// How long something took, or has been running so far. The page counts on
+/// from there.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Took {
+    /// Empty if it hasn't started.
+    pub text: String,
+    /// The seconds, if it's still running.
+    pub running: Option<i64>,
+}
+
+impl Took {
+    pub fn new(
+        (started, ended): (Option<OffsetDateTime>, Option<OffsetDateTime>),
+        now: OffsetDateTime,
+    ) -> Self {
+        let so_far = |started: OffsetDateTime| (now - started).whole_seconds().max(0);
+        Self {
+            text: duration(started, ended.unwrap_or(now)),
+            running: started.filter(|_| ended.is_none()).map(so_far),
+        }
+    }
+}
+
+/// In words; `web/src/elapsed.ts` has the same.
+fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
     let Some(from) = from else {
         return String::new();
     };
@@ -116,7 +139,7 @@ struct RunRow {
     ref_name: String,
     commit: String,
     created: Time,
-    took: String,
+    took: Took,
 }
 
 fn event_words(event: &str) -> &'static str {
@@ -144,7 +167,7 @@ fn short_ref(name: &[u8]) -> String {
 
 impl RunRow {
     fn new(run: RunInfo, subjects: &HashMap<String, String>) -> Self {
-        let end = run.finished_at.unwrap_or_else(OffsetDateTime::now_utc);
+        let now = OffsetDateTime::now_utc();
         Self {
             number: run.number,
             state: state_view(&run.state),
@@ -161,7 +184,7 @@ impl RunRow {
                 .cloned(),
             commit: run.commit_oid,
             created: run.created_at.into(),
-            took: duration(run.started_at, end),
+            took: Took::new((run.started_at, run.finished_at), now),
             name: run.workflow_name,
         }
     }
@@ -236,7 +259,7 @@ struct JobRow {
     state: StateView,
     /// Why it's in this state, if that isn't clear.
     reason: String,
-    took: String,
+    took: Took,
     bar: Option<Bar>,
 }
 
@@ -299,7 +322,7 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
                 href: None,
                 state: state_view(state),
                 reason: job.error.unwrap_or(needs),
-                took: String::new(),
+                took: Took::default(),
                 bar: None,
             });
             continue;
@@ -311,7 +334,7 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
                 id: (number == 0).then(|| format!("job-{}", job.key)),
                 href: Some(format!("{href}/jobs/{}", task_id(&task))),
                 state,
-                took: duration(task.started_at, end),
+                took: Took::new((task.started_at, task.finished_at), now),
                 bar: Some(bar(
                     whole,
                     (task.queued_at, task.started_at, end),
@@ -505,6 +528,14 @@ mod tests {
         assert_eq!(seen(3 * 3600 + 125), "3 h 2 min");
         assert_eq!(seen(-5), "0 s");
         assert_eq!(duration(None, end), "");
+        let start = end - time::Duration::seconds(61);
+        let seen = |started, ended| {
+            let took = Took::new((started, ended), end);
+            (took.text, took.running)
+        };
+        assert_eq!(seen(Some(start), None), ("1 min 1 s".to_owned(), Some(61)));
+        assert_eq!(seen(Some(start), Some(end)), ("1 min 1 s".to_owned(), None));
+        assert_eq!(seen(None, None), (String::new(), None));
     }
 
     #[test]

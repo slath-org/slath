@@ -137,6 +137,31 @@ test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) =>
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("build");
 });
 
+test("conf_ci_23_running_times_count_on_with_a_wrong_clock", async ({ page }) => {
+  await page.clock.install({ time: new Date("2001-01-01T00:00:00Z") });
+  await signIn(page, USERS.alice);
+  // Only what the page does by itself: it gets no more answers.
+  await page.route("**/alice/ci/runs/2**", (route) => (route.request().headers()["hx-request"] ? undefined : route.continue()));
+  for (const path of ["/alice/ci/runs/2", "/alice/ci/runs/2/jobs/test.1"]) {
+    await page.goto(path);
+    const times = page.locator("[data-running]");
+    const seconds = async () =>
+      (await times.allTextContents()).map((text) => {
+        const [, h, m, s] = /^(?:(\d+) h )?(?:(\d+) min)? ?(?:(\d+) s)?$/.exec(text) ?? [];
+        return Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
+      });
+    const before = await seconds();
+    expect(before.length).toBeGreaterThan(1);
+    // Those of a test run, not the years between the clocks.
+    for (const time of before) expect(time).toBeLessThan(6 * 3600);
+    await page.clock.runFor(120_000);
+    for (const [n, time] of (await seconds()).entries()) {
+      expect(time - before[n]).toBeGreaterThanOrEqual(120 - 60 * Number(before[n] >= 3600));
+      expect(time - before[n]).toBeLessThan(150);
+    }
+  }
+});
+
 test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/runs/1");

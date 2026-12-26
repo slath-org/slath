@@ -15,7 +15,7 @@ use slath_service::ci_logs::{LogLines, LogQuery};
 use slath_service::ci_run_access::{StepInfo, steps_of, task_id};
 use time::OffsetDateTime;
 
-use super::ci_runs::{Bar, StateView, TAB, bar, duration, run_href, state_view};
+use super::ci_runs::{Bar, StateView, TAB, Took, bar, run_href, state_view};
 use super::repos::RepoHeader;
 use super::{HxRequest, MarkupHtml, PageCtx, render, render_hx};
 use crate::AppState;
@@ -32,7 +32,7 @@ struct StepRow {
     number: usize,
     name: String,
     state: StateView,
-    took: String,
+    took: Took,
     bar: Option<Bar>,
     is_shown: bool,
 }
@@ -66,7 +66,7 @@ struct JobView {
     href: String,
     state: StateView,
     message: Option<String>,
-    took: String,
+    took: Took,
     steps: Vec<StepRow>,
     is_over: bool,
     /// The whole log is shown, not one step.
@@ -231,7 +231,7 @@ fn job_view(
             number: index + 1,
             name: step.name.clone(),
             state,
-            took: duration(started, end),
+            took: Took::new((started, step.finished_at), now),
             bar: started.map(|start| bar(whole, (start, Some(start), end), state.tone)),
             is_shown: shown == Some(index),
         }
@@ -240,7 +240,7 @@ fn job_view(
         href,
         state: state_view(&task.state),
         message: task.message.clone(),
-        took: duration(task.started_at, end),
+        took: Took::new((task.started_at, task.finished_at), now),
         steps: steps.iter().enumerate().map(row).collect(),
         is_over: task.finished_at.is_some(),
         is_whole: shown.is_none(),

@@ -12,6 +12,11 @@
 {%- endif -%}
 {%- endmacro -%}
 
+{#- How long something took. If it's still running, a script counts on. -#}
+{%- macro took(t) -%}
+<span{% if let Some(s) = t.running %} data-running="{{ s }}"{% endif %}>{{ t.text }}</span>
+{%- endmacro -%}
+
 {#- A commit hash: its first 12 characters, linked; the full hash in its
     tooltip. -#}
 {%- macro hash(oid, href) -%}

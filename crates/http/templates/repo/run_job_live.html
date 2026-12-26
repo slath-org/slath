@@ -1,11 +1,12 @@
 {%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
 {#- A job's state and its steps, each with a bar for when it ran and a link
     to what it printed. While the job runs, this part asks for itself
     again; the log beside it gets its new lines on its own. -#}
 {%- let choice %}{% if job.is_whole %}all{% else %}{% for s in job.steps %}{% if s.is_shown %}{{ s.number }}{% endif %}{% endfor %}{% endif %}{% endlet %}
 <div id="job-live" class="stack run-steps"
   {%- if !job.is_over %} hx-get="{{ job.href }}?step={{ choice }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
-<p class="cluster run-summary"><span class="status-line status-inline tone-{{ job.state.tone }}" role="status">{% call m::icon(ctx, job.state.icon) %}{% endcall %}<strong>{{ job.state.word }}</strong></span>{% if !job.took.is_empty() %} <span class="text-secondary">{{ job.took }}</span>{% endif %}</p>
+<p class="cluster run-summary"><span class="status-line status-inline tone-{{ job.state.tone }}" role="status">{% call m::icon(ctx, job.state.icon) %}{% endcall %}<strong>{{ job.state.word }}</strong></span>{% if !job.took.text.is_empty() %} <span class="text-secondary">{% call c::took(job.took) %}{% endcall %}</span>{% endif %}</p>
 {%- if let Some(why) = job.message %}
 <p>{{ why }}</p>
 {%- endif %}
@@ -17,7 +18,7 @@
     <span class="run-state" data-tip="{{ s.state.word }}">{% call m::icon(ctx, s.state.icon) %}{% endcall %}<span class="visually-hidden">{{ s.state.word }}: </span></span>
     <span class="run-name"><a href="{{ job.href }}?step={{ s.number }}"{% if s.is_shown %} aria-current="page"{% endif %}><bdi>{{ s.name }}</bdi></a></span>
     {%- if let Some(b) = s.bar %}{% include "repo/run_bar.html" %}{% endif %}
-    <span class="run-took text-secondary">{{ s.took }}</span>
+    <span class="run-took text-secondary">{% call c::took(s.took) %}{% endcall %}</span>
   </li>
 {%- endfor %}
 </ol>

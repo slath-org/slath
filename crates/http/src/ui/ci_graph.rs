@@ -7,7 +7,7 @@ use slath_db::ci_runs::{JobInfo, TaskInfo};
 use slath_service::ci_run_access::task_id;
 use time::OffsetDateTime;
 
-use super::ci_runs::{StateView, duration, state_view};
+use super::ci_runs::{StateView, Took, state_view};
 use super::job_graph::{Cell, Line, columns};
 
 pub(super) struct Graph {
@@ -29,7 +29,7 @@ pub(super) struct Job {
     pub href: String,
     pub state: StateView,
     pub is_skipped: bool,
-    pub took: String,
+    pub took: Took,
     /// How many of its jobs are over, if it has a matrix.
     pub count: Option<(usize, usize)>,
     /// The diagram in words.
@@ -75,7 +75,7 @@ fn shown(job: &JobInfo, tasks: &[TaskInfo], href: &str, now: OffsetDateTime) -> 
     let started = tasks.iter().filter_map(|task| task.started_at).min();
     let ended = tasks.iter().map(|task| task.finished_at);
     let ended = ended.collect::<Option<Vec<_>>>();
-    let ended = ended.and_then(|all| all.into_iter().max()).unwrap_or(now);
+    let ended = ended.and_then(|all| all.into_iter().max());
     let needs = match job.needs.is_empty() {
         true => String::new(),
         false => format!(", needs {}", job.needs.join(", ")),
@@ -93,7 +93,7 @@ fn shown(job: &JobInfo, tasks: &[TaskInfo], href: &str, now: OffsetDateTime) -> 
         },
         is_skipped: state == "skipped",
         state: state_view(state),
-        took: duration(started, ended),
+        took: Took::new((started, ended), now),
         count: has_matrix.then(|| (tasks.iter().filter(is_over).count(), tasks.len())),
         needs,
     }
@@ -159,7 +159,7 @@ mod tests {
         let now = START + time::Duration::seconds(100);
         let seen = |outcome: Option<&str>, tasks: &[TaskInfo]| {
             let job = shown(&job("test", &["build"], outcome), tasks, "/a/b/runs/1", now);
-            (job.name, job.href, job.state.word, job.took, job.count)
+            (job.name, job.href, job.state.word, job.took.text, job.count)
         };
         let test = |state, ran| task("test", 0, state, ran);
         let part = |position, state, ran| task("test", position, state, ran);

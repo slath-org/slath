@@ -10,7 +10,7 @@
   {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
 <div class="cluster run-summary">
   <span class="status-line status-inline tone-{{ run.row.state.tone }}" role="status">{% call m::icon(ctx, run.row.state.icon) %}{% endcall %}<strong>{{ run.row.state.word }}</strong></span>
-  {%- if !run.row.took.is_empty() %}<span class="text-secondary">{{ run.row.took }}</span>{% endif %}
+  {%- if !run.row.took.text.is_empty() %}<span class="text-secondary">{% call c::took(run.row.took) %}{% endcall %}</span>{% endif %}
   {%- if run.can_approve %}
   <form method="post" action="{{ run.href }}/approve"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-primary">Approve and run</button></form>
   {%- endif %}
@@ -40,7 +40,7 @@
     <span class="run-state" data-tip="{{ j.state.word }}">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span>
     <span class="run-name">{% if let Some(h) = j.href %}<a href="{{ h }}"><bdi>{{ j.name }}</bdi></a>{% else %}<bdi>{{ j.name }}</bdi>{% endif %}{% if !j.reason.is_empty() %}<span class="item-meta text-secondary">{{ j.reason }}</span>{% endif %}</span>
     {%- if let Some(b) = j.bar %}{% include "repo/run_bar.html" %}{% endif %}
-    <span class="run-took text-secondary">{{ j.took }}</span>
+    <span class="run-took text-secondary">{% call c::took(j.took) %}{% endcall %}</span>
   </li>
 {%- endfor %}
 </ul>

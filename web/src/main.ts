@@ -38,6 +38,7 @@ import { installGoTo } from "./goto";
 import { installBusy } from "./busy";
 import { installPalette } from "./palette";
 import { installZoneProposal } from "./timezone";
+import { installElapsedTimes } from "./elapsed";
 
 installCsrf();
 installA11ySwaps();
@@ -62,6 +63,7 @@ installDialogs();
 installShortcutList();
 installPalette();
 installZoneProposal();
+installElapsedTimes();
 installPasskeys();
 installEditors();
 installNamesFields();

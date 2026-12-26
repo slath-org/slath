@@ -41,7 +41,7 @@
 {%- call cat::entry("time", "Time", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>A moment: relative within seven days ("3 hours ago", "in 2 days", "yesterday"), a date otherwise ("14 Nov 2026"), and the exact date and time with its zone in the tooltip. Where the exact moment is the point (the audit log, deliveries, sessions, tokens, administration) it's shown in full.</dd>
-  <dt>Markup</dt><dd><code>c::time(t)</code>, or <code>c::time(t, true)</code> for the full form; <code>t</code> is the page's time value.</dd>
+  <dt>Markup</dt><dd><code>c::time(t)</code>, or <code>c::time(t, true)</code> for the full form; <code>t</code> is the page's time value. How long something took is <code>c::took(t)</code>, in short words ("1 min 8 s"); while it's still running, a script counts on every second.</dd>
   <dt>Variants</dt><dd>Past; future; older than a week; full.</dd>
   <dt>Accessibility</dt><dd>A <code>time</code> element with its exact value; the short form is the text read aloud.</dd>
   <dt>Not for</dt><dd>Calendar dates without a time (a milestone's due date).</dd>
