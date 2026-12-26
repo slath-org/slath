@@ -99,6 +99,7 @@ impl Services {
         Ok(Some(Subject::Job {
             id: job.id,
             repo_id: job.repo_id,
+            is_trusted: job.is_trusted,
             scopes,
         }))
     }

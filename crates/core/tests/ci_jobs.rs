@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! CI jobs in `authz::check`: with its token, a job reads its own
 //! repository, pushes to it, and reports statuses there if its workflow
-//! allows that, and does nothing else. For any other repository it's nobody. Checked over every action, visibility,
-//! and state.
+//! allows that, and does nothing else. For any other repository it's nobody,
+//! or a reader if it has actions. Checked over every action, visibility, and
+//! state.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use slath_core::authz::{
@@ -17,6 +18,7 @@ fn conf_sec_02_a_job_acts_only_in_its_repository() {
     let job = |scopes: &[Scope]| Subject::Job {
         id: uuid::Uuid::now_v7(),
         repo_id: own,
+        is_trusted: true,
         scopes: scopes.to_vec(),
     };
     let everything = job(Scope::ALL);
@@ -54,6 +56,18 @@ fn conf_sec_02_a_job_acts_only_in_its_repository() {
                     check(&everything, action, &elsewhere),
                     check(&Subject::Anonymous, action, &elsewhere),
                     "{what}, not its own"
+                );
+                // However much the role would allow.
+                let source = ResourceCtx::new(other, visibility, state, Some(Role::Admin));
+                let expected = match action {
+                    _ if !is_there => Decision::Deny { visible: false },
+                    Action::RepoRead => Decision::Allow,
+                    _ => Decision::Deny { visible: true },
+                };
+                assert_eq!(
+                    check(&nothing, action, &source),
+                    expected,
+                    "{what}, with actions"
                 );
             }
         }

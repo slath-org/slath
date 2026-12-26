@@ -692,6 +692,65 @@ pub struct Ci {
     /// `actions/github-script` always counts.
     #[serde(default)]
     pub script_inputs: BTreeMap<String, Vec<String>>,
+    /// Namespaces of this instance with actions, such as mirrors, in the
+    /// order in which they're searched.
+    #[serde(default)]
+    pub action_sources: Vec<String>,
+    /// Where single actions are (`namespace/name`), by the name that
+    /// workflows use (`owner/name`). Comes before the sources.
+    #[serde(default)]
+    pub actions: BTreeMap<String, String>,
+}
+
+impl Ci {
+    /// Says what's wrong with the names in it.
+    pub fn validate(&self) -> Result<(), String> {
+        let is_part = |part: &str| {
+            let is_known = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
+            !part.is_empty() && !part.starts_with(['.', '-']) && part.bytes().all(is_known)
+        };
+        if let Some(bad) = self.action_sources.iter().find(|name| !is_part(name)) {
+            return Err(format!("ci.action_sources: {bad:?} isn't a namespace"));
+        }
+        let names = self.actions.iter().flat_map(|(name, at)| [name, at]);
+        for name in names {
+            if !name
+                .split_once('/')
+                .is_some_and(|(a, b)| is_part(a) && is_part(b))
+            {
+                return Err(format!(
+                    "ci.actions: {name:?} isn't a repository like \"owner/name\""
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether jobs may take actions from an internal repository, too.
+    #[must_use]
+    pub fn has_actions(&self, namespace: &str, name: &str) -> bool {
+        let is_source = |source: &String| source.eq_ignore_ascii_case(namespace);
+        self.action_sources.iter().any(is_source)
+            || self.actions.values().any(|at| {
+                at.split_once('/').is_some_and(|(ns, repo)| {
+                    ns.eq_ignore_ascii_case(namespace) && repo.eq_ignore_ascii_case(name)
+                })
+            })
+    }
+
+    /// Where a repository of actions can be on this instance, the likeliest
+    /// place first.
+    #[must_use]
+    pub fn places_of(&self, owner: &str, name: &str) -> Vec<(String, String)> {
+        let asked = format!("{owner}/{name}");
+        let mapped = self.actions.iter();
+        let mapped = mapped.filter(|(of, _)| of.eq_ignore_ascii_case(&asked));
+        let mapped = mapped.filter_map(|(_, at)| at.split_once('/'));
+        let sources = self.action_sources.iter().map(|source| (&**source, name));
+        let all = mapped.chain(sources).chain([(owner, name)]);
+        all.map(|(ns, name)| (ns.to_owned(), name.to_owned()))
+            .collect()
+    }
 }
 
 const fn default_ci_concurrent() -> u32 {
@@ -734,6 +793,8 @@ impl Default for Ci {
             cache_retention_days: default_ci_cache_retention(),
             run_retention_days: default_ci_retention(),
             script_inputs: BTreeMap::new(),
+            action_sources: Vec::new(),
+            actions: BTreeMap::new(),
         }
     }
 }

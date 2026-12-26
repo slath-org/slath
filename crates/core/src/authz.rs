@@ -268,10 +268,13 @@ pub enum Subject {
         write: bool,
     },
     /// A CI job with its token: what its workflow's `permissions` allow, in
-    /// its own repository only. Elsewhere it's nobody.
+    /// its own repository only. Elsewhere it's nobody, except that it can
+    /// read where the administrator says that actions are.
     Job {
         id: uuid::Uuid,
         repo_id: crate::ids::RepoId,
+        /// Whether its code comes from people who may write.
+        is_trusted: bool,
         scopes: Vec<Scope>,
     },
 }
@@ -713,7 +716,7 @@ pub fn check(subject: &Subject, action: Action, res: &ResourceCtx) -> Decision {
             repo_id, scopes, ..
         } => {
             if *repo_id != res.repo_id {
-                (None, false, None)
+                (res.role.and(Some(Role::Read)), false, None)
             } else if JOB_ACTIONS.contains(&action) {
                 (Some(Role::Write), true, Some(scopes.as_slice()))
             } else {

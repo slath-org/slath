@@ -158,8 +158,19 @@ impl Services {
                 }));
             }
             // What it may do with it depends on its workflow.
-            Subject::Job { repo_id, .. } => {
-                return Ok((*repo_id == repo.id).then_some(Role::Write));
+            Subject::Job {
+                repo_id,
+                is_trusted,
+                ..
+            } => {
+                if *repo_id == repo.id {
+                    return Ok(Some(Role::Write));
+                }
+                // Code from outside could show others what's internal.
+                let has_actions = *is_trusted
+                    && repo.visibility == Visibility::Internal
+                    && self.config.ci.has_actions(&repo.namespace, &repo.name);
+                return Ok(has_actions.then_some(Role::Read));
             }
             _ => return Ok(None),
         };
