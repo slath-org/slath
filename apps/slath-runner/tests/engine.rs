@@ -163,7 +163,10 @@ fn is_isolated(kind: Kind) {
     let (lines, _) = job.run("grep -E '^(Cap|NoNewPrivs)' /proc/self/status | cut -f 2 | sort -u");
     assert_eq!(lines, ["0000000000000000", "1"]);
     let (lines, _) = job.run("cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/pids.max; ls /slath");
-    assert_eq!(lines, ["536870912", "200", "home", "slath-runner", "work"]);
+    assert_eq!(
+        lines,
+        ["536870912", "200", "home", "slath-runner", "temp", "work"]
+    );
     // No socket of an engine and nothing of this machine.
     let home = std::env::var("HOME").unwrap();
     let (_, code) = job.run(&format!(

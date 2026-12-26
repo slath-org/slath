@@ -47,26 +47,29 @@ pub struct JobState<F> {
     env: Pairs,
     paths: Vec<String>,
     steps: Object,
+    services: Object,
     has_failed: bool,
     is_cancelled: bool,
 }
 
 impl<F: Files> JobState<F> {
-    /// `runner` is the context of that name. An error says which variable
-    /// of the job can't be computed.
-    pub fn new(task: &Task, runner: Object, files: F) -> Result<Self, String> {
+    /// `runner` is the context of that name, and `workspace` the directory
+    /// that steps start in. An error says which variable of the job can't be
+    /// computed.
+    pub fn new(task: &Task, runner: Object, workspace: &str, files: F) -> Result<Self, String> {
         let mut contexts = task.contexts.clone();
         let secrets = task.secrets.iter();
         let secrets = secrets.map(|(name, value)| (name.as_str(), value.expose().into()));
         let mut secrets: Object = secrets.collect();
         // Workflows for GitHub find the job's token under this name.
-        secrets.insert("GITHUB_TOKEN", task.token.expose().into());
+        secrets.set("GITHUB_TOKEN", task.token.expose().into());
         contexts.insert("secrets".to_owned(), secrets.into());
         contexts.insert("runner".to_owned(), runner.into());
         for name in ["github", "slath"] {
             if let Some(Value::Object(known)) = contexts.get(name) {
                 let mut known = Object::clone(known);
-                known.insert("token", task.token.expose().into());
+                known.set("token", task.token.expose().into());
+                known.set("workspace", workspace.into());
                 contexts.insert(name.to_owned(), known.into());
             }
         }
@@ -76,11 +79,28 @@ impl<F: Files> JobState<F> {
             env: Vec::new(),
             paths: Vec::new(),
             steps: Object::default(),
+            services: Object::default(),
             has_failed: false,
             is_cancelled: false,
         };
         state.env = state.compute(&task.job.env, JOB_ENV, &[], "env")?;
         Ok(state)
+    }
+
+    /// Tells expressions where a service is: the port in its container, and
+    /// the one at `localhost`.
+    pub fn add_service(&mut self, name: &str, ports: &[(u16, u16)]) {
+        let ports = ports.iter().map(|(inside, at)| (inside.to_string(), at));
+        let ports: Object = ports
+            .map(|(name, at)| (name, f64::from(*at).into()))
+            .collect();
+        self.services
+            .set(name, Object::from_iter([("ports", ports.into())]).into());
+    }
+
+    /// Computes variables of a container, which see what the job's do.
+    pub fn container_env(&self, env: &[Variable]) -> Result<Pairs, String> {
+        self.compute(env, JOB_ENV, &[], "env")
     }
 
     /// From now on, only steps that ask for it run.
@@ -270,7 +290,8 @@ impl<F: Files> Env for Seen<'_, F> {
                     JobResult::Cancelled => "cancelled",
                     JobResult::Failure | JobResult::Error => "failure",
                 };
-                Object::from_iter([("status", status.into())]).into()
+                let services = self.state.services.clone();
+                Object::from_iter([("status", status.into()), ("services", services.into())]).into()
             }
             _ => self
                 .state
@@ -330,7 +351,7 @@ mod tests {
         });
         let task: Task = serde_json::from_value(task).unwrap();
         let runner = Object::from_iter([("os", "Linux".into())]);
-        JobState::new(&task, runner, Joined).unwrap()
+        JobState::new(&task, runner, "/work", Joined).unwrap()
     }
 
     fn step(with: serde_json::Value) -> Step {

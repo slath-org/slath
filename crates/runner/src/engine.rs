@@ -400,7 +400,12 @@ impl Engine {
 pub fn stage(in_directory: &Path, helper: &Path) -> io::Result<PathBuf> {
     let directory = in_directory.join(INSIDE.trim_start_matches('/'));
     let mode = std::fs::Permissions::from_mode;
-    for (name, bits) in [("", 0o755), ("home", 0o777), ("work", 0o777)] {
+    for (name, bits) in [
+        ("", 0o755),
+        ("home", 0o777),
+        ("temp", 0o777),
+        ("work", 0o777),
+    ] {
         // An image may have a user of its own, who works in these.
         let path = directory.join(name);
         std::fs::create_dir_all(&path)?;

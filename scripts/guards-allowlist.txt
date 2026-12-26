@@ -10,3 +10,4 @@ no-shell crates/workflow/src/fix/shell.rs  # knows which commands in a script ar
 git-spawn crates/runner/src/engine.rs  # the CI runner, on a machine of its own, starts Podman or Docker
 git-spawn crates/runner/src/inside.rs  # the CI runner's helper runs a job's steps where the job runs
 no-shell crates/runner/src/engine.rs  # a service's health check, in the shell of the service's container
+no-shell crates/runner/src/steps.rs  # the CI runner runs a step's script in the shell it asks for, where the job runs
