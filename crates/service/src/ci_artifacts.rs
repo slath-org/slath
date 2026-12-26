@@ -2,9 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Artifacts: what CI jobs keep for people and for later jobs of the run.
 
-use std::collections::BTreeSet;
-use std::time::{Duration, SystemTime};
-
 use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::hidden_chars;
 use slath_core::ids::RunId;
@@ -18,11 +15,9 @@ use uuid::Uuid;
 use crate::Services;
 use crate::attachments::clean_image;
 use crate::blobs::{BlobStore, BlobWriter, Staged, WriteError, valid_sha256};
+use crate::ci_files::Kind;
 use crate::error::{Result, ServiceError};
 use crate::image_meta::Format;
-
-/// A file without a row may belong to an upload that isn't done yet.
-const RECENTLY: Duration = Duration::from_secs(3600);
 
 /// The content of an artifact, or the image that shows it.
 #[derive(Debug)]
@@ -50,7 +45,7 @@ impl Services {
         (run, name): (i32, &str),
     ) -> Result<Content> {
         let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
-        let file = self.artifact_file(&artifact.sha256).await?;
+        let file = self.ci_file(Kind::Artifacts, &artifact.sha256).await?;
         Ok(Content {
             artifact,
             file,
@@ -67,7 +62,7 @@ impl Services {
     ) -> Result<Preview> {
         let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
         let preview = artifact.preview.ok_or(ServiceError::NotFound)?;
-        let mut file = self.artifact_file(&preview.sha256).await?;
+        let mut file = self.ci_file(Kind::Artifacts, &preview.sha256).await?;
         let mut head = [0; 16];
         let read = file.read(&mut head).await;
         let read = read.map_err(ServiceError::internal)?;
@@ -93,13 +88,6 @@ impl Services {
         Ok((found.ok_or(ServiceError::NotFound)?, a.repo.visibility))
     }
 
-    async fn artifact_file(&self, sha256: &str) -> Result<tokio::fs::File> {
-        let file = self.artifacts.open(sha256).await;
-        // It may just have made room for another one.
-        file.map_err(ServiceError::internal)?
-            .ok_or(ServiceError::NotFound)
-    }
-
     /// Deletes an artifact at once, for example since it has a secret in it.
     pub async fn remove_ci_artifact(
         &self,
@@ -123,7 +111,8 @@ impl Services {
         }
         let preview = artifact.preview.map(|picture| picture.sha256);
         let files = [Some(artifact.sha256), preview];
-        self.remove_unneeded(files.into_iter().flatten()).await
+        self.remove_unneeded(Kind::Artifacts, files.into_iter().flatten())
+            .await
     }
 
     /// The artifacts of the run that a runner works on.
@@ -147,7 +136,10 @@ impl Services {
         let found = db::list(&self.pool, holder.run, None).await?;
         let found = found.into_iter().find(|a| a.id.to_string() == artifact);
         let found = found.ok_or(ServiceError::NotFound)?;
-        Ok((self.artifact_file(&found.sha256).await?, found.size))
+        Ok((
+            self.ci_file(Kind::Artifacts, &found.sha256).await?,
+            found.size,
+        ))
     }
 
     /// Whether a runner may upload this, before the content is read.
@@ -252,7 +244,7 @@ impl Services {
             stored.map_err(ServiceError::internal)?;
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        self.remove_unneeded(gone).await?;
+        self.remove_unneeded(Kind::Artifacts, gone).await?;
         Ok(artifact)
     }
 
@@ -329,31 +321,8 @@ impl Services {
     /// that nothing needs anymore, such as those of removed runs.
     pub async fn purge_ci_artifacts(&self) -> Result<u64> {
         let count = db::purge(&self.pool, None).await?;
-        let files = self.artifacts.scan().await;
-        let before = SystemTime::now().checked_sub(RECENTLY);
-        let old = files.map_err(ServiceError::internal)?.into_iter();
-        let old = old.filter(|(_, changed)| before.is_some_and(|before| *changed < before));
-        let old: Vec<String> = old.map(|(sha256, _)| sha256).collect();
-        for some in old.chunks(1000) {
-            let unneeded = db::unneeded(&self.pool, some).await?;
-            self.remove_unneeded(unneeded).await?;
-        }
+        self.sweep_ci_files(Kind::Artifacts).await?;
         Ok(count)
-    }
-
-    async fn remove_unneeded(&self, files: impl IntoIterator<Item = String>) -> Result<()> {
-        let files: BTreeSet<String> = files.into_iter().collect();
-        for file in files {
-            // Another upload may be about to need it.
-            let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-            slath_db::blobs::lock_blob(&mut tx, &file).await?;
-            if !db::is_needed(&mut *tx, &file).await? {
-                let removed = self.artifacts.remove(&file).await;
-                removed.map_err(ServiceError::internal)?;
-            }
-            tx.commit().await.map_err(ServiceError::internal)?;
-        }
-        Ok(())
     }
 
     /// The artifacts of a run, for whoever may see it already.

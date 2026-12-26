@@ -225,20 +225,10 @@ pub async fn forget_all(exec: impl PgExecutor<'_>) -> Result<(), DbError> {
 /// Which of these files no artifact and no preview has.
 pub async fn unneeded(exec: impl PgExecutor<'_>, files: &[String]) -> Result<Vec<String>, DbError> {
     let unneeded = sqlx::query_scalar!(
-        r#"SELECT file AS "file!" FROM unnest($1::text[]) AS file
-         WHERE NOT EXISTS (SELECT 1 FROM ci_artifacts WHERE sha256 = file)
-           AND NOT EXISTS (SELECT 1 FROM ci_artifacts WHERE preview_sha256 = file)"#,
+        r#"SELECT f.hash AS "hash!" FROM unnest($1::text[]) AS f (hash)
+         WHERE NOT EXISTS (SELECT 1 FROM ci_artifacts a WHERE a.sha256 = f.hash)
+           AND NOT EXISTS (SELECT 1 FROM ci_artifacts a WHERE a.preview_sha256 = f.hash)"#,
         files
     );
     Ok(unneeded.fetch_all(exec).await?)
-}
-
-/// Whether an artifact or a preview has this file.
-pub async fn is_needed(exec: impl PgExecutor<'_>, sha256: &str) -> Result<bool, DbError> {
-    let is_needed = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM ci_artifacts WHERE sha256 = $1)
-             OR EXISTS (SELECT 1 FROM ci_artifacts WHERE preview_sha256 = $1) AS "e!""#,
-        sha256
-    );
-    Ok(is_needed.fetch_one(exec).await?)
 }

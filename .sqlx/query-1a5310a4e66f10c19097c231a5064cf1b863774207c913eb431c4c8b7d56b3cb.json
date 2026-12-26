@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.hash AS \"hash!\" FROM unnest($1::text[]) AS f (hash)\n         WHERE NOT EXISTS (SELECT 1 FROM ci_artifacts a WHERE a.sha256 = f.hash)\n           AND NOT EXISTS (SELECT 1 FROM ci_artifacts a WHERE a.preview_sha256 = f.hash)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hash!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1a5310a4e66f10c19097c231a5064cf1b863774207c913eb431c4c8b7d56b3cb"
+}
