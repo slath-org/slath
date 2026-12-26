@@ -802,6 +802,7 @@ mod tests {
             target_url: None,
             is_ci: event.is_some(),
             ci_event: event.map(str::to_owned),
+            run: None,
             is_by_job: false,
             reporter_id: event.is_none().then(UserId::new),
             reporter: event.is_none().then(|| "bob".to_owned()),

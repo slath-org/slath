@@ -1492,12 +1492,9 @@ async fn commit(
     let statuses = state
         .services
         .commit_statuses(&subject, (&ns, &repo), oid.as_str())
-        .await?
-        .into_iter()
-        .map(Into::into)
-        .collect();
+        .await?;
     let page = CommitPage {
-        statuses,
+        statuses: super::StatusRow::all(&a.repo, statuses),
         header: RepoHeader::load(&state, &a, &subject, "commits").await,
         short: oid.as_str()[..12].to_owned(),
         subject: slath_markup::reveal_hidden(&ellipsis((heading, heading_cut))).into_owned(),

@@ -27,7 +27,11 @@ pub struct CommitStatus {
     /// `pending`, `success`, `failure`, or `error`.
     pub state: String,
     pub description: Option<String>,
+    /// For Slath's own CI, the page of the job.
     pub target_url: Option<String>,
+    /// The run of Slath's own CI that reported it, unless it has been
+    /// removed.
+    pub run: Option<StatusRun>,
     /// Who reported it (a user or bot); `null` once that account is gone,
     /// and without one.
     pub reporter: Option<String>,
@@ -40,6 +44,16 @@ pub struct CommitStatus {
     pub created_at: String,
     /// Its line annotations (findings), in the order reported.
     pub annotations: Vec<StatusAnnotation>,
+}
+
+/// Where a status of Slath's own CI comes from.
+#[derive(Serialize, ToSchema)]
+pub struct StatusRun {
+    pub number: i32,
+    /// The `id` of the job in the run. Its log is
+    /// `…/runs/{number}/jobs/{job}/log.txt`. `null` if the workflow or a
+    /// job couldn't start.
+    pub job: Option<String>,
 }
 
 /// A line annotation (finding) of a status. Its message is plain text
@@ -68,6 +82,10 @@ impl From<slath_db::statuses::Status> for CommitStatus {
             state: s.state,
             description: s.description,
             target_url: s.target_url,
+            run: s.run.map(|run| StatusRun {
+                number: run.number,
+                job: run.job,
+            }),
             reporter: s.reporter,
             reporter_kind: match (s.is_ci, s.is_by_job) {
                 (true, _) => "slath",
@@ -90,6 +108,23 @@ impl From<slath_db::statuses::Status> for CommitStatus {
                 .collect(),
         }
     }
+}
+
+/// Statuses of a repository's commit, those of Slath's own CI with a link.
+pub fn linked(
+    state: &AppState,
+    (ns, repo): (&str, &str),
+    list: Vec<slath_db::statuses::Status>,
+) -> Vec<CommitStatus> {
+    let origin = state.config.server.public_url.origin();
+    let base = format!("{}/{ns}/{repo}", origin.trim_end_matches('/'));
+    let list = list.into_iter().map(|mut status| {
+        if let Some(run) = &status.run {
+            status.target_url = Some(format!("{base}{}", run.path()));
+        }
+        status.into()
+    });
+    list.collect()
 }
 
 /// Every field is optional in the JSON so that authorization runs before
@@ -184,7 +219,7 @@ pub async fn list_statuses(
         .services
         .commit_statuses(&s, (&ns, &repo), &oid)
         .await?;
-    Ok(Json(list.into_iter().map(Into::into).collect()))
+    Ok(Json(linked(&state, (&ns, &repo), list)))
 }
 
 pub fn router() -> Router<AppState> {

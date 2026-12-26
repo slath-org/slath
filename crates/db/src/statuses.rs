@@ -22,6 +22,8 @@ pub struct Status {
     pub is_ci: bool,
     /// What started the run that reported it.
     pub ci_event: Option<String>,
+    /// The run that reported it, unless it has been removed.
+    pub run: Option<StatusRun>,
     /// Whether the code of a CI job reported it, with the job's token.
     pub is_by_job: bool,
     /// The reporting user or bot.
@@ -32,6 +34,24 @@ pub struct Status {
     pub created_at: time::OffsetDateTime,
     /// Its line annotations, in the order reported.
     pub annotations: Vec<Annotation>,
+}
+
+/// The run of Slath's own CI that reported a status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatusRun {
+    pub number: i32,
+    /// As in [`crate::ci_runs::job_id`]; missing if it's about all of them.
+    pub job: Option<String>,
+}
+
+impl StatusRun {
+    /// Its page, below that of the repository.
+    pub fn path(&self) -> String {
+        match &self.job {
+            Some(job) => format!("/runs/{}/jobs/{job}", self.number),
+            None => format!("/runs/{}", self.number),
+        }
+    }
 }
 
 /// A line annotation (finding) of a status.
@@ -129,6 +149,8 @@ pub async fn insert(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CiStatus {
     pub context: String,
+    /// The job it's about, as in [`crate::ci_runs::job_id`].
+    pub job: Option<String>,
     pub state: String,
     pub description: Option<String>,
 }
@@ -146,7 +168,8 @@ pub async fn report_ci(
                        ELSE 'error' END AS status
                  FROM ci_jobs WHERE run_id = $1) s
            WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status
-           RETURNING j.context, j.state, s.status AS "status!""#,
+           RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!", j.state,
+               s.status AS "status!""#,
         run.as_uuid()
     )
     .fetch_all(&mut *conn)
@@ -155,6 +178,10 @@ pub async fn report_ci(
         .into_iter()
         .map(|job| CiStatus {
             context: job.context,
+            job: Some(crate::ci_runs::job_id(
+                (&job.key, job.position),
+                job.has_matrix,
+            )),
             description: (job.state == "cancelled").then(|| "Cancelled".to_owned()),
             state: job.status,
         })
@@ -174,6 +201,7 @@ pub async fn insert_ci(
     }
     let ids: Vec<uuid::Uuid> = statuses.iter().map(|_| uuid::Uuid::now_v7()).collect();
     let contexts: Vec<String> = statuses.iter().map(|s| s.context.clone()).collect();
+    let jobs: Vec<Option<String>> = statuses.iter().map(|s| s.job.clone()).collect();
     let states: Vec<String> = statuses.iter().map(|s| s.state.clone()).collect();
     let descriptions: Vec<Option<String>> =
         statuses.iter().map(|s| s.description.clone()).collect();
@@ -182,18 +210,19 @@ pub async fn insert_ci(
     // earlier status would stay the latest.
     sqlx::query!(
         "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
-             creator_kind, ci_event, origin, created_at)
-         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event, 'bot',
-             clock_timestamp()
+             creator_kind, ci_event, ci_run, ci_job, origin, created_at)
+         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event,
+             r.number, s.job, 'bot', clock_timestamp()
          FROM workflow_runs r,
-             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[])
-                 AS s (id, context, state, description)
+             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[])
+                 AS s (id, context, state, description, job)
          WHERE r.id = $1",
         run.as_uuid(),
         &ids,
         &contexts,
         &states,
-        &descriptions as &[Option<String>]
+        &descriptions as &[Option<String>],
+        &jobs as &[Option<String>]
     )
     .execute(&mut *conn)
     .await?;
@@ -225,7 +254,7 @@ pub async fn for_commit(
 ) -> Result<Vec<Status>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,
-                  s.creator_kind = 'ci' AS "is_ci!", s.ci_event,
+                  s.creator_kind = 'ci' AS "is_ci!", s.ci_event, r.number AS "run?", s.ci_job,
                   s.creator_kind = 'token' AS "is_by_job!",
                   CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,
                   n.name::text AS reporter, s.origin, s.created_at
@@ -233,6 +262,7 @@ pub async fn for_commit(
            LEFT JOIN users u
                ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
+           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run
            WHERE s.repo_id = $1 AND s.commit_oid = $2
            ORDER BY s.created_at DESC, s.id DESC"#,
         repo.as_uuid(),
@@ -276,6 +306,10 @@ pub async fn for_commit(
             target_url: r.target_url,
             is_ci: r.is_ci,
             ci_event: r.ci_event,
+            run: r.run.map(|number| StatusRun {
+                number,
+                job: r.ci_job,
+            }),
             is_by_job: r.is_by_job,
             reporter_id: r.reporter_id.map(UserId::from_uuid),
             reporter: r.reporter,

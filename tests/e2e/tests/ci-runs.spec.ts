@@ -65,3 +65,12 @@ test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
   await expect(lines).toHaveCount(2);
   await expectAccessible(page);
 });
+
+test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs/1");
+  await tapOrClick(page, page.locator('.page-head-meta a[href*="/commit/"]'));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Parse text");
+  await tapOrClick(page, page.getByRole("link", { name: "ci/Checks/test stable" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("test (stable)");
+});

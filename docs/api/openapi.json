@@ -18856,6 +18856,17 @@
             "type": "string",
             "description": "`account`, `slath` for Slath's own CI, or `ci_job` for the code of a\njob, which reports with the job's token."
           },
+          "run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatusRun",
+                "description": "The run of Slath's own CI that reported it, unless it has been\nremoved."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "type": "string",
             "description": "`pending`, `success`, `failure`, or `error`."
@@ -18864,7 +18875,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "For Slath's own CI, the page of the job."
           },
           "untrusted_content": {
             "type": "boolean",
@@ -24654,6 +24666,26 @@
           "severity": {
             "type": "string",
             "description": "`notice`, `warning`, or `failure`."
+          }
+        }
+      },
+      "StatusRun": {
+        "type": "object",
+        "description": "Where a status of Slath's own CI comes from.",
+        "required": [
+          "number"
+        ],
+        "properties": {
+          "job": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `id` of the job in the run. Its log is\n`…/runs/{number}/jobs/{job}/log.txt`. `null` if the workflow or a\njob couldn't start."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

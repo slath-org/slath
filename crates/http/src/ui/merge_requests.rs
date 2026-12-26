@@ -2941,13 +2941,8 @@ async fn mr_page_showing(
             .then(|| UpdateForm {
                 head: m.head_oid.clone().unwrap_or_default(),
             });
-    let statuses: Vec<super::StatusRow> = state
-        .services
-        .mr_statuses(&m)
-        .await?
-        .into_iter()
-        .map(Into::into)
-        .collect();
+    let statuses = state.services.mr_statuses(&m).await?;
+    let statuses = super::StatusRow::all(&a.repo, statuses);
     let plan = super::work_orders::plan_panel(state, &a, &m, &statuses).await?;
     let status = if errors.is_empty() {
         StatusCode::OK
@@ -3888,10 +3883,8 @@ async fn change(
         .statuses_of_commits(&m, std::slice::from_ref(&shown.commit_oid))
         .await?
         .remove(&shown.commit_oid)
-        .unwrap_or_default()
-        .into_iter()
-        .map(Into::into)
-        .collect();
+        .unwrap_or_default();
+    let statuses = super::StatusRow::all(&a.repo, statuses);
     let shown_current = change.state != "removed"
         && change
             .versions

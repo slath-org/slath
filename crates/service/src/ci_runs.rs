@@ -17,7 +17,7 @@ use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
 use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
-use slath_db::statuses::CiStatus;
+use slath_db::statuses::{CiStatus, StatusRun};
 use slath_db::worker::JobError;
 use slath_git::args::RepoPath;
 use slath_git::browse::{self, PathObject};
@@ -389,7 +389,8 @@ impl Services {
         .map_err(ServiceError::internal)?;
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
-        self.announce(trigger.repo.id, trigger.commit.as_str(), &reported)
+        let commit = trigger.commit.as_str();
+        self.announce(trigger.repo.id, (number, commit), &reported)
             .await?;
         Ok(Some(number))
     }
@@ -511,7 +512,8 @@ impl Services {
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
-        self.announce(run.repo_id, &run.commit_oid, &reported).await
+        self.announce(run.repo_id, (run.number, &run.commit_oid), &reported)
+            .await
     }
 
     /// Wakes runs that would stay open forever, since the job that was to
@@ -532,8 +534,13 @@ impl Services {
         Ok(stuck.len())
     }
 
-    /// Tells those who wait for statuses about new ones.
-    async fn announce(&self, repo: RepoId, commit: &str, statuses: &[CiStatus]) -> Result<()> {
+    /// Tells those who wait for statuses about new ones of a run.
+    async fn announce(
+        &self,
+        repo: RepoId,
+        (number, commit): (i32, &str),
+        statuses: &[CiStatus],
+    ) -> Result<()> {
         if statuses.is_empty() {
             return Ok(());
         }
@@ -544,13 +551,11 @@ impl Services {
         let Some(repo) = slath_db::repos::get(&self.pool, repo).await? else {
             return Ok(());
         };
-        let api_url = format!(
-            "{}/api/v1/repos/{}/{}/commits/{commit}/statuses",
-            self.web_base(),
-            repo.namespace,
-            repo.name
-        );
+        let (web, name) = (self.web_base(), format!("{}/{}", repo.namespace, repo.name));
+        let api_url = format!("{web}/api/v1/repos/{name}/commits/{commit}/statuses");
         for status in statuses {
+            let job = status.job.clone();
+            let run = StatusRun { number, job };
             let object = serde_json::json!({"status": {
                 "commit": commit,
                 "context": status.context,
@@ -558,7 +563,7 @@ impl Services {
                 "description": status.description,
                 "untrusted_content": true,
                 "origin": "bot",
-                "target_url": null,
+                "target_url": format!("{web}/{name}{}", run.path()),
                 "annotations": [],
                 "api_url": api_url,
             }});
@@ -689,6 +694,7 @@ fn problem(context: String, why: &str) -> CiStatus {
     }
     CiStatus {
         context,
+        job: None,
         state: "error".to_owned(),
         description: Some(description),
     }

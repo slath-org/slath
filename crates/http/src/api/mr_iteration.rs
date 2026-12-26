@@ -12,7 +12,7 @@ use super::ApiSubject;
 use super::merge_requests::MergeabilityBody;
 use super::mr_revisions::RevisionBody;
 use super::mr_threads::ThreadBody;
-use super::statuses::CommitStatus;
+use super::statuses::{CommitStatus, linked};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -158,7 +158,7 @@ pub async fn get_iteration(
             text: d.text,
             too_large: d.too_large,
         }),
-        failing_checks: it.failing_checks.into_iter().map(Into::into).collect(),
+        failing_checks: linked(&state, (&ns, &repo), it.failing_checks),
         threads: it.threads.into_iter().map(Into::into).collect(),
         mergeability: it.mergeability.into(),
         work_order: it.work_order.map(Into::into),

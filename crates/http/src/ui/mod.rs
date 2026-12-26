@@ -490,6 +490,8 @@ pub struct StatusRow {
     pub tone: &'static str,
     pub reporter: Who,
     pub description: Option<String>,
+    /// The page of the job of Slath's own CI that reported it.
+    pub job: Option<String>,
     pub url: Option<String>,
     pub time: Time,
 }
@@ -506,8 +508,14 @@ impl From<&slath_db::statuses::Status> for Who {
     }
 }
 
-impl From<slath_db::statuses::Status> for StatusRow {
-    fn from(s: slath_db::statuses::Status) -> Self {
+impl StatusRow {
+    /// Statuses of a commit of the repository.
+    pub fn all(repo: &slath_db::repos::Repo, list: Vec<slath_db::statuses::Status>) -> Vec<Self> {
+        let base = format!("/{}/{}", repo.namespace, repo.name);
+        list.into_iter().map(|s| Self::new(s, &base)).collect()
+    }
+
+    fn new(s: slath_db::statuses::Status, base: &str) -> Self {
         Self {
             tone: match s.state.as_str() {
                 "success" => "done",
@@ -518,6 +526,7 @@ impl From<slath_db::statuses::Status> for StatusRow {
             context: s.context,
             state: s.state,
             description: s.description,
+            job: s.run.map(|run| format!("{base}{}", run.path())),
             url: s.target_url,
             time: s.created_at.into(),
         }

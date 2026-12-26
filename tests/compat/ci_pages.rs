@@ -173,6 +173,37 @@ fn conf_ci_04_pages_of_runs_do_not_exist_for_others() {
 }
 
 #[test]
+fn conf_ci_04_a_check_leads_to_its_job() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    push(&w, &git, &tmp.path().join("work"), WORKFLOW);
+    let commit = w.s.db.query_one("SELECT commit_oid FROM workflow_runs");
+    let mut carol = w.s.login("carol", PASSWORD);
+    let page = format!("/alice/demo/commit/{commit}");
+    let link = format!("<a href=\"{JOB}\">ci/Checks/a</a>");
+    let mut statuses = || {
+        let page = carol.get(&page).body;
+        let path = format!("/commits/{commit}/statuses");
+        let listed = w.api(&w.carol, "GET", &path, None).json();
+        (page.contains(&link), listed[0].clone())
+    };
+    let (is_linked, status) = statuses();
+    assert!(is_linked, "{status}");
+    assert_eq!(status["run"], json!({"number": 1, "job": "a"}));
+    let url = status["target_url"].as_str().unwrap();
+    assert!(url.starts_with("http") && url.ends_with(JOB), "{url}");
+    // The check stays when its run is removed, without a link into nothing.
+    w.s.db.execute("DELETE FROM workflow_runs");
+    let (is_linked, status) = statuses();
+    assert!(!is_linked);
+    assert_eq!(status["state"], "pending");
+    assert_eq!(
+        (&status["run"], &status["target_url"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[test]
 fn conf_ci_04_a_run_is_cancelled_on_its_page() {
     let w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
