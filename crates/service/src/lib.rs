@@ -27,6 +27,7 @@ pub mod change_briefs;
 pub mod change_sources;
 mod check_scope;
 mod ci_approvals;
+pub mod ci_artifacts;
 pub mod ci_dispatch;
 mod ci_job_groups;
 pub mod ci_logs;
@@ -151,6 +152,7 @@ pub struct Services {
     pub webauthn: Option<Arc<webauthn_rs::prelude::Webauthn>>,
     /// Attachments and avatars.
     pub blobs: blobs::LocalBlobStore,
+    pub(crate) artifacts: blobs::LocalBlobStore,
     /// Signs unsubscribe links in notification emails.
     pub unsubscribe_keys: Arc<Csrf>,
     /// OpenID provider metadata.
@@ -288,6 +290,7 @@ impl Services {
             bgmigrations::OnlyRebased::new(config.storage.data_dir.clone(), runner.clone()),
         );
         let blobs = blobs::LocalBlobStore::new(&config.storage.data_dir);
+        let artifacts = blobs::LocalBlobStore::for_artifacts(&config.storage.data_dir);
         // Loading the configuration already checked the operator's rules.
         let scan_rules = Arc::new(
             config
@@ -318,6 +321,7 @@ impl Services {
             maintenance: Arc::default(),
             webauthn,
             blobs,
+            artifacts,
             reference_limiter: Arc::default(),
             bot_push_limiter: Arc::default(),
             oidc_cache: Arc::default(),

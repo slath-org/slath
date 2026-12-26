@@ -77,6 +77,15 @@ impl LocalBlobStore {
         }
     }
 
+    /// The one for what CI jobs keep. Backups don't have it, and what
+    /// nobody needs anymore goes at once.
+    #[must_use]
+    pub fn for_artifacts(data_dir: &Path) -> Self {
+        Self {
+            root: data_dir.join("ci").join("artifacts"),
+        }
+    }
+
     /// Where a blob's file lives. `None` for anything but a SHA-256.
     #[must_use]
     pub fn path(&self, sha256: &str) -> Option<PathBuf> {

@@ -4,16 +4,22 @@
 //! `slath-runner-protocol`, which the runner shares. No account gets in
 //! here, and a runner's credential works nowhere else.
 
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State};
+use axum::body::{Body, HttpBody as _};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderName, HeaderValue, header};
 use axum::middleware::Next;
-use axum::response::Response;
-use axum::routing::post;
+use axum::response::{IntoResponse as _, Response};
+use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::StreamExt as _;
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
-use slath_runner_protocol::{Answer, NextTask, Offer, Register, Registered, Report};
+use slath_runner_protocol::{
+    Answer, Artifact, Artifacts, NextTask, Offer, Register, Registered, Report, Upload,
+};
+use slath_service::ci_artifacts::write_problem;
+use tokio_util::io::ReaderStream;
 
 use crate::AppState;
 use crate::error::AppError;
@@ -87,6 +93,52 @@ async fn report(
     Ok(Json(services.report_task(&runner, &task, report).await?))
 }
 
+async fn artifacts(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+) -> Result<Json<Artifacts>, AppError> {
+    let artifacts = state.services.task_artifacts(&runner, &task).await?;
+    Ok(Json(Artifacts { artifacts }))
+}
+
+async fn upload(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+    Query(upload): Query<Upload>,
+    body: Body,
+) -> Result<Json<Artifact>, AppError> {
+    let services = &state.services;
+    let size = body.size_hint().exact();
+    let size = size.ok_or_else(|| AppError::bad_request("It needs a `Content-Length`."))?;
+    let writer = services.artifact_writer(&runner, &task, &upload, size);
+    let mut writer = writer.await?;
+    let mut parts = body.into_data_stream();
+    while let Some(part) = parts.next().await {
+        let part = part.map_err(|_| AppError::bad_request("The upload was interrupted."))?;
+        writer.write(&part).await.map_err(write_problem)?;
+    }
+    let content = writer.finish().await.map_err(|e| AppError::internal(&e))?;
+    let stored = services.store_artifact(&runner, &task, &upload, content);
+    Ok(Json(stored.await?))
+}
+
+async fn download(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path((task, artifact)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let found = state.services.task_artifact(&runner, (&task, &artifact));
+    let (file, size) = found.await?;
+    let mut res = Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024)).into_response();
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
+    let any = HeaderValue::from_static("application/octet-stream");
+    headers.insert(header::CONTENT_TYPE, any);
+    Ok(res)
+}
+
 /// The largest report as JSON: its rows, and the outputs, in which each
 /// character may be escaped.
 fn report_limit(limits: &slath_core::config::Limits) -> usize {
@@ -103,6 +155,19 @@ pub fn router(limits: &slath_core::config::Limits) -> Router<AppState> {
             "/api/runner/v1/tasks/{id}/report",
             Access::Runner,
             post(report).layer(DefaultBodyLimit::max(report_limit(limits))),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/artifacts",
+            Access::Runner,
+            // The size is checked before the content is read.
+            get(artifacts)
+                .post(upload)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/artifacts/{artifact}",
+            Access::Runner,
+            get(download),
         )
         .route_layer(axum::middleware::from_fn(known_version))
 }

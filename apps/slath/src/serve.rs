@@ -191,6 +191,11 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                             Ok(_) => {}
                             Err(e) => tracing::warn!(error = %e, "removing old CI runs failed"),
                         }
+                        match svc.purge_ci_artifacts().await {
+                            Ok(n) if n > 0 => tracing::info!(artifacts = n, "removed old CI artifacts"),
+                            Ok(_) => {}
+                            Err(e) => tracing::warn!(error = %e, "removing old CI artifacts failed"),
+                        }
                         if let Err(e) = svc.schedule_maintenance().await {
                             tracing::warn!(error = %e, "scheduling repository maintenance failed");
                         }

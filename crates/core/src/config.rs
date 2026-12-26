@@ -440,6 +440,9 @@ pub struct Limits {
     pub ci_log_bytes: Bytes,
     /// All outputs of one CI job together.
     pub ci_output_bytes: Bytes,
+    /// One artifact of a CI job.
+    pub ci_artifact_bytes: Bytes,
+    pub ci_artifacts_per_run: usize,
     /// The log rows that a runner sends at once.
     pub ci_report_bytes: Bytes,
     /// How long a runner's request for a job waits until there is one.
@@ -589,6 +592,8 @@ impl Default for Limits {
             ci_input_chars: 65_535,
             ci_log_bytes: Bytes(64 * 1024 * 1024),
             ci_output_bytes: Bytes(1024 * 1024),
+            ci_artifact_bytes: Bytes(1024 * MIB),
+            ci_artifacts_per_run: 500,
             ci_report_bytes: Bytes(1024 * 1024),
             ci_task_wait: Dur::secs(30),
             ci_values_per_owner: 100,
@@ -665,6 +670,10 @@ pub struct Ci {
     pub task_idle_timeout: Dur,
     #[serde(default = "default_ci_artifacts")]
     pub max_artifact_bytes_per_repo: Bytes,
+    /// The longest that artifacts are kept, and how long if the workflow
+    /// doesn't say it.
+    #[serde(default = "default_ci_artifact_retention")]
+    pub artifact_retention_days: u32,
     #[serde(default = "default_ci_retention")]
     pub run_retention_days: u32,
     /// Inputs that an action runs as a script, by action (`owner/name`).
@@ -686,6 +695,10 @@ const fn default_ci_artifacts() -> Bytes {
     Bytes(2 * 1024 * 1024 * 1024)
 }
 
+const fn default_ci_artifact_retention() -> u32 {
+    30
+}
+
 const fn default_ci_retention() -> u32 {
     90
 }
@@ -697,6 +710,7 @@ impl Default for Ci {
             max_concurrent_per_repo: default_ci_concurrent(),
             task_idle_timeout: default_ci_idle(),
             max_artifact_bytes_per_repo: default_ci_artifacts(),
+            artifact_retention_days: default_ci_artifact_retention(),
             run_retention_days: default_ci_retention(),
             script_inputs: BTreeMap::new(),
         }

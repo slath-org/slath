@@ -50,9 +50,11 @@ pub struct MetadataWarning {
 }
 
 /// An image checked and without its metadata.
-struct CleanImage {
-    bytes: Vec<u8>,
-    animated: bool,
+pub(crate) struct CleanImage {
+    pub bytes: Vec<u8>,
+    pub animated: bool,
+    /// In pixels.
+    pub size: (u32, u32),
     metadata: Vec<image_meta::Metadata>,
 }
 
@@ -82,7 +84,7 @@ fn pixel_count(n: u64) -> String {
 
 /// Strips an image and decodes the result's first frame, which must have
 /// the dimensions the container declares.
-fn clean_image(data: &[u8], max_pixels: u64) -> Result<Option<CleanImage>> {
+pub(crate) fn clean_image(data: &[u8], max_pixels: u64) -> Result<Option<CleanImage>> {
     let Some(s) = image_meta::strip(data).map_err(|_| unreadable())? else {
         return Ok(None);
     };
@@ -128,6 +130,7 @@ fn clean_image(data: &[u8], max_pixels: u64) -> Result<Option<CleanImage>> {
     Ok(Some(CleanImage {
         bytes: s.bytes,
         animated: s.animated,
+        size: (s.width, s.height),
         metadata: s.metadata,
     }))
 }
