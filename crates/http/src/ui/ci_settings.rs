@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What admins set up for CI: runners, and when runs start. A repository,
-//! an organization, and the instance have one page for it.
+//! What admins set up for CI: runners, when runs start, secrets, and
+//! variables. A repository and an organization have one page for it; the
+//! instance only has runners.
 //!
 //! Every change asks for the password again if that was too long ago: jobs
 //! hand secrets to runners, so whoever adds one can read them.
@@ -13,9 +14,11 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
+use slath_core::Secret;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::OrgId;
 use slath_db::ci_settings::{Change, Settings};
+use slath_db::ci_values::{SecretInfo, Variable};
 use slath_db::orgs::NamespaceKind;
 use slath_db::runners::Listed;
 use slath_service::ci_values::ValueOwner;
@@ -24,6 +27,7 @@ use slath_service::runners::{Registration, RunnerChange, RunnerScope};
 use slath_service::{FieldError, ServiceError};
 
 use super::repos::RepoHeader;
+use super::settings::error_for;
 use super::{PageCtx, Time, render};
 use crate::AppState;
 use crate::auth::{MaybeSession, Sudo};
@@ -43,6 +47,14 @@ impl Place {
             Self::Repo(a) => RunnerScope::Repo(&a.repo.namespace, &a.repo.name),
             Self::Org { id, .. } => RunnerScope::Org(*id),
             Self::Instance => RunnerScope::Instance,
+        }
+    }
+
+    fn values(&self) -> Option<ValueOwner<'_>> {
+        match self {
+            Self::Repo(a) => Some(ValueOwner::Repo(&a.repo.namespace, &a.repo.name)),
+            Self::Org { id, .. } => Some(ValueOwner::Org(*id)),
+            Self::Instance => None,
         }
     }
 
@@ -138,12 +150,47 @@ struct NewRunner {
     expires: Time,
 }
 
+struct SecretRow {
+    name: String,
+    updated: Time,
+}
+
+struct VariableRow {
+    name: String,
+    value: String,
+    is_external: bool,
+    updated: Time,
+}
+
+/// A form for a secret or a variable as it was sent, with what's wrong. The
+/// value of a secret never comes back.
+#[derive(Default)]
+struct ValueForm {
+    name: String,
+    value: String,
+    is_external: bool,
+    errors: Vec<FieldError>,
+}
+
+impl ValueForm {
+    fn error(&self, field: &str) -> &str {
+        error_for(&self.errors, field).unwrap_or_default()
+    }
+}
+
+struct Values {
+    secrets: Vec<SecretRow>,
+    variables: Vec<VariableRow>,
+}
+
 /// What came of a form.
 #[derive(Default)]
 struct Outcome {
     message: Option<&'static str>,
     errors: Vec<FieldError>,
     registration: Option<Registration>,
+    secret: ValueForm,
+    variable: ValueForm,
 }
 
 struct CiView {
@@ -157,8 +204,11 @@ struct CiView {
     runners: Vec<RunnerRow>,
     new_runner: Option<NewRunner>,
     rules: Option<Settings>,
+    values: Option<Values>,
     message: Option<&'static str>,
     errors: Vec<FieldError>,
+    secret: ValueForm,
+    variable: ValueForm,
 }
 
 #[derive(Template)]
@@ -194,6 +244,13 @@ async fn view(
     let services = &state.services;
     let runners = services.ci_runners(s, place.runners()).await?;
     let runners = runners.into_iter();
+    let values = match place.values() {
+        Some(owner) => Some(Values {
+            secrets: secret_rows(services.ci_secrets(s, owner).await?),
+            variables: variable_rows(services.ci_variables(s, owner).await?),
+        }),
+        None => None,
+    };
     let rules = match place {
         Place::Repo(a) => Some(
             services
@@ -218,9 +275,30 @@ async fn view(
         runners: runners.map(|r| RunnerRow::new(state, r)).collect(),
         new_runner,
         rules,
+        values,
         message: outcome.message,
         errors: outcome.errors,
+        secret: outcome.secret,
+        variable: outcome.variable,
     })
+}
+
+fn secret_rows(secrets: Vec<SecretInfo>) -> Vec<SecretRow> {
+    let rows = secrets.into_iter().map(|secret| SecretRow {
+        name: secret.name,
+        updated: secret.updated_at.into(),
+    });
+    rows.collect()
+}
+
+fn variable_rows(variables: Vec<Variable>) -> Vec<VariableRow> {
+    let rows = variables.into_iter().map(|variable| VariableRow {
+        name: variable.name,
+        value: variable.value,
+        is_external: variable.expose_to_external,
+        updated: variable.updated_at.into(),
+    });
+    rows.collect()
 }
 
 async fn page(
@@ -232,7 +310,8 @@ async fn page(
 ) -> Result<Response, AppError> {
     let has_token = outcome.registration.is_some();
     let v = view(state, s, &place, outcome).await?;
-    let is_wrong = !v.errors.is_empty();
+    let is_wrong = [&v.errors, &v.secret.errors, &v.variable.errors];
+    let is_wrong = is_wrong.iter().any(|errors| !errors.is_empty());
     let mut res = match place {
         Place::Repo(a) => {
             let header = RepoHeader::load(state, &a, s, "settings").await;
@@ -264,6 +343,10 @@ fn message(status: Option<&str>) -> Option<&'static str> {
         "runner" => "Runner changed.",
         "runner-deleted" => "Runner deleted. It's locked out.",
         "rules" => "Rules saved.",
+        "secret" => "Secret saved.",
+        "secret-deleted" => "Secret deleted.",
+        "variable" => "Variable saved.",
+        "variable-deleted" => "Variable deleted.",
         _ => return None,
     })
 }
@@ -380,6 +463,93 @@ async fn save_rules(
     }
 }
 
+/// A secret, or a variable.
+#[derive(Deserialize)]
+struct ValueSent {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    value: String,
+    external: Option<String>,
+}
+
+async fn save_secret(
+    state: &AppState,
+    ctx: PageCtx,
+    s: &Subject,
+    place: Place,
+    sent: ValueSent,
+) -> Result<Response, AppError> {
+    let owner = place.values().ok_or_else(AppError::not_found)?;
+    let (name, value) = (sent.name.trim(), Secret::new(sent.value));
+    match state.services.set_ci_secret(s, owner, name, &value).await {
+        Ok(()) => Ok(back(&place, "secret")),
+        Err(ServiceError::Invalid(errors)) => {
+            let secret = ValueForm {
+                name: sent.name,
+                errors,
+                ..ValueForm::default()
+            };
+            let outcome = Outcome {
+                secret,
+                ..Outcome::default()
+            };
+            page(state, ctx, s, place, outcome).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn save_variable(
+    state: &AppState,
+    ctx: PageCtx,
+    s: &Subject,
+    place: Place,
+    sent: ValueSent,
+) -> Result<Response, AppError> {
+    let owner = place.values().ok_or_else(AppError::not_found)?;
+    let variable = (sent.name.trim(), &*sent.value, sent.external.is_some());
+    match state.services.set_ci_variable(s, owner, variable).await {
+        Ok(()) => Ok(back(&place, "variable")),
+        Err(ServiceError::Invalid(errors)) => {
+            let variable = ValueForm {
+                is_external: sent.external.is_some(),
+                name: sent.name,
+                value: sent.value,
+                errors,
+            };
+            let outcome = Outcome {
+                variable,
+                ..Outcome::default()
+            };
+            page(state, ctx, s, place, outcome).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn delete_value(
+    state: &AppState,
+    s: &Subject,
+    place: Place,
+    (kind, name): (&str, &str),
+) -> Result<Response, AppError> {
+    let owner = place.values().ok_or_else(AppError::not_found)?;
+    let services = &state.services;
+    let status = match kind {
+        "secrets" => {
+            services.delete_ci_secret(s, owner, name).await?;
+            "secret-deleted"
+        }
+        "variables" => {
+            services.delete_ci_variable(s, owner, name).await?;
+            "variable-deleted"
+        }
+        _ => return Err(AppError::not_found()),
+    };
+    Ok(back(&place, status))
+}
+
 type RepoAt = Path<(String, String)>;
 
 async fn repo_page(
@@ -415,6 +585,40 @@ async fn repo_change_runner(
     change_runner(&state, ctx, &s.subject, (place, &id), &form).await
 }
 
+async fn repo_save_value(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    Sudo(s): Sudo,
+    Path((ns, repo, kind)): Path<(String, String, String)>,
+    Form(sent): Form<ValueSent>,
+) -> Result<Response, AppError> {
+    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
+    save_value(&state, ctx, &s.subject, (place, &kind), sent).await
+}
+
+async fn repo_delete_value(
+    State(state): State<AppState>,
+    Sudo(s): Sudo,
+    Path((ns, repo, kind, name)): Path<(String, String, String, String)>,
+) -> Result<Response, AppError> {
+    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
+    delete_value(&state, &s.subject, place, (&kind, &name)).await
+}
+
+async fn save_value(
+    state: &AppState,
+    ctx: PageCtx,
+    s: &Subject,
+    (place, kind): (Place, &str),
+    sent: ValueSent,
+) -> Result<Response, AppError> {
+    match kind {
+        "secrets" => save_secret(state, ctx, s, place, sent).await,
+        "variables" => save_variable(state, ctx, s, place, sent).await,
+        _ => Err(AppError::not_found()),
+    }
+}
+
 async fn org_page(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -446,6 +650,26 @@ async fn org_change_runner(
 ) -> Result<Response, AppError> {
     let place = org_place(&state, &s.subject, &org).await?;
     change_runner(&state, ctx, &s.subject, (place, &id), &form).await
+}
+
+async fn org_save_value(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    Sudo(s): Sudo,
+    Path((org, kind)): Path<(String, String)>,
+    Form(sent): Form<ValueSent>,
+) -> Result<Response, AppError> {
+    let place = org_place(&state, &s.subject, &org).await?;
+    save_value(&state, ctx, &s.subject, (place, &kind), sent).await
+}
+
+async fn org_delete_value(
+    State(state): State<AppState>,
+    Sudo(s): Sudo,
+    Path((org, kind, name)): Path<(String, String, String)>,
+) -> Result<Response, AppError> {
+    let place = org_place(&state, &s.subject, &org).await?;
+    delete_value(&state, &s.subject, place, (&kind, &name)).await
 }
 
 async fn instance_page(
@@ -498,12 +722,28 @@ pub fn router() -> Router<AppState> {
             resource,
             post(repo_change_runner),
         )
+        .route_as(
+            "/{ns}/{repo}/settings/ci/values/{kind}",
+            resource,
+            post(repo_save_value),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/ci/values/{kind}/{name}/delete",
+            resource,
+            post(repo_delete_value),
+        )
         .route_as("/{org}/-/ci", resource, get(org_page))
         .route_as("/{org}/-/ci/runners", resource, post(org_add_runner))
         .route_as(
             "/{org}/-/ci/runners/{id}",
             resource,
             post(org_change_runner),
+        )
+        .route_as("/{org}/-/ci/values/{kind}", resource, post(org_save_value))
+        .route_as(
+            "/{org}/-/ci/values/{kind}/{name}/delete",
+            resource,
+            post(org_delete_value),
         )
         .route_as("/-/admin/ci", admin, get(instance_page))
         .route_as("/-/admin/ci/runners", admin, post(instance_add_runner))

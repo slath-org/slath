@@ -68,6 +68,7 @@ fn concrete(template: &str, missing: bool, head: &str) -> String {
                 "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6".to_owned()
             }
             "{what}" => "labels".to_owned(),
+            "{kind}" => "secrets".to_owned(),
             "{file}" => "alice.svg".to_owned(),
             "{job}" => "build".to_owned(),
             "{hash}" => "0".to_owned(),

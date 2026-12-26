@@ -24,3 +24,6 @@
 </form>
 </section>
 {%- endif %}
+{%- if let Some(values) = v.values.as_ref() %}
+{% include "ci/values.html" %}
+{%- endif %}

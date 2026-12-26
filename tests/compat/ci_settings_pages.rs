@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The pages on which admins set up CI: runners, and what runs by itself.
+//! The pages on which admins set up CI: runners, what runs by itself,
+//! secrets, and variables.
 
 use serde_json::{Value, json};
 use slath_tests::http::{Client, Resp, submit};
@@ -12,6 +13,7 @@ use crate::work_orders::World;
 
 const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
 const PAGE: &str = "/alice/demo/settings/ci";
+const SECRET: &str = "hunter2 & <co>";
 
 fn get(c: &mut Client, path: &str) -> String {
     let r = c.get(path);
@@ -125,6 +127,47 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
 }
 
 #[test]
+fn conf_ci_03_admins_set_secrets_and_variables_on_a_page() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    let (secrets, variables) = ("/values/secrets", "/values/variables");
+    send(
+        &mut alice,
+        PAGE,
+        secrets,
+        &[("name", " KEY "), ("value", SECRET)],
+    );
+    let page = get(&mut alice, PAGE);
+    assert!(page.contains("<code>KEY</code>"), "{page}");
+    assert!(!page.contains("hunter2"));
+    // A mistake keeps the name, and forgets the value.
+    let wrong = [("name", "lower"), ("value", SECRET)];
+    let r = submit(&mut alice, PAGE, &format!("{PAGE}{secrets}"), &wrong);
+    assert_eq!(r.status, 422);
+    assert!(r.body.contains("id=\"secret-name-error\""), "{}", r.body);
+    assert!(r.body.contains("value=\"lower\""));
+    assert!(!r.body.contains("hunter2"));
+
+    let fields = [("name", "PLACE"), ("value", "<here>"), ("external", "on")];
+    send(&mut alice, PAGE, variables, &fields);
+    let page = get(&mut alice, PAGE);
+    assert!(page.contains("&#60;here&#62;"), "{page}");
+    assert!(page.contains("also for runs from outside"));
+    let wrong = [("name", "SLATH_X"), ("value", "keep me")];
+    let r = submit(&mut alice, PAGE, &format!("{PAGE}{variables}"), &wrong);
+    assert_eq!(r.status, 422);
+    assert!(r.body.contains("id=\"variable-name-error\"") && r.body.contains("keep me"));
+
+    send(&mut alice, PAGE, "/values/secrets/KEY/delete", &[]);
+    send(&mut alice, PAGE, "/values/variables/PLACE/delete", &[]);
+    let count =
+        "SELECT ((SELECT count(*) FROM ci_secrets) + (SELECT count(*) FROM ci_variables))::text";
+    assert_eq!(w.s.db.query_one(count), "0");
+    let r = submit(&mut alice, PAGE, &format!("{PAGE}/values/others"), &fields);
+    assert_eq!(r.status, 404);
+}
+
+#[test]
 fn conf_ci_03_admins_say_what_runs_by_itself_on_a_page() {
     let w = World::start_with(CONFIG);
     let mut alice = w.s.login("alice", PASSWORD);
@@ -153,6 +196,10 @@ fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
     let r = submit(&mut alice, "/-/orgs/new", "/-/orgs", &fields);
     assert_eq!(r.status, 303);
     let page = "/acme/-/ci";
+    let fields = [("name", "KEY"), ("value", SECRET)];
+    send(&mut alice, page, "/values/secrets", &fields);
+    let of = "SELECT count(*)::text FROM ci_secrets WHERE org_id IS NOT NULL";
+    assert_eq!(w.s.db.query_one(of), "1");
     let join = |c: &mut Client, page: &str| {
         let r = submit(c, page, &format!("{page}/runners"), &[]);
         let r = call(&w.s, "/api/runner/v1/register", None, &runner(&token(&r)));
@@ -172,6 +219,7 @@ fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
     assert_eq!(next(&w.s, &credential), Value::Null);
     let shown = get(&mut root, page);
     assert!(shown.contains("build-1"), "{shown}");
+    assert!(!shown.contains("Secrets"));
     assert_eq!(bob.get(page).status, 404);
     let scopes = "SELECT string_agg(coalesce(org_id::text, 'all'), ' ') FROM runners
         WHERE org_id IS NULL";
@@ -186,8 +234,11 @@ fn conf_ci_03_changes_ask_for_the_password_again() {
     w.s.db.execute("UPDATE sessions SET sudo_until = NULL");
     // Looking at it is no change.
     get(&mut alice, PAGE);
+    let value = [("name", "KEY"), ("value", SECRET)];
     for (rest, fields) in [
         ("/runners", &[][..]),
+        ("/values/secrets", &value),
+        ("/values/variables", &value),
         ("", &[("auto_approve", "none"), ("bots", "on")]),
     ] {
         let r = submit(&mut alice, PAGE, &format!("{PAGE}{rest}"), fields);
@@ -196,7 +247,8 @@ fn conf_ci_03_changes_ask_for_the_password_again() {
         assert!(to.starts_with("/-/sudo"), "{rest}: {to}");
         assert!(!r.body.contains("slath_reg_"));
     }
-    let nothing = "SELECT ((SELECT count(*) FROM runner_registrations)
+    let nothing = "SELECT ((SELECT count(*) FROM ci_secrets) + (SELECT count(*) FROM ci_variables)
+        + (SELECT count(*) FROM runner_registrations)
         + (SELECT count(*) FROM repositories WHERE trust_bot_runs))::text";
     assert_eq!(w.s.db.query_one(nothing), "0");
 }

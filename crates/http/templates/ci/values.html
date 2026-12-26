@@ -1,0 +1,58 @@
+<section class="section" aria-labelledby="secrets-heading">
+<h2 id="secrets-heading">Secrets</h2>
+<div class="stack-groups">
+<p class="text-secondary">Jobs read them as <code>{% raw %}${{ secrets.NAME }}{% endraw %}</code>. Nobody can look them up here again, and runs of people without write access never get one.{% if v.what == "organization" %} Everyone who can push to one of the organization's repositories can use them.{% endif %}</p>
+{%- if !values.secrets.is_empty() %}
+<ul class="item-list">
+{%- for s in values.secrets %}
+<li class="item-row">
+  <span class="item-state text-secondary">{% call m::icon(ctx, "key-round") %}{% endcall %}</span>
+  <div class="item-main"><span class="item-title"><code>{{ s.name }}</code></span><p class="item-meta text-secondary">Set {% call c::time(s.updated) %}{% endcall %}</p></div>
+  <form method="post" action="{{ v.base }}/values/secrets/{{ s.name }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Delete<span class="visually-hidden"> {{ s.name }}</span></button></form>
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- call d::disclosure(ctx, "Set a secret", !v.secret.errors.is_empty()) %}
+<form method="post" action="{{ v.base }}/values/secrets" class="form-layout" aria-label="Set a secret" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("secret-name", "Name", "Capital letters, digits, and _. One with this name is replaced.", v.secret.error("name")) %}
+  <input id="secret-name" name="name" type="text" value="{{ v.secret.name }}" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64"{% call f::described("secret-name", "x", v.secret.error("name")) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::field("secret-value", "Value", "", v.secret.error("value")) %}
+  <textarea id="secret-value" name="value" rows="3" required autocomplete="off" autocapitalize="none" spellcheck="false"{% call f::described("secret-value", "", v.secret.error("value")) %}{% endcall %}></textarea>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> secret</span></button>{% endcall %}
+</form>
+{%- endcall %}
+</div>
+</section>
+<section class="section" aria-labelledby="variables-heading">
+<h2 id="variables-heading">Variables</h2>
+<div class="stack-groups">
+<p class="text-secondary">For values that aren't secret. Jobs read them as <code>{% raw %}${{ vars.NAME }}{% endraw %}</code>, and can print them.</p>
+{%- if !values.variables.is_empty() %}
+<ul class="item-list">
+{%- for x in values.variables %}
+<li class="item-row">
+  <div class="item-main"><span class="item-title"><code>{{ x.name }}</code></span><p class="item-meta text-secondary"><code>{% call c::cut(x.value) %}{% endcall %}</code>{% if x.is_external %} · also for runs from outside{% endif %} · set {% call c::time(x.updated) %}{% endcall %}</p></div>
+  <form method="post" action="{{ v.base }}/values/variables/{{ x.name }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Delete<span class="visually-hidden"> {{ x.name }}</span></button></form>
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- call d::disclosure(ctx, "Set a variable", !v.variable.errors.is_empty()) %}
+<form method="post" action="{{ v.base }}/values/variables" class="form-layout" aria-label="Set a variable" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("variable-name", "Name", "Capital letters, digits, and _. One with this name is replaced.", v.variable.error("name")) %}
+  <input id="variable-name" name="name" type="text" value="{{ v.variable.name }}" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64"{% call f::described("variable-name", "x", v.variable.error("name")) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::field("variable-value", "Value", "", v.variable.error("value")) %}
+  <input id="variable-value" name="value" type="text" value="{{ v.variable.value }}" autocomplete="off" autocapitalize="none" spellcheck="false"{% call f::described("variable-value", "", v.variable.error("value")) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::option("checkbox", "variable-external", "external", "on", "Also for runs of people without write access", v.variable.is_external) %}{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> variable</span></button>{% endcall %}
+</form>
+{%- endcall %}
+</div>
+</section>
