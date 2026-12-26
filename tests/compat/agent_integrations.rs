@@ -569,17 +569,13 @@ impl Setup {
                     stderr(&out)
                 );
             }
-            let plans = self
-                .w
-                .api(
-                    &self.w.bob,
-                    "GET",
-                    &format!("/work-orders/{order}/plans"),
-                    None,
-                )
-                .json();
-            let list = plans.get("items").unwrap_or(&plans);
-            if list.as_array().is_some_and(|p| !p.is_empty()) {
+            // The plan itself is there a moment earlier than this event, and
+            // an approval in between would come first in the history.
+            let events = events(&self.w, i32::try_from(order).unwrap());
+            let is_plan = |(action, decision, _): &(String, String, String)| {
+                action.ends_with("/plans") && decision == "allowed"
+            };
+            if events.iter().any(is_plan) {
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(60), "no plan");
