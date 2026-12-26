@@ -6,8 +6,9 @@
 //!
 //! The regular test suite runs it briefly so it keeps working; the nightly
 //! benchmark and `just bench-push` run it longer against a release build
-//! (`SLATH_BIN`). Settings: `SLATH_BENCH_PUSH_CLIENTS` (default 4) and
-//! `SLATH_BENCH_PUSH_SECONDS` (default 3). The report goes to
+//! (`SLATH_BIN`). Settings: `SLATH_BENCH_PUSH_CLIENTS` (default 4),
+//! `SLATH_BENCH_PUSH_SECONDS` (default 3), and `SLATH_BENCH_PUSH_REF_FORMAT`
+//! (`files`, the default, or `reftable`). The report goes to
 //! `target/perf-report/push-throughput.{json,md}`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -60,6 +61,21 @@ fn git_output(git: &GitClient, cwd: &Path, args: &[&str]) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+/// The type of the file system that holds `path`: syncing to one in memory
+/// costs nothing, so its numbers say little about a disk.
+fn file_system(path: &Path) -> Option<String> {
+    let path = path.canonicalize().ok()?;
+    let mounts = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    let mounts = mounts.lines().filter_map(|line| {
+        let mut fields = line.split(' ').skip(1);
+        Some((fields.next()?, fields.next()?))
+    });
+    mounts
+        .filter(|(at, _)| path.starts_with(at))
+        .max_by_key(|(at, _)| at.len())
+        .map(|(_, kind)| kind.to_owned())
 }
 
 /// The value at quantile `q` of sorted `v`.
@@ -117,6 +133,17 @@ fn conf_perf_04_push_throughput_is_measured() {
         "http://git:{token}@{}/alice/bench.git",
         s.base().trim_start_matches("http://")
     );
+    let repo = s.repo_path(&slath_tests::server::TestRepo {
+        namespace: "alice",
+        name: "bench",
+    });
+    let git = GitClient::new();
+    let ref_format = std::env::var("SLATH_BENCH_PUSH_REF_FORMAT");
+    let ref_format = ref_format.unwrap_or_else(|_| "files".to_owned());
+    if ref_format != "files" {
+        let format = format!("--ref-format={ref_format}");
+        git.ok(&repo, &["refs", "migrate", &format]);
+    }
 
     let started = Instant::now();
     let deadline = started + Duration::from_secs(seconds);
@@ -140,7 +167,6 @@ fn conf_perf_04_push_throughput_is_measured() {
     let pushes = times.len();
     let per_second = pushes as f64 / elapsed;
 
-    let git = GitClient::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let report = json!({
         "schema": "slath-push-throughput/1",
@@ -152,6 +178,8 @@ fn conf_perf_04_push_throughput_is_measured() {
         "git": git_output(&git, &root, &["version"]),
         "git_binary": git_bin().display().to_string(),
         "hardware": hardware(),
+        "file_system": file_system(&repo),
+        "ref_format": ref_format,
         "clients": clients,
         "seconds": elapsed,
         "pushes": pushes,
@@ -168,7 +196,7 @@ fn conf_perf_04_push_throughput_is_measured() {
          **{per_second:.2} pushes per second** ({pushes} pushes by {clients} clients in {elapsed:.1} s)\n\n\
          | Push latency | ms |\n| --- | ---: |\n| p50 | {:.0} |\n| p95 | {:.0} |\n| p99 | {:.0} |\n\n\
          | Ran on | |\n| --- | --- |\n| CPU | {} |\n| Logical CPUs | {} |\n| Memory | {} MiB |\n\
-         | Kernel | {} |\n| Git | {} |\n| Slath | {} ({}) |\n",
+         | Kernel | {} |\n| File system | {} |\n| Ref format | {ref_format} |\n| Git | {} |\n| Slath | {} ({}) |\n",
         quantile(&times, 0.50),
         quantile(&times, 0.95),
         quantile(&times, 0.99),
@@ -176,6 +204,7 @@ fn conf_perf_04_push_throughput_is_measured() {
         hw["logical_cpus"],
         hw["memory_mib"],
         hw["kernel"].as_str().unwrap_or("unknown"),
+        report["file_system"].as_str().unwrap_or("unknown"),
         report["git"].as_str().unwrap_or("unknown"),
         env!("CARGO_PKG_VERSION"),
         report["slath"]["commit"]
@@ -195,10 +224,7 @@ fn conf_perf_04_push_throughput_is_measured() {
     // Every push landed: each client's branch is where its last push left it.
     let refs = git_output(
         &git,
-        &s.repo_path(&slath_tests::server::TestRepo {
-            namespace: "alice",
-            name: "bench",
-        }),
+        &repo,
         &["for-each-ref", "--format=%(refname)", "refs/heads/bench/"],
     )
     .unwrap_or_default();

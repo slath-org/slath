@@ -74,8 +74,11 @@ commits to their own branches of one repository over HTTP, as one person,
 against a real server. The test suite runs it for 3 seconds with 4 clients
 so it keeps working; `just bench-push` runs it against a release build
 with 8 clients for 60 seconds (`SLATH_BENCH_PUSH_CLIENTS`,
-`SLATH_BENCH_PUSH_SECONDS`). It writes pushes per second, push latency
-(p50, p95, p99), and the hardware and versions it ran on to
+`SLATH_BENCH_PUSH_SECONDS`). With `SLATH_BENCH_PUSH_REF_FORMAT=reftable`,
+the repository has its refs in Git's newer format. Every push is synced to
+disk, which costs nothing where `/tmp` is in memory: point `TMPDIR` at a
+disk for numbers that mean something. It writes pushes per second, push
+latency (p50, p95, p99), and the hardware and versions it ran on to
 `target/perf-report/push-throughput.json` and `.md`. The nightly workflow
 `.github/workflows/push-benchmark.yml` runs it on the hosted runner, shows
 the Markdown report in the run's summary, and keeps both files as an
