@@ -32,10 +32,10 @@ pub(crate) fn hash(content: &[u8]) -> String {
 }
 
 /// A job that a runner works on.
-struct Work<'a> {
-    w: &'a World,
-    runner: &'a str,
-    task: Value,
+pub(crate) struct Work<'a> {
+    pub(crate) w: &'a World,
+    pub(crate) runner: &'a str,
+    pub(crate) task: Value,
 }
 
 impl Work<'_> {
@@ -51,7 +51,7 @@ impl Work<'_> {
         self.w.s.client().request(method, &path, &headers, body)
     }
 
-    fn keep(&self, name: &str, content: &[u8], more: &[(&str, &str)]) -> Resp {
+    pub(crate) fn keep(&self, name: &str, content: &[u8], more: &[(&str, &str)]) -> Resp {
         let hash = hash(content);
         let mut fields = vec![("name", name), ("sha256", &*hash)];
         // What's given counts.

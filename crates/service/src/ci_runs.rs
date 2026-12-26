@@ -511,10 +511,10 @@ impl Services {
             .collect();
         let arrival = arrive(&others, group.cancel_in_progress);
         for replaced in arrival.replaced {
-            db::finish(tx, replaced, "cancelled", None).await?;
+            db::finish(tx, replaced, "cancelled", Some(SUPERSEDED)).await?;
         }
         if arrival.place == Place::Superseded {
-            db::finish(tx, run.id, "cancelled", None).await?;
+            db::finish(tx, run.id, "cancelled", Some(SUPERSEDED)).await?;
         }
         db::join_group(&mut *tx, run.id, &group.name).await?;
         for stopped in arrival.stopped {
@@ -749,6 +749,9 @@ impl Services {
         Ok(statuses)
     }
 }
+
+/// Why a run was cancelled that nobody has cancelled.
+const SUPERSEDED: &str = "A newer run of the same concurrency group took its place.";
 
 enum Arrived {
     Runs,

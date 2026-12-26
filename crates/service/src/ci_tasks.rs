@@ -30,7 +30,7 @@ const LOOK: Duration = Duration::from_secs(10);
 /// The longest it waits after looking in vain before it looks again.
 const LONGEST_REST: Duration = Duration::from_secs(1);
 
-const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start. ";
+const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start. Run it again to ask for an approval.";
 
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
@@ -115,7 +115,7 @@ impl Services {
             // This takes more connections, so not while others wait for the
             // lock with theirs.
             if next.is_trusted && !trusted.contains(&next.run_id) {
-                if !self.is_still_trusted(next.run_id).await? {
+                if self.still_vouched_by(next.run_id).await?.is_none() {
                     self.refuse_jobs(next.run_id).await?;
                     continue;
                 }

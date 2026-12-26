@@ -26,6 +26,7 @@ pub struct Status {
     pub run: Option<StatusRun>,
     /// Whether a job was skipped although one it needs didn't succeed.
     pub after_failure: bool,
+
     /// Whether the code of a CI job reported it, with the job's token.
     pub is_by_job: bool,
     /// The reporting user or bot.
@@ -173,7 +174,10 @@ pub async fn report_ci(
                  FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s
            WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status
            RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!", j.state,
-               s.status AS "status!""#,
+               s.status AS "status!", CASE WHEN s.status = 'success' AND EXISTS (
+                   SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context
+                     AND e.replaced_in IS NOT NULL AND e.state <> 'success')
+               THEN j.run_attempt END AS passed_on"#,
         run.as_uuid()
     )
     .fetch_all(&mut *conn)
@@ -186,7 +190,10 @@ pub async fn report_ci(
                 (&job.key, job.position),
                 job.has_matrix,
             )),
-            description: (job.state == "cancelled").then(|| "Cancelled".to_owned()),
+            description: match job.passed_on {
+                Some(attempt) => Some(format!("Passed on attempt {attempt}")),
+                None => (job.state == "cancelled").then(|| "Cancelled".to_owned()),
+            },
             state: job.status,
             after_failure: false,
         })
@@ -303,6 +310,7 @@ pub async fn for_commit(
                ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
            LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run
+           
            WHERE s.repo_id = $1 AND s.commit_oid = $2
            ORDER BY s.created_at DESC, s.id DESC"#,
         repo.as_uuid(),
@@ -351,6 +359,7 @@ pub async fn for_commit(
                 job: r.ci_job,
             }),
             after_failure: r.after_failure,
+
             is_by_job: r.is_by_job,
             reporter_id: r.reporter_id.map(UserId::from_uuid),
             reporter: r.reporter,

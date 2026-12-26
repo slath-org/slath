@@ -13404,6 +13404,17 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "attempt",
+            "in": "query",
+            "description": "An earlier attempt of the run; without it, the newest one.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -13557,6 +13568,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "attempt",
+            "in": "query",
+            "description": "An earlier attempt of the run; without it, the newest one.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -13636,6 +13658,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "attempt",
+            "in": "query",
+            "description": "An earlier attempt of the run; without it, the newest one.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
             }
           }
         ],
@@ -13813,6 +13846,17 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "attempt",
+            "in": "query",
+            "description": "Of an earlier attempt of the run; without it, of the newest one.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -13867,6 +13911,115 @@
           {
             "token": [
               "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/runs/{number}/rerun": {
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Runs a CI run that has ended again, as a new attempt: for the same commit,\nwith the same workflow file and inputs, and with the variables and\nsecrets as they are now. Earlier attempts stay. `409` says why it can't,\nfor example if it hasn't ended, or if nothing failed.\nIf someone on whose word it was trusted can't write anymore, it waits for\nan approval.",
+        "operationId": "rerun_run",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RerunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiRunDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
             ]
           }
         ]
@@ -18483,6 +18636,59 @@
           }
         }
       },
+      "CiAttempt": {
+        "type": "object",
+        "description": "One attempt of a run. The first one is what the event started.",
+        "required": [
+          "attempt",
+          "trust",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`failed` or `all`: the jobs that ran again. Missing for the first one."
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who ran it again. Missing for the first one, and if the account was\ndeleted."
+          },
+          "state": {
+            "type": "string",
+            "description": "As that of a run."
+          },
+          "trust": {
+            "type": "string",
+            "description": "`trusted` or `external`."
+          }
+        }
+      },
       "CiCache": {
         "type": "object",
         "description": "An entry of the cache that `actions/cache` saves and restores.",
@@ -18620,6 +18826,7 @@
           "event",
           "trust",
           "state",
+          "attempt",
           "created_at"
         ],
         "properties": {
@@ -18643,6 +18850,11 @@
               "null"
             ],
             "description": "Who approved it; `null` if a setting did, and once that account is\ngone."
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up from 1 each time it runs again."
           },
           "cancel_requested_at": {
             "type": [
@@ -18731,6 +18943,7 @@
           {
             "type": "object",
             "required": [
+              "attempts",
               "jobs",
               "artifacts"
             ],
@@ -18741,6 +18954,13 @@
                   "$ref": "#/components/schemas/CiArtifact"
                 },
                 "description": "What its jobs have kept, by name."
+              },
+              "attempts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CiAttempt"
+                },
+                "description": "All of them, the first one first. The run's state, times, jobs, and\nartifacts are those of the newest one, or of the one asked for."
               },
               "estimate": {
                 "oneOf": [
@@ -18974,9 +19194,15 @@
           "state",
           "steps",
           "log_bytes",
+          "attempt",
           "queued_at"
         ],
         "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The attempt that ran it: an earlier one if it had passed then."
+          },
           "estimate": {
             "oneOf": [
               {
@@ -21364,6 +21590,14 @@
             "type": "boolean"
           }
         }
+      },
+      "JobsAgain": {
+        "type": "string",
+        "description": "Which jobs run again.",
+        "enum": [
+          "failed",
+          "all"
+        ]
       },
       "Label": {
         "type": "object",
@@ -24747,6 +24981,19 @@
             "description": "`met`, `unmet`, or `pending`."
           }
         }
+      },
+      "RerunBody": {
+        "type": "object",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "$ref": "#/components/schemas/JobsAgain",
+            "description": "`failed`: the jobs that didn't pass, and all that need one of them.\nThe others keep their results, outputs, and artifacts. `all`: every\njob."
+          }
+        },
+        "additionalProperties": false
       },
       "RestoreBody": {
         "type": "object",

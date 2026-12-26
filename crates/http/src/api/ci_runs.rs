@@ -9,9 +9,11 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_service::ci_again::Again;
 use slath_service::ci_dispatch::DispatchRequest;
-use slath_service::ci_run_access::{RunDetails, RunQuery, StepInfo, steps_of, task_id};
+use slath_service::ci_run_access::{RunAt, RunDetails, RunQuery, StepInfo, steps_of, task_id};
 use slath_service::ci_times::{Left, Times};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
@@ -54,6 +56,8 @@ pub struct CiRun {
     /// `running`, `success`, `failure`, `cancelled`, or `error` (it
     /// couldn't run).
     pub state: String,
+    /// Counts up from 1 each time it runs again.
+    pub attempt: i32,
     /// Why it couldn't run.
     pub error: Option<String>,
     pub concurrency_group: Option<String>,
@@ -66,6 +70,39 @@ pub struct CiRun {
     pub finished_at: Option<String>,
 }
 
+/// One attempt of a run. The first one is what the event started.
+#[derive(Serialize, ToSchema)]
+pub struct CiAttempt {
+    pub attempt: i32,
+    /// Who ran it again. Missing for the first one, and if the account was
+    /// deleted.
+    pub started_by: Option<String>,
+    /// `failed` or `all`: the jobs that ran again. Missing for the first one.
+    pub jobs: Option<String>,
+    /// `trusted` or `external`.
+    pub trust: String,
+    /// As that of a run.
+    pub state: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+impl From<AttemptInfo> for CiAttempt {
+    fn from(info: AttemptInfo) -> Self {
+        Self {
+            attempt: info.attempt,
+            started_by: info.started_by,
+            jobs: info.jobs,
+            trust: info.trust,
+            state: info.state,
+            created_at: iso(info.created_at),
+            started_at: info.started_at.map(iso),
+            finished_at: info.finished_at.map(iso),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct CiRunPage {
     pub items: Vec<CiRun>,
@@ -76,6 +113,9 @@ pub struct CiRunPage {
 pub struct CiRunDetails {
     #[serde(flatten)]
     pub run: CiRun,
+    /// All of them, the first one first. The run's state, times, jobs, and
+    /// artifacts are those of the newest one, or of the one asked for.
+    pub attempts: Vec<CiAttempt>,
     /// What a run that was started by hand has been given, as text; `null`
     /// for others.
     pub inputs: Option<BTreeMap<String, String>>,
@@ -135,6 +175,8 @@ pub struct CiTask {
     pub steps: Vec<CiStep>,
     /// The size of its log so far, in bytes.
     pub log_bytes: i64,
+    /// The attempt that ran it: an earlier one if it had passed then.
+    pub attempt: i32,
     pub queued_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
@@ -175,6 +217,7 @@ impl From<RunInfo> for CiRun {
             approved_at: run.approved_at.map(iso),
             approved_by: run.approved_by,
             state: run.state,
+            attempt: run.attempt,
             error: run.error,
             concurrency_group: run.concurrency_group,
             cancel_requested_at: run.cancel_requested_at.map(iso),
@@ -228,6 +271,7 @@ impl CiJob {
             steps: steps_of(&task).into_iter().enumerate().map(step).collect(),
             message: task.message,
             log_bytes: task.log_size,
+            attempt: task.run_attempt,
             name: task.name,
             status_context: task.context,
             labels: task.labels,
@@ -255,6 +299,7 @@ impl From<RunDetails> for CiRunDetails {
         Self {
             estimate,
             run: details.run.into(),
+            attempts: details.attempts.into_iter().map(Into::into).collect(),
             inputs: details.inputs,
             jobs: jobs.map(|job| CiJob::new(job, &times, now)).collect(),
             artifacts: details.artifacts.into_iter().map(Into::into).collect(),
@@ -300,16 +345,85 @@ pub async fn list_runs(
 }
 
 /// A CI run with its jobs.
-#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs/{number}", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)),
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs/{number}", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), AttemptQuery),
     responses((status = 200, body = CiRunDetails), (status = 404, body = super::Problem)))]
 pub async fn get_run(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     Path((ns, repo, number)): Path<(String, String, i32)>,
+    Query(q): Query<AttemptQuery>,
 ) -> Result<Json<CiRunDetails>, AppError> {
     let run = state
         .services
-        .ci_run(&s, (&ns, &repo), number.into())
+        .ci_run(&s, (&ns, &repo), q.of(number))
+        .await?;
+    Ok(Json(run.into()))
+}
+
+/// Which attempt of a run something is about.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AttemptQuery {
+    /// An earlier attempt of the run; without it, the newest one.
+    #[param(minimum = 1)]
+    pub attempt: Option<i32>,
+}
+
+impl AttemptQuery {
+    pub(crate) fn of(&self, number: i32) -> RunAt {
+        RunAt {
+            number,
+            attempt: self.attempt,
+        }
+    }
+}
+
+/// Which jobs run again.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum JobsAgain {
+    Failed,
+    All,
+}
+
+impl From<JobsAgain> for Again {
+    fn from(jobs: JobsAgain) -> Self {
+        match jobs {
+            JobsAgain::Failed => Self::Failed,
+            JobsAgain::All => Self::All,
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RerunBody {
+    /// `failed`: the jobs that didn't pass, and all that need one of them.
+    /// The others keep their results, outputs, and artifacts. `all`: every
+    /// job.
+    pub jobs: JobsAgain,
+}
+
+/// Runs a CI run that has ended again, as a new attempt: for the same commit,
+/// with the same workflow file and inputs, and with the variables and
+/// secrets as they are now. Earlier attempts stay. `409` says why it can't,
+/// for example if it hasn't ended, or if nothing failed.
+/// If someone on whose word it was trusted can't write anymore, it waits for
+/// an approval.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/rerun", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = RerunBody,
+    responses((status = 200, body = CiRunDetails), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn rerun_run(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<CiRunDetails>, AppError> {
+    let action = slath_core::authz::Action::CiRerun;
+    let body: RerunBody = super::support::body_for(&state, &s, (&ns, &repo), action, body).await?;
+    let jobs = body.jobs.into();
+    let services = &state.services;
+    let run = services
+        .rerun_ci_run(&s, (&ns, &repo), (number, jobs))
         .await?;
     Ok(Json(run.into()))
 }
@@ -425,6 +539,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/runs/{number}/cancel",
             Access::Resource,
             post(cancel_run),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/runs/{number}/rerun",
+            Access::Resource,
+            post(rerun_run),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/runs/{number}/approve",

@@ -3,6 +3,7 @@
 //! The server's CI logic. Nothing here does IO.
 #![forbid(unsafe_code)]
 
+pub mod again;
 pub mod context;
 pub mod estimate;
 pub mod github;

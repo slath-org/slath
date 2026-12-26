@@ -1043,6 +1043,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "attempt": {
+            "description": "An earlier attempt of the run; without it, the newest one.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
           "ns": {
             "type": "string"
           },
@@ -1071,6 +1077,12 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "attempt": {
+            "description": "Of an earlier attempt of the run; without it, of the newest one.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
           "job": {
             "description": "The `id` of a task in the run, such as `build`, or `test.2` with a matrix.",
             "type": "string"

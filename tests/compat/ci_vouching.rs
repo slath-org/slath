@@ -23,7 +23,8 @@ jobs:
   b: {name: b, needs: a, if: always(), runs-on: linux, steps: [{run: x}]}
 ";
 
-const WHY: &str = "error: Someone who pushed this can't write here anymore, so it didn't start.";
+const WHY: &str = "error: Someone who pushed this can't write here anymore, so it didn't \
+    start. Run it again to ask for an approval.";
 
 /// Pushes a new commit to `branch` with a token.
 fn push(w: &World, git: &GitClient, dir: &Path, token: &str, branch: &str) {

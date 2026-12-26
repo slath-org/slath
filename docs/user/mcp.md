@@ -267,7 +267,7 @@ instance offers from what it uses anyway:
 | `list_threads`, `list_reviews`, `list_merge_request_comments` | Review threads, reviews, and the conversation |
 | `list_statuses` | The checks on a commit |
 | `list_ci_runs` | The CI runs of a repository, by commit, branch, or state |
-| `get_ci_run` | A CI run with its jobs and their steps |
+| `get_ci_run` | A CI run with its jobs and their steps; an earlier attempt with `attempt` |
 | `get_ci_job_log` | The log of a CI job, or only its last lines (`tail`) or one step (`step`) |
 | `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |

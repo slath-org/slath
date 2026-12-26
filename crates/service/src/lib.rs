@@ -28,6 +28,7 @@ pub mod change_briefs;
 pub mod change_sources;
 mod check_scope;
 pub mod ci_actions;
+pub mod ci_again;
 mod ci_approvals;
 pub mod ci_artifacts;
 pub mod ci_caches;

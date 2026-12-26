@@ -443,6 +443,8 @@ pub struct Limits {
     /// One artifact of a CI job.
     pub ci_artifact_bytes: Bytes,
     pub ci_artifacts_per_run: usize,
+    /// How often a run can be started, the first time included.
+    pub ci_attempts_per_run: usize,
     /// One entry of a cache of CI jobs.
     pub ci_cache_bytes: Bytes,
     pub ci_caches_per_repo: usize,
@@ -599,6 +601,7 @@ impl Default for Limits {
             ci_output_bytes: Bytes(1024 * 1024),
             ci_artifact_bytes: Bytes(1024 * MIB),
             ci_artifacts_per_run: 500,
+            ci_attempts_per_run: 20,
             ci_cache_bytes: Bytes(2048 * MIB),
             ci_caches_per_repo: 5000,
             ci_report_bytes: Bytes(1024 * 1024),

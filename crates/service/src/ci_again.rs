@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Runs a CI run again that has ended. It stays the same run, for the same
+//! commit and with the same workflow file, and gets another attempt. The
+//! earlier ones stay to be read, so that nobody hides a failure by trying
+//! until it's gone.
+
+use slath_ci::again::{Job, after_failure};
+use slath_core::authz::{Action, Subject};
+use slath_db::ci_attempts::{self as attempts, NEWEST, NewAttempt};
+use slath_db::ci_runs::{self as db, JobInfo};
+
+use crate::Services;
+use crate::ci_run_access::RunDetails;
+use crate::ci_runs::continue_later;
+use crate::error::{Result, ServiceError};
+use crate::repos::RepoAccess;
+
+/// Which jobs run again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Again {
+    /// Those that didn't pass, and all that need one of them.
+    Failed,
+    All,
+}
+
+impl Again {
+    /// As in the API and the database.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Failed => "failed",
+            Self::All => "all",
+        }
+    }
+}
+
+fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Vec<&'a str> {
+    let jobs = jobs.map(|job| Job {
+        key: &job.key,
+        needs: &job.needs,
+        outcome: job.outcome.as_deref(),
+    });
+    after_failure(&jobs.collect::<Vec<Job<'a>>>())
+}
+
+impl Services {
+    /// How to offer running a run again, the best way first. Just one if all
+    /// of its jobs would run anyway, and none for an earlier attempt.
+    pub fn ways_to_rerun(
+        &self,
+        (a, subject): (&RepoAccess, &Subject),
+        details: &RunDetails,
+    ) -> &'static [Again] {
+        let RunDetails {
+            run,
+            attempts,
+            jobs,
+            ..
+        } = details;
+        let is_newest = attempts
+            .last()
+            .is_none_or(|last| last.attempt == run.attempt);
+        let has_left = usize::try_from(run.attempt)
+            .is_ok_and(|attempt| attempt < self.config.limits.ci_attempts_per_run);
+        let is_possible = self.config.ci.enabled && run.finished_at.is_some() && !jobs.is_empty();
+        if !is_possible || !is_newest || !has_left || !a.can(subject, Action::CiRerun) {
+            return &[];
+        }
+        let failed = failed(jobs.iter().map(|(job, _)| job)).len();
+        if failed == 0 || failed == jobs.len() {
+            &[Again::All]
+        } else {
+            &[Again::Failed, Again::All]
+        }
+    }
+
+    /// Starts another attempt of a run. Whoever does so vouches for nothing:
+    /// a run that isn't trusted anymore, or never was, needs an approval of
+    /// its commit.
+    pub async fn rerun_ci_run(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        (number, which): (i32, Again),
+    ) -> Result<RunDetails> {
+        let a = self.repo_access(subject, ns, repo, Action::CiRerun).await?;
+        let Subject::User { id: by, .. } = subject else {
+            return Err(ServiceError::Unauthenticated);
+        };
+        let refused = |why: String| Err(ServiceError::conflict(why));
+        if !self.config.ci.enabled {
+            return refused("CI is switched off on this instance.".to_owned());
+        }
+        let seen = self.visible_run(subject, a.repo.id, number.into()).await?;
+        // This takes more connections, so not while the run is held.
+        let vouched_by = self.still_vouched_by(seen.id).await?;
+        let is_external = vouched_by.is_none();
+        let is_approved = seen.approved_at.is_some()
+            || slath_db::ci_approvals::of_commit(&self.pool, a.repo.id, &seen.commit_oid)
+                .await?
+                .is_some();
+        let vars = slath_db::ci_values::variables_for(&self.pool, a.repo.id, is_external).await?;
+        let actor = self.ci_actor(Some(*by)).await?;
+
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let run = db::lock(&mut tx, seen.id).await?;
+        let mut run = run.ok_or(ServiceError::NotFound)?;
+        let has_ended = matches!(
+            run.state.as_str(),
+            "success" | "failure" | "cancelled" | "error"
+        );
+        if !has_ended || run.attempt != seen.attempt {
+            return refused("The run hasn't ended yet.".to_owned());
+        }
+        let most = self.config.limits.ci_attempts_per_run;
+        if usize::try_from(run.attempt).unwrap_or(usize::MAX) >= most {
+            return refused(format!(
+                "The run has had {most} attempts, which is the limit. A new commit starts a new run."
+            ));
+        }
+        let jobs = db::job_infos(&mut *tx, run.id, NEWEST).await?;
+        if jobs.is_empty() {
+            return refused(
+                "The workflow file has errors, and it's the same file again.".to_owned(),
+            );
+        }
+        let keys: Vec<String> = match which {
+            Again::Failed => failed(jobs.iter()).into_iter().map(str::to_owned).collect(),
+            Again::All => jobs.into_iter().map(|job| job.key).collect(),
+        };
+        if keys.is_empty() {
+            return refused("No job of the run failed.".to_owned());
+        }
+        // A wrong variable is a reason to run again. The rest stays.
+        if let Some(contexts) = run.contexts.as_object_mut() {
+            let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
+            contexts.insert("vars".to_owned(), serde_json::Value::Object(vars.collect()));
+            if let Some(serde_json::Value::Object(github)) = contexts.get_mut("github") {
+                github.insert("triggering_actor".to_owned(), actor.into());
+            }
+        }
+        let may_run = !is_external || is_approved;
+        let new = NewAttempt {
+            by: *by,
+            jobs: which.name(),
+            keys: &keys,
+            contexts: &run.contexts,
+            vouched_by: vouched_by.as_deref(),
+            state: if may_run {
+                "waiting"
+            } else {
+                "awaiting_approval"
+            },
+        };
+        let attempt = attempts::begin(&mut tx, run.id, &new).await?;
+        if may_run {
+            continue_later(&mut tx, run.id).await?;
+        }
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.ci_news.spread();
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
+        let what = serde_json::json!({
+            "run": number, "attempt": attempt, "jobs": which.name(),
+        });
+        self.audit(subject, "ci.rerun", target, what).await;
+        self.ci_run(subject, (ns, repo), number.into()).await
+    }
+}

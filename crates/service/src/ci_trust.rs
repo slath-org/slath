@@ -54,16 +54,16 @@ impl Services {
         Ok(log.await?)
     }
 
-    /// Whether a run is still trusted: all who vouched for it could do so
-    /// now.
-    pub(crate) async fn is_still_trusted(&self, run: RunId) -> Result<bool> {
+    /// On whose word a run is still trusted: `None` if one of those who
+    /// vouched for it couldn't do so now, or if it never was.
+    pub(crate) async fn still_vouched_by(&self, run: RunId) -> Result<Option<Vec<UserId>>> {
         let Some((repo, people)) = slath_db::ci_tasks::vouched_by(&self.pool, run).await? else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(repo) = slath_db::repos::get(&self.pool, repo).await? else {
-            return Ok(false);
+            return Ok(None);
         };
-        self.can_vouch(&repo, &people).await
+        Ok(self.can_vouch(&repo, &people).await?.then_some(people))
     }
 
     /// Only people who may write now can, and bots if the repository says

@@ -4,7 +4,7 @@
 //! The run lists them.
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::Serialize;
@@ -12,6 +12,7 @@ use slath_db::ci_artifacts::Artifact;
 use slath_service::ci_artifacts::Content;
 use utoipa::ToSchema;
 
+use super::ci_runs::AttemptQuery;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;
@@ -69,31 +70,33 @@ pub async fn download(content: Content, headers: &HeaderMap) -> Result<Response,
 
 /// The content of an artifact: the file itself if it's just one, or a ZIP
 /// file. `Range` gets a part of it.
-#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/artifacts/{name}", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("name" = String, Path)),
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/artifacts/{name}", tag = "ci", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("name" = String, Path), AttemptQuery),
     responses((status = 200, content_type = "application/octet-stream"), (status = 206, content_type = "application/octet-stream"), (status = 404, body = super::Problem), (status = 416, body = super::Problem)))]
 pub async fn get_artifact(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     Path((ns, repo, number, name)): Path<(String, String, i32, String)>,
+    Query(q): Query<AttemptQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let services = &state.services;
-    let content = services.ci_artifact(&s, (&ns, &repo), (number.into(), &name));
+    let content = services.ci_artifact(&s, (&ns, &repo), (q.of(number), &name));
     download(content.await?, &headers).await
 }
 
 /// Deletes an artifact at once, for example since it has a secret in it.
 /// Needs write access.
-#[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/artifacts/{name}", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("name" = String, Path)),
+#[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/runs/{number}/artifacts/{name}", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("name" = String, Path), AttemptQuery),
     responses((status = 204), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
 pub async fn delete_artifact(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo, number, name)): Path<(String, String, i32, String)>,
+    Query(q): Query<AttemptQuery>,
 ) -> Result<StatusCode, AppError> {
     let services = &state.services;
     services
-        .remove_ci_artifact(&s, (&ns, &repo), (number.into(), &name))
+        .remove_ci_artifact(&s, (&ns, &repo), (q.of(number), &name))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

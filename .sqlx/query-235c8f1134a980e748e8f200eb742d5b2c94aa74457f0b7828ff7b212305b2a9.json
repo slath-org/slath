@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           \n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -185,5 +185,5 @@
       false
     ]
   },
-  "hash": "93237a1ecf68c5a325c9dc955d7444726de5bc04655aac66b75f45b651c4a467"
+  "hash": "235c8f1134a980e748e8f200eb742d5b2c94aa74457f0b7828ff7b212305b2a9"
 }

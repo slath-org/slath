@@ -8,6 +8,7 @@ use axum::http::HeaderMap;
 use axum::response::Response;
 use serde::Deserialize;
 use slath_service::ci_logs::LogQuery;
+use slath_service::ci_run_access::RunAt;
 use utoipa::IntoParams;
 
 use super::ApiSubject;
@@ -24,6 +25,9 @@ pub struct CiLogQuery {
     pub step: Option<u32>,
     /// Only the last lines, at most so many.
     pub tail: Option<u64>,
+    /// Of an earlier attempt of the run; without it, of the newest one.
+    #[param(minimum = 1)]
+    pub attempt: Option<i32>,
 }
 
 /// The log of a CI job, as plain text. With `step` and `tail` it's only a
@@ -52,8 +56,12 @@ pub async fn get_job_log(
         after: None,
     };
     let services = &state.services;
+    let run = RunAt {
+        number,
+        attempt: q.attempt,
+    };
     let log = services
-        .ci_log(&s, (&ns, &repo), (number.into(), &job), query)
+        .ci_log(&s, (&ns, &repo), (run, &job), query)
         .await?;
     let log = Served {
         file: log.file,
