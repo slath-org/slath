@@ -12,12 +12,12 @@ use serde::Deserialize;
 use slath_core::authz::Action;
 use slath_db::ci_runs::TaskInfo;
 use slath_service::ci_logs::{LogLines, LogQuery};
-use slath_service::ci_run_access::{StepInfo, steps_of, task_id};
+use slath_service::ci_run_access::{RunAt, StepInfo, steps_of, task_id};
 use slath_service::ci_times::Expected;
 use time::OffsetDateTime;
 
 use super::ci_left;
-use super::ci_runs::{Bar, StateView, TAB, Took, bar, run_href, state_view};
+use super::ci_runs::{Bar, RunLinks, StateView, TAB, Took, bar, state_view};
 use super::repos::RepoHeader;
 use super::{HxRequest, MarkupHtml, PageCtx, render, render_hx};
 use crate::AppState;
@@ -66,6 +66,8 @@ struct JobLive<'a> {
 
 struct JobView {
     href: String,
+    /// `&attempt=1` for an earlier attempt; empty for the newest one.
+    of: String,
     state: StateView,
     message: Option<String>,
     took: Took,
@@ -86,6 +88,8 @@ struct JobPage {
     run_name: String,
     run_number: i32,
     run_href: String,
+    /// The one that ran it, if there are several.
+    attempt: Option<i32>,
     job: JobView,
     /// The rendered lines.
     log: MarkupHtml,
@@ -101,6 +105,8 @@ struct JobQuery {
     step: String,
     /// Only the lines after this one, as rows for the log.
     after: Option<u64>,
+    /// An earlier attempt of the run; without it, the newest one.
+    attempt: Option<i32>,
 }
 
 /// Which step to show, from 0. Without a choice it's the one that failed.
@@ -158,22 +164,29 @@ async fn job(
     let a = services
         .repo_access(&subject, &ns, &repo, Action::RepoRead)
         .await?;
-    let details = services
-        .ci_run(&subject, (&ns, &repo), number.into())
-        .await?;
+    let at = RunAt {
+        number,
+        attempt: q.attempt,
+    };
+    let details = services.ci_run(&subject, (&ns, &repo), at).await?;
     let times = details.times.clone();
     let mut tasks = details.jobs.into_iter().flat_map(|(_, tasks)| tasks);
     let task = tasks.find(|task| task_id(task) == id);
     let task = task.ok_or_else(AppError::not_found)?;
     let steps = steps_of(&task);
     let shown = shown_step(&q.step, &steps);
-    let href = format!("{}/jobs/{id}", run_href(&a, number));
+    let links = RunLinks::new(&a, at);
+    let href = format!("{}/jobs/{id}", links.run);
+    let of = q
+        .attempt
+        .map(|n| format!("&attempt={n}"))
+        .unwrap_or_default();
     let is_over = task.finished_at.is_some();
     let now = OffsetDateTime::now_utc();
     let expected = times.of_job(&task, now);
 
     if hx.partial && q.after.is_none() {
-        let job = job_view((&task, expected), &steps, shown, href, now);
+        let job = job_view((&task, expected), &steps, shown, (href, of), now);
         let live = JobLive {
             ctx: &ctx,
             job: &job,
@@ -187,7 +200,7 @@ async fn job(
         after: q.after,
     };
     let log = services
-        .ci_log_lines(&subject, (&ns, &repo), (number.into(), &id), query)
+        .ci_log_lines(&subject, (&ns, &repo), (at, &id), query)
         .await?;
     let last = log.lines.last().map_or(q.after.unwrap_or(0), |l| l.number);
     let choice = shown.map_or("all".to_owned(), |step| (step + 1).to_string());
@@ -195,27 +208,28 @@ async fn job(
         ctx: &ctx,
         // Those that come later continue a step that has its heading.
         lines: line_views(&log, &steps, shown.is_none() && q.after.is_none()),
-        more: (!is_over).then(|| format!("{href}?step={choice}&after={last}")),
+        more: (!is_over).then(|| format!("{href}?step={choice}&after={last}{of}")),
     };
     if hx.partial {
         return Ok(render_hx(hx, &part, &part));
     }
     let rows = part.render().map_err(|e| AppError::internal(&e))?;
-    let mut text_href = format!("{href}/log.txt");
-    if let Some(step) = shown {
-        text_href.push_str(&format!("?step={}", step + 1));
-    }
+    let text_href = match shown {
+        Some(step) => format!("{href}/log.txt?step={}{of}", step + 1),
+        None => format!("{href}/log.txt{}", links.query),
+    };
     Ok(render(&JobPage {
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
         name: task.name.clone(),
         run_name: details.run.workflow_name,
         run_number: number,
-        run_href: run_href(&a, number),
+        run_href: links.run + &links.query,
+        attempt: (details.attempts.len() > 1).then_some(task.run_attempt),
         is_empty: log.lines.is_empty(),
         left_out: log.left_out,
         // It was escaped by its template.
         log: MarkupHtml::from_markup(rows),
-        job: job_view((&task, expected), &steps, shown, href, now),
+        job: job_view((&task, expected), &steps, shown, (href, of), now),
         text_href,
         ctx,
     }))
@@ -225,7 +239,7 @@ fn job_view(
     (task, expected): (&TaskInfo, Option<Expected>),
     steps: &[StepInfo],
     shown: Option<usize>,
-    href: String,
+    (href, of): (String, String),
     now: OffsetDateTime,
 ) -> JobView {
     // To the end that's expected, so the bars don't shrink meanwhile.
@@ -250,6 +264,7 @@ fn job_view(
     };
     JobView {
         href,
+        of,
         state: state_view(&task.state),
         message: task.message.clone(),
         took: Took::new((task.started_at, task.finished_at), now),

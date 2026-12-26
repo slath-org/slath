@@ -7,7 +7,7 @@ use slath_db::ci_runs::{JobInfo, TaskInfo};
 use slath_service::ci_run_access::task_id;
 use time::OffsetDateTime;
 
-use super::ci_runs::{StateView, Took, state_view};
+use super::ci_runs::{RunLinks, StateView, Took, state_view};
 use super::job_graph::{Cell, Line, columns};
 
 pub(super) struct Graph {
@@ -37,7 +37,7 @@ pub(super) struct Job {
 }
 
 /// Nothing if no job needs another one: the list says all there is then.
-pub(super) fn graph(jobs: &[(JobInfo, Vec<TaskInfo>)], href: &str) -> Option<Graph> {
+pub(super) fn graph(jobs: &[(JobInfo, Vec<TaskInfo>)], links: &RunLinks) -> Option<Graph> {
     let of = |key: &String| jobs.iter().position(|(job, _)| job.key == *key);
     let needs = jobs
         .iter()
@@ -48,7 +48,7 @@ pub(super) fn graph(jobs: &[(JobInfo, Vec<TaskInfo>)], href: &str) -> Option<Gra
     let show = |cell: &Cell| match cell {
         Cell::Job(at) => jobs
             .get(*at)
-            .map(|(job, tasks)| shown(job, tasks, href, now)),
+            .map(|(job, tasks)| shown(job, tasks, links, now)),
         Cell::Pass(_) => None,
     };
     let columns = columns.iter().map(|column| Column {
@@ -69,7 +69,7 @@ fn path(line: &Line) -> String {
     format!("M0 {from}C5 {from} 5 {to} 10 {to}")
 }
 
-fn shown(job: &JobInfo, tasks: &[TaskInfo], href: &str, now: OffsetDateTime) -> Job {
+fn shown(job: &JobInfo, tasks: &[TaskInfo], links: &RunLinks, now: OffsetDateTime) -> Job {
     let has_matrix = tasks.iter().any(|task| task.has_matrix);
     let is_over = |task: &&TaskInfo| task.finished_at.is_some();
     let started = tasks.iter().filter_map(|task| task.started_at).min();
@@ -84,7 +84,7 @@ fn shown(job: &JobInfo, tasks: &[TaskInfo], href: &str, now: OffsetDateTime) -> 
     Job {
         // The row in the list below, which has all of a matrix.
         href: match tasks {
-            [task] => format!("{href}/jobs/{}", task_id(task)),
+            [task] => links.job(&task_id(task)),
             _ => format!("#job-{}", job.key),
         },
         name: match tasks {
@@ -124,6 +124,13 @@ mod tests {
 
     const START: OffsetDateTime = datetime!(2026-12-26 10:00 UTC);
 
+    fn links() -> RunLinks {
+        RunLinks {
+            run: "/a/b/runs/1".to_owned(),
+            query: String::new(),
+        }
+    }
+
     fn job(key: &str, needs: &[&str], outcome: Option<&str>) -> JobInfo {
         JobInfo {
             key: key.to_owned(),
@@ -160,7 +167,7 @@ mod tests {
     fn a_box_says_what_its_jobs_do() {
         let now = START + time::Duration::seconds(100);
         let seen = |outcome: Option<&str>, tasks: &[TaskInfo]| {
-            let job = shown(&job("test", &["build"], outcome), tasks, "/a/b/runs/1", now);
+            let job = shown(&job("test", &["build"], outcome), tasks, &links(), now);
             (job.name, job.href, job.state.word, job.took.text, job.count)
         };
         let test = |state, ran| task("test", 0, state, ran);
@@ -209,7 +216,7 @@ mod tests {
             (job("lint", &[], Some("success")), Vec::new()),
             (job("ship", &["build", "lint"], None), Vec::new()),
         ];
-        let graph = graph(&jobs, "/x").map(|graph| {
+        let graph = graph(&jobs, &links()).map(|graph| {
             let last = graph.columns.last();
             let last = last.and_then(|column| column.cells.first()?.as_ref());
             let needs = last.map(|job| job.needs.clone()).unwrap_or_default();
@@ -222,6 +229,6 @@ mod tests {
         ];
         let expected = (2, lines, ", needs build, lint".to_owned());
         assert_eq!(graph, Some(expected));
-        assert!(super::graph(&jobs[..2], "/x").is_none());
+        assert!(super::graph(&jobs[..2], &links()).is_none());
     }
 }

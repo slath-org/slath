@@ -225,3 +225,45 @@ test("conf_ci_01_the_form_to_run_a_workflow_says_what_is_missing", async ({ page
   await expect(page.getByLabel("channel")).toHaveValue("beta");
   await expectAccessible(page);
 });
+
+test("conf_ci_24_every_attempt_of_a_run_stays_to_be_read", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/again/runs/1");
+  const attempts = page.getByRole("navigation", { name: "Attempts" });
+  await expect(attempts.locator('[aria-current="page"]')).toHaveText("Succeeded: Attempt 2");
+  await expect(page.locator(".run-summary").getByRole("status")).toHaveText("Succeeded");
+  await expect(page.locator(".run-row").first()).toContainText("From attempt 1");
+  await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
+  await expectAccessible(page);
+
+  await tapOrClick(page, attempts.getByRole("link", { name: "Failed: Attempt 1" }));
+  await expect(page.locator(".run-summary").getByRole("status")).toHaveText("Failed");
+  await expect(page.getByRole("button", { name: /again/ })).toHaveCount(0);
+  await expectAccessible(page);
+  await tapOrClick(page, page.locator(".run-row").getByRole("link", { name: "test", exact: true }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("test attempt 1");
+  await expect(page.getByRole("region", { name: "Test" })).toContainText("didn't answer in time");
+  await tapOrClick(page, page.getByRole("link", { name: "All steps" }));
+  await expect(page.getByRole("region", { name: "Log" })).toContainText("didn't answer in time");
+});
+
+test("conf_ci_24_people_run_a_run_again", async ({ page }, info) => {
+  await signIn(page, USERS.alice);
+  // Only what failed, or everything.
+  await page.goto("/alice/ci/runs/1");
+  await expect(page.getByRole("button", { name: "Run failed jobs again" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run all again" })).toBeVisible();
+
+  // Each combination has a run of its own that it may change.
+  const names = info.config.projects.map((project) => project.name);
+  await page.goto(`/alice/again/runs/${2 + names.indexOf(info.project.name)}`);
+  const status = page.locator(".run-summary").getByRole("status");
+  await expect(status).toHaveText("Cancelled");
+  await tapOrClick(page, page.getByRole("button", { name: "Run again" }));
+  await expect(page.getByText("Run again by alice")).toBeVisible();
+  await expect(status).toHaveText(/Waiting|Running/);
+  await expect(page.getByRole("navigation", { name: "Attempts" }).getByRole("link")).not.toHaveCount(0);
+  await tapOrClick(page, page.getByRole("button", { name: "Cancel run" }));
+  await expect(status).toHaveText("Cancelled");
+  await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
+});

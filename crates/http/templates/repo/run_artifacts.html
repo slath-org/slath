@@ -6,7 +6,7 @@
 <li class="item-row" id="artifact-{{ a.id }}">
   <span class="item-state text-secondary">{% call m::icon(ctx, a.icon) %}{% endcall %}</span>
   <div class="item-main">
-    <a class="item-title" href="{{ a.href }}" download="{{ a.file }}"><bdi>{{ a.name }}</bdi></a>
+    <a class="item-title" href="{{ a.href }}{{ a.query }}" download="{{ a.file }}"><bdi>{{ a.name }}</bdi></a>
     <p class="item-meta text-secondary">{% if a.is_archive %}ZIP file{% else %}<bdi>{{ a.file }}</bdi>{% endif %} from <a href="{{ a.job_href }}"><bdi>{{ a.job }}</bdi></a> · expires {% call c::time(a.expires) %}{% endcall %}</p>
     {%- if let Some(p) = a.preview %}
     <a class="run-preview" href="{{ p.href }}"><img src="{{ p.href }}" width="{{ p.width }}" height="{{ p.height }}" alt="{{ a.file }}" loading="lazy" decoding="async"></a>
@@ -18,7 +18,7 @@
   {#- It stays open while the run goes on and this part is replaced. -#}
   <div hx-morph-skip {% call m::hx(ctx.nonce) %}{% endcall %}>
   {%- call d::menu(ctx, label, "trash-2") %}
-  <form method="post" action="{{ a.href }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-quiet menu-item">Delete for good</button></form>
+  <form method="post" action="{{ a.href }}/delete{{ a.query }}"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-quiet menu-item">Delete for good</button></form>
   {%- endcall %}
   </div>
   {%- endif %}

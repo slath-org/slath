@@ -6,7 +6,7 @@
 {%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/runs", "CI runs") %}{% endcall %}{% call m::path_level(ctx, run_href, run_name ~ " #" ~ run_number) %}{% endcall %}{% endcall %}
 <header class="page-head">
   <div class="page-head-row">
-    <h1><bdi>{{ name }}</bdi></h1>
+    <h1><bdi>{{ name }}</bdi>{% if let Some(n) = attempt %} <span class="text-secondary">attempt {{ n }}</span>{% endif %}</h1>
     <div class="page-head-actions"><a class="button" href="{{ text_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>{% call m::icon(ctx, "file") %}{% endcall %}Plain text</a></div>
   </div>
 </header>

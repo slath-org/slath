@@ -3,7 +3,7 @@
 //! What the jobs of a CI run have kept: to download, to look at if it's an
 //! image, and to delete.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
@@ -13,8 +13,10 @@ use slath_service::attachments::percent_encode;
 use uuid::Uuid;
 
 use super::Time;
+use super::ci_runs::RunLinks;
 use crate::AppState;
 use crate::api::ci_artifacts::{download, saved_as};
+use crate::api::ci_runs::AttemptQuery;
 use crate::auth::{MaybeSession, RequireSession};
 use crate::error::AppError;
 use crate::ranges::Served;
@@ -31,12 +33,12 @@ pub(super) struct Preview {
 const HIGHEST: i32 = 192;
 
 impl Preview {
-    fn new(picture: &Picture, artifact: &str) -> Self {
+    fn new(picture: &Picture, (artifact, query): (&str, &str)) -> Self {
         let height = picture.height.clamp(1, HIGHEST);
         let width = i64::from(picture.width) * i64::from(height);
         let width = width / i64::from(picture.height.max(1));
         Self {
-            href: format!("{artifact}/preview"),
+            href: format!("{artifact}/preview{query}"),
             width: i32::try_from(width).unwrap_or(i32::MAX).max(1),
             height,
         }
@@ -50,7 +52,9 @@ pub(super) struct ArtifactRow {
     pub file: String,
     pub is_archive: bool,
     pub icon: &'static str,
+    /// Without the query, which says of which attempt it is.
     pub href: String,
+    pub query: String,
     pub preview: Option<Preview>,
     pub size: String,
     pub job: String,
@@ -59,8 +63,8 @@ pub(super) struct ArtifactRow {
 }
 
 impl ArtifactRow {
-    /// `run` is the address of the run.
-    pub(super) fn new(artifact: Artifact, run: &str) -> Self {
+    pub(super) fn new(artifact: Artifact, links: &RunLinks) -> Self {
+        let RunLinks { run, query } = links;
         let href = format!("{run}/artifacts/{}", percent_encode(&artifact.name));
         Self {
             id: artifact.id,
@@ -73,11 +77,12 @@ impl ArtifactRow {
             },
             preview: artifact
                 .preview
-                .map(|picture| Preview::new(&picture, &href)),
+                .map(|picture| Preview::new(&picture, (&href, query))),
             href,
+            query: query.clone(),
             size: size(artifact.size),
             name: artifact.name,
-            job_href: format!("{run}/jobs/{}", percent_encode(&artifact.job)),
+            job_href: links.job(&percent_encode(&artifact.job)),
             job: artifact.job,
             expires: artifact.expires_at.into(),
         }
@@ -110,11 +115,12 @@ async fn get(
     State(state): State<AppState>,
     session: MaybeSession,
     Path((ns, repo, number, name)): At,
+    Query(q): Query<AttemptQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let services = &state.services;
-    let content = services.ci_artifact(&subject, (&ns, &repo), (number.into(), &name));
+    let content = services.ci_artifact(&subject, (&ns, &repo), (q.of(number), &name));
     download(content.await?, &headers).await
 }
 
@@ -122,11 +128,12 @@ async fn preview(
     State(state): State<AppState>,
     session: MaybeSession,
     Path((ns, repo, number, name)): At,
+    Query(q): Query<AttemptQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let services = &state.services;
-    let found = services.ci_artifact_preview(&subject, (&ns, &repo), (number.into(), &name));
+    let found = services.ci_artifact_preview(&subject, (&ns, &repo), (q.of(number), &name));
     let found = found.await?;
     let about = found.file.metadata().await;
     let about = about.map_err(|e| AppError::internal(&e))?;
@@ -148,13 +155,18 @@ async fn delete(
     State(state): State<AppState>,
     RequireSession(s): RequireSession,
     Path((ns, repo, number, name)): At,
+    Query(q): Query<AttemptQuery>,
     Form(Pressed {}): Form<Pressed>,
 ) -> Result<Response, AppError> {
     let services = &state.services;
     services
-        .remove_ci_artifact(&s.subject, (&ns, &repo), (number.into(), &name))
+        .remove_ci_artifact(&s.subject, (&ns, &repo), (q.of(number), &name))
         .await?;
-    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
+    let query = q
+        .attempt
+        .map(|n| format!("?attempt={n}"))
+        .unwrap_or_default();
+    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}{query}")).into_response())
 }
 
 pub fn router() -> Router<AppState> {
@@ -193,7 +205,7 @@ mod tests {
                 width: size.0,
                 height: size.1,
             };
-            let shown = Preview::new(&picture, "x");
+            let shown = Preview::new(&picture, ("x", "?attempt=1"));
             assert_eq!((shown.width, shown.height), expected);
         }
     }

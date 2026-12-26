@@ -43,6 +43,8 @@ export const MIGRATED = [
   "/alice/ci/runs/new",
   "/alice/ci/runs/1",
   "/alice/ci/runs/1/jobs/test.1",
+  "/alice/again/runs/1",
+  "/alice/again/runs/1?attempt=1",
   "/alice/demo/fork",
   "/alice/demo/sync?branch=main",
   "/-/new",

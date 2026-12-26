@@ -11,8 +11,11 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, Subject, UserKind};
+use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
-use slath_service::ci_run_access::{RUN_STATES, RunDetails, RunQuery, task_id};
+use slath_service::Services;
+use slath_service::ci_again::Again;
+use slath_service::ci_run_access::{RUN_STATES, RunAt, RunDetails, RunQuery, task_id};
 use slath_service::ci_times::{Left, Times};
 use slath_service::repos::RepoAccess;
 use time::OffsetDateTime;
@@ -23,6 +26,7 @@ use super::ci_left;
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
 use crate::AppState;
+use crate::api::ci_runs::{AttemptQuery, JobsAgain};
 use crate::auth::{MaybeSession, RequireSession};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -33,7 +37,7 @@ const PER_PAGE: usize = 30;
 
 /// A state as pages show it: never by its color alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct StateView {
+pub struct StateView {
     pub tone: &'static str,
     pub icon: &'static str,
     pub word: &'static str,
@@ -152,6 +156,7 @@ pub(super) fn bar(
 
 struct RunRow {
     number: i32,
+    attempt: i32,
     /// What its commit is about, if that's known.
     subject: Option<String>,
     name: String,
@@ -193,6 +198,7 @@ impl RunRow {
         let now = OffsetDateTime::now_utc();
         Self {
             number: run.number,
+            attempt: run.attempt,
             state: state_view(&run.state),
             actor: match (run.event.as_str(), run.actor) {
                 (_, Some(name)) => Some(Who::Account(name)),
@@ -273,6 +279,44 @@ async fn runs(
     }))
 }
 
+/// Where the pages of a run are, and those of one of its attempts.
+#[derive(Debug, Clone)]
+pub(super) struct RunLinks {
+    pub run: String,
+    /// `?attempt=1` for an earlier attempt; empty for the newest one.
+    pub query: String,
+}
+
+impl RunLinks {
+    pub fn new(a: &RepoAccess, at: RunAt) -> Self {
+        Self {
+            run: format!("/{}/{}/runs/{}", a.repo.namespace, a.repo.name, at.number),
+            query: at
+                .attempt
+                .map(|n| format!("?attempt={n}"))
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn job(&self, id: &str) -> String {
+        format!("{}/jobs/{id}{}", self.run, self.query)
+    }
+}
+
+struct AttemptTab {
+    number: i32,
+    href: String,
+    state: StateView,
+    is_shown: bool,
+}
+
+struct AgainView {
+    by: Who,
+    at: Time,
+    /// Only those that hadn't passed.
+    is_failed_only: bool,
+}
+
 struct JobRow {
     /// Where the diagram leads if the job has a matrix.
     id: Option<String>,
@@ -297,8 +341,14 @@ struct RunLive<'a> {
 }
 
 struct RunView {
-    href: String,
+    links: RunLinks,
     row: RunRow,
+    /// More than one, or none.
+    attempts: Vec<AttemptTab>,
+    /// Who started the one that's shown, unless it's the first.
+    again: Option<AgainView>,
+    /// How it can run again, the best way first.
+    ways: &'static [Again],
     /// How long it may still run, if that's known.
     left: String,
     artifacts: Vec<ArtifactRow>,
@@ -325,23 +375,20 @@ struct RunPage {
     inputs: Vec<(String, String)>,
 }
 
-pub(super) fn run_href(a: &RepoAccess, number: i32) -> String {
-    format!("/{}/{}/runs/{number}", a.repo.namespace, a.repo.name)
-}
-
 /// The jobs of a run on its time: one row for each that runners get, and
 /// one for each that isn't so far. The time goes to the end that's expected,
-/// so the bars don't shrink while the run goes on.
+/// so the bars don't shrink while the run goes on. Jobs that an earlier
+/// attempt ran aren't on the time of this one, which began at `begun`.
 fn job_rows(
     jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
     (run, times, left): (&RunInfo, &Times, Option<Left>),
-    (href, now): (&str, OffsetDateTime),
+    (links, begun, now): (&RunLinks, OffsetDateTime, OffsetDateTime),
 ) -> Vec<JobRow> {
     let until = |left: Left| now + time::Duration::seconds(ci_left::end(left));
     let tasks = jobs.iter().flat_map(|(_, tasks)| tasks);
     let ends = tasks.filter_map(|task| Some(until(times.of_job(task, now)?.left)));
     let expected = ends.chain(left.map(until)).max().unwrap_or(now);
-    let whole = (run.created_at, run.finished_at.unwrap_or(expected));
+    let whole = (begun, run.finished_at.unwrap_or(expected));
     let mut rows = Vec::new();
     for (job, tasks) in jobs {
         if tasks.is_empty() {
@@ -367,18 +414,23 @@ fn job_rows(
             let state = state_view(&task.state);
             let end = task.finished_at.unwrap_or(now);
             let expected = times.of_job(&task, now);
+            let is_new = task.run_attempt == run.attempt;
             let bar = bar(whole, (task.queued_at, task.started_at, end), state.tone);
             rows.push(JobRow {
                 id: (number == 0).then(|| format!("job-{}", job.key)),
-                href: Some(format!("{href}/jobs/{}", task_id(&task))),
+                href: Some(links.job(&task_id(&task))),
                 state,
                 took: Took::new((task.started_at, task.finished_at), now),
                 left: expected.map(ci_left::of_job).unwrap_or_default(),
-                bar: Some(match expected {
+                bar: is_new.then(|| match expected {
                     Some(job) => bar.until(whole, until(job.left)),
                     None => bar,
                 }),
-                reason: task.message.unwrap_or_default(),
+                reason: match task.message {
+                    Some(why) => why,
+                    None if is_new => String::new(),
+                    None => format!("From attempt {}", task.run_attempt),
+                },
                 name: task.name,
             });
         }
@@ -387,21 +439,50 @@ fn job_rows(
 }
 
 fn run_view(
-    a: &RepoAccess,
-    subject: &Subject,
+    services: &Services,
+    (a, subject): (&RepoAccess, &Subject),
     details: RunDetails,
     subjects: &HashMap<String, String>,
 ) -> RunView {
     let now = OffsetDateTime::now_utc();
     let left = details.times.of_run(&details, now);
+    let ways = services.ways_to_rerun((a, subject), &details);
     let RunDetails {
         run,
+        attempts,
         jobs,
         artifacts,
         times,
         ..
     } = details;
-    let href = run_href(a, run.number);
+    let newest = attempts.last().map_or(run.attempt, |last| last.attempt);
+    let links = |attempt: i32| {
+        let attempt = (attempt != newest).then_some(attempt);
+        RunLinks::new(
+            a,
+            RunAt {
+                number: run.number,
+                attempt,
+            },
+        )
+    };
+    let tab = |then: &AttemptInfo| {
+        let RunLinks { run: href, query } = links(then.attempt);
+        AttemptTab {
+            number: then.attempt,
+            href: href + &query,
+            state: state_view(&then.state),
+            is_shown: then.attempt == run.attempt,
+        }
+    };
+    let tabs: Vec<AttemptTab> = attempts.iter().map(tab).collect();
+    let links = links(run.attempt);
+    let shown = attempts
+        .into_iter()
+        .find(|then| then.attempt == run.attempt);
+    let begun = shown
+        .as_ref()
+        .map_or(run.created_at, |then| then.created_at);
     let is_over = run.finished_at.is_some();
     let is_person = matches!(
         subject,
@@ -413,11 +494,11 @@ fn run_view(
     let artifacts = artifacts.into_iter();
     RunView {
         artifacts: artifacts
-            .map(|kept| ArtifactRow::new(kept, &href))
+            .map(|kept| ArtifactRow::new(kept, &links))
             .collect(),
         can_delete: a.can(subject, Action::CiCancel),
-        graph: graph(&jobs, &href),
-        jobs: job_rows(jobs, (&run, &times, left), (&href, now)),
+        graph: graph(&jobs, &links),
+        jobs: job_rows(jobs, (&run, &times, left), (&links, begun, now)),
         left: left.map(ci_left::of_run).unwrap_or_default(),
         is_over,
         error: run.error.clone(),
@@ -428,12 +509,23 @@ fn run_view(
         can_approve: run.state == "awaiting_approval"
             && is_person
             && a.can(subject, Action::CiApproveExternalRun),
-        approved: run.approved_at.map(|at| {
-            let by = run.approved_by.clone().map(Who::Account);
-            (by, at.into())
+        // Another attempt may have been trusted.
+        approved: run
+            .approved_at
+            .filter(|_| run.trust == "external")
+            .map(|at| {
+                let by = run.approved_by.clone().map(Who::Account);
+                (by, at.into())
+            }),
+        attempts: if tabs.len() > 1 { tabs } else { Vec::new() },
+        again: shown.filter(|then| then.attempt > 1).map(|then| AgainView {
+            by: then.started_by.map_or(Who::Deleted, Who::Account),
+            at: then.created_at.into(),
+            is_failed_only: then.jobs.as_deref() == Some("failed"),
         }),
+        ways,
         row: RunRow::new(run, subjects),
-        href,
+        links,
     }
 }
 
@@ -443,6 +535,7 @@ async fn run(
     session: MaybeSession,
     hx: HxRequest,
     Path((ns, repo, number)): Path<(String, String, i32)>,
+    Query(q): Query<AttemptQuery>,
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let services = &state.services;
@@ -450,7 +543,7 @@ async fn run(
         .repo_access(&subject, &ns, &repo, Action::RepoRead)
         .await?;
     let details = services
-        .ci_run(&subject, (&ns, &repo), number.into())
+        .ci_run(&subject, (&ns, &repo), q.of(number))
         .await?;
     let path = details.run.workflow_path.clone();
     let inputs = details.inputs.clone().unwrap_or_default().into_iter();
@@ -464,7 +557,7 @@ async fn run(
                 .await
         }
     };
-    let run = run_view(&a, &subject, details, &subjects);
+    let run = run_view(services, (&a, &subject), details, &subjects);
     if hx.partial {
         let live = RunLive {
             ctx: &ctx,
@@ -521,6 +614,24 @@ async fn approve(
     Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
 }
 
+#[derive(Deserialize)]
+struct RerunForm {
+    jobs: JobsAgain,
+}
+
+async fn rerun(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Form(form): Form<RerunForm>,
+) -> Result<Response, AppError> {
+    let services = &state.services;
+    services
+        .rerun_ci_run(&s.subject, (&ns, &repo), (number, form.jobs.into()))
+        .await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::{get, post};
     Router::new()
@@ -535,6 +646,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/runs/{number}/approve",
             Access::Resource,
             post(approve),
+        )
+        .route_as(
+            "/{ns}/{repo}/runs/{number}/rerun",
+            Access::Resource,
+            post(rerun),
         )
 }
 

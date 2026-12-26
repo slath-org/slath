@@ -1285,7 +1285,25 @@ struct CiRunner<'a> {
 /// An artifact: its name, that of its file if it's just one, and the content.
 type Kept<'a> = (&'a str, Option<&'a str>, &'a [u8]);
 
-impl CiRunner<'_> {
+impl<'a> CiRunner<'a> {
+    /// One for a repository of alice's.
+    fn register(server: &'a TestServer, token: &str, repo: &str) -> Self {
+        let path = format!("/api/v1/repos/alice/{repo}/ci/runners/registration-token");
+        let r = server.client().api("POST", &path, Some(token), None);
+        assert_eq!(r.status, 201, "{}", r.body);
+        let mut runner = Self {
+            server,
+            credential: String::new(),
+        };
+        let register = json!({
+            "token": r.json()["token"], "name": "build-1", "version": "0.5.0", "os": "linux",
+            "arch": "x86_64", "labels": ["linux"], "mode": "container",
+        });
+        let answer = runner.call("register", None, &register);
+        runner.credential = answer["credential"].as_str().unwrap().to_owned();
+        runner
+    }
+
     fn call(&self, path: &str, credential: Option<&str>, body: &Value) -> Value {
         let version = [("slath-runner-protocol", "1")];
         let path = format!("/api/runner/v1/{path}");
@@ -1376,19 +1394,7 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
     let made = slath_tests::http::create_repo(&mut alice, "alice", "ci", "private");
     assert_eq!(made.status, 303);
     let token = slath_tests::http::create_token(&mut alice, "ci", &["repo:write"]);
-    let path = "/api/v1/repos/alice/ci/ci/runners/registration-token";
-    let r = server.client().api("POST", path, Some(&token), None);
-    assert_eq!(r.status, 201, "{}", r.body);
-    let mut runner = CiRunner {
-        server,
-        credential: String::new(),
-    };
-    let register = json!({
-        "token": r.json()["token"], "name": "build-1", "version": "0.5.0", "os": "linux",
-        "arch": "x86_64", "labels": ["linux"], "mode": "container",
-    });
-    let answer = runner.call("register", None, &register);
-    runner.credential = answer["credential"].as_str().unwrap().to_owned();
+    let runner = CiRunner::register(server, &token, "ci");
 
     let work = tempfile::tempdir().unwrap();
     let w = work.path();
@@ -1516,6 +1522,77 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
     runner.work("build", (&build, &kept), &built, Some(true));
     let running = json!([{"step": 0, "state": {"running": {"started_ms": 0}}}]);
     runner.work("test (stable)", (&tests[..2], &[]), &running, None);
+}
+
+/// alice/again with a merge request whose test passed only on the second
+/// attempt of run 1, and a cancelled run for each combination of browser,
+/// theme, and viewport, which its tests may run again.
+fn seed_ci_again(server: &TestServer, git: &GitClient) {
+    const COMBINATIONS: u32 = 12;
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "again", "private");
+    assert_eq!(made.status, 303);
+    let token = slath_tests::http::create_token(&mut alice, "again", &["repo:write", "mrs:write"]);
+    let runner = CiRunner::register(server, &token, "again");
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(w.join(".slath/workflows")).unwrap();
+    let url = format!("http://git:{token}@{}/alice/again.git", server.addr);
+    let push = |file: &str, text: &str, about: &str, branch: &str| {
+        std::fs::write(w.join(file), text).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", about]);
+        git.ok(w, &["push", "-q", &url, &format!("HEAD:{branch}")]);
+    };
+    let workflow = "name: Checks\non:\n  push: {branches: [slow]}\n  workflow_dispatch:\njobs:\n  \
+        build:\n    runs-on: linux\n    steps: [{name: Build, run: cargo build}]\n  \
+        test:\n    needs: build\n    runs-on: linux\n    steps: [{name: Test, run: cargo test}]\n";
+    push(
+        ".slath/workflows/checks.yml",
+        workflow,
+        "Check every change",
+        "main",
+    );
+    push("wait.txt", "10 s\n", "Wait longer for the database", "slow");
+    let call = |path: &str, body: Value| -> Value {
+        let path = format!("/api/v1/repos/alice/again{path}");
+        let r = server
+            .client()
+            .api("POST", &path, Some(&token), Some(&body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r.json()
+    };
+    let steps = |outcome: &str| {
+        json!([{"step": 0, "state": {"finished":
+            {"started_ms": 0, "took_ms": 9_000, "outcome": outcome}}}])
+    };
+    let kept = [("demo", None, &b"PK"[..])];
+    let built = [(0, "Finished `dev` profile in 8.70s")];
+    runner.work("build", (&built, &kept), &steps("success"), Some(true));
+    let late = [(0, "##[error]The database didn't answer in time.")];
+    runner.work("test", (&late, &[]), &steps("failure"), Some(false));
+    let state = "SELECT r.state FROM workflow_runs r JOIN repositories p ON p.id = r.repo_id
+                 WHERE p.name = 'again' AND r.number = 1";
+    let start = std::time::Instant::now();
+    while server.db.query_one(state) != "failure" {
+        assert!(start.elapsed().as_secs() < 30, "the run doesn't end");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    call(
+        "/merge-requests",
+        json!({
+            "title": "Wait longer for the database", "source_branch": "slow", "target_branch": "main",
+        }),
+    );
+    call("/runs/1/rerun", json!({"jobs": "failed"}));
+    let passed = [(0, "test result: ok. 12 passed")];
+    runner.work("test", (&passed, &[]), &steps("success"), Some(true));
+    for number in 2..2 + COMBINATIONS {
+        let run = call("/runs", json!({"workflow": "checks.yml", "ref": "main"}));
+        assert_eq!(run["number"], number);
+        call(&format!("/runs/{number}/cancel"), json!({}));
+    }
 }
 
 /// Two accounts without a password, as sign-in providers make them:
@@ -1649,6 +1726,7 @@ fn main() {
     timed("waiting", || seed_waiting(&server, &git, w, &url));
     timed("without password", || seed_without_password(&server));
     timed("CI", || seed_ci(&server, &git));
+    timed("CI again", || seed_ci_again(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

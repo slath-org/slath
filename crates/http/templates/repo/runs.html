@@ -29,7 +29,7 @@
   <span class="item-state run-state tone-{{ r.state.tone }}" data-tip="{{ r.state.word }}">{% call m::icon(ctx, r.state.icon) %}{% endcall %}<span class="visually-hidden">{{ r.state.word }}</span></span>
   <div class="item-main">
     <a class="item-title" href="{{ base }}/{{ r.number }}"><bdi>{% if let Some(s) = r.subject %}{{ s }}{% else %}{{ r.name }}{% endif %}</bdi></a>
-    <p class="item-meta text-secondary">{% if r.subject.is_some() %}<bdi>{{ r.name }}</bdi> {% endif %}#{{ r.number }} · {{ r.event }}{% if let Some(w) = r.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} · <code>{% call c::path(r.ref_name) %}{% endcall %}</code> · {% call c::time(r.created) %}{% endcall %}</p>
+    <p class="item-meta text-secondary">{% if r.subject.is_some() %}<bdi>{{ r.name }}</bdi> {% endif %}#{{ r.number }}{% if r.attempt > 1 %}, attempt {{ r.attempt }}{% endif %} · {{ r.event }}{% if let Some(w) = r.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} · <code>{% call c::path(r.ref_name) %}{% endcall %}</code> · {% call c::time(r.created) %}{% endcall %}</p>
   </div>
   {%- if !r.took.text.is_empty() %}
   <span class="item-count text-secondary"><span class="visually-hidden">Took </span>{% call c::took(r.took) %}{% endcall %}</span>

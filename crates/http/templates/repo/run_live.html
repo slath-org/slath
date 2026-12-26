@@ -7,18 +7,34 @@
     with a bar for when it waited and ran. While the run goes on, this part
     asks for itself again. -#}
 <div id="run-live" class="stack-groups"
-  {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+  {%- if !run.is_over %} hx-get="{{ run.links.run }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+{%- if !run.attempts.is_empty() %}
+{%- call m::tabs("Attempts") %}
+{%- for t in run.attempts %}
+<li><a class="tone-{{ t.state.tone }}" href="{{ t.href }}"{% if t.is_shown %} aria-current="page"{% endif %}>{% call m::icon(ctx, t.state.icon) %}{% endcall %}<span><span class="visually-hidden">{{ t.state.word }}: </span>Attempt {{ t.number }}</span></a></li>
+{%- endfor %}
+{%- endcall %}
+{%- endif %}
 <div class="cluster run-summary">
   <span class="status-line status-inline tone-{{ run.row.state.tone }}" role="status">{% call m::icon(ctx, run.row.state.icon) %}{% endcall %}<strong>{{ run.row.state.word }}</strong></span>
   {%- if !run.row.took.text.is_empty() %}<span class="text-secondary">{% call c::took(run.row.took) %}{% endcall %}{% if !run.left.is_empty() %} · {{ run.left }}{% endif %}</span>{% endif %}
   {%- if run.can_approve %}
-  <form method="post" action="{{ run.href }}/approve"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-primary">Approve and run</button></form>
+  <form method="post" action="{{ run.links.run }}/approve"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-primary">Approve and run</button></form>
   {%- endif %}
   {%- if run.can_cancel %}
-  <form method="post" action="{{ run.href }}/cancel"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Cancel run</button></form>
+  <form method="post" action="{{ run.links.run }}/cancel"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Cancel run</button></form>
   {%- else if run.is_stopping %}<span class="text-secondary">Stopping…</span>
   {%- endif %}
+  {%- if !run.ways.is_empty() %}
+  {%- let has_passed = run.row.state.tone == "done" %}
+  <form method="post" action="{{ run.links.run }}/rerun" class="cluster"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- for way in run.ways %}<button type="submit" name="jobs" value="{{ way.name() }}" class="button{% if loop.first && !has_passed %} button-primary{% endif %}">{% if way.name() == "failed" %}Run failed jobs again{% else if run.ways.len() > 1 %}Run all again{% else %}Run again{% endif %}</button>{% endfor -%}
+  </form>
+  {%- endif %}
 </div>
+{%- if let Some(g) = run.again %}
+<p class="text-secondary">{% if g.is_failed_only %}Failed jobs run{% else %}Run{% endif %} again by {% call p::who(ctx, g.by, false) %}{% endcall %}, {% call c::time(g.at) %}{% endcall %}</p>
+{%- endif %}
 {%- if run.can_approve %}
 {%- call msg::notice() %}<p>Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.</p>{% endcall %}
 {%- endif %}
