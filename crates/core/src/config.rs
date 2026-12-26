@@ -467,6 +467,11 @@ pub struct Limits {
     /// The longest interdiff a merge request iteration response carries;
     /// the plain-text interdiff serves longer ones.
     pub iteration_interdiff_max_bytes: Bytes,
+    /// The longest an agent's request waits for a change. Proxies often
+    /// give up after 60 seconds.
+    pub agent_wait: Dur,
+    /// How many requests of one account wait at the same time.
+    pub agent_waits_per_user: u32,
     /// The longest one repository maintenance run may take, regular or
     /// deep; also its lease.
     pub repo_maintenance_timeout: Dur,
@@ -613,6 +618,8 @@ impl Default for Limits {
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
+            agent_wait: Dur::secs(50),
+            agent_waits_per_user: 20,
             repo_maintenance_timeout: Dur::secs(3600),
             tree_last_change_timeout: Dur::secs(2),
             diagram_max_source_bytes: Bytes(32 * 1024),

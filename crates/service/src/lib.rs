@@ -12,6 +12,7 @@ pub mod accountable;
 pub mod accounts;
 pub mod action_mirrors;
 pub mod admin;
+pub mod agent_waits;
 pub mod agit;
 pub mod apply;
 pub mod attachments;
@@ -188,6 +189,8 @@ pub struct Services {
     pub facts_cache: Arc<facts::FactsCache>,
     /// Wakes the CI runners that wait for a job.
     pub ci_news: Arc<ci_tasks::News>,
+    /// The requests of agents that wait for a change.
+    pub agent_waits: Arc<agent_waits::Waits>,
     pub owners_cache: Arc<owners::OwnersCache>,
     pub projects_cache: Arc<projects::ProjectsCache>,
     /// How long the jobs of runs that go on usually take.
@@ -320,6 +323,7 @@ impl Services {
             renders: Arc::new(tokio::sync::Semaphore::new(cores)),
             facts_cache: Arc::default(),
             ci_news: Arc::default(),
+            agent_waits: Arc::default(),
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
             times_cache: Arc::default(),

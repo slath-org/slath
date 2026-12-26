@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod account_deletion;
+pub mod agent_waits;
 pub mod ai_disclosures;
 pub mod audit;
 pub mod backup;

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, concat_ws(' ', o.xmin::text, (o.expires_at <= now())::text,\n             (SELECT count(*) || '/' || count(p.approved_at) FROM work_order_plans p\n              WHERE p.order_id = o.id),\n             (SELECT string_agg(m.number || ':' || r.generation, ',' ORDER BY m.number)\n              FROM merge_requests m JOIN mr_readiness r ON r.mr_id = m.id\n              WHERE m.source_repo_id = o.repo_id AND m.repo_id = o.repo_id AND m.state = 'open'\n                AND m.source_ref > convert_to('refs/heads/wo/' || o.number || '/', 'UTF8')\n                AND m.source_ref < convert_to('refs/heads/wo/' || o.number || '0', 'UTF8'))\n           ) AS \"signal!\"\n           FROM work_orders o WHERE o.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "signal!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "0ca7a48dccb4d777794a9de8336a4c97179e916d19736370df62fa0fa80aedb6"
+}

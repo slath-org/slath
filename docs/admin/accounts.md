@@ -266,7 +266,14 @@ bot_token_max_days = 90       # the longest validity an owner can choose
 [limits]
 bot_requests_per_hour = 2000  # API requests per bot and hour
 bot_pushes_per_hour = 600     # pushes per bot and hour, HTTP and SSH together
+agent_wait = "50s"            # the longest an API request waits for a change
+agent_waits_per_user = 20     # requests of one account that wait at a time
 ```
+
+Agents can let a request
+[wait for a change](../user/agents.md#surfaces-for-programs) instead of
+asking again and again. If a proxy in front of Slath closes requests that
+take longer than a minute, keep `agent_wait` below its limit.
 
 To create a bot and a token on the server, for example while setting up an
 instance for agents:

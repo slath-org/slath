@@ -528,10 +528,13 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     // Machine-readable line for scripts and the test launcher.
     println!("slath: listening on http://{addr}");
     let news = Arc::clone(&state.services.ci_news);
+    let waits = Arc::clone(&state.services.agent_waits);
     let stopping = async move {
         shutdown_signal().await;
-        // Or the server would wait for runners that wait for a job.
+        // Or the server would wait for runners that wait for a job, and for
+        // agents that wait for a change.
         news.close();
+        waits.close();
     };
     let app =
         slath_http::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
