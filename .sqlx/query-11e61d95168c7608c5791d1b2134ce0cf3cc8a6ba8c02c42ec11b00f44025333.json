@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, name, context, state, finished_at IS NOT NULL AS \"is_finished!\",\n             continue_on_error, outputs\n         FROM ci_jobs WHERE run_id = $1 ORDER BY finished_at, position",
+  "query": "SELECT key, name, context, state, finished_at IS NOT NULL AS \"is_finished!\",\n             continue_on_error, outputs\n         FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL\n         ORDER BY finished_at, position",
   "describe": {
     "columns": [
       {
@@ -91,5 +91,5 @@
       false
     ]
   },
-  "hash": "f0faca3fd6abd38f6a531b9931f1f675c85282ebf33aca48a051aff85554a78f"
+  "hash": "11e61d95168c7608c5791d1b2134ce0cf3cc8a6ba8c02c42ec11b00f44025333"
 }

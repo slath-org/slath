@@ -30,7 +30,7 @@ impl Services {
         if *kind != UserKind::Human {
             return Err(ServiceError::Forbidden);
         }
-        let run = self.ci_run(subject, (ns, repo), number).await?.run;
+        let run = self.ci_run(subject, (ns, repo), number.into()).await?.run;
         if run.state == "awaiting_approval" {
             let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
             let approved = db::approve(&mut *tx, a.repo.id, &run.commit_oid, *by).await?;
@@ -47,7 +47,7 @@ impl Services {
                 self.audit(subject, "ci.approve", target, what).await;
             }
         }
-        self.ci_run(subject, (ns, repo), number).await
+        self.ci_run(subject, (ns, repo), number.into()).await
     }
 
     /// The approval that a new run of a commit already has.

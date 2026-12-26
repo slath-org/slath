@@ -275,11 +275,11 @@ pub fn head_ref(number: i32) -> String {
 }
 
 /// Adds what's known once the run exists.
-pub fn of_run(context: &mut Object, workflow: &str, id: &str, number: i32) {
+pub fn of_run(context: &mut Object, workflow: &str, id: &str, (number, attempt): (i32, i32)) {
     context.set("workflow", workflow.into());
     context.set("run_id", id.into());
     context.set("run_number", number.to_string().into());
-    context.set("run_attempt", "1".into());
+    context.set("run_attempt", attempt.to_string().into());
 }
 
 fn login(name: &str) -> Value {
@@ -331,7 +331,7 @@ mod tests {
             }),
         };
         let mut context = push.context();
-        of_run(&mut context, "CI", "id", 7);
+        of_run(&mut context, "CI", "id", (7, 1));
         for (path, expected) in [
             ("event_name", "push"),
             ("sha", "abcd"),

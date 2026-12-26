@@ -78,7 +78,7 @@ pub async fn get_artifact(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let services = &state.services;
-    let content = services.ci_artifact(&s, (&ns, &repo), (number, &name));
+    let content = services.ci_artifact(&s, (&ns, &repo), (number.into(), &name));
     download(content.await?, &headers).await
 }
 
@@ -93,7 +93,7 @@ pub async fn delete_artifact(
 ) -> Result<StatusCode, AppError> {
     let services = &state.services;
     services
-        .remove_ci_artifact(&s, (&ns, &repo), (number, &name))
+        .remove_ci_artifact(&s, (&ns, &repo), (number.into(), &name))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

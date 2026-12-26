@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM workflow_runs r\n         WHERE r.finished_at IS NULL AND COALESCE(r.attempt_at, r.created_at) < $1 AND CASE r.state\n             WHEN 'running' THEN NOT EXISTS (\n                 SELECT 1 FROM ci_jobs c WHERE c.run_id = r.id AND (\n                     c.state IN ('queued', 'running') OR c.state = 'waiting' AND EXISTS (\n                         SELECT 1 FROM ci_jobs o\n                         WHERE o.repo_id = c.repo_id AND o.trust = c.trust\n                           AND o.concurrency_group = c.concurrency_group\n                           AND o.finished_at IS NULL AND o.state <> 'waiting')))\n             WHEN 'waiting' THEN NOT EXISTS (\n                 SELECT 1 FROM workflow_runs o\n                 WHERE o.repo_id = r.repo_id AND o.trust = r.trust AND o.state = 'running'\n                   AND o.concurrency_group = r.concurrency_group AND o.finished_at IS NULL)\n             ELSE false END\n         ORDER BY r.created_at LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "30c8b2363dd8efbcdbf50a338d552549f24a8d2165ece8cea6972376e68ce9b6"
+}

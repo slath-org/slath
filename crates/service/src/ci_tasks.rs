@@ -30,7 +30,7 @@ const LOOK: Duration = Duration::from_secs(10);
 /// The longest it waits after looking in vain before it looks again.
 const LONGEST_REST: Duration = Duration::from_secs(1);
 
-const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start.";
+const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start. ";
 
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
@@ -242,8 +242,12 @@ pub(crate) fn token_scopes(permissions: Permissions) -> Vec<String> {
 /// What the expressions of a job's steps can read, as far as the server
 /// knows it.
 fn contexts(job: Assigned) -> Result<BTreeMap<String, Value>> {
-    let mut contexts =
-        crate::ci_runs::contexts_of(job.contexts, &job.workflow_name, job.run_id, job.run_number)?;
+    let mut contexts = crate::ci_runs::contexts_of(
+        job.contexts,
+        &job.workflow_name,
+        job.run_id,
+        (job.run_number, job.run_attempt),
+    )?;
     for name in ["github", "slath"] {
         if let Some(Value::Object(of_run)) = contexts.get(name) {
             let mut of_job = Object::clone(of_run);

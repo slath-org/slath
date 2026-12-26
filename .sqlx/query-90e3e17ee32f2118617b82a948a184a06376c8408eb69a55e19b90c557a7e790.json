@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, needs, outcome, error FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
+  "query": "SELECT key, needs, outcome, error FROM workflow_jobs\n         WHERE run_id = $1 AND run_attempt <= $2 AND (replaced_in IS NULL OR replaced_in > $2)\n         ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -50,7 +50,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
@@ -60,5 +61,5 @@
       true
     ]
   },
-  "hash": "16d81ca15701ad876bf208909fc593fb42dda4cdc8ca1eb9361a1b03e9f6ee83"
+  "hash": "90e3e17ee32f2118617b82a948a184a06376c8408eb69a55e19b90c557a7e790"
 }

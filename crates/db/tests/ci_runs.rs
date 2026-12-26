@@ -194,7 +194,7 @@ async fn two_jobs_of_a_run_never_share_a_status(pool: PgPool) {
     let jobs = [job("test (a)", "ci/CI/test"), job("test (b)", "ci/CI/test")];
     let refused = ci_runs::queue(&mut tx, id, "test", (true, None), &jobs).await;
     let error = format!("{:?}", refused.unwrap_err());
-    assert!(error.contains("ci_jobs_run_id_context_key"), "{error}");
+    assert!(error.contains("ci_jobs_newest_context"), "{error}");
 }
 
 /// Deployments must never overlap, whatever the code does.

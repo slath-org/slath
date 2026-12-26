@@ -8,6 +8,7 @@ use std::sync::Arc;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
 use slath_db::ci_artifacts::Artifact;
+use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{self as db, JobInfo, RunFilter, RunInfo, TaskInfo};
 use slath_git::ObjectId;
 use slath_runner_protocol::report::{Outcome, StepState};
@@ -34,13 +35,33 @@ pub const RUN_STATES: [&str; 7] = [
 /// A run with the jobs of its file, and what each has become.
 #[derive(Debug, Clone)]
 pub struct RunDetails {
+    /// If it's about an earlier attempt, as that one ended.
     pub run: RunInfo,
+    /// All of them, the first one first.
+    pub attempts: Vec<AttemptInfo>,
     /// What it was given, as text, if someone started it by hand.
     pub inputs: Option<BTreeMap<String, String>>,
     pub jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
     pub artifacts: Vec<Artifact>,
     /// How long its jobs usually take; empty once it's over.
     pub times: Arc<Times>,
+}
+
+/// A run by its number, and which of its attempts: the newest one if it
+/// isn't given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunAt {
+    pub number: i32,
+    pub attempt: Option<i32>,
+}
+
+impl From<i32> for RunAt {
+    fn from(number: i32) -> Self {
+        Self {
+            number,
+            attempt: None,
+        }
+    }
 }
 
 /// What a job for a runner is called in addresses, such as `test.2`.
@@ -193,12 +214,12 @@ impl Services {
         &self,
         subject: &Subject,
         (ns, repo): (&str, &str),
-        number: i32,
+        run: RunAt,
     ) -> Result<RunDetails> {
         let a = self
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
-        let run = self.visible_run(subject, a.repo.id, number).await?;
+        let run = self.visible_run(subject, a.repo.id, run).await?;
         self.run_details(a.repo.id, run).await
     }
 
@@ -217,7 +238,7 @@ impl Services {
         let Subject::User { id: by, .. } = subject else {
             return Err(ServiceError::Unauthenticated);
         };
-        let run = self.visible_run(subject, a.repo.id, number).await?;
+        let run = self.visible_run(subject, a.repo.id, number.into()).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         // Whoever changes a group takes it before its runs.
         if let Some(group) = &run.concurrency_group {
@@ -233,7 +254,7 @@ impl Services {
             }
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        let run = self.visible_run(subject, a.repo.id, number).await?;
+        let run = self.visible_run(subject, a.repo.id, number.into()).await?;
         self.run_details(a.repo.id, run).await
     }
 
@@ -258,16 +279,31 @@ impl Services {
         &self,
         subject: &Subject,
         repo: RepoId,
-        number: i32,
+        at: RunAt,
     ) -> Result<RunInfo> {
         let filter = RunFilter {
-            number: Some(number),
+            number: Some(at.number),
             ..RunFilter::default()
         };
         let run = db::list(&self.pool, repo, filter, (0, 1)).await?.pop();
-        let run = run.ok_or(ServiceError::NotFound)?;
+        let mut run = run.ok_or(ServiceError::NotFound)?;
         if self.hides_run(subject, repo, &run).await? {
             return Err(ServiceError::NotFound);
+        }
+        if let Some(attempt) = at.attempt.filter(|attempt| *attempt != run.attempt) {
+            let all = slath_db::ci_attempts::list(&self.pool, run.id).await?;
+            let then = all.into_iter().find(|then| then.attempt == attempt);
+            let then = then.ok_or(ServiceError::NotFound)?;
+            run.attempt = attempt;
+            run.trust = then.trust;
+            run.state = then.state;
+            run.started_at = then.started_at;
+            run.finished_at = then.finished_at;
+            // These are about the newest one.
+            run.error = None;
+            run.concurrency_group = None;
+            run.cancel_requested_at = None;
+            run.cancel_requested_by = None;
         }
         Ok(run)
     }
@@ -282,10 +318,10 @@ impl Services {
 
     async fn run_details(&self, repo: RepoId, run: RunInfo) -> Result<RunDetails> {
         let mut tasks: HashMap<String, Vec<TaskInfo>> = HashMap::new();
-        for task in db::task_infos(&self.pool, run.id).await? {
+        for task in db::task_infos(&self.pool, run.id, run.attempt).await? {
             tasks.entry(task.key.clone()).or_default().push(task);
         }
-        let jobs = db::job_infos(&self.pool, run.id).await?;
+        let jobs = db::job_infos(&self.pool, run.id, run.attempt).await?;
         let jobs = jobs.into_iter().map(|job| {
             let tasks = tasks.remove(&job.key).unwrap_or_default();
             (job, tasks)
@@ -296,7 +332,8 @@ impl Services {
         };
         Ok(RunDetails {
             jobs: jobs.collect(),
-            artifacts: self.artifacts_of(run.id).await?,
+            attempts: slath_db::ci_attempts::list(&self.pool, run.id).await?,
+            artifacts: self.artifacts_of((run.id, run.attempt)).await?,
             times: self.usual_times(repo, &run).await?,
             inputs,
             run,
@@ -347,6 +384,7 @@ mod tests {
                 "waiting",
             ]),
             log_size: 0,
+            run_attempt: 1,
             queued_at: datetime!(2026-12-26 10:00 UTC),
             started_at: Some(datetime!(2026-12-26 10:01 UTC)),
             finished_at: None,

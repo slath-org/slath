@@ -42,7 +42,8 @@ pub async fn earlier(
                  min(j.started_at) - min(j.queued_at) AS waited
              FROM recent r JOIN ci_jobs j ON j.run_id = r.id
              GROUP BY GROUPING SETS (
-                 (j.key, j.matrix, r.number, r.is_same), (j.key, r.number, r.is_same))
+                 (j.key, j.matrix, r.number, r.is_same, j.run_attempt),
+                 (j.key, r.number, r.is_same, j.run_attempt))
              HAVING bool_and(j.state = 'success')),
          ranked AS (
              SELECT *, row_number() OVER (

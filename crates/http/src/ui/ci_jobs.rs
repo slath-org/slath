@@ -158,7 +158,9 @@ async fn job(
     let a = services
         .repo_access(&subject, &ns, &repo, Action::RepoRead)
         .await?;
-    let details = services.ci_run(&subject, (&ns, &repo), number).await?;
+    let details = services
+        .ci_run(&subject, (&ns, &repo), number.into())
+        .await?;
     let times = details.times.clone();
     let mut tasks = details.jobs.into_iter().flat_map(|(_, tasks)| tasks);
     let task = tasks.find(|task| task_id(task) == id);
@@ -185,7 +187,7 @@ async fn job(
         after: q.after,
     };
     let log = services
-        .ci_log_lines(&subject, (&ns, &repo), (number, &id), query)
+        .ci_log_lines(&subject, (&ns, &repo), (number.into(), &id), query)
         .await?;
     let last = log.lines.last().map_or(q.after.unwrap_or(0), |l| l.number);
     let choice = shown.map_or("all".to_owned(), |step| (step + 1).to_string());

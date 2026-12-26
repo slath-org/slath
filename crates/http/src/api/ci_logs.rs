@@ -53,7 +53,7 @@ pub async fn get_job_log(
     };
     let services = &state.services;
     let log = services
-        .ci_log(&s, (&ns, &repo), (number, &job), query)
+        .ci_log(&s, (&ns, &repo), (number.into(), &job), query)
         .await?;
     let log = Served {
         file: log.file,

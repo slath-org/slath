@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, outcome, outputs, context FROM workflow_jobs WHERE run_id = $1\n         ORDER BY position",
+  "query": "SELECT key, outcome, outputs, context FROM workflow_jobs\n         WHERE run_id = $1 AND replaced_in IS NULL ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "d61f3e7c6a834c93f6e84810d6db701736bc410fd0f5524d4a6fad67716f03e3"
+  "hash": "cc4cb34592f15cfbfdb625a4013b952faf3f30697846dbbecec2daa404c1be82"
 }

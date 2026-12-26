@@ -804,7 +804,12 @@ fn skipped_status(context: String, why: &str) -> CiStatus {
 fn state_of(run: &Run) -> Result<RunState> {
     let contexts = run.contexts.clone();
     Ok(RunState {
-        contexts: contexts_of(contexts, &run.workflow_name, run.id, run.number)?,
+        contexts: contexts_of(
+            contexts,
+            &run.workflow_name,
+            run.id,
+            (run.number, run.attempt),
+        )?,
         is_cancelled: run.cancel_requested_at.is_some(),
         ..RunState::default()
     })
@@ -816,13 +821,18 @@ pub(crate) fn contexts_of(
     stored: serde_json::Value,
     workflow_name: &str,
     run: RunId,
-    number: i32,
+    (number, attempt): (i32, i32),
 ) -> Result<BTreeMap<String, Value>> {
     let mut contexts: BTreeMap<String, Value> =
         serde_json::from_value(stored).map_err(ServiceError::internal)?;
     if let Some(Value::Object(github)) = contexts.get("github") {
         let mut github = Object::clone(github);
-        github::of_run(&mut github, workflow_name, &run.to_string(), number);
+        github::of_run(
+            &mut github,
+            workflow_name,
+            &run.to_string(),
+            (number, attempt),
+        );
         // `slath` is another name for the same.
         contexts.insert("slath".to_owned(), github.clone().into());
         contexts.insert("github".to_owned(), github.into());

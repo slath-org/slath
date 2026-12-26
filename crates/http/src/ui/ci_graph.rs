@@ -149,6 +149,7 @@ mod tests {
             step_names: Vec::new(),
             steps: serde_json::Value::Null,
             log_size: 0,
+            run_attempt: 1,
             queued_at: START,
             started_at: (state != "queued").then(|| at(ran.0)),
             finished_at: ran.1.map(at),

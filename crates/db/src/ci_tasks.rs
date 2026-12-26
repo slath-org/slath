@@ -82,7 +82,8 @@ pub async fn next_job(
                AND j.labels <@ turn.labels AND (j.trust = 'trusted' OR turn.external)
                AND NOT EXISTS (
                    SELECT 1 FROM workflow_jobs w
-                   WHERE w.run_id = j.run_id AND w.key = j.key AND w.max_parallel <= (
+                   WHERE w.run_id = j.run_id AND w.key = j.key AND w.run_attempt = j.run_attempt
+                     AND w.max_parallel <= (
                        SELECT count(*) FROM ci_jobs c
                        WHERE c.repo_id = j.repo_id AND c.state = 'running'
                          AND c.run_id = j.run_id AND c.key = j.key))
@@ -170,6 +171,7 @@ pub struct Assigned {
     pub repo_id: RepoId,
     pub run_id: RunId,
     pub run_number: i32,
+    pub run_attempt: i32,
     pub workflow_name: String,
     /// Those of the run.
     pub contexts: Value,
@@ -185,14 +187,16 @@ pub struct Assigned {
 
 pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, DbError> {
     let row = sqlx::query!(
-        r#"SELECT j.repo_id, j.run_id, r.number, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
+        r#"SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
              j.payload, j.trust, j.timeout_minutes,
              (SELECT coalesce(jsonb_object_agg(n.key,
                   jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')
-              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)) AS "needs!"
+              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)
+                AND n.replaced_in IS NULL) AS "needs!"
          FROM ci_jobs j
          JOIN workflow_runs r ON r.id = j.run_id
          JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key
+             AND w.run_attempt = j.run_attempt
          WHERE j.id = $1"#,
         job
     )
@@ -202,6 +206,7 @@ pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, 
         repo_id: RepoId::from_uuid(row.repo_id),
         run_id: RunId::from_uuid(row.run_id),
         run_number: row.number,
+        run_attempt: row.run_attempt,
         workflow_name: row.workflow_name,
         contexts: row.contexts,
         key: row.key,
@@ -291,21 +296,23 @@ pub struct LogSize {
     pub rows: i64,
 }
 
-/// The log of a job by its place in the run: the key of its job in the file
-/// and which combination of the matrix it is.
+/// The log of a job by its place in an attempt of the run: the key of its
+/// job in the file and which combination of the matrix it is.
 pub async fn log_size(
     exec: impl PgExecutor<'_>,
-    run: RunId,
+    (run, attempt): (RunId, i32),
     (key, position): (&str, i32),
 ) -> Result<Option<LogSize>, DbError> {
     Ok(sqlx::query_as!(
         LogSize,
         r#"SELECT id AS job, matrix IS NOT NULL AS "has_matrix!", log_size AS bytes,
              log_rows AS rows
-         FROM ci_jobs WHERE run_id = $1 AND key = $2 AND position = $3"#,
+         FROM ci_jobs WHERE run_id = $1 AND key = $2 AND position = $3
+             AND run_attempt <= $4 AND (replaced_in IS NULL OR replaced_in > $4)"#,
         run.as_uuid(),
         key,
-        position
+        position,
+        attempt
     )
     .fetch_optional(exec)
     .await?)

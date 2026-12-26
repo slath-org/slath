@@ -34,10 +34,11 @@ pub struct Artifact {
     pub expires_at: OffsetDateTime,
 }
 
-/// The artifacts of a run by name, or just one of them.
+/// The artifacts of an attempt of a run by name, or just one of them. Those
+/// of jobs that didn't run again count for later attempts too.
 pub async fn list(
     exec: impl PgExecutor<'_>,
-    run: RunId,
+    (run, attempt): (RunId, i32),
     name: Option<&str>,
 ) -> Result<Vec<Artifact>, DbError> {
     let rows = sqlx::query!(
@@ -45,9 +46,11 @@ pub async fn list(
              a.preview_width, a.preview_height, a.created_at, a.expires_at, j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!"
          FROM ci_artifacts a JOIN ci_jobs j ON j.id = a.job_id
          WHERE a.run_id = $1 AND a.name = COALESCE($2, a.name) AND a.expires_at > now()
+             AND j.run_attempt <= $3 AND (j.replaced_in IS NULL OR j.replaced_in > $3)
          ORDER BY a.name"#,
         run.as_uuid(),
-        name
+        name,
+        attempt
     )
     .fetch_all(exec)
     .await?;

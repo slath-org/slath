@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.name, a.file, a.sha256, a.size_bytes, a.preview_sha256,\n             a.preview_width, a.preview_height, a.created_at, a.expires_at, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\"\n         FROM ci_artifacts a JOIN ci_jobs j ON j.id = a.job_id\n         WHERE a.run_id = $1 AND a.name = COALESCE($2, a.name) AND a.expires_at > now()\n         ORDER BY a.name",
+  "query": "SELECT a.id, a.name, a.file, a.sha256, a.size_bytes, a.preview_sha256,\n             a.preview_width, a.preview_height, a.created_at, a.expires_at, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\"\n         FROM ci_artifacts a JOIN ci_jobs j ON j.id = a.job_id\n         WHERE a.run_id = $1 AND a.name = COALESCE($2, a.name) AND a.expires_at > now()\n             AND j.run_attempt <= $3 AND (j.replaced_in IS NULL OR j.replaced_in > $3)\n         ORDER BY a.name",
   "describe": {
     "columns": [
       {
@@ -145,7 +145,8 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Text",
+        "Int4"
       ]
     },
     "nullable": [
@@ -164,5 +165,5 @@
       null
     ]
   },
-  "hash": "316e2df38cf3eb5fa1d1947ee7c090879311c81caab6509a44c61a748883c42c"
+  "hash": "a1a7a1ca5cfb42042dbc844736fc1bc94da6cb8fd459b3b0c6db1333004b9e6c"
 }

@@ -114,7 +114,7 @@ async fn get(
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let services = &state.services;
-    let content = services.ci_artifact(&subject, (&ns, &repo), (number, &name));
+    let content = services.ci_artifact(&subject, (&ns, &repo), (number.into(), &name));
     download(content.await?, &headers).await
 }
 
@@ -126,7 +126,7 @@ async fn preview(
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let services = &state.services;
-    let found = services.ci_artifact_preview(&subject, (&ns, &repo), (number, &name));
+    let found = services.ci_artifact_preview(&subject, (&ns, &repo), (number.into(), &name));
     let found = found.await?;
     let about = found.file.metadata().await;
     let about = about.map_err(|e| AppError::internal(&e))?;
@@ -152,7 +152,7 @@ async fn delete(
 ) -> Result<Response, AppError> {
     let services = &state.services;
     services
-        .remove_ci_artifact(&s.subject, (&ns, &repo), (number, &name))
+        .remove_ci_artifact(&s.subject, (&ns, &repo), (number.into(), &name))
         .await?;
     Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
 }

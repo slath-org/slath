@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,\n             ref, event, actor_id, trust, contexts, concurrency_group, state, error,\n             cancel_requested_at, created_at\n         FROM workflow_runs WHERE id = $1 FOR UPDATE",
+  "query": "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,\n             ref, event, actor_id, trust, contexts, concurrency_group, state, error,\n             cancel_requested_at, created_at, attempt\n         FROM workflow_runs WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -189,6 +189,17 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "attempt"
+          }
+        }
       }
     ],
     "parameters": {
@@ -213,8 +224,9 @@
       false,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "bdf47133ea88d803bd9802e2d3fc2775d8486383dcf493e84d64a5e4f981e547"
+  "hash": "7157cc3b50d23b3c8bc26b535cb30927fca4d9d300f79065ce4c1b8db41ca6b3"
 }

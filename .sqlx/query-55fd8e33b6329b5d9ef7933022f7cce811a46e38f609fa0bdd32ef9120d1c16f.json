@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.attempt AS \"attempt!\", n.name::text AS started_by, a.jobs, a.trust AS \"trust!\",\n             a.state AS \"state!\", a.created_at AS \"created_at!\", a.started_at, a.finished_at\n         FROM (\n             SELECT attempt, started_by, jobs, trust, state, created_at, started_at, finished_at\n             FROM workflow_run_attempts WHERE run_id = $1\n             UNION ALL\n             SELECT attempt, attempt_by, attempt_jobs, trust, state,\n                 COALESCE(attempt_at, created_at), started_at, finished_at\n             FROM workflow_runs WHERE id = $1\n         ) a\n         LEFT JOIN users u ON u.id = a.started_by AND u.state <> 'deleted'\n         LEFT JOIN namespaces n ON n.id = u.namespace_id\n         ORDER BY a.attempt",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempt!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "started_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "jobs",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "trust!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "55fd8e33b6329b5d9ef7933022f7cce811a46e38f609fa0bdd32ef9120d1c16f"
+}

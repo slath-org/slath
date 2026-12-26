@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS job, matrix IS NOT NULL AS \"has_matrix!\", log_size AS bytes,\n             log_rows AS rows\n         FROM ci_jobs WHERE run_id = $1 AND key = $2 AND position = $3",
+  "query": "SELECT id AS job, matrix IS NOT NULL AS \"has_matrix!\", log_size AS bytes,\n             log_rows AS rows\n         FROM ci_jobs WHERE run_id = $1 AND key = $2 AND position = $3\n             AND run_attempt <= $4 AND (replaced_in IS NULL OR replaced_in > $4)",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,7 @@
       "Left": [
         "Uuid",
         "Text",
+        "Int4",
         "Int4"
       ]
     },
@@ -57,5 +58,5 @@
       false
     ]
   },
-  "hash": "03893341332753112b2e6331d8f26d6c243c8cc86eb622630e96c4e71fa7d1ec"
+  "hash": "033fd48f81e8510e38f4a3c94b2c63780daab6ba17c7e2c11930ef65e0fd5b8e"
 }

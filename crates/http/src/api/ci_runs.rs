@@ -307,7 +307,10 @@ pub async fn get_run(
     ApiSubject(s): ApiSubject,
     Path((ns, repo, number)): Path<(String, String, i32)>,
 ) -> Result<Json<CiRunDetails>, AppError> {
-    let run = state.services.ci_run(&s, (&ns, &repo), number).await?;
+    let run = state
+        .services
+        .ci_run(&s, (&ns, &repo), number.into())
+        .await?;
     Ok(Json(run.into()))
 }
 

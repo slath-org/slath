@@ -20,7 +20,7 @@ use tokio::io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use crate::Services;
-use crate::ci_run_access::place_of;
+use crate::ci_run_access::{RunAt, place_of};
 use crate::error::{Result, ServiceError};
 
 /// The size of an entry in the index: where its line starts, the
@@ -114,7 +114,7 @@ impl Services {
         &self,
         subject: &Subject,
         (ns, repo): (&str, &str),
-        (run, job): (i32, &str),
+        (run, job): (RunAt, &str),
         query: LogQuery,
     ) -> Result<Log> {
         let (path, (size, lines), visibility) =
@@ -144,7 +144,7 @@ impl Services {
         &self,
         subject: &Subject,
         repo: (&str, &str),
-        job: (i32, &str),
+        job: (RunAt, &str),
         query: LogQuery,
     ) -> Result<LogLines> {
         let (path, known, _) = self.readable_log(subject, repo, job).await?;
@@ -161,14 +161,15 @@ impl Services {
         &self,
         subject: &Subject,
         (ns, repo): (&str, &str),
-        (run, job): (i32, &str),
+        (run, job): (RunAt, &str),
     ) -> Result<(PathBuf, (u64, u64), Visibility)> {
         let a = self
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let run = self.visible_run(subject, a.repo.id, run).await?;
         let place = place_of(job).ok_or(ServiceError::NotFound)?;
-        let known = slath_db::ci_tasks::log_size(&self.pool, run.id, place).await?;
+        let attempt = (run.id, run.attempt);
+        let known = slath_db::ci_tasks::log_size(&self.pool, attempt, place).await?;
         // A job has one address: `a.1` isn't `a`.
         let known = known.filter(|known| slath_db::ci_runs::job_id(place, known.has_matrix) == job);
         let known = known.ok_or(ServiceError::NotFound)?;

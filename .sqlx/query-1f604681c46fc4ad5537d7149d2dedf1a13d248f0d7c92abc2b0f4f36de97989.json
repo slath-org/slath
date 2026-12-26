@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workflow_jobs SET replaced_in = $3\n         WHERE run_id = $1 AND replaced_in IS NULL AND key = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f604681c46fc4ad5537d7149d2dedf1a13d248f0d7c92abc2b0f4f36de97989"
+}

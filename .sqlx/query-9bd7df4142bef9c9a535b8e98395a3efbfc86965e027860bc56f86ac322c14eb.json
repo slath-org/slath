@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, position, matrix IS NOT NULL AS \"has_matrix!\", matrix::text AS matrix, name,\n             context, labels, state, message, step_names, steps, log_size, queued_at, started_at, finished_at\n         FROM ci_jobs WHERE run_id = $1 ORDER BY position",
+  "query": "SELECT key, position, matrix IS NOT NULL AS \"has_matrix!\", matrix::text AS matrix, name,\n             context, labels, state, message, step_names, steps, log_size, run_attempt, queued_at,\n             started_at, finished_at\n         FROM ci_jobs\n         WHERE run_id = $1 AND run_attempt <= $2 AND (replaced_in IS NULL OR replaced_in > $2)\n         ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -127,6 +127,17 @@
       },
       {
         "ordinal": 12,
+        "name": "run_attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "run_attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
         "name": "queued_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -137,7 +148,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -148,7 +159,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -161,7 +172,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
@@ -178,9 +190,10 @@
       false,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "e61de9d5192db761eb50c0c882dfeca139923851a52e3617f8fe4a9786642810"
+  "hash": "9bd7df4142bef9c9a535b8e98395a3efbfc86965e027860bc56f86ac322c14eb"
 }

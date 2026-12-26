@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_jobs (run_id, key, position, needs, run_attempt)\n         SELECT run_id, key, position, needs, $2 FROM workflow_jobs\n         WHERE run_id = $1 AND replaced_in = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9831884cc85c21e22e7aae7b2b072c30d95525d77b00adad4ee51eac83d8487f"
+}

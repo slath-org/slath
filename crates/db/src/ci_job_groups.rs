@@ -71,6 +71,7 @@ pub async fn lock(tx: &mut sqlx::PgConnection, group: &Group) -> Result<Vec<Memb
          FROM ci_jobs c
          JOIN workflow_runs r ON r.id = c.run_id
          JOIN workflow_jobs j ON j.run_id = c.run_id AND j.key = c.key
+             AND j.run_attempt = c.run_attempt
          WHERE c.repo_id = $1 AND c.trust = $2 AND c.concurrency_group = $3
            AND c.finished_at IS NULL
          ORDER BY r.triggered_at, r.number, j.position, c.position

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_run_attempts\n             (run_id, attempt, started_by, jobs, trust, state, created_at, started_at, finished_at)\n         SELECT id, attempt, attempt_by, attempt_jobs, trust, state, COALESCE(attempt_at, created_at),\n             started_at, finished_at\n         FROM workflow_runs WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab2da48f088ecc58c5c2c41258bfdcb62a8b1ff4a0de45cc6b47477ce328d14d"
+}

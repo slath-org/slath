@@ -6,6 +6,7 @@ use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::hidden_chars;
 use slath_core::ids::RunId;
 use slath_db::ci_artifacts::{self as db, Artifact, Holder, New, Picture};
+use slath_db::ci_attempts::NEWEST;
 use slath_db::runners::Runner;
 use slath_runner_protocol as protocol;
 use slath_runner_protocol::{Upload, problem_with_name};
@@ -16,6 +17,7 @@ use crate::Services;
 use crate::attachments::clean_image;
 use crate::blobs::{BlobStore, BlobWriter, Staged, WriteError, valid_sha256};
 use crate::ci_files::Kind;
+use crate::ci_run_access::RunAt;
 use crate::error::{Result, ServiceError};
 use crate::image_meta::Format;
 
@@ -42,7 +44,7 @@ impl Services {
         &self,
         subject: &Subject,
         repo: (&str, &str),
-        (run, name): (i32, &str),
+        (run, name): (RunAt, &str),
     ) -> Result<Content> {
         let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
         let file = self.ci_file(Kind::Artifacts, &artifact.sha256).await?;
@@ -58,7 +60,7 @@ impl Services {
         &self,
         subject: &Subject,
         repo: (&str, &str),
-        (run, name): (i32, &str),
+        (run, name): (RunAt, &str),
     ) -> Result<Preview> {
         let (artifact, visibility) = self.one_artifact(subject, repo, (run, name)).await?;
         let preview = artifact.preview.ok_or(ServiceError::NotFound)?;
@@ -78,13 +80,15 @@ impl Services {
         &self,
         subject: &Subject,
         (ns, repo): (&str, &str),
-        (run, name): (i32, &str),
+        (run, name): (RunAt, &str),
     ) -> Result<(Artifact, Visibility)> {
         let a = self
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let run = self.visible_run(subject, a.repo.id, run).await?;
-        let found = db::list(&self.pool, run.id, Some(name)).await?.pop();
+        let found = db::list(&self.pool, (run.id, run.attempt), Some(name))
+            .await?
+            .pop();
         Ok((found.ok_or(ServiceError::NotFound)?, a.repo.visibility))
     }
 
@@ -93,7 +97,7 @@ impl Services {
         &self,
         subject: &Subject,
         (ns, repo): (&str, &str),
-        (run, name): (i32, &str),
+        (run, name): (RunAt, &str),
     ) -> Result<()> {
         let a = self
             .repo_access(subject, ns, repo, Action::CiCancel)
@@ -105,7 +109,7 @@ impl Services {
                 "ci.artifact_removed",
                 crate::audit::Target::new("ci_artifact", Some(artifact.id))
                     .in_repo(*a.repo.id.as_uuid()),
-                serde_json::json!({ "run": run, "sha256": artifact.sha256 }),
+                serde_json::json!({ "run": run.number, "sha256": artifact.sha256 }),
             )
             .await;
         }
@@ -122,7 +126,7 @@ impl Services {
         task: &str,
     ) -> Result<Vec<protocol::Artifact>> {
         let holder = self.holder(runner, task).await?;
-        let found = db::list(&self.pool, holder.run, None).await?;
+        let found = db::list(&self.pool, (holder.run, NEWEST), None).await?;
         Ok(found.into_iter().map(told).collect())
     }
 
@@ -133,7 +137,7 @@ impl Services {
         (task, artifact): (&str, &str),
     ) -> Result<(tokio::fs::File, i64)> {
         let holder = self.holder(runner, task).await?;
-        let found = db::list(&self.pool, holder.run, None).await?;
+        let found = db::list(&self.pool, (holder.run, NEWEST), None).await?;
         let found = found.into_iter().find(|a| a.id.to_string() == artifact);
         let found = found.ok_or(ServiceError::NotFound)?;
         Ok((
@@ -197,7 +201,10 @@ impl Services {
         db::purge(&mut *tx, Some(by.repo)).await?;
 
         let mut gone = Vec::new();
-        if let Some(old) = db::list(&mut *tx, by.run, Some(&upload.name)).await?.pop() {
+        if let Some(old) = db::list(&mut *tx, (by.run, NEWEST), Some(&upload.name))
+            .await?
+            .pop()
+        {
             // The runner didn't hear that it's done, and tries again.
             if old.sha256 == upload.sha256 && old.file == upload.file {
                 return Ok(told(old));
@@ -325,8 +332,8 @@ impl Services {
         Ok(count)
     }
 
-    /// The artifacts of a run, for whoever may see it already.
-    pub(crate) async fn artifacts_of(&self, run: RunId) -> Result<Vec<Artifact>> {
+    /// The artifacts of an attempt of a run, for whoever may see it already.
+    pub(crate) async fn artifacts_of(&self, run: (RunId, i32)) -> Result<Vec<Artifact>> {
         Ok(db::list(&self.pool, run, None).await?)
     }
 }

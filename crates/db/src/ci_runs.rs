@@ -95,6 +95,8 @@ pub struct Run {
     pub error: Option<String>,
     pub cancel_requested_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
+    /// The newest one.
+    pub attempt: i32,
 }
 
 /// How far a job of the file is.
@@ -210,7 +212,7 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
     let row = sqlx::query!(
         "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,
              ref, event, actor_id, trust, contexts, concurrency_group, state, error,
-             cancel_requested_at, created_at
+             cancel_requested_at, created_at, attempt
          FROM workflow_runs WHERE id = $1 FOR UPDATE",
         run.as_uuid()
     )
@@ -234,6 +236,7 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
         error: r.error,
         cancel_requested_at: r.cancel_requested_at,
         created_at: r.created_at,
+        attempt: r.attempt,
     }))
 }
 
@@ -241,8 +244,8 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
 pub async fn file_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<FileJob>, DbError> {
     Ok(sqlx::query_as!(
         FileJob,
-        "SELECT key, outcome, outputs, context FROM workflow_jobs WHERE run_id = $1
-         ORDER BY position",
+        "SELECT key, outcome, outputs, context FROM workflow_jobs
+         WHERE run_id = $1 AND replaced_in IS NULL ORDER BY position",
         run.as_uuid()
     )
     .fetch_all(exec)
@@ -267,7 +270,8 @@ pub async fn runner_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<Ru
         RunnerJob,
         r#"SELECT key, name, context, state, finished_at IS NOT NULL AS "is_finished!",
              continue_on_error, outputs
-         FROM ci_jobs WHERE run_id = $1 ORDER BY finished_at, position"#,
+         FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL
+         ORDER BY finished_at, position"#,
         run.as_uuid()
     )
     .fetch_all(exec)
@@ -284,7 +288,8 @@ pub async fn queue(
     jobs: &[NewJob],
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE workflow_jobs SET fail_fast = $3, max_parallel = $4 WHERE run_id = $1 AND key = $2",
+        "UPDATE workflow_jobs SET fail_fast = $3, max_parallel = $4
+         WHERE run_id = $1 AND key = $2 AND replaced_in IS NULL",
         run.as_uuid(),
         key,
         fail_fast,
@@ -295,7 +300,7 @@ pub async fn queue(
     sqlx::query!(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
-             cancel_in_progress, token_scopes, step_names, state)
+             cancel_in_progress, token_scopes, step_names, state, run_attempt)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
@@ -304,7 +309,8 @@ pub async fn queue(
              j.value->>'concurrency_group', (j.value->>'cancel_in_progress')::bool,
              ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
              ARRAY(SELECT jsonb_array_elements_text(j.value->'step_names')),
-             CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END
+             CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END,
+             r.attempt
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
          WHERE r.id = $1",
@@ -457,11 +463,11 @@ pub async fn stop_failed_matrices(exec: impl PgExecutor<'_>, run: RunId) -> Resu
              finished_at = CASE c.state WHEN 'running' THEN NULL ELSE now() END
          FROM workflow_jobs j
          WHERE j.run_id = $1 AND j.fail_fast AND j.outcome IS NULL
-           AND c.run_id = j.run_id AND c.key = j.key
+           AND c.run_id = j.run_id AND c.key = j.key AND c.run_attempt = j.run_attempt
            AND c.finished_at IS NULL AND c.cancel_requested_at IS NULL
            AND EXISTS (
                SELECT 1 FROM ci_jobs f
-               WHERE f.run_id = j.run_id AND f.key = j.key
+               WHERE f.run_id = j.run_id AND f.key = j.key AND f.run_attempt = j.run_attempt
                  AND f.state IN ('failure', 'error') AND NOT f.continue_on_error)",
         run.as_uuid()
     )
@@ -480,7 +486,7 @@ pub async fn stuck(
 ) -> Result<Vec<RunId>, DbError> {
     let ids = sqlx::query_scalar!(
         "SELECT r.id FROM workflow_runs r
-         WHERE r.finished_at IS NULL AND r.created_at < $1 AND CASE r.state
+         WHERE r.finished_at IS NULL AND COALESCE(r.attempt_at, r.created_at) < $1 AND CASE r.state
              WHEN 'running' THEN NOT EXISTS (
                  SELECT 1 FROM ci_jobs c WHERE c.run_id = r.id AND (
                      c.state IN ('queued', 'running') OR c.state = 'waiting' AND EXISTS (
@@ -576,6 +582,8 @@ pub struct RunInfo {
     pub approved_by: Option<String>,
     pub concurrency_group: Option<String>,
     pub state: String,
+    /// The newest one.
+    pub attempt: i32,
     pub error: Option<String>,
     pub cancel_requested_at: Option<OffsetDateTime>,
     /// Missing also if a newer run did.
@@ -605,7 +613,7 @@ pub async fn list(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,
              an.name::text AS actor, r.trust, r.approved_at, bn.name::text AS approved_by,
-             r.concurrency_group, r.state, r.error,
+             r.concurrency_group, r.state, r.attempt, r.error,
              r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
              r.started_at, r.finished_at
          FROM workflow_runs r
@@ -645,6 +653,7 @@ pub async fn list(
             approved_by: r.approved_by,
             concurrency_group: r.concurrency_group,
             state: r.state,
+            attempt: r.attempt,
             error: r.error,
             cancel_requested_at: r.cancel_requested_at,
             cancel_requested_by: r.cancel_requested_by,
@@ -737,11 +746,19 @@ pub struct JobInfo {
     pub error: Option<String>,
 }
 
-pub async fn job_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<JobInfo>, DbError> {
+/// The jobs of a run's file, as they were in one of its attempts.
+pub async fn job_infos(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    attempt: i32,
+) -> Result<Vec<JobInfo>, DbError> {
     Ok(sqlx::query_as!(
         JobInfo,
-        "SELECT key, needs, outcome, error FROM workflow_jobs WHERE run_id = $1 ORDER BY position",
-        run.as_uuid()
+        "SELECT key, needs, outcome, error FROM workflow_jobs
+         WHERE run_id = $1 AND run_attempt <= $2 AND (replaced_in IS NULL OR replaced_in > $2)
+         ORDER BY position",
+        run.as_uuid(),
+        attempt
     )
     .fetch_all(exec)
     .await?)
@@ -779,18 +796,29 @@ pub struct TaskInfo {
     pub steps: Value,
     /// Of its log so far, in bytes.
     pub log_size: i64,
+    /// The attempt that ran it, which can be an earlier one.
+    pub run_attempt: i32,
     pub queued_at: OffsetDateTime,
     pub started_at: Option<OffsetDateTime>,
     pub finished_at: Option<OffsetDateTime>,
 }
 
-pub async fn task_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<TaskInfo>, DbError> {
+/// The jobs for runners of one attempt of a run.
+pub async fn task_infos(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    attempt: i32,
+) -> Result<Vec<TaskInfo>, DbError> {
     Ok(sqlx::query_as!(
         TaskInfo,
         r#"SELECT key, position, matrix IS NOT NULL AS "has_matrix!", matrix::text AS matrix, name,
-             context, labels, state, message, step_names, steps, log_size, queued_at, started_at, finished_at
-         FROM ci_jobs WHERE run_id = $1 ORDER BY position"#,
-        run.as_uuid()
+             context, labels, state, message, step_names, steps, log_size, run_attempt, queued_at,
+             started_at, finished_at
+         FROM ci_jobs
+         WHERE run_id = $1 AND run_attempt <= $2 AND (replaced_in IS NULL OR replaced_in > $2)
+         ORDER BY position"#,
+        run.as_uuid(),
+        attempt
     )
     .fetch_all(exec)
     .await?)

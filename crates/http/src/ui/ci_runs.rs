@@ -449,7 +449,9 @@ async fn run(
     let a = services
         .repo_access(&subject, &ns, &repo, Action::RepoRead)
         .await?;
-    let details = services.ci_run(&subject, (&ns, &repo), number).await?;
+    let details = services
+        .ci_run(&subject, (&ns, &repo), number.into())
+        .await?;
     let path = details.run.workflow_path.clone();
     let inputs = details.inputs.clone().unwrap_or_default().into_iter();
     let inputs = inputs.map(|(name, value)| (name, shown_value(&value)));

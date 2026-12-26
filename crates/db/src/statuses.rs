@@ -170,7 +170,7 @@ pub async fn report_ci(
            FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'
                        WHEN state IN ('success', 'failure') THEN state
                        ELSE 'error' END AS status
-                 FROM ci_jobs WHERE run_id = $1) s
+                 FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s
            WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status
            RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!", j.state,
                s.status AS "status!""#,

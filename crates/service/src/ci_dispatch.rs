@@ -227,7 +227,7 @@ impl Services {
         };
         let number = self.start_run(&trigger, start).await?;
         let number = number.ok_or_else(|| ServiceError::internal("the run exists already"))?;
-        self.ci_run(subject, (ns, name), number).await
+        self.ci_run(subject, (ns, name), number.into()).await
     }
 
     /// The workflow of a commit that a request names, if it can be started
