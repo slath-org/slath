@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The pages of CI runs. The e2e server seeds alice/ci with run 1, whose
+// "test (stable)" failed, and run 2, whose "test (stable)" never ends.
+import { expect, expectAccessible, sideMenu, signIn, tapOrClick, test, USERS } from "../fixtures";
+
+test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci");
+  await tapOrClick(page, (await sideMenu(page, "Repository")).getByRole("link", { name: "CI runs" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("CI runs");
+  await expect(page.locator(".item-row")).toHaveCount(2);
+  await expectAccessible(page);
+
+  // Only those that failed.
+  await tapOrClick(page, page.getByText("State: All"));
+  await tapOrClick(page, page.getByRole("link", { name: "Failed", exact: true }));
+  await expect(page.locator(".item-row")).toHaveCount(1);
+  await tapOrClick(page, page.getByRole("link", { name: "Parse text", exact: true }));
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Checks #1");
+  await expect(page.locator(".run-summary").getByRole("status")).toHaveText("Failed");
+  await expect(page.getByRole("heading", { name: "4 jobs" })).toBeVisible();
+  const rows = page.locator(".run-row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3)).toContainText("Skipped");
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByRole("link", { name: "test (stable)" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("test (stable)");
+  // It starts with the step that failed, and only with that.
+  const log = page.getByRole("region", { name: "Run the tests" });
+  await expect(log).toContainText("Error: The program ended with the code 101.");
+  await expect(log.locator(".ansi-red")).toHaveText("FAILED");
+  const steps = page.getByRole("navigation", { name: "Steps" });
+  await expect(steps.locator('[aria-current="page"]')).toHaveText("Run the tests");
+  await expectAccessible(page);
+
+  await tapOrClick(page, steps.getByRole("link", { name: "Upload the report" }));
+  await expect(page.getByText("Nothing was printed.")).toBeVisible();
+  await tapOrClick(page, steps.getByRole("link", { name: "All steps" }));
+  await expect(page.getByRole("region", { name: "Log" })).toContainText("running 3 tests");
+  await expectAccessible(page);
+});
+
+test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs/2");
+  await expect(page.locator(".run-summary").getByRole("status")).toHaveText("Running");
+  await expect(page.getByRole("button", { name: "Cancel run" })).toBeVisible();
+  // The part that changes is replaced without a jump: focus stays.
+  const job = page.getByRole("link", { name: "test (stable)" });
+  await job.focus();
+  await page.waitForResponse((r) => r.url().endsWith("/alice/ci/runs/2") && r.request().headers()["hx-request"] === "true");
+  await expect(job).toBeFocused();
+  await expectAccessible(page);
+
+  await tapOrClick(page, job);
+  await expect(page.getByRole("region", { name: "Log" })).toContainText("test parses_numbers ... ok");
+  const lines = page.locator(".log-table .line-no");
+  await expect(lines).toHaveCount(2);
+  // Twice, so each answer asks for the next; no line comes twice.
+  for (let i = 0; i < 2; i++) await page.waitForResponse((r) => r.url().includes("after=2"));
+  await expect(lines).toHaveCount(2);
+  await expectAccessible(page);
+});

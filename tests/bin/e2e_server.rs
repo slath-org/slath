@@ -11,6 +11,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient, Instance, PASSWORD, TestServer};
 
 /// The Playwright projects (tests/e2e/playwright.config.ts): each gets its
@@ -1279,6 +1280,144 @@ fn seed_waiting(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
 /// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
 /// with only the link. The provider isn't configured. Their sessions have
 /// the IDs in tests/e2e/fixtures.ts.
+/// A runner that the browser tests play themselves.
+struct CiRunner<'a> {
+    server: &'a TestServer,
+    credential: String,
+}
+
+impl CiRunner<'_> {
+    fn call(&self, path: &str, credential: Option<&str>, body: &Value) -> Value {
+        let version = [("slath-runner-protocol", "1")];
+        let path = format!("/api/runner/v1/{path}");
+        let mut c = self.server.client();
+        let r = c.api_with("POST", &path, credential, Some(body), &version);
+        assert_eq!(r.status, 200, "{path}: {}", r.body);
+        r.json()
+    }
+
+    /// Takes the next job and reports lines (step and text), steps, and
+    /// whether it succeeded, if it has ended.
+    fn work(&self, name: &str, lines: &[(u32, &str)], steps: &Value, succeeded: Option<bool>) {
+        let credential = Some(self.credential.as_str());
+        let start = std::time::Instant::now();
+        let task = loop {
+            let next = json!({"version": "0.5.0", "free": 1});
+            let task = self.call("tasks/next", credential, &next)["task"].clone();
+            if !task.is_null() {
+                break task;
+            }
+            assert!(start.elapsed().as_secs() < 30, "no job for {name}");
+        };
+        assert_eq!(task["job"]["name"], name);
+        let rows: Vec<Value> = (1..)
+            .zip(lines)
+            .map(|(n, (step, text))| json!({"at_ms": n * 100, "step": step, "text": text}))
+            .collect();
+        let end = succeeded.map(|succeeded| {
+            let result = if succeeded { "success" } else { "failure" };
+            json!({"result": result, "message": null})
+        });
+        let report = json!({"from": 0, "rows": rows, "steps": steps, "end": end});
+        let path = format!("tasks/{}/report", task["id"].as_str().unwrap());
+        self.call(&path, credential, &report);
+    }
+}
+
+/// alice/ci with two runs: one that failed, and one that never ends.
+fn seed_ci(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "ci", "private");
+    assert_eq!(made.status, 303);
+    let token = slath_tests::http::create_token(&mut alice, "ci", &["repo:write"]);
+    let path = "/api/v1/repos/alice/ci/ci/runners/registration-token";
+    let r = server.client().api("POST", path, Some(&token), None);
+    assert_eq!(r.status, 201, "{}", r.body);
+    let mut runner = CiRunner {
+        server,
+        credential: String::new(),
+    };
+    let register = json!({
+        "token": r.json()["token"], "name": "build-1", "version": "0.5.0", "os": "linux",
+        "arch": "x86_64", "labels": ["linux"], "mode": "container",
+    });
+    let answer = runner.call("register", None, &register);
+    runner.credential = answer["credential"].as_str().unwrap().to_owned();
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(w.join(".slath/workflows")).unwrap();
+    let push = |text: &str| {
+        std::fs::write(w.join("README.md"), text).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", text]);
+        let url = format!("http://git:{token}@{}/alice/ci.git", server.addr);
+        git.ok(w, &["push", "-q", &url, "main"]);
+    };
+    std::fs::write(
+        w.join(".slath/workflows/checks.yml"),
+        "name: Checks\non: push\njobs:\n  build:\n    runs-on: linux\n    steps:\n      \
+         - uses: actions/checkout@v6\n      - {name: Build, run: cargo build --locked}\n  \
+         test:\n    needs: build\n    runs-on: linux\n    strategy:\n      fail-fast: false\n      matrix:\n        \
+         toolchain: [stable, beta]\n    steps:\n      - {name: Run the tests, run: cargo test}\n      \
+         - {name: Upload the report, run: ./report.sh}\n  publish:\n    needs: test\n    \
+         runs-on: linux\n    steps: [{run: cargo publish}]\n",
+    )
+    .unwrap();
+    let done = |step: u32, started: u32, took: u32, outcome: &str| {
+        json!({"step": step, "state": {"finished":
+            {"started_ms": started, "took_ms": took, "outcome": outcome}}})
+    };
+    let build = [
+        (0, "Fetched 1 commit of alice/ci"),
+        (1, "##[group]cargo build --locked"),
+        (1, "   \u{1b}[1;32mCompiling\u{1b}[0m demo v0.1.0"),
+        (1, "##[warning]unused variable: `count`"),
+        (
+            1,
+            "    \u{1b}[1;32mFinished\u{1b}[0m `dev` profile in 41.20s",
+        ),
+        (1, "##[endgroup]"),
+    ];
+    let built = json!([
+        done(0, 0, 4_000, "success"),
+        done(1, 4_000, 44_000, "success")
+    ]);
+    let tests = [
+        (0, "running 3 tests"),
+        (0, "test parses_numbers ... \u{1b}[32mok\u{1b}[0m"),
+        (0, "test parses_text ... \u{1b}[31mFAILED\u{1b}[0m"),
+        (0, "##[error]The program ended with the code 101."),
+    ];
+    push("Parse text");
+    runner.work("build", &build, &built, Some(true));
+    let failed = json!([done(0, 0, 70_000, "failure"), done(1, 70_000, 0, "skipped")]);
+    runner.work("test (stable)", &tests, &failed, Some(false));
+    let passed = json!([
+        done(0, 0, 50_000, "success"),
+        done(1, 50_000, 6_000, "success")
+    ]);
+    runner.work("test (beta)", &tests[..2], &passed, Some(true));
+    // As if it had taken some time.
+    server.db.execute(
+        "UPDATE workflow_runs SET created_at = now() - interval '10 minutes',
+             started_at = now() - interval '10 minutes',
+             finished_at = now() - interval '465 seconds';
+         UPDATE ci_jobs SET queued_at = now() - interval '10 minutes',
+             started_at = now() - interval '597 seconds',
+             finished_at = now() - interval '549 seconds' WHERE key = 'build';
+         UPDATE ci_jobs SET queued_at = now() - interval '549 seconds',
+             started_at = now() - interval '545 seconds' + position * interval '20 seconds',
+             finished_at = now() - interval '475 seconds' + position * interval '6 seconds'
+             WHERE key = 'test';",
+    );
+    push("Parse text with spaces");
+    runner.work("build", &build, &built, Some(true));
+    let running = json!([{"step": 0, "state": {"running": {"started_ms": 0}}}]);
+    runner.work("test (stable)", &tests[..2], &running, None);
+}
+
 fn seed_without_password(server: &TestServer) {
     for (name, session) in [
         ("e2e-linked", "e2e-session-of-the-account-with-a-passkey-1"),
@@ -1327,7 +1466,11 @@ fn main() {
     // alice/demo (private) with content; accounts as in tests/e2e/fixtures.ts.
     // A host name, not an IP address: passkeys (WebAuthn) need one.
     // Webhooks may reach a local receiver (nothing listens there).
-    let inst = Instance::new("[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n");
+    // A run stays as it was seeded, though no runner reports.
+    let inst = Instance::new(
+        "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n\
+         [ci]\nenabled = true\ntask_idle_timeout = \"1d\"\n[limits]\nci_task_wait = \"1s\"\n",
+    );
     let origin = inst.use_localhost();
     let started = std::time::Instant::now();
     let mut server = timed("start the server", || inst.start(&[]));
@@ -1401,6 +1544,7 @@ fn main() {
     });
     timed("waiting", || seed_waiting(&server, &git, w, &url));
     timed("without password", || seed_without_password(&server));
+    timed("CI", || seed_ci(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(
