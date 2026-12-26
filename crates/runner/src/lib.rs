@@ -16,3 +16,4 @@ pub mod place;
 pub mod state;
 pub mod steps;
 pub mod wire;
+pub mod work;
