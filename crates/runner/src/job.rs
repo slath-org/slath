@@ -16,7 +16,8 @@ use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Job, Secret, Service, Task, Trust};
 use slath_workflow::expr::Object;
 
-use crate::engine::{self, Engine, INSIDE, Limits, Staged};
+use crate::client::Server;
+use crate::engine::{self, Engine, HELPER, INSIDE, Limits, Staged};
 use crate::git::Git;
 use crate::log::Log;
 use crate::place::{self, Place};
@@ -84,7 +85,7 @@ impl Way {
 pub fn run(
     task: &Task,
     way: &Way,
-    (machine, git): (&Machine, &Git),
+    (machine, git, server): (&Machine, &Git, Option<&Server>),
     log: &SharedLog,
     stop: &Stop,
 ) -> End {
@@ -94,6 +95,7 @@ pub fn run(
         task,
         machine,
         git,
+        server,
         log,
         stop,
         // A limit that is too far away for the clock is none.
@@ -179,7 +181,7 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     };
     let log = Arc::new(Mutex::new(Log::new(&task)));
     let start = Instant::now();
-    let end = run(&task, &way, (&machine, &git), &log, &Stop::default());
+    let end = run(&task, &way, (&machine, &git, None), &log, &Stop::default());
     way.clear(&task.id);
     let took = start.elapsed();
     let removed = engine.remove_image(IMAGE);
@@ -196,6 +198,7 @@ struct One<'a> {
     task: &'a Task,
     machine: &'a Machine,
     git: &'a Git,
+    server: Option<&'a Server>,
     log: &'a SharedLog,
     stop: &'a Stop,
     deadline: Instant,
@@ -241,7 +244,8 @@ impl One<'_> {
             .map_err(Error::from)
             .and_then(|place| {
                 let ports = self.services(engine, limits, &place, &addresses)?;
-                self.work(&place, INSIDE.to_owned(), ports)
+                let helper = format!("{INSIDE}/{HELPER}");
+                self.work(&place, (INSIDE.to_owned(), helper), ports)
             });
         if let Err(Error::Place(place::Error::Gone)) = &result {
             let _ = client.kill();
@@ -326,6 +330,9 @@ impl One<'_> {
         let root = directory
             .to_str()
             .ok_or_else(|| Error::Said("the state directory isn't UTF-8".to_owned()))?;
+        let program = helper.to_str();
+        let program =
+            program.ok_or_else(|| Error::Said("the runner's path isn't UTF-8".to_owned()))?;
         let mut command = Command::new(helper);
         command.arg("inside").env_clear().current_dir(directory);
         command.envs(
@@ -337,7 +344,7 @@ impl One<'_> {
         let result = self
             .place(&mut client)
             .map_err(Error::from)
-            .and_then(|place| self.work(&place, root.to_owned(), Vec::new()));
+            .and_then(|place| self.work(&place, (root.to_owned(), program.to_owned()), Vec::new()));
         // Without its input, the helper ends everything that still runs.
         end(&mut client);
         result
@@ -351,7 +358,12 @@ impl One<'_> {
         Place::new(orders, answers, move |line| lock(&log).printed(line))
     }
 
-    fn work(&self, place: &Place, root: String, services: Ports) -> Result<End, Error> {
+    fn work(
+        &self,
+        place: &Place,
+        (root, helper): (String, String),
+        services: Ports,
+    ) -> Result<End, Error> {
         place.make_directories(&root)?;
         let work = Work {
             task: self.task,
@@ -359,6 +371,8 @@ impl One<'_> {
             log: self.log,
             machine: self.machine,
             git: self.git,
+            server: self.server,
+            helper,
             services,
             root,
             stop: self.stop,

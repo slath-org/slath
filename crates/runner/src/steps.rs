@@ -13,7 +13,9 @@ use slath_runner_protocol::{Action, Shell, Source, Step, Task};
 use slath_workflow::expr::{Object, Value};
 
 use crate::actions::Post;
+use crate::artifacts::Mover;
 use crate::checkout::{Of, Request};
+use crate::client::Server;
 use crate::engine::{self, Until};
 use crate::env_file::{paths, values, why_not_variable};
 use crate::git::{self, Git};
@@ -85,6 +87,10 @@ pub struct Work<'a> {
     pub log: &'a Mutex<Log>,
     pub machine: &'a Machine,
     pub git: &'a Git,
+    /// For artifacts. Without one, there are none.
+    pub server: Option<&'a Server>,
+    /// This program where the steps run.
+    pub helper: String,
     pub services: Ports,
     /// The directory with `work`, `temp`, and `home`.
     pub root: String,
@@ -471,6 +477,14 @@ impl Running<'_> {
                     let left = self.checkout(this, state)?;
                     Ok((Some(Ended::Code(0)), Ok(left)))
                 }
+                Source::BuiltIn(name) if name == "actions/upload-artifact" => {
+                    let left = self.upload(this, state)?;
+                    Ok((Some(Ended::Code(0)), Ok(left)))
+                }
+                Source::BuiltIn(name) if name == "actions/download-artifact" => {
+                    let left = self.download(this, state)?;
+                    Ok((Some(Ended::Code(0)), Ok(left)))
+                }
                 Source::BuiltIn(_) => Err(Stopped::why(
                     "This version of the runner can't run this action yet.",
                 )),
@@ -624,6 +638,47 @@ impl Running<'_> {
         let until = self.until(this.limit);
         let (outputs, line) = work.git.checkout(&request, of, (work.place, &to), until)?;
         lock(work.log).say(&line);
+        Ok(Left {
+            outputs,
+            ..Left::default()
+        })
+    }
+
+    fn mover(&self, this: &This<'_>) -> Result<Mover<'_>, Stopped> {
+        let server = self.work.server;
+        Ok(Mover {
+            server: server.ok_or_else(|| Stopped::why("There's no server for artifacts."))?,
+            task: &self.work.task.id,
+            place: self.work.place,
+            helper: &self.work.helper,
+            root: &self.work.root,
+            until: self.until(this.limit),
+        })
+    }
+
+    fn upload(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
+        self.start_group(state, this);
+        let (mut outputs, line) = self.mover(this)?.upload(&this.prepared.with)?;
+        lock(self.work.log).say(&line);
+        if !outputs.is_empty() {
+            let known = |name| field(self.work.task, name).map(|value| value.to_text().to_string());
+            let [server, repository, run] = ["server_url", "repository", "run_number"]
+                .map(|name| known(name).unwrap_or_default());
+            let url = format!("{server}/{repository}/runs/{run}");
+            outputs.push(("artifact-url".to_owned(), url));
+        }
+        Ok(Left {
+            outputs,
+            ..Left::default()
+        })
+    }
+
+    fn download(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
+        self.start_group(state, this);
+        let (outputs, lines) = self.mover(this)?.download(&this.prepared.with)?;
+        for line in lines {
+            lock(self.work.log).say(&line);
+        }
         Ok(Left {
             outputs,
             ..Left::default()

@@ -3,6 +3,7 @@
 //! The CI runner: takes jobs from a Slath server and runs them.
 
 mod actions;
+mod artifacts;
 pub mod checkout;
 pub mod client;
 pub mod command;

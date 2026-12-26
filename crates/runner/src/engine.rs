@@ -41,7 +41,7 @@ const MOST_OUTPUT: u64 = 1024 * 1024;
 const LOOK: Duration = Duration::from_millis(10);
 
 /// The helper's name in [`INSIDE`].
-const HELPER: &str = "slath-runner";
+pub const HELPER: &str = "slath-runner";
 
 /// Of tar archives.
 const BLOCK: usize = 512;

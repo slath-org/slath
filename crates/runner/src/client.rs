@@ -3,20 +3,27 @@
 //! The runner's calls to the server. It always connects by itself, so its
 //! machine needs no open port.
 
+use std::io::Read;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use slath_runner_protocol::report::{Answer, Report};
 use slath_runner_protocol::version::{CURRENT, HEADER, Mismatch, Side, check};
-use slath_runner_protocol::{NextTask, Offer, Register, Registered, Secret, Task};
+use slath_runner_protocol::{
+    Artifact, Artifacts, NextTask, Offer, Register, Registered, Secret, Task, Upload,
+};
 use ureq::http::Response;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
-use ureq::{Agent, Body};
+use ureq::{Agent, Body, RequestBuilder, SendBody};
 
 /// The server holds a request for a job up to 30 s.
 const WAIT: Duration = Duration::from_secs(75);
 const CONNECT: Duration = Duration::from_secs(15);
+
+/// How long nothing may move while an artifact is on its way. A proxy may
+/// pass it on only once it has everything.
+const STILL: Duration = Duration::from_secs(5 * 60);
 
 /// More than a task with all its secrets and contexts.
 const MOST: u64 = 64 * 1024 * 1024;
@@ -116,23 +123,99 @@ impl Server {
         self.call(&format!("tasks/{task}/report"), report)
     }
 
-    fn call<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, Error> {
+    /// Keeps a file, or several in an archive, for the run of a task.
+    pub fn upload(
+        &self,
+        task: &str,
+        upload: &Upload,
+        size: u64,
+        content: &mut dyn Read,
+    ) -> Result<Artifact, Error> {
         let mut request = self
             .agent
-            .post(format!("{}/api/runner/v1/{path}", self.url))
-            .header(HEADER, CURRENT.to_string())
-            .content_type("application/json");
-        if let Some(credential) = &self.credential {
-            request = request.header("authorization", format!("Bearer {}", credential.expose()));
+            .post(self.address(&format!("tasks/{task}/artifacts")))
+            .query("name", &upload.name)
+            .query("sha256", &upload.sha256)
+            .query("overwrite", upload.overwrite.to_string())
+            .content_type("application/octet-stream")
+            .header("content-length", size.to_string())
+            // The server says no before it has all of it.
+            .header("expect", "100-continue");
+        if let Some(file) = &upload.file {
+            request = request.query("file", file);
         }
-        let body = serde_json::to_vec(body).map_err(|e| Error::Refused(e.to_string()))?;
-        let answer = request.send(&body[..]);
-        // The error names the host, never the headers.
-        let mut answer = answer.map_err(|e| Error::Unreachable(e.to_string()))?;
-        let text = answer.body_mut().with_config().limit(MOST).read_to_string();
-        let text = text.map_err(|e| Error::Unreachable(e.to_string()))?;
-        read(&answer, &text)
+        if let Some(days) = upload.days {
+            request = request.query("days", days.to_string());
+        }
+        read_answer(self.moving(request).send(SendBody::from_reader(content)))
     }
+
+    /// What the jobs of a task's run have kept so far.
+    pub fn artifacts(&self, task: &str) -> Result<Vec<Artifact>, Error> {
+        let request = self
+            .agent
+            .get(self.address(&format!("tasks/{task}/artifacts")));
+        let found: Artifacts = read_answer(self.known(request).call())?;
+        Ok(found.artifacts)
+    }
+
+    pub fn download(&self, task: &str, artifact: &str) -> Result<impl Read + use<>, Error> {
+        let path = format!("tasks/{task}/artifacts/{artifact}");
+        let request = self.agent.get(self.address(&path));
+        let answer = self.moving(request).call();
+        let answer = answer.map_err(|e| Error::Unreachable(e.to_string()))?;
+        if !answer.status().is_success() {
+            return Err(read_answer::<serde_json::Value>(Ok(answer))
+                .err()
+                .unwrap_or_else(|| Error::Refused("the server sends nothing".to_owned())));
+        }
+        Ok(answer.into_body().into_reader())
+    }
+
+    fn address(&self, path: &str) -> String {
+        format!("{}/api/runner/v1/{path}", self.url)
+    }
+
+    /// A request that says who asks.
+    fn known<B>(&self, request: RequestBuilder<B>) -> RequestBuilder<B> {
+        let request = request.header(HEADER, CURRENT.to_string());
+        match &self.credential {
+            Some(credential) => {
+                request.header("authorization", format!("Bearer {}", credential.expose()))
+            }
+            None => request,
+        }
+    }
+
+    /// The same for one that takes as long as there's something to move.
+    fn moving<B>(&self, request: RequestBuilder<B>) -> RequestBuilder<B> {
+        let request = request
+            .config()
+            .timeout_global(None)
+            .timeout_per_read(Some(STILL))
+            .timeout_per_write(Some(STILL))
+            .build();
+        self.known(request)
+    }
+
+    fn call<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, Error> {
+        let request = self
+            .agent
+            .post(self.address(path))
+            .content_type("application/json");
+        let body = serde_json::to_vec(body).map_err(|e| Error::Refused(e.to_string()))?;
+        read_answer(self.known(request).send(&body[..]))
+    }
+}
+
+fn read_answer<T: DeserializeOwned>(
+    answer: Result<Response<Body>, ureq::Error>,
+) -> Result<T, Error> {
+    // The error names the host, never the headers.
+    let mut answer = answer.map_err(|e| Error::Unreachable(e.to_string()))?;
+    let text = answer.body_mut().with_config().limit(MOST).read_to_string();
+    let text = text.map_err(|e| Error::Unreachable(e.to_string()))?;
+    read(&answer, &text)
 }
 
 fn read<T: DeserializeOwned>(answer: &Response<Body>, text: &str) -> Result<T, Error> {
@@ -148,7 +231,8 @@ fn read<T: DeserializeOwned>(answer: &Response<Body>, text: &str) -> Result<T, E
         return parsed.map_err(|e| Error::Refused(format!("the server's answer is wrong: {e}")));
     }
     let problem: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
-    let detail = [&problem["detail"], &problem["title"]];
+    let first = &problem["errors"][0]["message"];
+    let detail = [first, &problem["detail"], &problem["title"]];
     let detail = detail.into_iter().find_map(|text| text.as_str());
     let why = detail.map_or_else(|| format!("the server answers {status}"), str::to_owned);
     Err(if status.as_u16() == 401 {

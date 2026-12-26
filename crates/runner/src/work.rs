@@ -153,7 +153,8 @@ impl Runner {
                 scope.spawn(move || self.report(task, &log, stop, &is_over));
             }
             let mut end = if self.mode.may_run(task.trust) {
-                job::run(task, &self.way, (&self.machine, &self.git), &log, stop)
+                let tools = (&self.machine, &self.git, Some(&self.server));
+                job::run(task, &self.way, tools, &log, stop)
             } else {
                 // The server never offers it one, so something is wrong.
                 failed("this runner has no containers, so it refuses jobs with outside code")

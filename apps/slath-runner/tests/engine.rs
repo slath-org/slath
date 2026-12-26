@@ -185,7 +185,7 @@ impl Runner {
             ca_file: None,
             keeps_copies: false,
         };
-        let end = job::run(&task, &way, (&machine, &git), &log, &Stop::default());
+        let end = job::run(&task, &way, (&machine, &git, None), &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;
         // Only services may go on until everything is removed.
         let name = format!("slath-{}", task.id);

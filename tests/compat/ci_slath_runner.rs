@@ -495,3 +495,47 @@ jobs:
     // Once, though it's used twice.
     assert_eq!(logs.matches("Fetched the action alice/tools").count(), 1);
 }
+
+const ARTIFACTS: &str = "\
+on: push
+jobs:
+  build:
+    runs-on: linux
+    steps:
+      - run: mkdir -p out/sub; echo one > out/1; echo two > out/sub/2; head -c 5000000 /dev/zero > big
+      - {uses: actions/upload-artifact@v7, with: {name: out, path: out}}
+      - id: big
+        uses: actions/upload-artifact@v7
+        with: {name: big, path: big, retention-days: 2}
+      - run: echo \"at $URL\"
+        env: {URL: \"${{ steps.big.outputs.artifact-url }}\"}
+  use:
+    runs-on: linux
+    needs: build
+    steps:
+      - {uses: actions/download-artifact@v8, with: {name: out, path: here}}
+      - {uses: actions/download-artifact@v8}
+      - run: cat here/1 out/sub/2; wc -c < big/big
+";
+
+#[test]
+fn conf_ci_10_a_job_gets_what_another_has_kept() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &[]);
+    push(&w, &git, &tmp.path().join("work"), ARTIFACTS);
+    machine.start();
+    let all = "build success, use success";
+    machine.until("the jobs have ended", || states(&w.s) == all);
+    let logs = logs(&w.s);
+    let url = format!("at {}/alice/demo/runs/1", w.s.base());
+    for line in ["one", "two", "5000000", &url] {
+        assert!(
+            logs.lines().any(|known| known.ends_with(line)),
+            "{line}: {logs}"
+        );
+    }
+    let kept = "SELECT string_agg(name || ' ' || coalesce(file, 'zip'), ', ' ORDER BY name)
+        FROM ci_artifacts";
+    assert_eq!(w.s.db.query_one(kept), "big big, out zip");
+}
