@@ -19,19 +19,22 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Name, a text that every match contains, and the expression. Looking for the
+# text first is what makes this fast.
 RULES = [
-    ("GitHub token", r"\bgh[pousr]_([A-Za-z0-9]{36})"),
-    ("GitHub fine-grained token", r"\bgithub_pat_([A-Za-z0-9_]{60,})"),
-    ("GitLab token", r"\bglpat-([A-Za-z0-9_-]{20})"),
-    ("AWS access key", r"\bAKIA([0-9A-Z]{16})\b"),
-    ("Slack token", r"\bxox[baprs]-([0-9]{6,}-[A-Za-z0-9-]+)"),
-    ("Stripe live key", r"\b[sr]k_live_([0-9A-Za-z]{20,})"),
-    ("Stripe test key", r"\b[sr]k_test_([0-9A-Za-z]{20,})"),
-    ("Google API key", r"\bAIza([0-9A-Za-z_-]{35})"),
-    ("npm token", r"\bnpm_([A-Za-z0-9]{36})"),
-    ("PyPI token", r"\bpypi-(AgE[A-Za-z0-9_-]{30,})"),
+    *[("GitHub token", f"gh{kind}_", rf"\bgh{kind}_([A-Za-z0-9]{{36}})") for kind in "pousr"],
+    ("GitHub fine-grained token", "github_pat_", r"\bgithub_pat_([A-Za-z0-9_]{60,})"),
+    ("GitLab token", "glpat-", r"\bglpat-([A-Za-z0-9_-]{20})"),
+    ("AWS access key", "AKIA", r"\bAKIA([0-9A-Z]{16})\b"),
+    ("Slack token", "xox", r"\bxox[baprs]-([0-9]{6,}-[A-Za-z0-9-]+)"),
+    ("Stripe live key", "k_live_", r"\b[sr]k_live_([0-9A-Za-z]{20,})"),
+    ("Stripe test key", "k_test_", r"\b[sr]k_test_([0-9A-Za-z]{20,})"),
+    ("Google API key", "AIza", r"\bAIza([0-9A-Za-z_-]{35})"),
+    ("npm token", "npm_", r"\bnpm_([A-Za-z0-9]{36})"),
+    ("PyPI token", "pypi-AgE", r"\bpypi-(AgE[A-Za-z0-9_-]{30,})"),
     # A key header followed by key material (a real newline or an escaped one).
-    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\n|\\n)([A-Za-z0-9+/=]{20,})"),
+    ("private key", "PRIVATE KEY-----",
+     r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\n|\\n)([A-Za-z0-9+/=]{20,})"),
 ]
 # Rules whose placeholders code hosts reject as well.
 STRICT = {"Stripe live key", "Stripe test key"}
@@ -65,7 +68,7 @@ def allowed(root: Path, rel: str) -> bool:
 
 def main(argv: list[str]) -> int:
     root = Path(argv[0]).resolve()
-    rules = [(name, re.compile(rx)) for name, rx in RULES]
+    rules = [(name, hint, re.compile(rx)) for name, hint, rx in RULES]
     bad = 0
     for f in tracked(root):
         if not f.is_file() or f.stat().st_size > MAX_BYTES:
@@ -75,7 +78,9 @@ def main(argv: list[str]) -> int:
             continue
         text = data.decode("utf-8", "replace")
         rel = f.relative_to(root).as_posix()
-        for name, rx in rules:
+        for name, hint, rx in rules:
+            if hint not in text:
+                continue
             for m in rx.finditer(text):
                 if (placeholder(m.group(1)) and name not in STRICT) or allowed(root, rel):
                     continue

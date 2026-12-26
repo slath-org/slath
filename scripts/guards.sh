@@ -52,6 +52,34 @@ files() { # pattern dir...
         -type f -name "$pattern" -print | sort
 }
 
+# Prints the files among FILE... that PATTERN fits, all with one process.
+# Exits if grep itself fails, so assign the result to a variable: elsewhere
+# the shell would ignore that.
+matching() { # grep-options pattern file...
+    local status=0
+    (($# > 2)) || return 0
+    grep "$1" -- "$2" "${@:3}" || status=$?
+    ((status < 2)) || exit "$status"
+}
+
+# Reports the files, one per line, that the allowlist doesn't name.
+report() { # guard files message
+    local f
+    while IFS= read -r f; do
+        [[ -z "$f" ]] || allowed "$1" "$f" || fail "$1" "$f $3"
+    done <<<"$2"
+}
+
+# Whether one of the first 3 lines fits. Without a process for each file.
+starts_with() { # file regex
+    local line i
+    for i in 1 2 3; do
+        IFS= read -r line || [[ -n "$line" ]] || return 1
+        [[ "$line" =~ $2 ]] && return 0
+    done <"$1"
+    return 1
+}
+
 # The license a Rust file must declare: from the nearest Cargo.toml.
 expected_license() { # file
     local dir
@@ -71,17 +99,20 @@ expected_license() { # file
 }
 
 # --- spdx --------------------------------------------------------------------
+last=""
 while IFS= read -r f; do
-    allowed spdx "$f" && continue
-    want="$(expected_license "$f")"
-    if ! head -n 3 "$f" | grep -Fqx "// SPDX-License-Identifier: $want"; then
+    # The files are sorted, so this is once per directory.
+    if [[ "${f%/*}" != "$last" ]]; then
+        last="${f%/*}"
+        want="$(expected_license "$f")"
+    fi
+    if ! starts_with "$f" "^// SPDX-License-Identifier: ${want//./\\.}\$" && ! allowed spdx "$f"; then
         fail spdx "$f must start with '// SPDX-License-Identifier: $want'"
     fi
 done < <(files '*.rs' crates apps tests)
 
 while IFS= read -r f; do
-    allowed spdx "$f" && continue
-    if ! head -n 3 "$f" | grep -Eq 'SPDX-License-Identifier: [A-Za-z0-9.+-]+'; then
+    if ! starts_with "$f" 'SPDX-License-Identifier: [A-Za-z0-9.+-]+' && ! allowed spdx "$f"; then
         fail spdx "$f has no SPDX-License-Identifier header in its first 3 lines"
     fi
 done < <(
@@ -92,37 +123,32 @@ done < <(
 )
 
 # Server code: Rust sources outside tests and benches.
-server_sources() {
-    files '*.rs' crates apps | grep -Ev '/(tests|benches)/' || true
-}
+server=()
+while IFS= read -r f; do
+    [[ "$f" == */tests/* || "$f" == */benches/* ]] || server+=("$f")
+done < <(files '*.rs' crates apps)
+# All but the one file that may start Git.
+others=()
+for f in ${server[@]+"${server[@]}"}; do
+    [[ "$f" == "crates/git/src/runner.rs" ]] || others+=("$f")
+done
 
 # --- git-spawn ---------------------------------------------------------------
-while IFS= read -r f; do
-    [[ "$f" == "crates/git/src/runner.rs" ]] && continue
-    allowed git-spawn "$f" && continue
-    if grep -nE 'Command::new|process::Command|std::os::unix::process::CommandExt' "$f" >/dev/null; then
-        fail git-spawn "$f spawns processes; only crates/git/src/runner.rs may"
-    fi
-done < <(server_sources)
+spawns='Command::new|process::Command|std::os::unix::process::CommandExt'
+found="$(matching -lE "$spawns" ${others[@]+"${others[@]}"})"
+report git-spawn "$found" "spawns processes; only crates/git/src/runner.rs may"
 
 # --- no-shell ----------------------------------------------------------------
-while IFS= read -r f; do
-    allowed no-shell "$f" && continue
-    if grep -nE '"(/usr)?(/bin/)?(ba|da|z|k|c|tc|fi)?sh"' "$f" >/dev/null; then
-        fail no-shell "$f references a shell binary"
-    fi
-    if [[ "$f" != "crates/git/src/runner.rs" ]] && grep -nF '"-c"' "$f" >/dev/null; then
-        fail no-shell "$f passes \"-c\" (shell command strings are forbidden)"
-    fi
-done < <(server_sources)
+found="$(matching -lE '"(/usr)?(/bin/)?(ba|da|z|k|c|tc|fi)?sh"' ${server[@]+"${server[@]}"})"
+report no-shell "$found" "references a shell binary"
+found="$(matching -lF '"-c"' ${others[@]+"${others[@]}"})"
+report no-shell "$found" "passes \"-c\" (shell command strings are forbidden)"
 
 # --- askama-safe -------------------------------------------------------------
-while IFS= read -r f; do
-    allowed askama-safe "$f" && continue
-    if grep -nE '\|[[:space:]]*safe\b' "$f" >/dev/null; then
-        fail askama-safe "$f uses the |safe filter"
-    fi
-done < <(files '*' crates/http/templates)
+list=()
+while IFS= read -r f; do list+=("$f"); done < <(files '*' crates/http/templates)
+found="$(matching -lE '\|[[:space:]]*safe\b' ${list[@]+"${list[@]}"})"
+report askama-safe "$found" "uses the |safe filter"
 
 # --- external-url --------------------------------------------------------------
 # Resource-loading positions: src/srcset/poster/data attributes, <link href>,
@@ -133,12 +159,10 @@ resource_re+="|(<link\b[^>]*\bhref[[:space:]]*=[[:space:]]*[\"']?$ext)"
 resource_re+="|(url\([[:space:]]*[\"']?$ext)"
 resource_re+="|(@import[[:space:]]+(url\()?[[:space:]]*[\"']?$ext)"
 resource_re+="|(\b(fetch|import|Worker|SharedWorker|EventSource|WebSocket|importScripts)[[:space:]]*\([[:space:]]*[\"'\`]($ext|wss?://))"
-while IFS= read -r f; do
-    allowed external-url "$f" && continue
-    if grep -nEi "$resource_re" "$f" >/dev/null; then
-        fail external-url "$f loads a resource from an absolute or protocol-relative URL"
-    fi
-done < <(files '*' crates/http/templates web/src web/dist)
+list=()
+while IFS= read -r f; do list+=("$f"); done < <(files '*' crates/http/templates web/src web/dist)
+found="$(matching -lEi "$resource_re" ${list[@]+"${list[@]}"})"
+report external-url "$found" "loads a resource from an absolute or protocol-relative URL"
 
 # --- htmx --------------------------------------------------------------------
 # Rules live in check_templates.py (next to this script) so they can parse tags.
@@ -150,13 +174,12 @@ fi
 # --- commit-scan ---------------------------------------------------------------
 # Every server-side commit writer (web edits, suggestions, API and MCP
 # commits) must scan what it writes, like pushes are scanned.
-while IFS= read -r f; do
-    allowed commit-scan "$f" && continue
-    if grep -nE '"(commit-tree|hash-object|mktree|write-tree|fast-import|update-index)"' "$f" >/dev/null &&
-        ! grep -q 'scan_rules' "$f"; then
-        fail commit-scan "$f writes Git objects without push protection's scanner (scan_rules)"
-    fi
-done < <(server_sources)
+writes='"(commit-tree|hash-object|mktree|write-tree|fast-import|update-index)"'
+found="$(matching -lE "$writes" ${server[@]+"${server[@]}"})"
+list=()
+while IFS= read -r f; do [[ -z "$f" ]] || list+=("$f"); done <<<"$found"
+found="$(matching -LF 'scan_rules' ${list[@]+"${list[@]}"})"
+report commit-scan "$found" "writes Git objects without push protection's scanner (scan_rules)"
 
 # --- secret-literal ------------------------------------------------------------
 # Rules and the allowlist check live in check_secrets.py.
@@ -165,12 +188,10 @@ if ! python3 "$GUARD_DIR/check_secrets.py" "$ROOT"; then
 fi
 
 # --- e2e-hover -----------------------------------------------------------------
-while IFS= read -r f; do
-    allowed e2e-hover "$f" && continue
-    if grep -nE '\.hover\(' "$f" >/dev/null; then
-        fail e2e-hover "$f hovers; use tapOrClick and keyboard instead"
-    fi
-done < <(files '*.ts' tests/e2e)
+list=()
+while IFS= read -r f; do list+=("$f"); done < <(files '*.ts' tests/e2e)
+found="$(matching -lE '\.hover\(' ${list[@]+"${list[@]}"})"
+report e2e-hover "$found" "hovers; use tapOrClick and keyboard instead"
 
 # --- weave ---------------------------------------------------------------------
 # Rules, the catalog check, and the allowlist live in check_weave.py.
