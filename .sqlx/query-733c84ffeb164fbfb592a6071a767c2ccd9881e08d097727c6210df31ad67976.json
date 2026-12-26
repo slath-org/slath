@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH oldest AS (\n             SELECT id, row_number() OVER w AS number,\n                 (sum(size_bytes) OVER w)::bigint - size_bytes AS before\n             FROM ci_caches WHERE repo_id = $1 AND (NOT $4 OR trust = 'external')\n             WINDOW w AS (ORDER BY trust = 'trusted', used_at, id))\n         DELETE FROM ci_caches c USING oldest\n         WHERE c.id = oldest.id AND (oldest.number <= $2 OR oldest.before < $3)\n         RETURNING c.sha256",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha256",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_caches",
+            "name": "sha256"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "733c84ffeb164fbfb592a6071a767c2ccd9881e08d097727c6210df31ad67976"
+}

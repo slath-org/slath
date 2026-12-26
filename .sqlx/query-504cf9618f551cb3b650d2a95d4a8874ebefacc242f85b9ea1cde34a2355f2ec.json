@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.key, c.sha256, c.size_bytes AS size\n         FROM unnest($2::text[], $3::bytea[]) WITH ORDINALITY AS r (trust, ref, position)\n         JOIN ci_caches c ON c.repo_id = $1 AND c.trust = r.trust AND c.ref = r.ref\n             AND c.version = $5\n         JOIN unnest($4::text[]) WITH ORDINALITY AS n (start, position)\n             ON starts_with(c.key, n.start)\n         ORDER BY c.key = ($4::text[])[1] DESC, r.position, n.position, c.created_at DESC\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_caches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_caches",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sha256",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_caches",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_caches",
+            "name": "size_bytes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "ByteaArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "504cf9618f551cb3b650d2a95d4a8874ebefacc242f85b9ea1cde34a2355f2ec"
+}

@@ -296,6 +296,9 @@ where
     if expected.iter().any(|t| t == "ci_artifacts") {
         crate::ci_artifacts::forget_all(&mut *tx).await?;
     }
+    if expected.iter().any(|t| t == "ci_caches") {
+        crate::ci_caches::forget_all(&mut *tx).await?;
+    }
     let sequences = sequence_names(&mut tx).await?;
     for s in &info.sequences {
         if !sequences.contains(&s.name) {

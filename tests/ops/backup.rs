@@ -110,7 +110,10 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
              false, 1 FROM workflow_runs;
          INSERT INTO ci_artifacts (id, repo_id, run_id, job_id, name, sha256, size_bytes, expires_at)
          SELECT id, repo_id, run_id, id, 'build', repeat('c', 64), 1, now() + interval '1 day'
-           FROM ci_jobs;"
+           FROM ci_jobs;
+         INSERT INTO ci_caches (id, repo_id, trust, ref, key, version, sha256, size_bytes)
+         SELECT id, repo_id, trust, ref, 'deps', repeat('d', 64), repeat('e', 64), 1
+           FROM workflow_runs;"
     ));
 
     // Push new branches continuously while the backup runs.
@@ -209,10 +212,10 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
     assert_eq!(log.unwrap(), "it works\n");
     assert!(logs.join(format!("{run}.index")).exists());
     assert!(!logs.join("notes.txt").exists());
-    // The backup has no artifacts, so the runs have none either.
-    let runs =
-        "SELECT (SELECT count(*) FROM ci_jobs) || ' ' || (SELECT count(*) FROM ci_artifacts)";
-    assert_eq!(target.db.query_one(runs), "1 0");
+    // The backup has neither artifacts nor caches, so nothing names any.
+    let runs = "SELECT concat_ws(' ', (SELECT count(*) FROM ci_jobs),
+             (SELECT count(*) FROM ci_artifacts), (SELECT count(*) FROM ci_caches))";
+    assert_eq!(target.db.query_one(runs), "1 0 0");
 
     // The master key isn't in the backup: put it in place, as the docs say.
     std::fs::copy(

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ci_caches",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e7f97a5b686af086fd47a165a3759c3f6abfd9ce0ae9b46371ec4368be62ce59"
+}
