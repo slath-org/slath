@@ -86,24 +86,8 @@ pub fn run(config: &Path) -> Result<(), String> {
 }
 
 fn containers(config: &Config, runner: &str, helper: &Path) -> Result<Way, String> {
-    let engine = |kind: Kind| {
-        let program = match kind {
-            Kind::Podman => "podman",
-            Kind::Docker => "docker",
-        };
-        let engine = Engine::new(kind, PathBuf::from(program), runner)?;
-        let version = engine.version()?;
-        tracing::info!(version, "using {program}");
-        Ok::<_, slath_runner_lib::engine::Error>(engine)
-    };
-    let engine = match config.container.engine {
-        Some(name) => engine(name.into()).map_err(|e| e.to_string())?,
-        None => engine(Kind::Podman)
-            .or_else(|podman| {
-                engine(Kind::Docker).map_err(|docker| format!("Podman: {podman}; Docker: {docker}"))
-            })
-            .map_err(|e| format!("no container engine works here. {e}"))?,
-    };
+    let (engine, version) = find_engine(config, runner)?;
+    tracing::info!(version, "using {}", engine.kind);
     let files = stage(&config.state_dir, helper);
     Ok(Way::Containers {
         engine,
@@ -115,6 +99,27 @@ fn containers(config: &Config, runner: &str, helper: &Path) -> Result<Way, Strin
             .clone()
             .unwrap_or_else(|| IMAGE.to_owned()),
     })
+}
+
+/// The engine to use, and its version, which shows that it works.
+pub fn find_engine(config: &Config, runner: &str) -> Result<(Engine, String), String> {
+    let engine = |kind: Kind| {
+        let program = match kind {
+            Kind::Podman => "podman",
+            Kind::Docker => "docker",
+        };
+        let engine = Engine::new(kind, PathBuf::from(program), runner)?;
+        let version = engine.version()?;
+        Ok::<_, slath_runner_lib::engine::Error>((engine, version))
+    };
+    match config.container.engine {
+        Some(name) => engine(name.into()).map_err(|e| e.to_string()),
+        None => engine(Kind::Podman)
+            .or_else(|podman| {
+                engine(Kind::Docker).map_err(|docker| format!("Podman: {podman}; Docker: {docker}"))
+            })
+            .map_err(|e| format!("no container engine works here. {e}")),
+    }
 }
 
 /// Stops the jobs and the runner on Ctrl+C or when the system asks for it.

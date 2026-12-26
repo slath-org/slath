@@ -303,6 +303,37 @@ fn conf_ci_02_a_runner_that_stops_says_so() {
 }
 
 #[test]
+fn a_runner_finds_out_whether_its_server_knows_it() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let machine = Machine::new(&w, 1, &[]);
+    let workflow = "on: push\njobs: {a: {runs-on: linux, steps: [{run: a}]}}\n";
+    push(&w, &git, &tmp.path().join("work"), workflow);
+    let finding = |code: &str| {
+        let output = machine.command(&["doctor", "--output", "json"]).output();
+        let all: Value = serde_json::from_slice(&output.unwrap().stdout).unwrap();
+        let mut checks = all["checks"].as_array().unwrap().iter();
+        let check = checks.find(|check| check["code"] == code);
+        check.unwrap_or_else(|| panic!("{all:#}"))["status"].clone()
+    };
+    let seen = || w.s.db.query_one("SELECT last_seen_at::text FROM runners");
+    let registered = seen();
+    // At once, and without taking the job that waits.
+    let start = Instant::now();
+    assert_eq!(finding("server.reachable"), "ok");
+    assert!(start.elapsed() < Duration::from_secs(10));
+    assert_eq!(states(&w.s), "a queued");
+    // It isn't running, so the server doesn't say that it is.
+    assert_eq!(seen(), registered);
+
+    let id = w.s.db.query_one("SELECT id::text FROM runners");
+    let path = format!("/api/v1/repos/alice/demo/ci/runners/{id}");
+    let r = w.s.client().api("DELETE", &path, Some(&w.alice), None);
+    assert_eq!(r.status, 204, "{}", r.body);
+    assert_eq!(finding("server.credential"), "fail");
+}
+
+#[test]
 fn conf_ci_02_a_job_goes_on_while_the_server_is_away() {
     let mut w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());

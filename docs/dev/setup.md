@@ -199,6 +199,10 @@ To use Podman instead of Docker when both are installed, set
    slath-runner --config runner.toml run
    ```
 
+If jobs don't start, `slath-runner --config runner.toml doctor` checks the
+server, Git, the container engine, limits, and free space, and says what to
+do. It starts an empty container of its own and removes it again.
+
 The runner copies itself into each job's container, so it must not need
 shared libraries; `just test-runner` leaves such a build in
 `target/static`. With `register --host`, jobs run on your machine itself,

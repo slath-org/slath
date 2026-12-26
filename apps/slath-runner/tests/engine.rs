@@ -438,6 +438,48 @@ fn conf_ci_04_docker_keeps_nothing_of_a_killed_runner() {
     leaves_nothing(Kind::Docker);
 }
 
+/// `slath-runner doctor` starts a container itself.
+fn doctor_agrees(kind: Kind) {
+    let runner = Runner::new(kind);
+    let config = runner.directory.path().join("config.toml");
+    let state = runner.directory.path().join("state");
+    let text = format!(
+        "state_dir = {state:?}\n[container]\nengine = \"{}\"\nmemory_mib = 128\n",
+        kind.to_string().to_lowercase()
+    );
+    std::fs::write(&config, text).unwrap();
+    let program = std::env::var_os("SLATH_RUNNER_BIN").unwrap();
+    let mut doctor = Command::new(program);
+    doctor.arg("--config").arg(config).arg("doctor");
+    let output = doctor.output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    let is_fine = |code: &str| {
+        said.lines()
+            .any(|line| line.starts_with(&format!("ok   {code} ")))
+    };
+    assert!(
+        is_fine("engine.works") && is_fine("engine.container"),
+        "{said}"
+    );
+    assert_eq!(runner.left("slath-doctor"), "");
+    let images = runner.says(&["images", "--quiet", "localhost/slath-runner-check"]);
+    assert_eq!(images, "");
+    // It made no directory for a runner that there isn't.
+    assert!(!state.exists());
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn doctor_tries_podman_out() {
+    doctor_agrees(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn doctor_tries_docker_out() {
+    doctor_agrees(Kind::Docker);
+}
+
 #[test]
 #[ignore = "needs Podman; run `just test-runner`"]
 fn conf_ci_04_podman_runs_jobs() {

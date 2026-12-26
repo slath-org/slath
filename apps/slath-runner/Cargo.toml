@@ -12,7 +12,8 @@ publish.workspace = true
 
 [dependencies]
 clap = { workspace = true, features = ["env"] }
-rustix = { workspace = true, features = ["system"] }
+rustix = { workspace = true, features = ["process", "system"] }
+serde_json.workspace = true
 slath-runner-lib.workspace = true
 slath-runner-protocol.workspace = true
 tokio.workspace = true
@@ -20,7 +21,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 slath-workflow.workspace = true
 tempfile.workspace = true
 
