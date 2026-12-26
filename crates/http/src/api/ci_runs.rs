@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/repos/{ns}/{repo}/runs`: CI runs.
 
+use std::collections::BTreeMap;
+
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -71,6 +73,9 @@ pub struct CiRunPage {
 pub struct CiRunDetails {
     #[serde(flatten)]
     pub run: CiRun,
+    /// What a run that was started by hand has been given, as text; `null`
+    /// for others.
+    pub inputs: Option<BTreeMap<String, String>>,
     /// The jobs of the workflow file, in its order.
     pub jobs: Vec<CiJob>,
 }
@@ -207,6 +212,7 @@ impl From<RunDetails> for CiRunDetails {
     fn from(details: RunDetails) -> Self {
         Self {
             run: details.run.into(),
+            inputs: details.inputs,
             jobs: details.jobs.into_iter().map(Into::into).collect(),
         }
     }

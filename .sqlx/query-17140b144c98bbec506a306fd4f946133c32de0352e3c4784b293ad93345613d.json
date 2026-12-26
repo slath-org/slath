@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET has_workflows = true WHERE id = $1 AND NOT has_workflows",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17140b144c98bbec506a306fd4f946133c32de0352e3c4784b293ad93345613d"
+}

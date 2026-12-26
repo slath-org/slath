@@ -12,6 +12,13 @@
   {%- endif %}
   <p class="page-head-meta"><span>{{ run.row.event }}{% if let Some(w) = run.row.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} on <code>{% call c::path(run.row.ref_name) %}{% endcall %}</code> at {% call c::hash(run.row.commit, base ~ "/commit/" ~ run.row.commit) %}{% endcall %}, {% call c::time(run.row.created) %}{% endcall %} · <a href="{{ base }}/blob/{{ run.row.commit }}/{{ path }}"><code>{% call c::path(path) %}{% endcall %}</code></a></span></p>
 </header>
+{%- if !inputs.is_empty() %}
+<dl class="facts" aria-label="Inputs">
+  {%- for (name, value) in inputs %}
+  <dt>{{ name }}</dt><dd>{% if value.is_empty() %}<span class="text-secondary">empty</span>{% else %}<code>{{ value }}</code>{% endif %}</dd>
+  {%- endfor %}
+</dl>
+{%- endif %}
 {% include "repo/run_live.html" %}
 </div>
 {% endblock %}

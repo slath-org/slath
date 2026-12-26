@@ -1365,6 +1365,16 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
          runs-on: linux\n    steps: [{run: cargo publish}]\n",
     )
     .unwrap();
+    std::fs::write(
+        w.join(".slath/workflows/release.yml"),
+        "name: Release\non:\n  workflow_dispatch:\n    inputs:\n      \
+         version: {required: true, description: What to call it}\n      \
+         channel: {type: choice, options: [stable, beta]}\n      \
+         dry-run: {type: boolean, default: true, description: Build everything but publish nothing}\n      \
+         retries: {type: number, default: 3}\njobs:\n  \
+         release:\n    runs-on: linux\n    steps: [{run: ./release.sh}]\n",
+    )
+    .unwrap();
     let done = |step: u32, started: u32, took: u32, outcome: &str| {
         json!({"step": step, "state": {"finished":
             {"started_ms": started, "took_ms": took, "outcome": outcome}}})

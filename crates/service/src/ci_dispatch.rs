@@ -6,13 +6,14 @@
 use std::collections::BTreeMap;
 
 use slath_ci::github::{Dispatch, Place};
-use slath_ci::start::{Start, starts};
+use slath_ci::start::{File, Start, starts};
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::repos::Repo;
 use slath_git::args::RefName;
-use slath_git::browse;
+use slath_git::{ObjectId, browse};
 use slath_workflow::dispatch::fill_in;
 use slath_workflow::event::Event;
+use slath_workflow::trigger::Input;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -20,6 +21,7 @@ use crate::Services;
 use crate::ci_run_access::RunDetails;
 use crate::ci_runs::{Trigger, starts_workflows};
 use crate::error::{FieldError, Result, ServiceError};
+use crate::repos::RepoAccess;
 
 /// What to start.
 #[derive(Debug, Clone, Default)]
@@ -33,7 +35,104 @@ pub struct DispatchRequest {
     pub inputs: BTreeMap<String, String>,
 }
 
+/// What can be started by hand at a branch or tag.
+#[derive(Debug, Clone, Default)]
+pub struct Startable {
+    pub workflows: Vec<StartableWorkflow>,
+    /// Files with errors and what's wrong with them: nobody can tell
+    /// whether they could be started.
+    pub broken: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StartableWorkflow {
+    pub path: String,
+    pub name: String,
+    pub inputs: Vec<Input>,
+}
+
+/// A branch or tag that a request names, and where it is now.
+struct Named {
+    full: String,
+    name: RefName,
+    head: ObjectId,
+    commit: ObjectId,
+}
+
 impl Services {
+    /// Whether someone may start workflows by hand. Bots can't.
+    pub fn may_dispatch(&self, a: &RepoAccess, subject: &Subject) -> bool {
+        let is_person = matches!(
+            subject,
+            Subject::User {
+                kind: UserKind::Human,
+                ..
+            }
+        );
+        self.config.ci.enabled && is_person && a.can(subject, Action::CiDispatch)
+    }
+
+    /// The workflows that can be started by hand at a branch or tag, for
+    /// someone who may do that.
+    pub async fn startable_workflows(
+        &self,
+        subject: &Subject,
+        (ns, name): (&str, &str),
+        ref_name: Option<&str>,
+    ) -> Result<Startable> {
+        let a = self
+            .repo_access(subject, ns, name, Action::CiDispatch)
+            .await?;
+        if !self.may_dispatch(&a, subject) {
+            return Err(ServiceError::Forbidden);
+        }
+        let named = self.named_ref(&a.repo, ref_name).await?;
+        let mut found = Startable::default();
+        let files = self.workflow_files(&a.repo, &named.commit).await?;
+        for start in self.starts_by_hand(files).await? {
+            match start.workflow {
+                Ok(workflow) => found.workflows.push(StartableWorkflow {
+                    path: start.path,
+                    name: start.name,
+                    inputs: workflow.on.dispatch.unwrap_or_default(),
+                }),
+                Err(why) => found.broken.push((start.path, why)),
+            }
+        }
+        Ok(found)
+    }
+
+    /// Finds a branch or tag that may start workflows.
+    async fn named_ref(&self, repo: &Repo, given: Option<&str>) -> Result<Named> {
+        let full = full_name(given, &repo.default_branch);
+        let no_ref = || ServiceError::invalid("ref", "not_found", "No such branch or tag.");
+        let name = RefName::parse(full.clone()).map_err(|_| no_ref())?;
+        if !starts_workflows(name.as_bytes()) {
+            return Err(no_ref());
+        }
+        let head = self.branch_head(repo.id, &name).await?;
+        let head = head.ok_or_else(no_ref)?;
+        // A tag may point to something else than a commit.
+        let dir = self.repo_path(repo.id);
+        let commit = browse::resolve_commit(&self.runner, &dir, head.as_str().as_bytes()).await;
+        let commit = commit.map_err(ServiceError::internal)?.ok_or_else(no_ref)?;
+        Ok(Named {
+            full,
+            name,
+            head,
+            commit,
+        })
+    }
+
+    /// The workflows of a commit that have `workflow_dispatch`, and files
+    /// with errors. It needs all files, since they decide each other's
+    /// names.
+    async fn starts_by_hand(&self, files: Vec<File>) -> Result<Vec<Start>> {
+        let options = self.workflow_options();
+        let find = move || starts(files, &options, &Event::Dispatch);
+        self.render_document(find).await
+    }
+
     /// Starts a workflow at the commit that a branch or tag has now.
     pub async fn dispatch_workflow(
         &self,
@@ -67,28 +166,17 @@ impl Services {
         }
 
         let repo = &a.repo;
-        let full_ref = full_name(request.ref_name.as_deref(), &repo.default_branch);
-        let no_ref = || ServiceError::invalid("ref", "not_found", "No such branch or tag.");
-        let ref_name = RefName::parse(full_ref.clone()).map_err(|_| no_ref())?;
-        if !starts_workflows(ref_name.as_bytes()) {
-            return Err(no_ref());
-        }
-        let head = self.branch_head(repo.id, &ref_name).await?;
-        let head = head.ok_or_else(no_ref)?;
-        // A tag may point to something else than a commit.
-        let dir = self.repo_path(repo.id);
-        let commit = browse::resolve_commit(&self.runner, &dir, head.as_str().as_bytes()).await;
-        let commit = commit.map_err(ServiceError::internal)?.ok_or_else(no_ref)?;
-
+        let named = self.named_ref(repo, request.ref_name.as_deref()).await?;
+        let (ref_name, commit) = (&named.name, &named.commit);
         let start = self
-            .workflow_to_start(repo, &commit, &request.workflow)
+            .workflow_to_start(repo, commit, &request.workflow)
             .await?;
         let inputs = match &start.workflow {
             Ok(workflow) => {
                 let declared = workflow.on.dispatch.as_deref().unwrap_or_default();
                 fill_in(declared, &request.inputs).map_err(|problems| {
                     let field = |p: slath_workflow::dispatch::InputProblem| {
-                        let message = format!("`{}` {}.", p.name, p.message);
+                        let message = format!("{} {}.", p.name, p.message);
                         FieldError::new(&format!("inputs.{}", p.name), "invalid", message)
                     };
                     ServiceError::Invalid(problems.into_iter().map(field).collect())
@@ -102,7 +190,9 @@ impl Services {
 
         // Who starts it answers for that, not for what others pushed there.
         let source = (repo.id, ref_name.as_bytes());
-        let trust = self.trust_of_head(repo, source, head.as_str()).await?;
+        let trust = self
+            .trust_of_head(repo, source, named.head.as_str())
+            .await?;
         let actor = self.ci_actor(Some(*by)).await?;
         let server = self.web_base();
         let id = repo.id.to_string();
@@ -115,7 +205,7 @@ impl Services {
                 default_branch: &repo.default_branch,
                 actor: &actor,
             },
-            full_ref: &full_ref,
+            full_ref: &named.full,
             commit: commit.as_str(),
             workflow: &start.path,
             inputs: &inputs,
@@ -125,7 +215,7 @@ impl Services {
             repo,
             key: format!("dispatch:{}", Uuid::now_v7()),
             event: "workflow_dispatch",
-            commit: &commit,
+            commit,
             ref_name: ref_name.as_bytes(),
             at: OffsetDateTime::now_utc(),
             actor: Some(*by),
@@ -145,7 +235,7 @@ impl Services {
     async fn workflow_to_start(
         &self,
         repo: &Repo,
-        commit: &slath_git::ObjectId,
+        commit: &ObjectId,
         workflow: &str,
     ) -> Result<Start> {
         let refuse = |code, message| ServiceError::invalid("workflow", code, message);
@@ -160,10 +250,7 @@ impl Services {
         let Some(path) = path.cloned() else {
             return Err(refuse("not_found", "This commit has no such workflow."));
         };
-        // All files are read, since they decide each other's names.
-        let options = self.workflow_options();
-        let find = move || starts(files, &options, &Event::Dispatch);
-        let mut started = self.render_document(find).await?.into_iter();
+        let mut started = self.starts_by_hand(files).await?.into_iter();
         started.find(|start| start.path == path).ok_or_else(|| {
             let message = "This workflow can't be started by hand: \
                            its `on` has no `workflow_dispatch`.";

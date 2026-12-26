@@ -5,7 +5,9 @@
 <div class="page">
 {% include "repo/header.html" %}
 <header class="page-head">
-  <div class="page-head-row"><h1>CI runs</h1></div>
+  <div class="page-head-row"><h1>CI runs</h1>
+  {%- if can_dispatch %}<div class="page-head-actions"><a class="button" href="{{ base }}/new">Run workflow</a></div>{% endif %}
+  </div>
 </header>
 <div class="stack" id="list-view">
 <div class="cluster">

@@ -1,0 +1,84 @@
+{% extends "repo/layout.html" %}
+{% block title %}Run workflow · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/runs" %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base, "CI runs") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Run workflow</h1></div>
+</header>
+{% include "settings/errors.html" %}
+<form method="get" action="{{ base }}/new" class="form-layout" aria-label="What to run">
+  {%- call f::field("ref", "Branch or tag", "", self.error("ref")) %}
+  <select id="ref" name="ref"{% call f::described("ref", "", self.error("ref")) %}{% endcall %}>
+    {%- if !branches.is_empty() %}
+    <optgroup label="Branches">
+    {%- for b in branches %}{% let full = "refs/heads/" ~ b %}
+    <option value="{{ full }}"{% if full.to_string() == *ref_name %} selected{% endif %}>{{ b }}</option>
+    {%- endfor %}
+    </optgroup>
+    {%- endif %}
+    {%- if !tags.is_empty() %}
+    <optgroup label="Tags">
+    {%- for t in tags %}{% let full = "refs/tags/" ~ t %}
+    <option value="{{ full }}"{% if full.to_string() == *ref_name %} selected{% endif %}>{{ t }}</option>
+    {%- endfor %}
+    </optgroup>
+    {%- endif %}
+  </select>
+  {%- endcall %}
+  {%- if !workflows.is_empty() %}
+  {%- call f::field("workflow", "Workflow", "", self.error("workflow")) %}
+  <select id="workflow" name="workflow"{% call f::described("workflow", "", self.error("workflow")) %}{% endcall %}>
+    {%- for (path, name) in workflows %}
+    <option value="{{ path }}"{% if *path == *workflow %} selected{% endif %}>{{ name }}</option>
+    {%- endfor %}
+  </select>
+  {%- endcall %}
+  {%- endif %}
+  {%- if branches.len() + tags.len() > 1 || workflows.len() > 1 %}
+  {%- call f::buttons() %}<button type="submit" class="button">Show inputs</button>{% endcall %}
+  {%- endif %}
+</form>
+{%- if workflows.is_empty() && self.error("ref").is_empty() %}
+{%- call msg::empty("No workflow here can be started by hand. One that can has workflow_dispatch in its on.") %}{% endcall %}
+{%- endif %}
+{%- for (path, why) in broken %}
+{%- call msg::notice("warning") %}<p><code>{% call c::path(path) %}{% endcall %}</code> has errors: {{ why }}</p>{% endcall %}
+{%- endfor %}
+{%- if !workflow.is_empty() %}
+<form method="post" action="{{ base }}/new" class="form-layout" aria-label="Inputs" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="ref" value="{{ ref_name }}">
+  <input type="hidden" name="workflow" value="{{ workflow }}">
+  {%- for i in inputs %}
+  {%- let error = self.error(i.field) %}
+  {%- if i.kind == "boolean" %}
+  <div class="field">
+    <input type="hidden" name="{{ i.field }}" value="false">
+    {%- call f::option("checkbox", i.field, i.field, "true", i.name, i.value == "true", i.hint) %}{% endcall %}
+    {%- if !error.is_empty() %}<p id="{{ i.field }}-error" class="field-error">{{ error }}</p>{% endif %}
+  </div>
+  {%- else %}
+  {%- call f::field(i.field, i.name, i.hint, error, !i.required) %}
+  {%- if i.kind == "choice" %}
+  <select id="{{ i.field }}" name="{{ i.field }}"{% call f::described(i.field, i.hint, error) %}{% endcall %}>
+    {%- for o in i.options %}
+    <option value="{{ o }}"{% if *o == i.value %} selected{% endif %}>{{ o }}</option>
+    {%- endfor %}
+  </select>
+  {%- else %}
+  <input id="{{ i.field }}" name="{{ i.field }}" type="text"{% if i.kind == "number" %} inputmode="decimal"{% endif %} value="{{ i.value }}"{% if i.required %} required{% endif %} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"{% call f::described(i.field, i.hint, error) %}{% endcall %}>
+  {%- endif %}
+  {%- endcall %}
+  {%- endif %}
+  {%- endfor %}
+  {%- if !inputs.is_empty() %}
+  <p class="hint">Everyone who can read the run sees these values, so don't enter secrets.</p>
+  {%- endif %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Run<span class="visually-hidden"> workflow</span></button>{% endcall %}
+</form>
+{%- endif %}
+</div>
+{% endblock %}

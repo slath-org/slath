@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT next_run_number > 1 AS \"had_any!\" FROM repositories WHERE id = $1",
+  "query": "SELECT next_run_number > 1 OR has_workflows AS \"had_any!\" FROM repositories WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "446a827001fdb164c0acb7a7c6d89459ee6b6d8d8a907ca63858a4ad3237b765"
+  "hash": "34b600dc228d7c410817eddeb3bd672ed97236d821efb46f09b8fd1a7ed3aa33"
 }

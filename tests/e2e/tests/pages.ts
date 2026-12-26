@@ -40,6 +40,7 @@ export const MIGRATED = [
   "/alice/mono/projects",
   "/alice/mono/projects/engine",
   "/alice/ci/runs",
+  "/alice/ci/runs/new",
   "/alice/ci/runs/1",
   "/alice/ci/runs/1/jobs/test.1",
   "/alice/demo/fork",

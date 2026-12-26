@@ -18213,6 +18213,19 @@
               "jobs"
             ],
             "properties": {
+              "inputs": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "What a run that was started by hand has been given, as text; `null`\nfor others.",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              },
               "jobs": {
                 "type": "array",
                 "items": {

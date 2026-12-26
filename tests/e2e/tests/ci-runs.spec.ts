@@ -82,3 +82,23 @@ test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await tapOrClick(page, page.getByRole("link", { name: "ci/Checks/test stable" }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("test (stable)");
 });
+
+test("conf_ci_01_the_form_to_run_a_workflow_says_what_is_missing", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs");
+  await tapOrClick(page, page.getByRole("link", { name: "Run workflow" }));
+  // The only workflow that can be started by hand is shown right away.
+  await expect(page.getByLabel("Workflow", { exact: true })).toHaveValue(".slath/workflows/release.yml");
+  await expect(page.getByLabel("dry-run")).toBeChecked();
+  await expect(page.getByLabel("retries")).toHaveValue("3");
+  await expectAccessible(page);
+
+  await page.getByLabel("channel").selectOption("beta");
+  await page.getByLabel("retries").fill("many");
+  await tapOrClick(page, page.getByRole("button", { name: "Run workflow" }));
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByLabel("version")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("retries")).toHaveValue("many");
+  await expect(page.getByLabel("channel")).toHaveValue("beta");
+  await expectAccessible(page);
+});

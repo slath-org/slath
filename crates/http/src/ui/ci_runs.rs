@@ -171,6 +171,7 @@ struct RunsPage {
     ctx: PageCtx,
     header: RepoHeader,
     runs: Vec<RunRow>,
+    can_dispatch: bool,
     /// The chosen state, or empty for all.
     state: String,
     /// The states to choose from, with their words.
@@ -214,6 +215,7 @@ async fn runs(
     Ok(render(&RunsPage {
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
         runs: rows.collect(),
+        can_dispatch: services.may_dispatch(&a, &subject),
         next: more.then(|| format!("?state={chosen}&page={}", page + 1)),
         states: RUN_STATES
             .map(|state| (state, state_view(state).word))
@@ -262,6 +264,8 @@ struct RunPage {
     header: RepoHeader,
     run: RunView,
     path: String,
+    /// What it was given, if someone started it by hand.
+    inputs: Vec<(String, String)>,
 }
 
 pub(super) fn run_href(a: &RepoAccess, number: i32) -> String {
@@ -318,7 +322,7 @@ fn run_view(
     details: RunDetails,
     subjects: &HashMap<String, String>,
 ) -> RunView {
-    let RunDetails { run, jobs } = details;
+    let RunDetails { run, jobs, .. } = details;
     let href = run_href(a, run.number);
     let is_over = run.finished_at.is_some();
     let is_person = matches!(
@@ -362,6 +366,8 @@ async fn run(
         .await?;
     let details = services.ci_run(&subject, (&ns, &repo), number).await?;
     let path = details.run.workflow_path.clone();
+    let inputs = details.inputs.clone().unwrap_or_default().into_iter();
+    let inputs = inputs.map(|(name, value)| (name, shown_value(&value)));
     // The part that changes doesn't show the commit.
     let subjects = match hx.partial {
         true => HashMap::new(),
@@ -383,8 +389,19 @@ async fn run(
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
         run,
         path,
+        inputs: inputs.collect(),
         ctx,
     }))
+}
+
+/// A value on one line; the API has all of a long one.
+fn shown_value(value: &str) -> String {
+    const MOST: usize = 200;
+    let mut shown: String = value.chars().take(MOST).collect();
+    if value.chars().nth(MOST).is_some() {
+        shown.push('…');
+    }
+    slath_markup::reveal_hidden(&shown).into_owned()
 }
 
 /// A form without fields of its own.

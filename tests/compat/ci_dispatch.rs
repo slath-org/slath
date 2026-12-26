@@ -3,7 +3,8 @@
 //! Starting a CI workflow by hand through the API.
 
 use serde_json::{Value, json};
-use slath_tests::server::GitClient;
+use slath_tests::http::{Client, submit};
+use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_runs::{CONFIG, clone, commit, settled};
 use crate::fork_merge_requests::http_url;
@@ -181,5 +182,106 @@ fn conf_ci_08_dispatch_does_not_vouch_for_a_bots_branch() {
     assert_eq!(
         (&run["trust"], &run["state"]),
         (&json!("external"), &json!("awaiting_approval"))
+    );
+}
+
+#[test]
+fn conf_ci_01_the_form_has_the_inputs_of_the_workflow() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    let files = [
+        (".slath/workflows/a.yml", PUSH),
+        (".slath/workflows/release.yml", RELEASE),
+    ];
+    commit(&git, &dir, &[("Makefile", "x")]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    git.ok(&dir, &["checkout", "-qb", "release"]);
+    commit(&git, &dir, &files);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:release"]);
+    settled(&w.s);
+    let (runs, new) = ("/alice/demo/runs", "/alice/demo/runs/new");
+
+    // Only for those who may use it.
+    let mut carol = w.s.login("carol", PASSWORD);
+    assert!(!carol.get(runs).body.contains(new));
+    assert_eq!(carol.get(new).status, 404);
+    let mut dave = w.s.login("dave", PASSWORD);
+    assert_eq!(dave.get(new).status, 404);
+
+    let mut bob = w.s.login("bob", PASSWORD);
+    assert!(bob.get(runs).body.contains(new));
+    // The default branch has no workflow at all.
+    let page = bob.get(new).body;
+    assert!(page.contains("No workflow here can be started by hand"));
+    let on_branch = format!("{new}?ref=refs%2Fheads%2Frelease");
+    let page = bob.get(&on_branch).body;
+    for part in [
+        "<option value=\"refs/heads/release\" selected>release</option>",
+        "<option value=\".slath/workflows/release.yml\" selected>Release</option>",
+        "What to call it",
+        "<option value=\"beta\">beta</option>",
+        "don't enter secrets",
+    ] {
+        assert!(page.contains(part), "{part}: {page}");
+    }
+    // The one for pushes isn't offered.
+    assert!(!page.contains("workflows/a.yml"));
+    let checkbox = page
+        .split("type=\"checkbox\" name=\"inputs.dry-run\"")
+        .nth(1);
+    let checkbox = checkbox.unwrap().split('>').next().unwrap();
+    assert!(checkbox.contains("checked"), "{checkbox}");
+
+    // What's wrong stands at its field, and nothing that was entered is lost.
+    let start = |bob: &mut Client, fields: &[(&str, &str)]| {
+        let mut all = vec![
+            ("ref", "refs/heads/release"),
+            ("workflow", ".slath/workflows/release.yml"),
+        ];
+        all.extend(fields);
+        submit(bob, &on_branch, new, &all)
+    };
+    let off = ("inputs.dry-run", "false");
+    let r = start(
+        &mut bob,
+        &[off, ("inputs.channel", "beta"), ("inputs.count", "many")],
+    );
+    assert_eq!(r.status, 422);
+    for part in [
+        "id=\"inputs.version-error\"",
+        "href=\"#inputs.count\"",
+        "value=\"many\"",
+        "<option value=\"beta\" selected>beta</option>",
+    ] {
+        assert!(r.body.contains(part), "{part}: {}", r.body);
+    }
+    assert_eq!(count(&w), "0");
+
+    // A checkbox that's on comes after the hidden field for off.
+    let on = ("inputs.dry-run", "true");
+    let r = start(&mut bob, &[off, on, ("inputs.version", "1 <b>")]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let run = r.header("location").unwrap().to_owned();
+    let page = carol.get(&run).body;
+    assert!(
+        page.contains("<dt>version</dt><dd><code>1 &#60;b&#62;</code></dd>"),
+        "{page}"
+    );
+    assert!(page.contains("<dt>dry-run</dt><dd><code>true</code></dd>"));
+    let number = run.rsplit('/').next().unwrap();
+    let details = w
+        .api(&w.carol, "GET", &format!("/runs/{number}"), None)
+        .json();
+    assert_eq!(details["inputs"]["version"], "1 <b>");
+    let r = start(&mut bob, &[off, ("inputs.version", "2")]);
+    assert_eq!(r.status, 303);
+    let run = r.header("location").unwrap().to_owned();
+    assert!(
+        carol
+            .get(&run)
+            .body
+            .contains("<dt>dry-run</dt><dd><code>false</code></dd>")
     );
 }

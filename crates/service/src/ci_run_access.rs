@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Reading and cancelling CI runs.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
@@ -32,6 +32,8 @@ pub const RUN_STATES: [&str; 7] = [
 #[derive(Debug, Clone)]
 pub struct RunDetails {
     pub run: RunInfo,
+    /// What it was given, as text, if someone started it by hand.
+    pub inputs: Option<BTreeMap<String, String>>,
     pub jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
 }
 
@@ -282,8 +284,13 @@ impl Services {
             let tasks = tasks.remove(&job.key).unwrap_or_default();
             (job, tasks)
         });
+        let inputs = match run.event.as_str() {
+            "workflow_dispatch" => Some(db::inputs(&self.pool, run.id).await?),
+            _ => None,
+        };
         Ok(RunDetails {
             jobs: jobs.collect(),
+            inputs,
             run,
         })
     }

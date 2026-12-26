@@ -4,6 +4,8 @@
 //! for them. What starts and when is decided by the caller, who holds the
 //! run's lock ([`lock`]) while changing how far it is.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use serde_json::Value;
 use slath_core::ids::{RepoId, RunId, UserId};
@@ -644,6 +646,21 @@ pub async fn list(
         .collect())
 }
 
+/// What a run that was started by hand has been given, as text.
+pub async fn inputs(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+) -> Result<BTreeMap<String, String>, DbError> {
+    let given = sqlx::query_scalar!(
+        "SELECT contexts->'github'->'event'->'inputs' FROM workflow_runs WHERE id = $1",
+        run.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    let given = given.flatten().unwrap_or_default();
+    Ok(serde_json::from_value(given).unwrap_or_default())
+}
+
 /// Removes runs that ended more than `days` ago or have waited for approval
 /// for so long, at most `limit`. Returns them with their repositories.
 pub async fn purge(
@@ -670,10 +687,21 @@ pub async fn purge(
         .collect())
 }
 
-/// Whether a repository ever had a run.
+/// Remembers that a repository has workflow files.
+pub async fn note_workflows(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE repositories SET has_workflows = true WHERE id = $1 AND NOT has_workflows",
+        repo.as_uuid()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Whether a repository ever had a run or a workflow.
 pub async fn had_any(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT next_run_number > 1 AS "had_any!" FROM repositories WHERE id = $1"#,
+        r#"SELECT next_run_number > 1 OR has_workflows AS "had_any!" FROM repositories WHERE id = $1"#,
         repo.as_uuid()
     )
     .fetch_optional(exec)

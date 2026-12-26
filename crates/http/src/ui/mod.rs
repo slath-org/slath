@@ -10,6 +10,7 @@ pub mod attachment_removal;
 pub mod bots;
 pub mod browse;
 pub mod change_briefs;
+pub mod ci_dispatch;
 pub mod ci_jobs;
 pub mod ci_runs;
 pub mod context_records;
@@ -912,6 +913,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(issues::router())
         .merge(merge_requests::router())
         .merge(lessons::router())
+        .merge(ci_dispatch::router())
         .merge(ci_jobs::router())
         .merge(ci_runs::router())
         .merge(involvement::router())

@@ -148,6 +148,7 @@ impl Services {
         if files.is_empty() {
             return Ok(());
         }
+        db::note_workflows(&self.pool, repo.id).await?;
         let changed = self.changed_files(&repo, update, &commit, &files).await;
         let head = (repo.id, update.name.as_slice());
         let trust = self.trust_of_head(&repo, head, &update.new).await?;
