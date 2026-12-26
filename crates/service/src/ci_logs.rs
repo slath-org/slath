@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::ids::RunId;
+use slath_db::ci_failures::FailedTask;
 use slath_db::ci_tasks::Reported;
 use slath_runner_protocol::report::{MAX_ROW_BYTES, Row};
 use tokio::fs::{File, OpenOptions};
@@ -62,6 +63,14 @@ pub struct LogLine {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LogLines {
     pub lines: Vec<LogLine>,
+    /// How many lines before them were left out.
+    pub left_out: u64,
+}
+
+/// The last lines of a log or a step, as plain text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LogEnd {
+    pub text: String,
     /// How many lines before them were left out.
     pub left_out: u64,
 }
@@ -148,11 +157,28 @@ impl Services {
         query: LogQuery,
     ) -> Result<LogLines> {
         let (path, known, _) = self.readable_log(subject, repo, job).await?;
-        match lines_for_page(&path, known, query).await {
-            Ok(lines) => Ok(lines),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(LogLines::default()),
-            Err(e) => Err(ServiceError::internal(e)),
-        }
+        or_nothing(last_lines(&path, known, query, PAGE_BYTES).await)
+    }
+
+    /// The end of what a job has printed, or one of its steps, for whoever
+    /// may read its log.
+    pub(crate) async fn end_of_log(&self, task: &FailedTask, step: Option<u32>) -> Result<LogEnd> {
+        let limits = &self.config.limits;
+        let most = limits.failure_log_bytes.0;
+        let query = LogQuery {
+            step,
+            tail: Some(limits.failure_log_lines),
+            after: None,
+        };
+        let known = [task.log_bytes, task.log_rows].map(|n| u64::try_from(n).unwrap_or(0));
+        let path = self.log_path(task.run_id, task.id);
+        // One more line than may fit, since a long one is cut.
+        let enough = most.saturating_add(MAX_ROW_BYTES as u64 + 1);
+        let lines = last_lines(&path, known.into(), query, enough).await;
+        Ok(end_of(
+            &or_nothing(lines)?,
+            limits.failure_log_bytes.as_usize(),
+        ))
     }
 
     /// Where the log of a job is and how many bytes and lines it has, if the
@@ -247,11 +273,45 @@ async fn find(index: &mut File, lines: u64, query: LogQuery) -> io::Result<(Rang
     Ok((found, left_out))
 }
 
-/// Reads the lines that a query means with their entries.
-async fn lines_for_page(
+/// A log without a file has no lines so far.
+fn or_nothing(lines: io::Result<LogLines>) -> Result<LogLines> {
+    match lines {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(LogLines::default()),
+        lines => lines.map_err(ServiceError::internal),
+    }
+}
+
+/// The last whole lines that fit into so many bytes. If not even the last
+/// one does, its end.
+fn end_of(lines: &LogLines, most: usize) -> LogEnd {
+    let plain = |line: &LogLine| slath_markup::ansi::line_text(&line.text);
+    let mut kept: Vec<String> = Vec::new();
+    let mut room = most;
+    for line in lines.lines.iter().rev().map(plain) {
+        let Some(left) = room.checked_sub(line.len() + 1) else {
+            if kept.is_empty() {
+                let start = line.len().saturating_sub(most.saturating_sub(1));
+                kept.push(line[line.ceil_char_boundary(start)..].to_owned());
+            }
+            break;
+        };
+        room = left;
+        kept.push(line);
+    }
+    kept.reverse();
+    LogEnd {
+        left_out: lines.left_out + (lines.lines.len() - kept.len()) as u64,
+        text: kept.iter().flat_map(|line| [line, "\n"]).collect(),
+    }
+}
+
+/// Reads the lines that a query means with their entries: as many of the
+/// last ones as fit into `most` bytes.
+async fn last_lines(
     log: &Path,
     (size, lines): (u64, u64),
     query: LogQuery,
+    most: u64,
 ) -> io::Result<LogLines> {
     let mut index = File::open(index_of(log)).await?;
     let lines = lines.min(index.metadata().await?.len() / ENTRY);
@@ -269,7 +329,7 @@ async fn lines_for_page(
     let Some(&(end, ..)) = entries.last() else {
         return Ok(LogLines::default());
     };
-    let cut = entries.partition_point(|(start, ..)| start.saturating_add(PAGE_BYTES) < end);
+    let cut = entries.partition_point(|(start, ..)| start.saturating_add(most) < end);
     let entries = &entries[cut..];
     left_out += cut as u64;
     let start = entries.first().map_or(end, |(start, ..)| *start);
@@ -417,7 +477,7 @@ mod tests {
         let known = (text.len() as u64, rows.len() as u64);
         let read = async |step, tail, after| {
             let query = LogQuery { step, tail, after };
-            let found = lines_for_page(&path, known, query).await.unwrap();
+            let found = last_lines(&path, known, query, PAGE_BYTES).await.unwrap();
             let lines = found.lines.into_iter().map(|l| (l.number, l.text));
             (lines.collect::<Vec<_>>(), found.left_out)
         };
@@ -436,12 +496,41 @@ mod tests {
         let (directory, text) = log(&rows).await;
         let path = directory.path().join("a.log");
         let known = (text.len() as u64, 200);
-        let found = lines_for_page(&path, known, LogQuery::default()).await;
+        let found = last_lines(&path, known, LogQuery::default(), PAGE_BYTES).await;
         let found = found.unwrap();
         let count = found.lines.len() as u64;
         assert!(count * (MAX_ROW_BYTES as u64 + 1) <= PAGE_BYTES && count > 0);
         assert_eq!(found.left_out + count, 200);
         assert_eq!(found.lines.last().unwrap().number, 200);
+    }
+
+    #[test]
+    fn the_end_of_a_log_has_whole_lines() {
+        let line = |text: &str| LogLine {
+            number: 1,
+            at_ms: 0,
+            step: None,
+            text: text.to_owned(),
+        };
+        let lines = LogLines {
+            lines: ["one", "\u{1b}[31mtwo\u{1b}[0m", "", "drei ä"]
+                .map(line)
+                .into(),
+            left_out: 5,
+        };
+        let end = |most| {
+            let end = end_of(&lines, most);
+            assert!(end.text.len() <= most, "{end:?}");
+            (end.text, end.left_out)
+        };
+        let all = "one\ntwo\n\ndrei ä\n";
+        assert_eq!(end(all.len()), (all.to_owned(), 5));
+        assert_eq!(end(all.len() - 1), (all[4..].to_owned(), 6));
+        assert_eq!(end(8), ("drei ä\n".to_owned(), 8));
+        assert_eq!(end(4), (" ä\n".to_owned(), 8));
+        assert_eq!(end(2), ("\n".to_owned(), 8));
+        let nothing = end_of(&LogLines::default(), 10);
+        assert_eq!(nothing, LogEnd::default());
     }
 
     #[tokio::test]

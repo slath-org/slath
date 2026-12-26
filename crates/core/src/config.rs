@@ -438,6 +438,9 @@ pub struct Limits {
     pub ci_input_chars: usize,
     /// The log of one CI job.
     pub ci_log_bytes: Bytes,
+    /// The end of a failed job's log in answers for agents.
+    pub failure_log_lines: u64,
+    pub failure_log_bytes: Bytes,
     /// All outputs of one CI job together.
     pub ci_output_bytes: Bytes,
     /// One artifact of a CI job.
@@ -603,6 +606,8 @@ impl Default for Limits {
             ci_refs_per_push: 20,
             ci_input_chars: 65_535,
             ci_log_bytes: Bytes(64 * 1024 * 1024),
+            failure_log_lines: 100,
+            failure_log_bytes: Bytes(8 * 1024),
             ci_output_bytes: Bytes(1024 * 1024),
             ci_artifact_bytes: Bytes(1024 * MIB),
             ci_artifacts_per_run: 500,

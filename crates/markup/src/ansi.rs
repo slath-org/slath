@@ -43,6 +43,23 @@ pub fn line_html(line: &str) -> String {
     html
 }
 
+/// One line of a program's output as plain text.
+#[must_use]
+pub fn line_text(line: &str) -> String {
+    let mut text = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find(ESCAPE) {
+        text.extend(rest[..at].chars().filter(is_shown));
+        rest = sequence(&rest[at + ESCAPE.len_utf8()..]).1;
+    }
+    text.extend(rest.chars().filter(is_shown));
+    text
+}
+
+fn is_shown(c: &char) -> bool {
+    !c.is_control() || *c == '\t'
+}
+
 /// The codes of a sequence that changes the style, if it's one, and what
 /// follows it. `text` starts after the escape character.
 fn sequence(text: &str) -> (Option<&str>, &str) {
@@ -80,7 +97,6 @@ fn sequence(text: &str) -> (Option<&str>, &str) {
 
 impl Style {
     fn write(self, text: &str, html: &mut String) {
-        let is_shown = |c: &char| !c.is_control() || *c == '\t';
         let text: String = text.chars().filter(is_shown).collect();
         if text.is_empty() {
             return;
@@ -256,6 +272,20 @@ mod tests {
             ("\u{1b}[30ma\u{1b}[97mb\u{1b}[38;5;231mc", "abc"),
         ] {
             assert_eq!(line_html(line), html, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn plain_text_has_only_the_text() {
+        for (line, text) in [
+            ("a\tb <c>", "a\tb <c>"),
+            (
+                "\u{1b}[1;31mred\u{1b}[0m \u{1b}]0;title\u{7}x\u{8}",
+                "red x",
+            ),
+            ("ends with\u{1b}[", "ends with"),
+        ] {
+            assert_eq!(line_text(line), text);
         }
     }
 

@@ -34,6 +34,7 @@ mod ci_approvals;
 pub mod ci_artifacts;
 pub mod ci_caches;
 pub mod ci_dispatch;
+pub mod ci_failures;
 pub mod ci_files;
 mod ci_job_groups;
 pub mod ci_logs;
