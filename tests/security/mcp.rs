@@ -30,7 +30,14 @@ const PEOPLE: &[(&str, &str)] = &[
 ];
 
 const LIMITS: &str = "[limits]\napi_anonymous_requests_per_hour = 1000000\n\
-     api_requests_per_hour = 1000000\nbot_requests_per_hour = 1000000\n";
+     api_requests_per_hour = 1000000\nbot_requests_per_hour = 1000000\n\
+     [ci]\nenabled = true\n";
+
+/// Starts run 1 of the fixture, whose job waits for a runner.
+const WORKFLOW: &str = "\
+on: {push: {branches: [topic]}}
+jobs: {build: {runs-on: linux, steps: [{run: make}]}}
+";
 
 fn mcp_with(c: &mut Client, token: Option<&str>, body: &Value, extra: &[(&str, &str)]) -> Resp {
     let mut headers = extra.to_vec();
@@ -71,6 +78,8 @@ fn setup(s: &TestServer, token: &str, dir: &Path) -> Fixture {
     git.ok(&w, &["push", "-q", &s.url(&OTHER), "main"]);
     git.ok(&w, &["switch", "-q", "-c", "topic"]);
     std::fs::write(w.join("topic.txt"), "t\n").unwrap();
+    std::fs::create_dir_all(w.join(".slath/workflows")).unwrap();
+    std::fs::write(w.join(".slath/workflows/ci.yml"), WORKFLOW).unwrap();
     git.ok(&w, &["add", "-A"]);
     git.ok(&w, &["commit", "-q", "-m", "Topic"]);
     git.ok(&w, &["push", "-q", &s.url(&PROJ), "main", "topic"]);
@@ -149,6 +158,11 @@ fn setup(s: &TestServer, token: &str, dir: &Path) -> Fixture {
         ),
     );
     assert_eq!(r.status, 201, "{}", r.body);
+    let run = "/api/v1/repos/alice/proj/runs/1";
+    while c.api("GET", run, Some(token), None).status != 200 {
+        assert!(start.elapsed().as_secs() < 60, "no run");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     Fixture { head, issue }
 }
 
@@ -369,6 +383,17 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             "get_merge_request_involvement",
             mr(json!({})),
             format!("{r}/merge-requests/1/involvement"),
+        ),
+        ("list_ci_runs", repo(json!({})), format!("{r}/runs")),
+        (
+            "get_ci_run",
+            repo(json!({"number": 1})),
+            format!("{r}/runs/1"),
+        ),
+        (
+            "get_ci_job_log",
+            repo(json!({"number": 1, "job": "build"})),
+            format!("{r}/runs/1/jobs/build/log.txt"),
         ),
     ]
 }
