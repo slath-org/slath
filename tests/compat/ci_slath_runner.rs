@@ -15,6 +15,7 @@ use crate::ci_mr_runs::open;
 use crate::ci_runners::{DEMO, registration};
 use crate::ci_runs::{clone, commit};
 use crate::ci_tasks::push;
+use crate::fork_merge_requests::http_url;
 use crate::work_orders::World;
 
 const CONFIG: &str = "[ci]\nenabled = true\n";
@@ -382,4 +383,81 @@ fn conf_ci_10_a_job_gets_the_code_and_can_push() {
     let copies = std::fs::read_dir(copies).unwrap();
     let copies = copies.filter(|entry| entry.as_ref().unwrap().path().is_dir());
     assert_eq!(copies.count(), 1);
+}
+
+/// The composite action of another repository, one of the job's own, and
+/// what a job hands on to them.
+#[test]
+fn conf_ci_10_a_job_uses_actions_of_repositories() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let body = json!({"value": "a long secret"});
+    let path = "/api/v1/repos/alice/demo/ci/secrets/KEY";
+    let r = w.s.client().api("PUT", path, Some(&w.alice), Some(&body));
+    assert_eq!(r.status, 204, "{}", r.body);
+    let body = json!({"namespace": "alice", "name": "tools", "visibility": "public"});
+    let r =
+        w.s.client()
+            .api("POST", "/api/v1/repos", Some(&w.alice), Some(&body));
+    assert_eq!(r.status, 201, "{}", r.body);
+
+    let tools = tmp.path().join("tools");
+    std::fs::create_dir(&tools).unwrap();
+    git.ok(&tools, &["init", "-qb", "main"]);
+    let action = "\
+inputs: {who: {default: nobody}, key: {}}
+outputs: {said: {value: \"${{ steps.say.outputs.said }}\"}}
+runs:
+  using: composite
+  steps:
+    - id: say
+      run: |
+        sh $GITHUB_ACTION_PATH/../lib.sh $WHO ${#KEY}
+        echo said=hello-$WHO >> $GITHUB_OUTPUT
+      env: {WHO: \"${{ inputs.who }}\", KEY: \"${{ inputs.key }}\"}
+";
+    let library = "echo greeting $1 with a key of $2";
+    commit(
+        &git,
+        &tools,
+        &[("greet/action.yml", action), ("lib.sh", library)],
+    );
+    let url = http_url(&w.s, &w.alice, "alice/tools");
+    git.ok(&tools, &["push", "-q", &url, "HEAD:main"]);
+    let at = git.ok(&tools, &["rev-parse", "HEAD"]);
+
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    let own = "runs: {using: composite, steps: [{uses: alice/tools/greet@AT, with: {who: own}}]}";
+    commit(
+        &git,
+        &dir,
+        &[("ci/own/action.yml", &own.replace("AT", at.trim()))],
+    );
+    let workflow = "\
+on: push
+jobs:
+  a:
+    runs-on: linux
+    steps:
+      - {uses: alice/tools/greet@AT, id: greet, with: {who: bob, key: \"${{ secrets.KEY }}\"}}
+      - uses: actions/checkout@v6
+      - uses: ./ci/own
+      - {run: echo it said $SAID, env: {SAID: \"${{ steps.greet.outputs.said }}\"}}
+";
+    let mut machine = Machine::new(&w, 1, &[]);
+    machine.start();
+    push(&w, &git, &dir, &workflow.replace("AT", at.trim()));
+    machine.until("the job has ended", || states(&w.s) == "a success");
+    let logs = logs(&w.s);
+    for line in [
+        "greeting bob with a key of 13",
+        "greeting own with a key of 0",
+        "it said hello-bob",
+        "key: ***",
+    ] {
+        assert!(logs.contains(line), "{line}\n{logs}");
+    }
+    // Once, though it's used twice.
+    assert_eq!(logs.matches("Fetched the action alice/tools").count(), 1);
 }
