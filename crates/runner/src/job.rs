@@ -64,9 +64,24 @@ impl Way {
             }
         }
     }
+
+    /// Removes what a job has left after [`run`].
+    pub fn clear(&self, task: &str) {
+        let result = match self {
+            Self::Containers { engine, .. } => engine.remove(task).map_err(|e| e.to_string()),
+            Self::Host { directory, .. } => {
+                remove(&directory.join(task)).map_err(|e| e.to_string())
+            }
+        };
+        if let Err(e) = result {
+            tracing::warn!(task, "can't remove what the job has left: {e}");
+        }
+    }
 }
 
-/// Runs a job. Whatever happens, it has an end, and nothing of it is left.
+/// Runs a job. Whatever happens, it has an end, and none of its steps goes
+/// on. What's left can be removed with [`Way::clear`] once the end is
+/// reported, so that nobody waits for that.
 pub fn run(
     task: &Task,
     way: &Way,
@@ -93,13 +108,10 @@ pub fn run(
             limits,
             files,
             image,
-        } => {
-            let result = one.in_containers(engine, limits, files, image);
-            if let Err(e) = engine.remove(&task.id) {
-                tracing::warn!(task = task.id, "can't remove the job's containers: {e}");
-            }
-            result
-        }
+        } => one
+            .in_containers(engine, limits, files, image)
+            // Something in there may still run.
+            .inspect_err(|_| way.clear(&task.id)),
         Way::Host { directory, helper } => one.on_host(&directory.join(&task.id), helper),
     };
     result.unwrap_or_else(|e| {
@@ -166,6 +178,7 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     let log = Arc::new(Mutex::new(Log::new(&task)));
     let start = Instant::now();
     let end = run(&task, &way, (&machine, &git), &log, &Stop::default());
+    way.clear(&task.id);
     let took = start.elapsed();
     if let Err(e) = engine.remove_image(IMAGE) {
         tracing::warn!("the empty image can't be removed: {e}");
@@ -235,7 +248,11 @@ impl One<'_> {
             let why = why.unwrap_or("it may have used too much memory");
             return Err(Error::Said(format!("the job's container has ended: {why}")));
         }
-        end(&mut client);
+        if !end(&mut client)
+            && let Err(e) = engine.remove(id)
+        {
+            tracing::warn!(task = id, "can't stop the job's container: {e}");
+        }
         result
     }
 
@@ -318,9 +335,6 @@ impl One<'_> {
             .and_then(|place| self.work(&place, root.to_owned(), Vec::new()));
         // Without its input, the helper ends everything that still runs.
         end(&mut client);
-        if let Err(e) = remove(directory) {
-            tracing::warn!(task = self.task.id, "can't remove the job's directory: {e}");
-        }
         result
     }
 
@@ -349,17 +363,19 @@ impl One<'_> {
     }
 }
 
-/// Waits for a helper whose input has ended, but not forever.
-fn end(client: &mut Child) {
+/// Waits for a helper whose input has ended, but not forever. Returns
+/// whether it has ended by itself.
+fn end(client: &mut Child) -> bool {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(20) {
         if !matches!(client.try_wait(), Ok(None)) {
-            return;
+            return true;
         }
         thread::sleep(Duration::from_millis(20));
     }
     let _ = client.kill();
     let _ = client.wait();
+    false
 }
 
 /// Removes a directory if it's there, also one in which a job has taken

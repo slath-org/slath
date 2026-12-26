@@ -164,6 +164,8 @@ impl Runner {
             tracing::info!(task = task.id, result = ?end.result, "the job is over");
             lock(&log).end(end);
             let _ = over.send(());
+            // Those who wait for the result don't wait for this.
+            self.way.clear(&task.id);
         });
     }
 

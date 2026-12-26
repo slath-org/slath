@@ -175,6 +175,11 @@ impl Runner {
         };
         let end = job::run(&task, &way, (&machine, &git), &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;
+        // Only services may go on until everything is removed.
+        let name = format!("slath-{}", task.id);
+        let running = self.says(&["ps", "--quiet", &format!("--filter=name=^{name}$")]);
+        assert_eq!(running, "");
+        way.clear(&task.id);
         assert_eq!(self.left(&format!("slath-{}", task.id)), "");
         (end, rows.into_iter().map(|row| row.text).collect())
     }
