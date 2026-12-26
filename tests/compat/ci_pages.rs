@@ -271,6 +271,15 @@ fn conf_ci_23_pages_say_how_long_a_run_may_still_take() {
     );
     change(4);
     next(&w.s, &runner);
+    let api = |of: &dyn Fn(&Value) -> Value| {
+        let path = "/api/v1/repos/alice/demo/runs/4";
+        of(&w.s.client().api("GET", path, Some(&w.alice), None).json())
+    };
+    let left = api(&|run| run["estimate"].clone());
+    let seconds = left["most_seconds_left"].as_i64().unwrap();
+    assert!((1140..=1200).contains(&seconds), "{left}");
+    assert_eq!(left["least_seconds_left"], seconds);
+    assert_eq!(left["is_overdue"], false);
     let [run, job] = texts(4);
     assert!(run.contains("about 20 min left"), "{run}");
     assert!(
@@ -282,6 +291,11 @@ fn conf_ci_23_pages_say_how_long_a_run_may_still_take() {
     // It takes longer than usual, and the other one still comes.
     w.s.db.execute(
         "UPDATE ci_jobs SET started_at = now() - interval '11 minutes' WHERE state = 'running'",
+    );
+    let late = json!({"least_seconds_left": 0, "most_seconds_left": 0, "is_overdue": true});
+    assert_eq!(
+        api(&|run| run["jobs"][0]["tasks"][0]["estimate"].clone()),
+        late
     );
     let [run, job] = texts(4);
     assert!(run.contains("usually 10 min"), "{run}");

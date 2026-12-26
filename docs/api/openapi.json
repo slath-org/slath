@@ -18526,6 +18526,30 @@
           }
         }
       },
+      "CiEstimate": {
+        "type": "object",
+        "description": "How long something may still take, so that you know when to ask again.\nIt's a guess from the last successful runs of the same jobs, at least 3.",
+        "required": [
+          "least_seconds_left",
+          "most_seconds_left",
+          "is_overdue"
+        ],
+        "properties": {
+          "is_overdue": {
+            "type": "boolean",
+            "description": "It has taken longer than usual already. Both numbers are 0 then."
+          },
+          "least_seconds_left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The same as `most_seconds_left` if those took about the same time."
+          },
+          "most_seconds_left": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CiJob": {
         "type": "object",
         "description": "A job of the workflow file.",
@@ -18700,6 +18724,17 @@
                   "$ref": "#/components/schemas/CiArtifact"
                 },
                 "description": "What its jobs have kept, by name."
+              },
+              "estimate": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CiEstimate",
+                    "description": "How long the run may still take; `null` if it doesn't run, or if\nthat isn't known for one of its jobs."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "inputs": {
                 "type": [
@@ -18911,6 +18946,17 @@
           "queued_at"
         ],
         "properties": {
+          "estimate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiEstimate",
+                "description": "How long it may still take; `null` if it doesn't run, or if that\nisn't known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "finished_at": {
             "type": [
               "string",

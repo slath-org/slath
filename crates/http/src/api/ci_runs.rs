@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
 use slath_service::ci_dispatch::DispatchRequest;
 use slath_service::ci_run_access::{RunDetails, RunQuery, StepInfo, steps_of, task_id};
+use slath_service::ci_times::{Left, Times};
+use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ci_artifacts::CiArtifact;
@@ -81,6 +83,20 @@ pub struct CiRunDetails {
     pub jobs: Vec<CiJob>,
     /// What its jobs have kept, by name.
     pub artifacts: Vec<CiArtifact>,
+    /// How long the run may still take; `null` if it doesn't run, or if
+    /// that isn't known for one of its jobs.
+    pub estimate: Option<CiEstimate>,
+}
+
+/// How long something may still take, so that you know when to ask again.
+/// It's a guess from the last successful runs of the same jobs, at least 3.
+#[derive(Serialize, ToSchema)]
+pub struct CiEstimate {
+    /// The same as `most_seconds_left` if those took about the same time.
+    pub least_seconds_left: i64,
+    pub most_seconds_left: i64,
+    /// It has taken longer than usual already. Both numbers are 0 then.
+    pub is_overdue: bool,
 }
 
 /// A job of the workflow file.
@@ -122,6 +138,9 @@ pub struct CiTask {
     pub queued_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    /// How long it may still take; `null` if it doesn't run, or if that
+    /// isn't known.
+    pub estimate: Option<CiEstimate>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -137,7 +156,7 @@ pub struct CiStep {
     pub finished_at: Option<String>,
 }
 
-fn iso(at: time::OffsetDateTime) -> String {
+fn iso(at: OffsetDateTime) -> String {
     Time::from(at).iso
 }
 
@@ -167,8 +186,23 @@ impl From<RunInfo> for CiRun {
     }
 }
 
-impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
-    fn from((job, tasks): (JobInfo, Vec<TaskInfo>)) -> Self {
+impl From<Left> for CiEstimate {
+    fn from(left: Left) -> Self {
+        let (least, most) = match left {
+            Left::About(seconds) => (seconds, seconds),
+            Left::Between(least, most) => (least, most),
+            Left::Overdue => (0, 0),
+        };
+        Self {
+            least_seconds_left: least,
+            most_seconds_left: most,
+            is_overdue: left == Left::Overdue,
+        }
+    }
+}
+
+impl CiJob {
+    fn new((job, tasks): (JobInfo, Vec<TaskInfo>), times: &Times, now: OffsetDateTime) -> Self {
         let any = |state: &str| tasks.iter().any(|task| task.state == state);
         let all_wait = tasks
             .iter()
@@ -190,6 +224,7 @@ impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
         };
         let task = |task: TaskInfo| CiTask {
             id: task_id(&task),
+            estimate: times.of_job(&task, now).map(|job| job.left.into()),
             steps: steps_of(&task).into_iter().enumerate().map(step).collect(),
             message: task.message,
             log_bytes: task.log_size,
@@ -213,10 +248,15 @@ impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
 
 impl From<RunDetails> for CiRunDetails {
     fn from(details: RunDetails) -> Self {
+        let now = OffsetDateTime::now_utc();
+        let estimate = details.times.of_run(&details, now).map(Into::into);
+        let times = details.times;
+        let jobs = details.jobs.into_iter();
         Self {
+            estimate,
             run: details.run.into(),
             inputs: details.inputs,
-            jobs: details.jobs.into_iter().map(Into::into).collect(),
+            jobs: jobs.map(|job| CiJob::new(job, &times, now)).collect(),
             artifacts: details.artifacts.into_iter().map(Into::into).collect(),
         }
     }
