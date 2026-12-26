@@ -21,6 +21,7 @@ mod change_sources;
 mod ci_actions;
 mod ci_approvals;
 mod ci_artifacts;
+mod ci_attacks;
 mod ci_caches;
 mod ci_dispatch;
 mod ci_job_groups;

@@ -128,6 +128,37 @@ fn conf_ci_07_scripts_cannot_contain_expressions() {
     good(&with_step(&script.replace("script: ", "scripts: ")));
 }
 
+/// The text counts after YAML has been read, however it's written.
+#[test]
+fn conf_ci_07_expressions_cannot_be_smuggled_into_scripts() {
+    let sly = [
+        "run: >-\n  echo\n  ${{ github.head_ref }}",
+        "run: |2\n    echo ${{ github.head_ref }}",
+        r#"run: "echo \x24{{ github.head_ref }}""#,
+        r#"run: "echo $\u007b\U0000007B github.head_ref }}""#,
+        "run: \"echo $\\\n  {{ github.head_ref }}\"",
+        "run: 'echo ''${{ github.head_ref }}'' x'",
+        "{\"run\": 'echo ${{ github.head_ref }}'}",
+        "name: &x 'echo ${{ github.head_ref }}'\nrun: *x",
+        "run: 'echo ${{ github.head_ref'",
+        "run: 'echo $${{{ github.head_ref }}'",
+    ];
+    for step in sly {
+        let found = problems(&with_step(step));
+        let refused = found.iter().any(|p| p.contains("`run` can't contain"));
+        assert!(refused, "{step}: {found:?}");
+    }
+    for (action, input) in [
+        ("actions/github-script", "SCRIPT"),
+        ("Actions/GitHub-Script", "script"),
+        ("actions/github-script/", "script"),
+    ] {
+        let step = format!("uses: {action}@{PINNED}\nwith:\n  {input}: '${{{{ github.actor }}}}'");
+        let found = problems(&with_step(&step));
+        assert!(!found.is_empty(), "{action} {input}");
+    }
+}
+
 #[test]
 fn conf_ci_07_actions_are_pinned() {
     let short = &PINNED[..39];

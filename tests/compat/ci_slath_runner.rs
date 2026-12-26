@@ -545,6 +545,66 @@ jobs:
     );
 }
 
+const ECHO: &str = "\
+on: [push, pull_request]
+run-name: \"${{ github.event.pull_request.title }} ${{ github.event.head_commit.message }}\"
+env: {BRANCH: \"${{ github.head_ref || github.ref_name }}\"}
+jobs:
+  a:
+    name: \"${{ github.head_ref }} in ${{ github.event.pull_request.title }}\"
+    runs-on: linux
+    steps:
+      - name: \"${{ github.event.pull_request.title }}\"
+        env:
+          TITLE: \"${{ github.event.pull_request.title }}\"
+          MESSAGE: \"${{ github.event.head_commit.message }}\"
+        run: printf 'branch %s\\ntitle %s\\n%s\\n' \"$BRANCH\" \"$TITLE\" \"$MESSAGE\"
+      - uses: actions/checkout@v6
+        with: {ref: \"${{ github.head_ref || github.ref }}\"}
+      - run: find $HOME $GITHUB_WORKSPACE $RUNNER_TEMP -name '*wned*' -not -path '*/.git/*'; echo looked
+";
+
+/// Whoever opens a merge request chooses the names and the title.
+#[test]
+fn conf_ci_07_names_and_titles_never_run_as_code() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    let mut machine = Machine::new(&w, 2, &[]);
+    machine.start();
+    push(&w, &git, &dir, ECHO);
+    // Spaces aren't allowed in a branch's name, but this is as good.
+    let branch = "x`touch${IFS}$HOME/pwned`$(touch${IFS}$HOME/pwned);touch${IFS}$HOME/pwned;'\"";
+    let title =
+        "`touch $HOME/pwned` $(touch $HOME/pwned)\"; touch $HOME/pwned; ' ${{ github.token }}";
+    let message = "One\n\n::set-output name=a::pwned\n::add-path::/pwned\n$(touch $HOME/pwned)";
+    git.ok(&dir, &["switch", "-qc", branch]);
+    git.ok(&dir, &["commit", "-q", "--allow-empty", "-m", message]);
+    git.ok(&dir, &["push", "-q", "origin", branch]);
+    open(
+        &w,
+        &w.alice,
+        json!({"title": title, "source_branch": branch}),
+    );
+    machine.until("the jobs have ended", || {
+        let all =
+            "SELECT count(*) || ' ' || count(*) FILTER (WHERE finished_at IS NULL) FROM ci_jobs";
+        w.s.db.query_one(all) == "3 0"
+    });
+    let ends = "SELECT string_agg(DISTINCT state, ',') FROM ci_jobs";
+    let logs = logs(&w.s);
+    assert_eq!(w.s.db.query_one(ends), "success", "{logs}");
+    for line in [
+        format!("branch {branch}\n"),
+        format!("title {title}\n"),
+        "$(touch $HOME/pwned)\n".to_owned(),
+    ] {
+        assert!(logs.contains(&line), "{line}\n{logs}");
+    }
+    assert_eq!(logs.matches("\nlooked").count(), 3, "{logs}");
+    assert!(!logs.contains("/pwned\nlooked"), "{logs}");
+}
+
 const ARTIFACTS: &str = "\
 on: push
 jobs:
