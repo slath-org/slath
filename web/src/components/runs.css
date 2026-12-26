@@ -63,6 +63,15 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Both lines fit into the least height of a row, so it stays as it is when
+   the second one goes. */
+.run-took:has(> .run-left) {
+  line-height: var(--leading-tight);
+}
+.run-left {
+  display: block;
+  font-size: var(--text-xs);
+}
 .run-bar {
   grid-column: 3;
   display: block;
@@ -83,6 +92,9 @@
 }
 .run-bar .tone-waiting {
   fill: var(--info);
+}
+.run-bar .run-bar-left {
+  fill-opacity: 0.3;
 }
 
 /* The order of a run's jobs: columns from left to right and lines between

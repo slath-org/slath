@@ -232,3 +232,68 @@ fn conf_ci_04_a_run_is_cancelled_on_its_page() {
         "{page}"
     );
 }
+
+/// Three runs took 10 minutes for each of the two jobs.
+#[test]
+fn conf_ci_23_pages_say_how_long_a_run_may_still_take() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut carol = w.s.login("carol", PASSWORD);
+    let runner = register(&w, &json!({}));
+    let ended = json!({"from": 0, "rows": [], "steps": [],
+        "end": {"result": "success", "message": null}});
+    let mut texts = |number: u32| {
+        let run = format!("{RUNS}/{number}");
+        [part(&mut carol, &run), carol.get(&format!("{run}/jobs/a"))].map(|r| r.body)
+    };
+    let change = |number: u32| {
+        let workflow = format!("{WORKFLOW}# {number}\n");
+        push(&w, &git, &tmp.path().join("work"), &workflow);
+    };
+    for number in 1..=3 {
+        change(number);
+        let task = next(&w.s, &runner);
+        // Two are too few to say anything.
+        for body in texts(number) {
+            assert!(
+                !body.contains(" left") && !body.contains("usually"),
+                "{body}"
+            );
+        }
+        report(&w.s, &runner, &task, &ended);
+        settled(&w.s);
+        report(&w.s, &runner, &next(&w.s, &runner), &ended);
+        settled(&w.s);
+    }
+    w.s.db.execute(
+        "UPDATE ci_jobs SET queued_at = finished_at - interval '10 minutes',
+             started_at = finished_at - interval '10 minutes'",
+    );
+    change(4);
+    next(&w.s, &runner);
+    let [run, job] = texts(4);
+    assert!(run.contains("about 20 min left"), "{run}");
+    assert!(
+        run.contains("about 10 min left") && run.contains("run-bar-left"),
+        "{run}"
+    );
+    assert!(job.contains("about 10 min left"), "{job}");
+
+    // It takes longer than usual, and the other one still comes.
+    w.s.db.execute(
+        "UPDATE ci_jobs SET started_at = now() - interval '11 minutes' WHERE state = 'running'",
+    );
+    let [run, job] = texts(4);
+    assert!(run.contains("usually 10 min"), "{run}");
+    assert!(
+        run.contains("about 10 min left") && !run.contains("run-bar-left"),
+        "{run}"
+    );
+    assert!(job.contains("usually 10 min"), "{job}");
+    // One that's over says only how long it took.
+    let [run, _] = texts(3);
+    assert!(
+        !run.contains(" left") && run.contains("10 min 0 s"),
+        "{run}"
+    );
+}

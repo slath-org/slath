@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The pages of CI runs. The e2e server seeds alice/ci with run 1, whose
-// "test (stable)" failed, and run 2, whose "test (stable)" never ends.
+// "test (stable)" failed, three that went well, and run 5, whose "test
+// (stable)" never ends.
 import type { Page } from "@playwright/test";
 import { expect, expectAccessible, sideMenu, signIn, tapOrClick, test, USERS } from "../fixtures";
+
+const RUNNING = "/alice/ci/runs/5";
 
 /** Waits until the page has asked twice for what is new: it goes on asking. */
 async function updates(page: Page, path: string): Promise<void> {
@@ -18,7 +21,7 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
   await page.goto("/alice/ci");
   await tapOrClick(page, (await sideMenu(page, "Repository")).getByRole("link", { name: "CI runs" }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("CI runs");
-  await expect(page.locator(".item-row")).toHaveCount(2);
+  await expect(page.locator(".item-row")).toHaveCount(5);
   await expectAccessible(page);
 
   // Only those that failed.
@@ -62,25 +65,25 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
 
 test("conf_ci_04_a_menu_stays_open_while_the_run_goes_on", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/ci/runs/2");
+  await page.goto(RUNNING);
   const row = page.locator(".item-row", { hasText: "coverage" });
   await tapOrClick(page, row.locator("summary"));
   const remove = row.getByRole("button", { name: "Delete for good" });
   await expect(remove).toBeVisible();
-  await updates(page, "/alice/ci/runs/2");
+  await updates(page, RUNNING);
   await expect(remove).toBeVisible();
   await expectAccessible(page);
 });
 
 test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/ci/runs/2");
+  await page.goto(RUNNING);
   await expect(page.locator(".run-summary").getByRole("status")).toHaveText("Running");
   await expect(page.getByRole("button", { name: "Cancel run" })).toBeVisible();
   // The part that changes is replaced without a jump: focus stays.
   const job = page.getByRole("link", { name: "test (stable)" });
   await job.focus();
-  await updates(page, "/alice/ci/runs/2");
+  await updates(page, RUNNING);
   await expect(job).toBeFocused();
   await expectAccessible(page);
 
@@ -96,7 +99,7 @@ test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
 
 test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) => {
   await signIn(page, USERS.alice);
-  await page.goto("/alice/ci/runs/2");
+  await page.goto(RUNNING);
   const graph = page.getByRole("group", { name: "Order of the jobs" });
   await expect(graph.getByRole("link")).toHaveText([/Succeeded: build/, /Running: test.*\/2.*needs build/, /publish.*needs test/]);
   // From left to right, and each line meets the middle of its boxes.
@@ -124,7 +127,7 @@ test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) =>
   // Nothing moves while the run goes on, and focus stays.
   const test = graph.locator('a[href="#job-test"]');
   await test.focus();
-  await updates(page, "/alice/ci/runs/2");
+  await updates(page, RUNNING);
   await expect(test).toBeFocused();
   expect(await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().toJSON() as DOMRect))).toEqual(places);
   await expectAccessible(page);
@@ -137,12 +140,31 @@ test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) =>
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("build");
 });
 
+test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto(RUNNING);
+  await expect(page.locator(".run-summary")).toContainText(/ · about \d+ min left/);
+  const rows = page.locator(".run-row");
+  const running = rows.filter({ hasText: "test (stable)" });
+  await expect(running.locator(".run-left")).toHaveText(/^about \d min left$/);
+  await expect(running.locator(".run-bar-left")).toHaveCount(1);
+  // The row is as high as one without it, so nothing moves at the end.
+  const height = async (name: string) => (await rows.filter({ hasText: name }).boundingBox())?.height;
+  expect(await height("test (stable)")).toBe(await height("test (beta)"));
+  await expectAccessible(page);
+
+  await tapOrClick(page, running.getByRole("link"));
+  await expect(page.locator(".run-summary")).toContainText(/ · about \d min left/);
+  await page.goto("/alice/ci/runs/1");
+  await expect(page.locator(".run-left")).toHaveCount(0);
+});
+
 test("conf_ci_23_running_times_count_on_with_a_wrong_clock", async ({ page }) => {
   await page.clock.install({ time: new Date("2001-01-01T00:00:00Z") });
   await signIn(page, USERS.alice);
   // Only what the page does by itself: it gets no more answers.
-  await page.route("**/alice/ci/runs/2**", (route) => (route.request().headers()["hx-request"] ? undefined : route.continue()));
-  for (const path of ["/alice/ci/runs/2", "/alice/ci/runs/2/jobs/test.1"]) {
+  await page.route(`**${RUNNING}**`, (route) => (route.request().headers()["hx-request"] ? undefined : route.continue()));
+  for (const path of [RUNNING, `${RUNNING}/jobs/test.1`]) {
     await page.goto(path);
     const times = page.locator("[data-running]");
     const seconds = async () =>

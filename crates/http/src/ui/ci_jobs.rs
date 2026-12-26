@@ -13,8 +13,10 @@ use slath_core::authz::Action;
 use slath_db::ci_runs::TaskInfo;
 use slath_service::ci_logs::{LogLines, LogQuery};
 use slath_service::ci_run_access::{StepInfo, steps_of, task_id};
+use slath_service::ci_times::Expected;
 use time::OffsetDateTime;
 
+use super::ci_left;
 use super::ci_runs::{Bar, StateView, TAB, Took, bar, run_href, state_view};
 use super::repos::RepoHeader;
 use super::{HxRequest, MarkupHtml, PageCtx, render, render_hx};
@@ -67,6 +69,8 @@ struct JobView {
     state: StateView,
     message: Option<String>,
     took: Took,
+    /// How long it may still run, if that's known.
+    left: String,
     steps: Vec<StepRow>,
     is_over: bool,
     /// The whole log is shown, not one step.
@@ -155,6 +159,7 @@ async fn job(
         .repo_access(&subject, &ns, &repo, Action::RepoRead)
         .await?;
     let details = services.ci_run(&subject, (&ns, &repo), number).await?;
+    let times = details.times.clone();
     let mut tasks = details.jobs.into_iter().flat_map(|(_, tasks)| tasks);
     let task = tasks.find(|task| task_id(task) == id);
     let task = task.ok_or_else(AppError::not_found)?;
@@ -163,9 +168,10 @@ async fn job(
     let href = format!("{}/jobs/{id}", run_href(&a, number));
     let is_over = task.finished_at.is_some();
     let now = OffsetDateTime::now_utc();
+    let expected = times.of_job(&task, now);
 
     if hx.partial && q.after.is_none() {
-        let job = job_view(&task, &steps, shown, href, now);
+        let job = job_view((&task, expected), &steps, shown, href, now);
         let live = JobLive {
             ctx: &ctx,
             job: &job,
@@ -207,20 +213,24 @@ async fn job(
         left_out: log.left_out,
         // It was escaped by its template.
         log: MarkupHtml::from_markup(rows),
-        job: job_view(&task, &steps, shown, href, now),
+        job: job_view((&task, expected), &steps, shown, href, now),
         text_href,
         ctx,
     }))
 }
 
 fn job_view(
-    task: &TaskInfo,
+    (task, expected): (&TaskInfo, Option<Expected>),
     steps: &[StepInfo],
     shown: Option<usize>,
     href: String,
     now: OffsetDateTime,
 ) -> JobView {
-    let end = task.finished_at.unwrap_or(now);
+    // To the end that's expected, so the bars don't shrink meanwhile.
+    let left = expected.map_or(0, |job| ci_left::end(job.left));
+    let end = task
+        .finished_at
+        .unwrap_or(now + time::Duration::seconds(left));
     let whole = (task.started_at.unwrap_or(end), end);
     let row = |(index, step): (usize, &StepInfo)| {
         let state = state_view(step.state);
@@ -241,6 +251,7 @@ fn job_view(
         state: state_view(&task.state),
         message: task.message.clone(),
         took: Took::new((task.started_at, task.finished_at), now),
+        left: expected.map(ci_left::of_job).unwrap_or_default(),
         steps: steps.iter().enumerate().map(row).collect(),
         is_over: task.finished_at.is_some(),
         is_whole: shown.is_none(),

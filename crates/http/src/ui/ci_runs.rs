@@ -13,11 +13,13 @@ use serde::Deserialize;
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
 use slath_service::ci_run_access::{RUN_STATES, RunDetails, RunQuery, task_id};
+use slath_service::ci_times::{Left, Times};
 use slath_service::repos::RepoAccess;
 use time::OffsetDateTime;
 
 use super::ci_artifacts::ArtifactRow;
 use super::ci_graph::{Graph, graph};
+use super::ci_left;
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
 use crate::AppState;
@@ -98,19 +100,39 @@ pub(super) struct Bar {
     pub wait: f64,
     pub start: f64,
     pub width: f64,
+    /// How far it may still go on from there; 0 if that isn't known.
+    pub left: f64,
+}
+
+impl Bar {
+    /// With what's left until `end`, on the same whole.
+    fn until(
+        self,
+        (whole_start, whole_end): (OffsetDateTime, OffsetDateTime),
+        end: OffsetDateTime,
+    ) -> Self {
+        let to = part_of((whole_start, whole_end), end);
+        Self {
+            left: (to - self.start - self.width).max(0.0),
+            ..self
+        }
+    }
+}
+
+/// Where a moment is in the whole, in percent.
+fn part_of((start, end): (OffsetDateTime, OffsetDateTime), at: OffsetDateTime) -> f64 {
+    let whole = (end - start).as_seconds_f64().max(0.001);
+    let part = (at - start).as_seconds_f64() / whole * 100.0;
+    (part.clamp(0.0, 100.0) * 100.0).round() / 100.0
 }
 
 /// A bar for what waited from the first time on and ran between the others.
 pub(super) fn bar(
-    (whole_start, whole_end): (OffsetDateTime, OffsetDateTime),
+    whole: (OffsetDateTime, OffsetDateTime),
     (queued, started, ended): (OffsetDateTime, Option<OffsetDateTime>, OffsetDateTime),
     tone: &'static str,
 ) -> Bar {
-    let whole = (whole_end - whole_start).as_seconds_f64().max(0.001);
-    let at = |time: OffsetDateTime| {
-        let part = (time - whole_start).as_seconds_f64() / whole * 100.0;
-        (part.clamp(0.0, 100.0) * 100.0).round() / 100.0
-    };
+    let at = |time| part_of(whole, time);
     let end = at(ended);
     let start = started.map_or(end, at);
     // What was short is still seen.
@@ -124,6 +146,7 @@ pub(super) fn bar(
         wait: at(queued).min(start),
         start: start.min(100.0 - width),
         width,
+        left: 0.0,
     }
 }
 
@@ -260,6 +283,8 @@ struct JobRow {
     /// Why it's in this state, if that isn't clear.
     reason: String,
     took: Took,
+    /// How long it may still run, if that's known.
+    left: String,
     bar: Option<Bar>,
 }
 
@@ -274,6 +299,8 @@ struct RunLive<'a> {
 struct RunView {
     href: String,
     row: RunRow,
+    /// How long it may still run, if that's known.
+    left: String,
     artifacts: Vec<ArtifactRow>,
     can_delete: bool,
     graph: Option<Graph>,
@@ -303,10 +330,18 @@ pub(super) fn run_href(a: &RepoAccess, number: i32) -> String {
 }
 
 /// The jobs of a run on its time: one row for each that runners get, and
-/// one for each that isn't so far.
-fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> Vec<JobRow> {
-    let now = OffsetDateTime::now_utc();
-    let whole = (run.created_at, run.finished_at.unwrap_or(now));
+/// one for each that isn't so far. The time goes to the end that's expected,
+/// so the bars don't shrink while the run goes on.
+fn job_rows(
+    jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
+    (run, times, left): (&RunInfo, &Times, Option<Left>),
+    (href, now): (&str, OffsetDateTime),
+) -> Vec<JobRow> {
+    let until = |left: Left| now + time::Duration::seconds(ci_left::end(left));
+    let tasks = jobs.iter().flat_map(|(_, tasks)| tasks);
+    let ends = tasks.filter_map(|task| Some(until(times.of_job(task, now)?.left)));
+    let expected = ends.chain(left.map(until)).max().unwrap_or(now);
+    let whole = (run.created_at, run.finished_at.unwrap_or(expected));
     let mut rows = Vec::new();
     for (job, tasks) in jobs {
         if tasks.is_empty() {
@@ -323,6 +358,7 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
                 state: state_view(state),
                 reason: job.error.unwrap_or(needs),
                 took: Took::default(),
+                left: String::new(),
                 bar: None,
             });
             continue;
@@ -330,16 +366,18 @@ fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> V
         for (number, task) in tasks.into_iter().enumerate() {
             let state = state_view(&task.state);
             let end = task.finished_at.unwrap_or(now);
+            let expected = times.of_job(&task, now);
+            let bar = bar(whole, (task.queued_at, task.started_at, end), state.tone);
             rows.push(JobRow {
                 id: (number == 0).then(|| format!("job-{}", job.key)),
                 href: Some(format!("{href}/jobs/{}", task_id(&task))),
                 state,
                 took: Took::new((task.started_at, task.finished_at), now),
-                bar: Some(bar(
-                    whole,
-                    (task.queued_at, task.started_at, end),
-                    state.tone,
-                )),
+                left: expected.map(ci_left::of_job).unwrap_or_default(),
+                bar: Some(match expected {
+                    Some(job) => bar.until(whole, until(job.left)),
+                    None => bar,
+                }),
                 reason: task.message.unwrap_or_default(),
                 name: task.name,
             });
@@ -354,10 +392,13 @@ fn run_view(
     details: RunDetails,
     subjects: &HashMap<String, String>,
 ) -> RunView {
+    let now = OffsetDateTime::now_utc();
+    let left = details.times.of_run(&details, now);
     let RunDetails {
         run,
         jobs,
         artifacts,
+        times,
         ..
     } = details;
     let href = run_href(a, run.number);
@@ -376,7 +417,8 @@ fn run_view(
             .collect(),
         can_delete: a.can(subject, Action::CiCancel),
         graph: graph(&jobs, &href),
-        jobs: job_rows(jobs, &run, &href),
+        jobs: job_rows(jobs, (&run, &times, left), (&href, now)),
+        left: left.map(ci_left::of_run).unwrap_or_default(),
         is_over,
         error: run.error.clone(),
         is_stopping: !is_over && run.cancel_requested_at.is_some(),
@@ -514,6 +556,15 @@ mod tests {
         // Too short to be seen, also at the end.
         assert_eq!(seen(0, Some(0), 0), (0.0, 0.0, 0.5));
         assert_eq!(seen(0, Some(100), 100), (0.0, 99.5, 0.5));
+        // What's left goes on where it is now, and not past the whole.
+        let left = |to| {
+            let now = bar(whole, (at(0), Some(at(10)), at(40)), "waiting");
+            now.until(whole, at(to)).left
+        };
+        assert_eq!(
+            [left(75), left(40), left(20), left(500)],
+            [35.0, 0.0, 0.0, 60.0]
+        );
         // A whole without a length doesn't divide by zero.
         let none = bar((at(0), at(0)), (at(0), Some(at(0)), at(0)), "done");
         assert!(none.start.is_finite() && none.width.is_finite());
