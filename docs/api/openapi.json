@@ -18240,13 +18240,51 @@
           }
         }
       },
+      "CiStep": {
+        "type": "object",
+        "required": [
+          "number",
+          "name",
+          "state"
+        ],
+        "properties": {
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the workflow file, or what it runs."
+          },
+          "number": {
+            "type": "integer",
+            "description": "From 1. The log can be read for one step.",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`waiting`, `running`, `success`, `failure`, `ignored_failure` (it\nhas `continue-on-error`), `cancelled`, or `skipped`."
+          }
+        }
+      },
       "CiTask": {
         "type": "object",
         "required": [
+          "id",
           "name",
           "status_context",
           "labels",
           "state",
+          "steps",
+          "log_bytes",
           "queued_at"
         ],
         "properties": {
@@ -18256,12 +18294,28 @@
               "null"
             ]
           },
+          "id": {
+            "type": "string",
+            "description": "The job's ID in the file; with a matrix also the number of the\ncombination, such as `test.2`."
+          },
           "labels": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The runner must have all of them."
+          },
+          "log_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of its log so far, in bytes."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it ended as it did, if no step says it."
           },
           "name": {
             "type": "string"
@@ -18282,6 +18336,12 @@
           "status_context": {
             "type": "string",
             "description": "The context of its commit status, as branch rules require it."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiStep"
+            }
           }
         }
       },

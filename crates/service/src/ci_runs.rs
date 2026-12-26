@@ -808,6 +808,7 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
                     context: job.context,
                     labels: planned.labels,
                     payload: serde_json::to_value(&job.payload)?,
+                    step_names: job.payload.steps.iter().map(step_name).collect(),
                     matrix: Some(serde_json::to_value(&planned.matrix)?),
                     strategy: serde_json::to_value(&planned.strategy)?,
                     continue_on_error: planned.continue_on_error,
@@ -839,6 +840,13 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
         }
     }
     Ok(())
+}
+
+/// The first line of a script can be long, and a name can have more than
+/// one.
+fn step_name(step: &slath_runner_protocol::Step) -> String {
+    let name = step.title().replace(char::is_control, " ");
+    name.chars().take(200).collect()
 }
 
 /// What a run is called that ended like this. One without any job that

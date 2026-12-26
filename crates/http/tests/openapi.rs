@@ -176,6 +176,11 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "Slath's own wording about the default branch's .slath/projects.toml and workspace manifests, which are Git content",
     ),
     (
+        "CiTask",
+        "message",
+        "nested in CiRunDetails, which is always marked as untrusted; written by a runner",
+    ),
+    (
         "WorkflowProblem",
         "message",
         "Slath's own wording, which quotes only files sent in the same request",

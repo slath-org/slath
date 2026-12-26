@@ -8,6 +8,8 @@ use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
 use slath_db::ci_runs::{self as db, JobInfo, RunFilter, RunInfo, TaskInfo};
 use slath_git::ObjectId;
+use slath_runner_protocol::report::{Outcome, StepState};
+use time::{Duration, OffsetDateTime};
 
 use crate::Services;
 use crate::ci_dispatch::full_name;
@@ -30,6 +32,64 @@ pub const RUN_STATES: [&str; 7] = [
 pub struct RunDetails {
     pub run: RunInfo,
     pub jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
+}
+
+/// What a job for a runner is called in addresses, such as `test.2`.
+pub fn task_id(task: &TaskInfo) -> String {
+    db::job_id((&task.key, task.position), task.has_matrix)
+}
+
+/// A step of a job, as its runner has reported it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepInfo {
+    pub name: String,
+    pub state: &'static str,
+    pub started_at: Option<OffsetDateTime>,
+    pub finished_at: Option<OffsetDateTime>,
+}
+
+/// The steps of a job in their order. The runner measures from the start of
+/// the job, so its clock doesn't matter.
+pub fn steps_of(task: &TaskInfo) -> Vec<StepInfo> {
+    let reported: Vec<StepState> = serde_json::from_value(task.steps.clone()).unwrap_or_default();
+    let after = |ms: u64| {
+        let time = Duration::milliseconds(i64::try_from(ms).unwrap_or(i64::MAX));
+        task.started_at.and_then(|start| start.checked_add(time))
+    };
+    let step = |(place, name): (usize, &String)| {
+        let known = reported.get(place).copied().unwrap_or_default();
+        let (state, started_at, finished_at) = match known {
+            // Its runner didn't come so far, or has gone silent.
+            StepState::Waiting if task.finished_at.is_some() => ("skipped", None, None),
+            StepState::Waiting => ("waiting", None, None),
+            StepState::Running { started_ms } => match task.finished_at {
+                None => ("running", after(started_ms), None),
+                end => ("cancelled", after(started_ms), end),
+            },
+            StepState::Finished {
+                started_ms,
+                took_ms,
+                outcome,
+            } => {
+                let state = match outcome {
+                    Outcome::Success => "success",
+                    Outcome::Failure => "failure",
+                    Outcome::IgnoredFailure => "ignored_failure",
+                    Outcome::Cancelled => "cancelled",
+                    Outcome::Skipped => "skipped",
+                };
+                let end = after(started_ms.saturating_add(took_ms));
+                (state, after(started_ms), end)
+            }
+        };
+        StepInfo {
+            name: name.clone(),
+            state,
+            started_at,
+            finished_at,
+        }
+    };
+    task.step_names.iter().enumerate().map(step).collect()
 }
 
 /// Which runs to list, as given by the caller.
@@ -180,5 +240,60 @@ impl Services {
             jobs: jobs.collect(),
             run,
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use serde_json::json;
+    use time::macros::datetime;
+
+    use super::*;
+
+    #[test]
+    fn steps_have_the_times_of_the_server() {
+        let mut task = TaskInfo {
+            key: "a".to_owned(),
+            position: 1,
+            has_matrix: true,
+            name: "a".to_owned(),
+            context: "CI / a".to_owned(),
+            labels: Vec::new(),
+            state: "running".to_owned(),
+            message: None,
+            step_names: ["one", "two", "three"].map(str::to_owned).to_vec(),
+            steps: json!([
+                {"finished": {"started_ms": 500, "took_ms": 1500, "outcome": "ignored_failure"}},
+                {"running": {"started_ms": 2000}},
+                "waiting",
+            ]),
+            log_size: 0,
+            queued_at: datetime!(2026-12-26 10:00 UTC),
+            started_at: Some(datetime!(2026-12-26 10:01 UTC)),
+            finished_at: None,
+        };
+        let seen = |task: &TaskInfo| -> Vec<_> {
+            let seconds = |at: Option<OffsetDateTime>| at.map(|at| at.second());
+            let steps = steps_of(task).into_iter();
+            let shown = steps.map(|s| (s.state, seconds(s.started_at), seconds(s.finished_at)));
+            shown.collect()
+        };
+        let first = ("ignored_failure", Some(0), Some(2));
+        let now = [first, ("running", Some(2), None), ("waiting", None, None)];
+        assert_eq!(seen(&task), now);
+        assert_eq!(task_id(&task), "a.2");
+        // Its runner has gone silent.
+        task.finished_at = Some(datetime!(2026-12-26 10:01:30 UTC));
+        let end = [
+            first,
+            ("cancelled", Some(2), Some(30)),
+            ("skipped", None, None),
+        ];
+        assert_eq!(seen(&task), end);
+        // No runner had it, or the first report hasn't come.
+        task.steps = json!([]);
+        task.finished_at = None;
+        assert!(steps_of(&task).iter().all(|step| step.state == "waiting"));
     }
 }

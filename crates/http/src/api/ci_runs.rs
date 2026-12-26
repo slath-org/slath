@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
 use slath_service::ci_dispatch::DispatchRequest;
-use slath_service::ci_run_access::{RunDetails, RunQuery};
+use slath_service::ci_run_access::{RunDetails, RunQuery, StepInfo, steps_of, task_id};
 use utoipa::{IntoParams, ToSchema};
 
 use super::support::{PageParams, page_of};
@@ -94,6 +94,9 @@ pub struct CiJob {
 
 #[derive(Serialize, ToSchema)]
 pub struct CiTask {
+    /// The job's ID in the file; with a matrix also the number of the
+    /// combination, such as `test.2`.
+    pub id: String,
     pub name: String,
     /// The context of its commit status, as branch rules require it.
     pub status_context: String,
@@ -102,7 +105,25 @@ pub struct CiTask {
     /// `waiting` (for its concurrency group), `queued`, `running`, `success`,
     /// `failure`, `cancelled`, or `error`.
     pub state: String,
+    /// Why it ended as it did, if no step says it.
+    pub message: Option<String>,
+    pub steps: Vec<CiStep>,
+    /// The size of its log so far, in bytes.
+    pub log_bytes: i64,
     pub queued_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CiStep {
+    /// From 1. The log can be read for one step.
+    pub number: usize,
+    /// Its name in the workflow file, or what it runs.
+    pub name: String,
+    /// `waiting`, `running`, `success`, `failure`, `ignored_failure` (it
+    /// has `continue-on-error`), `cancelled`, or `skipped`.
+    pub state: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
 }
@@ -151,7 +172,18 @@ impl From<(JobInfo, Vec<TaskInfo>)> for CiJob {
             None if any("queued") => "queued".to_owned(),
             None => "waiting".to_owned(),
         };
+        let step = |(index, step): (usize, StepInfo)| CiStep {
+            number: index + 1,
+            name: step.name,
+            state: step.state.to_owned(),
+            started_at: step.started_at.map(iso),
+            finished_at: step.finished_at.map(iso),
+        };
         let task = |task: TaskInfo| CiTask {
+            id: task_id(&task),
+            steps: steps_of(&task).into_iter().enumerate().map(step).collect(),
+            message: task.message,
+            log_bytes: task.log_size,
             name: task.name,
             status_context: task.context,
             labels: task.labels,

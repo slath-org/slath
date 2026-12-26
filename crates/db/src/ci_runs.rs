@@ -61,6 +61,7 @@ pub struct NewJob {
     pub labels: Vec<String>,
     /// What its runner gets, without the token and secrets.
     pub payload: Value,
+    pub step_names: Vec<String>,
     pub matrix: Option<Value>,
     pub strategy: Value,
     pub continue_on_error: bool,
@@ -283,7 +284,7 @@ pub async fn queue(
     sqlx::query!(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
-             cancel_in_progress, token_scopes, state)
+             cancel_in_progress, token_scopes, step_names, state)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
@@ -291,6 +292,7 @@ pub async fn queue(
              (j.value->>'continue_on_error')::bool, (j.value->>'timeout_minutes')::int,
              j.value->>'concurrency_group', (j.value->>'cancel_in_progress')::bool,
              ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
+             ARRAY(SELECT jsonb_array_elements_text(j.value->'step_names')),
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
@@ -662,15 +664,36 @@ pub async fn job_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<JobI
     .await?)
 }
 
+/// What a job for a runner is called in addresses: the key of its job in
+/// the file, and with a matrix also the number of the combination, such as
+/// `test.2`. Keys have no dots.
+pub fn job_id((key, position): (&str, i32), has_matrix: bool) -> String {
+    if has_matrix {
+        format!("{key}.{}", position.saturating_add(1))
+    } else {
+        key.to_owned()
+    }
+}
+
 /// What a job of the file has become: a job for a runner.
 #[derive(Debug, Clone)]
 pub struct TaskInfo {
     pub key: String,
+    /// Which combination of the matrix, if there's one.
+    pub position: i32,
+    pub has_matrix: bool,
     pub name: String,
     /// The name of its status.
     pub context: String,
     pub labels: Vec<String>,
     pub state: String,
+    /// Why it ended as it did, if no step says it.
+    pub message: Option<String>,
+    pub step_names: Vec<String>,
+    /// As its runner reports them; empty before.
+    pub steps: Value,
+    /// Of its log so far, in bytes.
+    pub log_size: i64,
     pub queued_at: OffsetDateTime,
     pub started_at: Option<OffsetDateTime>,
     pub finished_at: Option<OffsetDateTime>,
@@ -679,8 +702,9 @@ pub struct TaskInfo {
 pub async fn task_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<TaskInfo>, DbError> {
     Ok(sqlx::query_as!(
         TaskInfo,
-        "SELECT key, name, context, labels, state, queued_at, started_at, finished_at
-         FROM ci_jobs WHERE run_id = $1 ORDER BY position",
+        r#"SELECT key, position, matrix IS NOT NULL AS "has_matrix!", name, context, labels, state,
+             message, step_names, steps, log_size, queued_at, started_at, finished_at
+         FROM ci_jobs WHERE run_id = $1 ORDER BY position"#,
         run.as_uuid()
     )
     .fetch_all(exec)

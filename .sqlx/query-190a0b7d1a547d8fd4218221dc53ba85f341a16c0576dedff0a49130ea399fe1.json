@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, name, context, labels, state, queued_at, started_at, finished_at\n         FROM ci_jobs WHERE run_id = $1 ORDER BY position",
+  "query": "SELECT key, position, matrix IS NOT NULL AS \"has_matrix!\", name, context, labels, state,\n             message, step_names, steps, log_size, queued_at, started_at, finished_at\n         FROM ci_jobs WHERE run_id = $1 ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,23 @@
       },
       {
         "ordinal": 1,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "has_matrix!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -26,7 +43,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 4,
         "name": "context",
         "type_info": "Text",
         "origin": {
@@ -37,7 +54,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "labels",
         "type_info": "TextArray",
         "origin": {
@@ -48,7 +65,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -59,7 +76,51 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "step_names",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "step_names"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "steps",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "steps"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "log_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "log_size"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "queued_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +131,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 12,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +142,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 13,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -100,6 +161,12 @@
     "nullable": [
       false,
       false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      true,
       false,
       false,
       false,
@@ -108,5 +175,5 @@
       true
     ]
   },
-  "hash": "90cb2231127fcf10eee495e24f5314929afa5bb327c6d5104891028e524c1955"
+  "hash": "190a0b7d1a547d8fd4218221dc53ba85f341a16c0576dedff0a49130ea399fe1"
 }

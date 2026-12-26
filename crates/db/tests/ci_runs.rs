@@ -58,6 +58,7 @@ fn job(name: &str, context: &str) -> NewJob {
         context: context.to_owned(),
         labels: vec!["linux".to_owned(), "x86-64".to_owned()],
         payload: json!({"steps": [{"run": "make, \"all\" {}"}]}),
+        step_names: vec!["Run make, \"all\" {}".to_owned()],
         matrix: None,
         strategy: json!({"job-total": 2}),
         continue_on_error: false,

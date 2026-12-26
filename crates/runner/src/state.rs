@@ -298,19 +298,10 @@ impl<F: Files> JobState<F> {
 
     /// What the log and the page call a step.
     pub fn name(&self, step: &Step) -> String {
-        if let Some(name) = &step.name {
-            // A name that can't be computed is no reason not to run it.
-            let computed = self.text("name", name, &self.env);
-            return computed.unwrap_or_else(|_| name.clone());
-        }
-        let what = match &step.action {
-            Action::Run { script, .. } => {
-                let mut lines = script.lines().map(str::trim);
-                lines.find(|line| !line.is_empty()).unwrap_or_default()
-            }
-            Action::Use { action, .. } => return format!("Run {action}"),
-        };
-        format!("Run {what}")
+        let computed = step.name.as_ref();
+        let computed = computed.and_then(|name| self.text("name", name, &self.env).ok());
+        // A name that can't be computed is no reason not to run it.
+        computed.unwrap_or_else(|| step.title())
     }
 
     /// Takes in what a step has done. One that hasn't run is

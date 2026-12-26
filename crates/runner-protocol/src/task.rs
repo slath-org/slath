@@ -135,6 +135,24 @@ pub struct Step {
     pub action: Action,
 }
 
+impl Step {
+    /// What the log and the page call it. The expressions in its name
+    /// aren't computed yet.
+    pub fn title(&self) -> String {
+        if let Some(name) = &self.name {
+            return name.clone();
+        }
+        match &self.action {
+            Action::Run { script, .. } => {
+                let mut lines = script.lines().map(str::trim);
+                let first = lines.find(|line| !line.is_empty());
+                format!("Run {}", first.unwrap_or_default())
+            }
+            Action::Use { action, .. } => format!("Run {action}"),
+        }
+    }
+}
+
 /// What a step does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
