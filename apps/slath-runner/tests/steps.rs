@@ -82,6 +82,23 @@ fn conf_ci_10_a_step_knows_what_it_runs_for() {
 }
 
 #[test]
+fn conf_ci_10_debug_lines_show_only_if_a_variable_asks_for_them() {
+    let step = run("echo ::debug::why; echo '##[add-matcher]a.json'; echo ${RUNNER_DEBUG:-no}");
+    for (wish, expected) in [
+        (json!({}), &["no"][..]),
+        (json!({"ACTIONS_STEP_DEBUG": "false"}), &["no"]),
+        (
+            json!({"actions_step_debug": "true"}),
+            &["##[debug]why", "1"],
+        ),
+    ] {
+        let mut job = Job::new(&json!([step]));
+        job.task["contexts"]["vars"] = wish;
+        assert_eq!(printed(&job.run()), expected);
+    }
+}
+
+#[test]
 fn conf_ci_10_an_image_can_bring_tools_along() {
     let steps = json!([with(
         "echo $RUNNER_TOOL_CACHE $OF_CONTEXT",

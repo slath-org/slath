@@ -20,7 +20,7 @@ use crate::client::Server;
 use crate::engine::{self, Until};
 use crate::env_file::{paths, values, why_not_variable};
 use crate::git::{self, Git};
-use crate::log::Log;
+use crate::log::{Log, wants_debug};
 use crate::place::{self, Ended, Place, Program, Workspace};
 use crate::state::{JobState, Left, Pairs, Prepared};
 
@@ -295,14 +295,16 @@ impl Work<'_> {
         let is_there = |(name, at): &&(String, String)| name == TOOLS && at.starts_with('/');
         let tools = self.place.env.iter().find(is_there);
         let tools = tools.map_or_else(|| self.directory("temp/tools"), |(_, at)| at.clone());
-        Object::from_iter([
+        let debug = wants_debug(self.task).then(|| ("debug", "1".into()));
+        let all = [
             ("name", self.machine.name.as_str().into()),
             ("os", self.machine.os.into()),
             ("arch", self.machine.arch.into()),
             ("environment", "self-hosted".into()),
             ("temp", temp.as_str().into()),
             ("tool_cache", tools.as_str().into()),
-        ])
+        ];
+        all.into_iter().chain(debug).collect()
     }
 
     fn directory(&self, name: &str) -> String {

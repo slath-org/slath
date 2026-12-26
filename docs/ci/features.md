@@ -112,6 +112,13 @@ slath ci pin --from https://github.com
 `--output json` prints the same for tools
 ([schema](../cli/ci-pin.schema.json)).
 
+## Looking for a mistake
+
+Programs and actions can print lines for this, such as
+`::debug::looking in /opt`. They are only in the log if the variable
+`ACTIONS_STEP_DEBUG` is `true` when the run starts, as on GitHub. Steps then
+also find `RUNNER_DEBUG=1` in their environment.
+
 ## What differs from GitHub
 
 - **Scripts can't contain expressions.** A branch's name or a title in

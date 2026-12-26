@@ -49,7 +49,13 @@ pub struct Reader {
 impl Reader {
     /// The command that a line is, if it's one.
     pub fn read(&mut self, line: &str) -> Option<Command> {
-        let rest = line.trim_start().strip_prefix("::")?;
+        let line = line.trim_start();
+        // The older way to write them, which some actions still use for these.
+        let old = ["##[add-matcher", "##[remove-matcher"];
+        if self.resumed_by.is_none() && old.iter().any(|old| line.starts_with(old)) {
+            return Some(Command::Switched);
+        }
+        let rest = line.strip_prefix("::")?;
         let (head, message) = rest.split_once("::")?;
         if let Some(token) = &self.resumed_by {
             if head.trim() != token {

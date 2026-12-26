@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use slath_runner_protocol::report::{Answer, End, Outbox, Outcome, Report, RowsLost, StepState};
 use slath_runner_protocol::{Limits, Task};
+use slath_workflow::expr::Value;
 
 use crate::command::{Annotation, Command, Level, Reader};
 use crate::mask::Masker;
@@ -17,8 +18,19 @@ pub struct Log {
     masker: Masker,
     outbox: Outbox,
     commands: Reader,
+    has_debug: bool,
     /// The one that runs, and when it started.
     step: Option<(u32, u64)>,
+}
+
+/// Whether someone looks for a mistake and wants to see everything.
+pub(crate) fn wants_debug(task: &Task) -> bool {
+    let variables = task.contexts.get("vars");
+    let wish = variables.and_then(|all| match all {
+        Value::Object(all) => all.get("ACTIONS_STEP_DEBUG"),
+        _ => None,
+    });
+    wish.is_some_and(|wish| &*wish.to_text() == "true")
 }
 
 impl Log {
@@ -29,6 +41,7 @@ impl Log {
             masker: Masker::default(),
             outbox: Outbox::new(Limits { ..task.limits }),
             commands: Reader::default(),
+            has_debug: wants_debug(task),
             step: None,
         };
         log.masker.add([task.token.expose()]);
@@ -77,7 +90,7 @@ impl Log {
         match command {
             Command::StartGroup(name) => self.add(&format!("##[group]{}", one_line(&name))),
             Command::EndGroup => self.add("##[endgroup]"),
-            Command::Debug(text) => self.add(&format!("##[debug]{text}")),
+            Command::Debug(text) if self.has_debug => self.add(&format!("##[debug]{text}")),
             Command::Annotate(found) => {
                 let place = place(&found);
                 self.add(&format!("##[{place}]{}", one_line(&found.message)));
@@ -88,7 +101,7 @@ impl Log {
                     self.say("`::add-mask::` can't hide something so short.");
                 }
             }
-            Command::Switched => {}
+            Command::Debug(_) | Command::Switched => {}
             Command::Refused(why) => self.error(why),
         }
     }
