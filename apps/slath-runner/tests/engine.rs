@@ -594,9 +594,17 @@ fn conf_ci_04_jobs_share_only_the_program() {
     }
     let networks = runner.says(&["network", "ls", "--format", "{{.Name}}"]);
     assert!(!networks.contains(&first), "{networks}");
-    let (end, log) = runner.run(json!({"id": "a", "name": "a", "steps": []}));
+    let empty = || runner.run(json!({"id": "a", "name": "a", "steps": []}));
+    let (end, log) = empty();
     assert_eq!(end.result, JobResult::Success, "{end:?} {log:?}");
     assert_ne!(images(), "");
+    // As if Podman had lost what's in it.
+    runner.says(&["image", "rm", &image]);
+    let nothing = runner.directory.path().join("nothing.tar");
+    std::fs::write(&nothing, [0; 1024]).unwrap();
+    runner.says(&["import", nothing.to_str().unwrap(), &image]);
+    let (end, log) = empty();
+    assert_eq!(end.result, JobResult::Success, "{end:?} {log:?}");
     runner.engine.remove_leftovers().unwrap();
     assert_eq!(images(), "");
 }

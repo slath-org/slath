@@ -119,6 +119,18 @@ pub struct Staged {
     image: Option<Arc<Mutex<String>>>,
 }
 
+impl Staged {
+    /// The same, but copied into the container. Nothing if it's that
+    /// already.
+    pub fn copied(&self) -> Option<Self> {
+        self.image.as_ref()?;
+        Some(Self {
+            directory: self.directory.clone(),
+            image: None,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Engine {
     pub kind: Kind,
@@ -261,7 +273,9 @@ impl Engine {
         if !self.has_image(&image) {
             let helper = std::fs::read(files.directory.join(HELPER));
             let made = helper.map_err(Error::from);
-            if let Err(e) = made.and_then(|helper| self.import(&image, &archive(&helper))) {
+            if let Err(e) =
+                made.and_then(|helper| self.import(&image, &archive(&helper, &self.runner)))
+            {
                 tracing::warn!("can't make the image {image}: {e}");
                 return None;
             }
@@ -444,15 +458,8 @@ impl Engine {
         let not_cancelled = AtomicBool::new(false);
         let list = || self.containers(label, soon(&not_cancelled));
         let containers = list()?;
-        let mut arguments = vec!["rm", "--force", "--volumes"];
-        if self.kind == Kind::Podman {
-            // It would first ask them to stop, and wait.
-            arguments.extend(["--time", "0"]);
-        }
-        let count = arguments.len();
-        arguments.extend(containers.lines());
-        if arguments.len() > count
-            && let Err(e) = self.soon(arguments)
+        if !containers.is_empty()
+            && let Err(e) = self.remove_containers(containers.lines())
             // Podman complains if somebody has removed an image that was in
             // a container, but it does remove the container.
             && !list()?.is_empty()
@@ -467,6 +474,19 @@ impl Engine {
             self.soon(arguments)?;
         }
         Ok(())
+    }
+
+    pub fn remove_containers<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), Error> {
+        let mut arguments = vec!["rm", "--force", "--volumes"];
+        if self.kind == Kind::Podman {
+            // It would first ask them to stop, and wait.
+            arguments.extend(["--time", "0"]);
+        }
+        arguments.extend(names);
+        self.soon(arguments).map(drop)
     }
 
     /// What every container of a job is made with.
@@ -592,8 +612,14 @@ pub(crate) fn output(
 }
 
 /// A tar archive with the helper, in a directory where every user may make
-/// more. Everything in it belongs to root.
-fn archive(helper: &[u8]) -> Vec<u8> {
+/// more. Everything in it belongs to root. The runner's name is in it, so
+/// that Podman keeps a layer for each: what happens to the containers of
+/// one can't touch those of another.
+fn archive(helper: &[u8], runner: &str) -> Vec<u8> {
+    // As the name of the user, where there's room for 31 letters. The
+    // number is what counts.
+    let runner: String = runner.chars().filter(char::is_ascii_alphanumeric).collect();
+    let runner = &runner[runner.len().saturating_sub(31)..];
     let mut all = Vec::with_capacity(helper.len() + 4 * BLOCK + END_OF_ARCHIVE);
     for (name, kind, mode, content) in [
         ("./", '5', 0o1777, [].as_slice()),
@@ -606,7 +632,7 @@ fn archive(helper: &[u8]) -> Vec<u8> {
             "{name:\0<100}{mode:07o}\0{0:07o}\0{0:07o}\0{size:011o}\0{0:011o}\0",
             0
         );
-        let end = format!("{kind}{:\0<100}ustar\000", "");
+        let end = format!("{kind}{:\0<100}ustar\000{runner}", "");
         let bytes = start.bytes().chain(end.bytes()).map(u32::from);
         let sum = bytes.sum::<u32>() + 8 * u32::from(b' ');
         let header = format!("{start}{sum:06o}\0 {end}");
@@ -794,7 +820,7 @@ mod tests {
     #[test]
     fn the_helper_becomes_an_archive() {
         for size in [0, 1, 512, 513] {
-            let archive = archive(&vec![b'x'; size]);
+            let archive = archive(&vec![b'x'; size], "test-1");
             assert_eq!(archive.len() % BLOCK, 0);
             let mut tar = Command::new("tar");
             tar.args(["--numeric-owner", "--utc", "-tvf", "-"]);

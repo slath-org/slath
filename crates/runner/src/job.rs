@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult};
@@ -227,6 +227,14 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     }
 }
 
+/// A container whose helper answers.
+struct Started {
+    client: Child,
+    /// What the engine says about it, once it has ended.
+    errors: JoinHandle<String>,
+    place: Place,
+}
+
 struct One<'a> {
     task: &'a Task,
     machine: &'a Machine,
@@ -263,30 +271,33 @@ impl One<'_> {
             let address = engine.start_service(id, service, &env, limits)?;
             addresses.push(address);
         }
-        let name = engine.create_job(id, &container, limits, files)?;
-        let mut client = engine.start_job(&name)?;
-        // It says why a container can't start.
-        let errors = client.stderr.take();
-        let errors = thread::spawn(move || {
-            let mut text = String::new();
-            let _ = errors.map(|errors| errors.take(64 * 1024).read_to_string(&mut text));
-            text
-        });
+        let start = |files: &Staged| self.start(engine, (&container, limits, files));
+        let started = match (start(files), files.copied()) {
+            // While Podman removes a container, another one that starts can
+            // miss the image with the program. None of the job's steps has
+            // run yet.
+            (Err((Some(name), why)), Some(files)) => {
+                tracing::warn!(task = id, "trying again with a copy of the program: {why}");
+                engine.remove_containers([&*name])?;
+                start(&files)
+            }
+            (started, _) => started,
+        };
+        let Started {
+            mut client,
+            errors,
+            place,
+        } = started.map_err(|(_, why)| why)?;
         let result = self
-            .place(&mut client)
-            .map_err(Error::from)
-            .and_then(|place| {
-                let ports = self.services(engine, limits, &place, &addresses)?;
+            .services(engine, limits, &place, &addresses)
+            .and_then(|ports| {
                 let helper = format!("{INSIDE}/{HELPER}");
                 self.work(&place, (INSIDE.to_owned(), helper), ports)
             });
+        // The container ends with it.
+        drop(place);
         if let Err(Error::Place(place::Error::Gone)) = &result {
-            let _ = client.kill();
-            let _ = client.wait();
-            let errors = errors.join().unwrap_or_default();
-            let why = errors.lines().rev().find(|line| !line.trim().is_empty());
-            let why = why.unwrap_or("it may have used too much memory");
-            return Err(Error::Said(format!("the job's container has ended: {why}")));
+            return Err(gone(client, errors));
         }
         if !end(&mut client)
             && let Err(e) = engine.remove(id)
@@ -294,6 +305,35 @@ impl One<'_> {
             tracing::warn!(task = id, "can't stop the job's container: {e}");
         }
         result
+    }
+
+    /// Starts the container for the steps. If it was made but its helper
+    /// doesn't answer, the error has its name.
+    fn start(
+        &self,
+        engine: &Engine,
+        (container, limits, files): (&Container, &Limits, &Staged),
+    ) -> Result<Started, (Option<String>, Error)> {
+        let start = || {
+            let name = engine.create_job(&self.task.id, container, limits, files)?;
+            Ok((engine.start_job(&name)?, name))
+        };
+        let (mut client, name) = start().map_err(|e: engine::Error| (None, e.into()))?;
+        // It says why a container can't start.
+        let errors = client.stderr.take();
+        let errors = thread::spawn(move || {
+            let mut text = String::new();
+            let _ = errors.map(|errors| errors.take(64 * 1024).read_to_string(&mut text));
+            text
+        });
+        match self.place(&mut client) {
+            Ok(place) => Ok(Started {
+                client,
+                errors,
+                place,
+            }),
+            Err(_) => Err((Some(name), gone(client, errors))),
+        }
     }
 
     fn pull(&self, engine: &Engine, image: &str) -> Result<(), Error> {
@@ -413,6 +453,16 @@ impl One<'_> {
         };
         Ok(work.run()?)
     }
+}
+
+/// Why a container isn't there anymore.
+fn gone(mut client: Child, errors: JoinHandle<String>) -> Error {
+    let _ = client.kill();
+    let _ = client.wait();
+    let errors = errors.join().unwrap_or_default();
+    let why = errors.lines().rev().find(|line| !line.trim().is_empty());
+    let why = why.unwrap_or("it may have used too much memory");
+    Error::Said(format!("the job's container has ended: {why}"))
 }
 
 /// Most images of databases start as root and then change to a user of
