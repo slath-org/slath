@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The nightly Git/jj matrix report and the shape of its workflow."""
 import argparse
+import shutil
 import sys
 import tempfile
 import unittest
@@ -45,13 +46,17 @@ class Report(unittest.TestCase):
             git="/bin/git",
             jj=["/jj-0.46.0/bin/jj", "/jj-0.47.1/bin/jj"],
             versions=str(self.dir / "versions.toml"),
+            preview=False,
         )
+
+    def build(self, args):
+        return compat_report.build(args, self.version_of, lambda git: ["sha1", "files"])
 
     def version_of(self, binary):
         return {"/bin/git": "2.56.0"}.get(binary) or binary.split("jj-")[1].split("/")[0]
 
     def test_names_clients_and_the_unpinned_latest_release(self):
-        report, _ = compat_report.build(self.args(), self.version_of)
+        report, _ = self.build(self.args())
         self.assertEqual(
             report["clients"],
             [
@@ -64,12 +69,30 @@ class Report(unittest.TestCase):
         text = compat_report.markdown(report, [])
         self.assertIn("| jj | 0.47.1 | latest release, not pinned yet |", text)
 
+    def test_says_which_formats_a_new_repository_gets(self):
+        args = self.args()
+        report, _ = self.build(args)
+        self.assertIn("New repositories of this Git: sha1, files.", compat_report.markdown(report, []))
+        args.preview = True
+        report, _ = self.build(args)
+        text = compat_report.markdown(report, [])
+        self.assertIn("# Git 3.0 preview", text)
+        self.assertIn("| git | 2.56.0 | pinned, built with the breaking changes of Git 3.0 |", text)
+
+    def test_asks_git_itself_for_the_formats(self):
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("no git")
+        formats = compat_report.default_formats(git)
+        self.assertIn(formats[0], ("sha1", "sha256"))
+        self.assertIn(formats[1], ("files", "reftable"))
+
     def test_failures_and_a_missing_junit_file_are_not_green(self):
-        report, problems = compat_report.build(self.args(), self.version_of)
+        report, problems = self.build(self.args())
         self.assertEqual(problems, ["1 tests failed"])
         self.assertEqual(report["tests"]["failures"], ["flow_parity::conf_jj_11_every_flow"])
         self.assertIn("`flow_parity::conf_jj_11_every_flow`", compat_report.markdown(report, problems))
-        _, problems = compat_report.build(self.args("missing.xml"), self.version_of)
+        _, problems = self.build(self.args("missing.xml"))
         self.assertTrue(problems[0].startswith("no JUnit file"))
 
 
@@ -101,6 +124,20 @@ class Workflow(unittest.TestCase):
         self.assertTrue(issue, "no step opens or annotates the tracking issue")
         self.assertIn("failure()", issue[0].get("if", ""))
         self.assertEqual(self.job["permissions"].get("issues"), "write")
+
+    def test_the_preview_reports_failures_but_blocks_nothing(self):
+        cells = {c["label"]: c for c in self.job["strategy"]["matrix"]["include"]}
+        self.assertEqual(set(cells), {"compat-matrix", "git-3-preview"})
+        self.assertFalse(cells["compat-matrix"]["preview"])
+        self.assertTrue(cells["git-3-preview"]["preview"])
+        self.assertEqual(self.job["continue-on-error"], "${{ matrix.preview }}")
+        self.assertIs(self.job["strategy"]["fail-fast"], False)
+        self.assertIn("scripts/install-git.sh --breaking-changes", self.run)
+        # Each has an issue of its own, so neither closes the other's.
+        for step in self.job["steps"]:
+            if "gh issue" in step.get("run", ""):
+                self.assertEqual(step["env"]["LABEL"], "${{ matrix.label }}")
+                self.assertIn('--label "$LABEL"', step["run"])
 
     def test_actions_are_pinned_to_commits(self):
         for s in self.job["steps"]:

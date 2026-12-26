@@ -51,7 +51,12 @@ pub(crate) fn mismatches(
 /// the fixture's name. None of these commits has a `change-id` header.
 fn corpus(git: &GitClient, dir: &Path) -> PathBuf {
     let bare = dir.join("corpus.git");
-    git.ok(dir, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    // Git 3.0 would store the refs as a reftable, which jj can't read.
+    let files = "--ref-format=files";
+    git.ok(
+        dir,
+        &["init", "-q", "--bare", files, bare.to_str().unwrap()],
+    );
     for name in fixtures::names() {
         let work = dir.join(&name);
         let args: &[&str] = if name == "deep_history" {

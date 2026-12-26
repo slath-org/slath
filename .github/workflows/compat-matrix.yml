@@ -12,6 +12,10 @@
 # hooks or configuration. Nightly, and on changes to the pins or the change
 # identity code. A red nightly or manual run opens or annotates a tracking
 # issue, and the newest one on main blocks the next release until it's green.
+#
+# A second cell runs the same suite with the pinned Git built the way Git 3.0
+# will be by default. It says early what will break, in an issue of its own,
+# and neither makes the matrix red nor blocks a release.
 name: Git/jj matrix
 
 on:
@@ -19,6 +23,7 @@ on:
     paths:
       - "tests/compat/versions.toml"
       - "crates/core/src/change_identity.rs"
+      - "scripts/install-git.sh"
       - "scripts/install-jj-latest.sh"
       - "scripts/compat_report.py"
       - ".github/workflows/compat-matrix.yml"
@@ -39,9 +44,22 @@ env:
 
 jobs:
   compat-matrix:
-    name: Git and jj clients
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    continue-on-error: ${{ matrix.preview }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Git and jj clients
+            preview: false
+            label: compat-matrix
+            title: The nightly Git/jj compatibility matrix is red
+          - name: Git 3.0 preview
+            preview: true
+            label: git-3-preview
+            title: The compatibility suite fails with Git 3.0's defaults
     permissions:
       contents: read
       issues: write # open or annotate the tracking issue
@@ -71,15 +89,22 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/slath/tools
-          key: compat-tools-v2-${{ runner.arch }}-${{ hashFiles('tests/compat/versions.toml') }}
+          key: ${{ matrix.label }}-tools-v3-${{ runner.arch }}-${{ hashFiles('tests/compat/versions.toml') }}
       - name: Install the pinned Git
         # The runner's package index can be older than the mirror, which
         # then has only newer versions of these: refresh it first.
+        env:
+          PREVIEW: ${{ matrix.preview }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libexpat1-dev zlib1g-dev
           v=$(python3 -c 'import tomllib; print(tomllib.load(open("tests/compat/versions.toml", "rb"))["git"][0]["version"])')
-          echo "SLATH_TEST_GIT=$(scripts/install-git.sh "$v")" >> "$GITHUB_ENV"
+          if [ "$PREVIEW" = true ]; then
+            git=$(scripts/install-git.sh --breaking-changes "$v")
+          else
+            git=$(scripts/install-git.sh "$v")
+          fi
+          echo "SLATH_TEST_GIT=$git" >> "$GITHUB_ENV"
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -106,16 +131,20 @@ jobs:
         run: cargo nextest run --locked --profile ci -p slath-tests --test compat
       - name: Report
         if: always()
+        env:
+          PREVIEW: ${{ matrix.preview }}
         run: |
           IFS=: read -ra jj <<< "$SLATH_TEST_JJ"
-          python3 scripts/compat_report.py --out target/compat-matrix \
+          preview=()
+          if [ "$PREVIEW" = true ]; then preview=(--preview); fi
+          python3 scripts/compat_report.py --out target/compat-matrix "${preview[@]}" \
             --junit target/nextest/ci/junit.xml --git "$SLATH_TEST_GIT" --jj "${jj[@]}"
           cat target/compat-matrix/report.md >> "$GITHUB_STEP_SUMMARY"
           cp target/nextest/ci/junit.xml target/compat-matrix/ 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: compat-matrix
+          name: ${{ matrix.label }}
           path: target/compat-matrix/
           retention-days: 30
       - name: Open or annotate the tracking issue
@@ -124,17 +153,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LABEL: ${{ matrix.label }}
+          TITLE: ${{ matrix.title }}
         run: |
-          gh label create compat-matrix --force --color B60205 \
-            --description "The nightly Git/jj compatibility matrix is red"
+          gh label create "$LABEL" --force --color B60205 --description "$TITLE"
           body="$(cat target/compat-matrix/report.md 2>/dev/null || echo 'The run ended before writing a report.')"
           body="$body"$'\n\n'"Run: $RUN_URL"
-          n=$(gh issue list --state open --label compat-matrix --limit 1 --json number --jq '.[0].number // empty')
+          n=$(gh issue list --state open --label "$LABEL" --limit 1 --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then
             gh issue comment "$n" --body "$body"
           else
-            gh issue create --title "The nightly Git/jj compatibility matrix is red" \
-              --label compat-matrix --body "$body"
+            gh issue create --title "$TITLE" --label "$LABEL" --body "$body"
           fi
       - name: Close the tracking issue once green
         if: success() && github.event_name != 'pull_request'
@@ -142,7 +171,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LABEL: ${{ matrix.label }}
         run: |
-          for n in $(gh issue list --state open --label compat-matrix --json number --jq '.[].number'); do
+          for n in $(gh issue list --state open --label "$LABEL" --json number --jq '.[].number'); do
             gh issue close "$n" --comment "Green again: $RUN_URL"
           done

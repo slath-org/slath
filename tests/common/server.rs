@@ -504,6 +504,7 @@ impl GitClient {
     #[must_use]
     pub fn cmd(&self, cwd: &Path) -> Command {
         let mut c = Command::new(git_bin());
+        let is_bare = cwd.join("HEAD").is_file() && cwd.join("objects").is_dir();
         c.current_dir(cwd)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -520,6 +521,10 @@ impl GitClient {
                 "-c",
                 "init.defaultBranch=main",
             ]);
+        if is_bare {
+            // From 3.0 on, Git doesn't take a bare repository on its own.
+            c.env("GIT_DIR", cwd);
+        }
         c
     }
 

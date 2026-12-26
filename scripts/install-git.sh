@@ -5,14 +5,23 @@
 # Builds a pinned Git release from source and prints the path of its binary.
 # Needs a C toolchain plus zlib, curl, and expat development headers. Builds
 # as C17 because older releases clash with C23 headers (`unreachable`).
-# Usage: scripts/install-git.sh <version> [prefix]
-# Default prefix: ${SLATH_TOOLS_DIR:-~/.cache/slath/tools}/git-<version>
+# With --breaking-changes, it's built the way Git 3.0 will be by default.
+# Usage: scripts/install-git.sh [--breaking-changes] <version> [prefix]
+# Default prefix: ${SLATH_TOOLS_DIR:-~/.cache/slath/tools}/git-<version>, with
+# "-breaking-changes" after it for such a build
 
 set -euo pipefail
 
-version="${1:?usage: install-git.sh <version> [prefix]}"
+build=()
+suffix=""
+if [[ "${1:-}" == --breaking-changes ]]; then
+    build=(WITH_BREAKING_CHANGES=YesPlease)
+    suffix=-breaking-changes
+    shift
+fi
+version="${1:?usage: install-git.sh [--breaking-changes] <version> [prefix]}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-prefix="${2:-${SLATH_TOOLS_DIR:-$HOME/.cache/slath/tools}/git-$version}"
+prefix="${2:-${SLATH_TOOLS_DIR:-$HOME/.cache/slath/tools}/git-$version$suffix}"
 
 if [[ -x "$prefix/bin/git" ]]; then
     echo "$prefix/bin/git"
@@ -48,7 +57,7 @@ fi
 tar -xJf "$tmp/$tarball" -C "$tmp"
 make -C "$tmp/git-$version" -j"$(nproc)" prefix="$prefix" \
     CFLAGS="-O2 -std=gnu17" NO_GETTEXT=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 INSTALL_SYMLINKS=1 \
-    all install >"$tmp/build.log" 2>&1 || {
+    "${build[@]}" all install >"$tmp/build.log" 2>&1 || {
     tail -40 "$tmp/build.log" >&2
     exit 1
 }
