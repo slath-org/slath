@@ -215,7 +215,7 @@ async fn ui_upload(
 }
 
 /// A file name for `Content-Disposition`: ASCII fallback plus the UTF-8 name.
-fn disposition(kind: &str, name: &str) -> Option<HeaderValue> {
+pub(crate) fn disposition(kind: &str, name: &str) -> Option<HeaderValue> {
     let ascii: String = name
         .chars()
         .map(|c| {

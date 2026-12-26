@@ -16,6 +16,7 @@ pub mod ipc;
 pub mod metrics;
 pub mod middleware;
 pub mod plain;
+mod ranges;
 pub mod references;
 pub mod routes;
 pub mod runner_api;
