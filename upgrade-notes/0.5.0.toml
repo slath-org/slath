@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Upgrade notes for 0.5.0.
+
+version = "0.5.0"
+schema_version = 222
+min_upgrade_from = "0.3.0"
+
+[[action]]
+id = "merge-when-ready-names-commit"
+severity = "recommended"
+text = "Turning on merge when ready through the API now needs expected_head_oid, the commit you looked at, as merging does; PUT .../auto-merge without it answers 422. Add the merge request's head_oid to scripts and bots that use it. Settings that are on stay on, for the commit their merge request has at the upgrade."

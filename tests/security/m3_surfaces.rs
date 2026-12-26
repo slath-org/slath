@@ -107,7 +107,11 @@ fn request(action: &str, f: &Fixture, who: &str, n: usize) -> (&'static str, Str
             format!("{mr}/merge"),
             json!({"expected_head_oid": ZERO}),
         ),
-        "mr.auto_merge" => ("PUT", format!("{mr}/auto-merge"), json!({})),
+        "mr.auto_merge" => (
+            "PUT",
+            format!("{mr}/auto-merge"),
+            json!({"expected_head_oid": ZERO}),
+        ),
         "status.write" => (
             "POST",
             format!("/api/v1/repos/alice/proj/statuses/{}", f.head),

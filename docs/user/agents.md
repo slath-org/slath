@@ -611,7 +611,7 @@ is checked. MCP tool errors carry the same document.
 
 | `code` | When | Members | What to do |
 |---|---|---|---|
-| `head_moved` | `expected_head_oid` isn't the merge request's head (merging, updating the branch, applying suggestions) | `expected_head_oid`, `head_oid`, `revision` | Read the merge request again and decide again. |
+| `head_moved` | `expected_head_oid` isn't the merge request's head (merging, also when ready, updating the branch, applying suggestions) | `expected_head_oid`, `head_oid`, `revision` | Read the merge request again and decide again. |
 | `group_changed` | a group merge names members or heads that aren't the group's now | `members`: each differing member with `merge_request`, `expected_head_oid`, and `head_oid` | Read the group again and decide again. |
 | `ref_moved` | a branch moved while Slath updated it; nothing changed | `ref` | Repeat the same request. |
 | `busy` | the group is merging, or the fork is still being created | none; `Retry-After: 5` | Wait, then repeat. |

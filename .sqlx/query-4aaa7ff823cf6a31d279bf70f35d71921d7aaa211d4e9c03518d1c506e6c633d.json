@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET auto_merge_strategy = $2, auto_merge_by = $3, auto_merge_set_at = now(),\n             auto_merge_head_oid = $4\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4aaa7ff823cf6a31d279bf70f35d71921d7aaa211d4e9c03518d1c506e6c633d"
+}

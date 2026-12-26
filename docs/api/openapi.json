@@ -8488,7 +8488,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "Sets merge when ready (`mr.auto_merge`): it merges as you, with\n`strategy`, as soon as every requirement is met (right away if they\nare). A new revision pushed by someone else cancels it.",
+        "summary": "Sets merge when ready (`mr.auto_merge`): it merges as you, with\n`strategy`, as soon as every requirement is met (right away if they\nare). It merges only `expected_head_oid`, which is required: a new\nrevision that you push moves it, one by someone else cancels it.",
         "operationId": "put_auto_merge",
         "parameters": [
           {
@@ -17614,6 +17614,10 @@
         "type": "object",
         "description": "Every field is optional in the JSON so that authorization runs first.",
         "properties": {
+          "expected_head_oid": {
+            "type": "string",
+            "description": "The head you looked at. Only this commit merges; if the merge\nrequest moved on, 409."
+          },
           "strategy": {
             "type": [
               "string",
@@ -17631,6 +17635,13 @@
           "set_at"
         ],
         "properties": {
+          "head_oid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The only commit it merges."
+          },
           "set_at": {
             "type": "string"
           },

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Merge when ready (REVIEW-09): it merges exactly once, as whoever set it,
 //! when the last requirement is met; a revision pushed by anyone else
-//! cancels it and the setter hears about it; their own pushes don't.
+//! cancels it and the setter hears about it; their own pushes don't. Only
+//! the commit that the setter has seen merges (REVIEW-38).
 
 use std::path::Path;
 
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::fork_merge_requests::{api, commit, eventually, token};
+use crate::jj::{Jj, jj_binaries};
 
 fn mr(s: &TestServer, t: &str, n: i64) -> Value {
     api(
@@ -53,6 +55,11 @@ fn push(git: &GitClient, w: &Path, url: &str, branch: &str, file: &str) {
     git.ok(w, &["switch", "-q", branch]);
     commit(git, w, file);
     git.ok(w, &["push", "-q", url, branch]);
+}
+
+/// What turns it on for the commit that the merge request has now.
+fn seen(s: &TestServer, t: &str, n: i64) -> Value {
+    json!({"expected_head_oid": mr(s, t, n)["head_oid"]})
 }
 
 /// Notifications of `user` about merge when ready, by reason.
@@ -113,7 +120,8 @@ fn conf_review_09_merge_when_ready_merges_once_and_cancels_on_a_foreign_push() {
     let (n, head) = open(&s, &alice, "ready", "main");
     let r = auto(&s, &dave, n, Some(json!({})));
     assert_eq!(r.status, 403, "readers can't set it: {}", r.body);
-    let r = auto(&s, &alice, n, Some(json!({"strategy": "merge-commit"})));
+    let body = json!({"strategy": "merge-commit", "expected_head_oid": head});
+    let r = auto(&s, &alice, n, Some(body));
     assert_eq!(r.status, 200, "{}", r.body);
     let m = r.json();
     assert_eq!(m["state"], "open");
@@ -182,7 +190,7 @@ fn conf_review_09_merge_when_ready_merges_once_and_cancels_on_a_foreign_push() {
         Some(json!({"pattern": "release", "required_approvals": 1})),
     );
     assert!(r.status < 300, "{}", r.body);
-    let r = auto(&s, &bob, n, Some(json!({})));
+    let r = auto(&s, &bob, n, Some(seen(&s, &bob, n)));
     assert_eq!(r.status, 200, "{}", r.body);
     push(&git, &w, &url, "foreign", "foreign-2.txt");
     eventually(&s, "not cancelled by alice's push", || {
@@ -200,7 +208,8 @@ fn conf_review_09_merge_when_ready_merges_once_and_cancels_on_a_foreign_push() {
 
     // Alice's own push keeps hers; the setter or a writer can cancel it.
     let (n, _) = open(&s, &alice, "own", "release");
-    assert_eq!(auto(&s, &alice, n, Some(json!({}))).status, 200);
+    let body = seen(&s, &alice, n);
+    assert_eq!(auto(&s, &alice, n, Some(body)).status, 200);
     push(&git, &w, &url, "own", "own-2.txt");
     eventually(&s, "no second revision", || {
         mr(&s, &alice, n)["revisions"] == 2
@@ -211,7 +220,8 @@ fn conf_review_09_merge_when_ready_merges_once_and_cancels_on_a_foreign_push() {
     assert!(mr(&s, &alice, n)["auto_merge"].is_null());
 
     // Requirements met already: setting it merges right away.
-    assert_eq!(auto(&s, &alice, n, Some(json!({}))).status, 200);
+    let body = seen(&s, &alice, n);
+    assert_eq!(auto(&s, &alice, n, Some(body)).status, 200);
     let r = api(
         &s,
         &bob,
@@ -248,7 +258,7 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
     git.ok(&w, &["switch", "-q", "-c", "topic"]);
     commit(&git, &w, "a.txt");
     git.ok(&w, &["push", "-q", &url, "topic"]);
-    let (n, _) = open(&s, &alice, "topic", "main");
+    let (n, head) = open(&s, &alice, "topic", "main");
     let page = format!("/alice/demo/merge-requests/{n}");
     let mut web = s.login("alice", PASSWORD);
     let body = web.get(&page).body;
@@ -256,12 +266,21 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
         body.contains(">Turn on<span class=\"visually-hidden\"> merge when ready</span></button>"),
         "{body}"
     );
-    let r = slath_tests::http::submit(
-        &mut web,
-        &page,
-        &format!("{page}/auto-merge"),
-        &[("strategy", "rebase")],
+    let field = format!("name=\"expected_head_oid\" value=\"{head}\"");
+    assert!(body.contains(&field), "{body}");
+    let mut turn_on = |head: &str| {
+        let fields = [("strategy", "rebase"), ("expected_head_oid", head)];
+        slath_tests::http::submit(&mut web, &page, &format!("{page}/auto-merge"), &fields)
+    };
+    // The page was older than the merge request.
+    let r = turn_on(&"1".repeat(40));
+    assert!(
+        r.body
+            .contains("The merge request changed since you looked: it&#39;s at revision 1 now."),
+        "{}",
+        r.body
     );
+    let r = turn_on(&head);
     assert_eq!(r.status, 303, "{}", r.body);
     let body = web.get(&format!("{page}?status=auto_merge")).body;
     assert!(
@@ -280,4 +299,184 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
         "{body}"
     );
     assert!(body.contains("cancelled merging when ready"), "{body}");
+}
+
+/// The demo repository with a protected `main` that needs an approval, a
+/// working copy of it, and the tokens of alice and bob, who may write.
+fn protected(s: &TestServer, git: &GitClient, w: &Path) -> (String, String) {
+    s.create_user("bob", PASSWORD, false);
+    let (alice, bob) = (token(s, "alice"), token(s, "bob"));
+    std::fs::create_dir_all(w).unwrap();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    commit(git, w, "README");
+    git.ok(w, &["push", "-q", &s.url(&DEMO), "main"]);
+    for (method, path, body) in [
+        ("PUT", "/collaborators/bob", json!({"role": "write"})),
+        (
+            "POST",
+            "/protections",
+            json!({"pattern": "main", "required_approvals": 1}),
+        ),
+    ] {
+        let r = api(s, &alice, method, &format!("/alice/demo{path}"), Some(body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+    }
+    (alice, bob)
+}
+
+fn approve(s: &TestServer, t: &str, n: i64) {
+    let r = api(
+        s,
+        t,
+        "POST",
+        &format!("/alice/demo/merge-requests/{n}/reviews"),
+        Some(json!({"verdict": "approve"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+}
+
+#[test]
+fn conf_review_38_merge_when_ready_merges_only_what_was_seen() {
+    let s = TestServer::start();
+    let (git, d) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let (w, url) = (d.path().join("w"), s.url(&DEMO));
+    let (alice, bob) = protected(&s, &git, &w);
+    s.create_user("carol", PASSWORD, false);
+    let carol = token(&s, "carol");
+    let r = api(
+        &s,
+        &alice,
+        "PUT",
+        "/alice/demo/collaborators/carol",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    git.ok(&w, &["switch", "-q", "-c", "topic"]);
+    commit(&git, &w, "a.txt");
+    git.ok(&w, &["push", "-q", &url, "topic"]);
+    let (n, first) = open(&s, &alice, "topic", "main");
+    let revision = |seq: i64| {
+        let mut m = Value::Null;
+        eventually(&s, "no new revision", || {
+            m = mr(&s, &alice, n);
+            m["revisions"] == seq
+        });
+        m
+    };
+
+    // Without the commit, nobody knows what was seen.
+    let r = auto(&s, &bob, n, Some(json!({"strategy": "merge-commit"})));
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("expected_head_oid"), "{}", r.body);
+    // Alice pushes while bob is still looking at the first commit.
+    push(&git, &w, &url, "topic", "b.txt");
+    let second = revision(2)["head_oid"].as_str().unwrap().to_owned();
+    let r = auto(&s, &bob, n, Some(json!({"expected_head_oid": first})));
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "head_moved", "{}", r.body);
+    assert!(mr(&s, &alice, n)["auto_merge"].is_null());
+    let r = auto(&s, &bob, n, Some(json!({"expected_head_oid": second})));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["auto_merge"]["head_oid"], second, "{}", r.body);
+
+    // Whoever sees the revision of a foreign push sees it cancelled, too.
+    push(&git, &w, &url, "topic", "c.txt");
+    let m = revision(3);
+    assert!(m["auto_merge"].is_null(), "{m}");
+
+    // Even if it were still on for the second commit, the third doesn't
+    // merge when its last requirement is met.
+    let on = |head: &str| {
+        s.db.execute(&format!(
+            "UPDATE merge_requests SET auto_merge_strategy = 'merge-commit', auto_merge_set_at = now(),
+                 auto_merge_by = (SELECT u.id FROM users u JOIN namespaces n ON n.id = u.namespace_id
+                                  WHERE n.name = 'bob'),
+                 auto_merge_head_oid = '{head}'
+             WHERE number = {n}"
+        ));
+    };
+    let checks = || {
+        s.db.query_one(
+            "SELECT count(*)::text FROM jobs WHERE kind = 'mr.auto_merge' AND state = 'done'",
+        )
+        .parse::<i64>()
+        .unwrap()
+    };
+    on(&second);
+    let before = checks();
+    approve(&s, &carol, n);
+    eventually(&s, "not checked", || checks() > before);
+    let m = mr(&s, &alice, n);
+    assert_eq!(m["state"], "open", "{m}");
+    // On for the third one, it does.
+    let third = m["head_oid"].as_str().unwrap().to_owned();
+    let r = auto(
+        &s,
+        &bob,
+        n,
+        Some(json!({"strategy": "merge-commit", "expected_head_oid": third})),
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["state"], "merged", "{}", r.body);
+    let merged = git.ok(&s.repo_path(&DEMO), &["rev-parse", "main^2"]);
+    assert_eq!(merged.trim(), third);
+}
+
+#[test]
+fn conf_review_38_the_setters_push_moves_it_with_git_and_with_jj() {
+    let s = TestServer::start();
+    let (git, d) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let (w, j, url) = (d.path().join("w"), d.path().join("j"), s.url(&DEMO));
+    let (alice, bob) = protected(&s, &git, &w);
+    let jj = jj_binaries()
+        .last()
+        .map(|(version, bin)| Jj::new(version, bin));
+    if let Some(jj) = &jj {
+        jj.ok(d.path(), &["git", "clone", &url, j.to_str().unwrap()]);
+    }
+    for branch in ["git", "jj"] {
+        // Pushes the change with `text` in it: a new one, or a new version.
+        let push = |text: &str, is_new: bool| match (branch, &jj) {
+            ("jj", Some(jj)) => {
+                if is_new {
+                    jj.ok(&j, &["new", "main@origin", "-m", "Add jj"]);
+                }
+                std::fs::write(j.join("jj.txt"), text).unwrap();
+                if is_new {
+                    jj.ok(&j, &["bookmark", "create", branch, "-r", "@"]);
+                }
+                jj.ok(&j, &["git", "push", "--bookmark", branch]);
+            }
+            _ => {
+                if is_new {
+                    git.ok(&w, &["switch", "-q", "-c", branch, "main"]);
+                    commit(&git, &w, "git.txt");
+                }
+                std::fs::write(w.join("git.txt"), text).unwrap();
+                git.ok(&w, &["commit", "-qa", "--amend", "--no-edit"]);
+                git.ok(&w, &["push", "-q", "--force", &url, branch]);
+            }
+        };
+        if branch == "jj" && jj.is_none() {
+            continue;
+        }
+        push("one\n", true);
+        let (n, head) = open(&s, &alice, branch, "main");
+        let body = json!({"strategy": "merge-commit", "expected_head_oid": head});
+        assert_eq!(auto(&s, &alice, n, Some(body)).status, 200);
+        push("two\n", false);
+        let mut m = Value::Null;
+        eventually(&s, "no second revision", || {
+            m = mr(&s, &alice, n);
+            m["revisions"] == 2
+        });
+        assert_ne!(m["head_oid"], head);
+        assert_eq!(m["auto_merge"]["head_oid"], m["head_oid"], "{branch}: {m}");
+        approve(&s, &bob, n);
+        eventually(&s, "not merged after the approval", || {
+            mr(&s, &alice, n)["state"] == "merged"
+        });
+        let merged = git.ok(&s.repo_path(&DEMO), &["rev-parse", "main^2"]);
+        assert_eq!(merged.trim(), m["head_oid"], "{branch}");
+    }
 }

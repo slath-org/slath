@@ -1334,7 +1334,10 @@ impl Services {
             None => Vec::new(),
         };
         slath_db::merge_requests::touch(&mut *tx, id).await?;
+        let auto_merge_of = Self::auto_merge_after_push(&mut tx, &m, pusher, head.as_str()).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.tell_setter(&m, auto_merge_of, pusher, "push", None)
+            .await;
         self.bind_agent_sessions(&m, sessions).await;
         let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
         slath_git::refs::set(&self.runner, &dir, &slath_git::refs::mr_head(number), &head)
@@ -1352,14 +1355,7 @@ impl Services {
         self.sync_mr_branch_by_id(id).await;
         // The new head may already have its checks.
         self.queue_attention(id).await;
-        // Merge when ready survives only the setter's own pushes.
-        if let Some(am) = slath_db::merge_requests::auto_merge(&self.pool, id).await? {
-            if pusher.is_some() && am.by_id == pusher {
-                self.queue_auto_merge(id).await;
-            } else {
-                self.end_auto_merge(&m, pusher, "push", None).await?;
-            }
-        }
+        self.queue_auto_merge(id).await;
         Ok(Some(seq))
     }
 

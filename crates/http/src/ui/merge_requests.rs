@@ -2381,6 +2381,8 @@ struct AutoMergeView {
     may_cancel: bool,
     /// Not set: the strategies to choose from (default first).
     strategies: Vec<(String, &'static str)>,
+    /// The commit the page shows, the only one that then merges.
+    head: String,
 }
 
 /// Updating a branch that's behind its target.
@@ -2920,6 +2922,7 @@ async fn mr_page_showing(
                 .await,
             set: Some((strategy_label(&am.strategy), Who::account(am.by))),
             strategies: Vec::new(),
+            head: String::new(),
         }),
         None if open && !h.card.mergeable && a.can(subject, Action::MrAutoMerge) => {
             let (allowed, default) = state.services.mr_merge_settings(&a).await?;
@@ -2932,6 +2935,7 @@ async fn mr_page_showing(
                 set: None,
                 may_cancel: false,
                 strategies,
+                head: m.head_oid.clone().unwrap_or_default(),
             })
         }
         _ => None,
@@ -5145,6 +5149,8 @@ async fn apply_suggestions(
 struct AutoMergeForm {
     #[serde(default)]
     strategy: String,
+    #[serde(default)]
+    expected_head_oid: String,
 }
 
 async fn set_auto_merge(
@@ -5157,7 +5163,12 @@ async fn set_auto_merge(
     let n = number(&n)?;
     match state
         .services
-        .set_auto_merge(&s.subject, (&ns, &repo, n), Some(f.strategy.as_str()))
+        .set_auto_merge(
+            &s.subject,
+            (&ns, &repo, n),
+            Some(f.strategy.as_str()),
+            &f.expected_head_oid,
+        )
         .await
     {
         Ok(m) if m.state == "merged" => {

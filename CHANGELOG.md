@@ -18,8 +18,13 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The documentation compares Slath's CI with GitHub Actions and other systems, and explains why Slath has its own runner.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 
+### Changed
+
+- The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
+
 ### Fixed
 
+- Merge when ready merges only the commit you saw when you turned it on; one that someone pushed at the same moment could be merged, too.
 - Imports leave out branches named `mr/…`: Slath uses these names for merge requests, which could overwrite an imported branch unnoticed.
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
 - Opening a very large file, its blame, or a large diff no longer delays the answers to other people's requests.

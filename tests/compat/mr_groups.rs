@@ -257,7 +257,7 @@ fn conf_agent_07_linked_merge_requests_merge_only_with_their_group() {
         &c.alice,
         "PUT",
         "alice/lib/merge-requests/1/auto-merge",
-        Some(json!({})),
+        Some(json!({"expected_head_oid": c.head("alice/lib", 1)})),
     );
     assert!(r.status < 300, "{}", r.body);
     let members = json!({"members": ["alice/lib!1", "alice/app!1"]});

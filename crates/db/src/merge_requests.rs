@@ -910,6 +910,16 @@ pub struct AutoMerge {
     pub by_id: Option<slath_core::ids::UserId>,
     pub by: Option<String>,
     pub at: time::OffsetDateTime,
+    /// The commit whoever set it has seen, the only one it merges.
+    pub head_oid: Option<String>,
+}
+
+/// What [`take_auto_merge`] cleared.
+#[derive(Debug, Clone)]
+pub struct TakenAutoMerge {
+    pub strategy: String,
+    pub by: Option<slath_core::ids::UserId>,
+    pub head_oid: Option<String>,
 }
 
 /// The merge-when-ready setting of a merge request, if any.
@@ -919,7 +929,7 @@ pub async fn auto_merge(
 ) -> Result<Option<AutoMerge>, DbError> {
     let r = sqlx::query!(
         r#"SELECT m.auto_merge_strategy AS "strategy!", m.auto_merge_by, n.name::text AS by_name,
-                  m.auto_merge_set_at AS "at!"
+                  m.auto_merge_set_at AS "at!", m.auto_merge_head_oid
            FROM merge_requests m LEFT JOIN users u ON u.id = m.auto_merge_by AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
            WHERE m.id = $1 AND m.auto_merge_strategy IS NOT NULL"#,
@@ -932,26 +942,63 @@ pub async fn auto_merge(
         by_id: r.auto_merge_by.map(slath_core::ids::UserId::from_uuid),
         by: r.by_name,
         at: r.at,
+        head_oid: r.auto_merge_head_oid,
     }))
 }
 
-/// Sets merge when ready (replacing an earlier setting).
+/// Keeps others from changing the merge request until the transaction
+/// ends, a new revision included: recording one ends with [`touch`].
+pub async fn lock(exec: impl PgExecutor<'_>, id: MergeRequestId) -> Result<(), DbError> {
+    sqlx::query!(
+        "SELECT id FROM merge_requests WHERE id = $1 FOR NO KEY UPDATE",
+        id.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(())
+}
+
+/// Sets merge when ready for the commit `head` (replacing an earlier
+/// setting).
 pub async fn set_auto_merge(
     exec: impl PgExecutor<'_>,
     mr: MergeRequestId,
     by: slath_core::ids::UserId,
     strategy: &str,
+    head: &str,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE merge_requests SET auto_merge_strategy = $2, auto_merge_by = $3, auto_merge_set_at = now()
+        "UPDATE merge_requests SET auto_merge_strategy = $2, auto_merge_by = $3, auto_merge_set_at = now(),
+             auto_merge_head_oid = $4
          WHERE id = $1",
         mr.as_uuid(),
         strategy,
-        by.as_uuid()
+        by.as_uuid(),
+        head
     )
     .execute(exec)
     .await?;
     Ok(())
+}
+
+/// Moves merge when ready to the commit `head` if `by` has set it.
+/// Returns whether it did.
+pub async fn move_auto_merge(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+    by: slath_core::ids::UserId,
+    head: &str,
+) -> Result<bool, DbError> {
+    let moved = sqlx::query!(
+        "UPDATE merge_requests SET auto_merge_head_oid = $3
+         WHERE id = $1 AND auto_merge_by = $2 AND auto_merge_strategy IS NOT NULL",
+        mr.as_uuid(),
+        by.as_uuid(),
+        head
+    )
+    .execute(exec)
+    .await?;
+    Ok(moved.rows_affected() > 0)
 }
 
 /// Clears merge when ready and returns what was set: only one caller gets
@@ -959,22 +1006,22 @@ pub async fn set_auto_merge(
 pub async fn take_auto_merge(
     exec: impl PgExecutor<'_>,
     mr: MergeRequestId,
-) -> Result<Option<(String, Option<slath_core::ids::UserId>)>, DbError> {
+) -> Result<Option<TakenAutoMerge>, DbError> {
     let r = sqlx::query!(
-        r#"UPDATE merge_requests m SET auto_merge_strategy = NULL, auto_merge_by = NULL, auto_merge_set_at = NULL
-           FROM (SELECT id, auto_merge_strategy, auto_merge_by FROM merge_requests
+        r#"UPDATE merge_requests m SET auto_merge_strategy = NULL, auto_merge_by = NULL,
+               auto_merge_set_at = NULL, auto_merge_head_oid = NULL
+           FROM (SELECT id, auto_merge_strategy, auto_merge_by, auto_merge_head_oid FROM merge_requests
                  WHERE id = $1 AND auto_merge_strategy IS NOT NULL FOR UPDATE) old
            WHERE m.id = old.id
-           RETURNING old.auto_merge_strategy AS "strategy!", old.auto_merge_by"#,
+           RETURNING old.auto_merge_strategy AS "strategy!", old.auto_merge_by, old.auto_merge_head_oid"#,
         mr.as_uuid()
     )
     .fetch_optional(exec)
     .await?;
-    Ok(r.map(|r| {
-        (
-            r.strategy,
-            r.auto_merge_by.map(slath_core::ids::UserId::from_uuid),
-        )
+    Ok(r.map(|r| TakenAutoMerge {
+        strategy: r.strategy,
+        by: r.auto_merge_by.map(slath_core::ids::UserId::from_uuid),
+        head_oid: r.auto_merge_head_oid,
     }))
 }
 

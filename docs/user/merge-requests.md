@@ -961,7 +961,9 @@ thread), people who can merge can choose **Merge when ready** with a
 strategy instead. The merge request then merges as them as soon as the
 last requirement is met: when a check passes, a review approves, a thread
 is resolved, it's marked ready, or the target moves. It merges once, and
-a notice in the merge box says who set it.
+only the commit you saw when you turned it on: if someone has pushed
+another one in the meantime, Slath asks you to look again. A notice in the
+merge box says who set it.
 
 ```mermaid
 stateDiagram-v2
@@ -976,17 +978,18 @@ stateDiagram-v2
 ```
 
 It's cancelled when someone other than the person who set it pushes a
-new revision (their own pushes keep it), when the merge request is
-closed, with **Cancel merge when ready**, which the setter, the author,
-and anyone who can merge may use, and when the person who set it can no
-longer merge. If the merge itself fails, for
-example on a conflict, the timeline says why. The person who set it gets
-a notification when it merged, failed, or was cancelled.
+new revision (their own pushes keep it, for the new commit), when the
+merge request is closed, with **Cancel merge when ready**, which the
+setter, the author, and anyone who can merge may use, and when the person
+who set it can no longer merge. If the merge itself fails, for example on
+a conflict, the timeline says why. The person who set it gets a
+notification when it merged, failed, or was cancelled.
 
 The API sets it with `PUT …/merge-requests/{n}/auto-merge` and
-`{"strategy": "rebase"}` (or `{}` for the repository's default), and
-cancels it with `DELETE` on the same path; merge requests show it as
-`auto_merge`.
+`{"strategy": "rebase", "expected_head_oid": "<head you looked at>"}`
+(without `strategy`, it's the repository's default), and cancels it with
+`DELETE` on the same path; merge requests show it as `auto_merge`, with
+the commit that it merges.
 
 ## Updating the branch
 

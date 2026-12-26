@@ -5,18 +5,22 @@
 //! might meet a requirement (a status, a review, a resolved thread, a new
 //! revision, marking it ready, the target moving) queues a check (job
 //! `mr.auto_merge`). Taking the setting clears it in the same statement,
-//! so it merges at most once. A new revision pushed by anyone else
-//! cancels it, as do closing and cancelling by hand. The setter hears
-//! what became of it.
+//! so it merges at most once.
+//!
+//! It merges only the commit that the setter has seen. Their own pushes
+//! move it to the new one; a revision pushed by anyone else cancels it,
+//! both in the transaction that records the revision, so no check comes
+//! in between. Closing and cancelling by hand end it, too. The setter
+//! hears what became of it.
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use slath_db::merge_requests::{AutoMerge, MergeRequest};
 
-use crate::Services;
 use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
+use crate::{ConflictCode, Services};
 
 /// The job that checks a merge request with merge when ready.
 pub const MR_AUTO_MERGE: &str = "mr.auto_merge";
@@ -26,6 +30,54 @@ fn subject_user(subject: &Subject) -> Option<UserId> {
         Subject::User { id, .. } => Some(*id),
         _ => None,
     }
+}
+
+/// Stores merge when ready for the commit `head`, if the merge request is
+/// open and that's its head: one pushed meanwhile waits for the lock or is
+/// seen here.
+async fn store(
+    tx: &mut sqlx::PgConnection,
+    id: MergeRequestId,
+    by: UserId,
+    strategy: &str,
+    head: &str,
+) -> Result<()> {
+    slath_db::merge_requests::lock(&mut *tx, id).await?;
+    let now = slath_db::merge_requests::get_by_id(&mut *tx, id)
+        .await?
+        .ok_or(ServiceError::NotFound)?;
+    if now.state != "open" {
+        return Err(conflicts::not_open(&now));
+    }
+    if now.head_oid.as_deref() != Some(head) {
+        return Err(conflicts::head_moved(&now, head));
+    }
+    slath_db::merge_requests::set_auto_merge(tx, id, by, strategy, head).await?;
+    Ok(())
+}
+
+/// Clears merge when ready and records why. Returns whoever had set it.
+async fn clear(
+    tx: &mut sqlx::PgConnection,
+    m: &MergeRequest,
+    actor: Option<UserId>,
+    reason: &str,
+    detail: Option<&str>,
+) -> Result<Option<UserId>> {
+    let Some(taken) = slath_db::merge_requests::take_auto_merge(&mut *tx, m.id).await? else {
+        return Ok(None);
+    };
+    slath_db::issues::insert_event(
+        tx,
+        m.repo_id,
+        "merge_request",
+        *m.id.as_uuid(),
+        actor,
+        "auto_merge_cancelled",
+        &serde_json::json!({"reason": reason, "detail": detail}),
+    )
+    .await?;
+    Ok(taken.by)
 }
 
 impl Services {
@@ -48,13 +100,15 @@ impl Services {
     }
 
     /// Sets merge when ready (`mr.auto_merge`) with `strategy` (default:
-    /// the repository's). If the requirements are met already, it merges
-    /// right away.
+    /// the repository's) for the commit `expected_head`, which has to be
+    /// the merge request's head. If the requirements are met already, it
+    /// merges right away.
     pub async fn set_auto_merge(
         &self,
         subject: &Subject,
         (ns, repo, number): (&str, &str, i32),
         strategy: Option<&str>,
+        expected_head: &str,
     ) -> Result<MergeRequest> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !a.can(subject, Action::MrAutoMerge) {
@@ -67,6 +121,14 @@ impl Services {
         }
         if m.state != "open" {
             return Err(conflicts::not_open(&m));
+        }
+        let expected_head = expected_head.trim();
+        if expected_head.is_empty() {
+            return Err(ServiceError::invalid(
+                "expected_head_oid",
+                "required",
+                "Name the commit you looked at, the merge request's head_oid: only that one merges.",
+            ));
         }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id).await?;
         let strategy = strategy
@@ -84,7 +146,7 @@ impl Services {
             ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        slath_db::merge_requests::set_auto_merge(&mut *tx, m.id, user, &strategy).await?;
+        store(&mut tx, m.id, user, &strategy, expected_head).await?;
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
@@ -101,7 +163,7 @@ impl Services {
             "mr.auto_merge",
             crate::audit::Target::new("merge_request", Some(*m.id.as_uuid()))
                 .in_repo(*a.repo.id.as_uuid()),
-            serde_json::json!({"number": m.number, "strategy": strategy}),
+            serde_json::json!({"number": m.number, "strategy": strategy, "head_oid": expected_head}),
         )
         .await;
         self.try_auto_merge(m.id).await?;
@@ -138,21 +200,39 @@ impl Services {
         detail: Option<&str>,
     ) -> Result<()> {
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let Some((_, setter)) = slath_db::merge_requests::take_auto_merge(&mut *tx, m.id).await?
-        else {
-            return Ok(());
-        };
-        slath_db::issues::insert_event(
-            &mut *tx,
-            m.repo_id,
-            "merge_request",
-            *m.id.as_uuid(),
-            actor,
-            "auto_merge_cancelled",
-            &serde_json::json!({"reason": reason, "detail": detail}),
-        )
-        .await?;
+        let setter = clear(&mut tx, m, actor, reason, detail).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.tell_setter(m, setter, actor, reason, detail).await;
+        Ok(())
+    }
+
+    /// What a new revision with the commit `head` means for merge when
+    /// ready, in the transaction that records it: a push by the setter
+    /// moves it, any other ends it. Returns whom to [tell](Self::tell_setter)
+    /// that it ended.
+    pub(crate) async fn auto_merge_after_push(
+        tx: &mut sqlx::PgConnection,
+        m: &MergeRequest,
+        pusher: Option<UserId>,
+        head: &str,
+    ) -> Result<Option<UserId>> {
+        if let Some(pusher) = pusher
+            && slath_db::merge_requests::move_auto_merge(&mut *tx, m.id, pusher, head).await?
+        {
+            return Ok(None);
+        }
+        clear(tx, m, pusher, "push", None).await
+    }
+
+    /// Tells whoever set merge when ready that `actor` ended it.
+    pub(crate) async fn tell_setter(
+        &self,
+        m: &MergeRequest,
+        setter: Option<UserId>,
+        actor: Option<UserId>,
+        reason: &str,
+        detail: Option<&str>,
+    ) {
         if let Some(setter) = setter.filter(|s| Some(*s) != actor) {
             let outcome = match (reason, detail) {
                 ("push", _) => {
@@ -170,6 +250,37 @@ impl Services {
             self.notify_mr(None, m, MrActivity::AutoMerge { setter, outcome })
                 .await;
         }
+    }
+
+    /// Records that merging when ready failed, and why, and tells whoever
+    /// had set it.
+    async fn auto_merge_failed(
+        &self,
+        m: &MergeRequest,
+        setter: Option<UserId>,
+        why: &ServiceError,
+    ) -> Result<()> {
+        let why = match why {
+            ServiceError::Conflict(c) => c.detail.clone(),
+            ServiceError::Invalid(errors) => errors
+                .iter()
+                .map(|f| f.message.clone())
+                .collect::<Vec<_>>()
+                .join(" "),
+            _ => String::new(),
+        };
+        slath_db::issues::insert_event(
+            &self.pool,
+            m.repo_id,
+            "merge_request",
+            *m.id.as_uuid(),
+            None,
+            "auto_merge_cancelled",
+            &serde_json::json!({"reason": "failed", "detail": why}),
+        )
+        .await?;
+        self.tell_setter(m, setter, None, "failed", Some(&why))
+            .await;
         Ok(())
     }
 
@@ -227,8 +338,9 @@ impl Services {
             .map_err(|e| JobError::Retry(e.to_string()))
     }
 
-    /// Merges the merge request if merge when ready is set and every
-    /// requirement is met now. Returns whether it merged.
+    /// Merges the merge request if merge when ready is set, every
+    /// requirement is met now, and the head is still the commit that the
+    /// setter has seen. Returns whether it merged.
     pub(crate) async fn try_auto_merge(&self, id: MergeRequestId) -> Result<bool> {
         let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
             return Ok(false);
@@ -239,6 +351,10 @@ impl Services {
         let Some(am) = self.mr_auto_merge(&m).await? else {
             return Ok(false);
         };
+        // A push came in between; its own check follows if it still counts.
+        if am.head_oid != m.head_oid {
+            return Ok(false);
+        }
         // It merges as whoever set it, if they still may.
         let setter = match am.by_id {
             Some(u) => slath_db::users::get(&self.pool, u)
@@ -261,18 +377,14 @@ impl Services {
         if !self.mr_mergeability(&a, &m).await?.mergeable {
             return Ok(false);
         }
-        let Some(head) = m.head_oid.clone() else {
-            return Ok(false);
-        };
         // Only one check gets to merge.
-        let Some((strategy, _)) =
-            slath_db::merge_requests::take_auto_merge(&self.pool, m.id).await?
-        else {
+        let Some(taken) = slath_db::merge_requests::take_auto_merge(&self.pool, m.id).await? else {
             return Ok(false);
         };
+        let head = taken.head_oid.unwrap_or_default();
         let input = crate::merge::MergeInput {
-            strategy: Some(strategy),
-            expected_head_oid: head,
+            strategy: Some(taken.strategy),
+            expected_head_oid: head.clone(),
             commit_message: None,
             delete_source: None,
             upto_change: None,
@@ -300,43 +412,24 @@ impl Services {
                 Ok(true)
             }
             Err(e @ (ServiceError::Conflict(_) | ServiceError::Invalid(_))) => {
-                let why = match &e {
-                    ServiceError::Conflict(c) => c.detail.clone(),
-                    ServiceError::Invalid(errors) => errors
-                        .iter()
-                        .map(|f| f.message.clone())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                    _ => String::new(),
-                };
-                slath_db::issues::insert_event(
-                    &self.pool,
-                    m.repo_id,
-                    "merge_request",
-                    *m.id.as_uuid(),
-                    None,
-                    "auto_merge_cancelled",
-                    &serde_json::json!({"reason": "failed", "detail": why}),
-                )
-                .await?;
-                if let Some(u) = setter_id {
-                    self.notify_mr(
-                        None,
-                        &m,
-                        MrActivity::AutoMerge {
-                            setter: u,
-                            outcome: format!("Merging when ready failed: {why}"),
-                        },
-                    )
-                    .await;
-                }
+                self.auto_merge_failed(&m, setter_id, &e).await?;
                 Ok(false)
             }
             Err(e) => {
                 // Not the merge request's fault: keep the setting for the retry.
                 if let Some(u) = setter_id {
-                    slath_db::merge_requests::set_auto_merge(&self.pool, m.id, u, &am.strategy)
-                        .await?;
+                    let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+                    match store(&mut tx, m.id, u, &am.strategy, &head).await {
+                        Ok(()) => tx.commit().await.map_err(ServiceError::internal)?,
+                        // It has merged, and something after that failed.
+                        Err(ServiceError::Conflict(c)) if c.code == ConflictCode::NotOpen => {}
+                        // There's nothing to try again.
+                        Err(moved @ ServiceError::Conflict(_)) => {
+                            drop(tx);
+                            self.auto_merge_failed(&m, setter_id, &moved).await?;
+                        }
+                        Err(other) => return Err(other),
+                    }
                 }
                 Err(e)
             }

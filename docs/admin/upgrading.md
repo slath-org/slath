@@ -193,6 +193,16 @@ same way, but you have to rename those yourself.
 
 ## Changes that may need you
 
+### 0.5.0
+
+- **Merge when ready needs the commit in the API.** `PUT
+  …/merge-requests/{n}/auto-merge` now requires `expected_head_oid`, the
+  merge request's `head_oid` that you looked at, as merging does, and
+  answers `422` without it. Before, a commit pushed at the same moment
+  could merge without anyone having seen it. Add it to scripts and bots
+  that turn it on. In the browser nothing changes, and settings that are
+  on stay on, for the commit their merge request has at the upgrade.
+
 ### 0.4.1
 
 - **Some approvals of open merge requests may become stale.** Until now,

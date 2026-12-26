@@ -121,6 +121,8 @@ pub struct AutoMergeJson {
     /// `None` for deleted accounts.
     pub set_by: Option<String>,
     pub set_at: String,
+    /// The only commit it merges.
+    pub head_oid: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -186,6 +188,7 @@ fn mr_json(
             strategy: a.strategy,
             set_by: a.by,
             set_at: ts(a.at),
+            head_oid: a.head_oid,
         }),
         held_source: slath_service::push_protection::HeldSource::of(&m).map(held_json),
         source_repo,
@@ -1697,11 +1700,16 @@ pub struct AutoMergeBody {
     /// Default: the repository's default strategy.
     #[serde(default)]
     pub strategy: Option<String>,
+    /// The head you looked at. Only this commit merges; if the merge
+    /// request moved on, 409.
+    #[serde(default)]
+    pub expected_head_oid: String,
 }
 
 /// Sets merge when ready (`mr.auto_merge`): it merges as you, with
 /// `strategy`, as soon as every requirement is met (right away if they
-/// are). A new revision pushed by someone else cancels it.
+/// are). It merges only `expected_head_oid`, which is required: a new
+/// revision that you push moves it, one by someone else cancels it.
 #[utoipa::path(put, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/auto-merge", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = AutoMergeBody,
     responses((status = 200, body = MergeRequest), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn put_auto_merge(
@@ -1712,7 +1720,12 @@ pub async fn put_auto_merge(
 ) -> Result<Json<MergeRequest>, AppError> {
     let m = state
         .services
-        .set_auto_merge(&s, (&ns, &repo, number), b.strategy.as_deref())
+        .set_auto_merge(
+            &s,
+            (&ns, &repo, number),
+            b.strategy.as_deref(),
+            &b.expected_head_oid,
+        )
         .await?;
     Ok(Json(render(&state, &s, &ns, &repo, m).await?))
 }

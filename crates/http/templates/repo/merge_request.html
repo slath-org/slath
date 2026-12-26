@@ -308,6 +308,7 @@
     <p class="text-secondary">It merges as you as soon as every requirement is met.</p>
     <form method="post" action="{{ here }}/auto-merge" class="form-layout" novalidate>
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <input type="hidden" name="expected_head_oid" value="{{ am.head }}">
       {%- call f::field("auto-strategy", "Merge with") %}
       <select id="auto-strategy" name="strategy">
         {%- for (value, label) in am.strategies %}

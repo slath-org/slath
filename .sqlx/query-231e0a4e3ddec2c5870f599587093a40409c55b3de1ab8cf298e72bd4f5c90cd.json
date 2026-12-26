@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests m SET auto_merge_strategy = NULL, auto_merge_by = NULL,\n               auto_merge_set_at = NULL, auto_merge_head_oid = NULL\n           FROM (SELECT id, auto_merge_strategy, auto_merge_by, auto_merge_head_oid FROM merge_requests\n                 WHERE id = $1 AND auto_merge_strategy IS NOT NULL FOR UPDATE) old\n           WHERE m.id = old.id\n           RETURNING old.auto_merge_strategy AS \"strategy!\", old.auto_merge_by, old.auto_merge_head_oid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "strategy!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "auto_merge_strategy"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "auto_merge_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "auto_merge_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "auto_merge_head_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "auto_merge_head_oid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "231e0a4e3ddec2c5870f599587093a40409c55b3de1ab8cf298e72bd4f5c90cd"
+}
