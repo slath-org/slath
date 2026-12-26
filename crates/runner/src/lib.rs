@@ -4,6 +4,7 @@
 
 pub mod client;
 pub mod command;
+pub mod config;
 pub mod engine;
 pub mod env_file;
 pub mod hash;
