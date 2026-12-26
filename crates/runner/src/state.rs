@@ -41,6 +41,8 @@ pub struct Left {
     pub env: Pairs,
     /// The one to look in first comes first.
     pub paths: Vec<String>,
+    /// What an action's program keeps for the one it runs after the job.
+    pub saved: Pairs,
 }
 
 pub struct JobState<F> {
@@ -137,6 +139,29 @@ impl<F: Files> JobState<F> {
         }
     }
 
+    /// Whether a program of an action runs after the job, and with which
+    /// variables; `own` are those of its step.
+    pub fn after_the_job(
+        &self,
+        condition: Option<&str>,
+        inputs: &Pairs,
+        own: &Pairs,
+    ) -> Result<Option<Prepared>, String>
+    where
+        F: Clone,
+    {
+        let mut prepared = Prepared {
+            env: self.env.clone(),
+            own: own.clone(),
+            ..Prepared::default()
+        };
+        prepared.env.extend(own.iter().cloned());
+        let mut state = self.of_action(inputs, Vec::new(), &prepared);
+        (state.has_failed, state.is_cancelled) = (self.has_failed, self.is_cancelled);
+        let runs = condition.is_none() || state.should_run(condition, &prepared.env)?;
+        Ok(runs.then_some(prepared))
+    }
+
     /// The inputs of an action: what its step gives, or else what the action
     /// says. Those that it doesn't know come second.
     pub fn inputs(
@@ -199,6 +224,11 @@ impl<F: Files> JobState<F> {
     /// From now on, only steps that ask for it run.
     pub fn cancel(&mut self) {
         self.is_cancelled = true;
+    }
+
+    /// Something went wrong that isn't the outcome of a step.
+    pub fn fail(&mut self) {
+        self.has_failed = true;
     }
 
     /// The directories to look for programs in before the usual ones.
@@ -508,6 +538,7 @@ mod tests {
             outputs: pairs(&[("o", "1"), ("o", "2")]),
             env: pairs(&[("A", "3"), ("NEW", "4")]),
             paths: vec!["/one".to_owned()],
+            saved: Vec::new(),
         };
         state.finished(&first, Outcome::Success, left);
         let left = Left {
@@ -592,6 +623,12 @@ mod tests {
         assert!(error.contains("secrets"), "{error}");
         let nested = inner.of_action(&inputs, Vec::new(), &prepared);
         assert!(runs(&nested, "cancelled()"));
+
+        let own = pairs(&[("OWN", "3")]);
+        let after = |condition| job.after_the_job(condition, &inputs, &own).unwrap();
+        assert_eq!(after(None).unwrap().env, own);
+        assert!(after(Some("cancelled() && inputs.a == 'main'")).is_some());
+        assert!(after(Some("success()")).is_none());
     }
 
     #[test]

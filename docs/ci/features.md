@@ -131,6 +131,13 @@ slath ci pin --from https://github.com
 - **Some actions are built in.** The runner brings its own checkout,
   cache, and artifact actions. Any version after `@` works and changes
   nothing.
+- **Actions in JavaScript need Node.js in the job**, from its image or an
+  earlier step. The runner brings none.
+- **Actions are fetched before the first step**, so a missing one ends the
+  job before it has done anything. Only those that an action in your own
+  repository names are fetched when it's their turn.
+- **Nothing of an action runs before the first step.** One that has a `pre`
+  program is refused, since it would do less than it says.
 - **Schedules run the default branch**, and start nothing while the last
   scheduled run of the same workflow hasn't finished. If the server was
   off, what was due starts once. `github.actor` is empty.

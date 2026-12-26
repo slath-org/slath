@@ -29,6 +29,15 @@ fn local(path: &str) -> Value {
     uses(&json!({"local": path}), &[], json!({}))
 }
 
+/// Takes the place of Node.js: it runs shell scripts, and says something
+/// when it's asked for its version.
+const NODE: &str = "#!/bin/sh
+[ \"$1\" != -e ] || { echo old; exit; }
+. \"$1\"
+";
+
+const USE_NODE: &str = "chmod +x bin/node; echo $PWD/bin >> $GITHUB_PATH";
+
 #[test]
 fn conf_ci_10_steps_of_an_action_run_like_those_of_the_job() {
     let action = r#"
@@ -129,6 +138,72 @@ runs:
 }
 
 #[test]
+fn conf_ci_10_an_action_can_be_a_program_with_another_after_the_job() {
+    let action = |post_if: &str| {
+        format!(
+            "inputs: {{dry run: {{}}, name: {{default: a}}}}\n\
+             runs: {{using: node24, main: ../dist/main.js, post: ../dist/post.js{post_if}}}\n"
+        )
+    };
+    let main = "echo \"main $INPUT_NAME [$INPUT_DRY_RUN] $PWD\"
+        echo kept=\"$INPUT_NAME\" >> $GITHUB_STATE; echo o=$INPUT_NAME >> $GITHUB_OUTPUT
+        exit ${CODE:-0}";
+    let post = "echo \"post $INPUT_NAME $STATE_kept $NEW [$CODE]\"; exit ${CODE:-0}";
+    let named = |name, settings| uses(&json!({"local": "a"}), &[("name", name)], settings);
+    let env = json!([{"name": "OUT", "value": "${{ steps.x.outputs.o }}"}]);
+    let code = json!({"env": [{"name": "CODE", "value": "4"}], "continue_on_error": "true"});
+    let mut job = Job::new(&json!([
+        run(USE_NODE),
+        named("one", json!({"id": "x"})),
+        local("only-failed"),
+        named("two", code),
+        with("echo NEW=$OUT-new >> $GITHUB_ENV", json!({"env": env})),
+    ]));
+    job.files = vec![
+        ("bin/node", NODE.to_owned()),
+        ("a/action.yml", action("")),
+        ("only-failed/action.yml", action(", post-if: failure()")),
+        ("dist/main.js", main.to_owned()),
+        ("dist/post.js", post.to_owned()),
+    ];
+    let done = job.run();
+    let expected = [
+        "main one [] ROOT/work",
+        "main a [] ROOT/work",
+        "main two [] ROOT/work",
+        // Whether Node.js is too old is only asked after a failure.
+        "old",
+        "##[error]The step ended with exit code 4.",
+        // The latest first.
+        "post two two one-new [4]",
+        "old",
+        "##[error]The step ended with exit code 4.",
+        "post a a one-new []",
+        "post one one one-new []",
+    ];
+    assert_eq!(printed(&done), expected);
+    let outcomes = ["Success", "Success", "Success", "IgnoredFailure", "Success"];
+    assert_eq!(done.outcomes, outcomes);
+    assert_eq!(done.end.result, JobResult::Failure);
+    let why = "`./a` failed after the last step.";
+    assert_eq!(done.end.message.as_deref(), Some(why));
+}
+
+#[test]
+fn conf_ci_10_an_action_without_nodejs_says_what_is_missing() {
+    let mut step = local("a");
+    // Whatever this machine has.
+    step["env"] = json!([{"name": "PATH", "value": "/nowhere"}]);
+    let mut job = Job::new(&json!([step]));
+    let action = "runs: {using: node24, main: a.js}";
+    job.files = vec![("a/action.yml", action.to_owned())];
+    let done = job.run();
+    let shown = printed(&done);
+    let expected = "##[error]The action needs Node.js, and the job has no `node`: ";
+    assert!(shown[0].starts_with(expected), "{shown:?}");
+}
+
+#[test]
 fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
     let composite = |step: &str| format!("runs: {{using: composite, steps: [{{{step}}}]}}");
     let script = composite("run: 'echo ${{ inputs.a }}'");
@@ -139,6 +214,7 @@ fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
     ));
     let default = "inputs: {a: {default: \"${{ fromJSON('x') }}\"}}\n\
         runs: {using: node24, main: a}";
+    let outside = "runs: {using: node24, main: ../../x.js}";
     for (text, why) in [
         (
             None,
@@ -155,6 +231,10 @@ fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
         (
             Some(composite("uses: ./a")),
             "Actions use each other more than 10 levels deep.",
+        ),
+        (
+            Some(outside.to_owned()),
+            "`../../x.js` isn't in its repository.",
         ),
         (Some(default.to_owned()), "`a`: "),
         (

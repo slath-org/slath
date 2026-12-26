@@ -12,6 +12,7 @@ use slath_runner_protocol::report::{End, JobResult, Outcome};
 use slath_runner_protocol::{Action, Shell, Source, Step, Task};
 use slath_workflow::expr::{Object, Value};
 
+use crate::actions::Post;
 use crate::checkout::{Of, Request};
 use crate::engine::{self, Until};
 use crate::env_file::{paths, values, why_not_variable};
@@ -167,6 +168,9 @@ pub(crate) struct Running<'a> {
     programs: usize,
     /// Where the files of repositories are, by name and commit.
     pub fetched: HashMap<(String, String), String>,
+    pub posts: Vec<Post>,
+    /// The action whose program after the job failed first.
+    pub failed_after: Option<String>,
     is_cancelled: bool,
     is_late: bool,
 }
@@ -202,14 +206,17 @@ impl Work<'_> {
             env,
             programs: 0,
             fetched: HashMap::new(),
+            posts: Vec::new(),
+            failed_after: None,
             is_cancelled: false,
             is_late: false,
         };
-        let done = running
-            .fetch_actions(steps)
-            .and_then(|()| running.steps(steps, &mut state, None));
+        let done = running.fetch_actions(steps).and_then(|()| {
+            running.steps(steps, &mut state, None)?;
+            running.after_the_job(&mut state)
+        });
         match done {
-            Ok(_) => {}
+            Ok(()) => {}
             Err(Stopped::Gone) => return Err(place::Error::Gone),
             Err(Stopped::Step(Ended::Cancelled)) => state.cancel(),
             Err(Stopped::Step(ended)) => {
@@ -439,11 +446,19 @@ impl Running<'_> {
         if size as u64 > most {
             return failed(format!("The job's outputs have more than {most} bytes."));
         }
-        let minutes = limits.seconds.div_ceil(60);
-        let late = format!("The job took longer than the {minutes} min that it may take.");
+        let message = if self.is_late {
+            let minutes = limits.seconds.div_ceil(60);
+            Some(format!(
+                "The job took longer than the {minutes} min that it may take."
+            ))
+        } else {
+            let failed = self.failed_after.as_ref();
+            // No step shows it.
+            failed.map(|name| format!("`{name}` failed after the last step."))
+        };
         End {
             result,
-            message: self.is_late.then_some(late),
+            message,
             outputs,
         }
     }
@@ -633,6 +648,7 @@ impl Running<'_> {
         let outputs = read("OUTPUT", self.work.task.limits.output_bytes)?;
         let env = read("ENV", MOST_ENV)?;
         let path = read("PATH", MOST_ENV)?;
+        let saved = read("STATE", MOST_ENV)?;
         let summary = self.file(n, "STEP_SUMMARY");
         let (summary, _) = match self.work.place.read(&summary, 1) {
             Err(place::Error::Gone) => return Err(place::Error::Gone),
@@ -647,6 +663,7 @@ impl Running<'_> {
                 outputs: values(&outputs?).map_err(|e| named("OUTPUT", e))?,
                 env: values(&env?).map_err(|e| named("ENV", e))?,
                 paths: paths(&path?),
+                saved: values(&saved?).map_err(|e| named("STATE", e))?,
             };
             let mut names = left.env.iter().map(|(name, _)| name);
             match names.find_map(|name| why_not_variable(name)) {
@@ -681,7 +698,7 @@ fn failed(why: String) -> End {
     }
 }
 
-fn set(env: &mut Pairs, name: &str, value: &str) {
+pub(crate) fn set(env: &mut Pairs, name: &str, value: &str) {
     match env.iter_mut().find(|(known, _)| known == name) {
         Some((_, known)) => value.clone_into(known),
         None => env.push((name.to_owned(), value.to_owned())),
@@ -689,7 +706,7 @@ fn set(env: &mut Pairs, name: &str, value: &str) {
 }
 
 /// Tells a program which action it belongs to.
-fn set_about(env: &mut Pairs, about: &Pairs) {
+pub(crate) fn set_about(env: &mut Pairs, about: &Pairs) {
     for (name, value) in about {
         set(env, &format!("GITHUB_{}", name.to_ascii_uppercase()), value);
     }

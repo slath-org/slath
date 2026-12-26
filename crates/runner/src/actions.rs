@@ -9,12 +9,12 @@ use std::time::Instant;
 
 use slath_runner_protocol::report::JobResult;
 use slath_runner_protocol::{Action, Source, Step, Variable};
-use slath_workflow::action::{self, FILES, Runs};
+use slath_workflow::action::{self, FILES, Runs, within};
 use slath_workflow::{Options, Problem};
 
-use crate::place::Ended;
-use crate::state::Pairs;
-use crate::steps::{Around, Done, Running, State, Stopped, This, lock};
+use crate::place::{Ended, Program};
+use crate::state::{Left, Pairs};
+use crate::steps::{Around, Done, Running, State, Stopped, This, lock, set, set_about};
 
 /// How deep actions may use each other, as on GitHub.
 const MOST_LEVELS: usize = 10;
@@ -33,12 +33,34 @@ pub(crate) struct Found {
     action: action::Action,
 }
 
+/// A program that an action runs after the job.
+pub(crate) struct Post {
+    /// The action.
+    name: String,
+    condition: Option<String>,
+    inputs: Pairs,
+    about: Pairs,
+    /// The variables that only the step of the action sees.
+    own: Pairs,
+    saved: Pairs,
+    program: String,
+    version: u32,
+}
+
 impl Found {
     fn directory(&self) -> String {
         match self.path.as_str() {
             "" => self.top.clone(),
             path => format!("{}/{path}", self.top),
         }
+    }
+
+    /// Where a program is that the action names.
+    fn program(&self, name: &str) -> Result<String, Stopped> {
+        let path = within(&self.path, name);
+        let path =
+            path.ok_or_else(|| Stopped::why(format!("`{name}` isn't in its repository.")))?;
+        Ok(format!("{}/{path}", self.top))
     }
 }
 
@@ -180,9 +202,33 @@ impl Running<'_> {
                 let steps: Vec<_> = steps.iter().map(Step::from).collect();
                 self.steps_of_action(&found, &steps, &inputs, this, state)
             }
-            Runs::Node { .. } => Err(Stopped::why(
-                "This version of the runner can't run programs of actions yet.",
-            )),
+            Runs::Node {
+                version,
+                main,
+                post,
+            } => {
+                let program = found.program(main)?;
+                let mut env = self.env_of(this, state);
+                set_about(&mut env, &found.about);
+                if let Some(post) = post {
+                    // It also runs if the step fails: something may be left.
+                    self.posts.push(Post {
+                        name: source.to_string(),
+                        condition: post.condition.as_ref().map(|c| c.source.clone()),
+                        inputs: inputs.clone(),
+                        about: found.about.clone(),
+                        own: this.prepared.own.clone(),
+                        saved: Vec::new(),
+                        program: found.program(&post.program)?,
+                        version: *version,
+                    });
+                }
+                let (ended, left) = self.node((&program, *version), env, &inputs, this.limit)?;
+                if let (Some(_), Some(kept), Ok(left)) = (post, self.posts.last_mut(), &left) {
+                    kept.saved.clone_from(&left.saved);
+                }
+                Ok((Some(ended), left))
+            }
         }
     }
 
@@ -222,6 +268,91 @@ impl Running<'_> {
             left
         });
         Ok((ended, left))
+    }
+
+    /// Runs a program of an action with the job's Node.js.
+    fn node(
+        &mut self,
+        (program, version): (&str, u32),
+        mut env: Pairs,
+        inputs: &Pairs,
+        limit: Option<Instant>,
+    ) -> Result<(Ended, Result<Left, String>), Stopped> {
+        for (name, value) in inputs {
+            let name = name.replace(' ', "_").to_uppercase();
+            set(&mut env, &format!("INPUT_{name}"), value);
+        }
+        let files = self.files(&mut env)?;
+        let mut node = Program {
+            name: "node".to_owned(),
+            arguments: vec![program.to_owned()],
+            env,
+            directory: self.directory("work"),
+        };
+        let mut ended = self.run(node.clone(), limit)?;
+        match &mut ended {
+            Ended::NotStarted(why) => {
+                *why = format!(
+                    "The action needs Node.js, and the job has no `node`: {why}. \
+                     Use an image that has it, or install it in a step before."
+                );
+            }
+            Ended::Code(code) if *code != 0 => {
+                // An old Node.js is a common reason, and hard to see.
+                let check = format!(
+                    "if (parseInt(process.versions.node) < {version}) console.log('The action \
+                     is written for Node.js {version}, and the job has ' + process.version + '.')"
+                );
+                node.arguments = vec!["-e".to_owned(), check];
+                self.run(node, limit)?;
+            }
+            _ => {}
+        }
+        Ok((ended, self.left(files)?))
+    }
+
+    /// Runs what actions have left for the time after the last step, the
+    /// latest first.
+    pub(crate) fn after_the_job(&mut self, state: &mut State<'_>) -> Result<(), Stopped> {
+        while let Some(post) = self.posts.pop() {
+            if self.is_stopped() {
+                state.cancel();
+            }
+            if self.work.stop.is_given_up() {
+                break;
+            }
+            let ended =
+                match state.after_the_job(post.condition.as_deref(), &post.inputs, &post.own) {
+                    Ok(None) => continue,
+                    Err(why) => Ended::NotStarted(why),
+                    Ok(Some(prepared)) => {
+                        {
+                            let mut log = lock(self.work.log);
+                            log.say(&format!("##[group]After the job: {}", post.name));
+                            log.say("##[endgroup]");
+                        }
+                        let mut env = self.env_with(&prepared, state);
+                        set_about(&mut env, &post.about);
+                        for (name, value) in &post.saved {
+                            set(&mut env, &format!("STATE_{name}"), value);
+                        }
+                        let program = (post.program.as_str(), post.version);
+                        self.node(program, env, &post.inputs, None)?.0
+                    }
+                };
+            let started = Instant::now();
+            let why = self.why(&ended, started, None);
+            if ended == Ended::Cancelled {
+                state.cancel();
+            } else if ended != Ended::Code(0) {
+                state.fail();
+                self.failed_after.get_or_insert(post.name);
+            }
+            if let Some(why) = why {
+                lock(self.work.log).error(&why);
+            }
+        }
+        Ok(())
     }
 }
 
