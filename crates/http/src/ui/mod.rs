@@ -14,6 +14,7 @@ pub mod ci_artifacts;
 pub mod ci_dispatch;
 pub mod ci_jobs;
 pub mod ci_runs;
+pub mod ci_settings;
 pub mod context_records;
 pub mod design;
 pub mod diff;
@@ -176,6 +177,8 @@ pub struct PageCtx {
     pub single_keys: bool,
     /// User content may load images from other sites.
     pub external_images: bool,
+    /// The instance runs workflows.
+    pub ci: bool,
     /// The lowercased names of all bots, to mark them wherever names
     /// appear (empty on error pages).
     pub bots: std::sync::Arc<std::collections::HashSet<String>>,
@@ -271,6 +274,7 @@ impl PageCtx {
             maintenance: state.services.maintenance().is_on(),
             admin_needs_mfa: session.is_some_and(|s| state.services.admin_needs_mfa(s)),
             external_images: state.config.ui.external_images,
+            ci: state.config.ci.enabled,
             editor_mode: match session.map(|s| s.row.editor_mode.as_str()) {
                 Some("source") => "source",
                 _ => "wysiwyg",
@@ -918,6 +922,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(ci_dispatch::router())
         .merge(ci_jobs::router())
         .merge(ci_runs::router())
+        .merge(ci_settings::router())
         .merge(involvement::router())
         .merge(mr_groups::router())
         .merge(diff::router())

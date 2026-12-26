@@ -84,6 +84,7 @@ export const MIGRATED = [
   "/alice/demo/settings/path-classes",
   "/alice/demo/settings/owners",
   "/alice/demo/settings/webhooks",
+  "/alice/demo/settings/ci",
   "/alice/demo/settings/danger",
   "/-/orgs/new",
   // Pages of an organization the test creates: "org:" and the path in it.
@@ -93,6 +94,7 @@ export const MIGRATED = [
   "org:/-/teams/core",
   "org:/-/bots",
   "org:/-/webhooks",
+  "org:/-/ci",
   "org:bot",
   "org:",
   // Account, sign-in, and onboarding; "anon:" pages signed out.
@@ -112,6 +114,7 @@ export const MIGRATED = [
   "/-/admin/orgs",
   "/-/admin/bots",
   "/-/admin/repos",
+  "/-/admin/ci",
   "/-/admin/audit",
   "/-/admin/upgrades",
   "/-/admin/health",

@@ -1,0 +1,56 @@
+<section class="section" aria-labelledby="runners-heading">
+<h2 id="runners-heading">Runners</h2>
+<div class="stack-groups">
+{%- if v.runners.is_empty() && v.new_runner.is_none() %}
+{%- if v.what == "instance" %}{% call msg::empty("No runners yet. One of the instance takes the jobs of every repository.") %}{% endcall %}
+{%- else if v.what == "organization" %}{% call msg::empty("No runners of its own. Jobs go to those of the instance, if there are any.") %}{% endcall %}
+{%- else if v.has_org %}{% call msg::empty("No runners of its own. Jobs go to those of the organization and the instance, if there are any.") %}{% endcall %}
+{%- else %}{% call msg::empty("No runners of its own. Jobs go to those of the instance, if there are any.") %}{% endcall %}{% endif %}
+{%- endif %}
+{%- if !v.runners.is_empty() %}
+<ul class="item-list">
+{%- for r in v.runners %}
+<li class="item-row" id="runner-{{ r.id }}">
+  <span class="item-state tone-{{ r.state.0 }}">{% call m::icon(ctx, r.state.1) %}{% endcall %}</span>
+  <div class="item-main">
+    <span class="item-title"><bdi>{{ r.name }}</bdi></span>
+    <p class="item-meta text-secondary">{{ r.state.2 }}{% if let Some(t) = r.seen %}, last seen {% call c::time(t) %}{% endcall %}{% endif %} · {{ r.system }} · {{ r.version }}{% if r.is_outdated %} <span class="badge">Outdated</span>{% endif %}{% if r.is_ephemeral %} · for one job{% endif %}</p>
+    <p class="item-labels">{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span>{% endfor %}</p>
+    {%- if !r.is_apart %}
+    <p class="item-meta text-secondary">Jobs run directly on the machine, so it never gets code from people without write access.</p>
+    {%- else if r.accepts_external %}
+    <p class="item-meta text-secondary">Also runs code from people without write access.</p>
+    {%- endif %}
+  </div>
+  {%- let label %}Actions for {{ r.name }}{% endlet %}
+  {%- call d::menu(ctx, label, "settings") %}
+  <form method="post" action="{{ v.base }}/runners/{{ r.id }}">
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    <button type="submit" name="do" value="{% if r.is_disabled %}enable{% else %}disable{% endif %}" class="button button-quiet menu-item">{% if r.is_disabled %}Give it jobs again{% else %}Stop giving it jobs{% endif %}</button>
+    {%- if r.is_apart %}
+    <button type="submit" name="do" value="{% if r.accepts_external %}refuse{% else %}accept{% endif %}" class="button button-quiet menu-item">{% if r.accepts_external %}Refuse code from outside{% else %}Accept code from outside{% endif %}</button>
+    {%- else %}
+    <button type="button" class="button button-quiet menu-item" disabled>Accept code from outside</button>
+    {%- endif %}
+    <button type="submit" name="do" value="delete" class="button button-quiet menu-item">Delete for good</button>
+  </form>
+  {%- endcall %}
+</li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if let Some(new) = v.new_runner.as_ref() %}
+<div class="frame">
+  <h3 class="frame-title">Register the runner</h3>
+  <p>Run this on its machine. The command works once, until {% call c::time(new.expires, true) %}{% endcall %}, and is only shown now.</p>
+  {%- call m::commands(ctx, "register-runner", "Command to register a runner", new.command, "Copy command") %}{% endcall %}
+  <p class="text-secondary">Then start it with <code>slath-runner run</code>. If it doesn't show up here, <code>slath-runner doctor</code> says why.</p>
+</div>
+{%- else %}
+<form method="post" action="{{ v.base }}/runners">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <button type="submit" class="button">Add<span class="visually-hidden"> a runner</span></button>
+</form>
+{%- endif %}
+</div>
+</section>

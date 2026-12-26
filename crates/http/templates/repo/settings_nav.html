@@ -8,5 +8,8 @@
 {%- call m::tab(settings_nav_base ~ "/path-classes", "Path classes", section == "path-classes", "") %}{% endcall %}
 {%- call m::tab(settings_nav_base ~ "/owners", "Owners", section == "owners", "") %}{% endcall %}
 {%- call m::tab(settings_nav_base ~ "/webhooks", "Webhooks", section == "webhooks", "") %}{% endcall %}
+{%- if ctx.ci %}
+{%- call m::tab(settings_nav_base ~ "/ci", "CI", section == "ci", "") %}{% endcall %}
+{%- endif %}
 {%- call m::tab(settings_nav_base ~ "/danger", "Danger zone", section == "danger", "") %}{% endcall %}
 {%- endcall %}

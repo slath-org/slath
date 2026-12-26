@@ -38,6 +38,7 @@ git-pull-request-closed
 git-pull-request-draft
 globe
 heading
+heart-pulse
 history
 inbox
 info

@@ -1,0 +1,15 @@
+{% extends "repo/layout.html" %}
+{% block title %}CI · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+<div class="stack">
+{% include "repo/header.html" %}
+{% let section = "ci" %}
+{% include "repo/settings_nav.html" %}
+</div>
+<header class="page-head">
+  <div class="page-head-row"><h1>CI</h1></div>
+</header>
+{% include "ci/settings.html" %}
+</div>
+{% endblock %}

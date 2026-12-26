@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The pages on which admins set up CI: the runners.
+
+use serde_json::{Value, json};
+use slath_tests::http::{Client, Resp, submit};
+use slath_tests::server::PASSWORD;
+
+use crate::ci_runners::{call, runner};
+use crate::ci_tasks::next;
+use crate::work_orders::World;
+
+const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
+const PAGE: &str = "/alice/demo/settings/ci";
+
+fn get(c: &mut Client, path: &str) -> String {
+    let r = c.get(path);
+    assert_eq!(r.status, 200, "{path}: {}", r.body);
+    r.body
+}
+
+/// The token in the command that a page shows.
+fn token(r: &Resp) -> String {
+    assert_eq!(
+        (r.status, r.header("cache-control")),
+        (200, Some("no-store"))
+    );
+    let at = r.body.find("slath_reg_").expect("a token");
+    let token = r.body[at..].chars();
+    token
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect()
+}
+
+#[test]
+fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    assert!(get(&mut alice, PAGE).contains("No runners of its own."));
+    let add = |alice: &mut Client, mode: &str| -> String {
+        let r = submit(alice, PAGE, &format!("{PAGE}/runners"), &[]);
+        assert!(r.body.contains("slath-runner"), "{}", r.body);
+        let mut request = runner(&token(&r));
+        (request["name"], request["mode"]) = (json!(format!("<{mode}>")), json!(mode));
+        let r = call(&w.s, "/api/runner/v1/register", None, &request);
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()["credential"].as_str().unwrap().to_owned()
+    };
+    let credential = add(&mut alice, "container");
+    add(&mut alice, "host");
+    let page = get(&mut alice, PAGE);
+    for part in [
+        "&#60;container&#62;",
+        "Ready",
+        "Jobs run directly on the machine",
+        "disabled>Accept code from outside",
+    ] {
+        assert!(page.contains(part), "{part}: {page}");
+    }
+    assert!(!page.contains("slath_reg_"));
+
+    let id = |name: &str| {
+        let query = format!("SELECT id::text FROM runners WHERE name = '{name}'");
+        w.s.db.query_one(&query)
+    };
+    let (apart, host) = (id("<container>"), id("<host>"));
+    let press = |alice: &mut Client, id: &str, what: &str| {
+        let path = format!("{PAGE}/runners/{id}");
+        submit(alice, PAGE, &path, &[("do", what)])
+    };
+    let state = || {
+        let query = "SELECT concat_ws(' ', is_disabled, accepts_external) FROM runners
+            WHERE name = '<container>'";
+        w.s.db.query_one(query)
+    };
+    for (what, expected) in [
+        ("accept", "f t"),
+        ("disable", "t t"),
+        ("refuse", "t f"),
+        ("enable", "f f"),
+    ] {
+        assert_eq!(press(&mut alice, &apart, what).status, 303);
+        assert_eq!(state(), expected);
+    }
+    let r = press(&mut alice, &host, "accept");
+    assert_eq!(r.status, 422);
+    assert!(
+        r.body.contains("works directly on its machine"),
+        "{}",
+        r.body
+    );
+    assert_eq!(press(&mut alice, &host, "dance").status, 400);
+
+    // Nobody else has the page, and it only changes its own runners.
+    for name in ["bob", "carol", "dave"] {
+        let mut other = w.s.login(name, PASSWORD);
+        assert_eq!(other.get(PAGE).status, 404);
+        let page = other.get("/-/settings/profile").body;
+        let csrf = slath_tests::http::csrf_token(&page).unwrap();
+        let path = format!("{PAGE}/runners/{apart}");
+        let r = other.post_form(&path, &[("_csrf", &csrf), ("do", "delete")]);
+        assert_eq!(r.status, 404);
+    }
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "other", "private");
+    assert_eq!(made.status, 303);
+    let other = "/alice/other/settings/ci";
+    let path = format!("{other}/runners/{apart}");
+    assert_eq!(
+        submit(&mut alice, other, &path, &[("do", "delete")]).status,
+        404
+    );
+
+    assert_eq!(press(&mut alice, &apart, "delete").status, 303);
+    assert!(!get(&mut alice, PAGE).contains("&#60;container&#62;"));
+    let body = json!({"version": "0.5.0", "free": 1});
+    let r = call(&w.s, "/api/runner/v1/tasks/next", Some(&credential), &body);
+    assert_eq!(r.status, 401);
+}
+
+#[test]
+fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    let fields = [("name", "acme"), ("display_name", "")];
+    let r = submit(&mut alice, "/-/orgs/new", "/-/orgs", &fields);
+    assert_eq!(r.status, 303);
+    let page = "/acme/-/ci";
+    let join = |c: &mut Client, page: &str| {
+        let r = submit(c, page, &format!("{page}/runners"), &[]);
+        let r = call(&w.s, "/api/runner/v1/register", None, &runner(&token(&r)));
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()["credential"].as_str().unwrap().to_owned()
+    };
+    join(&mut alice, page);
+    let mut bob = w.s.login("bob", PASSWORD);
+    assert_eq!(bob.get(page).status, 404);
+    // Organizations are public, so their pages ask to sign in.
+    assert_eq!(w.s.client().get(page).status, 401);
+
+    w.s.create_user("olga", PASSWORD, true);
+    let mut root = w.s.login("olga", PASSWORD);
+    let page = "/-/admin/ci";
+    let credential = join(&mut root, page);
+    assert_eq!(next(&w.s, &credential), Value::Null);
+    let shown = get(&mut root, page);
+    assert!(shown.contains("build-1"), "{shown}");
+    assert_eq!(bob.get(page).status, 404);
+    let scopes = "SELECT string_agg(coalesce(org_id::text, 'all'), ' ') FROM runners
+        WHERE org_id IS NULL";
+    assert_eq!(w.s.db.query_one(scopes), "all");
+}
+
+#[test]
+fn conf_ci_03_changes_ask_for_the_password_again() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    get(&mut alice, PAGE);
+    w.s.db.execute("UPDATE sessions SET sudo_until = NULL");
+    // Looking at it is no change.
+    get(&mut alice, PAGE);
+    let r = submit(&mut alice, PAGE, &format!("{PAGE}/runners"), &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let to = r.header("location").unwrap();
+    assert!(to.starts_with("/-/sudo"), "{to}");
+    assert!(!r.body.contains("slath_reg_"));
+    let nothing = "SELECT count(*)::text FROM runner_registrations";
+    assert_eq!(w.s.db.query_one(nothing), "0");
+}

@@ -413,6 +413,7 @@ impl<'a> Caller<'a> {
                 ("name", "changed"),
                 ("title", "changed"),
                 ("color", "#445566"),
+                ("do", "enable"),
             ];
             self.web.post_form(&path, &fields)
         };
