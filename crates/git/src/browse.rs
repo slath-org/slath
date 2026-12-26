@@ -1297,6 +1297,61 @@ pub async fn subjects(
     Ok(found)
 }
 
+/// A commit as CI workflows see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeadCommit {
+    /// The whole message, but at most 64 KiB.
+    pub message: String,
+    /// In ISO 8601.
+    pub committed_at: String,
+    pub author_name: String,
+    pub author_email: String,
+}
+
+/// What a commit says about itself.
+pub async fn head_commit(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+) -> Result<Option<HeadCommit>, GitError> {
+    let out = runner
+        .repo(git_dir)
+        .args([
+            "log",
+            "--no-color",
+            "--max-count=1",
+            "-z",
+            "--format=%cI%x00%an%x00%ae%x00%B",
+            "--end-of-options",
+            commit.as_str(),
+            "--",
+        ])
+        .cut_texts(Texts {
+            ends: b"\0",
+            is_text: |i, _| i == 1 || i == 2,
+        })
+        .run()
+        .await?;
+    const MAX_MESSAGE: usize = 64 * 1024;
+    let mut fields = out.stdout.split(|b| *b == 0);
+    let mut next = || Some(String::from_utf8_lossy(fields.next()?).into_owned());
+    let mut read = || {
+        Some(HeadCommit {
+            committed_at: next()?,
+            author_name: next()?,
+            author_email: next()?,
+            message: next()?,
+        })
+    };
+    let mut found = read();
+    if let Some(head) = &mut found {
+        let end = head.message.floor_char_boundary(MAX_MESSAGE);
+        head.message.truncate(end);
+        head.message.truncate(head.message.trim_end().len());
+    }
+    Ok(found)
+}
+
 /// The commit that last changed each entry of `dir` at `commit`
 /// (`git last-modified`), with subjects and times, within `timeout`.
 /// Entries come back in Git's order; the caller sorts.

@@ -185,6 +185,12 @@ impl Services {
             };
             self.render_document(find).await?
         };
+        // A run without its message is better than none.
+        let head = browse::head_commit(&self.runner, &dir, &commit).await;
+        let head = head.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "reading the commit of a push failed");
+            None
+        });
         let server = self.web_base();
         let id = repo.id.to_string();
         let github = github::Push {
@@ -200,6 +206,12 @@ impl Services {
             before: &update.old,
             after: &update.new,
             commit: commit.as_str(),
+            head: head.as_ref().map(|head| github::Head {
+                message: &head.message,
+                time: &head.committed_at,
+                author_name: &head.author_name,
+                author_email: &head.author_email,
+            }),
         }
         .context();
         let trigger = Trigger {

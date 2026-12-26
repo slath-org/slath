@@ -61,6 +61,19 @@ pub struct Push<'a> {
     pub after: &'a str,
     /// The commit that `after` is or points to.
     pub commit: &'a str,
+    /// What that commit says, if it can be read.
+    pub head: Option<Head<'a>>,
+}
+
+/// The newest commit of a push. Whoever wrote it chose all of this, so
+/// scripts can't contain it, like anything else of an event.
+#[derive(Debug, Clone, Copy)]
+pub struct Head<'a> {
+    pub message: &'a str,
+    /// In ISO 8601.
+    pub time: &'a str,
+    pub author_name: &'a str,
+    pub author_email: &'a str,
 }
 
 impl Push<'_> {
@@ -72,6 +85,7 @@ impl Push<'_> {
             ("after", self.after.into()),
             ("created", self.before.bytes().all(|b| b == b'0').into()),
             ("deleted", false.into()),
+            ("head_commit", self.head_commit()),
             ("repository", self.place.repository()),
             ("pusher", object([("name", self.place.actor.into())])),
             ("sender", login(self.place.actor)),
@@ -79,6 +93,33 @@ impl Push<'_> {
         let mut context = self.place.context("push", event);
         set_ref(&mut context, self.full_ref, self.commit);
         context
+    }
+
+    fn head_commit(&self) -> Value {
+        let Some(head) = self.head else {
+            return Value::Null;
+        };
+        let Place {
+            server,
+            owner,
+            repository,
+            ..
+        } = self.place;
+        let commit = self.commit;
+        let author = [
+            ("name", head.author_name.into()),
+            ("email", head.author_email.into()),
+        ];
+        object([
+            ("id", commit.into()),
+            ("message", head.message.into()),
+            ("timestamp", head.time.into()),
+            (
+                "url",
+                format!("{server}/{owner}/{repository}/commit/{commit}").into(),
+            ),
+            ("author", object(author)),
+        ])
     }
 }
 
@@ -282,6 +323,12 @@ mod tests {
             before: "0000",
             after: "abcd",
             commit: "abcd",
+            head: Some(Head {
+                message: "Add x\n\nIt was missing.",
+                time: "2026-12-26T10:00:00+01:00",
+                author_name: "Alice",
+                author_email: "alice@example.com",
+            }),
         };
         let mut context = push.context();
         of_run(&mut context, "CI", "id", 7);
@@ -294,6 +341,14 @@ mod tests {
             ("repository_id", "17"),
             ("api_url", "https://slath.example/api/v1"),
             ("event.created", "true"),
+            ("event.head_commit.id", "abcd"),
+            ("event.head_commit.message", "Add x\n\nIt was missing."),
+            ("event.head_commit.timestamp", "2026-12-26T10:00:00+01:00"),
+            (
+                "event.head_commit.url",
+                "https://slath.example/acme/app/commit/abcd",
+            ),
+            ("event.head_commit.author.email", "alice@example.com"),
             ("event.repository.owner.login", "acme"),
             ("event.repository.default_branch", "main"),
             ("run_number", "7"),
@@ -303,9 +358,11 @@ mod tests {
         }
         let tag = Push {
             full_ref: "refs/tags/v1",
+            head: None,
             ..push
         };
         assert_eq!(read(&tag.context(), "ref_type"), "tag");
+        assert_eq!(read(&tag.context(), "event.head_commit.message"), "");
     }
 
     #[test]

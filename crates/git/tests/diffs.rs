@@ -391,3 +391,18 @@ async fn commit_stats_in_the_order_asked() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn a_head_commit_has_its_whole_message() {
+    let f = fixture().await;
+    let text = format!("Add x\n\n{}\n[skip ci]", "It was missing. ".repeat(200));
+    let long = "\u{fc}".repeat(50 * 1024);
+    for (message, expected) in [(&*text, &*text), (&*long, &long[..64 * 1024])] {
+        let oid = commit(&f, &[("x", "a\n")], message, None).await;
+        let head = browse::head_commit(&f.runner, &f.repo, &oid).await.unwrap();
+        let head = head.unwrap();
+        assert!(head.message == expected, "{}", head.message.len());
+        assert_eq!(head.author_name, "T");
+        assert!(head.committed_at.contains('T'), "{}", head.committed_at);
+    }
+}
