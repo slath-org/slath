@@ -19,6 +19,7 @@ mod change_reviews;
 mod change_sources;
 mod ci_approvals;
 mod ci_artifacts;
+mod ci_caches;
 mod ci_dispatch;
 mod ci_job_groups;
 mod ci_logs;

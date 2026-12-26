@@ -86,6 +86,14 @@ impl LocalBlobStore {
         }
     }
 
+    /// The one for what CI jobs keep for later runs.
+    #[must_use]
+    pub fn for_caches(data_dir: &Path) -> Self {
+        Self {
+            root: data_dir.join("ci").join("caches"),
+        }
+    }
+
     /// Where a blob's file lives. `None` for anything but a SHA-256.
     #[must_use]
     pub fn path(&self, sha256: &str) -> Option<PathBuf> {

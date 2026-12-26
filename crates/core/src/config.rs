@@ -443,6 +443,9 @@ pub struct Limits {
     /// One artifact of a CI job.
     pub ci_artifact_bytes: Bytes,
     pub ci_artifacts_per_run: usize,
+    /// One entry of a cache of CI jobs.
+    pub ci_cache_bytes: Bytes,
+    pub ci_caches_per_repo: usize,
     /// The log rows that a runner sends at once.
     pub ci_report_bytes: Bytes,
     /// How long a runner's request for a job waits until there is one.
@@ -594,6 +597,8 @@ impl Default for Limits {
             ci_output_bytes: Bytes(1024 * 1024),
             ci_artifact_bytes: Bytes(1024 * MIB),
             ci_artifacts_per_run: 500,
+            ci_cache_bytes: Bytes(2048 * MIB),
+            ci_caches_per_repo: 5000,
             ci_report_bytes: Bytes(1024 * 1024),
             ci_task_wait: Dur::secs(30),
             ci_values_per_owner: 100,
@@ -674,6 +679,12 @@ pub struct Ci {
     /// doesn't say it.
     #[serde(default = "default_ci_artifact_retention")]
     pub artifact_retention_days: u32,
+    /// What CI jobs keep for later runs. The least used goes first.
+    #[serde(default = "default_ci_caches")]
+    pub max_cache_bytes_per_repo: Bytes,
+    /// How long an entry is kept that nobody uses.
+    #[serde(default = "default_ci_cache_retention")]
+    pub cache_retention_days: u32,
     #[serde(default = "default_ci_retention")]
     pub run_retention_days: u32,
     /// Inputs that an action runs as a script, by action (`owner/name`).
@@ -699,6 +710,14 @@ const fn default_ci_artifact_retention() -> u32 {
     30
 }
 
+const fn default_ci_caches() -> Bytes {
+    Bytes(5 * 1024 * 1024 * 1024)
+}
+
+const fn default_ci_cache_retention() -> u32 {
+    30
+}
+
 const fn default_ci_retention() -> u32 {
     90
 }
@@ -711,6 +730,8 @@ impl Default for Ci {
             task_idle_timeout: default_ci_idle(),
             max_artifact_bytes_per_repo: default_ci_artifacts(),
             artifact_retention_days: default_ci_artifact_retention(),
+            max_cache_bytes_per_repo: default_ci_caches(),
+            cache_retention_days: default_ci_cache_retention(),
             run_retention_days: default_ci_retention(),
             script_inputs: BTreeMap::new(),
         }

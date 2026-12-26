@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod artifact;
+mod cache;
 mod planned;
 pub mod report;
 mod runner;
@@ -17,6 +18,7 @@ mod task;
 pub mod version;
 
 pub use artifact::{Artifact, Artifacts, Upload, problem_with_name};
+pub use cache::{Cache, Find, Found, MAX_KEY, MAX_RESTORE_KEYS, Save, Saved, problem_with_key};
 pub use report::{Answer, Outbox, Progress, Report};
 pub use runner::{Mode, NextTask, Offer, Register, Registered};
 pub use secret::Secret;

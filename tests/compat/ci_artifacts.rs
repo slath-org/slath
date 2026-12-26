@@ -26,7 +26,7 @@ jobs:
   b: {runs-on: linux, needs: a, steps: [{run: b}]}
 ";
 
-fn hash(content: &[u8]) -> String {
+pub(crate) fn hash(content: &[u8]) -> String {
     let hash = Sha256::digest(content);
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }

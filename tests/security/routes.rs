@@ -64,7 +64,7 @@ fn concrete(template: &str, missing: bool, head: &str) -> String {
             "{step}" => "take".to_owned(),
             "{op}" if template.contains("/settings/state/") => "archive".to_owned(),
             "{op}" => "suspend".to_owned(),
-            "{id}" | "{delivery}" | "{artifact}" => {
+            "{id}" | "{delivery}" | "{artifact}" | "{cache}" => {
                 "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6".to_owned()
             }
             "{what}" => "labels".to_owned(),

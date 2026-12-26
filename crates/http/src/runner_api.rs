@@ -16,8 +16,10 @@ use futures_util::StreamExt as _;
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
 use slath_runner_protocol::{
-    Answer, Artifact, Artifacts, NextTask, Offer, Register, Registered, Report, Upload,
+    Answer, Artifact, Artifacts, Find, Found, NextTask, Offer, Register, Registered, Report, Save,
+    Saved, Upload,
 };
+use slath_service::blobs::{BlobWriter, Staged};
 use slath_service::ci_artifacts::write_problem;
 use tokio_util::io::ReaderStream;
 
@@ -110,18 +112,35 @@ async fn upload(
     body: Body,
 ) -> Result<Json<Artifact>, AppError> {
     let services = &state.services;
-    let size = body.size_hint().exact();
-    let size = size.ok_or_else(|| AppError::bad_request("It needs a `Content-Length`."))?;
+    let size = announced(&body)?;
     let writer = services.artifact_writer(&runner, &task, &upload, size);
-    let mut writer = writer.await?;
+    let content = receive(writer.await?, body).await?;
+    let stored = services.store_artifact(&runner, &task, &upload, content);
+    Ok(Json(stored.await?))
+}
+
+/// The size of what's coming, which is checked before anything is read.
+fn announced(body: &Body) -> Result<u64, AppError> {
+    let size = body.size_hint().exact();
+    size.ok_or_else(|| AppError::bad_request("It needs a `Content-Length`."))
+}
+
+async fn receive(mut writer: BlobWriter, body: Body) -> Result<Staged, AppError> {
     let mut parts = body.into_data_stream();
     while let Some(part) = parts.next().await {
         let part = part.map_err(|_| AppError::bad_request("The upload was interrupted."))?;
         writer.write(&part).await.map_err(write_problem)?;
     }
-    let content = writer.finish().await.map_err(|e| AppError::internal(&e))?;
-    let stored = services.store_artifact(&runner, &task, &upload, content);
-    Ok(Json(stored.await?))
+    writer.finish().await.map_err(|e| AppError::internal(&e))
+}
+
+fn send((file, size): (tokio::fs::File, i64)) -> Response {
+    let mut res = Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024)).into_response();
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
+    let any = HeaderValue::from_static("application/octet-stream");
+    headers.insert(header::CONTENT_TYPE, any);
+    res
 }
 
 async fn download(
@@ -130,13 +149,44 @@ async fn download(
     Path((task, artifact)): Path<(String, String)>,
 ) -> Result<Response, AppError> {
     let found = state.services.task_artifact(&runner, (&task, &artifact));
-    let (file, size) = found.await?;
-    let mut res = Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024)).into_response();
-    let headers = res.headers_mut();
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
-    let any = HeaderValue::from_static("application/octet-stream");
-    headers.insert(header::CONTENT_TYPE, any);
-    Ok(res)
+    Ok(send(found.await?))
+}
+
+async fn find_cache(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+    Json(find): Json<Find>,
+) -> Result<Json<Found>, AppError> {
+    let cache = state.services.find_cache(&runner, &task, &find).await?;
+    Ok(Json(Found { cache }))
+}
+
+async fn save_cache(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+    Query(save): Query<Save>,
+    body: Body,
+) -> Result<Json<Saved>, AppError> {
+    let services = &state.services;
+    let size = announced(&body)?;
+    let writer = services.cache_writer(&runner, &task, &save, size);
+    let Some(writer) = writer.await? else {
+        return Ok(Json(Saved { is_new: false }));
+    };
+    let content = receive(writer, body).await?;
+    let saved = services.store_cache(&runner, &task, &save, content);
+    Ok(Json(saved.await?))
+}
+
+async fn cache(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path((task, cache)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let found = state.services.task_cache(&runner, (&task, &cache));
+    Ok(send(found.await?))
 }
 
 /// The largest report as JSON: its rows, and the outputs, in which each
@@ -168,6 +218,21 @@ pub fn router(limits: &slath_core::config::Limits) -> Router<AppState> {
             "/api/runner/v1/tasks/{id}/artifacts/{artifact}",
             Access::Runner,
             get(download),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/caches",
+            Access::Runner,
+            post(save_cache).layer(DefaultBodyLimit::disable()),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/caches/find",
+            Access::Runner,
+            post(find_cache),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/caches/{cache}",
+            Access::Runner,
+            get(cache),
         )
         .route_layer(axum::middleware::from_fn(known_version))
 }

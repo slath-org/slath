@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The files that CI jobs keep. Backups leave their store out, and what
-//! nothing names anymore goes at once.
+//! The files of artifacts and of caches. Each kind has a store of its own,
+//! which backups leave out, and what nothing names anymore goes at once.
 
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
@@ -18,6 +18,7 @@ const RECENTLY: Duration = Duration::from_secs(3600);
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Kind {
     Artifacts,
+    Caches,
 }
 
 impl Kind {
@@ -25,6 +26,7 @@ impl Kind {
     async fn unneeded(self, exec: impl PgExecutor<'_>, files: &[String]) -> Result<Vec<String>> {
         Ok(match self {
             Self::Artifacts => slath_db::ci_artifacts::unneeded(exec, files).await?,
+            Self::Caches => slath_db::ci_caches::unneeded(exec, files).await?,
         })
     }
 }
@@ -33,6 +35,7 @@ impl Services {
     const fn ci_store(&self, kind: Kind) -> &LocalBlobStore {
         match kind {
             Kind::Artifacts => &self.artifacts,
+            Kind::Caches => &self.caches,
         }
     }
 

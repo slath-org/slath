@@ -28,6 +28,7 @@ pub mod change_sources;
 mod check_scope;
 mod ci_approvals;
 pub mod ci_artifacts;
+pub mod ci_caches;
 pub mod ci_dispatch;
 mod ci_files;
 mod ci_job_groups;
@@ -154,6 +155,7 @@ pub struct Services {
     /// Attachments and avatars.
     pub blobs: blobs::LocalBlobStore,
     pub(crate) artifacts: blobs::LocalBlobStore,
+    pub(crate) caches: blobs::LocalBlobStore,
     /// Signs unsubscribe links in notification emails.
     pub unsubscribe_keys: Arc<Csrf>,
     /// OpenID provider metadata.
@@ -292,6 +294,7 @@ impl Services {
         );
         let blobs = blobs::LocalBlobStore::new(&config.storage.data_dir);
         let artifacts = blobs::LocalBlobStore::for_artifacts(&config.storage.data_dir);
+        let caches = blobs::LocalBlobStore::for_caches(&config.storage.data_dir);
         // Loading the configuration already checked the operator's rules.
         let scan_rules = Arc::new(
             config
@@ -323,6 +326,7 @@ impl Services {
             webauthn,
             blobs,
             artifacts,
+            caches,
             reference_limiter: Arc::default(),
             bot_push_limiter: Arc::default(),
             oidc_cache: Arc::default(),
