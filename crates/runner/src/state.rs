@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use slath_runner_protocol::report::{JobResult, Outcome};
-use slath_runner_protocol::{Action, Source, Step, Task, Variable};
+use slath_runner_protocol::{Action, Step, Task, Variable};
 use slath_workflow::expr::{Env, Function, Object, Value};
-use slath_workflow::scopes::{JOB_ENV, STEP, STEP_IF};
-use slath_workflow::{Condition, Template};
+use slath_workflow::scopes::{ACTION_STEPS, JOB_ENV, JOB_STEPS, Steps};
+use slath_workflow::{Condition, Template, action};
 
 /// Names and values, in order. Of two with the same name, the later counts.
 pub type Pairs = Vec<(String, String)>;
@@ -21,10 +21,12 @@ pub trait Files {
 }
 
 /// What a step runs with, after its expressions have been computed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prepared {
     /// Every variable that the workflow and the steps before have set.
     pub env: Pairs,
+    /// Those of them that only this step and what it runs see.
+    pub own: Pairs,
     /// The inputs of an action.
     pub with: Pairs,
     pub working_directory: Option<String>,
@@ -48,6 +50,13 @@ pub struct JobState<F> {
     paths: Vec<String>,
     steps: Object,
     services: Object,
+    scopes: Steps,
+    /// In an action: what `github` says about it, and the variables that
+    /// only its steps see.
+    about: Pairs,
+    own: Pairs,
+    /// In an action: how the job was doing when it started.
+    around: JobResult,
     has_failed: bool,
     is_cancelled: bool,
 }
@@ -80,11 +89,95 @@ impl<F: Files> JobState<F> {
             paths: Vec::new(),
             steps: Object::default(),
             services: Object::default(),
+            scopes: JOB_STEPS,
+            about: Vec::new(),
+            own: Vec::new(),
+            around: JobResult::Success,
             has_failed: false,
             is_cancelled: false,
         };
         state.env = state.compute(&task.job.env, JOB_ENV, &[], "env")?;
         Ok(state)
+    }
+
+    /// What the steps of an action know. `about` is what `github` says about
+    /// it. They don't see the job's other steps, and whether one of them has
+    /// failed starts anew.
+    pub fn of_action(&self, inputs: &Pairs, about: Pairs, prepared: &Prepared) -> Self
+    where
+        F: Clone,
+    {
+        let mut contexts = self.contexts.clone();
+        contexts.insert("inputs".to_owned(), object(inputs));
+        for name in ["github", "slath"] {
+            if let Some(Value::Object(known)) = contexts.get(name) {
+                let mut known = Object::clone(known);
+                for (name, value) in &about {
+                    known.set(name, value.as_str().into());
+                }
+                contexts.insert(name.to_owned(), known.into());
+            }
+        }
+        Self {
+            files: self.files.clone(),
+            contexts,
+            env: prepared.env.clone(),
+            paths: self.paths.clone(),
+            steps: Object::default(),
+            services: self.services.clone(),
+            scopes: ACTION_STEPS,
+            about,
+            own: prepared.own.clone(),
+            around: match self.around {
+                JobResult::Success => self.result(),
+                worse => worse,
+            },
+            has_failed: false,
+            is_cancelled: false,
+        }
+    }
+
+    /// The inputs of an action: what its step gives, or else what the action
+    /// says. Those that it doesn't know come second.
+    pub fn inputs(
+        &self,
+        action: &action::Action,
+        with: &Pairs,
+    ) -> Result<(Pairs, Vec<String>), String> {
+        let given = |name: &str| {
+            let mut all = with.iter().rev();
+            all.find(|(known, _)| known.eq_ignore_ascii_case(name))
+        };
+        let known = action.inputs.iter().map(|(name, default)| {
+            let value = match (given(name), default) {
+                (Some((_, value)), _) => value.clone(),
+                (None, None) => String::new(),
+                (None, Some(default)) => {
+                    let value = default.evaluate(&Seen {
+                        state: self,
+                        env: &[],
+                    });
+                    let value = value.map_err(|e| format!("`{name}`: {e}"))?;
+                    value.to_text().to_string()
+                }
+            };
+            Ok((name.clone(), value))
+        });
+        let mut inputs = known.collect::<Result<Pairs, String>>()?;
+        let is_known = |name: &str| {
+            let mut all = action.inputs.iter();
+            all.any(|(known, _)| known.eq_ignore_ascii_case(name))
+        };
+        let others = with.iter().filter(|(name, _)| !is_known(name));
+        let unknown = others.clone().map(|(name, _)| name.clone()).collect();
+        // Its program may still look for them.
+        inputs.extend(others.cloned());
+        Ok((inputs, unknown))
+    }
+
+    /// What `github` says about the action that this belongs to.
+    pub fn about(&self) -> &Pairs {
+        &self.about
     }
 
     /// Tells expressions where a service is: the port in its container, and
@@ -116,10 +209,10 @@ impl<F: Files> JobState<F> {
     /// What a step runs with, or nothing if its `if` doesn't hold.
     pub fn prepare(&self, step: &Step) -> Result<Option<Prepared>, String> {
         // As on GitHub, its `if` sees the step's own variables.
-        let own = self.compute(&step.env, STEP, &self.env, "env")?;
+        let new = self.compute(&step.env, self.scopes.setting, &self.env, "env")?;
         let mut env = self.env.clone();
-        env.extend(own);
-        if !self.should_run(step, &env)? {
+        env.extend(new.iter().cloned());
+        if !self.should_run(step.condition.as_deref(), &env)? {
             return Ok(None);
         }
         let text = |field: &str, text: &Option<String>| {
@@ -130,12 +223,16 @@ impl<F: Files> JobState<F> {
             Action::Run {
                 working_directory, ..
             } => (Vec::new(), text("working-directory", working_directory)?),
-            Action::Use { with, .. } => (self.compute(with, STEP, &env, "with")?, None),
+            Action::Use { with, .. } => {
+                (self.compute(with, self.scopes.setting, &env, "with")?, None)
+            }
         };
         let timeout = text("timeout-minutes", &step.timeout_minutes)?;
         let ignores = text("continue-on-error", &step.continue_on_error)?;
+        let own = self.own.iter().cloned().chain(new).collect();
         Ok(Some(Prepared {
             env,
+            own,
             with,
             working_directory: working_directory.filter(|directory| !directory.is_empty()),
             timeout: timeout.as_deref().map(minutes).transpose()?,
@@ -151,12 +248,17 @@ impl<F: Files> JobState<F> {
         }))
     }
 
-    fn should_run(&self, step: &Step, env: &[(String, String)]) -> Result<bool, String> {
+    fn should_run(
+        &self,
+        condition: Option<&str>,
+        env: &[(String, String)],
+    ) -> Result<bool, String> {
         let is_fine = !self.has_failed && !self.is_cancelled;
-        let Some(source) = &step.condition else {
+        let Some(source) = condition else {
             return Ok(is_fine);
         };
-        let condition = Condition::parse(source, STEP_IF).map_err(|e| format!("`if`: {e}"))?;
+        let condition =
+            Condition::parse(source, self.scopes.condition).map_err(|e| format!("`if`: {e}"))?;
         if !condition.checks_status && !is_fine {
             return Ok(false);
         }
@@ -176,10 +278,7 @@ impl<F: Files> JobState<F> {
                 let mut lines = script.lines().map(str::trim);
                 lines.find(|line| !line.is_empty()).unwrap_or_default()
             }
-            Action::Use { action, .. } => match action {
-                Source::BuiltIn(name) | Source::Local(name) => name,
-                Source::Remote { repository, .. } => repository,
-            },
+            Action::Use { action, .. } => return format!("Run {action}"),
         };
         format!("Run {what}")
     }
@@ -211,9 +310,9 @@ impl<F: Files> JobState<F> {
         self.steps.set(id, said.into());
     }
 
-    /// The outputs of the job, for the time after its last step.
+    /// The outputs of the job or action, for the time after its last step.
     pub fn outputs(&self, outputs: &[Variable]) -> Result<Pairs, String> {
-        self.compute(outputs, STEP, &self.env, "outputs")
+        self.compute(outputs, self.scopes.setting, &self.env, "outputs")
     }
 
     pub fn result(&self) -> JobResult {
@@ -241,7 +340,7 @@ impl<F: Files> JobState<F> {
     }
 
     fn text(&self, field: &str, text: &str, env: &[(String, String)]) -> Result<String, String> {
-        let text = self.evaluate(text, STEP, env);
+        let text = self.evaluate(text, self.scopes.setting, env);
         text.map_err(|e| format!("`{field}`: {e}"))
     }
 
@@ -285,7 +384,11 @@ impl<F: Files> Env for Seen<'_, F> {
             "env" => object(self.env),
             "steps" => self.state.steps.clone().into(),
             "job" => {
-                let status = match self.state.result() {
+                let status = match self.state.around {
+                    JobResult::Success => self.state.result(),
+                    worse => worse,
+                };
+                let status = match status {
                     JobResult::Success => "success",
                     JobResult::Cancelled => "cancelled",
                     JobResult::Failure | JobResult::Error => "failure",
@@ -307,7 +410,10 @@ impl<F: Files> Env for Seen<'_, F> {
         Ok(match function {
             Function::Success => (result == JobResult::Success).into(),
             Function::Failure => (result == JobResult::Failure).into(),
-            Function::Cancelled => (result == JobResult::Cancelled).into(),
+            // Of the job, also in an action that runs in any case.
+            Function::Cancelled => [result, self.state.around]
+                .contains(&JobResult::Cancelled)
+                .into(),
             Function::Always => true.into(),
             Function::HashFiles => {
                 let patterns = arguments.iter().map(|a| a.to_text().to_string());
@@ -325,6 +431,7 @@ mod tests {
 
     use super::*;
 
+    #[derive(Clone)]
     struct Joined;
 
     impl Files for Joined {
@@ -451,6 +558,40 @@ mod tests {
         state.cancel();
         assert_eq!(all(&state), [false, false, true, true, false]);
         assert_eq!(state.result(), JobResult::Cancelled);
+    }
+
+    #[test]
+    fn conf_ci_10_an_action_sees_its_inputs_and_the_job_around_it() {
+        let mut job = state(&[]);
+        let text = "inputs: {a: {default: '${{ github.ref_name }}'}, b: {default: x}, c: }\n\
+            runs: {using: composite, steps: [{run: a}]}";
+        let action = action::parse(text, &slath_workflow::Options::default()).unwrap();
+        let with = pairs(&[("B", "1"), ("d", "2")]);
+        let (inputs, unknown) = job.inputs(&action, &with).unwrap();
+        let expected = pairs(&[("a", "main"), ("b", "1"), ("c", ""), ("d", "2")]);
+        assert_eq!((&inputs, unknown), (&expected, vec!["d".to_owned()]));
+
+        job.finished(
+            &step(json!({"id": "x"})),
+            Outcome::Cancelled,
+            Left::default(),
+        );
+        let prepared = Prepared {
+            env: pairs(&[("OWN", "3")]),
+            ..Prepared::default()
+        };
+        let about = pairs(&[("action_path", "/a")]);
+        let inner = job.of_action(&inputs, about, &prepared);
+        let all = "${{ inputs.b }} ${{ env.OWN }} ${{ github.action_path }} ${{ steps.x.outcome }}";
+        assert_eq!(seen(&inner, all), "1 3 /a ");
+        // It runs in any case, and so its steps do, but it can ask.
+        assert!(inner.prepare(&step(json!({}))).unwrap().is_some());
+        assert!(runs(&inner, "cancelled() && job.status == 'cancelled'"));
+        assert_eq!(inner.result(), JobResult::Success);
+        let error = inner.prepare(&with_env("${{ secrets.KEY }}")).unwrap_err();
+        assert!(error.contains("secrets"), "{error}");
+        let nested = inner.of_action(&inputs, Vec::new(), &prepared);
+        assert!(runs(&nested, "cancelled()"));
     }
 
     #[test]
