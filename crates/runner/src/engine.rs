@@ -9,6 +9,7 @@
 //! one such as `LD_PRELOAD` would run code on this machine.
 
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -44,6 +45,15 @@ const SOON: Duration = Duration::from_secs(60);
 pub enum Kind {
     Podman,
     Docker,
+}
+
+impl fmt::Display for Kind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Podman => "Podman",
+            Self::Docker => "Docker",
+        })
+    }
 }
 
 /// What a container may use of the machine.
@@ -112,6 +122,42 @@ impl Engine {
             Kind::Docker => "{{.Server.Version}}",
         };
         self.soon(["version", "--format", format])
+    }
+
+    /// Whether containers run without root's rights on this machine.
+    pub fn is_rootless(&self) -> Result<bool, Error> {
+        Ok(match self.kind {
+            Kind::Podman => {
+                self.soon(["info", "--format", "{{.Host.Security.Rootless}}"])? == "true"
+            }
+            Kind::Docker => {
+                let options = self.soon(["info", "--format", "{{json .SecurityOptions}}"])?;
+                options.contains("name=rootless")
+            }
+        })
+    }
+
+    /// Where the engine keeps images and containers.
+    pub fn storage(&self) -> Result<PathBuf, Error> {
+        let format = match self.kind {
+            Kind::Podman => "{{.Store.GraphRoot}}",
+            Kind::Docker => "{{.DockerRootDir}}",
+        };
+        self.soon(["info", "--format", format]).map(PathBuf::from)
+    }
+
+    /// Makes an image with nothing in it, without asking any registry.
+    pub(crate) fn make_empty_image(&self, image: &str) -> Result<(), Error> {
+        // What an archive without files looks like.
+        let archive = [0; 1024];
+        let cancelled = AtomicBool::new(false);
+        self.call(["import", "-", &whole(image)?], &archive, soon(&cancelled))?;
+        Ok(())
+    }
+
+    pub(crate) fn remove_image(&self, image: &str) -> Result<(), Error> {
+        self.soon(["image", "rm", &whole(image)?])?;
+        Ok(())
     }
 
     /// Makes the network that a task's containers share, and that nothing

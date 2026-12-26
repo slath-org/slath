@@ -7,7 +7,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -124,7 +124,7 @@ impl Config {
         let container = &self.container;
         let memory_bytes = container.memory_mib.map_or_else(
             // Some is left for the machine itself.
-            || (memory() / 10 * 9 / u64::from(self.jobs)).max(64 * MIB),
+            || (machine_memory() / 10 * 9 / u64::from(self.jobs)).max(64 * MIB),
             |mib| mib.saturating_mul(MIB),
         );
         let all = std::thread::available_parallelism().map_or(1, usize::from);
@@ -150,7 +150,7 @@ impl From<EngineName> for Kind {
 }
 
 /// The machine's memory in bytes.
-fn memory() -> u64 {
+pub fn machine_memory() -> u64 {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let line = info.lines().find_map(|line| line.strip_prefix("MemTotal:"));
     let kib = line.and_then(|line| line.trim().strip_suffix(" kB")?.parse::<u64>().ok());
@@ -205,6 +205,17 @@ impl Identity {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true).mode(0o600);
         options.open(Self::path(state_dir))
+    }
+
+    /// The file or directory that others on this machine can get at, if
+    /// there's one.
+    pub fn exposed(state_dir: &Path) -> Option<PathBuf> {
+        [state_dir.to_owned(), Self::path(state_dir)]
+            .into_iter()
+            .find(|path| {
+                let known = path.metadata();
+                known.is_ok_and(|known| known.permissions().mode() & 0o077 != 0)
+            })
     }
 
     pub fn remove(state_dir: &Path) -> Result<(), Error> {

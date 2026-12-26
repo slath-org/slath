@@ -8,15 +8,17 @@ use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult};
-use slath_runner_protocol::{Container, Task};
+use slath_runner_protocol::{Container, Job, Secret, Task, Trust};
 use slath_workflow::expr::Object;
 
 use crate::engine::{self, Engine, INSIDE, Limits};
 use crate::git::Git;
+use crate::log::Log;
 use crate::place::{self, Place};
 use crate::state::{Files, JobState};
 use crate::steps::{Machine, Ports, SharedLog, Stop, Work, lock};
@@ -111,6 +113,67 @@ pub fn run(
             outputs: BTreeMap::new(),
         }
     })
+}
+
+/// Runs a job without steps in an image without files, so that it needs
+/// no registry. Returns how long that took.
+pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Duration, String> {
+    const IMAGE: &str = "localhost/slath-runner-check";
+    // Not where a runner that works right now has its own copy.
+    let directory = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let files = engine::stage(directory.path(), helper).map_err(|e| e.to_string())?;
+    engine.make_empty_image(IMAGE).map_err(|e| e.to_string())?;
+    let task = Task {
+        id: format!("doctor-{}", std::process::id()),
+        trust: Trust::External,
+        job: Job {
+            id: "doctor".to_owned(),
+            name: "doctor".to_owned(),
+            container: None,
+            services: Vec::new(),
+            env: Vec::new(),
+            outputs: Vec::new(),
+            steps: Vec::new(),
+        },
+        contexts: BTreeMap::new(),
+        secrets: BTreeMap::new(),
+        token: Secret::new("there-is-none"),
+        limits: slath_runner_protocol::Limits {
+            seconds: 60,
+            log_bytes: 1024 * 1024,
+            output_bytes: 0,
+            report_bytes: 1024 * 1024,
+        },
+        script_inputs: Vec::new(),
+    };
+    let way = Way::Containers {
+        engine: engine.clone(),
+        limits: limits.clone(),
+        files,
+        image: IMAGE.to_owned(),
+    };
+    let machine = Machine {
+        name: String::new(),
+        os: "",
+        arch: "",
+    };
+    let git = Git {
+        server: String::new(),
+        directory: directory.path().to_owned(),
+        ca_file: None,
+        keeps_copies: false,
+    };
+    let log = Arc::new(Mutex::new(Log::new(&task)));
+    let start = Instant::now();
+    let end = run(&task, &way, (&machine, &git), &log, &Stop::default());
+    let took = start.elapsed();
+    if let Err(e) = engine.remove_image(IMAGE) {
+        tracing::warn!("the empty image can't be removed: {e}");
+    }
+    match end.result {
+        JobResult::Success => Ok(took),
+        _ => Err(end.message.unwrap_or_default()),
+    }
 }
 
 struct One<'a> {

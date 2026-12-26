@@ -56,6 +56,13 @@ impl Git {
     }
 }
 
+/// What Git says about its version, which shows that it's there.
+pub fn version() -> Result<String, String> {
+    let output = Command::new("git").arg("--version").output();
+    let output = output.map_err(|e| format!("Git can't be started: {e}"))?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 /// Git for one job.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Run<'a> {
