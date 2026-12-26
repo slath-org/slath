@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           \n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at, t.states AS \"tries?\"\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           LEFT JOIN LATERAL (\n               SELECT array_agg(j.state ORDER BY j.run_attempt) AS states FROM ci_jobs j\n               WHERE j.run_id = r.id AND j.context = s.context AND j.replaced_in IS NOT NULL\n           ) t ON true\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -158,6 +158,12 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "tries?",
+        "type_info": "TextArray",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -182,8 +188,9 @@
       null,
       null,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "235c8f1134a980e748e8f200eb742d5b2c94aa74457f0b7828ff7b212305b2a9"
+  "hash": "85ebba90660417ed6d2a49a68692df9159c265de4e3cdf80e1df891697a1c1bc"
 }

@@ -26,7 +26,8 @@ pub struct Status {
     pub run: Option<StatusRun>,
     /// Whether a job was skipped although one it needs didn't succeed.
     pub after_failure: bool,
-
+    /// How its job ended in earlier attempts of the run, the first one first.
+    pub tries: Vec<String>,
     /// Whether the code of a CI job reported it, with the job's token.
     pub is_by_job: bool,
     /// The reporting user or bot.
@@ -304,13 +305,16 @@ pub async fn for_commit(
                   s.after_failure,
                   s.creator_kind = 'token' AS "is_by_job!",
                   CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,
-                  n.name::text AS reporter, s.origin, s.created_at
+                  n.name::text AS reporter, s.origin, s.created_at, t.states AS "tries?"
            FROM commit_statuses s
            LEFT JOIN users u
                ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
            LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run
-           
+           LEFT JOIN LATERAL (
+               SELECT array_agg(j.state ORDER BY j.run_attempt) AS states FROM ci_jobs j
+               WHERE j.run_id = r.id AND j.context = s.context AND j.replaced_in IS NOT NULL
+           ) t ON true
            WHERE s.repo_id = $1 AND s.commit_oid = $2
            ORDER BY s.created_at DESC, s.id DESC"#,
         repo.as_uuid(),
@@ -359,7 +363,7 @@ pub async fn for_commit(
                 job: r.ci_job,
             }),
             after_failure: r.after_failure,
-
+            tries: r.tries.unwrap_or_default(),
             is_by_job: r.is_by_job,
             reporter_id: r.reporter_id.map(UserId::from_uuid),
             reporter: r.reporter,

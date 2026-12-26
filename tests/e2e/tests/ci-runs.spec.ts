@@ -267,3 +267,16 @@ test("conf_ci_24_people_run_a_run_again", async ({ page }, info) => {
   await expect(status).toHaveText("Cancelled");
   await expect(page.getByRole("button", { name: "Run again" })).toBeVisible();
 });
+
+test("conf_ci_24_a_check_says_how_often_it_was_tried", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/again/merge-requests/1");
+  // In the list of checks, and where people decide about the change.
+  await expect(page.getByText("Passed on attempt 2")).toBeVisible();
+  const later = page.locator(".requirement", { hasText: "Passed only when run again" });
+  await expect(later.locator(".tries")).toContainText("Attempts: Failed, Succeeded");
+  await expect(later.locator(".tries svg")).toHaveCount(2);
+  await expectAccessible(page);
+  await tapOrClick(page, later.getByRole("link", { name: "ci/Checks/test" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("test attempt 2");
+});

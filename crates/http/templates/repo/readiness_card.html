@@ -66,7 +66,7 @@
     </div>
     {%- endif %}
   </div>
-  {%- if !h.card.rows.is_empty() || !h.card.skipped.is_empty() %}
+  {%- if !h.card.rows.is_empty() || !h.card.skipped.is_empty() || !h.card.passed_later.is_empty() %}
   <ul class="requirements">
   {%- for r in h.card.rows %}
     {%- if h.card.own_row(r) %}
@@ -122,6 +122,10 @@
         </ul>
       </details>
     </li>
+  {%- endif %}
+  {%- if !h.card.passed_later.is_empty() %}
+    <li class="requirement tone-unknown">{% call m::icon(ctx, "refresh-cw") %}{% endcall %}<span>Passed only when run again:
+    {%- for s in h.card.passed_later %} {% if let Some(j) = s.job %}<a href="{{ j }}">{{ s.context }}</a>{% else %}{{ s.context }}{% endif %} {% call l::tries(ctx, s.tries) %}{% endcall %}{% endfor %}</span></li>
   {%- endif %}
   {%- if !h.card.skipped.is_empty() %}
     <li class="requirement tone-skipped">

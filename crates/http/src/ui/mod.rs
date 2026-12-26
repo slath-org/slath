@@ -491,6 +491,7 @@ impl Who {
 }
 
 /// A commit status as pages show it, with its reporter.
+#[derive(Clone)]
 pub struct StatusRow {
     pub context: String,
     /// `pending`, `success`, `failure`, `error`, `skipped`, or `neutral`.
@@ -499,6 +500,8 @@ pub struct StatusRow {
     pub tone: &'static str,
     pub reporter: Who,
     pub description: Option<String>,
+    /// How its job ended in each attempt of the run, if there were several.
+    pub tries: Vec<ci_runs::StateView>,
     /// The page of the job of Slath's own CI that reported it.
     pub job: Option<String>,
     pub url: Option<String>,
@@ -534,6 +537,11 @@ impl StatusRow {
         (skipped > 0).then(|| format!("Skipped ({skipped})"))
     }
 
+    /// Whether it passed only when its job ran again.
+    pub fn passed_later(&self) -> bool {
+        self.state == "success" && !self.tries.is_empty()
+    }
+
     /// Statuses of a commit of the repository.
     pub fn all(repo: &slath_db::repos::Repo, list: Vec<slath_db::statuses::Status>) -> Vec<Self> {
         let base = format!("/{}/{}", repo.namespace, repo.name);
@@ -541,7 +549,11 @@ impl StatusRow {
     }
 
     fn new(s: slath_db::statuses::Status, base: &str) -> Self {
+        let now = (!s.tries.is_empty()).then_some(&s.state);
         Self {
+            tries: (s.tries.iter().chain(now))
+                .map(|state| ci_runs::state_view(state))
+                .collect(),
             tone: match s.state.as_str() {
                 "success" => "done",
                 "pending" => "waiting",

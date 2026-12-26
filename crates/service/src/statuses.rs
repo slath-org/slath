@@ -854,6 +854,7 @@ mod tests {
             ci_event: event.map(str::to_owned),
             run: None,
             after_failure: false,
+            tries: Vec::new(),
             is_by_job: false,
             reporter_id: event.is_none().then(UserId::new),
             reporter: event.is_none().then(|| "bob".to_owned()),

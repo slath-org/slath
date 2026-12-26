@@ -1677,6 +1677,9 @@ struct Card {
     /// Required checks that don't apply here, each with why: one folded
     /// row, so a monorepo's many checks don't crowd the card.
     skipped: Vec<String>,
+    /// Checks that passed only when they ran again: a fact that blocks
+    /// nothing.
+    passed_later: Vec<super::StatusRow>,
     /// Whom it waits on, oldest first (Weave: WaitChip).
     waiting: Vec<WaitChip>,
     /// The review tiers of the protection, the most demanding first, and
@@ -1919,6 +1922,7 @@ fn card(
         owner_areas: owner_areas.clone(),
         skipped: skipped.clone(),
         waiting: Vec::new(),
+        passed_later: Vec::new(),
         tier_ladder: tier_ladder.clone(),
     };
     match m.state.as_str() {
@@ -2022,6 +2026,7 @@ fn card(
         owner_areas,
         skipped,
         waiting: Vec::new(),
+        passed_later: Vec::new(),
         tier_ladder,
     }
 }
@@ -2947,6 +2952,11 @@ async fn mr_page_showing(
             });
     let statuses = state.services.mr_statuses(&m).await?;
     let statuses = super::StatusRow::all(&a.repo, statuses);
+    h.card.passed_later = statuses
+        .iter()
+        .filter(|s| s.passed_later())
+        .cloned()
+        .collect();
     let plan = super::work_orders::plan_panel(state, &a, &m, &statuses).await?;
     let status = if errors.is_empty() {
         StatusCode::OK
@@ -5671,6 +5681,7 @@ mod tests {
             owner_areas: Vec::new(),
             skipped: Vec::new(),
             waiting: Vec::new(),
+            passed_later: Vec::new(),
             tier_ladder: Vec::new(),
         }
     }

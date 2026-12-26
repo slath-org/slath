@@ -22,6 +22,8 @@
 
 {#- A check of a commit in a `plain-list`: its state, who reported it, and
     when; the name leads to the job of Slath's own CI. -#}
+{#- How something ended each time it was tried, the first time first. -#}
+{%- macro tries(ctx, states) %}<span class="tries"><span class="visually-hidden">Attempts:{% for s in states.iter() %} {{ s.word }}{% if !loop.last %},{% endif %}{% endfor %}</span>{% for s in states.iter() %}<span class="tone-{{ s.tone }}" aria-hidden="true">{% call m::icon(ctx, s.icon) %}{% endcall %}</span>{% endfor %}</span>{% endmacro -%}
 {%- macro check_row(ctx, st) %}
-  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<span><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}</span></span></li>
+  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<span><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if !st.tries.is_empty() %} {% call tries(ctx, st.tries) %}{% endcall %}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}</span></span></li>
 {%- endmacro -%}

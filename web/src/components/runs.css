@@ -21,6 +21,17 @@
   color: var(--text-secondary);
 }
 
+/* How something ended each time it was tried. */
+.tries {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+.tries > [aria-hidden] {
+  display: inline-flex;
+}
+
 /* All rows share their columns: state, name, bar, and how long. */
 .run-rows {
   display: grid;

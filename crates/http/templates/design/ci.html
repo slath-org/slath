@@ -40,6 +40,22 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("tries", "Attempts", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>That something passed only when it was tried again, and how it ended each time.</dd>
+  <dt>Markup</dt><dd><code>.tries</code> with the words for screen readers and an icon in its tone for each attempt, the first one first. Where people choose an attempt, tabs with the same icons.</dd>
+  <dt>Accessibility</dt><dd>The icons have different shapes, and hidden words say the same.</dd>
+  <dt>Not for</dt><dd>Something that was tried once.</dd>
+</dl>
+{%- call cat::example("The attempts of a run, and a check that passed on the third.") %}
+{%- call m::tabs("Example of attempts") %}
+<li><a class="tone-blocking" href="#tries">{% call m::icon(ctx, "circle-x") %}{% endcall %}<span><span class="visually-hidden">Failed: </span>Attempt 1</span></a></li>
+<li><a class="tone-done" href="#tries" aria-current="page">{% call m::icon(ctx, "circle-check") %}{% endcall %}<span><span class="visually-hidden">Succeeded: </span>Attempt 2</span></a></li>
+{%- endcall %}
+<p>ci/Checks/test <span class="tries"><span class="visually-hidden">Attempts: Failed, Failed, Succeeded</span><span class="tone-blocking" aria-hidden="true">{% call m::icon(ctx, "circle-x") %}{% endcall %}</span><span class="tone-blocking" aria-hidden="true">{% call m::icon(ctx, "circle-x") %}{% endcall %}</span><span class="tone-done" aria-hidden="true">{% call m::icon(ctx, "circle-check") %}{% endcall %}</span></span></p>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("job-graph", "Job graph", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Which job of a run waits for which, with the state of each. Only where a job needs another one; otherwise the run rows say all there is.</dd>
