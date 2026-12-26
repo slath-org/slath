@@ -8,7 +8,7 @@
 //! thread.
 
 use argon2::password_hash::phc::PasswordHash;
-use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use argon2::password_hash::{Error, PasswordHasher, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use slath_core::Secret;
 use unicode_normalization::UnicodeNormalization;
@@ -28,8 +28,8 @@ pub enum PolicyError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("password hashing failed")]
-pub struct HashError;
+#[error("hashing a password failed: {0}")]
+pub struct HashError(Error);
 
 fn argon2() -> Argon2<'static> {
     // The defaults are the OWASP minimum: m=19456 KiB, t=2, p=1.
@@ -68,29 +68,39 @@ pub fn hash(password: &Secret<String>) -> Result<String, HashError> {
     argon2()
         .hash_password(password.expose().as_bytes())
         .map(|h| h.to_string())
-        .map_err(|_| HashError)
+        .map_err(HashError)
 }
 
-/// Verifies a password against a stored PHC string. Malformed hashes never verify.
-#[must_use]
-pub fn verify(password: &Secret<String>, phc: &str) -> bool {
+/// Verifies a password against a stored PHC string. Malformed hashes never
+/// verify. An error means that it couldn't be checked, for example without
+/// enough memory, and says nothing about the password.
+pub fn verify(password: &Secret<String>, phc: &str) -> Result<bool, HashError> {
     let Ok(parsed) = PasswordHash::new(phc) else {
-        return false;
+        return Ok(false);
     };
-    argon2()
-        .verify_password(password.expose().as_bytes(), &parsed)
-        .is_ok()
+    is_right(argon2().verify_password(password.expose().as_bytes(), &parsed))
+}
+
+fn is_right(checked: Result<(), Error>) -> Result<bool, HashError> {
+    match checked {
+        Ok(()) => Ok(true),
+        Err(e @ (Error::OutOfMemory | Error::Internal | Error::Crypto)) => Err(HashError(e)),
+        Err(_) => Ok(false),
+    }
 }
 
 /// Spends the same effort as [`verify`] for an account that doesn't exist,
 /// so response times don't reveal whether a username exists.
-pub fn verify_dummy(password: &Secret<String>) {
-    static DUMMY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    if let Some(h) =
-        DUMMY.get_or_init(|| hash(&Secret::new("dummy password for timing".to_owned())).ok())
-    {
-        let _ = verify(password, h);
-    }
+pub fn verify_dummy(password: &Secret<String>) -> Result<(), HashError> {
+    static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let dummy = match DUMMY.get() {
+        Some(dummy) => dummy,
+        None => {
+            let new = hash(&Secret::new("dummy password for timing".to_owned()))?;
+            DUMMY.get_or_init(|| new)
+        }
+    };
+    verify(password, dummy).map(|_| ())
 }
 
 /// True if `phc` wasn't made with the current algorithm and parameters.
@@ -120,9 +130,9 @@ mod tests {
     fn hash_format_and_verification() {
         let h = hash(&s("correct horse battery")).unwrap();
         assert!(h.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"), "{h}");
-        assert!(verify(&s("correct horse battery"), &h));
-        assert!(!verify(&s("correct horse batterY"), &h));
-        assert!(!verify(&s("x"), "not a hash"));
+        assert!(verify(&s("correct horse battery"), &h).unwrap());
+        assert!(!verify(&s("correct horse batterY"), &h).unwrap());
+        assert!(!verify(&s("x"), "not a hash").unwrap());
         assert!(!needs_rehash(&h));
         let weak = h.replace("m=19456", "m=4096");
         assert!(needs_rehash(&weak));
@@ -160,6 +170,16 @@ mod tests {
         let decomposed = normalize("cafe\u{301} au lait!!");
         assert_eq!(composed.expose(), decomposed.expose());
         let h = hash(&composed).unwrap();
-        assert!(verify(&decomposed, &h));
+        assert!(verify(&decomposed, &h).unwrap());
+    }
+
+    #[test]
+    fn a_check_that_fails_is_no_wrong_password() {
+        assert!(is_right(Ok(())).unwrap());
+        assert!(!is_right(Err(Error::PasswordInvalid)).unwrap());
+        assert!(!is_right(Err(Error::Algorithm)).unwrap());
+        let e = is_right(Err(Error::OutOfMemory)).unwrap_err().to_string();
+        assert!(e.contains("memory"), "{e}");
+        verify_dummy(&s("x")).unwrap();
     }
 }

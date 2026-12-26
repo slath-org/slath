@@ -283,17 +283,16 @@ impl Services {
             .await
             .map_err(|e| LoginError::Internal(e.to_string()))?;
         let pw = password::normalize(pw.expose());
-        let ok = tokio::task::spawn_blocking(move || match phc {
-            Some(h) => password::verify(&pw, &h),
-            None => {
-                password::verify_dummy(&pw);
-                false
+        match crate::accounts::check_password(pw, phc).await {
+            Ok(true) => {}
+            Ok(false) => return Err(LoginError::Invalid),
+            Err(e) => {
+                attempt
+                    .take_back(&self.pool)
+                    .await
+                    .map_err(LoginError::from_db)?;
+                return Err(e);
             }
-        })
-        .await
-        .map_err(|e| LoginError::Internal(e.to_string()))?;
-        if !ok {
-            return Err(LoginError::Invalid);
         }
         // Users with a second factor confirm it too.
         let user = session.user_id();

@@ -55,6 +55,22 @@ pub(crate) async fn hash_password(p: Secret<String>) -> Result<String> {
         .map_err(ServiceError::internal)
 }
 
+/// Whether a password is right. Without one to compare it with, it takes as
+/// long and is wrong.
+pub(crate) async fn check_password(
+    given: Secret<String>,
+    hash: Option<String>,
+) -> std::result::Result<bool, LoginError> {
+    let checked = tokio::task::spawn_blocking(move || match hash {
+        Some(hash) => password::verify(&given, &hash),
+        None => password::verify_dummy(&given).map(|()| false),
+    });
+    let checked = checked.await.map_err(|e| e.to_string());
+    checked
+        .and_then(|checked| checked.map_err(|e| e.to_string()))
+        .map_err(LoginError::Internal)
+}
+
 /// A validated new account, with its password hashed.
 pub(crate) struct CheckedAccount {
     pub name: NamespaceName,
@@ -219,31 +235,22 @@ impl Services {
         let record = slath_db::users::find_for_login(&self.pool, username.trim())
             .await
             .map_err(LoginError::from_db)?;
-        let (ok, record) = match record {
-            Some(r) => {
-                let phc = r.password_hash.clone();
-                let pw2 = Secret::new(pw.expose().clone());
-                let ok = tokio::task::spawn_blocking(move || match phc {
-                    Some(h) => password::verify(&pw2, &h),
-                    None => {
-                        password::verify_dummy(&pw2);
-                        false
-                    }
-                })
-                .await
-                .map_err(|e| LoginError::Internal(e.to_string()))?;
-                let usable = r.user.kind == UserKind::Human && r.user.state == UserState::Active;
-                (ok && usable, Some(r))
-            }
-            None => {
-                let pw2 = Secret::new(pw.expose().clone());
-                tokio::task::spawn_blocking(move || password::verify_dummy(&pw2))
+        let hash = record.as_ref().and_then(|r| r.password_hash.clone());
+        let ok = match check_password(Secret::new(pw.expose().clone()), hash).await {
+            Ok(ok) => ok,
+            Err(e) => {
+                // Nobody has guessed.
+                attempt
+                    .take_back(&self.pool)
                     .await
-                    .map_err(|e| LoginError::Internal(e.to_string()))?;
-                (false, None)
+                    .map_err(LoginError::from_db)?;
+                return Err(e);
             }
         };
-        let Some(record) = record.filter(|_| ok) else {
+        let usable = |r: &slath_db::users::LoginRecord| {
+            r.user.kind == UserKind::Human && r.user.state == UserState::Active
+        };
+        let Some(record) = record.filter(|r| ok && usable(r)) else {
             // Aggregated: the first failure of a window and reaching the throttle.
             let n = attempt.count;
             if n == 1 || i64::from(n) == i64::from(limits.login_failures_per_account) {

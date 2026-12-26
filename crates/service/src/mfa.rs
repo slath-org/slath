@@ -288,12 +288,15 @@ impl Services {
         let candidates = slath_db::mfa::unused_recovery_codes(&self.pool, user).await?;
         let found = tokio::task::spawn_blocking(move || {
             let code = Secret::new(code);
-            candidates
-                .into_iter()
-                .find(|(_, h)| password::verify(&code, h))
-                .map(|(id, _)| id)
+            for (id, hash) in candidates {
+                if password::verify(&code, &hash)? {
+                    return Ok(Some(id));
+                }
+            }
+            Ok::<_, password::HashError>(None)
         })
         .await
+        .map_err(ServiceError::internal)?
         .map_err(ServiceError::internal)?;
         match found {
             Some(id) if slath_db::mfa::use_recovery_code(&self.pool, id).await? => {

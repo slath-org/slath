@@ -25,6 +25,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - A fork that's locked because its owner can't read the original anymore no longer shows up in lists and searches; its pages were hidden already.
+- When the server can't check a password, for example for lack of memory, it says so instead of calling the password wrong.
 - Checkboxes and radio buttons in forms line up with their labels.
 - Merge when ready merges only the commit you saw when you turned it on; one that someone pushed at the same moment could be merged, too.
 - Imports leave out branches named `mr/…`: Slath uses these names for merge requests, which could overwrite an imported branch unnoticed.
