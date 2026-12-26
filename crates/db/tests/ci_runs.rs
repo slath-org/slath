@@ -43,7 +43,7 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
         triggered_at: OffsetDateTime::UNIX_EPOCH,
         actor_id: None,
         mr: None,
-        trust: "external",
+        vouched_by: None,
         approval: None,
         contexts,
         state: "running",

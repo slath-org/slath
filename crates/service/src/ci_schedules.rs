@@ -154,7 +154,7 @@ impl Services {
             return Ok(());
         };
         let source = (repo.id, name.as_bytes());
-        let trust = self.trust_of_head(repo, source, commit.as_str()).await?;
+        let vouched_by = self.vouchers_of_head(repo, source, commit.as_str()).await?;
         let server = self.web_base();
         let id = repo.id.to_string();
         let github = Scheduled {
@@ -181,7 +181,7 @@ impl Services {
             at,
             actor: None,
             mr: None,
-            trust,
+            vouched_by,
             is_by_known_author: false,
             github,
             inputs: Object::default(),

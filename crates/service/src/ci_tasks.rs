@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use slath_auth::token::{self, CredentialKind};
 use slath_core::authz::{Scope, Subject};
+use slath_core::ids::RunId;
 use slath_db::ci_tasks::{self as db, Assigned, TokenJob};
 use slath_db::runners::Runner;
 use slath_runner_protocol::{Limits, NextTask, Offer, Secret, Task, Trust};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::settings::{Access, Permissions};
+use sqlx::postgres::PgTransaction;
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
@@ -27,6 +29,8 @@ const LOOK: Duration = Duration::from_secs(10);
 
 /// The longest it waits after looking in vain before it looks again.
 const LONGEST_REST: Duration = Duration::from_secs(1);
+
+const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start.";
 
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
@@ -98,25 +102,61 @@ impl Services {
         job.map(as_subject).ok_or(ServiceError::NotFound)
     }
 
-    async fn assign(&self, runner: &Runner) -> Result<Option<Task>> {
+    /// The next job for the runner. The transaction keeps other runners from
+    /// getting one.
+    async fn pick(&self, runner: &Runner) -> Result<Option<(PgTransaction<'static>, Uuid)>> {
         let most = i64::from(self.config.ci.max_concurrent_per_repo);
-        // Mostly there's nothing, and then no other runner has to wait.
-        if db::next_job(&self.pool, runner.id, most).await?.is_none() {
-            return Ok(None);
+        let mut trusted: Vec<RunId> = Vec::new();
+        loop {
+            // Mostly there's nothing, and then no other runner has to wait.
+            let Some(next) = db::next_job(&self.pool, runner.id, most).await? else {
+                return Ok(None);
+            };
+            // This takes more connections, so not while others wait for the
+            // lock with theirs.
+            if next.is_trusted && !trusted.contains(&next.run_id) {
+                if !self.is_still_trusted(next.run_id).await? {
+                    self.refuse_jobs(next.run_id).await?;
+                    continue;
+                }
+                trusted.push(next.run_id);
+            }
+            let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+            db::lock_assignment(&mut *tx).await?;
+            match db::next_job(&mut *tx, runner.id, most).await? {
+                None => return Ok(None),
+                Some(next) if !next.is_trusted || trusted.contains(&next.run_id) => {
+                    return Ok(Some((tx, next.id)));
+                }
+                // Another runner was faster, and this is a job of a run that
+                // hasn't been looked at.
+                Some(_) => tx.rollback().await.map_err(ServiceError::internal)?,
+            }
         }
+    }
+
+    /// Ends the jobs of a run that wait for a runner, since it isn't trusted
+    /// anymore. Everyone who can read the run sees the reason, so it doesn't
+    /// say who has left.
+    async fn refuse_jobs(&self, run: RunId) -> Result<()> {
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        slath_db::ci_runs::lock(&mut tx, run).await?;
+        db::refuse(&mut *tx, run, NOT_TRUSTED).await?;
+        continue_later(&mut tx, run).await?;
+        tx.commit().await.map_err(ServiceError::internal)
+    }
+
+    async fn assign(&self, runner: &Runner) -> Result<Option<Task>> {
         let task = Uuid::now_v7();
         let token =
             token::new_credential(CredentialKind::JobToken).map_err(ServiceError::internal)?;
         let hash = token::storage_hash(token.expose());
-        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        db::lock_assignment(&mut *tx).await?;
-        let Some(job) = db::next_job(&mut *tx, runner.id, most).await? else {
+        let Some((mut tx, id)) = self.pick(runner).await? else {
             return Ok(None);
         };
-        if !db::assign(&mut *tx, job, runner.id, task, &hash).await? {
+        if !db::assign(&mut *tx, id, runner.id, task, &hash).await? {
             return Ok(None);
         }
-        let id = job;
         let job = db::assigned(&mut *tx, id).await?;
         let trust = match job.trust.as_str() {
             "trusted" => Trust::Trusted,

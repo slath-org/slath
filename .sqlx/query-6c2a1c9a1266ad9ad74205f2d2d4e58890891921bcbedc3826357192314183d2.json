@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT repo_id, vouched_by AS \"vouched_by!\" FROM workflow_runs\n           WHERE id = $1 AND vouched_by IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "vouched_by!",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "vouched_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "6c2a1c9a1266ad9ad74205f2d2d4e58890891921bcbedc3826357192314183d2"
+}

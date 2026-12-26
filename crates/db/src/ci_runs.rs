@@ -35,8 +35,8 @@ pub struct NewRun<'a> {
     pub actor_id: Option<UserId>,
     /// The merge request and its revision.
     pub mr: Option<(Uuid, i32)>,
-    /// `trusted` or `external`.
-    pub trust: &'a str,
+    /// On whose word it's trusted, or `None` if it's external.
+    pub vouched_by: Option<&'a [UserId]>,
     /// Of its commit, if it's external.
     pub approval: Option<Approval>,
     /// What expressions can read. Never secrets.
@@ -118,6 +118,14 @@ pub async fn insert(
 ) -> Result<Option<(RunId, i32)>, DbError> {
     let id = RunId::new();
     let approved_by = run.approval.and_then(|approval| approval.by);
+    let trust = if run.vouched_by.is_some() {
+        "trusted"
+    } else {
+        "external"
+    };
+    let vouched_by: Option<Vec<Uuid>> = run
+        .vouched_by
+        .map(|people| people.iter().map(|id| *id.as_uuid()).collect());
     let created = sqlx::query!(
         r#"WITH next AS (
              UPDATE repositories SET next_run_number = next_run_number + 1
@@ -127,9 +135,9 @@ pub async fn insert(
              RETURNING next_run_number - 1 AS number)
          INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,
-             state, error, triggered_at, approved_by, approved_at, finished_at)
+             state, error, triggered_at, approved_by, approved_at, finished_at, vouched_by)
          SELECT $1, $2, number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-             $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END
+             $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END, $20
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
          RETURNING number"#,
@@ -145,13 +153,14 @@ pub async fn insert(
         run.actor_id.as_ref().map(UserId::as_uuid),
         run.mr.map(|(id, _)| id),
         run.mr.map(|(_, revision)| revision),
-        run.trust,
+        trust,
         run.contexts,
         run.state,
         run.error,
         run.triggered_at,
         approved_by.as_ref().map(UserId::as_uuid),
-        run.approval.is_some()
+        run.approval.is_some(),
+        vouched_by.as_deref() as Option<&[Uuid]>
     )
     .fetch_optional(&mut *tx)
     .await?;

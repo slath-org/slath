@@ -39,6 +39,7 @@ mod ci_slath_runner;
 mod ci_tasks;
 mod ci_tokens;
 mod ci_values;
+mod ci_vouching;
 mod code_browser;
 mod conditional_checks;
 mod content_trust;

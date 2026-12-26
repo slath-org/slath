@@ -10,7 +10,6 @@ use slath_db::merge_requests::{MergeRequest, Revision};
 use crate::Services;
 use crate::ci_run_access::RunDetails;
 use crate::ci_runs::{Trigger, continue_later};
-use crate::ci_trust::Trust;
 use crate::error::{Result, ServiceError};
 
 impl Services {
@@ -53,7 +52,7 @@ impl Services {
 
     /// The approval that a new run of a commit already has.
     pub(crate) async fn approval_of(&self, trigger: &Trigger<'_>) -> Result<Option<Approval>> {
-        if trigger.trust == Trust::Trusted {
+        if !trigger.is_external() {
             return Ok(None);
         }
         if trigger.is_by_known_author {

@@ -35,7 +35,6 @@ use uuid::Uuid;
 
 use crate::Services;
 use crate::ci_job_groups::look_later;
-use crate::ci_trust::Trust;
 use crate::error::{Result, ServiceError};
 use crate::statuses::can_pass;
 
@@ -162,7 +161,7 @@ impl Services {
         db::note_workflows(&self.pool, repo.id).await?;
         let changed = self.changed_files(&repo, update, &commit, &files).await;
         let head = (repo.id, update.name.as_slice());
-        let trust = self.trust_of_head(&repo, head, &update.new).await?;
+        let vouched_by = self.vouchers_of_head(&repo, head, &update.new).await?;
         let actor = self.ci_actor(pusher).await?;
 
         let options = self.workflow_options();
@@ -223,7 +222,7 @@ impl Services {
             at: pushed_at,
             actor: pusher,
             mr: None,
-            trust,
+            vouched_by,
             is_by_known_author: false,
             github,
             inputs: Object::default(),
@@ -241,7 +240,7 @@ impl Services {
             }
             // Whoever changes when a check runs could spare themselves the
             // check. People who may write need an approval for such a change.
-            let is_excuse = start.is_changed && trigger.trust == Trust::External;
+            let is_excuse = start.is_changed && trigger.is_external();
             if let (Ok(workflow), false) = (start.workflow, is_excuse) {
                 left_out.push((start.name, workflow));
             }
@@ -283,7 +282,7 @@ impl Services {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
-        let (repo, is_external) = (trigger.repo.id, trigger.trust == Trust::External);
+        let (repo, is_external) = (trigger.repo.id, trigger.is_external());
         let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
         let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
         contexts.insert("vars".to_owned(), vars.collect::<Object>().into());
@@ -399,9 +398,9 @@ impl Services {
         let contexts = self.contexts_of_trigger(trigger).await?;
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let approval = self.approval_of(trigger).await?;
-        let state = match (&start.workflow, trigger.trust) {
+        let state = match (&start.workflow, trigger.is_external()) {
             (Err(_), _) => "error",
-            (Ok(_), Trust::External) if approval.is_none() => "awaiting_approval",
+            (Ok(_), true) if approval.is_none() => "awaiting_approval",
             (Ok(_), _) => "waiting",
         };
         let jobs = start.workflow.as_ref().map(|w| w.jobs.as_slice());
@@ -425,7 +424,7 @@ impl Services {
             triggered_at: trigger.at,
             actor_id: trigger.actor,
             mr: trigger.mr,
-            trust: trigger.trust.name(),
+            vouched_by: trigger.vouched_by.as_deref(),
             approval,
             contexts: &stored,
             state,
@@ -875,12 +874,20 @@ pub(crate) struct Trigger<'a> {
     pub actor: Option<UserId>,
     /// The merge request and its revision.
     pub mr: Option<(Uuid, i32)>,
-    pub trust: Trust,
+    /// On whose word it's trusted, or `None` if it's external.
+    pub vouched_by: Option<Vec<UserId>>,
     /// Whether the settings approve it, should it be external.
     pub is_by_known_author: bool,
     pub github: Object,
     /// Given by whoever started it by hand, typed.
     pub inputs: Object,
+}
+
+impl Trigger<'_> {
+    /// It gets no secrets, and someone has to approve it.
+    pub(crate) const fn is_external(&self) -> bool {
+        self.vouched_by.is_none()
+    }
 }
 
 /// Whether a workflow may depend on which files changed. Finding out costs

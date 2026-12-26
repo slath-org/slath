@@ -3,7 +3,7 @@
 //! Which runner gets which job, and what it reports about it.
 
 use serde_json::Value;
-use slath_core::ids::{RepoId, RunId, RunnerId};
+use slath_core::ids::{RepoId, RunId, RunnerId, UserId};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -28,6 +28,14 @@ pub async fn seen(
     Ok(())
 }
 
+/// A job that waits for a runner.
+#[derive(Debug, Clone, Copy)]
+pub struct NextJob {
+    pub id: Uuid,
+    pub run_id: RunId,
+    pub is_trusted: bool,
+}
+
 /// The job that's next for a runner, if there is one. Repositories take
 /// turns: one with fewer running jobs goes first, then the one that has
 /// waited the longest, and none has more than `most_per_repo`.
@@ -38,8 +46,8 @@ pub async fn next_job(
     exec: impl PgExecutor<'_>,
     runner: RunnerId,
     most_per_repo: i64,
-) -> Result<Option<Uuid>, DbError> {
-    Ok(sqlx::query_scalar!(
+) -> Result<Option<NextJob>, DbError> {
+    let next = sqlx::query!(
         r#"WITH RECURSIVE me AS (
              SELECT repo_id, org_id, labels, accepts_external AND mode = 'container' AS external
              FROM runners WHERE id = $1 AND NOT is_disabled
@@ -52,7 +60,7 @@ pub async fn next_job(
                  ORDER BY repo_id LIMIT 1
              ) following
          )
-         SELECT first.id AS "id!" FROM (
+         SELECT first.id AS "id!", first.run_id AS "run_id!", first.is_trusted AS "is_trusted!" FROM (
              SELECT q.repo_id, me.labels, me.external FROM me CROSS JOIN waiting q
              JOIN repositories r ON r.id = q.repo_id AND r.state = 'active'
              LEFT JOIN organizations o ON o.namespace_id = r.namespace_id
@@ -69,7 +77,7 @@ pub async fn next_job(
              ORDER BY busy.jobs, oldest.queued_at, q.repo_id OFFSET 0
          ) turn
          CROSS JOIN LATERAL (
-             SELECT j.id FROM ci_jobs j
+             SELECT j.id, j.run_id, j.trust = 'trusted' AS is_trusted FROM ci_jobs j
              WHERE j.repo_id = turn.repo_id AND j.state = 'queued'
                AND j.labels <@ turn.labels AND (j.trust = 'trusted' OR turn.external)
                AND NOT EXISTS (
@@ -85,7 +93,44 @@ pub async fn next_job(
         most_per_repo
     )
     .fetch_optional(exec)
-    .await?)
+    .await?;
+    Ok(next.map(|row| NextJob {
+        id: row.id,
+        run_id: RunId::from_uuid(row.run_id),
+        is_trusted: row.is_trusted,
+    }))
+}
+
+/// The repository of a run, and on whose word it's trusted. `None` if it
+/// isn't.
+pub async fn vouched_by(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+) -> Result<Option<(RepoId, Vec<UserId>)>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT repo_id, vouched_by AS "vouched_by!" FROM workflow_runs
+           WHERE id = $1 AND vouched_by IS NOT NULL"#,
+        run.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|r| {
+        let people = r.vouched_by.into_iter().map(UserId::from_uuid).collect();
+        (RepoId::from_uuid(r.repo_id), people)
+    }))
+}
+
+/// Ends the jobs of a run that no runner has taken yet, and says why.
+pub async fn refuse(exec: impl PgExecutor<'_>, run: RunId, why: &str) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_jobs SET state = 'error', message = $2, finished_at = now()
+         WHERE run_id = $1 AND state = 'queued'",
+        run.as_uuid(),
+        why
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
 }
 
 /// Lets nobody else assign jobs until the transaction ends. What's
