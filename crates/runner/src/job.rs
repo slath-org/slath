@@ -16,7 +16,7 @@ use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Job, Secret, Task, Trust};
 use slath_workflow::expr::Object;
 
-use crate::engine::{self, Engine, INSIDE, Limits};
+use crate::engine::{self, Engine, INSIDE, Limits, Staged};
 use crate::git::Git;
 use crate::log::Log;
 use crate::place::{self, Place};
@@ -33,8 +33,7 @@ pub enum Way {
     Containers {
         engine: Engine,
         limits: Limits,
-        /// From [`engine::stage`].
-        files: PathBuf,
+        files: Staged,
         /// For jobs that name none.
         image: String,
     },
@@ -133,10 +132,13 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     const IMAGE: &str = "localhost/slath-runner-check";
     // Not where a runner that works right now has its own copy.
     let directory = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let files = engine::stage(directory.path(), helper).map_err(|e| e.to_string())?;
+    let id = format!("doctor-{}", std::process::id());
+    let engine = &engine.of(&id).map_err(|e| e.to_string())?;
+    let files = engine.stage(directory.path(), helper, false);
+    let files = files.map_err(|e| e.to_string())?;
     engine.make_empty_image(IMAGE).map_err(|e| e.to_string())?;
     let task = Task {
-        id: format!("doctor-{}", std::process::id()),
+        id,
         trust: Trust::External,
         job: Job {
             id: "doctor".to_owned(),
@@ -180,8 +182,9 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     let end = run(&task, &way, (&machine, &git), &log, &Stop::default());
     way.clear(&task.id);
     let took = start.elapsed();
-    if let Err(e) = engine.remove_image(IMAGE) {
-        tracing::warn!("the empty image can't be removed: {e}");
+    let removed = engine.remove_image(IMAGE);
+    if let Err(e) = removed.and_then(|()| engine.remove_leftovers()) {
+        tracing::warn!("can't remove the images of this check: {e}");
     }
     match end.result {
         JobResult::Success => Ok(took),
@@ -203,7 +206,7 @@ impl One<'_> {
         &self,
         engine: &Engine,
         limits: &Limits,
-        files: &Path,
+        files: &Staged,
         image: &str,
     ) -> Result<End, Error> {
         let (id, job) = (&self.task.id, &self.task.job);

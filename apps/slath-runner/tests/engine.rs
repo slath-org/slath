@@ -8,12 +8,12 @@
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use slath_runner_lib::engine::{Engine, Kind, Limits, Until, stage};
+use slath_runner_lib::engine::{Engine, Kind, Limits, Until};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
@@ -36,6 +36,7 @@ const LIMITS: Limits = Limits {
 };
 
 static GOES_ON: AtomicBool = AtomicBool::new(false);
+static RUNS: AtomicU32 = AtomicU32::new(0);
 
 fn within(seconds: u64) -> Until<'static> {
     Until {
@@ -84,7 +85,9 @@ impl Runner {
     /// Makes the network and the job's container, and starts it.
     fn start(&self, task: &str) -> Job {
         let helper = std::env::var_os("SLATH_RUNNER_BIN").unwrap();
-        let files = stage(self.directory.path(), &PathBuf::from(helper)).unwrap();
+        let helper = PathBuf::from(helper);
+        let files = self.engine.stage(self.directory.path(), &helper, false);
+        let files = files.unwrap();
         self.engine.create_network(task).unwrap();
         self.engine.pull(SHELL, within(120)).unwrap();
         let container = Container {
@@ -143,8 +146,10 @@ impl Runner {
 
     /// Runs a whole job; returns its end and its log.
     fn run(&self, job: Value) -> (End, Vec<String>) {
+        // Tests run side by side.
+        let id = RUNS.fetch_add(1, Ordering::Relaxed);
         let task: Task = serde_json::from_value(json!({
-            "id": format!("w{}", std::process::id()), "trust": "external", "token": "x",
+            "id": format!("w{}-{id}", std::process::id()), "trust": "external", "token": "x",
             "secrets": {"KEY": "a-long-secret"}, "contexts": {"github": self.code()}, "job": job,
             "limits": {"seconds": 120, "log_bytes": 1_000_000, "output_bytes": 1000,
                 "report_bytes": 1_000_000},
@@ -158,7 +163,10 @@ impl Runner {
                 may_change_users: true,
                 ..LIMITS
             },
-            files: stage(self.directory.path(), &helper).unwrap(),
+            files: self
+                .engine
+                .stage(self.directory.path(), &helper, false)
+                .unwrap(),
             image: SHELL.to_owned(),
         };
         let machine = Machine {
@@ -241,11 +249,23 @@ fn is_isolated(kind: Kind) {
     let task = format!("a{}", std::process::id());
     let mut job = runner.start(&task);
     let name = format!("slath-{task}");
-    let format = "{{.HostConfig.Privileged}} {{len .Mounts}} {{.HostConfig.LogConfig.Type}} \
+    let format = "{{.HostConfig.Privileged}} {{.HostConfig.LogConfig.Type}} \
         {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.PidsLimit}} \
         {{len .HostConfig.Devices}} {{len .NetworkSettings.Networks}}";
     let settings = runner.says(&["inspect", "--format", format, &name]);
-    assert_eq!(settings, "false 0 none 536870912 536870912 200 0 1");
+    assert_eq!(settings, "false none 536870912 536870912 200 0 1");
+    // Podman puts the helper there as an image, and keeps what the job
+    // writes beside it with the container.
+    let format = "{{range .Mounts}}{{.Type}} {{.Destination}} {{.Source}}\n{{end}}";
+    let mounts = runner.says(&["inspect", "--format", format, &name]);
+    let id = runner.says(&["inspect", "--format", "{{.Id}}", &name]);
+    for mount in mounts.lines().filter(|line| !line.is_empty()) {
+        assert_eq!(kind, Kind::Podman, "{mount}");
+        let source = mount.strip_prefix("image /slath localhost/slath-runner:");
+        let changes = mount.strip_prefix("bind /slath ");
+        let is_own = changes.is_some_and(|path| path.contains(&format!("/{id}/")));
+        assert!(source.is_some() || is_own, "{mount}");
+    }
     let options = runner.says(&["inspect", "--format", "{{.HostConfig.SecurityOpt}}", &name]);
     assert_eq!(options, "[no-new-privileges]");
 
@@ -443,6 +463,40 @@ fn conf_ci_04_docker_keeps_nothing_of_a_killed_runner() {
     leaves_nothing(Kind::Docker);
 }
 
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_jobs_share_only_the_program() {
+    let runner = Runner::new(Kind::Podman);
+    let [first, second] = ["p", "q"].map(|name| format!("{name}{}", std::process::id()));
+    let mut job = runner.start(&first);
+    let (_, code) = job.run("cd /slath && rm slath-runner && echo x > slath-runner && echo y > y");
+    assert_eq!(code, Some(0));
+    let mut job = runner.start(&second);
+    let (lines, _) = job.run("ls /slath; test $(wc -c < /slath/slath-runner) -gt 2 && echo whole");
+    let expected = ["home", "slath-runner", "temp", "work", "whole"];
+    assert_eq!(lines, expected);
+
+    // Somebody cleans up the images while jobs run.
+    let id = runner.directory.path().file_name().unwrap();
+    let id = id.to_str().unwrap().trim_start_matches('.');
+    let image = format!("localhost/slath-runner:test-{id}");
+    let images = || runner.says(&["images", "--quiet", &image]);
+    assert_ne!(images(), "");
+    runner.says(&["image", "rm", &image]);
+    assert_eq!(images(), "");
+    for task in [&first, &second] {
+        runner.engine.remove(task).unwrap();
+        assert_eq!(runner.left(&format!("slath-{task}")), "");
+    }
+    let networks = runner.says(&["network", "ls", "--format", "{{.Name}}"]);
+    assert!(!networks.contains(&first), "{networks}");
+    let (end, log) = runner.run(json!({"id": "a", "name": "a", "steps": []}));
+    assert_eq!(end.result, JobResult::Success, "{end:?} {log:?}");
+    assert_ne!(images(), "");
+    runner.engine.remove_leftovers().unwrap();
+    assert_eq!(images(), "");
+}
+
 /// `slath-runner doctor` starts a container itself.
 fn doctor_agrees(kind: Kind) {
     let runner = Runner::new(kind);
@@ -467,8 +521,10 @@ fn doctor_agrees(kind: Kind) {
         "{said}"
     );
     assert_eq!(runner.left("slath-doctor"), "");
-    let images = runner.says(&["images", "--quiet", "localhost/slath-runner-check"]);
-    assert_eq!(images, "");
+    let images = runner.says(&["images", "--format", "{{.Repository}}:{{.Tag}}"]);
+    for left in ["localhost/slath-runner-check", "slath-runner:doctor-"] {
+        assert!(!images.contains(left), "{images}");
+    }
     // It made no directory for a runner that there isn't.
     assert!(!state.exists());
 }

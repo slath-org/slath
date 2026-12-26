@@ -7,7 +7,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread;
 
 use slath_runner_lib::config::{Config, Identity};
-use slath_runner_lib::engine::{Engine, Kind, stage};
+use slath_runner_lib::engine::{Engine, Kind};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::Way;
 use slath_runner_lib::steps::Machine;
@@ -43,14 +43,14 @@ pub fn run(config: &Path) -> Result<(), String> {
     let identity = Identity::read(&config.state_dir).map_err(|e| e.to_string())?;
     let identity =
         identity.ok_or("this machine isn't a runner yet; run `slath-runner register`")?;
-    let server = connect(&config, &identity.server)?.with_credential(identity.credential);
+    let server = connect(&config, &identity.server)?.with_credential(identity.credential.clone());
     let helper = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let way = match identity.mode {
         Mode::Host => Way::Host {
             directory: config.state_dir.join("jobs"),
             helper,
         },
-        Mode::Container => containers(&config, &identity.runner, &helper)?,
+        Mode::Container => containers(&config, &identity, &helper)?,
     };
     let runner = Runner {
         server,
@@ -85,10 +85,10 @@ pub fn run(config: &Path) -> Result<(), String> {
     result
 }
 
-fn containers(config: &Config, runner: &str, helper: &Path) -> Result<Way, String> {
-    let (engine, version) = find_engine(config, runner)?;
+fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way, String> {
+    let (engine, version) = find_engine(config, &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
-    let files = stage(&config.state_dir, helper);
+    let files = engine.stage(&config.state_dir, helper, identity.ephemeral);
     Ok(Way::Containers {
         engine,
         limits: config.limits(),

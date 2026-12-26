@@ -30,8 +30,8 @@ const MOST_ENV: u64 = 1024 * 1024;
 
 pub type SharedLog = Arc<Mutex<Log>>;
 
-pub fn lock(log: &Mutex<Log>) -> MutexGuard<'_, Log> {
-    log.lock().unwrap_or_else(PoisonError::into_inner)
+pub fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// What the server or the machine's owner wants of a running job.

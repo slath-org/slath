@@ -16,6 +16,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,7 @@ use slath_runner_protocol::{Container, Health, Service};
 use slath_workflow::image::full_name;
 
 use crate::state::Pairs;
+use crate::steps::lock;
 
 /// Where a container has the helper, the workspace, and the home directory.
 pub const INSIDE: &str = "/slath";
@@ -37,6 +39,13 @@ const TASK: &str = "org.slath.task";
 const MOST_OUTPUT: u64 = 1024 * 1024;
 
 const LOOK: Duration = Duration::from_millis(10);
+
+/// The helper's name in [`INSIDE`].
+const HELPER: &str = "slath-runner";
+
+/// Of tar archives.
+const BLOCK: usize = 512;
+const END_OF_ARCHIVE: usize = 2 * BLOCK;
 
 /// For calls that only take long if something is wrong.
 const SOON: Duration = Duration::from_secs(60);
@@ -96,6 +105,16 @@ pub struct Until<'a> {
     pub cancelled: &'a AtomicBool,
 }
 
+/// What each job's container gets, from [`Engine::stage`]: the helper, in a
+/// directory where every user may make more.
+#[derive(Debug, Clone)]
+pub struct Staged {
+    directory: PathBuf,
+    /// The name of an image with the same, if containers can share one.
+    /// It's locked while it's made.
+    image: Option<Arc<Mutex<String>>>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Engine {
     pub kind: Kind,
@@ -113,6 +132,11 @@ impl Engine {
             program,
             runner: checked(runner)?.to_owned(),
         })
+    }
+
+    /// The same engine, but for a runner of its own.
+    pub(crate) fn of(&self, runner: &str) -> Result<Self, Error> {
+        Self::new(self.kind, self.program.clone(), runner)
     }
 
     /// The engine's version, which also shows that it works.
@@ -148,11 +172,19 @@ impl Engine {
 
     /// Makes an image with nothing in it, without asking any registry.
     pub(crate) fn make_empty_image(&self, image: &str) -> Result<(), Error> {
-        // What an archive without files looks like.
-        let archive = [0; 1024];
+        self.import(image, &[0; END_OF_ARCHIVE])
+    }
+
+    /// Makes an image from a tar archive.
+    fn import(&self, image: &str, archive: &[u8]) -> Result<(), Error> {
         let cancelled = AtomicBool::new(false);
-        self.call(["import", "-", &whole(image)?], &archive, soon(&cancelled))?;
+        self.call(["import", "-", &whole(image)?], archive, soon(&cancelled))?;
         Ok(())
+    }
+
+    fn has_image(&self, image: &str) -> bool {
+        self.soon(["image", "inspect", "--format", "{{.Id}}", image])
+            .is_ok()
     }
 
     pub(crate) fn remove_image(&self, image: &str) -> Result<(), Error> {
@@ -173,36 +205,96 @@ impl Engine {
     /// fetched.
     pub fn pull(&self, image: &str, until: Until<'_>) -> Result<bool, Error> {
         let image = whole(image)?;
-        if self
-            .soon(["image", "inspect", "--format", "{{.Id}}", &image])
-            .is_ok()
-        {
+        if self.has_image(&image) {
             return Ok(false);
         }
         self.call(["pull", "--quiet", &image], &[], until)?;
         Ok(true)
     }
 
-    /// Makes the container for the steps of a job. `files` comes from
-    /// [`stage`]. The job's own variables aren't in it: the helper gets
-    /// them for each step.
+    /// Prepares what goes into each job's container, once per start of the
+    /// runner. With `is_for_one`, there's only one job, for which an image
+    /// isn't worth the time.
+    pub fn stage(
+        &self,
+        in_directory: &Path,
+        helper: &Path,
+        is_for_one: bool,
+    ) -> Result<Staged, Error> {
+        let directory = in_directory.join(INSIDE.trim_start_matches('/'));
+        let mode = std::fs::Permissions::from_mode;
+        std::fs::create_dir_all(&directory)?;
+        // An image may have a user of its own, whose helper makes
+        // directories there but can't replace the program. Docker would
+        // leave directories made here to a user of this machine, and Git
+        // refuses to work in one that belongs to somebody else.
+        std::fs::set_permissions(&directory, mode(0o1777))?;
+        // Another name first, since a copy that runs can't be written to.
+        let (new, to) = (directory.join("new"), directory.join(HELPER));
+        std::fs::copy(helper, &new)?;
+        std::fs::set_permissions(&new, mode(0o755))?;
+        std::fs::rename(new, to)?;
+        // Podman takes half a second to copy into a container, but none to
+        // put an image there. Each container has changes of its own, which
+        // only this way of storing them can keep apart.
+        let shares = self.kind == Kind::Podman
+            && !is_for_one
+            && self.soon(["info", "--format", "{{.Store.GraphDriverName}}"])? == "overlay";
+        Ok(Staged {
+            directory,
+            image: shares.then(|| Arc::new(Mutex::new(self.own_image()))),
+        })
+    }
+
+    fn own_image(&self) -> String {
+        format!("localhost/slath-runner:{}", self.runner)
+    }
+
+    /// The image to put into containers. It's made for the first job, and
+    /// again if somebody has cleaned up. Without one, the files are copied.
+    fn shared(&self, files: &Staged) -> Option<String> {
+        let image = lock(files.image.as_ref()?);
+        if !self.has_image(&image) {
+            let helper = std::fs::read(files.directory.join(HELPER));
+            let made = helper.map_err(Error::from);
+            if let Err(e) = made.and_then(|helper| self.import(&image, &archive(&helper))) {
+                tracing::warn!("can't make the image {image}: {e}");
+                return None;
+            }
+        }
+        Some(image.clone())
+    }
+
+    /// Makes the container for the steps of a job. The job's own variables
+    /// aren't in it: the helper gets them for each step.
     pub fn create_job(
         &self,
         task: &str,
         container: &Container,
         limits: &Limits,
-        files: &Path,
+        files: &Staged,
     ) -> Result<String, Error> {
         let name = name(task);
         let image = whole(&container.image)?;
         let mut arguments = self.create(task, &name, limits)?;
+        let shared = self.shared(files);
+        if let Some(shared) = &shared {
+            let mount = format!("--mount=type=image,source={shared},destination={INSIDE},rw=true");
+            arguments.push(mount.into());
+        }
         // The engine keeps no log of what the helper says.
         arguments.extend(["--interactive", "--log-driver", "none"].map(OsString::from));
-        let helper = format!("{INSIDE}/slath-runner");
+        let helper = format!("{INSIDE}/{HELPER}");
         arguments.extend(["--entrypoint", &helper, "--", &image, "inside"].map(OsString::from));
         self.soon(arguments)?;
-        let to = format!("{name}:/");
-        self.soon([OsStr::new("cp"), files.as_os_str(), OsStr::new(&to)])?;
+        if shared.is_none() {
+            let to = format!("{name}:/");
+            self.soon([
+                OsStr::new("cp"),
+                files.directory.as_os_str(),
+                OsStr::new(&to),
+            ])?;
+        }
         Ok(name)
     }
 
@@ -306,14 +398,21 @@ impl Engine {
     /// Removes everything of this runner's tasks, for the time before the
     /// first one. After a crash, something can be left.
     pub fn remove_leftovers(&self) -> Result<(), Error> {
-        self.remove_all(&format!("--label={RUNNER}={}", self.runner))
+        self.remove_all(&format!("--label={RUNNER}={}", self.runner))?;
+        // It may be from an older version.
+        let image = self.own_image();
+        if self.kind == Kind::Podman && self.has_image(&image) {
+            self.remove_image(&image)?;
+        }
+        Ok(())
     }
 
     fn remove_all(&self, label: &str) -> Result<(), Error> {
         let filter = label.replacen("--label=", "--filter=label=", 1);
         // Both labels have to fit, whichever is asked for.
         let own = format!("--filter=label={RUNNER}={}", self.runner);
-        let containers = self.soon(["ps", "--all", "--quiet", &own, &filter])?;
+        let list = || self.soon(["ps", "--all", "--quiet", &own, &filter]);
+        let containers = list()?;
         let mut arguments = vec!["rm", "--force", "--volumes"];
         if self.kind == Kind::Podman {
             // It would first ask them to stop, and wait.
@@ -321,8 +420,13 @@ impl Engine {
         }
         let count = arguments.len();
         arguments.extend(containers.lines());
-        if arguments.len() > count {
-            self.soon(arguments)?;
+        if arguments.len() > count
+            && let Err(e) = self.soon(arguments)
+            // Podman complains if somebody has removed an image that was in
+            // a container, but it does remove the container.
+            && !list()?.is_empty()
+        {
+            return Err(e);
         }
         let networks = self.soon(["network", "ls", "--quiet", &own, &filter])?;
         let mut arguments = vec!["network", "rm"];
@@ -455,23 +559,31 @@ pub(crate) fn output(
     })
 }
 
-/// Makes the directory that goes into each job's container, once per start
-/// of the runner. Returns what [`Engine::create_job`] needs.
-pub fn stage(in_directory: &Path, helper: &Path) -> io::Result<PathBuf> {
-    let directory = in_directory.join(INSIDE.trim_start_matches('/'));
-    let mode = std::fs::Permissions::from_mode;
-    std::fs::create_dir_all(&directory)?;
-    // An image may have a user of its own, whose helper makes directories
-    // there but can't replace the program. Docker would leave directories
-    // made here to a user of this machine, and Git refuses to work in one
-    // that belongs to somebody else.
-    std::fs::set_permissions(&directory, mode(0o1777))?;
-    // Another name first, since a copy that runs can't be written to.
-    let (new, to) = (directory.join("new"), directory.join("slath-runner"));
-    std::fs::copy(helper, &new)?;
-    std::fs::set_permissions(&new, mode(0o755))?;
-    std::fs::rename(new, to)?;
-    Ok(directory)
+/// A tar archive with the helper, in a directory where every user may make
+/// more. Everything in it belongs to root.
+fn archive(helper: &[u8]) -> Vec<u8> {
+    let mut all = Vec::with_capacity(helper.len() + 4 * BLOCK + END_OF_ARCHIVE);
+    for (name, kind, mode, content) in [
+        ("./", '5', 0o1777, [].as_slice()),
+        (HELPER, '0', 0o755, helper),
+    ] {
+        let size = content.len();
+        // Name, mode, user, group, size, time, checksum, and kind. The
+        // checksum counts as spaces while it's computed.
+        let start = format!(
+            "{name:\0<100}{mode:07o}\0{0:07o}\0{0:07o}\0{size:011o}\0{0:011o}\0",
+            0
+        );
+        let end = format!("{kind}{:\0<100}ustar\000", "");
+        let bytes = start.bytes().chain(end.bytes()).map(u32::from);
+        let sum = bytes.sum::<u32>() + 8 * u32::from(b' ');
+        let header = format!("{start}{sum:06o}\0 {end}");
+        all.extend(format!("{header:\0<BLOCK$}").bytes());
+        all.extend(content);
+        all.resize(all.len().next_multiple_of(BLOCK), 0);
+    }
+    all.resize(all.len() + END_OF_ARCHIVE, 0);
+    all
 }
 
 fn soon(cancelled: &AtomicBool) -> Until<'_> {
@@ -643,6 +755,28 @@ mod tests {
         for bad in ["--all", "dir:/etc", "oci:5000/a", "a b"] {
             let error = echo(Kind::Podman).pull(bad, soon(&cancelled)).unwrap_err();
             assert!(matches!(error, Error::Image(_)), "{bad}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_helper_becomes_an_archive() {
+        for size in [0, 1, 512, 513] {
+            let archive = archive(&vec![b'x'; size]);
+            assert_eq!(archive.len() % BLOCK, 0);
+            let mut tar = Command::new("tar");
+            tar.args(["--numeric-owner", "--utc", "-tvf", "-"]);
+            let now = AtomicBool::new(false);
+            let list = output(tar, &archive, soon(&now)).unwrap().unwrap();
+            let lines = list.lines().map(|line| {
+                let mut words = line.split_whitespace();
+                let [rights, owner, size] = [(); 3].map(|()| words.next().unwrap());
+                format!("{rights} {owner} {size} {}", words.next_back().unwrap())
+            });
+            let expected = [
+                "drwxrwxrwt 0/0 0 ./".to_owned(),
+                format!("-rwxr-xr-x 0/0 {size} slath-runner"),
+            ];
+            assert_eq!(lines.collect::<Vec<_>>(), expected);
         }
     }
 
