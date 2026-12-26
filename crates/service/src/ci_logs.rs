@@ -31,6 +31,9 @@ const NO_STEP: u32 = u32::MAX;
 /// How many entries are read at once.
 const MANY: u64 = 4096;
 
+/// How much text a page shows at most.
+const PAGE_BYTES: u64 = 1024 * 1024;
+
 /// Which part of a log to read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LogQuery {
@@ -40,6 +43,27 @@ pub struct LogQuery {
     pub tail: Option<u64>,
     /// Only what comes after the line with this number.
     pub after: Option<u64>,
+}
+
+/// A line of a log for a page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogLine {
+    /// Its number in the whole log, from 1.
+    pub number: u64,
+    /// When it was printed, since the start of the job.
+    pub at_ms: u32,
+    /// The step that printed it, from 0.
+    pub step: Option<u32>,
+    pub text: String,
+}
+
+/// The lines that a query finds, or the last of them if they are too long
+/// for a page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LogLines {
+    pub lines: Vec<LogLine>,
+    /// How many lines before them were left out.
+    pub left_out: u64,
 }
 
 /// A part of a log, to be read from the file.
@@ -113,6 +137,22 @@ impl Services {
         };
         log.file = Some(file);
         Ok(log)
+    }
+
+    /// Lines of a log for a page, with their numbers and times.
+    pub async fn ci_log_lines(
+        &self,
+        subject: &Subject,
+        repo: (&str, &str),
+        job: (i32, &str),
+        query: LogQuery,
+    ) -> Result<LogLines> {
+        let (path, known, _) = self.readable_log(subject, repo, job).await?;
+        match lines_for_page(&path, known, query).await {
+            Ok(lines) => Ok(lines),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(LogLines::default()),
+            Err(e) => Err(ServiceError::internal(e)),
+        }
     }
 
     /// Where the log of a job is and how many bytes and lines it has, if the
@@ -204,6 +244,53 @@ async fn find(index: &mut File, lines: u64, query: LogQuery) -> io::Result<(Rang
     }
     let left_out = found.start - first;
     Ok((found, left_out))
+}
+
+/// Reads the lines that a query means with their entries.
+async fn lines_for_page(
+    log: &Path,
+    (size, lines): (u64, u64),
+    query: LogQuery,
+) -> io::Result<LogLines> {
+    let mut index = File::open(index_of(log)).await?;
+    let lines = lines.min(index.metadata().await?.len() / ENTRY);
+    let (found, mut left_out) = find(&mut index, lines, query).await?;
+    let mut entries = Vec::new();
+    index.seek(SeekFrom::Start(found.start * ENTRY)).await?;
+    // With the start of the line after them, which is their end.
+    let mut part = index.take((found.end - found.start + 1) * ENTRY);
+    part.read_to_end(&mut entries).await?;
+    let mut entries: Vec<(u64, u32, u32)> = entries.as_chunks().0.iter().map(entry).collect();
+    if found.end >= lines {
+        entries.truncate(usize::try_from(found.end - found.start).unwrap_or(usize::MAX));
+        entries.push((size, 0, NO_STEP));
+    }
+    let Some(&(end, ..)) = entries.last() else {
+        return Ok(LogLines::default());
+    };
+    let cut = entries.partition_point(|(start, ..)| start.saturating_add(PAGE_BYTES) < end);
+    let entries = &entries[cut..];
+    left_out += cut as u64;
+    let start = entries.first().map_or(end, |(start, ..)| *start);
+    let mut file = File::open(log).await?;
+    file.seek(SeekFrom::Start(start)).await?;
+    let mut text = Vec::new();
+    let mut part = file.take(end.saturating_sub(start));
+    part.read_to_end(&mut text).await?;
+    let text = String::from_utf8_lossy(&text);
+    let first = found.start + cut as u64;
+    let numbered = (first + 1..).zip(entries).zip(text.lines());
+    Ok(LogLines {
+        lines: numbered
+            .map(|((number, (_, at_ms, step)), text)| LogLine {
+                number,
+                at_ms: *at_ms,
+                step: Some(*step).filter(|step| *step != NO_STEP),
+                text: text.to_owned(),
+            })
+            .collect(),
+        left_out,
+    })
 }
 
 /// Where a line starts, when it was printed, and its step.
@@ -318,6 +405,42 @@ mod tests {
         assert_eq!((lines.len(), lines[2].len()), (3, MAX_ROW_BYTES));
         let entries: Vec<_> = index.as_chunks().0.iter().map(entry).collect();
         assert_eq!(entries, [(10, 7, NO_STEP), (14, 7, 2), (19, 7, NO_STEP)]);
+    }
+
+    #[tokio::test]
+    async fn a_page_gets_lines_with_their_numbers() {
+        let mut rows = vec![row(None, "before"), row(Some(0), "a"), row(Some(0), "")];
+        rows.extend((0..100).map(|n| row(Some(1), &format!("line {n}"))));
+        let (directory, text) = log(&rows).await;
+        let path = directory.path().join("a.log");
+        let known = (text.len() as u64, rows.len() as u64);
+        let read = async |step, tail, after| {
+            let query = LogQuery { step, tail, after };
+            let found = lines_for_page(&path, known, query).await.unwrap();
+            let lines = found.lines.into_iter().map(|l| (l.number, l.text));
+            (lines.collect::<Vec<_>>(), found.left_out)
+        };
+        let line = |number: u64, text: &str| (number, text.to_owned());
+        let first = vec![line(2, "a"), line(3, "")];
+        assert_eq!(read(Some(0), None, None).await, (first, 0));
+        let last = vec![line(102, "line 98"), line(103, "line 99")];
+        assert_eq!(read(Some(1), Some(2), None).await, (last.clone(), 98));
+        assert_eq!(read(None, None, Some(101)).await, (last, 0));
+        for (step, after) in [(Some(1), Some(103)), (Some(1), Some(999)), (Some(7), None)] {
+            assert_eq!(read(step, None, after).await, (Vec::new(), 0));
+        }
+        // What's too long for a page starts later.
+        let long = "x".repeat(MAX_ROW_BYTES);
+        let rows: Vec<Row> = (0..200).map(|_| row(None, &long)).collect();
+        let (directory, text) = log(&rows).await;
+        let path = directory.path().join("a.log");
+        let known = (text.len() as u64, 200);
+        let found = lines_for_page(&path, known, LogQuery::default()).await;
+        let found = found.unwrap();
+        let count = found.lines.len() as u64;
+        assert!(count * (MAX_ROW_BYTES as u64 + 1) <= PAGE_BYTES && count > 0);
+        assert_eq!(found.left_out + count, 200);
+        assert_eq!(found.lines.last().unwrap().number, 200);
     }
 
     #[tokio::test]

@@ -5,7 +5,7 @@
 //! full ref names or object IDs after `--end-of-options`, and as paths
 //! after `--`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::args::{RefName, RepoPath};
@@ -1222,6 +1222,52 @@ mod serde_bytes_b64 {
     }
 }
 
+/// The time and subject of each of the commits, with one process; missing
+/// ones are left out.
+pub async fn subjects(
+    runner: &Runner,
+    git_dir: &Path,
+    commits: impl Iterator<Item = &str>,
+    timeout: std::time::Duration,
+) -> Result<HashMap<String, (i64, String)>, GitError> {
+    let distinct: HashSet<&str> = commits.collect();
+    let mut found = HashMap::new();
+    if distinct.is_empty() {
+        return Ok(found);
+    }
+    let stdin = distinct.iter().flat_map(|c| [c.as_bytes(), b"\n"].concat());
+    let out = runner
+        .repo(git_dir)
+        .args([
+            "log",
+            "--no-walk=unsorted",
+            "--ignore-missing",
+            "--stdin",
+            "-z",
+            "--format=%H%x00%ct%x00%s",
+        ])
+        .stdin(stdin.collect::<Vec<u8>>())
+        .timeout(timeout)
+        .cut_texts(Texts {
+            ends: b"\0",
+            is_text: |i, _| i % 3 == 2,
+        })
+        .run()
+        .await?;
+    let fields: Vec<&[u8]> = out.stdout.split(|b| *b == 0).collect();
+    for [commit, time, subject] in fields.as_chunks().0 {
+        let time = std::str::from_utf8(time).ok();
+        found.insert(
+            String::from_utf8_lossy(commit).trim().to_owned(),
+            (
+                time.and_then(|t| t.trim().parse().ok()).unwrap_or(0),
+                String::from_utf8_lossy(subject).into_owned(),
+            ),
+        );
+    }
+    Ok(found)
+}
+
 /// The commit that last changed each entry of `dir` at `commit`
 /// (`git last-modified`), with subjects and times, within `timeout`.
 /// Entries come back in Git's order; the caller sorts.
@@ -1258,46 +1304,14 @@ pub async fn last_changes(
         };
         found.push((name.to_vec(), String::from_utf8_lossy(oid).into_owned()));
     }
-    // One read for every distinct commit's subject and time.
-    let mut oids: Vec<&str> = found.iter().map(|(_, c)| c.as_str()).collect();
-    oids.sort_unstable();
-    oids.dedup();
-    let mut info = std::collections::HashMap::new();
-    if !oids.is_empty() {
-        let stdin: Vec<u8> = oids
-            .iter()
-            .flat_map(|o| [o.as_bytes(), b"\n"].concat())
-            .collect();
-        let out = runner
-            .repo(git_dir)
-            .args([
-                "log",
-                "--no-walk=unsorted",
-                "--stdin",
-                "-z",
-                "--format=%H%x00%ct%x00%s",
-            ])
-            .stdin(stdin)
-            .timeout(timeout.saturating_sub(started.elapsed()))
-            .cut_texts(Texts {
-                ends: b"\0",
-                is_text: |i, _| i % 3 == 2,
-            })
-            .run()
-            .await?;
-        let fields: Vec<&[u8]> = out.stdout.split(|b| *b == 0).collect();
-        for c in fields.chunks(3) {
-            if let [h, t, s] = c {
-                let time = std::str::from_utf8(t)
-                    .ok()
-                    .and_then(|t| t.trim().parse().ok());
-                info.insert(
-                    String::from_utf8_lossy(h).trim().to_owned(),
-                    (time.unwrap_or(0), String::from_utf8_lossy(s).into_owned()),
-                );
-            }
-        }
-    }
+    let commits = found.iter().map(|(_, c)| c.as_str());
+    let info = subjects(
+        runner,
+        git_dir,
+        commits,
+        timeout.saturating_sub(started.elapsed()),
+    )
+    .await?;
     Ok(found
         .into_iter()
         .map(|(name, commit)| {

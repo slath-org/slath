@@ -15,6 +15,7 @@ use crate::Services;
 use crate::ci_dispatch::full_name;
 use crate::ci_runs::{continue_later, end};
 use crate::error::{Result, ServiceError};
+use crate::repos::RepoAccess;
 
 /// The states of a run, as filters take them.
 pub const RUN_STATES: [&str; 7] = [
@@ -113,6 +114,18 @@ pub struct RunQuery {
 }
 
 impl Services {
+    /// Whether to offer the list of runs: a repository without CI has none.
+    pub async fn has_ci_runs(&self, a: &RepoAccess) -> bool {
+        if !self.config.ci.enabled {
+            return false;
+        }
+        let had_any = db::had_any(&self.pool, a.repo.id).await;
+        had_any.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "looking up whether a repository has CI runs failed");
+            false
+        })
+    }
+
     /// A repository's runs, newest first, and whether there are more. A
     /// page can be shorter if some are hidden from the caller.
     pub async fn ci_runs(
@@ -214,6 +227,23 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)?;
         let run = self.visible_run(subject, a.repo.id, number).await?;
         self.run_details(run).await
+    }
+
+    /// The subjects of the commits that runs are for, by commit. A run can
+    /// be shown without: a missing one is no error.
+    pub async fn run_subjects(&self, a: &RepoAccess, runs: &[RunInfo]) -> HashMap<String, String> {
+        let commits = runs.iter().map(|run| run.commit_oid.as_str());
+        let (path, timeout) = (self.repo_path(a.repo.id), std::time::Duration::from_secs(2));
+        match slath_git::browse::subjects(&self.runner, &path, commits, timeout).await {
+            Ok(found) => {
+                let subjects = found.into_iter();
+                subjects.map(|(c, (_, subject))| (c, subject)).collect()
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "reading the subjects of commits failed");
+                HashMap::new()
+            }
+        }
     }
 
     pub(crate) async fn visible_run(

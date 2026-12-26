@@ -670,6 +670,17 @@ pub async fn purge(
         .collect())
 }
 
+/// Whether a repository ever had a run.
+pub async fn had_any(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT next_run_number > 1 AS "had_any!" FROM repositories WHERE id = $1"#,
+        repo.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?
+    .unwrap_or(false))
+}
+
 /// Which of the runs there are.
 pub async fn existing(exec: impl PgExecutor<'_>, runs: &[RunId]) -> Result<Vec<RunId>, DbError> {
     let runs: Vec<Uuid> = runs.iter().map(|run| *run.as_uuid()).collect();

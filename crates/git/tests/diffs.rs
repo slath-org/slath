@@ -92,6 +92,32 @@ async fn commit(
 }
 
 #[tokio::test]
+async fn subjects_of_missing_commits_are_left_out() {
+    let f = fixture().await;
+    let one = commit(&f, &[("a", "1")], "First\n\nMore", None).await;
+    let two = commit(&f, &[("a", "2")], "Second", Some(&one)).await;
+    let missing = "1".repeat(one.as_str().len());
+    let read = async |commits: &[&str]| {
+        let commits = commits.iter().copied();
+        let found = browse::subjects(&f.runner, &f.repo, commits, Duration::from_secs(20)).await;
+        let found = found.unwrap().into_iter();
+        let mut found: Vec<_> = found
+            .map(|(commit, (_, subject))| (subject, commit))
+            .collect();
+        found.sort();
+        found
+    };
+    let both = [
+        ("First".to_owned(), one.as_str().to_owned()),
+        ("Second".to_owned(), two.as_str().to_owned()),
+    ];
+    let asked = [two.as_str(), &missing, one.as_str(), two.as_str()];
+    assert_eq!(read(&asked).await, both);
+    assert_eq!(read(&[&missing]).await, []);
+    assert_eq!(read(&[]).await, []);
+}
+
+#[tokio::test]
 async fn ignoring_whitespace() {
     let f = fixture().await;
     let a = commit(&f, &[("x", "a\nb\n")], "a", None).await;
