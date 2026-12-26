@@ -122,10 +122,8 @@ impl Git {
         until: Until<'_>,
     ) -> Result<(Pairs, String), Error> {
         let start = Instant::now();
-        let on_its_way = self.directory.join("on-its-way");
-        std::fs::create_dir_all(&on_its_way)?;
         // Gone with it, also after an error.
-        let tree = tempfile::tempdir_in(&on_its_way)?;
+        let tree = self.on_its_way()?;
         let tree = tree.path();
         let run = Run {
             git: self,
@@ -144,11 +142,7 @@ impl Git {
                 (commit, Some(full_ref))
             }
         };
-        let format = if commit.len() == 64 { "sha256" } else { "sha1" };
-        run.git(
-            tree,
-            &["init", "--quiet", &format!("--object-format={format}")],
-        )?;
+        run.start(tree, &commit)?;
         let name = full_ref.as_deref();
 
         let wanted = (request, commit.as_str(), name);
@@ -176,6 +170,34 @@ impl Git {
             ("commit".to_owned(), commit),
         ];
         Ok((outputs, line))
+    }
+
+    /// The files of a repository at a commit, without its history. They are
+    /// there as long as what's returned.
+    pub(crate) fn files(
+        &self,
+        repository: &str,
+        commit: &str,
+        token: &Secret,
+        until: Until<'_>,
+    ) -> Result<tempfile::TempDir, Error> {
+        if !is_repository(repository) || !is_commit(commit) {
+            let why = "An action needs `namespace/name@` and a commit.";
+            return Err(Error::Said(why.to_owned()));
+        }
+        let files = self.on_its_way()?;
+        let tree = files.path();
+        let run = Run {
+            git: self,
+            token,
+            until,
+        };
+        run.start(tree, commit)?;
+        let url = format!("{}/{repository}.git", self.server);
+        run.fetch(tree, &url, Some(1), &[commit.to_owned()])?;
+        run.git(tree, &["checkout", "--quiet", "--detach", commit])?;
+        std::fs::remove_dir_all(tree.join(".git"))?;
+        Ok(files)
     }
 }
 

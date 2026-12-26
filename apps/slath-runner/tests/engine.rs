@@ -130,6 +130,8 @@ impl Runner {
             std::fs::create_dir_all(&repository).unwrap();
             git(&["init", "-qb", "main"]);
             std::fs::write(repository.join("test.sh"), "echo tested\n").unwrap();
+            let action = "runs: {using: composite, steps: [{run: sh $GITHUB_ACTION_PATH/test.sh}]}";
+            std::fs::write(repository.join("action.yml"), action).unwrap();
             git(&["add", "."]);
             git(&["commit", "-qm", "a"]);
         }
@@ -339,9 +341,13 @@ fn runs_jobs(kind: Kind) {
     shown["env"] = json!([{"name": "KEY", "value": "${{ secrets.KEY }}"}]);
     let checkout = json!({"action": {"use": {"action": {"built_in": "actions/checkout"}}}});
     let test = run("sh test.sh && test $(stat -c %u .git) = $(id -u) && echo x >> test.sh");
+    // The checkout changes its file, so the action must have its own.
+    let commit = runner.code()["sha"].clone();
+    let action = json!({"remote": {"repository": "a/b", "path": "", "commit": commit}});
+    let action = json!({"action": {"use": {"action": action}}});
     let (end, log) = runner.run(json!({
         "id": "a", "name": "a",
-        "steps": [run(&ask("cache")), run(&ask("localhost")), shown, checkout, test],
+        "steps": [run(&ask("cache")), run(&ask("localhost")), shown, checkout, test, action],
         "services": [{
             "name": "cache", "image": DATABASE, "ports": [{"published": 6379, "inside": 6379}],
             "env": [{"name": "VALKEY_EXTRA_FLAGS", "value": options}],
@@ -356,7 +362,8 @@ fn runs_jobs(kind: Kind) {
         "{log:?}"
     );
 
-    assert_eq!(count("tested"), 1, "{log:?}");
+    // By the step, and by the action from its own copy.
+    assert_eq!(count("tested"), 2, "{log:?}");
 
     let no_such = json!({"image": "localhost/no/such:1"});
     let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));

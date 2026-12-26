@@ -47,6 +47,13 @@ impl Git {
     pub fn clean(&self) -> std::io::Result<()> {
         remove(&self.directory.join("on-its-way"))
     }
+
+    /// A new directory, gone with what's returned.
+    pub(crate) fn on_its_way(&self) -> std::io::Result<tempfile::TempDir> {
+        let all = self.directory.join("on-its-way");
+        std::fs::create_dir_all(&all)?;
+        tempfile::tempdir_in(all)
+    }
 }
 
 /// Git for one job.
@@ -130,6 +137,14 @@ impl Run<'_> {
                 why.unwrap_or("it says nothing")
             ))
         })
+    }
+
+    /// Makes a repository that can have this commit.
+    pub fn start(&self, tree: &Path, commit: &str) -> Result<(), Error> {
+        let format = if commit.len() == 64 { "sha256" } else { "sha1" };
+        let format = format!("--object-format={format}");
+        self.git(tree, &["init", "--quiet", &format])?;
+        Ok(())
     }
 
     pub fn fetch(

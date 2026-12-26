@@ -98,9 +98,13 @@ impl Log {
         self.masker.mask(text) != text
     }
 
+    /// A program has turned off commands only for itself.
+    pub fn start_program(&mut self) {
+        self.commands = Reader::default();
+    }
+
     pub fn start_step(&mut self, step: u32) {
         let started_ms = self.now();
-        self.commands = Reader::default();
         self.step = Some((step, started_ms));
         self.outbox.step(step, StepState::Running { started_ms });
     }
@@ -231,9 +235,10 @@ mod tests {
         ] {
             log.printed(line);
         }
-        // Another step starts with commands on.
+        // Another program starts with commands on.
         log.finish_step(0, Outcome::Success);
         log.start_step(1);
+        log.start_program();
         log.printed("::endgroup::");
         let expected = [
             "##[group]a b",

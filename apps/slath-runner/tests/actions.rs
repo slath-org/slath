@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! Jobs with actions of repositories.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+#[path = "common/repository.rs"]
+mod repository;
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use slath_runner_protocol::report::JobResult;
+
+use common::{Job, printed, run, with, write};
+use repository::git;
+
+/// A step that uses an action, with more settings.
+fn uses(action: &Value, inputs: &[(&str, &str)], settings: Value) -> Value {
+    let inputs = inputs.iter();
+    let inputs = inputs.map(|(name, value)| json!({"name": name, "value": value}));
+    let mut step = with("", settings);
+    step["action"] = json!({"use": {"action": action, "with": inputs.collect::<Vec<_>>()}});
+    step
+}
+
+fn local(path: &str) -> Value {
+    uses(&json!({"local": path}), &[], json!({}))
+}
+
+#[test]
+fn conf_ci_10_steps_of_an_action_run_like_those_of_the_job() {
+    let action = r#"
+inputs:
+  version: {default: '1'}
+  who: {default: 'by ${{ github.ref_name }}'}
+  none:
+outputs:
+  all: {value: '${{ steps.a.outputs.x }} ${{ inputs.VERSION }}'}
+runs:
+  using: composite
+  steps:
+    - id: a
+      run: |
+        echo "$V, $WHO, [$NONE], $OUTER, $GITHUB_ACTION"
+        [ "$GITHUB_ACTION_PATH" = "$WHERE" ] && cat $WHERE/text
+        echo x=out >> $GITHUB_OUTPUT
+        echo LATER=${V}nd >> $GITHUB_ENV
+        echo $WHERE/bin >> $GITHUB_PATH
+      env:
+        V: ${{ inputs.version }}
+        WHO: ${{ inputs.who }}
+        NONE: ${{ inputs.none }}
+        WHERE: ${{ github.action_path }}
+    - run: echo "$LATER, $OUTER, [$V], [$OTHER]"; tool
+      env: {OTHER: '${{ steps.first.outputs.x }}'}
+"#;
+    let settings = json!({"id": "b", "env": [{"name": "OUTER", "value": "o"}]});
+    let inputs = [("Version", "2"), ("typo", "${{ secrets.KEY }}")];
+    let env = json!([{"name": "ALL", "value": "${{ steps.b.outputs.all }}"}]);
+    let last = "echo \"$ALL, $LATER, [$OUTER], [$GITHUB_ACTION_PATH]\"; tool";
+    let mut job = Job::new(&json!([
+        with(
+            "chmod +x ci/build/bin/tool; echo x=1 >> $GITHUB_OUTPUT",
+            json!({"id": "first"})
+        ),
+        uses(&json!({"local": "ci/build"}), &inputs, settings),
+        with(last, json!({"env": env})),
+    ]));
+    job.files = vec![
+        ("ci/build/action.yaml", action.to_owned()),
+        ("ci/build/text", "from its directory\n".to_owned()),
+        ("ci/build/bin/tool", "#!/bin/sh\necho tool".to_owned()),
+    ];
+    let done = job.run();
+    let expected = [
+        "##[warning]The action has no input `typo`.",
+        "2, by main, [], o, a",
+        "from its directory",
+        "2nd, o, [], []",
+        "tool",
+        "out 2, 2nd, [], []",
+        "tool",
+    ];
+    assert_eq!(printed(&done), expected);
+    assert_eq!(done.outcomes, ["Success"; 3]);
+    let given = ["Version: 2", "typo: ***"];
+    let log = &done.log;
+    assert!(log.windows(2).any(|lines| lines == given), "{log:#?}");
+}
+
+#[test]
+fn conf_ci_10_a_step_that_fails_in_an_action_fails_its_step() {
+    let action = "
+outputs: {x: {value: '${{ steps.a.outputs.x }}'}}
+runs:
+  using: composite
+  steps:
+    - {id: a, run: 'echo x=1 >> $GITHUB_OUTPUT; exit 2', continue-on-error: true}
+    - run: 'echo $STATUS; exit 3'
+      env: {STATUS: '${{ job.status }}'}
+    - run: echo no
+    - {if: 'failure()', run: echo cleaned}
+";
+    let mut first = local("fails");
+    first["id"] = json!("a");
+    let mut again = local("fails");
+    again["condition"] = json!("always()");
+    let env = json!([{"name": "X", "value": "${{ steps.a.outputs.x }} ${{ steps.a.outcome }}"}]);
+    let last = with("echo $X", json!({"condition": "always()", "env": env}));
+    let mut job = Job::new(&json!([first, run("echo no"), again, last]));
+    job.files = vec![("fails/action.yml", action.to_owned())];
+    let done = job.run();
+    let failed = |status| {
+        [
+            "##[error]The step ended with exit code 2.",
+            status,
+            "##[error]The step ended with exit code 3.",
+            "cleaned",
+        ]
+    };
+    // The second one runs although the job has failed, and so do its steps.
+    let mut expected = [failed("success"), failed("failure")].concat();
+    expected.push("1 failure");
+    assert_eq!(printed(&done), expected);
+    assert_eq!(done.outcomes, ["Failure", "Skipped", "Failure", "Success"]);
+    assert_eq!(done.end.result, JobResult::Failure);
+}
+
+#[test]
+fn conf_ci_07_mistakes_in_an_action_fail_its_step() {
+    let composite = |step: &str| format!("runs: {{using: composite, steps: [{{{step}}}]}}");
+    let script = composite("run: 'echo ${{ inputs.a }}'");
+    let commit = "0".repeat(40);
+    // The instance says that this input runs as a script.
+    let input = composite(&format!(
+        "uses: a/b@{commit}, with: {{code: '${{{{ github.sha }}}}'}}"
+    ));
+    let default = "inputs: {a: {default: \"${{ fromJSON('x') }}\"}}\n\
+        runs: {using: node24, main: a}";
+    for (text, why) in [
+        (
+            None,
+            "It has no `action.yml`. The job needs `actions/checkout` before it.",
+        ),
+        (
+            Some(script),
+            "Its `action.yml` can't be used:|action.yml:1: `run` can't contain",
+        ),
+        (
+            Some(input),
+            "Its `action.yml` can't be used:|action.yml:1: `code` can't contain",
+        ),
+        (
+            Some(composite("uses: ./a")),
+            "Actions use each other more than 10 levels deep.",
+        ),
+        (Some(default.to_owned()), "`a`: "),
+        (
+            Some("#".repeat(600_000)),
+            "Its `action.yml` has more than 524288 bytes.",
+        ),
+    ] {
+        let mut job = Job::new(&json!([local("a")]));
+        job.task["script_inputs"] = json!([["a/b", "code"]]);
+        job.files.extend(text.map(|text| ("a/action.yml", text)));
+        let done = job.run();
+        let shown = printed(&done).join("|");
+        assert!(shown.starts_with(&format!("##[error]{why}")), "{shown}");
+        assert_eq!(done.outcomes, ["Failure"], "{why}");
+    }
+}
+
+#[test]
+fn conf_ci_01_an_action_ends_with_its_step_or_job() {
+    let slow = "
+runs:
+  using: composite
+  steps:
+    - run: echo in; sleep 30
+    - {if: always(), run: echo cleaned}
+";
+    let files = vec![("slow/action.yml", slow.to_owned())];
+    let mut late = local("slow");
+    late["timeout_minutes"] = json!("0.005");
+    let last = with("echo on", json!({"condition": "always()"}));
+    let mut job = Job::new(&json!([late, last]));
+    job.files.clone_from(&files);
+    let done = job.run();
+    let why = "##[error]The step was stopped after 0 s, its `timeout-minutes`.";
+    assert_eq!(printed(&done), ["in", why, "on"]);
+    assert!(done.took < Duration::from_secs(8));
+
+    let mut job = Job::new(&json!([local("slow"), run("echo no")]));
+    job.files.clone_from(&files);
+    job.cancel_after = Some(Duration::from_millis(500));
+    let done = job.run();
+    assert_eq!(printed(&done), ["in", "cleaned"]);
+    assert_eq!(done.outcomes, ["Cancelled", "Skipped"]);
+    assert_eq!(done.end.result, JobResult::Cancelled);
+    assert!(done.took < Duration::from_secs(8));
+
+    let mut job = Job::new(&json!([local("slow"), run("echo no")]));
+    job.files = files;
+    job.limit = Duration::from_millis(500);
+    let done = job.run();
+    let why = "##[error]The job has used up its time.";
+    assert_eq!(printed(&done), ["in", why, "cleaned"]);
+    assert_eq!(done.outcomes, ["Failure", "Skipped"]);
+}
+
+/// Makes `a/<name>` on a server of files, and returns its commit.
+fn publish(server: &Path, name: &str, files: &[(&str, &str)]) -> String {
+    let from = server.join("from").join(name);
+    let to = server.join(format!("a/{name}.git"));
+    std::fs::create_dir_all(&to).unwrap();
+    for (path, text) in files {
+        write(&from.join(path), text);
+    }
+    git(&to, &["init", "--bare", "-qb", "main"]);
+    git(&from, &["init", "-qb", "main"]);
+    let push = |message| {
+        git(&from, &["add", "."]);
+        git(&from, &["commit", "-qm", message]);
+        git(&from, &["push", "-q", to.to_str().unwrap(), "HEAD"]);
+        git(&from, &["rev-parse", "HEAD"])
+    };
+    let commit = push("one");
+    // The job names a commit, so what comes after it doesn't count.
+    write(&from.join("action.yml"), "changed");
+    push("two");
+    commit
+}
+
+#[test]
+fn conf_ci_10_actions_of_other_repositories_are_there_before_the_first_step() {
+    let server = tempfile::tempdir().unwrap();
+    let inner = "
+runs:
+  using: composite
+  steps:
+    - run: cat $GITHUB_ACTION_PATH/../text; echo $GITHUB_ACTION_REPOSITORY
+";
+    let files = [
+        ("action.yml", ""),
+        ("sub/action.yml", inner),
+        ("text", "of inner\n"),
+    ];
+    let inner = publish(server.path(), "inner", &files);
+    let outer = format!(
+        "runs:\n  using: composite\n  steps:\n    - uses: a/inner/sub@{inner}\n    - uses: ./own\n"
+    );
+    let outer = publish(server.path(), "outer", &[("action.yml", &outer)]);
+    let start = |commit: &str, name: &str| {
+        let action = json!({"remote": {"repository": name, "path": "", "commit": commit}});
+        let mut job = Job::new(&json!([run("echo first"), uses(&action, &[], json!({})),]));
+        job.server = format!("file://{}", server.path().display());
+        let own = "runs: {using: composite, steps: [{run: 'echo of the workspace'}]}";
+        job.files = vec![("own/action.yml", own.to_owned())];
+        job.run()
+    };
+    let done = start(&outer, "a/outer");
+    let lines = printed(&done);
+    let fetched = |name, commit: &str| format!("Fetched the action {name} at {}", &commit[..12]);
+    assert!(
+        lines[0].starts_with(&fetched("a/outer", &outer)),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].starts_with(&fetched("a/inner", &inner)),
+        "{lines:?}"
+    );
+    let expected = ["first", "of inner", "a/inner", "of the workspace"];
+    assert_eq!(lines[2..], expected);
+    assert_eq!(done.outcomes, ["Success", "Success"]);
+
+    for (commit, name) in [("1".repeat(40).as_str(), "a/outer"), (&outer, "a/none")] {
+        let done = start(commit, name);
+        assert_eq!(printed(&done), [""; 0]);
+        assert!(done.outcomes.is_empty());
+        assert_eq!(done.end.result, JobResult::Failure);
+        let why = done.end.message.unwrap();
+        let expected = format!("`{name}`: Git couldn't do it: ");
+        assert!(why.starts_with(&expected), "{why}");
+    }
+}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The CI runner: takes jobs from a Slath server and runs them.
 
+mod actions;
 pub mod checkout;
 pub mod client;
 pub mod command;

@@ -1,0 +1,235 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! Actions of repositories: what their `action.yml` says is run like the
+//! steps of the job.
+
+use std::collections::{HashSet, VecDeque};
+use std::fmt::Write as _;
+use std::time::Instant;
+
+use slath_runner_protocol::report::JobResult;
+use slath_runner_protocol::{Action, Source, Step, Variable};
+use slath_workflow::action::{self, FILES, Runs};
+use slath_workflow::{Options, Problem};
+
+use crate::place::Ended;
+use crate::state::Pairs;
+use crate::steps::{Around, Done, Running, State, Stopped, This, lock};
+
+/// How deep actions may use each other, as on GitHub.
+const MOST_LEVELS: usize = 10;
+
+/// The largest `action.yml`.
+const MOST_BYTES: u64 = 512 * 1024;
+
+/// An action that's there to be run.
+pub(crate) struct Found {
+    /// Where the files of its repository are.
+    top: String,
+    /// Its directory in there.
+    path: String,
+    /// What `github` says about it to its steps.
+    about: Pairs,
+    action: action::Action,
+}
+
+impl Found {
+    fn directory(&self) -> String {
+        match self.path.as_str() {
+            "" => self.top.clone(),
+            path => format!("{}/{path}", self.top),
+        }
+    }
+}
+
+impl Running<'_> {
+    /// Fetches the actions of other repositories that the job names, and
+    /// those that they name. So the job doesn't start if one is missing.
+    pub(crate) fn fetch_actions(&mut self, steps: &[Step]) -> Result<(), Stopped> {
+        let remote = |step: &Step| match &step.action {
+            Action::Use { action, .. } if matches!(action, Source::Remote { .. }) => {
+                Some(action.clone())
+            }
+            _ => None,
+        };
+        let mut wanted: VecDeque<Source> = steps.iter().filter_map(remote).collect();
+        let mut seen = HashSet::new();
+        while let Some(source) = wanted.pop_front() {
+            if !seen.insert(source.clone()) {
+                continue;
+            }
+            let found = self.find(&source).map_err(|e| e.of(&source))?;
+            if let Runs::Steps(steps) = &found.action.runs {
+                wanted.extend(
+                    steps
+                        .iter()
+                        .map(Step::from)
+                        .filter_map(|step| remote(&step)),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads what an action does, and fetches it if it isn't there.
+    fn find(&mut self, source: &Source) -> Result<Found, Stopped> {
+        let (top, path, of) = match source {
+            Source::BuiltIn(_) => return Err(Stopped::why("It isn't in a repository.")),
+            Source::Local(path) => (self.directory("work"), path, None),
+            Source::Remote {
+                repository,
+                path,
+                commit,
+            } => {
+                let top = self.fetch(repository, commit)?;
+                (top, path, Some((repository, commit)))
+            }
+        };
+        let mut found = Found {
+            top,
+            path: path.clone(),
+            about: Vec::new(),
+            action: action::Action {
+                name: None,
+                inputs: Vec::new(),
+                outputs: Vec::new(),
+                runs: Runs::Steps(Vec::new()),
+            },
+        };
+        let mut about = vec![("action_path", found.directory())];
+        if let Some((repository, commit)) = of {
+            about.push(("action_repository", repository.clone()));
+            about.push(("action_ref", commit.clone()));
+        }
+        let about = about
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value));
+        found.about = about.collect();
+        found.action = self.read(&found.directory(), of.is_none())?;
+        Ok(found)
+    }
+
+    /// Where the files of a repository are at a commit.
+    fn fetch(&mut self, repository: &str, commit: &str) -> Result<String, Stopped> {
+        let key = (repository.to_owned(), commit.to_owned());
+        if let Some(there) = self.fetched.get(&key) {
+            return Ok(there.clone());
+        }
+        let start = Instant::now();
+        let until = self.until(None);
+        let token = &self.work.task.token;
+        let files = self.work.git.files(repository, commit, token, until)?;
+        // Not in the workspace, where a checkout would remove them.
+        let to = self.directory(&format!("actions/{}", self.fetched.len()));
+        self.work.place.unpack(files.path(), &to, until)?;
+        let took = start.elapsed().as_secs_f64();
+        let short = commit.get(..12).unwrap_or(commit);
+        let line = format!("Fetched the action {repository} at {short} in {took:.1} s");
+        lock(self.work.log).say(&line);
+        self.fetched.insert(key, to.clone());
+        Ok(to)
+    }
+
+    /// Reads an `action.yml` as the job sees it: on this machine, a link in
+    /// a repository could lead to any file.
+    fn read(&self, directory: &str, is_local: bool) -> Result<action::Action, Stopped> {
+        for name in FILES {
+            let path = format!("{directory}/{name}");
+            let Some(content) = self.work.place.read_if_there(&path, MOST_BYTES)? else {
+                continue;
+            };
+            let (content, is_whole) = content;
+            if !is_whole {
+                let why = format!("Its `{name}` has more than {MOST_BYTES} bytes.");
+                return Err(Stopped::why(why));
+            }
+            let text = String::from_utf8(content);
+            let text = text.map_err(|_| Stopped::why(format!("Its `{name}` isn't UTF-8.")))?;
+            let options = Options {
+                script_inputs: self.work.task.script_inputs.clone(),
+            };
+            return action::parse(&text, &options)
+                .map_err(|problems| Stopped::why(listed(name, &problems)));
+        }
+        let hint = if is_local {
+            " The job needs `actions/checkout` before it."
+        } else {
+            ""
+        };
+        Err(Stopped::why(format!("It has no `action.yml`.{hint}")))
+    }
+
+    /// Runs an action of a repository.
+    pub(crate) fn action(
+        &mut self,
+        source: &Source,
+        this: &This<'_>,
+        state: &State<'_>,
+    ) -> Result<Done, Stopped> {
+        self.start_group(state, this);
+        let found = self.find(source)?;
+        let (inputs, unknown) = state
+            .inputs(&found.action, &this.prepared.with)
+            .map_err(Stopped::why)?;
+        for name in unknown {
+            let line = format!("##[warning]The action has no input `{name}`.");
+            lock(self.work.log).say(&line);
+        }
+        match &found.action.runs {
+            Runs::Steps(steps) => {
+                let steps: Vec<_> = steps.iter().map(Step::from).collect();
+                self.steps_of_action(&found, &steps, &inputs, this, state)
+            }
+            Runs::Node { .. } => Err(Stopped::why(
+                "This version of the runner can't run programs of actions yet.",
+            )),
+        }
+    }
+
+    fn steps_of_action(
+        &mut self,
+        found: &Found,
+        steps: &[Step],
+        inputs: &Pairs,
+        this: &This<'_>,
+        state: &State<'_>,
+    ) -> Result<Done, Stopped> {
+        if this.level >= MOST_LEVELS {
+            let why = format!("Actions use each other more than {MOST_LEVELS} levels deep.");
+            return Err(Stopped::why(why));
+        }
+        let mut inner = state.of_action(inputs, found.about.clone(), &this.prepared);
+        let around = Around {
+            limit: this.limit,
+            level: this.level + 1,
+        };
+        let mut left = self.steps(steps, &mut inner, Some(around))?;
+        let outputs = found.action.outputs.iter().map(|(name, value)| Variable {
+            name: name.clone(),
+            value: value.source().to_owned(),
+        });
+        let outputs = inner.outputs(&outputs.collect::<Vec<_>>());
+        let is_late = this.limit.is_some_and(|limit| Instant::now() >= limit);
+        let ended = match inner.result() {
+            JobResult::Cancelled => Some(Ended::Cancelled),
+            _ if is_late => Some(Ended::TookTooLong),
+            JobResult::Success => Some(Ended::Code(0)),
+            // The step that failed has said why.
+            JobResult::Failure | JobResult::Error => None,
+        };
+        let left = outputs.map(|outputs| {
+            left.outputs = outputs;
+            left
+        });
+        Ok((ended, left))
+    }
+}
+
+/// The problems of a file, as many as somebody reads.
+fn listed(name: &str, problems: &[Problem]) -> String {
+    let mut text = format!("Its `{name}` can't be used:");
+    for problem in problems.iter().take(10) {
+        let _ = write!(text, "\n{name}:{}: {}", problem.at.line, problem.message);
+    }
+    text
+}

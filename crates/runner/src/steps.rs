@@ -3,7 +3,7 @@
 //! Works on the steps of a job, one after the other, in the place where
 //! they run.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -94,10 +94,87 @@ pub struct Work<'a> {
 /// Where a step can leave something, each a file of its own.
 const FILES: [&str; 5] = ["OUTPUT", "ENV", "PATH", "STATE", "STEP_SUMMARY"];
 
+pub(crate) type State<'a> = JobState<Workspace<'a>>;
+
+/// How a step ended, and what it has left or why that can't be read. Nothing
+/// says how if it's an action with steps that failed, since they have.
+pub(crate) type Done = (Option<Ended>, Result<Left, String>);
+
+/// Why something was over before it had begun.
+pub(crate) enum Stopped {
+    /// The place is gone, and the job with it.
+    Gone,
+    Step(Ended),
+}
+
+impl Stopped {
+    pub fn why(why: impl Into<String>) -> Self {
+        Self::Step(Ended::NotStarted(why.into()))
+    }
+
+    /// Names the action that it's about.
+    pub fn of(self, action: &Source) -> Self {
+        match self {
+            Self::Step(Ended::NotStarted(why)) => Self::why(format!("`{action}`: {why}")),
+            other => other,
+        }
+    }
+}
+
+impl From<place::Error> for Stopped {
+    fn from(e: place::Error) -> Self {
+        match e {
+            place::Error::Gone => Self::Gone,
+            place::Error::Said(why) => Self::why(why),
+        }
+    }
+}
+
+impl From<git::Error> for Stopped {
+    fn from(e: git::Error) -> Self {
+        match e {
+            git::Error::Place(e) => e.into(),
+            git::Error::Program(engine::Error::Cancelled) => Self::Step(Ended::Cancelled),
+            git::Error::Program(engine::Error::TooLong(_)) => Self::Step(Ended::TookTooLong),
+            e => Self::why(e.to_string()),
+        }
+    }
+}
+
+/// The action and its step that steps belong to.
+#[derive(Clone, Copy)]
+pub(crate) struct Around {
+    /// When that step has to end, if it says so.
+    pub limit: Option<Instant>,
+    /// How many actions are around these steps.
+    pub level: usize,
+}
+
+/// The step whose turn it is.
+pub(crate) struct This<'a> {
+    pub step: &'a Step,
+    pub prepared: Prepared,
+    pub limit: Option<Instant>,
+    pub level: usize,
+}
+
+/// A job at work.
+pub(crate) struct Running<'a> {
+    pub work: Work<'a>,
+    /// The variables that every step starts with.
+    env: Pairs,
+    /// How many programs have run; each has files of its own.
+    programs: usize,
+    /// Where the files of repositories are, by name and commit.
+    pub fetched: HashMap<(String, String), String>,
+    is_cancelled: bool,
+    is_late: bool,
+}
+
 impl Work<'_> {
     /// Runs all steps and says how the job ended. An error says why it
     /// can't go on, which isn't the fault of its code.
-    pub fn run(mut self) -> Result<End, place::Error> {
+    pub fn run(self) -> Result<End, place::Error> {
         let files = Workspace {
             place: self.place,
             path: self.directory("work"),
@@ -119,300 +196,36 @@ impl Work<'_> {
         let event_path = self.directory("temp/event.json");
         self.place.write(&event_path, event.to_json().as_bytes())?;
 
-        let (mut is_cancelled, mut is_late) = (false, false);
-        for (n, step) in (0..).zip(&self.task.job.steps) {
-            if self.stop.cancelled.load(Ordering::Relaxed) && !is_cancelled {
-                is_cancelled = true;
-                state.cancel();
-                self.deadline = Instant::now() + EXTRA;
+        let steps = &self.task.job.steps;
+        let mut running = Running {
+            work: self,
+            env,
+            programs: 0,
+            fetched: HashMap::new(),
+            is_cancelled: false,
+            is_late: false,
+        };
+        let done = running
+            .fetch_actions(steps)
+            .and_then(|()| running.steps(steps, &mut state, None));
+        match done {
+            Ok(_) => {}
+            Err(Stopped::Gone) => return Err(place::Error::Gone),
+            Err(Stopped::Step(Ended::Cancelled)) => state.cancel(),
+            Err(Stopped::Step(ended)) => {
+                let why = running.why(&ended, Instant::now(), None);
+                return Ok(failed(why.unwrap_or_default()));
             }
-            if self.stop.dropped.load(Ordering::Relaxed) {
-                break;
-            }
-            let prepared = match state.prepare(step) {
-                Ok(Some(prepared)) => prepared,
-                Ok(None) => {
-                    lock(self.log).finish_step(n, Outcome::Skipped);
-                    state.finished(step, Outcome::Skipped, Left::default());
-                    continue;
-                }
-                Err(why) => {
-                    let mut log = lock(self.log);
-                    log.start_step(n);
-                    log.error(&why);
-                    log.finish_step(n, Outcome::Failure);
-                    state.finished(step, Outcome::Failure, Left::default());
-                    continue;
-                }
-            };
-            lock(self.log).start_step(n);
-            let started = Instant::now();
-            let (ended, left) = self.step(n, step, &prepared, &env, &state, is_cancelled)?;
-            let mut outcome = match &ended {
-                Ended::Code(0) => Outcome::Success,
-                Ended::Cancelled => Outcome::Cancelled,
-                _ => Outcome::Failure,
-            };
-            let why = match ended {
-                Ended::Code(0) | Ended::Cancelled => None,
-                Ended::Code(code) => Some(format!("The step ended with exit code {code}.")),
-                Ended::Signal(signal) => Some(format!("Signal {signal} ended the step.")),
-                Ended::NotStarted(why) => Some(why),
-                Ended::TookTooLong if Instant::now() >= self.deadline => {
-                    is_late = true;
-                    self.deadline = Instant::now() + EXTRA;
-                    Some("The job has used up its time.".to_owned())
-                }
-                Ended::TookTooLong => {
-                    let time = started.elapsed().as_secs();
-                    Some(format!(
-                        "The step was stopped after {time} s, its `timeout-minutes`."
-                    ))
-                }
-            };
-            let mut log = lock(self.log);
-            if let Some(why) = why {
-                log.error(&why);
-            }
-            let left = left.unwrap_or_else(|why| {
-                log.error(&why);
-                if outcome == Outcome::Success {
-                    outcome = Outcome::Failure;
-                }
-                Left::default()
-            });
-            if outcome == Outcome::Failure && prepared.ignores_failure && !is_late {
-                outcome = Outcome::IgnoredFailure;
-            }
-            log.finish_step(n, outcome);
-            state.finished(step, outcome, left);
         }
-        if self.stop.cancelled.load(Ordering::Relaxed) {
+        if running.work.stop.cancelled.load(Ordering::Relaxed) {
             state.cancel();
         }
-        Ok(self.end(&state, is_late))
-    }
-
-    fn end(&self, state: &JobState<Workspace<'_>>, is_late: bool) -> End {
-        let result = state.result();
-        let mut outputs = BTreeMap::new();
-        match state.outputs(&self.task.job.outputs) {
-            Ok(all) => {
-                let mut log = lock(self.log);
-                for (name, value) in all {
-                    // Other jobs and the page would show it.
-                    if log.is_secret(&value) {
-                        log.say(&format!(
-                            "The output `{name}` is left out, since it has a secret in it."
-                        ));
-                    } else {
-                        outputs.insert(name, value);
-                    }
-                }
-            }
-            Err(why) => return failed(why),
-        }
-        let size: usize = outputs
-            .iter()
-            .map(|(name, value)| name.len() + value.len())
-            .sum();
-        let most = self.task.limits.output_bytes;
-        if size as u64 > most {
-            return failed(format!("The job's outputs have more than {most} bytes."));
-        }
-        let minutes = self.task.limits.seconds.div_ceil(60);
-        let late = format!("The job took longer than the {minutes} min that it may take.");
-        End {
-            result,
-            message: is_late.then_some(late),
-            outputs,
-        }
-    }
-
-    /// Runs one step, and reads what it has left. The inner error is one of
-    /// the step.
-    fn step(
-        &self,
-        n: u32,
-        step: &Step,
-        prepared: &Prepared,
-        job_env: &Pairs,
-        state: &JobState<Workspace<'_>>,
-        is_cancelled: bool,
-    ) -> Result<(Ended, Result<Left, String>), place::Error> {
-        let (script, shell) = match &step.action {
-            Action::Run { script, shell, .. } => (script, shell),
-            Action::Use {
-                action: Source::BuiltIn(name),
-                ..
-            } if name == "actions/checkout" => {
-                return self.checkout(state.name(step), prepared, is_cancelled);
-            }
-            Action::Use { .. } => {
-                let why = "This version of the runner can't run this action yet.".to_owned();
-                return Ok((Ended::NotStarted(why), Ok(Left::default())));
-            }
-        };
-        {
-            let mut log = lock(self.log);
-            log.say(&format!("##[group]{}", state.name(step)));
-            for line in script.trim_end().lines() {
-                log.say(line);
-            }
-            log.say("##[endgroup]");
-        }
-        let mut env = job_env.clone();
-        for (name, value) in &prepared.env {
-            set(&mut env, name, value);
-        }
-        self.own_env(&mut env);
-        let action = step.id.as_deref().unwrap_or("__run");
-        set(&mut env, "GITHUB_ACTION", action);
-        for file in FILES {
-            let path = self.file(n, file);
-            self.place.write(&path, b"")?;
-            set(&mut env, &format!("GITHUB_{file}"), &path);
-        }
-        if !state.paths().is_empty() {
-            let known = env.iter().find(|(name, _)| name == "PATH");
-            let known = known.map(|(_, value)| value.clone());
-            let all = state.paths().iter().cloned().chain(known);
-            let all = all.collect::<Vec<_>>().join(":");
-            set(&mut env, "PATH", &all);
-        }
-        let file = self.directory(&format!("temp/step-{n}.sh"));
-        self.place.write(&file, script.as_bytes())?;
-        let work = self.directory("work");
-        let directory = match &prepared.working_directory {
-            Some(path) if path.starts_with('/') => path.clone(),
-            Some(path) => format!("{work}/{path}"),
-            None => work,
-        };
-        let until = self.until(prepared, is_cancelled);
-        let run = |shell: &str, options: &[&str]| {
-            let options = options.iter().copied().chain([file.as_str()]);
-            let program = Program {
-                name: shell.to_owned(),
-                arguments: options.map(str::to_owned).collect(),
-                env: env.clone(),
-                directory: directory.clone(),
-            };
-            self.place.run(program, until)
-        };
-        let mut ended = match shell {
-            None => run("bash", &["-e"])?,
-            Some(Shell::Bash) => run("bash", &["--noprofile", "--norc", "-eo", "pipefail"])?,
-            Some(Shell::Sh) => run("sh", &["-e"])?,
-        };
-        // Small images have no Bash, and the step hasn't asked for it.
-        if matches!(ended, Ended::NotStarted(_)) && shell.is_none() {
-            ended = run("sh", &["-e"])?;
-        }
-        if let Ended::NotStarted(why) = &mut ended {
-            *why = format!("The step can't be started in `{directory}`: {why}");
-        }
-        let left = self.left(n)?;
-        Ok((ended, left))
-    }
-
-    /// When a step has to end.
-    fn until(&self, prepared: &Prepared, is_cancelled: bool) -> Until<'_> {
-        let limit = prepared
-            .timeout
-            .and_then(|time| Instant::now().checked_add(time));
-        Until {
-            deadline: limit.map_or(self.deadline, |limit| limit.min(self.deadline)),
-            cancelled: if is_cancelled {
-                &self.stop.dropped
-            } else {
-                &self.stop.cancelled
-            },
-        }
-    }
-
-    fn checkout(
-        &self,
-        name: String,
-        prepared: &Prepared,
-        is_cancelled: bool,
-    ) -> Result<(Ended, Result<Left, String>), place::Error> {
-        lock(self.log).say(&name);
-        let github = match self.task.contexts.get("github") {
-            Some(Value::Object(github)) => Object::clone(github),
-            _ => Object::default(),
-        };
-        let request = match Request::new(&prepared.with, &github) {
-            Ok(request) => request,
-            Err(why) => return Ok((Ended::NotStarted(why), Ok(Left::default()))),
-        };
-        let of = Of {
-            trust: self.task.trust,
-            token: &self.task.token,
-            github: &github,
-        };
-        let work = self.directory("work");
-        let until = self.until(prepared, is_cancelled);
-        let done = self.git.checkout(&request, of, (self.place, &work), until);
-        let ended = match done {
-            Ok((outputs, line)) => {
-                lock(self.log).say(&line);
-                let left = Left {
-                    outputs,
-                    ..Left::default()
-                };
-                return Ok((Ended::Code(0), Ok(left)));
-            }
-            Err(git::Error::Place(place::Error::Gone)) => return Err(place::Error::Gone),
-            Err(git::Error::Program(engine::Error::Cancelled)) => Ended::Cancelled,
-            Err(git::Error::Program(engine::Error::TooLong(_))) => Ended::TookTooLong,
-            Err(e) => Ended::NotStarted(e.to_string()),
-        };
-        Ok((ended, Ok(Left::default())))
-    }
-
-    /// What a step has written to its files.
-    fn left(&self, n: u32) -> Result<Result<Left, String>, place::Error> {
-        let read = |file: &str, most| -> Result<Result<String, String>, place::Error> {
-            let (content, is_whole) = match self.place.read(&self.file(n, file), most) {
-                Ok(read) => read,
-                Err(place::Error::Said(why)) => return Ok(Err(why)),
-                Err(gone) => return Err(gone),
-            };
-            if !is_whole {
-                let why = format!("The step wrote more than {most} bytes to `$GITHUB_{file}`.");
-                return Ok(Err(why));
-            }
-            let text = String::from_utf8(content);
-            Ok(text.map_err(|_| format!("`$GITHUB_{file}` isn't UTF-8.")))
-        };
-        let outputs = read("OUTPUT", self.task.limits.output_bytes)?;
-        let env = read("ENV", MOST_ENV)?;
-        let path = read("PATH", MOST_ENV)?;
-        let (summary, _) = match self.place.read(&self.file(n, "STEP_SUMMARY"), 1) {
-            Err(place::Error::Gone) => return Err(place::Error::Gone),
-            other => other.unwrap_or_default(),
-        };
-        if !summary.is_empty() {
-            lock(self.log).say("Slath doesn't show `$GITHUB_STEP_SUMMARY` yet.");
-        }
-        Ok((|| {
-            let named = |file: &str, e: String| format!("`$GITHUB_{file}`, {e}");
-            let left = Left {
-                outputs: values(&outputs?).map_err(|e| named("OUTPUT", e))?,
-                env: values(&env?).map_err(|e| named("ENV", e))?,
-                paths: paths(&path?),
-            };
-            let mut names = left.env.iter().map(|(name, _)| name);
-            match names.find_map(|name| why_not_variable(name)) {
-                Some(why) => Err(named("ENV", why)),
-                None => Ok(left),
-            }
-        })())
+        Ok(running.end(&state))
     }
 
     /// The variables that every step starts with: those of the image, and
     /// what the workflow says for the container.
-    fn job_env(&self, state: &JobState<Workspace<'_>>) -> Result<Pairs, String> {
+    fn job_env(&self, state: &State<'_>) -> Result<Pairs, String> {
         let mut env = self.place.env.clone();
         set(&mut env, "HOME", &self.directory("home"));
         set(&mut env, "CI", "true");
@@ -471,8 +284,383 @@ impl Work<'_> {
     fn directory(&self, name: &str) -> String {
         format!("{}/{name}", self.root)
     }
+}
 
-    fn file(&self, n: u32, name: &str) -> String {
+impl Running<'_> {
+    /// Notes whether the job was stopped, and gives what runs in any case
+    /// some time.
+    pub fn is_stopped(&mut self) -> bool {
+        if !self.is_cancelled && self.work.stop.cancelled.load(Ordering::Relaxed) {
+            self.is_cancelled = true;
+            self.work.deadline = Instant::now() + EXTRA;
+        }
+        self.is_cancelled
+    }
+
+    /// Runs the steps of the job, or of an action in one of them. What those
+    /// have left is for the steps after the action.
+    pub fn steps(
+        &mut self,
+        steps: &[Step],
+        state: &mut State<'_>,
+        around: Option<Around>,
+    ) -> Result<Left, Stopped> {
+        let mut all = Left::default();
+        // Something that runs in any case begins afresh.
+        let was_stopped = self.is_cancelled;
+        for (n, step) in (0..).zip(steps) {
+            if self.is_stopped() && !was_stopped {
+                state.cancel();
+            }
+            let is_over = |around: Around| around.limit.is_some_and(|at| Instant::now() >= at);
+            if self.work.stop.is_given_up() || around.is_some_and(is_over) {
+                break;
+            }
+            // The server knows only the steps of the job.
+            let n = around.is_none().then_some(n);
+            let prepared = state.prepare(step);
+            let is_skipped = matches!(prepared, Ok(None));
+            if let Some(n) = n.filter(|_| !is_skipped) {
+                lock(self.work.log).start_step(n);
+            }
+            let (outcome, left) = match prepared {
+                Ok(None) => (Outcome::Skipped, Left::default()),
+                Err(why) => {
+                    lock(self.work.log).error(&why);
+                    (Outcome::Failure, Left::default())
+                }
+                Ok(Some(prepared)) => self.one(step, prepared, state, around)?,
+            };
+            if let Some(n) = n {
+                lock(self.work.log).finish_step(n, outcome);
+            }
+            if around.is_some() {
+                all.env.extend(left.env.iter().cloned());
+                all.paths.splice(0..0, left.paths.iter().cloned());
+            }
+            state.finished(step, outcome, left);
+        }
+        Ok(all)
+    }
+
+    /// Runs one step to its end.
+    fn one(
+        &mut self,
+        step: &Step,
+        prepared: Prepared,
+        state: &State<'_>,
+        around: Option<Around>,
+    ) -> Result<(Outcome, Left), Stopped> {
+        let started = Instant::now();
+        let own = prepared.timeout.and_then(|time| started.checked_add(time));
+        let limit = around.and_then(|around| around.limit);
+        let this = This {
+            step,
+            limit: own.into_iter().chain(limit).min(),
+            level: around.map_or(0, |around| around.level),
+            prepared,
+        };
+        let (ended, left) = match self.step(&this, state) {
+            Ok(done) => done,
+            Err(Stopped::Step(ended)) => (Some(ended), Ok(Left::default())),
+            Err(gone) => return Err(gone),
+        };
+        let mut outcome = match &ended {
+            Some(Ended::Code(0)) => Outcome::Success,
+            Some(Ended::Cancelled) => Outcome::Cancelled,
+            _ => Outcome::Failure,
+        };
+        let was_late = self.is_late;
+        let why = ended.and_then(|ended| self.why(&ended, started, own));
+        let mut log = lock(self.work.log);
+        if let Some(why) = why {
+            log.error(&why);
+        }
+        let left = left.unwrap_or_else(|why| {
+            log.error(&why);
+            if outcome == Outcome::Success {
+                outcome = Outcome::Failure;
+            }
+            Left::default()
+        });
+        let has_used_up_time = self.is_late && !was_late;
+        if outcome == Outcome::Failure && this.prepared.ignores_failure && !has_used_up_time {
+            outcome = Outcome::IgnoredFailure;
+        }
+        Ok((outcome, left))
+    }
+
+    /// What the log says about a program that didn't end well. `own` is when
+    /// its step had to end, if that says so.
+    pub fn why(&mut self, ended: &Ended, started: Instant, own: Option<Instant>) -> Option<String> {
+        match ended {
+            Ended::Code(0) | Ended::Cancelled => None,
+            Ended::Code(code) => Some(format!("The step ended with exit code {code}.")),
+            Ended::Signal(signal) => Some(format!("Signal {signal} ended the step.")),
+            Ended::NotStarted(why) => Some(why.clone()),
+            Ended::TookTooLong if Instant::now() >= self.work.deadline => {
+                self.is_late = true;
+                self.work.deadline = Instant::now() + EXTRA;
+                Some("The job has used up its time.".to_owned())
+            }
+            // If it's the step around it that had to end, that says so.
+            Ended::TookTooLong => own.filter(|own| Instant::now() >= *own).map(|_| {
+                let time = started.elapsed().as_secs();
+                format!("The step was stopped after {time} s, its `timeout-minutes`.")
+            }),
+        }
+    }
+
+    fn end(&self, state: &State<'_>) -> End {
+        let result = state.result();
+        let mut outputs = BTreeMap::new();
+        match state.outputs(&self.work.task.job.outputs) {
+            Ok(all) => {
+                let mut log = lock(self.work.log);
+                for (name, value) in all {
+                    // Other jobs and the page would show it.
+                    if log.is_secret(&value) {
+                        log.say(&format!(
+                            "The output `{name}` is left out, since it has a secret in it."
+                        ));
+                    } else {
+                        outputs.insert(name, value);
+                    }
+                }
+            }
+            Err(why) => return failed(why),
+        }
+        let size: usize = outputs
+            .iter()
+            .map(|(name, value)| name.len() + value.len())
+            .sum();
+        let limits = &self.work.task.limits;
+        let most = limits.output_bytes;
+        if size as u64 > most {
+            return failed(format!("The job's outputs have more than {most} bytes."));
+        }
+        let minutes = limits.seconds.div_ceil(60);
+        let late = format!("The job took longer than the {minutes} min that it may take.");
+        End {
+            result,
+            message: self.is_late.then_some(late),
+            outputs,
+        }
+    }
+
+    fn step(&mut self, this: &This<'_>, state: &State<'_>) -> Result<Done, Stopped> {
+        match &this.step.action {
+            Action::Run { script, shell, .. } => self.script(script, *shell, this, state),
+            Action::Use { action, .. } => match action {
+                Source::BuiltIn(name) if name == "actions/checkout" => {
+                    let left = self.checkout(this, state)?;
+                    Ok((Some(Ended::Code(0)), Ok(left)))
+                }
+                Source::BuiltIn(_) => Err(Stopped::why(
+                    "This version of the runner can't run this action yet.",
+                )),
+                Source::Local(_) | Source::Remote { .. } => self.action(action, this, state),
+            },
+        }
+    }
+
+    /// Says which action runs, and with what.
+    pub fn start_group(&self, state: &State<'_>, this: &This<'_>) {
+        let mut log = lock(self.work.log);
+        log.say(&format!("##[group]{}", state.name(this.step)));
+        for (name, value) in &this.prepared.with {
+            log.say(&format!("{name}: {value}"));
+        }
+        log.say("##[endgroup]");
+    }
+
+    fn script(
+        &mut self,
+        script: &str,
+        shell: Option<Shell>,
+        this: &This<'_>,
+        state: &State<'_>,
+    ) -> Result<Done, Stopped> {
+        {
+            let mut log = lock(self.work.log);
+            log.say(&format!("##[group]{}", state.name(this.step)));
+            for line in script.trim_end().lines() {
+                log.say(line);
+            }
+            log.say("##[endgroup]");
+        }
+        let mut env = self.env_of(this, state);
+        let files = self.files(&mut env)?;
+        let file = self.directory(&format!("temp/step-{files}.sh"));
+        self.work.place.write(&file, script.as_bytes())?;
+        let work = self.directory("work");
+        let directory = match &this.prepared.working_directory {
+            Some(path) if path.starts_with('/') => path.clone(),
+            Some(path) => format!("{work}/{path}"),
+            None => work,
+        };
+        let run = |shell: &str, options: &[&str]| {
+            let options = options.iter().copied().chain([file.as_str()]);
+            let program = Program {
+                name: shell.to_owned(),
+                arguments: options.map(str::to_owned).collect(),
+                env: env.clone(),
+                directory: directory.clone(),
+            };
+            self.run(program, this.limit)
+        };
+        let mut ended = match shell {
+            None => run("bash", &["-e"])?,
+            Some(Shell::Bash) => run("bash", &["--noprofile", "--norc", "-eo", "pipefail"])?,
+            Some(Shell::Sh) => run("sh", &["-e"])?,
+        };
+        // Small images have no Bash, and the step hasn't asked for it.
+        if matches!(ended, Ended::NotStarted(_)) && shell.is_none() {
+            ended = run("sh", &["-e"])?;
+        }
+        if let Ended::NotStarted(why) = &mut ended {
+            *why = format!("The step can't be started in `{directory}`: {why}");
+        }
+        Ok((Some(ended), self.left(files)?))
+    }
+
+    pub fn run(&self, program: Program, limit: Option<Instant>) -> Result<Ended, place::Error> {
+        lock(self.work.log).start_program();
+        self.work.place.run(program, self.until(limit))
+    }
+
+    /// When something has to end that begins now.
+    pub fn until(&self, limit: Option<Instant>) -> Until<'_> {
+        let deadline = self.work.deadline;
+        Until {
+            deadline: limit.map_or(deadline, |limit| limit.min(deadline)),
+            cancelled: if self.is_cancelled {
+                &self.work.stop.dropped
+            } else {
+                &self.work.stop.cancelled
+            },
+        }
+    }
+
+    /// The variables of a step.
+    pub fn env_of(&self, this: &This<'_>, state: &State<'_>) -> Pairs {
+        let mut env = self.env_with(&this.prepared, state);
+        let action = match (&this.step.id, &this.step.action) {
+            (Some(id), _) => id.clone(),
+            (None, Action::Run { .. }) => "__run".to_owned(),
+            (None, Action::Use { action, .. }) => {
+                let name = action.to_string();
+                format!(
+                    "__{}",
+                    name.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+                )
+            }
+        };
+        set(&mut env, "GITHUB_ACTION", &action);
+        env
+    }
+
+    /// The variables of a program: those of the job, then what the workflow
+    /// says, then what it can't change.
+    pub fn env_with(&self, prepared: &Prepared, state: &State<'_>) -> Pairs {
+        let mut env = self.env.clone();
+        for (name, value) in &prepared.env {
+            set(&mut env, name, value);
+        }
+        self.work.own_env(&mut env);
+        set_about(&mut env, state.about());
+        if !state.paths().is_empty() {
+            let known = env.iter().find(|(name, _)| name == "PATH");
+            let known = known.map(|(_, value)| value.clone());
+            let all = state.paths().iter().cloned().chain(known);
+            let all = all.collect::<Vec<_>>().join(":");
+            set(&mut env, "PATH", &all);
+        }
+        env
+    }
+
+    /// Makes the files that a program can write to. Their number is for
+    /// [`left`](Self::left).
+    pub fn files(&mut self, env: &mut Pairs) -> Result<usize, place::Error> {
+        let n = self.programs;
+        self.programs += 1;
+        for file in FILES {
+            let path = self.file(n, file);
+            self.work.place.write(&path, b"")?;
+            set(env, &format!("GITHUB_{file}"), &path);
+        }
+        Ok(n)
+    }
+
+    fn checkout(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
+        let work = &self.work;
+        lock(work.log).say(&state.name(this.step));
+        let github = match work.task.contexts.get("github") {
+            Some(Value::Object(github)) => Object::clone(github),
+            _ => Object::default(),
+        };
+        let request = Request::new(&this.prepared.with, &github).map_err(Stopped::why)?;
+        let of = Of {
+            trust: work.task.trust,
+            token: &work.task.token,
+            github: &github,
+        };
+        let to = self.directory("work");
+        let until = self.until(this.limit);
+        let (outputs, line) = work.git.checkout(&request, of, (work.place, &to), until)?;
+        lock(work.log).say(&line);
+        Ok(Left {
+            outputs,
+            ..Left::default()
+        })
+    }
+
+    /// What a step has written to its files.
+    pub fn left(&self, n: usize) -> Result<Result<Left, String>, place::Error> {
+        let read = |file: &str, most| -> Result<Result<String, String>, place::Error> {
+            let (content, is_whole) = match self.work.place.read(&self.file(n, file), most) {
+                Ok(read) => read,
+                Err(place::Error::Said(why)) => return Ok(Err(why)),
+                Err(gone) => return Err(gone),
+            };
+            if !is_whole {
+                let why = format!("The step wrote more than {most} bytes to `$GITHUB_{file}`.");
+                return Ok(Err(why));
+            }
+            let text = String::from_utf8(content);
+            Ok(text.map_err(|_| format!("`$GITHUB_{file}` isn't UTF-8.")))
+        };
+        let outputs = read("OUTPUT", self.work.task.limits.output_bytes)?;
+        let env = read("ENV", MOST_ENV)?;
+        let path = read("PATH", MOST_ENV)?;
+        let summary = self.file(n, "STEP_SUMMARY");
+        let (summary, _) = match self.work.place.read(&summary, 1) {
+            Err(place::Error::Gone) => return Err(place::Error::Gone),
+            other => other.unwrap_or_default(),
+        };
+        if !summary.is_empty() {
+            lock(self.work.log).say("Slath doesn't show `$GITHUB_STEP_SUMMARY` yet.");
+        }
+        Ok((|| {
+            let named = |file: &str, e: String| format!("`$GITHUB_{file}`, {e}");
+            let left = Left {
+                outputs: values(&outputs?).map_err(|e| named("OUTPUT", e))?,
+                env: values(&env?).map_err(|e| named("ENV", e))?,
+                paths: paths(&path?),
+            };
+            let mut names = left.env.iter().map(|(name, _)| name);
+            match names.find_map(|name| why_not_variable(name)) {
+                Some(why) => Err(named("ENV", why)),
+                None => Ok(left),
+            }
+        })())
+    }
+
+    pub fn directory(&self, name: &str) -> String {
+        self.work.directory(name)
+    }
+
+    fn file(&self, n: usize, name: &str) -> String {
         self.directory(&format!("temp/step-{n}-{}", name.to_ascii_lowercase()))
     }
 }
@@ -497,5 +685,12 @@ fn set(env: &mut Pairs, name: &str, value: &str) {
     match env.iter_mut().find(|(known, _)| known == name) {
         Some((_, known)) => value.clone_into(known),
         None => env.push((name.to_owned(), value.to_owned())),
+    }
+}
+
+/// Tells a program which action it belongs to.
+fn set_about(env: &mut Pairs, about: &Pairs) {
+    for (name, value) in about {
+        set(env, &format!("GITHUB_{}", name.to_ascii_uppercase()), value);
     }
 }
