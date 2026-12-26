@@ -9,11 +9,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult, Outcome};
-use slath_runner_protocol::{Action, Shell, Step, Task};
+use slath_runner_protocol::{Action, Shell, Source, Step, Task};
 use slath_workflow::expr::{Object, Value};
 
-use crate::engine::Until;
+use crate::checkout::{Of, Request};
+use crate::engine::{self, Until};
 use crate::env_file::{paths, values, why_not_variable};
+use crate::git::{self, Git};
 use crate::log::Log;
 use crate::place::{self, Ended, Place, Program, Workspace};
 use crate::state::{JobState, Left, Pairs, Prepared};
@@ -81,6 +83,7 @@ pub struct Work<'a> {
     pub place: &'a Place,
     pub log: &'a Mutex<Log>,
     pub machine: &'a Machine,
+    pub git: &'a Git,
     pub services: Ports,
     /// The directory with `work`, `temp`, and `home`.
     pub root: String,
@@ -237,9 +240,18 @@ impl Work<'_> {
         state: &JobState<Workspace<'_>>,
         is_cancelled: bool,
     ) -> Result<(Ended, Result<Left, String>), place::Error> {
-        let Action::Run { script, shell, .. } = &step.action else {
-            let why = "This version of the runner can't run actions yet.".to_owned();
-            return Ok((Ended::NotStarted(why), Ok(Left::default())));
+        let (script, shell) = match &step.action {
+            Action::Run { script, shell, .. } => (script, shell),
+            Action::Use {
+                action: Source::BuiltIn(name),
+                ..
+            } if name == "actions/checkout" => {
+                return self.checkout(state.name(step), prepared, is_cancelled);
+            }
+            Action::Use { .. } => {
+                let why = "This version of the runner can't run this action yet.".to_owned();
+                return Ok((Ended::NotStarted(why), Ok(Left::default())));
+            }
         };
         {
             let mut log = lock(self.log);
@@ -276,17 +288,7 @@ impl Work<'_> {
             Some(path) => format!("{work}/{path}"),
             None => work,
         };
-        let limit = prepared
-            .timeout
-            .and_then(|time| Instant::now().checked_add(time));
-        let until = Until {
-            deadline: limit.map_or(self.deadline, |limit| limit.min(self.deadline)),
-            cancelled: if is_cancelled {
-                &self.stop.dropped
-            } else {
-                &self.stop.cancelled
-            },
-        };
+        let until = self.until(prepared, is_cancelled);
         let run = |shell: &str, options: &[&str]| {
             let options = options.iter().copied().chain([file.as_str()]);
             let program = Program {
@@ -311,6 +313,61 @@ impl Work<'_> {
         }
         let left = self.left(n)?;
         Ok((ended, left))
+    }
+
+    /// When a step has to end.
+    fn until(&self, prepared: &Prepared, is_cancelled: bool) -> Until<'_> {
+        let limit = prepared
+            .timeout
+            .and_then(|time| Instant::now().checked_add(time));
+        Until {
+            deadline: limit.map_or(self.deadline, |limit| limit.min(self.deadline)),
+            cancelled: if is_cancelled {
+                &self.stop.dropped
+            } else {
+                &self.stop.cancelled
+            },
+        }
+    }
+
+    fn checkout(
+        &self,
+        name: String,
+        prepared: &Prepared,
+        is_cancelled: bool,
+    ) -> Result<(Ended, Result<Left, String>), place::Error> {
+        lock(self.log).say(&name);
+        let github = match self.task.contexts.get("github") {
+            Some(Value::Object(github)) => Object::clone(github),
+            _ => Object::default(),
+        };
+        let request = match Request::new(&prepared.with, &github) {
+            Ok(request) => request,
+            Err(why) => return Ok((Ended::NotStarted(why), Ok(Left::default()))),
+        };
+        let of = Of {
+            trust: self.task.trust,
+            token: &self.task.token,
+            github: &github,
+        };
+        let work = self.directory("work");
+        let until = self.until(prepared, is_cancelled);
+        let done = self.git.checkout(&request, of, (self.place, &work), until);
+        let ended = match done {
+            Ok((outputs, line)) => {
+                lock(self.log).say(&line);
+                let left = Left {
+                    outputs,
+                    ..Left::default()
+                };
+                return Ok((Ended::Code(0), Ok(left)));
+            }
+            Err(git::Error::Place(place::Error::Gone)) => return Err(place::Error::Gone),
+            Err(git::Error::Program(engine::Error::Cancelled)) => Ended::Cancelled,
+            Err(git::Error::Program(engine::Error::TooLong(_))) => Ended::TookTooLong,
+            Err(e) => Ended::NotStarted(e.to_string()),
+        };
+        Ok((ended, Ok(Left::default())))
     }
 
     /// What a step has written to its files.

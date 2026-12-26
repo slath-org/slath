@@ -21,6 +21,7 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+slath-workflow.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -22,6 +22,7 @@ serde_json.workspace = true
 sha2.workspace = true
 slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
@@ -29,7 +30,6 @@ ureq = { workspace = true, features = ["rustls"] }
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

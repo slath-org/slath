@@ -8,6 +8,7 @@ use std::thread;
 
 use slath_runner_lib::config::{Config, Identity};
 use slath_runner_lib::engine::{Engine, Kind, stage};
+use slath_runner_lib::git::Git;
 use slath_runner_lib::job::Way;
 use slath_runner_lib::steps::Machine;
 use slath_runner_lib::work::{Event, Runner};
@@ -59,6 +60,11 @@ pub fn run(config: &Path) -> Result<(), String> {
             name: identity.name.clone(),
             os: OS,
             arch: ARCH,
+        },
+        git: Git {
+            server: identity.server.trim_end_matches('/').to_owned(),
+            directory: config.state_dir.join("git"),
+            ca_file: config.ca_file.clone(),
         },
         jobs: if identity.ephemeral { 1 } else { config.jobs },
         is_ephemeral: identity.ephemeral,

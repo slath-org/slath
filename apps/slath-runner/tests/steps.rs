@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use slath_runner_lib::git::Git;
 use slath_runner_lib::log::Log;
 use slath_runner_lib::place::Place;
 use slath_runner_lib::steps::{Machine, Stop, Work, lock};
@@ -76,6 +77,11 @@ impl Job {
             os: "Linux",
             arch: "X64",
         };
+        let git = Git {
+            server: "http://localhost".to_owned(),
+            directory: root.path().join("git"),
+            ca_file: None,
+        };
         let stop = Stop::default();
         let start = Instant::now();
         let end = std::thread::scope(|scope| {
@@ -91,6 +97,7 @@ impl Job {
                 place: &place,
                 log: &log,
                 machine: &machine,
+                git: &git,
                 services: vec![("db".to_owned(), vec![(5432, 5433)])],
                 root: root.path().to_str().unwrap().to_owned(),
                 stop: &stop,

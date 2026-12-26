@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use slath_runner_lib::engine::{Engine, Kind, Limits, Until, stage};
+use slath_runner_lib::git::Git;
 use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
 use slath_runner_lib::steps::{Machine, Stop};
@@ -112,11 +113,37 @@ impl Runner {
         job
     }
 
+    /// Makes the repository `a/b`; returns what a run for it knows.
+    fn code(&self) -> Value {
+        let repository = self.directory.path().join("a/b.git");
+        let git = |arguments: &[&str]| {
+            let mut git = Command::new("git");
+            git.args(["-c", "user.name=a", "-c", "user.email=a@example.org"]);
+            git.args(["-c", "commit.gpgSign=false", "-c", "core.bare=false"]);
+            let output = git.args(arguments).current_dir(&repository).output();
+            String::from_utf8(output.unwrap().stdout)
+                .unwrap()
+                .trim()
+                .to_owned()
+        };
+        if !repository.exists() {
+            std::fs::create_dir_all(&repository).unwrap();
+            git(&["init", "-qb", "main"]);
+            std::fs::write(repository.join("test.sh"), "echo tested\n").unwrap();
+            git(&["add", "."]);
+            git(&["commit", "-qm", "a"]);
+        }
+        json!({
+            "repository": "a/b", "ref": "refs/heads/main", "sha": git(&["rev-parse", "HEAD"]),
+            "server_url": "https://git.example.org",
+        })
+    }
+
     /// Runs a whole job; returns its end and its log.
     fn run(&self, job: Value) -> (End, Vec<String>) {
         let task: Task = serde_json::from_value(json!({
             "id": format!("w{}", std::process::id()), "trust": "external", "token": "x",
-            "secrets": {"KEY": "a-long-secret"}, "contexts": {}, "job": job,
+            "secrets": {"KEY": "a-long-secret"}, "contexts": {"github": self.code()}, "job": job,
             "limits": {"seconds": 120, "log_bytes": 1_000_000, "output_bytes": 1000,
                 "report_bytes": 1_000_000},
         }))
@@ -137,7 +164,12 @@ impl Runner {
             arch: "X64",
         };
         let log = Arc::new(Mutex::new(Log::new(&task)));
-        let end = job::run(&task, &way, &machine, &log, &Stop::default());
+        let git = Git {
+            server: format!("file://{}", self.directory.path().display()),
+            directory: self.directory.path().join("git"),
+            ca_file: None,
+        };
+        let end = job::run(&task, &way, (&machine, &git), &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;
         assert_eq!(self.left(&format!("slath-{}", task.id)), "");
         (end, rows.into_iter().map(|row| row.text).collect())
@@ -303,9 +335,11 @@ fn runs_jobs(kind: Kind) {
     let options = "--requirepass ${{ secrets.KEY }}";
     let mut shown = run("echo $KEY");
     shown["env"] = json!([{"name": "KEY", "value": "${{ secrets.KEY }}"}]);
+    let checkout = json!({"action": {"use": {"action": {"built_in": "actions/checkout"}}}});
+    let test = run("sh test.sh && test $(stat -c %u .git) = $(id -u) && echo x >> test.sh");
     let (end, log) = runner.run(json!({
         "id": "a", "name": "a",
-        "steps": [run(&ask("cache")), run(&ask("localhost")), shown],
+        "steps": [run(&ask("cache")), run(&ask("localhost")), shown, checkout, test],
         "services": [{
             "name": "cache", "image": DATABASE, "ports": [{"published": 6379, "inside": 6379}],
             "env": [{"name": "VALKEY_EXTRA_FLAGS", "value": options}],
@@ -320,6 +354,7 @@ fn runs_jobs(kind: Kind) {
         "{log:?}"
     );
 
+    assert_eq!(count("tested"), 1, "{log:?}");
 
     let no_such = json!({"image": "localhost/no/such:1"});
     let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));

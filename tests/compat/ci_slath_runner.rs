@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use slath_tests::server::{GitClient, TestServer, runner_bin};
 use tempfile::TempDir;
 
+use crate::ci_mr_runs::open;
 use crate::ci_runners::{DEMO, registration};
+use crate::ci_runs::{clone, commit};
 use crate::ci_tasks::push;
 use crate::work_orders::World;
 
@@ -327,4 +329,53 @@ fn conf_ci_02_a_job_goes_on_while_the_server_is_away() {
     assert!(machine.wait(), "{}", machine.log());
     assert!(!machine.directory.path().join("state/runner.json").exists());
     assert_eq!(w.s.db.query_one("SELECT count(*)::text FROM runners"), "0");
+}
+
+const CHECKOUT: &str = "\
+on: [push, pull_request]
+permissions: {contents: write}
+jobs:
+  a:
+    runs-on: linux
+    steps:
+      - uses: actions/checkout@v6
+        id: code
+        with: {persist-credentials: true, fetch-depth: 2}
+      - run: |
+          echo \"on '$(git branch --show-current)' with $(cat file) and $(git rev-list --count HEAD)\"
+          test \"$(git rev-parse HEAD)\" = \"$COMMIT\" && test \"$COMMIT\" = \"$GITHUB_SHA\"
+          if [ \"$GITHUB_REF\" = refs/heads/main ]; then git push -q origin HEAD:refs/heads/from-job; fi
+        env: {COMMIT: \"${{ steps.code.outputs.commit }}\"}
+";
+
+#[test]
+fn conf_ci_10_a_job_gets_the_code_and_can_push() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &[]);
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    for text in ["old", "older", "new"] {
+        commit(&git, &dir, &[("file", text)]);
+    }
+    push(&w, &git, &dir, CHECKOUT);
+    machine.start();
+    machine.until("the job has ended", || states(&w.s) == "a success");
+    let line = "on 'main' with new and 2";
+    assert!(logs(&w.s).contains(line), "{}", logs(&w.s));
+    let main = git.ok(&dir, &["rev-parse", "HEAD"]);
+    git.ok(&dir, &["fetch", "-q", "origin", "from-job"]);
+    assert_eq!(git.ok(&dir, &["rev-parse", "FETCH_HEAD"]), main);
+
+    // A branch and its merge request.
+    git.ok(&dir, &["switch", "-qc", "topic"]);
+    commit(&git, &dir, &[("file", "changed")]);
+    git.ok(&dir, &["push", "-q", "origin", "topic"]);
+    let request = json!({"title": "Change", "source_branch": "topic"});
+    open(&w, &w.alice, request);
+    let all = "a success, a success, a success";
+    machine.until("all jobs have ended", || states(&w.s) == all);
+    for line in ["on 'topic' with changed and 2", "on '' with changed and 2"] {
+        assert!(logs(&w.s).contains(line), "{line}\n{}", logs(&w.s));
+    }
 }

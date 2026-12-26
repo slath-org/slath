@@ -13,6 +13,7 @@ use slath_runner_protocol::report::{End, JobResult, Then};
 use slath_runner_protocol::{Mode, Task};
 
 use crate::client::{self, Server};
+use crate::git::Git;
 use crate::job::{self, Way};
 use crate::log::Log;
 use crate::steps::{Machine, SharedLog, Stop, lock};
@@ -36,6 +37,7 @@ pub struct Runner {
     pub mode: Mode,
     pub way: Way,
     pub machine: Machine,
+    pub git: Git,
     pub jobs: u32,
     /// It takes one job and is gone.
     pub is_ephemeral: bool,
@@ -54,6 +56,7 @@ impl Runner {
     /// server doesn't know it anymore.
     pub fn run(self, sender: &Sender<Event>, events: &Receiver<Event>) -> Result<(), String> {
         self.way.clean()?;
+        self.git.clean().map_err(|e| e.to_string())?;
         let runner = Arc::new(self);
         let (ask, asked) = channel::<u32>();
         {
@@ -150,7 +153,7 @@ impl Runner {
                 scope.spawn(move || self.report(task, &log, stop, &is_over));
             }
             let mut end = if self.mode.may_run(task.trust) {
-                job::run(task, &self.way, &self.machine, &log, stop)
+                job::run(task, &self.way, (&self.machine, &self.git), &log, stop)
             } else {
                 // The server never offers it one, so something is wrong.
                 failed("this runner has no containers, so it refuses jobs with outside code")

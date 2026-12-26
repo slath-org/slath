@@ -16,6 +16,7 @@ use slath_runner_protocol::{Container, Task};
 use slath_workflow::expr::Object;
 
 use crate::engine::{self, Engine, INSIDE, Limits};
+use crate::git::Git;
 use crate::place::{self, Place};
 use crate::state::{Files, JobState};
 use crate::steps::{Machine, Ports, SharedLog, Stop, Work, lock};
@@ -64,12 +65,19 @@ impl Way {
 }
 
 /// Runs a job. Whatever happens, it has an end, and nothing of it is left.
-pub fn run(task: &Task, way: &Way, machine: &Machine, log: &SharedLog, stop: &Stop) -> End {
+pub fn run(
+    task: &Task,
+    way: &Way,
+    (machine, git): (&Machine, &Git),
+    log: &SharedLog,
+    stop: &Stop,
+) -> End {
     let time = Duration::from_secs(task.limits.seconds);
     let now = Instant::now();
     let one = One {
         task,
         machine,
+        git,
         log,
         stop,
         // A limit that is too far away for the clock is none.
@@ -108,6 +116,7 @@ pub fn run(task: &Task, way: &Way, machine: &Machine, log: &SharedLog, stop: &St
 struct One<'a> {
     task: &'a Task,
     machine: &'a Machine,
+    git: &'a Git,
     log: &'a SharedLog,
     stop: &'a Stop,
     deadline: Instant,
@@ -267,6 +276,7 @@ impl One<'_> {
             place,
             log: self.log,
             machine: self.machine,
+            git: self.git,
             services,
             root,
             stop: self.stop,

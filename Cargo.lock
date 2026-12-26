@@ -4389,6 +4389,7 @@ dependencies = [
  "serde_json",
  "slath-runner-lib",
  "slath-runner-protocol",
+ "slath-workflow",
  "tempfile",
  "tokio",
  "tracing",
