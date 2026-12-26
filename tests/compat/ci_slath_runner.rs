@@ -367,7 +367,7 @@ fn conf_ci_10_a_job_gets_the_code_and_can_push() {
     git.ok(&dir, &["fetch", "-q", "origin", "from-job"]);
     assert_eq!(git.ok(&dir, &["rev-parse", "FETCH_HEAD"]), main);
 
-    // A branch and its merge request.
+    // A branch and its merge request, through the copy of the first job.
     git.ok(&dir, &["switch", "-qc", "topic"]);
     commit(&git, &dir, &[("file", "changed")]);
     git.ok(&dir, &["push", "-q", "origin", "topic"]);
@@ -378,4 +378,8 @@ fn conf_ci_10_a_job_gets_the_code_and_can_push() {
     for line in ["on 'topic' with changed and 2", "on '' with changed and 2"] {
         assert!(logs(&w.s).contains(line), "{line}\n{}", logs(&w.s));
     }
+    let copies = machine.directory.path().join("state/git/copies/trusted");
+    let copies = std::fs::read_dir(copies).unwrap();
+    let copies = copies.filter(|entry| entry.as_ref().unwrap().path().is_dir());
+    assert_eq!(copies.count(), 1);
 }

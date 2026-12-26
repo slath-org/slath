@@ -168,6 +168,7 @@ impl Runner {
             server: format!("file://{}", self.directory.path().display()),
             directory: self.directory.path().join("git"),
             ca_file: None,
+            keeps_copies: false,
         };
         let end = job::run(&task, &way, (&machine, &git), &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;

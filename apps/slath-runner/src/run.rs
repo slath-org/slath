@@ -65,6 +65,7 @@ pub fn run(config: &Path) -> Result<(), String> {
             server: identity.server.trim_end_matches('/').to_owned(),
             directory: config.state_dir.join("git"),
             ca_file: config.ca_file.clone(),
+            keeps_copies: !identity.ephemeral,
         },
         jobs: if identity.ephemeral { 1 } else { config.jobs },
         is_ephemeral: identity.ephemeral,

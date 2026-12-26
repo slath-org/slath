@@ -9,7 +9,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 use slath_runner_lib::checkout::{Of, Request};
@@ -21,6 +21,7 @@ use slath_workflow::expr::{self, Object};
 use tempfile::TempDir;
 
 static GOES_ON: AtomicBool = AtomicBool::new(false);
+static CANCELLED: AtomicBool = AtomicBool::new(true);
 
 /// A server's repositories, and a runner.
 struct World {
@@ -87,6 +88,7 @@ impl World {
                 server,
                 directory: root.join("git"),
                 ca_file: None,
+                keeps_copies: true,
             },
             token: Secret::new("the-token"),
             directory,
@@ -158,6 +160,12 @@ impl World {
         let (outputs, line) = done.map_err(|e| e.to_string())?;
         assert!(!line.contains("the-token"));
         Ok(outputs.into_iter().map(|(_, value)| value).collect())
+    }
+
+    fn copies(&self, whose: &str) -> usize {
+        let copies = std::fs::read_dir(self.path("git/copies").join(whose));
+        let is_copy = |entry: std::io::Result<std::fs::DirEntry>| entry.unwrap().path().is_dir();
+        copies.map_or(0, |all| all.map(is_copy).filter(|is| *is).count())
     }
 }
 
@@ -292,4 +300,67 @@ fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
         let error = w.check_out(&head, main, with.clone()).unwrap_err();
         assert!(error.starts_with(why), "{with}: {error}");
     }
+}
+
+#[test]
+fn conf_ci_04_copies_are_only_for_jobs_of_the_same_trust() {
+    let w = World::new();
+    let main = "refs/heads/main";
+    let head = git(&w.path("one"), &["rev-parse", "HEAD"]);
+    w.check_out(&head, main, json!({})).unwrap();
+    assert_eq!((w.copies("trusted"), w.copies("external")), (1, 0));
+    // From the copy alone: what's there isn't fetched again.
+    let server = w.path("server/a/one.git");
+    std::fs::rename(server.join("objects"), w.path("objects")).unwrap();
+    std::fs::create_dir(server.join("objects")).unwrap();
+    w.check_out(&head, main, json!({})).unwrap();
+    let external = |cancelled| w.check_out_as(Trust::External, (&head, main), json!({}), cancelled);
+    external(&GOES_ON).unwrap_err();
+    std::fs::remove_dir(server.join("objects")).unwrap();
+    std::fs::rename(w.path("objects"), server.join("objects")).unwrap();
+    external(&GOES_ON).unwrap();
+    assert_eq!((w.copies("trusted"), w.copies("external")), (1, 1));
+    assert_eq!(external(&CANCELLED).unwrap_err(), "cancelled");
+    // The server isn't asked whether a job may read a copy of another one.
+    w.check_out(&head, main, json!({"repository": "a/other"}))
+        .unwrap();
+    assert_eq!(w.copies("trusted"), 1);
+
+    // A broken copy only costs time.
+    let copies = std::fs::read_dir(w.path("git/copies/trusted")).unwrap();
+    let copy = copies
+        .map(|copy| copy.unwrap().path())
+        .find(|path| path.is_dir());
+    let objects = copy.unwrap().join("objects");
+    std::fs::remove_dir_all(&objects).unwrap();
+    std::fs::create_dir(&objects).unwrap();
+    w.check_out(&head, main, json!({})).unwrap();
+
+    // Those that no job has used for long make room for a new one.
+    let copies = std::fs::read_dir(w.path("git/copies/trusted")).unwrap();
+    let old = SystemTime::now() - Duration::from_secs(31 * 24 * 60 * 60);
+    for entry in copies {
+        let path = entry.unwrap().path();
+        if path.extension().is_some() {
+            let file = std::fs::File::options().write(true).open(path);
+            file.unwrap().set_modified(old).unwrap();
+        }
+    }
+    std::fs::remove_dir_all(w.path("git/copies/external")).unwrap();
+    external(&GOES_ON).unwrap();
+    assert_eq!((w.copies("trusted"), w.copies("external")), (0, 1));
+
+    // Branches come and go.
+    git(
+        &w.path("one"),
+        &["push", "-q", "origin", "HEAD:refs/heads/x"],
+    );
+    w.check_out(&head, "refs/heads/x", json!({"fetch-depth": "0"}))
+        .unwrap();
+    git(
+        &w.path("one"),
+        &["push", "-q", "origin", ":x", "HEAD:refs/heads/x/y"],
+    );
+    w.check_out(&head, "refs/heads/x/y", json!({"fetch-depth": "0"}))
+        .unwrap();
 }

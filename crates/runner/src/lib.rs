@@ -6,6 +6,7 @@ pub mod checkout;
 pub mod client;
 pub mod command;
 pub mod config;
+mod copies;
 pub mod engine;
 pub mod env_file;
 pub mod git;

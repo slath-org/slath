@@ -21,10 +21,13 @@ pub struct Git {
     /// The address that the runner is registered at. The job's token goes
     /// nowhere else, whatever the job says.
     pub server: String,
-    /// For what's on its way.
+    /// For copies of repositories, and for what's on its way.
     pub directory: PathBuf,
     /// Certificates to trust instead of the usual ones.
     pub ca_file: Option<PathBuf>,
+    /// Whether it keeps copies, so that the next job fetches only what's
+    /// new.
+    pub keeps_copies: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -138,8 +141,10 @@ impl Run<'_> {
     ) -> Result<(), Error> {
         let depth = depth.map(|depth| format!("--depth={depth}"));
         let mut arguments = vec!["fetch", "--quiet", "--no-tags", "--force"];
-        // It's gone in a moment.
-        arguments.push("--no-auto-maintenance");
+        if !into.starts_with(self.git.directory.join("copies")) {
+            // It's gone in a moment. A copy is tidied up now and then.
+            arguments.push("--no-auto-maintenance");
+        }
         arguments.extend([
             "--no-recurse-submodules",
             "--no-write-fetch-head",

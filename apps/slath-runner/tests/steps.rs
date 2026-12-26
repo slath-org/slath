@@ -81,6 +81,7 @@ impl Job {
             server: "http://localhost".to_owned(),
             directory: root.path().join("git"),
             ca_file: None,
+            keeps_copies: false,
         };
         let stop = Stop::default();
         let start = Instant::now();

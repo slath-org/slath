@@ -24,6 +24,8 @@ use crate::state::Pairs;
 pub struct Request {
     /// `namespace/name`.
     repository: String,
+    /// Whether that's the repository of the run.
+    pub(crate) is_own: bool,
     what: What,
     /// In the workspace; empty for the workspace itself.
     path: String,
@@ -99,6 +101,7 @@ impl Request {
         };
         Ok(Self {
             repository: repository.to_owned(),
+            is_own,
             what,
             path: path.trim_start_matches("./").to_owned(),
             depth,
@@ -148,8 +151,11 @@ impl Git {
         )?;
         let name = full_ref.as_deref();
 
-        let refs = request.refs(&commit, name, "refs/remotes/origin");
-        run.fetch(tree, &url, request.depth, &refs)?;
+        let wanted = (request, commit.as_str(), name);
+        if !self.fetch_through_copy(&run, of, wanted, &url, tree)? {
+            let refs = request.refs(&commit, name, "refs/remotes/origin");
+            run.fetch(tree, &url, request.depth, &refs)?;
+        }
         check_out(&run, tree, &commit, name)?;
         configure(tree, request, of)?;
         let to = match request.path.as_str() {
