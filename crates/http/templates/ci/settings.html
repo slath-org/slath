@@ -27,3 +27,6 @@
 {%- if let Some(values) = v.values.as_ref() %}
 {% include "ci/values.html" %}
 {%- endif %}
+{%- if !v.storage.is_empty() %}
+{% include "ci/storage.html" %}
+{%- endif %}

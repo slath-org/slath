@@ -1459,6 +1459,11 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
         done(1, 50_000, 6_000, "success")
     ]);
     runner.work("test (beta)", (&tests[..2], &[]), &passed, Some(true));
+    server.db.execute(
+        "INSERT INTO ci_caches (id, repo_id, trust, ref, key, version, sha256, size_bytes)
+         SELECT gen_random_uuid(), repo_id, trust, ref, key, repeat('a', 64), repeat('b', 64), size
+         FROM workflow_runs, (VALUES ('cargo-1', 2100000000), ('npm-1', 480000000)) c (key, size)",
+    );
     // As if it had taken some time.
     server.db.execute(
         "UPDATE workflow_runs SET created_at = now() - interval '10 minutes',

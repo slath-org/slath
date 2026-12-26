@@ -21,6 +21,7 @@ clock
 code
 command
 copy
+database
 download
 external-link
 eye
@@ -59,6 +60,7 @@ menu
 message-square
 monitor
 moon
+package
 palette
 panel-left
 paperclip

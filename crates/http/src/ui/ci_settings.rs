@@ -21,11 +21,13 @@ use slath_db::ci_settings::{Change, Settings};
 use slath_db::ci_values::{SecretInfo, Variable};
 use slath_db::orgs::NamespaceKind;
 use slath_db::runners::Listed;
+use slath_service::ci_files::Stored;
 use slath_service::ci_values::ValueOwner;
 use slath_service::repos::RepoAccess;
 use slath_service::runners::{Registration, RunnerChange, RunnerScope};
 use slath_service::{FieldError, ServiceError};
 
+use super::ci_artifacts::size;
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{PageCtx, Time, render};
@@ -183,6 +185,50 @@ struct Values {
     variables: Vec<VariableRow>,
 }
 
+/// What jobs have left of one kind.
+struct StorageRow {
+    name: &'static str,
+    icon: &'static str,
+    used: String,
+    most: String,
+    percent: i64,
+    /// What goes when there's no more room.
+    note: &'static str,
+    can_delete: bool,
+}
+
+impl StorageRow {
+    /// None of what isn't there.
+    fn all((artifacts, caches): (Stored, Stored)) -> Vec<Self> {
+        let row = |stored: Stored, name, icon, note| Self {
+            name,
+            icon,
+            used: size(stored.bytes),
+            most: size(stored.most),
+            // Something is never shown as nothing.
+            percent: (stored.bytes.saturating_mul(100) / stored.most.max(1)).clamp(1, 100),
+            note,
+            can_delete: name == "Caches",
+        };
+        let artifacts = (
+            artifacts,
+            "Artifacts",
+            "package",
+            "If it's full, the oldest go first",
+        );
+        let caches = (
+            caches,
+            "Caches",
+            "database",
+            "If it's full, the least used go first",
+        );
+        let all = [artifacts, caches].into_iter();
+        all.filter(|(stored, ..)| stored.count > 0)
+            .map(|(stored, name, icon, note)| row(stored, name, icon, note))
+            .collect()
+    }
+}
+
 /// What came of a form.
 #[derive(Default)]
 struct Outcome {
@@ -205,6 +251,7 @@ struct CiView {
     new_runner: Option<NewRunner>,
     rules: Option<Settings>,
     values: Option<Values>,
+    storage: Vec<StorageRow>,
     message: Option<&'static str>,
     errors: Vec<FieldError>,
     secret: ValueForm,
@@ -259,6 +306,13 @@ async fn view(
         ),
         _ => None,
     };
+    let storage = match place {
+        Place::Repo(a) => {
+            let stored = services.ci_storage(s, (&a.repo.namespace, &a.repo.name));
+            StorageRow::all(stored.await?)
+        }
+        _ => Vec::new(),
+    };
     let new_runner = outcome.registration.map(|new| NewRunner {
         command: format!(
             "slath-runner register {} --token {}",
@@ -276,6 +330,7 @@ async fn view(
         new_runner,
         rules,
         values,
+        storage,
         message: outcome.message,
         errors: outcome.errors,
         secret: outcome.secret,
@@ -347,6 +402,7 @@ fn message(status: Option<&str>) -> Option<&'static str> {
         "secret-deleted" => "Secret deleted.",
         "variable" => "Variable saved.",
         "variable-deleted" => "Variable deleted.",
+        "caches-deleted" => "Caches deleted. Later runs save new ones.",
         _ => return None,
     })
 }
@@ -605,6 +661,19 @@ async fn repo_delete_value(
     delete_value(&state, &s.subject, place, (&kind, &name)).await
 }
 
+async fn repo_delete_caches(
+    State(state): State<AppState>,
+    Sudo(s): Sudo,
+    Path((ns, repo)): RepoAt,
+) -> Result<Response, AppError> {
+    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
+    let removed = state
+        .services
+        .remove_ci_caches(&s.subject, (&ns, &repo), None);
+    removed.await?;
+    Ok(back(&place, "caches-deleted"))
+}
+
 async fn save_value(
     state: &AppState,
     ctx: PageCtx,
@@ -731,6 +800,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/ci/values/{kind}/{name}/delete",
             resource,
             post(repo_delete_value),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/ci/caches/delete",
+            resource,
+            post(repo_delete_caches),
         )
         .route_as("/{org}/-/ci", resource, get(org_page))
         .route_as("/{org}/-/ci/runners", resource, post(org_add_runner))

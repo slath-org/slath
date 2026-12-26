@@ -85,7 +85,7 @@ impl ArtifactRow {
 }
 
 /// So many bytes, for people.
-fn size(bytes: i64) -> String {
+pub(super) fn size(bytes: i64) -> String {
     const UNITS: [&str; 3] = ["KiB", "MiB", "GiB"];
     let mut unit = None;
     // In tenths, which are enough.

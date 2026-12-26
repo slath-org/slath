@@ -9,6 +9,7 @@ test("conf_ci_03_a_runner_is_set_up_with_one_command", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/settings/ci");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("CI");
+  await expect(page.getByRole("progressbar", { name: "Caches: 2.4 GiB of 5.0 GiB" })).toBeVisible();
   const row = page.locator(".item-row", { hasText: "build-1" });
   await tapOrClick(page, row.locator("summary"));
   await expect(row.getByRole("button", { name: "Stop giving it jobs" })).toBeVisible();

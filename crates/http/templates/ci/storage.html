@@ -1,0 +1,19 @@
+{#- What jobs have left, and how much of its room that takes. -#}
+<section class="section" aria-labelledby="storage-heading">
+<h2 id="storage-heading">Storage</h2>
+<ul class="item-list">
+{%- for s in v.storage.iter() %}
+<li class="item-row">
+  <span class="item-state text-secondary">{% call m::icon(ctx, s.icon) %}{% endcall %}</span>
+  <div class="item-main">
+    <span class="item-title">{{ s.name }}</span>
+    <p class="item-meta text-secondary">{{ s.used }} of {{ s.most }} · {{ s.note }}</p>
+    <progress class="milestone-progress" max="100" value="{{ s.percent }}" aria-label="{{ s.name }}: {{ s.used }} of {{ s.most }}">{{ s.percent }}%</progress>
+  </div>
+  {%- if s.can_delete %}
+  <form method="post" action="{{ v.base }}/caches/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Delete all<span class="visually-hidden"> caches</span></button></form>
+  {%- endif %}
+</li>
+{%- endfor %}
+</ul>
+</section>

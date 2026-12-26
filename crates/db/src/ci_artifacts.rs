@@ -132,6 +132,18 @@ pub async fn used(
     Ok((row.count, row.bytes))
 }
 
+/// How many artifacts a repository has, and how many bytes.
+pub async fn all(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<(i64, i64), DbError> {
+    let row = sqlx::query!(
+        r#"SELECT count(*) AS "count!", COALESCE(sum(size_bytes), 0)::bigint AS "bytes!"
+         FROM ci_artifacts WHERE repo_id = $1 AND expires_at > now()"#,
+        repo.as_uuid()
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok((row.count, row.bytes))
+}
+
 /// Removes the oldest artifacts of a repository until it has `bytes` less,
 /// if there are that many of runs that have ended. Those of external runs
 /// don't push out others. Returns the names of files that may not be needed

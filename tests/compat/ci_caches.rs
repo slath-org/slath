@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
-use slath_tests::http::{Resp, create_repo, create_token, form_encode};
+use slath_tests::http::{Resp, create_repo, create_token, csrf_token, form_encode, submit};
 use slath_tests::server::{GitClient, PASSWORD, slath_bin};
 
 use crate::ci_artifacts::hash;
@@ -404,4 +404,35 @@ fn conf_ci_04_people_who_can_write_look_at_caches_and_delete_them() {
     let audited = "SELECT string_agg(data->>'count', ' ' ORDER BY id) FROM audit_events
         WHERE action = 'ci.cache_removed'";
     assert_eq!(w.s.db.query_one(audited), "1 2");
+}
+
+#[test]
+fn conf_ci_04_the_settings_show_how_much_room_caches_take() {
+    let work = Work::start();
+    let w = &work.w;
+    let mut alice = w.s.login("alice", PASSWORD);
+    let settings = "/alice/demo/settings/ci";
+    assert!(!alice.get(settings).body.contains("storage-heading"));
+    assert!(work.is_saved("a", &[1; 600]) && work.is_saved("b", &[2; 1900]));
+    let page = alice.get(settings).body;
+    for part in [
+        "2.4 KiB of 4.8 KiB",
+        "value=\"50\" aria-label=\"Caches: 2.4 KiB of 4.8 KiB\"",
+    ] {
+        assert!(page.contains(part), "{part}: {page}");
+    }
+    assert!(!page.contains("Artifacts:"), "there are none");
+    let delete = format!("{settings}/caches/delete");
+    let mut bob = w.s.login("bob", PASSWORD);
+    let csrf = csrf_token(&bob.get("/-/settings/profile").body).unwrap();
+    let r = bob.post_form(&delete, &[("_csrf", &csrf)]);
+    assert_eq!(
+        (r.status, files(w).len()),
+        (404, 2),
+        "it's a page of admins"
+    );
+    let r = submit(&mut alice, settings, &delete, &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(files(w), BTreeSet::new());
+    assert!(!alice.get(settings).body.contains("storage-heading"));
 }

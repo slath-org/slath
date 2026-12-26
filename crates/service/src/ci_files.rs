@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
+use slath_core::authz::{Action, Subject};
 use sqlx::PgExecutor;
 
 use crate::Services;
@@ -21,6 +22,14 @@ pub(crate) enum Kind {
     Caches,
 }
 
+/// What a repository keeps of one kind, and how much it may.
+#[derive(Debug, Clone, Copy)]
+pub struct Stored {
+    pub count: i64,
+    pub bytes: i64,
+    pub most: i64,
+}
+
 impl Kind {
     /// Which of these files nothing has.
     async fn unneeded(self, exec: impl PgExecutor<'_>, files: &[String]) -> Result<Vec<String>> {
@@ -32,6 +41,29 @@ impl Kind {
 }
 
 impl Services {
+    /// What the artifacts and the caches of a repository take.
+    pub async fn ci_storage(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+    ) -> Result<(Stored, Stored)> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::CiCancel)
+            .await?;
+        let stored = |(count, bytes), most: u64| Stored {
+            count,
+            bytes,
+            most: i64::try_from(most).unwrap_or(i64::MAX),
+        };
+        let ci = &self.config.ci;
+        let artifacts = slath_db::ci_artifacts::all(&self.pool, a.repo.id).await?;
+        let caches = slath_db::ci_caches::used(&self.pool, a.repo.id).await?;
+        Ok((
+            stored(artifacts, ci.max_artifact_bytes_per_repo.0),
+            stored(caches, ci.max_cache_bytes_per_repo.0),
+        ))
+    }
+
     const fn ci_store(&self, kind: Kind) -> &LocalBlobStore {
         match kind {
             Kind::Artifacts => &self.artifacts,
