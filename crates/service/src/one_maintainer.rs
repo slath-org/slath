@@ -396,12 +396,13 @@ impl Services {
             }
             let lists = crate::protections::reporters_of(r);
             for ctx in &r.required_status_contexts {
-                let Some(ids) = lists.get(ctx).filter(|l| !l.is_empty()) else {
+                // What Slath's own CI reports counts for everyone.
+                let Some(list) = lists.get(ctx).filter(|l| !l.slath) else {
                     continue;
                 };
                 let mut own = true;
                 let mut bots = false;
-                for id in ids {
+                for id in &list.accounts {
                     let mine_bot =
                         slath_db::users::bot_sole_person(&self.pool, *id).await? == Some(u);
                     own &= *id == u || mine_bot;

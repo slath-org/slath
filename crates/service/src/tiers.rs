@@ -9,7 +9,6 @@
 use std::collections::{BTreeSet, HashMap};
 
 use slath_core::authz::UserKind;
-use slath_core::ids::UserId;
 use slath_core::origin::Origin;
 use slath_core::tiers::{self, Reason, Selected, Signals, Tier};
 use slath_db::merge_requests::MergeRequest;
@@ -19,7 +18,7 @@ use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::facts::Facts;
 use crate::mr_reviews::{Requirement, met};
-use crate::protections::{Effective, RequiredCheck};
+use crate::protections::{Effective, Reporters, RequiredCheck};
 
 /// The tier of one change (or of a revision reviewed as a whole).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -209,23 +208,14 @@ fn reason(units: &[(Option<String>, Selected)], top: &Selected) -> String {
 /// context keep only the reporters on both.
 fn add_checks(eff: &mut Effective, checks: &[tiers::Check]) {
     for c in checks {
-        let list: Option<Vec<UserId>> = (!c.reporters.is_empty()).then(|| {
-            c.reporters
-                .iter()
-                .filter_map(|r| r.parse::<uuid::Uuid>().ok())
-                .map(UserId::from_uuid)
-                .collect()
-        });
+        let list = Reporters::from_stored(c.reporters.iter().map(String::as_str));
         match eff
             .required_checks
             .iter_mut()
             .find(|x| x.context == c.context)
         {
             Some(x) => {
-                x.reporters = match (x.reporters.take(), list) {
-                    (Some(a), Some(b)) => Some(a.into_iter().filter(|u| b.contains(u)).collect()),
-                    (a, b) => a.or(b),
-                };
+                x.reporters = Reporters::of_both(x.reporters.take(), list);
                 // The tier requires it, whatever the protection limits it to.
                 x.applies_to = None;
             }

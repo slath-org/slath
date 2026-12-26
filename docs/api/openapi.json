@@ -23686,7 +23686,7 @@
           },
           "status_reporters": {
             "type": "object",
-            "description": "Per context, user or bot names whose statuses count.",
+            "description": "Per context, user or bot names whose statuses count; `slath` stands\nfor Slath's own CI.",
             "additionalProperties": {
               "type": "array",
               "items": {
@@ -24215,7 +24215,7 @@
           },
           "status_reporters": {
             "type": "object",
-            "description": "Per context, the users or bots whose statuses count (none listed:\nanyone allowed, except the author and the author's bots).",
+            "description": "Per context, the users or bots whose statuses count, and `slath` for\nSlath's own CI (none listed: anyone allowed, except the author and\nthe author's bots).",
             "additionalProperties": {
               "type": "array",
               "items": {

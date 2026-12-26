@@ -189,10 +189,10 @@ fn of_ci<'a>(all: &'a [Status], context: &str) -> Option<&'a Status> {
 
 /// The statuses that can meet a required check, newest first. Once Slath's
 /// own CI has reported it, those of others can't, unless the rule names
-/// who has to report it.
+/// who has to report it, and Slath isn't among them.
 pub(crate) fn candidates<'a>(all: &'a [Status], check: &RequiredCheck) -> Vec<&'a Status> {
     match of_ci(all, &check.context) {
-        Some(status) if check.reporters.is_none() => vec![status],
+        Some(status) if check.is_for_slath() => vec![status],
         _ => all.iter().filter(|s| s.context == check.context).collect(),
     }
 }
@@ -500,8 +500,7 @@ impl Services {
     ) -> Result<Option<&'static str>> {
         if status.is_ci {
             // What Slath has seen itself counts whoever's push started it.
-            let is_listed = check.reporters.is_none();
-            return Ok((!is_listed).then_some(NOT_LISTED));
+            return Ok((!check.is_for_slath()).then_some(NOT_LISTED));
         }
         if status.is_by_job {
             return Ok(Some(BY_JOB));
@@ -517,7 +516,7 @@ impl Services {
         {
             return Ok(Some(OWN_BOTS));
         }
-        if check.reporters.as_ref().is_some_and(|r| !r.contains(&u)) {
+        if check.reporters.is_some() && !check.names(u) {
             return Ok(Some(NOT_LISTED));
         }
         Ok(None)
@@ -592,10 +591,12 @@ impl Services {
                     }
                     Some(why) => {
                         only_own &= why == OWN || why == OWN_BOTS;
-                        ignored.push(format!(
-                            "the report by {} doesn't count: {why}",
-                            reporter_name(s)
-                        ));
+                        let by = reporter_name(s);
+                        let ignore = format!("the report by {by} doesn't count: {why}");
+                        // One job reports more than once.
+                        if !ignored.contains(&ignore) {
+                            ignored.push(ignore);
+                        }
                     }
                 }
             }
@@ -646,6 +647,8 @@ impl Services {
                         "Report it with an account that isn't the author's or one of their bots, don't require it in branch protection, or, under the one-maintainer policy, report it with a bot for your CI and name that bot as the check's reporter".to_owned()
                     } else if only_own {
                         "Report it with an account that isn't the author's or one of their bots, or don't require it in branch protection".to_owned()
+                    } else if check.reporters.as_ref().is_some_and(|r| r.slath) {
+                        "Let Slath's own CI run it".to_owned()
                     } else {
                         "Have an allowed reporter report it".to_owned()
                     }),
@@ -686,7 +689,7 @@ impl Services {
         let Some(bot) = status.reporter_id else {
             return Ok(false);
         };
-        if !check.reporters.as_ref().is_some_and(|r| r.contains(&bot)) {
+        if !check.names(bot) {
             return Ok(false);
         }
         if policy.is_none() {
@@ -720,6 +723,7 @@ impl Services {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protections::Reporters;
     use slath_core::ids::UserId;
 
     fn note(path: &str, start: i32, end: Option<i32>, message: &str) -> AnnotationInput {
@@ -841,8 +845,15 @@ mod tests {
         assert_eq!(states(&check("ci/CI/test", None)), ["failure"]);
         assert_eq!(states(&check("lint", None)), ["success"]);
         // The rule asks for someone's report by name.
-        let named = check("ci/CI/test", Some(vec![UserId::new()]));
+        let by = |slath, accounts| Some(Reporters { slath, accounts });
+        let named = check("ci/CI/test", by(false, vec![UserId::new()]));
         assert_eq!(states(&named), ["success", "failure", "pending"]);
+        // Of Slath and others, others count where Slath hasn't reported.
+        for accounts in [vec![], vec![UserId::new()]] {
+            let named = |context| check(context, by(true, accounts.clone()));
+            assert_eq!(states(&named("ci/CI/test")), ["failure"]);
+            assert_eq!(states(&named("lint")), ["success"]);
+        }
 
         // A push and a merge request ran the same check, newest first.
         for (reports, expected) in [

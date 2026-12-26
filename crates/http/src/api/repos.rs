@@ -995,8 +995,9 @@ pub struct ProtectionRule {
     pub bots_count_as_approvers: bool,
     /// Status contexts that must be `success` on the commit that lands.
     pub required_status_contexts: Vec<String>,
-    /// Per context, the users or bots whose statuses count (none listed:
-    /// anyone allowed, except the author and the author's bots).
+    /// Per context, the users or bots whose statuses count, and `slath` for
+    /// Slath's own CI (none listed: anyone allowed, except the author and
+    /// the author's bots).
     pub status_reporters: std::collections::BTreeMap<String, Vec<String>>,
     /// Per context, what it applies to; a context without an entry is
     /// always required.
@@ -1707,7 +1708,8 @@ pub struct PostProtection {
     pub bots_count_as_approvers: bool,
     #[serde(default)]
     pub required_status_contexts: Vec<String>,
-    /// Per context, user or bot names whose statuses count.
+    /// Per context, user or bot names whose statuses count; `slath` stands
+    /// for Slath's own CI.
     #[serde(default)]
     pub status_reporters: std::collections::BTreeMap<String, Vec<String>>,
     /// Per required context, what it applies to: at most 20 projects,

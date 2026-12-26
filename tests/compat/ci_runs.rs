@@ -374,6 +374,82 @@ fn conf_ci_01_a_failed_combination_stops_the_others_of_its_matrix() {
 }
 
 #[test]
+fn conf_ci_01_a_rule_asks_for_the_report_of_slath_itself() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[("README", "a")]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    let ok = |r: slath_tests::http::Resp| {
+        assert!(r.status < 300, "{}", r.body);
+        r.json()
+    };
+    let rule = |pattern: &str, reporter: &str| {
+        let rule = json!({"pattern": pattern, "required_approvals": 0,
+            "required_status_contexts": ["ci/Tests/build"],
+            "status_reporters": {"ci/Tests/build": [reporter]}});
+        ok(w.api(&w.alice, "POST", "/protections", Some(rule)))
+    };
+    let made = rule("main", "Slath");
+    assert_eq!(
+        made["status_reporters"],
+        json!({"ci/Tests/build": ["slath"]})
+    );
+    let mut alice = w.s.login("alice", PASSWORD);
+    let path = format!(
+        "/alice/demo/settings/protections?edit={}",
+        made["id"].as_str().unwrap()
+    );
+    let page = alice.get(&path).body;
+    assert!(
+        page.contains(">ci/Tests/build by slath</textarea>"),
+        "{page}"
+    );
+
+    // Anyone who may report could say so, before a job has.
+    commit(&git, &dir, &[("README", "b")]);
+    let bob = http_url(&w.s, &w.bob, "alice/demo");
+    git.ok(&dir, &["push", "-q", &bob, "HEAD:topic"]);
+    let mr = json!({"title": "Tests", "source_branch": "topic", "target_branch": "main"});
+    let mr = ok(w.api(&w.bob, "POST", "/merge-requests", Some(mr)));
+    let check = || {
+        settled(&w.s);
+        let path = format!("/merge-requests/{}/mergeability", mr["number"]);
+        let m = ok(w.api(&w.alice, "GET", &path, None));
+        let all = m["requirements"].as_array().unwrap();
+        let check = all.iter().find(|r| r["key"] == "statuses").unwrap();
+        check["reason"].as_str().unwrap().to_owned()
+    };
+    let reporter = slath_tests::http::create_token(&mut alice, "reports", &["statuses:write"]);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let claimed = json!({"state": "success", "context": "ci/Tests/build"});
+    ok(w.api(
+        &reporter,
+        "POST",
+        &format!("/statuses/{head}"),
+        Some(claimed),
+    ));
+    assert_eq!(
+        check(),
+        "ci/Tests/build: no status counts; the report by alice doesn't count: only the listed reporters count."
+    );
+
+    commit(&git, &dir, &[(".slath/workflows/tests.yml", TESTS)]);
+    git.ok(&dir, &["push", "-q", &bob, "HEAD:topic"]);
+    assert_eq!(check(), "ci/Tests/build: pending, reported by Slath.");
+    end_jobs(&w.s, 1, "success", "{}");
+    assert_eq!(check(), "ci/Tests/build: success, reported by Slath.");
+
+    // Nobody is on the lists of both rules.
+    rule("ma*", "alice");
+    assert_eq!(
+        check(),
+        "ci/Tests/build: no status counts; the report by Slath doesn't count: only the listed reporters count."
+    );
+}
+
+#[test]
 fn conf_ci_01_each_job_reports_a_status_that_nobody_can_replace() {
     let w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());

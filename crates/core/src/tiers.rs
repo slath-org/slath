@@ -57,7 +57,8 @@ pub const AUTHOR_KINDS: [&str; 5] = [
 
 /// A required check of a tier: its context and, optionally, whose
 /// statuses count (as the protection's required checks; user IDs in
-/// storage, names in the form and the API).
+/// storage, names in the form and the API, and `slath` in both for Slath's
+/// own CI).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
     pub context: String,

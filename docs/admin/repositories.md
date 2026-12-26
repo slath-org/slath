@@ -288,6 +288,8 @@ For merging merge requests into a protected branch:
 - **Required status checks:** status contexts that must report `success`
   on the commit that lands, one per line (`ci/build`). Add `by` and names
   to count only those reporters' statuses (`ci/build by ci-bot`).
+  `slath` stands for the CI of Slath itself: with `ci/Tests/build by slath`,
+  only what Slath saw a job do counts, never what somebody reported.
   Statuses from the merge request's author and from the author's bots
   (owned by them, or by an organization whose only owner they are) never
   count, whatever the rule says, except under the one-maintainer policy

@@ -21,12 +21,66 @@ pub struct RequiredCheck {
     pub context: String,
     /// `None`: anyone allowed to report statuses (but never the merge
     /// request's author or their bots).
-    pub reporters: Option<Vec<UserId>>,
+    pub reporters: Option<Reporters>,
     /// What it applies to; `None`: always required.
     pub applies_to: Option<AppliesTo>,
     /// Why it's required though its entry limits it: a name the entry
     /// lists isn't in effect on the default branch.
     pub why: Option<String>,
+}
+
+/// Stands for Slath's own CI in a list of reporters. It's a reserved name,
+/// so no account can have it.
+pub const SLATH: &str = "slath";
+
+/// Whose reports of a check count. Nobody's, if it's empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reporters {
+    /// Slath's own CI.
+    pub slath: bool,
+    pub accounts: Vec<UserId>,
+}
+
+impl Reporters {
+    /// The list as a rule stores it; `None` if it has no entry.
+    pub(crate) fn from_stored<'a>(entries: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        let mut entries = entries.into_iter().peekable();
+        entries.peek()?;
+        let mut out = Self::default();
+        for entry in entries {
+            if entry == SLATH {
+                out.slath = true;
+            } else if let Ok(id) = entry.parse::<uuid::Uuid>() {
+                out.accounts.push(UserId::from_uuid(id));
+            }
+        }
+        Some(out)
+    }
+
+    /// Of two rules about one check, only the reporters on both lists count.
+    pub(crate) fn of_both(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(mut a), Some(b)) => {
+                a.slath &= b.slath;
+                a.accounts.retain(|u| b.accounts.contains(u));
+                Some(a)
+            }
+            (a, b) => a.or(b),
+        }
+    }
+}
+
+impl RequiredCheck {
+    /// Whether the rules let Slath's own CI report this check.
+    pub(crate) fn is_for_slath(&self) -> bool {
+        self.reporters.as_ref().is_none_or(|r| r.slath)
+    }
+
+    /// Whether the rules name this account as a reporter of the check.
+    pub(crate) fn names(&self, account: UserId) -> bool {
+        let list = self.reporters.as_ref();
+        list.is_some_and(|r| r.accounts.contains(&account))
+    }
 }
 
 /// A path class whose changes need an approval by one of `users` or a
@@ -158,22 +212,21 @@ impl Effective {
 pub const BOT_DENIED: &str =
     "bots can merge into or push to this protected branch only if its protection lists them";
 
-/// The reporter lists of a rule: context -> user IDs.
-pub(crate) fn reporters_of(p: &Protection) -> std::collections::HashMap<String, Vec<UserId>> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(map) = p.status_reporters.as_object() {
-        for (ctx, ids) in map {
-            let ids: Vec<UserId> = ids
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|v| v.as_str()?.parse::<uuid::Uuid>().ok())
-                .map(UserId::from_uuid)
-                .collect();
-            out.insert(ctx.clone(), ids);
-        }
-    }
-    out
+/// The reporter lists of a rule by context, as it stores them.
+fn stored_reporters(p: &Protection) -> impl Iterator<Item = (&String, Vec<&str>)> {
+    let lists = p.status_reporters.as_object().into_iter().flatten();
+    lists.map(|(ctx, list)| {
+        let entries = list.as_array().into_iter().flatten();
+        (ctx, entries.filter_map(|v| v.as_str()).collect())
+    })
+}
+
+/// The reporter lists of a rule by context; a context without one is left
+/// out.
+pub(crate) fn reporters_of(p: &Protection) -> std::collections::HashMap<String, Reporters> {
+    stored_reporters(p)
+        .filter_map(|(ctx, list)| Some((ctx.clone(), Reporters::from_stored(list)?)))
+        .collect()
 }
 
 /// What a rule's required contexts apply to: context -> entry; entries
@@ -291,16 +344,11 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         let lists = reporters_of(r);
         let scopes = applies_to_of(r);
         for ctx in &r.required_status_contexts {
-            let list = lists.get(ctx).filter(|l| !l.is_empty()).cloned();
+            let list = lists.get(ctx).cloned();
             let scope = scopes.get(ctx).filter(|s| !s.is_empty()).cloned();
             match e.required_checks.iter_mut().find(|c| c.context == *ctx) {
                 Some(c) => {
-                    c.reporters = match (c.reporters.take(), list) {
-                        (Some(a), Some(b)) => {
-                            Some(a.into_iter().filter(|u| b.contains(u)).collect())
-                        }
-                        (a, b) => a.or(b),
-                    };
+                    c.reporters = Reporters::of_both(c.reporters.take(), list);
                     // Always required if one rule says so; else where any
                     // rule says.
                     c.applies_to = match (c.applies_to.take(), scope) {
@@ -526,18 +574,14 @@ impl Services {
                 .map(|n| n.trim().trim_start_matches('@'))
                 .filter(|n| !n.is_empty())
             {
-                match slath_db::orgs::resolve_namespace(&self.pool, n).await? {
-                    Some((_, _, slath_db::orgs::NamespaceKind::User(u))) => {
-                        ids.push(serde_json::Value::String(u.to_string()));
-                    }
-                    _ => {
-                        return Err(ServiceError::invalid(
-                            "required_checks",
-                            "unknown",
-                            format!("{n} isn't a user or bot."),
-                        ));
-                    }
-                }
+                let Some(entry) = self.reporter_named(n).await? else {
+                    return Err(ServiceError::invalid(
+                        "required_checks",
+                        "unknown",
+                        format!("{n} isn't a user or bot."),
+                    ));
+                };
+                ids.push(serde_json::Value::String(entry));
             }
             if !contexts.iter().any(|c: &String| c == ctx) {
                 contexts.push(ctx.to_owned());
@@ -752,11 +796,9 @@ impl Services {
             for c in &mut t.checks {
                 let mut ids = Vec::new();
                 for n in c.reporters.iter().map(|n| n.trim().trim_start_matches('@')) {
-                    match slath_db::orgs::resolve_namespace(&self.pool, n).await? {
-                        Some((_, _, slath_db::orgs::NamespaceKind::User(u))) => {
-                            ids.push(u.to_string());
-                        }
-                        _ => return Err(invalid(format!("{n} isn't a user or bot."))),
+                    match self.reporter_named(n).await? {
+                        Some(entry) => ids.push(entry),
+                        None => return Err(invalid(format!("{n} isn't a user or bot."))),
                     }
                 }
                 c.reporters = ids;
@@ -778,18 +820,8 @@ impl Services {
         let mut out = tiers_of(p);
         for t in &mut out {
             for c in &mut t.checks {
-                let mut names = Vec::new();
-                for id in &c.reporters {
-                    let Ok(u) = id.parse::<uuid::Uuid>() else {
-                        continue;
-                    };
-                    if let Some(user) =
-                        slath_db::users::get(&self.pool, UserId::from_uuid(u)).await?
-                    {
-                        names.push(user.name);
-                    }
-                }
-                c.reporters = names;
+                let list = c.reporters.iter().map(String::as_str);
+                c.reporters = self.names_of_reporters(list).await?;
             }
         }
         Ok(out)
@@ -801,16 +833,40 @@ impl Services {
         p: &Protection,
     ) -> Result<std::collections::BTreeMap<String, Vec<String>>> {
         let mut out = std::collections::BTreeMap::new();
-        for (ctx, ids) in reporters_of(p) {
-            let mut names = Vec::new();
-            for u in ids {
-                if let Some(user) = slath_db::users::get(&self.pool, u).await? {
-                    names.push(user.name);
-                }
-            }
-            out.insert(ctx, names);
+        for (ctx, list) in stored_reporters(p) {
+            out.insert(ctx.clone(), self.names_of_reporters(list).await?);
         }
         Ok(out)
+    }
+
+    /// How a rule stores the reporter with this name: an account by its ID.
+    /// `None` if nobody has the name.
+    async fn reporter_named(&self, name: &str) -> Result<Option<String>> {
+        if name.eq_ignore_ascii_case(SLATH) {
+            return Ok(Some(SLATH.to_owned()));
+        }
+        let found = slath_db::orgs::resolve_namespace(&self.pool, name).await?;
+        Ok(match found {
+            Some((_, _, slath_db::orgs::NamespaceKind::User(u))) => Some(u.to_string()),
+            _ => None,
+        })
+    }
+
+    /// The names of the reporters that a rule stores.
+    async fn names_of_reporters(
+        &self,
+        stored: impl IntoIterator<Item = &str>,
+    ) -> Result<Vec<String>> {
+        let mut names = Vec::new();
+        for entry in stored {
+            if entry == SLATH {
+                names.push(SLATH.to_owned());
+            } else if let Ok(id) = entry.parse::<uuid::Uuid>() {
+                let user = slath_db::users::get(&self.pool, UserId::from_uuid(id)).await?;
+                names.extend(user.map(|u| u.name));
+            }
+        }
+        Ok(names)
     }
 
     /// Checks the class rules a form or the API sent: class names, and
