@@ -23,7 +23,7 @@ const NEVER: &str = "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6";
 
 /// Every kind of thing that a route takes the ID of, and some that none
 /// does.
-const KINDS: [&str; 18] = [
+const KINDS: [&str; 19] = [
     "attachments",
     "branch_protections",
     "comments",
@@ -37,6 +37,7 @@ const KINDS: [&str; 18] = [
     "mr_saved_views",
     "mr_thread_comments",
     "mr_threads",
+    "runners",
     "secret_rejections",
     "ssh_keys",
     "tag_rules",
@@ -57,7 +58,7 @@ impl World {
     fn start() -> Self {
         let s = TestServer::start_full(
             &[],
-            "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n",
+            "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n[ci]\nenabled = true\n",
         );
         // It answers, so that no delivery is tried again during a test.
         let (hook, _) = crate::webhooks::receiver(vec![200]);
@@ -172,6 +173,17 @@ fn seed(
     for key in keys {
         call("POST", "/keys", json!({"title": secret, "key": key}));
     }
+    let token_of = call("POST", "/ci/runners/registration-token", json!({}));
+    let runner = json!({"token": token_of["token"], "name": secret, "version": "0.5.0",
+        "os": "linux", "arch": "x86_64", "labels": ["linux"], "mode": "container"});
+    let r = s.client().api_with(
+        "POST",
+        "/api/runner/v1/register",
+        None,
+        Some(&runner),
+        &[("slath-runner-protocol", "1")],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
     let record = json!({"schema": "slath-context/1", "agent": {"name": "a", "model": "m", "tool": "t"},
         "summary": {"intent": secret, "outcome": "Done", "open_items": []}});
     call("POST", "/context-records", record);

@@ -111,8 +111,10 @@ async fn update(
 ) -> Result<Json<CiRunner>, AppError> {
     // Whoever may not change it learns nothing from a wrong body.
     state.services.ci_runners(s, of).await?;
-    let id = runner_id(id)?;
+    // The body comes before the ID, so that every ID that isn't one of these
+    // runners gets the same answer.
     let body: UpdateCiRunner = strict_body(body)?;
+    let id = runner_id(id)?;
     let change = RunnerChange {
         accepts_external: body.accept_external_jobs,
         is_disabled: body.disabled,
