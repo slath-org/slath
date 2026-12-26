@@ -996,6 +996,122 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "A repository's CI runs, newest first.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/runs`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "Full ID of a commit.",
+            "type": "string"
+          },
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "ref": {
+            "description": "A branch, or the full name of a branch or tag (`refs/tags/v1`).",
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo"
+        ],
+        "type": "object"
+      },
+      "name": "list_ci_runs"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "A CI run with its jobs.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/runs/{number}`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number"
+        ],
+        "type": "object"
+      },
+      "name": "get_ci_run"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "The log of a CI job, as plain text. With `step` and `tail` it's only a\npart, such as the last lines of the step that failed. While the job\nruns, the log grows: `Range: bytes=<size so far>-` gets what's new, or\n`416` if there's nothing.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/runs/{number}/jobs/{job}/log.txt`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "description": "The `id` of a task in the run, such as `build`, or `test.2` with a matrix.",
+            "type": "string"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "step": {
+            "description": "Only what this step has printed, by its number in the run.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tail": {
+            "description": "Only the last lines, at most so many.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "number",
+          "job"
+        ],
+        "type": "object"
+      },
+      "name": "get_ci_job_log"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "A change's briefs, newest first: every edit of every version.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/changes/{change}/briefs`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,

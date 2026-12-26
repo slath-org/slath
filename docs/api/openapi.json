@@ -13373,6 +13373,128 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/runs/{number}/jobs/{job}/log.txt": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "The log of a CI job, as plain text. With `step` and `tail` it's only a\npart, such as the last lines of the step that failed. While the job\nruns, the log grows: `Range: bytes=<size so far>-` gets what's new, or\n`416` if there's nothing.",
+        "operationId": "get_job_log",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "job",
+            "in": "path",
+            "description": "The `id` of a task in the run, such as `build`, or `test.2` with a matrix.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "description": "Only what this step has printed, by its number in the run.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "description": "Only the last lines, at most so many.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "416": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/sensitive-paths": {
       "get": {
         "tags": [
@@ -18296,7 +18418,7 @@
           },
           "id": {
             "type": "string",
-            "description": "The job's ID in the file; with a matrix also the number of the\ncombination, such as `test.2`."
+            "description": "The job's ID in the file; with a matrix also the number of the\ncombination, such as `test.2`. Its log is\n`…/runs/{number}/jobs/{id}/log.txt`."
           },
           "labels": {
             "type": "array",
@@ -23111,7 +23233,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `validation_failed` and `idempotency_key_reused` 422;\n`rate_limited` 429; `internal` 500; `unavailable`, `maintenance`,\n`computing`, and `busy` 503."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited` 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
           },
           "detail": {
             "type": [

@@ -243,12 +243,13 @@ pub async fn render_errors(State(state): State<AppState>, req: Request, next: Ne
     } else {
         crate::ui::error_page(&page, &info, &request_id)
     };
-    // Keep headers the handler set deliberately (WWW-Authenticate, Allow, Vary).
+    // Keep headers the handler set deliberately.
     for name in [
         header::WWW_AUTHENTICATE,
         header::ALLOW,
         header::VARY,
         header::LOCATION,
+        header::CONTENT_RANGE,
     ] {
         if let Some(v) = res.headers().get(&name) {
             out.headers_mut().insert(name, v.clone());

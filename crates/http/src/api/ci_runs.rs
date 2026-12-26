@@ -95,7 +95,8 @@ pub struct CiJob {
 #[derive(Serialize, ToSchema)]
 pub struct CiTask {
     /// The job's ID in the file; with a matrix also the number of the
-    /// combination, such as `test.2`.
+    /// combination, such as `test.2`. Its log is
+    /// `…/runs/{number}/jobs/{id}/log.txt`.
     pub id: String,
     pub name: String,
     /// The context of its commit status, as branch rules require it.
