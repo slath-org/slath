@@ -4,6 +4,8 @@
 //! schema in docs/cli/, on success and on failure.
 
 use serde_json::Value;
+use slath_tests::files::serve;
+use slath_tests::fixtures;
 use slath_tests::http::create_repo;
 use slath_tests::server::{GitClient, PASSWORD, TestRepo, TestServer};
 
@@ -34,6 +36,37 @@ fn run(s: &TestServer, schema: &str, args: &[&str], stdin: Option<&str>) -> (boo
         "{schema}: exit status and ok disagree: {v}"
     );
     (ok, v)
+}
+
+#[test]
+fn conf_ops_08_a_mirror_of_actions_prints_schema_valid_json() {
+    let allowed = "[ci]\naction_sources = [\"alice\"]\n\
+        [import]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n";
+    let s = TestServer::start_full(&[], allowed);
+    s.create_user("alice", PASSWORD, false);
+    let dir = tempfile::tempdir().unwrap();
+    fixtures::generate("basic", &dir.path().join("src"), &[]);
+    let git = GitClient::new();
+    git.ok(dir.path(), &["clone", "-q", "--bare", "src", "tool.git"]);
+    git.ok(&dir.path().join("tool.git"), &["update-server-info"]);
+    let port = serve(dir.path().to_owned());
+    let (there, missing) = (
+        format!("http://127.0.0.1:{port}/tool.git"),
+        format!("http://127.0.0.1:{port}/missing.git"),
+    );
+    let sync = |url: &str| {
+        let args = ["admin", "actions-mirror", "sync", url];
+        run(&s, "admin-actions-mirror", &args, None)
+    };
+    let (is_done, first) = sync(&there);
+    assert!(is_done, "{first}");
+    assert_eq!(first["repository"], "alice/tool");
+    assert_eq!(
+        (&first["new"], &first["is_source"]),
+        (&true.into(), &true.into())
+    );
+    assert_eq!(sync(&there).1["new"], false);
+    assert!(!sync(&missing).0);
 }
 
 #[test]

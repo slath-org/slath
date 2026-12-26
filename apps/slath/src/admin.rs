@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use slath_core::Secret;
-use slath_core::authz::Subject;
+use slath_core::authz::{Subject, Visibility};
 use slath_service::{ServiceError, Services};
 
 use crate::config;
@@ -188,6 +188,57 @@ pub fn create_bot(path: &Path, args: CreateBot, format: OutputFormat) -> ExitCod
                     "ok": true,
                     "bot": {"id": bot.id.to_string(), "username": bot.name, "owner": bot.owner_name},
                     "token": token.as_ref().map(|t| t.expose().clone()),
+                })),
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(format, &e),
+    }
+}
+
+/// `slath admin actions-mirror sync`
+pub fn sync_actions_mirror(
+    path: &Path,
+    (url, place, public): (&str, Option<&str>, bool),
+    format: OutputFormat,
+) -> ExitCode {
+    let rt = match runtime() {
+        Ok(rt) => rt,
+        Err(e) => return fail(format, &e),
+    };
+    let visibility = if public {
+        Visibility::Public
+    } else {
+        Visibility::Internal
+    };
+    let result = rt.block_on(async {
+        let svc = services(path).await?;
+        let done = svc.sync_actions_mirror(url, place, visibility).await;
+        done.map_err(|e| describe(&e))
+    });
+    match result {
+        Ok(done) => {
+            match format {
+                OutputFormat::Text => {
+                    let what = if done.is_new { "created" } else { "updated" };
+                    println!(
+                        "{what} {} (branches: {}, tags: {})",
+                        done.repository, done.branches, done.tags
+                    );
+                    if !done.is_source {
+                        println!(
+                            "Jobs don't look for actions there yet: add its namespace to \
+                             action_sources under [ci]."
+                        );
+                    }
+                }
+                OutputFormat::Json => print_json(&json!({
+                    "ok": true,
+                    "repository": done.repository,
+                    "new": done.is_new,
+                    "branches": done.branches,
+                    "tags": done.tags,
+                    "is_source": done.is_source,
                 })),
             }
             ExitCode::SUCCESS

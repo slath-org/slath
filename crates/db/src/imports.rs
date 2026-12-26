@@ -43,6 +43,31 @@ pub async fn insert(
     Ok(())
 }
 
+/// Records that a repository follows one on another server.
+pub async fn insert_mirror(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    url: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO repo_imports (repo_id, url, is_mirror) VALUES ($1, $2, true)",
+        repo.as_uuid(),
+        url
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// What a mirror follows. Nothing if the repository isn't one.
+pub async fn mirrored(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Option<String>, DbError> {
+    let url = sqlx::query_scalar!(
+        "SELECT url FROM repo_imports WHERE repo_id = $1 AND is_mirror",
+        repo.as_uuid()
+    );
+    Ok(url.fetch_optional(exec).await?)
+}
+
 pub async fn get(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Option<Import>, DbError> {
     let r = sqlx::query!(
         "SELECT repo_id, url, state, error, branches, tags, size_bytes, secret_findings, secret_findings_allowed, created_at, finished_at

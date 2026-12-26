@@ -421,6 +421,12 @@ enum AdminCommand {
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
+    /// Copy repositories with actions from other servers, so that CI jobs
+    /// find them here.
+    ActionsMirror {
+        #[command(subcommand)]
+        command: ActionsMirrorCommand,
+    },
     /// Create a bot account for a user or organization, and optionally a
     /// token for it (printed once).
     CreateBot {
@@ -445,6 +451,28 @@ enum AdminCommand {
         /// [auth] settings).
         #[arg(long)]
         token_days: Option<u32>,
+        #[arg(long, value_enum, default_value_t)]
+        output: OutputFormat,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ActionsMirrorCommand {
+    /// Copy a repository, or bring its copy up to date. Run it again, for
+    /// example every night, to follow the original.
+    Sync {
+        /// Where it is, such as `https://github.com/actions/setup-node`.
+        url: String,
+        /// Where it goes on this instance (`namespace/name`). By default,
+        /// into the first of `ci.action_sources` under its own name.
+        #[arg(long = "as", value_name = "NAMESPACE/NAME")]
+        place: Option<String>,
+        /// Make a new copy public, so that jobs with code from outside can
+        /// use it, too. It's internal otherwise.
+        #[arg(long)]
+        public: bool,
+        #[arg(long)]
+        config: Option<PathBuf>,
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
@@ -710,6 +738,23 @@ fn main() -> ExitCode {
                     output,
                 },
         } => admin::apply(&config::resolve_path(config), &file, output),
+        Command::Admin {
+            command:
+                AdminCommand::ActionsMirror {
+                    command:
+                        ActionsMirrorCommand::Sync {
+                            url,
+                            place,
+                            public,
+                            config,
+                            output,
+                        },
+                },
+        } => admin::sync_actions_mirror(
+            &config::resolve_path(config),
+            (&url, place.as_deref(), public),
+            output,
+        ),
         Command::Admin {
             command:
                 AdminCommand::CreateBot {

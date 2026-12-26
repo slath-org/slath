@@ -165,6 +165,33 @@ fn role(s: &str) -> Result<Role> {
 
 impl Services {
     /// A person acting through this command, as if signed in.
+    /// Whoever creates repositories in a namespace for the system: the
+    /// person, or an organization's first owner.
+    pub(crate) async fn acting_as_owner(
+        &self,
+        field: &'static str,
+        namespace: &str,
+    ) -> Result<Subject> {
+        let owner = match slath_db::orgs::resolve_namespace(&self.pool, namespace).await? {
+            Some((_, _, NamespaceKind::User(u))) => u,
+            Some((_, _, NamespaceKind::Org(o))) => {
+                slath_db::orgs::members(&self.pool, o)
+                    .await?
+                    .into_iter()
+                    .find(|m| m.role == OrgRole::Owner)
+                    .ok_or_else(|| invalid(field, format!("{namespace} has no owner.")))?
+                    .user_id
+            }
+            None => {
+                return Err(invalid(
+                    field,
+                    format!("There's no namespace {namespace:?}."),
+                ));
+            }
+        };
+        self.acting_as(owner).await
+    }
+
     async fn acting_as(&self, user: UserId) -> Result<Subject> {
         let u = slath_db::users::get(&self.pool, user)
             .await?
@@ -320,28 +347,7 @@ impl Services {
 
         for r in plan.repos {
             let full = format!("{}/{}", r.namespace.trim(), r.name.trim());
-            // The namespace's owner creates it: the person, or an
-            // organization's first owner.
-            let creator = match slath_db::orgs::resolve_namespace(&self.pool, r.namespace.trim())
-                .await?
-            {
-                Some((_, _, NamespaceKind::User(u))) => u,
-                Some((_, _, NamespaceKind::Org(o))) => {
-                    slath_db::orgs::members(&self.pool, o)
-                        .await?
-                        .into_iter()
-                        .find(|m| m.role == OrgRole::Owner)
-                        .ok_or_else(|| invalid("repos", format!("{} has no owner.", r.namespace)))?
-                        .user_id
-                }
-                None => {
-                    return Err(invalid(
-                        "repos",
-                        format!("There's no namespace {:?}.", r.namespace),
-                    ));
-                }
-            };
-            let subject = self.acting_as(creator).await?;
+            let subject = self.acting_as_owner("repos", r.namespace.trim()).await?;
             let access = match slath_db::repos::find(&self.pool, r.namespace.trim(), r.name.trim())
                 .await?
             {

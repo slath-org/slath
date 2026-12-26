@@ -15,6 +15,7 @@ use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::ids::RepoId;
 use slath_db::imports::Import;
 use slath_db::jobs::LeasedJob;
+use slath_db::repos::Repo;
 use slath_db::worker::JobError;
 
 use crate::Services;
@@ -37,7 +38,7 @@ pub struct ImportInput {
     pub password: Secret<String>,
 }
 
-fn url_error(e: &UrlError) -> ServiceError {
+pub(crate) fn url_error(e: &UrlError) -> ServiceError {
     ServiceError::invalid("url", "invalid_url", e.to_string())
 }
 
@@ -216,12 +217,6 @@ impl Services {
         slath_db::imports::set_running(&self.pool, id)
             .await
             .map_err(|e| internal(&e))?;
-        let url =
-            net::parse(&import.url, self.config.import.allow_http).map_err(|e| e.to_string())?;
-        let dest = net::resolve(&url, &self.config.import.allow_networks, &self.own_host())
-            .await
-            .map_err(|e| e.to_string())?;
-
         // Credentials go into a private config file for this fetch only.
         let creds_file = match (
             job.payload
@@ -258,7 +253,28 @@ impl Services {
             }
             _ => None,
         };
+        let done = self.fetch_all(&repo, &import.url, creds_file).await?;
+        Ok(Some(done))
+    }
 
+    /// Fetches all branches and tags from another server, and says how many
+    /// there are and how much room the repository takes. An error is the
+    /// message for the report.
+    pub(crate) async fn fetch_all(
+        &self,
+        repo: &Repo,
+        url: &str,
+        creds_file: Option<TempFile>,
+    ) -> std::result::Result<(i32, i32, i64), String> {
+        let id = repo.id;
+        let internal = |e: &dyn std::fmt::Display| {
+            tracing::error!(error = %e, repo = %id, "import failed");
+            "The import failed because of an internal error.".to_owned()
+        };
+        let url = net::parse(url, self.config.import.allow_http).map_err(|e| e.to_string())?;
+        let dest = net::resolve(&url, &self.config.import.allow_networks, &self.own_host())
+            .await
+            .map_err(|e| e.to_string())?;
         let git_dir = self.repo_path(id);
         let remote = slath_git::import::Remote {
             url: dest.url.as_str(),
@@ -340,16 +356,16 @@ impl Services {
         })
         .await
         .unwrap_or(0);
-        Ok(Some((
+        Ok((
             i32::try_from(branches.len()).unwrap_or(i32::MAX),
             i32::try_from(tags).unwrap_or(i32::MAX),
             i64::try_from(size).unwrap_or(i64::MAX),
-        )))
+        ))
     }
 }
 
 /// Deletes the file when dropped.
-struct TempFile(std::path::PathBuf);
+pub(crate) struct TempFile(std::path::PathBuf);
 
 impl Drop for TempFile {
     fn drop(&mut self) {

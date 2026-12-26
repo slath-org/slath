@@ -10,6 +10,7 @@
 pub mod account_deletion;
 pub mod accountable;
 pub mod accounts;
+pub mod action_mirrors;
 pub mod admin;
 pub mod agit;
 pub mod apply;

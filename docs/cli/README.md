@@ -16,6 +16,7 @@ upgrade note.
 | `slath doctor` | [doctor.schema.json](doctor.schema.json) |
 | `slath ci lint` | [ci-lint.schema.json](ci-lint.schema.json) |
 | `slath ci pin` | [ci-pin.schema.json](ci-pin.schema.json) |
+| `slath admin actions-mirror` | [admin-actions-mirror.schema.json](admin-actions-mirror.schema.json) |
 | `slath admin apply` | [admin-apply.schema.json](admin-apply.schema.json) |
 | `slath admin create-bot` | [admin-create-bot.schema.json](admin-create-bot.schema.json) |
 | `slath admin create-user` | [admin-create-user.schema.json](admin-create-user.schema.json) |

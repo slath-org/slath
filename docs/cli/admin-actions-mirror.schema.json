@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/admin-actions-mirror.schema.json",
+  "title": "slath admin actions-mirror sync --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "repository",
+        "new",
+        "branches",
+        "tags",
+        "is_source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "repository": {
+          "type": "string",
+          "description": "Where the mirror is (`namespace/name`)."
+        },
+        "new": {
+          "type": "boolean",
+          "description": "Whether the command has just made it."
+        },
+        "branches": {
+          "type": "integer",
+          "description": "How many the mirror has."
+        },
+        "tags": {
+          "type": "integer",
+          "description": "How many the mirror has."
+        },
+        "is_source": {
+          "type": "boolean",
+          "description": "Whether CI jobs look for actions there."
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    }
+  }
+}
