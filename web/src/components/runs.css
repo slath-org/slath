@@ -1,0 +1,203 @@
+/* SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Weave CI: the jobs of a run and the steps of a job as rows with a bar
+   for when each ran, and the log. */
+
+.run-summary {
+  align-items: center;
+}
+.run-state,
+.run-state > svg {
+  display: inline-flex;
+}
+.tone-done > .run-state {
+  color: var(--success);
+}
+.tone-blocking > .run-state {
+  color: var(--error);
+}
+.tone-waiting > .run-state,
+.tone-unknown > .run-state {
+  color: var(--text-secondary);
+}
+
+/* All rows share their columns: state, name, bar, and how long. */
+.run-rows {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(4rem, 3fr) auto;
+  column-gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.run-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: 2.5rem;
+  border-block-end: var(--border-width) solid var(--border);
+}
+.run-name {
+  grid-column: 2;
+  min-inline-size: 0;
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.run-name > .item-meta {
+  display: block;
+}
+.run-name > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+.run-name > a[aria-current="page"] {
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+.run-took {
+  grid-column: 4;
+  text-align: end;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run-bar {
+  grid-column: 3;
+  display: block;
+  inline-size: 100%;
+  block-size: var(--space-2);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+}
+.run-bar-wait,
+.run-bar .tone-unknown {
+  fill: var(--control-border);
+}
+.run-bar .tone-done {
+  fill: var(--success);
+}
+.run-bar .tone-blocking {
+  fill: var(--error);
+}
+.run-bar .tone-waiting {
+  fill: var(--info);
+}
+
+/* A job: its steps, and beside them the log where there's room. */
+.run-job {
+  display: grid;
+  gap: var(--space-6);
+}
+.run-log {
+  min-inline-size: 0;
+}
+@container page (min-width: 60rem) {
+  .run-job {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    align-items: start;
+  }
+  /* Beside the log, a step's bar goes below its name. */
+  .run-steps .run-rows {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .run-steps .run-took {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .run-steps .run-bar {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    block-size: var(--space-1);
+    margin-block-end: var(--space-2);
+  }
+}
+@container page (max-width: 40rem) {
+  .run-rows {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .run-took {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .run-bar {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin-block-end: var(--space-2);
+  }
+}
+
+/* Long lines wrap: a message is read, not aligned like code. */
+.log-table td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A log is for skimming: its lines stay close, also for touch. */
+.log-table {
+  --target-min: 1.5rem;
+}
+.log-step th {
+  padding-block: var(--space-3) var(--space-1);
+  text-align: start;
+  font-family: var(--font-ui);
+  font-weight: var(--weight-semibold);
+  color: var(--text);
+  user-select: text;
+}
+.log-group code {
+  font-weight: var(--weight-semibold);
+}
+.log-debug code {
+  color: var(--text-secondary);
+}
+.log-error td {
+  background: var(--error-bg);
+}
+.log-warning td {
+  background: var(--warning-bg);
+}
+.log-notice td {
+  background: var(--info-bg);
+}
+
+/* On these backgrounds, the text keeps its color. */
+:is(.log-error, .log-warning, .log-notice) span {
+  color: inherit;
+}
+
+/* What programs color for a terminal, in colors that can be read. */
+.ansi-red {
+  color: var(--hl-tag);
+}
+.ansi-green {
+  color: var(--hl-string);
+}
+.ansi-yellow {
+  color: var(--hl-number);
+}
+.ansi-blue {
+  color: var(--hl-function);
+}
+.ansi-magenta {
+  color: var(--hl-keyword);
+}
+.ansi-cyan {
+  color: var(--ansi-cyan);
+}
+.ansi-gray {
+  color: var(--text-secondary);
+}
+.ansi-bold {
+  font-weight: var(--weight-semibold);
+}
+.ansi-italic {
+  font-style: italic;
+}
+.ansi-underline {
+  text-decoration: underline;
+}
+.ansi-marked {
+  background: var(--surface-subtle);
+}
