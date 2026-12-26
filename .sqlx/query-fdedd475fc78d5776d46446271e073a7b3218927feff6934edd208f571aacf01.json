@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,\n             creator_kind, ci_event, origin)\n         SELECT s.id, $1, $2, s.context, 'skipped', $6, 'ci', $3, 'bot'\n         FROM UNNEST($4::uuid[], $5::text[]) AS s (id, context)\n         WHERE NOT EXISTS (SELECT 1 FROM commit_statuses o\n             WHERE o.repo_id = $1 AND o.commit_oid = $2 AND o.context = s.context\n                 AND o.creator_kind = 'ci' AND o.ci_event = $3)\n         RETURNING context",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "context",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "context"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "UuidArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fdedd475fc78d5776d46446271e073a7b3218927feff6934edd208f571aacf01"
+}

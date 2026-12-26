@@ -112,8 +112,19 @@ fn conf_ci_01_merge_requests_start_runs() {
          FROM (SELECT contexts->'github' AS g FROM workflow_runs) r",
     );
     assert_eq!(github, "topic main Add x alice/demo");
+    // Nothing under docs/ has changed.
     let statuses = w.api(&w.bob, "GET", &format!("/commits/{head}/statuses"), None);
-    assert_eq!(statuses.json()[0]["context"], "ci/Check/build");
+    let statuses = statuses.json();
+    let mut shown: Vec<_> = statuses.as_array().unwrap().iter().collect();
+    shown.sort_unstable_by_key(|s| s["context"].to_string());
+    let shown: Vec<_> = shown.iter().map(|s| (&s["context"], &s["state"])).collect();
+    assert_eq!(
+        shown,
+        [
+            (&json!("ci/Check/build"), &json!("pending")),
+            (&json!("ci/Docs/docs"), &json!("skipped")),
+        ]
+    );
 
     // What counts for `paths` is all that the merge request changes.
     commit(&git, &dir, &[("docs/a.md", "a")]);

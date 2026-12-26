@@ -168,6 +168,11 @@ pub fn latest_per_context(all: &[Status]) -> Vec<Status> {
     out
 }
 
+/// Whether a status in this state can meet a required check.
+pub(crate) fn can_pass(state: &str) -> bool {
+    matches!(state, "success" | "skipped")
+}
+
 /// Whether a status says how a check went, or that it still runs. The
 /// others need nobody's attention.
 #[must_use]
@@ -178,17 +183,21 @@ pub fn has_verdict(s: &Status) -> bool {
 /// What Slath's own CI says about a context. A push and a merge request can
 /// both run it on the same commit: the latest result of each counts, and of
 /// these the worst, so a success doesn't hide a failure of the other. That
-/// it was skipped only counts without another result.
+/// it was skipped only counts if it never ran: the same commit can be
+/// pushed to a branch for which it isn't meant.
 fn of_ci<'a>(all: &'a [Status], context: &str) -> Option<&'a Status> {
+    let of_ci = |s: &&Status| s.is_ci && s.context == context;
+    let ran = |s: &&Status| s.state != "skipped";
+    let has_run = all.iter().filter(of_ci).any(|s| ran(&s));
     let mut latest: Vec<&Status> = Vec::new();
-    for s in all.iter().filter(|s| s.is_ci && s.context == context) {
+    for s in all.iter().filter(of_ci).filter(|s| !has_run || ran(s)) {
         if latest.iter().all(|l| l.ci_event != s.ci_event) {
             latest.push(s);
         }
     }
     let badness = |s: &&Status| match s.state.as_str() {
-        "skipped" => 0,
-        "success" => 1,
+        "skipped" if !s.after_failure => 0,
+        "skipped" | "success" => 1,
         "pending" => 2,
         _ => 3,
     };
@@ -375,7 +384,7 @@ impl Services {
             .await?;
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        if s.state == "success" {
+        if can_pass(&s.state) {
             self.queue_auto_merges_in(a.repo.id).await;
             self.queue_attention_in(a.repo.id).await;
         }
@@ -633,6 +642,13 @@ impl Services {
                     reason: format!("{ctx}: pending, reported by {}{under}.", by(s)),
                     fix: Some("Wait for the check".to_owned()),
                 },
+                Some(s) if s.after_failure => Requirement {
+                    key: "statuses",
+                    state: "unmet",
+                    tone: "blocking",
+                    reason: format!("{ctx}: skipped, since a job it needs hasn't succeeded."),
+                    fix: Some("Fix what that job found and push again".to_owned()),
+                },
                 Some(s) if s.state == "skipped" && check.skipped_ok => {
                     by_policy |= counted_by_policy;
                     Requirement {
@@ -837,6 +853,7 @@ mod tests {
             is_ci: event.is_some(),
             ci_event: event.map(str::to_owned),
             run: None,
+            after_failure: false,
             is_by_job: false,
             reporter_id: event.is_none().then(UserId::new),
             reporter: event.is_none().then(|| "bob".to_owned()),
@@ -906,6 +923,8 @@ mod tests {
                 &[("push", "skipped"), ("pull_request", "skipped")],
                 "skipped",
             ),
+            // Later it was skipped for another branch with the same commit.
+            (&[("push", "skipped"), ("push", "failure")], "failure"),
             // Running it again replaces the result of its own event.
             (
                 &[

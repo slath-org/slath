@@ -611,6 +611,12 @@ impl Services {
         }
     }
 
+    /// Whether any webhook of the repository wants an event.
+    pub(crate) async fn has_webhook_for(&self, repo: RepoId, event: &str) -> Result<bool> {
+        let hooks = db::for_repo(&self.pool, repo).await?;
+        Ok(hooks.iter().any(|w| w.events.iter().any(|e| e == event)))
+    }
+
     async fn emit_inner(
         &self,
         repo: RepoId,

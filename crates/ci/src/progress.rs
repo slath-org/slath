@@ -27,6 +27,17 @@ pub struct Progress {
     pub contexts: HashSet<String>,
 }
 
+/// Why a job of the file doesn't run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Skipped {
+    /// Its `if` doesn't hold.
+    Condition,
+    /// It has no `if`, and a job that it needs was skipped.
+    Before,
+    /// A job before it failed or was cancelled.
+    Failure,
+}
+
 /// What becomes of a job of the file once all it needs has finished.
 #[derive(Debug, Clone)]
 pub enum Next {
@@ -37,7 +48,11 @@ pub enum Next {
         max_parallel: Option<u32>,
     },
     /// Its `if` doesn't hold, or by default something before it failed.
-    Skip,
+    Skip {
+        /// The names of the statuses that say so, as far as they're known.
+        contexts: Vec<String>,
+        why: Skipped,
+    },
     /// The run is cancelled, and the job doesn't run in spite of that.
     Cancel,
     /// One of its settings can't be computed. It counts as failed.
@@ -83,7 +98,7 @@ impl Progress {
                 });
                 let outcome = match &next {
                     Next::Queue { .. } => None,
-                    Next::Skip => Some(Outcome::Skipped),
+                    Next::Skip { .. } => Some(Outcome::Skipped),
                     Next::Cancel => Some(Outcome::Cancelled),
                     Next::Fail { .. } => Some(Outcome::Failure),
                 };
@@ -105,7 +120,17 @@ impl Progress {
         let (planned, fail_fast, max_parallel) =
             match workflow.plan(job, &self.state, &mut names)? {
                 Plan::Skip if self.state.is_cancelled => return Ok(Next::Cancel),
-                Plan::Skip => return Ok(Next::Skip),
+                Plan::Skip => {
+                    let why = if !workflow.is_well_before(job, &self.state) {
+                        Skipped::Failure
+                    } else if job.condition.is_some() {
+                        Skipped::Condition
+                    } else {
+                        Skipped::Before
+                    };
+                    let contexts = self.skipped(workflow, job, name);
+                    return Ok(Next::Skip { contexts, why });
+                }
                 Plan::Run {
                     jobs,
                     fail_fast,
@@ -130,6 +155,14 @@ impl Progress {
             fail_fast,
             max_parallel,
         })
+    }
+
+    /// The names of the statuses of a job that's skipped. `name` is what
+    /// statuses call the workflow.
+    pub fn skipped(&mut self, workflow: &Workflow, job: &Job, name: &str) -> Vec<String> {
+        let names = workflow.skipped_names(job, &self.state, &mut self.names);
+        let context = |job: String| job_context(name, &job, &mut self.contexts);
+        names.into_iter().map(context).collect()
     }
 
     /// How the run ended, or nothing while a job hasn't finished.
@@ -172,11 +205,65 @@ mod tests {
                 let contexts: Vec<_> = jobs.into_iter().map(|job| job.context).collect();
                 contexts.join(" | ")
             }
-            Next::Skip => format!("-{id}"),
+            Next::Skip { .. } => format!("-{id}"),
             Next::Cancel => format!("x{id}"),
             Next::Fail { context, why } => format!("!{id}: {context}: {why}"),
         });
         text.collect()
+    }
+
+    #[test]
+    fn conf_ci_13_a_skipped_job_says_what_it_would_have_been_called() {
+        let workflow = workflow(
+            "
+  build: {runs-on: x, steps: [{run: x}]}
+  test: {needs: build, runs-on: x, strategy: {matrix: {os: [a, b]}}, steps: [{run: x}]}
+  never: {if: github.ref == 'x', name: 'Never ${{ github.ref }}', runs-on: x, steps: [{run: x}]}
+  told: {needs: build, runs-on: x, steps: [{run: x}],
+    strategy: {matrix: {n: \"${{ fromJSON(needs.build.outputs.n) }}\"}}}
+  named: {needs: build, name: 'For ${{ needs.build.outputs.n }}', runs-on: x, steps: [{run: x}]}
+  after: {needs: [never], runs-on: x, steps: [{run: x}]}",
+        );
+        let shown = |decided: Vec<(String, Next)>| -> Vec<String> {
+            let skipped = decided.into_iter().filter_map(|(id, next)| match next {
+                Next::Skip { contexts, why } => {
+                    Some(format!("{id} {why:?}: {}", contexts.join(", ")))
+                }
+                _ => None,
+            });
+            skipped.collect()
+        };
+        let mut run = Progress::default();
+        let first = shown(run.advance(&workflow, "CI"));
+        assert_eq!(
+            first,
+            ["never Condition: ci/CI/Never", "after Before: ci/CI/after"]
+        );
+        // Nobody can say what depends on a job that failed.
+        finish(&mut run, "build", Outcome::Failure);
+        let expected = [
+            "test Failure: ci/CI/test a, ci/CI/test b",
+            "told Failure: ",
+            "named Failure: ci/CI/For",
+        ];
+        assert_eq!(shown(run.advance(&workflow, "CI")), expected);
+
+        // A workflow that doesn't start at all: no job has finished.
+        let mut none = Progress::default();
+        let names = workflow
+            .jobs
+            .iter()
+            .map(|job| none.skipped(&workflow, job, "CI"));
+        let names: Vec<String> = names.map(|names| names.join(", ")).collect();
+        let expected = [
+            "ci/CI/build",
+            "ci/CI/test a, ci/CI/test b",
+            "ci/CI/Never",
+            "",
+            "",
+            "ci/CI/after",
+        ];
+        assert_eq!(names, expected);
     }
 
     fn finish(progress: &mut Progress, job: &str, outcome: Outcome) {

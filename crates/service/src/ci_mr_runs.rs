@@ -202,10 +202,7 @@ impl Services {
             github,
             inputs: Object::default(),
         };
-        for start in started {
-            self.start_run(&trigger, start).await?;
-        }
-        Ok(())
+        self.start_all(&trigger, started).await
     }
 
     /// The files that a revision changes, if they can be told.

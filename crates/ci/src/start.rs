@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Which workflows of a commit an event starts.
 
-use slath_workflow::event::Event;
+use slath_workflow::event::{Effect, Event, Files};
 use slath_workflow::{Options, Problem, Severity, Workflow, parse};
 
 use crate::context::workflow_names;
@@ -30,11 +30,16 @@ pub struct Start {
     pub name: String,
     /// The workflow, or what's wrong with its file.
     pub workflow: Result<Workflow, String>,
+    /// Whether it doesn't run, since none of its files has changed.
+    pub is_left_out: bool,
+    /// Whether the event is known to change the workflow file itself.
+    pub is_changed: bool,
 }
 
-/// The runs that an event starts, in the order of the files. A file with
-/// errors starts one that says so: nobody can tell which events it's for,
-/// and a check that silently doesn't run looks like one that isn't needed.
+/// The runs that an event starts or leaves out, in the order of the files.
+/// A file with errors starts one that says so: nobody can tell which events
+/// it's for, and a check that silently doesn't run looks like one that
+/// isn't needed.
 pub fn starts(files: Vec<File>, options: &Options, event: &Event<'_>) -> Vec<Start> {
     let read: Vec<(File, Result<Workflow, String>)> = files
         .into_iter()
@@ -54,19 +59,27 @@ pub fn starts(files: Vec<File>, options: &Options, event: &Event<'_>) -> Vec<Sta
         })
         .collect();
     let names = workflow_names(&given);
-    read.into_iter()
-        .zip(names)
-        .filter(|((_, workflow), _)| match workflow {
-            Ok(workflow) => workflow.on.start_on(event),
-            Err(_) => true,
-        })
-        .map(|((file, workflow), name)| Start {
+    let changed = match event {
+        Event::PushedBranch { files, .. } | Event::MergeRequest { files, .. } => *files,
+        _ => Files::Unknown,
+    };
+    let is_changed = |path: &str| match changed {
+        Files::Known(files) => files.contains(&path),
+        Files::Unknown => false,
+    };
+    let start = |((file, workflow), name): ((File, Result<Workflow, String>), String)| {
+        let effect = workflow.as_ref().map(|w| w.on.effect_of(event));
+        let effect = effect.unwrap_or(Effect::Starts);
+        (effect != Effect::Nothing).then(|| Start {
+            is_left_out: effect == Effect::LeavesOut,
+            is_changed: is_changed(&file.path),
             path: file.path,
             blob: file.blob,
             name,
             workflow,
         })
-        .collect()
+    };
+    read.into_iter().zip(names).filter_map(start).collect()
 }
 
 fn file_name(path: &str) -> &str {
@@ -111,7 +124,7 @@ mod tests {
     fn push(files: Vec<File>) -> Vec<Start> {
         let event = Event::PushedBranch {
             name: "main",
-            files: Files::Known(&["docs/a.md"]),
+            files: Files::Known(&["docs/a.md", ".slath/workflows/f.yml"]),
         };
         starts(files, &Options::default(), &event)
     }
@@ -127,7 +140,19 @@ mod tests {
             file("c.yml", &format!("name: Tests\non: schedule: x\n{JOBS}\n")),
             file("d.yml", &format!("name: Tests\non: pull_request\n{JOBS}\n")),
             file("e.yml", &format!("on: push\n{JOBS}\n")),
+            file(
+                "f.yml",
+                &format!("on: {{push: {{paths-ignore: ['**']}}}}\n{JOBS}\n"),
+            ),
         ]);
+        let (left_out, started): (Vec<_>, Vec<_>) =
+            started.into_iter().partition(|s| s.is_left_out);
+        let left_out = left_out.iter().map(|s| (s.name.as_str(), s.is_changed));
+        // Only what's about the files is left out; the rest isn't meant.
+        assert_eq!(
+            left_out.collect::<Vec<_>>(),
+            [("b.yml", false), ("f.yml", true)]
+        );
         let found: Vec<_> = started
             .iter()
             .map(|s| (s.path.as_str(), s.name.as_str(), s.workflow.is_ok()))

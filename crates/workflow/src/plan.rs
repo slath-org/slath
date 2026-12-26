@@ -3,6 +3,7 @@
 //! What becomes of a job once the jobs it needs have finished: whether it
 //! runs, how often, and with which settings.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 
 use crate::container::not_an_image;
@@ -125,46 +126,60 @@ impl Workflow {
         state: &RunState,
         names: &mut HashSet<String>,
     ) -> Result<Plan, Error> {
-        let mut env = JobEnv {
-            state,
-            before: self.before(job, state),
-            needs: needs(job, state),
-            matrix: Value::Null,
-            strategy: Value::Null,
-        };
+        let mut env = self.env(job, state);
         if !env.holds(job)? {
             return Ok(Plan::Skip);
         }
         let strategy = &job.strategy;
-        let combinations = strategy.combinations(&env).map_err(within("strategy"))?;
         let fail_fast = env.boolean(&strategy.fail_fast, "fail-fast")?;
         let max_parallel = env.count(strategy.max_parallel.as_ref(), "max-parallel")?;
-        let combinations = match combinations {
-            Some(found) => found.into_iter().map(Some).collect(),
-            None => vec![None],
-        };
-        let total = combinations.len();
-        let mut jobs = Vec::with_capacity(total);
-        for (index, combination) in combinations.into_iter().enumerate() {
-            #[allow(clippy::cast_precision_loss)] // at most 256
-            let number = |n: usize| Value::Number(n as f64);
-            let parallel = max_parallel.map_or(number(total), |n| f64::from(n).into());
-            let entries = [
-                ("fail-fast", fail_fast.into()),
-                ("job-index", number(index)),
-                ("job-total", number(total)),
-                ("max-parallel", parallel),
-            ];
-            env.strategy = entries.into_iter().collect::<Object>().into();
-            let suffix = combination.as_ref().map(label).unwrap_or_default();
-            env.matrix = combination.map_or(Value::Null, Value::from);
-            jobs.push(env.planned(job, &suffix, names)?);
-        }
+        let planned = |env: &JobEnv<'_>, suffix: &str| env.planned(job, suffix, names);
+        let jobs = env.each(job, (fail_fast, max_parallel), planned)?;
         Ok(Plan::Run {
             jobs,
             fail_fast,
             max_parallel,
         })
+    }
+
+    /// What the jobs would be called that a job doesn't become since it's
+    /// skipped, as [`plan`](Self::plan) names them. None if nobody can say:
+    /// an expression has an error, or asks for a job that hasn't finished.
+    pub fn skipped_names(
+        &self,
+        job: &Job,
+        state: &RunState,
+        names: &mut HashSet<String>,
+    ) -> Vec<String> {
+        let mut env = self.env(job, state);
+        let mut taken = names.clone();
+        let name = |env: &JobEnv<'_>, suffix: &str| Ok(unique(env.name(job, suffix)?, &mut taken));
+        // How many run at once isn't part of a sensible name.
+        let found = env.each(job, (true, None), name).unwrap_or_default();
+        let is_open = |id: &String| !state.finished.contains_key(id);
+        if env.asked_needs.get() && job.needs.iter().any(is_open) {
+            return Vec::new();
+        }
+        *names = taken;
+        found
+    }
+
+    /// Whether everything before a job went well, as far as it ran.
+    pub fn is_well_before(&self, job: &Job, state: &RunState) -> bool {
+        let before = self.before(job, state).into_iter();
+        let mut bad = before.filter(|o| !matches!(o, Outcome::Success | Outcome::Skipped));
+        bad.next().is_none()
+    }
+
+    fn env<'a>(&self, job: &Job, state: &'a RunState) -> JobEnv<'a> {
+        JobEnv {
+            state,
+            before: self.before(job, state),
+            needs: needs(job, state),
+            asked_needs: Cell::new(false),
+            matrix: Value::Null,
+            strategy: Value::Null,
+        }
     }
 
     /// The group that the whole run belongs to, if it has one.
@@ -173,6 +188,7 @@ impl Workflow {
             state,
             before: Vec::new(),
             needs: Value::Null,
+            asked_needs: Cell::new(false),
             matrix: Value::Null,
             strategy: Value::Null,
         };
@@ -226,6 +242,8 @@ struct JobEnv<'a> {
     state: &'a RunState,
     before: Vec<Outcome>,
     needs: Value,
+    /// Whether an expression has read `needs`.
+    asked_needs: Cell<bool>,
     matrix: Value,
     strategy: Value,
 }
@@ -233,7 +251,10 @@ struct JobEnv<'a> {
 impl Env for JobEnv<'_> {
     fn context(&self, name: &str) -> Value {
         match name {
-            "needs" => self.needs.clone(),
+            "needs" => {
+                self.asked_needs.set(true);
+                self.needs.clone()
+            }
             "matrix" => self.matrix.clone(),
             "strategy" => self.strategy.clone(),
             _ => self
@@ -263,6 +284,40 @@ impl Env for JobEnv<'_> {
 }
 
 impl JobEnv<'_> {
+    /// Calls `make` for each combination of the job's matrix, or once
+    /// without one, with what expressions can read then and what tells the
+    /// combinations apart.
+    fn each<T>(
+        &mut self,
+        job: &Job,
+        (fail_fast, max_parallel): (bool, Option<u32>),
+        mut make: impl FnMut(&Self, &str) -> Result<T, Error>,
+    ) -> Result<Vec<T>, Error> {
+        let combinations = job.strategy.combinations(self);
+        let combinations = match combinations.map_err(within("strategy"))? {
+            Some(found) => found.into_iter().map(Some).collect(),
+            None => vec![None],
+        };
+        let total = combinations.len();
+        let mut made = Vec::with_capacity(total);
+        for (index, combination) in combinations.into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)] // at most 256
+            let number = |n: usize| Value::Number(n as f64);
+            let parallel = max_parallel.map_or(number(total), |n| f64::from(n).into());
+            let entries = [
+                ("fail-fast", fail_fast.into()),
+                ("job-index", number(index)),
+                ("job-total", number(total)),
+                ("max-parallel", parallel),
+            ];
+            self.strategy = entries.into_iter().collect::<Object>().into();
+            let suffix = combination.as_ref().map(label).unwrap_or_default();
+            self.matrix = combination.map_or(Value::Null, Value::from);
+            made.push(make(self, &suffix)?);
+        }
+        Ok(made)
+    }
+
     fn holds(&self, job: &Job) -> Result<bool, Error> {
         let succeeded = || {
             self.call(Function::Success, &[])

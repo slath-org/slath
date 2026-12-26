@@ -24,6 +24,8 @@ pub struct Status {
     pub ci_event: Option<String>,
     /// The run that reported it, unless it has been removed.
     pub run: Option<StatusRun>,
+    /// Whether a job was skipped although one it needs didn't succeed.
+    pub after_failure: bool,
     /// Whether the code of a CI job reported it, with the job's token.
     pub is_by_job: bool,
     /// The reporting user or bot.
@@ -153,6 +155,8 @@ pub struct CiStatus {
     pub job: Option<String>,
     pub state: String,
     pub description: Option<String>,
+    /// Whether it was skipped although a job it needs didn't succeed.
+    pub after_failure: bool,
 }
 
 /// Reports the jobs of a CI run whose state has changed since the last
@@ -184,6 +188,7 @@ pub async fn report_ci(
             )),
             description: (job.state == "cancelled").then(|| "Cancelled".to_owned()),
             state: job.status,
+            after_failure: false,
         })
         .collect();
     insert_ci(conn, run, &statuses).await?;
@@ -205,28 +210,62 @@ pub async fn insert_ci(
     let states: Vec<String> = statuses.iter().map(|s| s.state.clone()).collect();
     let descriptions: Vec<Option<String>> =
         statuses.iter().map(|s| s.description.clone()).collect();
+    let after_failure: Vec<bool> = statuses.iter().map(|s| s.after_failure).collect();
     // The time at which it's written, not at which the transaction began:
     // one that had to wait for the run would report the past, and an
     // earlier status would stay the latest.
     sqlx::query!(
         "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
-             creator_kind, ci_event, ci_run, ci_job, origin, created_at)
+             creator_kind, ci_event, ci_run, ci_job, origin, created_at, after_failure)
          SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event,
-             r.number, s.job, 'bot', clock_timestamp()
+             r.number, s.job, 'bot', clock_timestamp(), s.after_failure
          FROM workflow_runs r,
-             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[])
-                 AS s (id, context, state, description, job)
+             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[])
+                 AS s (id, context, state, description, job, after_failure)
          WHERE r.id = $1",
         run.as_uuid(),
         &ids,
         &contexts,
         &states,
         &descriptions as &[Option<String>],
-        &jobs as &[Option<String>]
+        &jobs as &[Option<String>],
+        &after_failure
     )
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// Reports `skipped` for the checks of a workflow that an event leaves out,
+/// so there's no run, unless the event has reported them on this commit
+/// before. Returns the new ones.
+pub async fn insert_left_out(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    (commit, event): (&str, &str),
+    contexts: &[String],
+    why: &str,
+) -> Result<Vec<String>, DbError> {
+    let ids: Vec<uuid::Uuid> = contexts.iter().map(|_| uuid::Uuid::now_v7()).collect();
+    let new = sqlx::query_scalar!(
+        "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
+             creator_kind, ci_event, origin)
+         SELECT s.id, $1, $2, s.context, 'skipped', $6, 'ci', $3, 'bot'
+         FROM UNNEST($4::uuid[], $5::text[]) AS s (id, context)
+         WHERE NOT EXISTS (SELECT 1 FROM commit_statuses o
+             WHERE o.repo_id = $1 AND o.commit_oid = $2 AND o.context = s.context
+                 AND o.creator_kind = 'ci' AND o.ci_event = $3)
+         RETURNING context",
+        repo.as_uuid(),
+        commit,
+        event,
+        &ids,
+        contexts,
+        why
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(new)
 }
 
 /// How many statuses a commit has for a context.
@@ -255,6 +294,7 @@ pub async fn for_commit(
     let rows = sqlx::query!(
         r#"SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,
                   s.creator_kind = 'ci' AS "is_ci!", s.ci_event, r.number AS "run?", s.ci_job,
+                  s.after_failure,
                   s.creator_kind = 'token' AS "is_by_job!",
                   CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,
                   n.name::text AS reporter, s.origin, s.created_at
@@ -310,6 +350,7 @@ pub async fn for_commit(
                 number,
                 job: r.ci_job,
             }),
+            after_failure: r.after_failure,
             is_by_job: r.is_by_job,
             reporter_id: r.reporter_id.map(UserId::from_uuid),
             reporter: r.reporter,

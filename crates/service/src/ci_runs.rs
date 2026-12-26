@@ -4,12 +4,12 @@
 //! job of its own, so that a problem with a workflow never holds up merge
 //! requests. Nothing of a repository runs here: its files are only read.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
-use slath_ci::progress::{Next, Progress};
+use slath_ci::progress::{Next, Progress, Skipped};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
 use slath_core::authz::RepoState;
@@ -27,6 +27,7 @@ use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, update_cas};
 use slath_git::{ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
+use slath_workflow::job::MAX_JOBS;
 use slath_workflow::plan::{Finished, Outcome, RunState};
 use slath_workflow::{DIRECTORY, GITHUB_DIRECTORY, Workflow, select, yaml};
 use time::OffsetDateTime;
@@ -36,6 +37,7 @@ use crate::Services;
 use crate::ci_job_groups::look_later;
 use crate::ci_trust::Trust;
 use crate::error::{Result, ServiceError};
+use crate::statuses::can_pass;
 
 /// Starts the workflows of one branch or tag that a push moved.
 pub const WORKFLOW_TRIGGER: &str = "workflow.trigger";
@@ -45,6 +47,15 @@ pub const WORKFLOW_CONTINUE: &str = "workflow.continue";
 
 /// How long a job may take that doesn't say so itself, as on GitHub.
 const TIMEOUT_MINUTES: i32 = 360;
+
+/// Why a job doesn't run: the event leaves out its workflow,
+const LEFT_OUT: &str = "Nothing that it's for has changed";
+/// its condition doesn't hold,
+const NOT_MEANT: &str = "Its `if` doesn't hold";
+/// it's only for what comes after a job that didn't run,
+const AFTER_SKIPPED: &str = "A job that it needs was skipped";
+/// or, by default, a job before it failed or was cancelled.
+const AFTER_FAILURE: &str = "A job that it needs hasn't succeeded";
 
 const ZERO: &str = "0000000000000000000000000000000000000000";
 
@@ -205,10 +216,66 @@ impl Services {
             github,
             inputs: Object::default(),
         };
-        for start in started {
-            self.start_run(&trigger, start).await?;
+        self.start_all(&trigger, started).await
+    }
+
+    /// Starts the runs of an event, and reports what it leaves out.
+    pub(crate) async fn start_all(&self, trigger: &Trigger<'_>, all: Vec<Start>) -> Result<()> {
+        let mut left_out = Vec::new();
+        for start in all {
+            if !start.is_left_out {
+                self.start_run(trigger, start).await?;
+                continue;
+            }
+            // Whoever changes when a check runs could spare themselves the
+            // check. People who may write need an approval for such a change.
+            let is_excuse = start.is_changed && trigger.trust == Trust::External;
+            if let (Ok(workflow), false) = (start.workflow, is_excuse) {
+                left_out.push((start.name, workflow));
+            }
         }
-        Ok(())
+        self.leave_out(trigger, left_out).await
+    }
+
+    /// Reports the jobs of workflows as skipped that aren't for any of the
+    /// changed files, so that nobody waits for them. A large repository can
+    /// have many of these for every push, so all are written at once.
+    async fn leave_out(&self, trigger: &Trigger<'_>, all: Vec<(String, Workflow)>) -> Result<()> {
+        if all.is_empty() {
+            return Ok(());
+        }
+        let mut contexts = self.contexts_of_trigger(trigger).await?;
+        contexts.insert("slath".to_owned(), trigger.github.clone().into());
+        let names = move || {
+            let mut names = BTreeSet::new();
+            for (name, workflow) in &all {
+                let mut progress = Progress::default();
+                progress.state.contexts.clone_from(&contexts);
+                let jobs = workflow.jobs.iter();
+                let skipped = jobs.flat_map(|job| progress.skipped(workflow, job, name));
+                names.extend(skipped.take(MAX_JOBS));
+            }
+            names.into_iter().collect::<Vec<String>>()
+        };
+        let names = self.render_document(names).await?;
+        let (repo, commit) = (trigger.repo.id, trigger.commit.as_str());
+        let what = (commit, trigger.event);
+        let new = slath_db::statuses::insert_left_out(&self.pool, repo, what, &names, LEFT_OUT);
+        let skipped = new.await?.into_iter();
+        let skipped: Vec<CiStatus> = skipped.map(|c| skipped_status(c, LEFT_OUT)).collect();
+        self.announce(repo, (None, commit), &skipped).await
+    }
+
+    /// What expressions can read before a run has a number.
+    async fn contexts_of_trigger(&self, trigger: &Trigger<'_>) -> Result<BTreeMap<String, Value>> {
+        let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
+        contexts.insert("github".to_owned(), trigger.github.clone().into());
+        contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
+        let (repo, is_external) = (trigger.repo.id, trigger.trust == Trust::External);
+        let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
+        let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
+        contexts.insert("vars".to_owned(), vars.collect::<Object>().into());
+        Ok(contexts)
     }
 
     /// The workflow files of a commit. Links aren't followed: they could
@@ -317,14 +384,7 @@ impl Services {
         trigger: &Trigger<'_>,
         start: Start,
     ) -> Result<Option<i32>> {
-        let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
-        contexts.insert("github".to_owned(), trigger.github.clone().into());
-        contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
-        let is_external = trigger.trust == Trust::External;
-        let repo = trigger.repo.id;
-        let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
-        let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
-        contexts.insert("vars".to_owned(), vars.collect::<Object>().into());
+        let contexts = self.contexts_of_trigger(trigger).await?;
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let approval = self.approval_of(trigger).await?;
         let state = match (&start.workflow, trigger.trust) {
@@ -391,7 +451,7 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
         let commit = trigger.commit.as_str();
-        self.announce(trigger.repo.id, (number, commit), &reported)
+        self.announce(trigger.repo.id, (Some(number), commit), &reported)
             .await?;
         Ok(Some(number))
     }
@@ -513,7 +573,7 @@ impl Services {
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
-        self.announce(run.repo_id, (run.number, &run.commit_oid), &reported)
+        self.announce(run.repo_id, (Some(run.number), &run.commit_oid), &reported)
             .await
     }
 
@@ -539,15 +599,19 @@ impl Services {
     async fn announce(
         &self,
         repo: RepoId,
-        (number, commit): (i32, &str),
+        (number, commit): (Option<i32>, &str),
         statuses: &[CiStatus],
     ) -> Result<()> {
         if statuses.is_empty() {
             return Ok(());
         }
-        if statuses.iter().any(|status| status.state == "success") {
+        if statuses.iter().any(|status| can_pass(&status.state)) {
             self.queue_auto_merges_in(repo).await;
             self.queue_attention_in(repo).await;
+        }
+        // Asked once, not for each status.
+        if !self.has_webhook_for(repo, "status").await? {
+            return Ok(());
         }
         let Some(repo) = slath_db::repos::get(&self.pool, repo).await? else {
             return Ok(());
@@ -555,8 +619,10 @@ impl Services {
         let (web, name) = (self.web_base(), format!("{}/{}", repo.namespace, repo.name));
         let api_url = format!("{web}/api/v1/repos/{name}/commits/{commit}/statuses");
         for status in statuses {
-            let job = status.job.clone();
-            let run = StatusRun { number, job };
+            let page = number.map(|number| {
+                let job = status.job.clone();
+                format!("{web}/{name}{}", StatusRun { number, job }.path())
+            });
             let object = serde_json::json!({"status": {
                 "commit": commit,
                 "context": status.context,
@@ -564,7 +630,7 @@ impl Services {
                 "description": status.description,
                 "untrusted_content": true,
                 "origin": "bot",
-                "target_url": format!("{web}/{name}{}", run.path()),
+                "target_url": page,
                 "annotations": [],
                 "api_url": api_url,
             }});
@@ -647,8 +713,18 @@ impl Services {
         let decided = self.render_in_place(decide).await?;
         let mut statuses = Vec::new();
         for (key, next) in decided {
-            if let Next::Fail { context, why } = &next {
-                statuses.push(problem(context.clone(), why));
+            match &next {
+                Next::Fail { context, why } => statuses.push(problem(context.clone(), why)),
+                Next::Skip { contexts, why } => {
+                    let why = match why {
+                        Skipped::Condition => NOT_MEANT,
+                        Skipped::Before => AFTER_SKIPPED,
+                        Skipped::Failure => AFTER_FAILURE,
+                    };
+                    let contexts = contexts.iter().cloned();
+                    statuses.extend(contexts.map(|c| skipped_status(c, why)));
+                }
+                Next::Queue { .. } | Next::Cancel => {}
             }
             store(tx, run.id, &key, next).await?;
         }
@@ -698,6 +774,18 @@ fn problem(context: String, why: &str) -> CiStatus {
         job: None,
         state: "error".to_owned(),
         description: Some(description),
+        after_failure: false,
+    }
+}
+
+/// The status of a job that doesn't run, for one of the reasons above.
+fn skipped_status(context: String, why: &str) -> CiStatus {
+    CiStatus {
+        context,
+        job: None,
+        state: "skipped".to_owned(),
+        description: Some(why.to_owned()),
+        after_failure: why == AFTER_FAILURE,
     }
 }
 
@@ -833,7 +921,7 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
             let limits = (fail_fast, max_parallel.map(count));
             db::queue(tx, run, key, limits, &jobs).await?;
         }
-        Next::Skip => {
+        Next::Skip { .. } => {
             let outcome = Outcome::Skipped.name();
             db::finish_file_job(tx, run, key, outcome, &none, None).await?;
         }

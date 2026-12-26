@@ -34,6 +34,16 @@ pub enum Event<'a> {
     Schedule { cron: &'a str },
 }
 
+/// What an event means for a workflow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Starts,
+    /// It would start, but none of its files has changed.
+    LeavesOut,
+    /// The workflow isn't for such events.
+    Nothing,
+}
+
 /// The files that an event changes.
 #[derive(Debug, Clone, Copy)]
 pub enum Files<'a> {
@@ -64,22 +74,23 @@ fn passes(name: &str, filter: Option<&Filter>, work: &mut Work) -> Result<bool, 
 impl Triggers {
     /// Whether the event starts the workflow. It also does if finding out
     /// costs too much, for the same reason as with unknown files.
-    pub fn start_on(&self, event: &Event<'_>) -> bool {
+    pub fn effect_of(&self, event: &Event<'_>) -> Effect {
         let mut work = Work(MAX_WORK);
-        self.start_within(event, &mut work).unwrap_or(true)
+        self.effect_within(event, &mut work)
+            .unwrap_or(Effect::Starts)
     }
 
-    fn start_within(&self, event: &Event<'_>, work: &mut Work) -> Result<bool, TooMuchWork> {
-        Ok(match (*event, &self.push, &self.merge_request) {
+    fn effect_within(&self, event: &Event<'_>, work: &mut Work) -> Result<Effect, TooMuchWork> {
+        let (is_for, files, paths) = match (*event, &self.push, &self.merge_request) {
             (Event::PushedBranch { name, files }, Some(push), _) => {
                 let only_tags = push.branches.is_none() && push.tags.is_some();
-                !only_tags
-                    && passes(name, push.branches.as_ref(), work)?
-                    && files.pass(push.paths.as_ref(), work)?
+                let is_for = !only_tags && passes(name, push.branches.as_ref(), work)?;
+                (is_for, files, push.paths.as_ref())
             }
             (Event::PushedTag { name }, Some(push), _) => {
                 let only_branches = push.tags.is_none() && push.branches.is_some();
-                !only_branches && passes(name, push.tags.as_ref(), work)?
+                let is_for = !only_branches && passes(name, push.tags.as_ref(), work)?;
+                (is_for, Files::Unknown, None)
             }
             (
                 Event::MergeRequest {
@@ -90,13 +101,23 @@ impl Triggers {
                 _,
                 Some(on),
             ) => {
-                on.activities.contains(&activity)
-                    && passes(target, on.branches.as_ref(), work)?
-                    && files.pass(on.paths.as_ref(), work)?
+                let is_for = on.activities.contains(&activity)
+                    && passes(target, on.branches.as_ref(), work)?;
+                (is_for, files, on.paths.as_ref())
             }
-            (Event::Dispatch, _, _) => self.dispatch.is_some(),
-            (Event::Schedule { cron }, _, _) => self.schedule.iter().any(|at| at.text == cron),
-            _ => false,
+            (Event::Dispatch, _, _) => (self.dispatch.is_some(), Files::Unknown, None),
+            (Event::Schedule { cron }, _, _) => {
+                let is_due = self.schedule.iter().any(|at| at.text == cron);
+                (is_due, Files::Unknown, None)
+            }
+            _ => (false, Files::Unknown, None),
+        };
+        Ok(if !is_for {
+            Effect::Nothing
+        } else if files.pass(paths, work)? {
+            Effect::Starts
+        } else {
+            Effect::LeavesOut
         })
     }
 }
@@ -108,7 +129,7 @@ mod tests {
     use crate::{Options, parse};
 
     fn starts(on: &str, event: Event<'_>) -> bool {
-        on_of(on).start_on(&event)
+        on_of(on).effect_of(&event) == Effect::Starts
     }
 
     fn on_of(on: &str) -> Triggers {
@@ -199,15 +220,15 @@ mod tests {
         let file = "a".repeat(200);
         let files = [file.as_str(); 20];
         let start = |triggers: &Triggers, files, work| {
-            triggers.start_within(&branch("main", files), &mut Work(work))
+            triggers.effect_within(&branch("main", files), &mut Work(work))
         };
-        assert_eq!(start(&hostile, &files[..1], 200_000), Ok(false));
+        assert_eq!(start(&hostile, &files[..1], 200_000), Ok(Effect::LeavesOut));
         assert_eq!(start(&hostile, &files, 200_000), Err(TooMuchWork));
-        assert!(!hostile.start_on(&branch("main", &files)));
+        assert_ne!(hostile.effect_of(&branch("main", &files)), Effect::Starts);
         // There's room for 50,000 files with a usual filter.
         let usual = on_of("{push: {paths: ['docs/**', '**/*.md', 'web/*.ts']}}");
         let files = ["crates/service/src/workflows.rs"; 1_000];
-        assert_eq!(start(&usual, &files, MAX_WORK / 50), Ok(false));
+        assert_eq!(start(&usual, &files, MAX_WORK / 50), Ok(Effect::LeavesOut));
     }
 
     #[test]

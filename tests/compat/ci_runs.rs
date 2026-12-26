@@ -245,7 +245,7 @@ fn without_ci_a_push_starts_nothing() {
 }
 
 /// Ends the open jobs of a run as their runners would.
-fn end_jobs(s: &TestServer, run: u32, state: &str, outputs: &str) {
+pub(crate) fn end_jobs(s: &TestServer, run: u32, state: &str, outputs: &str) {
     s.db.execute(&format!(
         "UPDATE ci_jobs SET state = '{state}', outputs = '{outputs}', finished_at = now()
          WHERE finished_at IS NULL AND run_id = (SELECT id FROM workflow_runs WHERE number = {run})"
@@ -516,14 +516,16 @@ fn conf_ci_01_each_job_reports_a_status_that_nobody_can_replace() {
         .collect();
     shown.sort_unstable();
     let expected = [
+        "ci/Tests/after skipped A job that it needs was skipped",
         "ci/Tests/build success -",
+        "ci/Tests/nightly skipped Its `if` doesn't hold",
         "ci/Tests/test 1 error Cancelled",
         "ci/Tests/test 2 failure -",
     ];
     assert_eq!(shown, expected);
-    // Each change once: two states of three jobs.
+    // Each change once: two states of three jobs, and two that never ran.
     let count = "SELECT count(*)::text FROM commit_statuses WHERE creator_kind = 'ci'";
-    assert_eq!(w.s.db.query_one(count), "6");
+    assert_eq!(w.s.db.query_one(count), "8");
 
     let page = alice.get("/alice/demo/merge-requests/2");
     assert!(page.body.contains("<bdi>Slath</bdi>"), "{}", page.body);
