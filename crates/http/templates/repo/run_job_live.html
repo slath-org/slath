@@ -4,7 +4,7 @@
     again; the log beside it gets its new lines on its own. -#}
 {%- let choice %}{% if job.is_whole %}all{% else %}{% for s in job.steps %}{% if s.is_shown %}{{ s.number }}{% endif %}{% endfor %}{% endif %}{% endlet %}
 <div id="job-live" class="stack run-steps"
-  {%- if !job.is_over %} hx-get="{{ job.href }}?step={{ choice }}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+  {%- if !job.is_over %} hx-get="{{ job.href }}?step={{ choice }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
 <p class="cluster run-summary"><span class="status-line status-inline tone-{{ job.state.tone }}" role="status">{% call m::icon(ctx, job.state.icon) %}{% endcall %}<strong>{{ job.state.word }}</strong></span>{% if !job.took.is_empty() %} <span class="text-secondary">{{ job.took }}</span>{% endif %}</p>
 {%- if let Some(why) = job.message %}
 <p>{{ why }}</p>

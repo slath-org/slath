@@ -3,7 +3,15 @@
 //
 // The pages of CI runs. The e2e server seeds alice/ci with run 1, whose
 // "test (stable)" failed, and run 2, whose "test (stable)" never ends.
+import type { Page } from "@playwright/test";
 import { expect, expectAccessible, sideMenu, signIn, tapOrClick, test, USERS } from "../fixtures";
+
+/** Waits until the page has asked twice for what is new: it goes on asking. */
+async function updates(page: Page, path: string): Promise<void> {
+  for (let n = 0; n < 2; n += 1) {
+    await page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().headers()["hx-request"] === "true");
+  }
+}
 
 test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }) => {
   await signIn(page, USERS.alice);
@@ -52,7 +60,7 @@ test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
   // The part that changes is replaced without a jump: focus stays.
   const job = page.getByRole("link", { name: "test (stable)" });
   await job.focus();
-  await page.waitForResponse((r) => r.url().endsWith("/alice/ci/runs/2") && r.request().headers()["hx-request"] === "true");
+  await updates(page, "/alice/ci/runs/2");
   await expect(job).toBeFocused();
   await expectAccessible(page);
 

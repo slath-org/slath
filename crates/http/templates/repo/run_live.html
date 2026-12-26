@@ -5,7 +5,7 @@
 {#- A run's state and its jobs, each with a bar for when it waited and
     ran. While the run goes on, this part asks for itself again. -#}
 <div id="run-live" class="stack-groups"
-  {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+  {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
 <div class="cluster run-summary">
   <span class="status-line status-inline tone-{{ run.row.state.tone }}" role="status">{% call m::icon(ctx, run.row.state.icon) %}{% endcall %}<strong>{{ run.row.state.word }}</strong></span>
   {%- if !run.row.took.is_empty() %}<span class="text-secondary">{{ run.row.took }}</span>{% endif %}
