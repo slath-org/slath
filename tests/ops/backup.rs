@@ -88,6 +88,16 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
     let src = work.path().join("src");
     let main_before = git.ok(&src, &["rev-parse", "refs/heads/main"]);
 
+    // The log of a CI job, and a file that isn't one.
+    let run = "0190b3e2-7a1c-7d3e-8f00-000000000001";
+    let logs = Path::new("ci/logs").join(run);
+    let from = s.data_dir().join(&logs);
+    std::fs::create_dir_all(&from).unwrap();
+    for (name, text) in [("log", "it works\n"), ("index", "0123456789abcdef")] {
+        std::fs::write(from.join(format!("{run}.{name}")), text).unwrap();
+    }
+    std::fs::write(from.join("notes.txt"), "not a log").unwrap();
+
     // Push new branches continuously while the backup runs.
     let url = s.url(&DEMO);
     let pusher_src = src.clone();
@@ -179,6 +189,11 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
     let summary: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(summary["ok"], true);
     assert_eq!(counts(&target.db), counts(&s.db));
+    let logs = target.dir.path().join("data").join(logs);
+    let log = std::fs::read_to_string(logs.join(format!("{run}.log")));
+    assert_eq!(log.unwrap(), "it works\n");
+    assert!(logs.join(format!("{run}.index")).exists());
+    assert!(!logs.join("notes.txt").exists());
 
     // The master key isn't in the backup: put it in place, as the docs say.
     std::fs::copy(

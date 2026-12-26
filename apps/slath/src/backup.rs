@@ -12,6 +12,7 @@
 //! repos/<id>.refs          the refs of a reftable repository, as a list
 //! trash/<id>.git/…         the same for deleted repositories awaiting purge
 //! blobs/<aa>/<sha256>      attachments, avatars, and logos, named by their SHA-256
+//! ci/logs/<run>/<job>.log  what CI jobs printed, each with an .index
 //! ```
 //!
 //! Backups run while the server is serving. Refs are copied (or, for a
@@ -561,6 +562,8 @@ pub(crate) async fn create_with(
     // Attachments and avatars. Unused files are kept for a grace period, so
     // every one the snapshot refers to is still there.
     copy_blobs(&mut w, &cfg.storage.data_dir.join("blobs"))?;
+    // They only grow, so each has at least what the snapshot knows of it.
+    copy_ci_logs(&mut w, &cfg.storage.data_dir.join("ci/logs"))?;
 
     let text = std::fs::read_to_string(config_path)
         .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?;
@@ -612,6 +615,14 @@ pub(crate) async fn create_with(
     Ok(manifest)
 }
 
+fn restore_file(from: &Path, to: &Path) -> Result<(), String> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::copy(from, to).map_err(|e| format!("cannot restore {}: {e}", to.display()))?;
+    Ok(())
+}
+
 /// Copies every stored blob (`<aa>/<sha256>`); other files are skipped.
 fn copy_blobs(w: &mut Writer, root: &Path) -> Result<(), String> {
     let dirs = match std::fs::read_dir(root) {
@@ -638,6 +649,46 @@ fn copy_blobs(w: &mut Writer, root: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Copies the logs of CI jobs; other files are skipped, as are runs that are
+/// removed meanwhile.
+fn copy_ci_logs(w: &mut Writer, root: &Path) -> Result<(), String> {
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    let runs = match std::fs::read_dir(root) {
+        Err(e) if gone(&e) => return Ok(()),
+        runs => runs.map_err(|e| format!("cannot read {}: {e}", root.display()))?,
+    };
+    for run in runs {
+        let run = run.map_err(|e| e.to_string())?.path();
+        let files = match std::fs::read_dir(&run) {
+            Err(e) if gone(&e) || e.kind() == std::io::ErrorKind::NotADirectory => continue,
+            files => files.map_err(|e| format!("cannot read {}: {e}", run.display()))?,
+        };
+        for file in files {
+            let file = file.map_err(|e| e.to_string())?.path();
+            let names = [run.file_name(), file.file_name()].map(|name| name?.to_str());
+            if let [Some(run), Some(name)] = names
+                && is_ci_log(run, name)
+            {
+                w.copy(&file, &format!("ci/logs/{run}/{name}"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a run's directory and a file in it are called as the server
+/// calls them.
+fn is_ci_log(run: &str, file: &str) -> bool {
+    let is_id = |text: &str| {
+        let id: Result<uuid::Uuid, _> = text.parse();
+        id.is_ok_and(|id| id.to_string() == text)
+    };
+    let name = file
+        .strip_suffix(".log")
+        .or_else(|| file.strip_suffix(".index"));
+    is_id(run) && name.is_some_and(is_id)
 }
 
 fn runner(cfg: &config::Loaded) -> Result<slath_git::Runner, String> {
@@ -677,6 +728,8 @@ enum Entry {
         trash: bool,
         inner: String,
     },
+    /// Its path is that in the data directory.
+    CiLog,
     /// The refs of a reftable repository.
     RefList {
         id: RepoId,
@@ -709,6 +762,7 @@ fn classify(rel: &str) -> Result<Entry, String> {
             }
             Ok(Entry::Blob((*sha).to_owned()))
         }
+        ["ci", "logs", run, file] if is_ci_log(run, file) => Ok(Entry::CiLog),
         [area @ ("repos" | "trash"), file] if file.ends_with(".refs") => {
             let id: RepoId = file
                 .strip_suffix(".refs")
@@ -951,7 +1005,7 @@ async fn restore_inner(
     let cfg = config::load(config_path)?;
     let manifest = verify(input)?;
     let data = &cfg.storage.data_dir;
-    for sub in ["repos", "trash", "blobs"] {
+    for sub in ["repos", "trash", "blobs", "ci"] {
         if !dir_is_empty(&data.join(sub))? {
             return Err(format!(
                 "{} is not empty; restore needs an empty data directory",
@@ -1046,12 +1100,15 @@ async fn restore_inner(
             if *sum != sha {
                 return Err(format!("{rel} doesn't match its name"));
             }
-            let dest = data.join("blobs").join(&sha[..2]).join(&sha);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            std::fs::copy(input.join(rel), &dest)
-                .map_err(|e| format!("cannot restore {}: {e}", dest.display()))?;
+            restore_file(
+                &input.join(rel),
+                &data.join("blobs").join(&sha[..2]).join(&sha),
+            )?;
+        }
+    }
+    for rel in manifest.files.keys() {
+        if matches!(classify(rel)?, Entry::CiLog) {
+            restore_file(&input.join(rel), &data.join(rel))?;
         }
     }
 
@@ -1187,6 +1244,20 @@ mod tests {
         assert!(classify(&format!("blobs/ab/{sha}")).is_ok());
         assert!(classify(&format!("blobs/cd/{sha}")).is_err());
         assert!(classify("blobs/ab/abc").is_err());
+        let id = "0190b3e2-7a1c-7d3e-8f00-000000000001";
+        for file in ["log", "index"] {
+            assert!(classify(&format!("ci/logs/{id}/{id}.{file}")).is_ok());
+        }
+        for bad in [
+            format!("ci/logs/{id}/{id}"),
+            format!("ci/logs/{id}/a.log"),
+            format!("ci/logs/a/{id}.log"),
+            format!("ci/logs/{id}.log"),
+            format!("ci/logs/{}/{id}.log", id.replace('-', "")),
+            format!("ci/logs/{id}/x/{id}.log"),
+        ] {
+            assert!(classify(&bad).is_err(), "{bad}");
+        }
         assert!(classify("repos/0192f1a2-3b4c-7d5e-8f60-718293a4b5c6.git/refs/heads/main").is_ok());
     }
 

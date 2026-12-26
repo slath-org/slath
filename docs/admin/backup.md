@@ -23,6 +23,7 @@ directory, readable only by the Slath user:
 | `repos/<id>.refs` | The refs of a repository that uses Git's reftable ref format, one `<object ID> <ref name>` line each |
 | `trash/<id>.git/` | The same for deleted repositories that aren't purged yet |
 | `blobs/<aa>/<sha256>` | Attachments, uploaded avatars, and logos, named by their SHA-256 |
+| `ci/logs/<run>/<job>.log`, `.index` | What CI jobs have printed, for as long as their runs are kept |
 
 The database is read in a single snapshot, and Git refs are copied (or
 listed through Git, for a repository with the reftable ref format) before
@@ -116,7 +117,7 @@ the restored refs, and prints the counts next to those in the manifest.
 ```mermaid
 flowchart TD
     accTitle: The steps of a restore
-    accDescr: slath backup restore first checks every file of the backup against the manifest and that the database and data directory are empty, and stops without changing anything if not. Then it loads and migrates the database, creates each repository fresh, copies objects and refs and checks connectivity, copies attachments and avatars, reconciles the database with the restored refs, and prints the counts next to those in the manifest.
+    accDescr: slath backup restore first checks every file of the backup against the manifest and that the database and data directory are empty, and stops without changing anything if not. Then it loads and migrates the database, creates each repository fresh, copies objects and refs and checks connectivity, copies attachments, avatars, and CI logs, reconciles the database with the restored refs, and prints the counts next to those in the manifest.
 
     Start[slath backup restore] --> Check{Every file listed, in place, and its checksum right?}
     Check -->|no| Stop[Stops, nothing changed]
@@ -125,7 +126,7 @@ flowchart TD
     Empty -->|yes| Db[Load the database and migrate it]
     Db --> Repos[Create each repository fresh]
     Repos --> Copy[Copy objects and refs, check connectivity]
-    Copy --> Blobs[Copy attachments and avatars]
+    Copy --> Blobs[Copy attachments, avatars, and CI logs]
     Blobs --> Fsck[Reconcile the database with the refs]
     Fsck --> Counts[Print the counts next to the manifest]
 ```
