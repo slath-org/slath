@@ -95,6 +95,9 @@ impl Run<'_> {
             ("http.followRedirects".to_owned(), "false".to_owned()),
             ("protocol.allow".to_owned(), "never".to_owned()),
             ("protocol.version".to_owned(), "2".to_owned()),
+            // As from Git 3.0 on: what a repository holds could itself look
+            // like one, with settings that start programs.
+            ("safe.bareRepository".to_owned(), "explicit".to_owned()),
         ];
         // `file` for its own copies.
         for name in ["https", "http", "file"] {
@@ -127,6 +130,9 @@ impl Run<'_> {
             .env("GIT_TERMINAL_PROMPT", "0")
             // Not in the command line, which everybody on the machine sees.
             .env("GIT_CONFIG_COUNT", settings.len().to_string());
+        if directory.starts_with(self.git.directory.join("copies")) {
+            command.env("GIT_DIR", ".");
+        }
         for (n, (key, value)) in settings.iter().enumerate() {
             command.env(format!("GIT_CONFIG_KEY_{n}"), key);
             command.env(format!("GIT_CONFIG_VALUE_{n}"), value);

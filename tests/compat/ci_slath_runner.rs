@@ -418,6 +418,8 @@ fn conf_ci_10_a_job_gets_the_code_and_can_push() {
     let copies = std::fs::read_dir(copies).unwrap();
     let copies = copies.filter(|entry| entry.as_ref().unwrap().path().is_dir());
     assert_eq!(copies.count(), 1);
+    let log = machine.log();
+    assert!(!log.contains("a copy of"), "the copy wasn't used: {log}");
 }
 
 /// The composite action of another repository, one of the job's own, and
