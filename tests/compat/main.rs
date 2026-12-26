@@ -18,6 +18,7 @@ mod change_identity;
 mod change_outcomes;
 mod change_reviews;
 mod change_sources;
+mod ci_actions;
 mod ci_approvals;
 mod ci_artifacts;
 mod ci_caches;

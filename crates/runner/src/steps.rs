@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult, Outcome};
-use slath_runner_protocol::{Action, Shell, Source, Step, Task};
+use slath_runner_protocol::{Action, FoundAction, Shell, Source, Step, Task, WantedAction};
 use slath_workflow::expr::{Object, Value};
 
 use crate::actions::Post;
@@ -173,6 +173,8 @@ pub(crate) struct Running<'a> {
     env: Pairs,
     /// How many programs have run; each has files of its own.
     programs: usize,
+    /// Which repositories have the actions that were asked for.
+    pub places: HashMap<WantedAction, FoundAction>,
     /// Where the files of repositories are, by name and commit.
     pub fetched: HashMap<(String, String), String>,
     pub posts: Vec<Post>,
@@ -212,6 +214,7 @@ impl Work<'_> {
             work: self,
             env,
             programs: 0,
+            places: HashMap::new(),
             fetched: HashMap::new(),
             posts: Vec::new(),
             failed_after: None,

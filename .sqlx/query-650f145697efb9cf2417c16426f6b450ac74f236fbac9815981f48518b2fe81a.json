@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id, j.repo_id, j.trust = 'trusted' AS \"is_trusted!\", j.token_scopes,\n             m.id IS NOT NULL AND m.source_repo_id IS DISTINCT FROM j.repo_id AS \"is_from_fork!\"\n         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n         LEFT JOIN merge_requests m ON m.id = r.mr_id\n         WHERE j.task_id = $1 AND j.runner_id = $2 AND j.finished_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_trusted!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "token_scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "token_scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_from_fork!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "650f145697efb9cf2417c16426f6b450ac74f236fbac9815981f48518b2fe81a"
+}

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use slath_auth::token::{self, CredentialKind};
 use slath_core::authz::{Scope, Subject};
-use slath_db::ci_tasks::{self as db, Assigned};
+use slath_db::ci_tasks::{self as db, Assigned, TokenJob};
 use slath_db::runners::Runner;
 use slath_runner_protocol::{Limits, NextTask, Offer, Secret, Task, Trust};
 use slath_workflow::expr::{Object, Value};
@@ -87,21 +87,15 @@ impl Services {
     /// fork can't write to the repository.
     pub(crate) async fn authenticate_job(&self, raw: &str) -> Result<Option<Subject>> {
         let hash = token::storage_hash(raw);
-        let Some(job) = db::by_token(&self.pool, &hash).await? else {
-            return Ok(None);
-        };
-        let mut scopes = crate::tokens::parse_scopes(&job.scopes);
-        scopes.retain(|scope| match scope {
-            Scope::RepoRead => true,
-            Scope::RepoWrite => job.is_trusted && !job.is_from_fork,
-            _ => job.is_trusted,
-        });
-        Ok(Some(Subject::Job {
-            id: job.id,
-            repo_id: job.repo_id,
-            is_trusted: job.is_trusted,
-            scopes,
-        }))
+        let job = db::by_token(&self.pool, &hash).await?;
+        Ok(job.map(as_subject))
+    }
+
+    /// The job that a runner works on, with what the token of the job may do.
+    pub(crate) async fn job_of_task(&self, runner: &Runner, task: &str) -> Result<Subject> {
+        let task = Uuid::parse_str(task).map_err(|_| ServiceError::NotFound)?;
+        let job = db::by_task(&self.pool, task, runner.id).await?;
+        job.map(as_subject).ok_or(ServiceError::NotFound)
     }
 
     async fn assign(&self, runner: &Runner) -> Result<Option<Task>> {
@@ -168,6 +162,21 @@ impl Services {
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok(Some(task))
+    }
+}
+
+fn as_subject(job: TokenJob) -> Subject {
+    let mut scopes = crate::tokens::parse_scopes(&job.scopes);
+    scopes.retain(|scope| match scope {
+        Scope::RepoRead => true,
+        Scope::RepoWrite => job.is_trusted && !job.is_from_fork,
+        _ => job.is_trusted,
+    });
+    Subject::Job {
+        id: job.id,
+        repo_id: job.repo_id,
+        is_trusted: job.is_trusted,
+        scopes,
     }
 }
 

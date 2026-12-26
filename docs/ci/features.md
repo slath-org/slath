@@ -127,7 +127,8 @@ slath ci pin --from https://github.com
   The same goes for the `script` input of `actions/github-script`.
 - **Actions are pinned.** An action from another repository needs its full
   commit ID after `@`, since a tag or branch can be moved to other code.
-  [`slath ci pin`](#pinning-actions) looks it up.
+  [`slath ci pin`](#pinning-actions) looks it up. Its repository has to be
+  [on your own server](actions.md).
 - **Some actions are built in.** The runner brings its own checkout,
   cache, and artifact actions. Any version after `@` works and changes
   nothing.

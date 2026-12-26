@@ -3,12 +3,14 @@
 //! Actions of repositories: what their `action.yml` says is run like the
 //! steps of the job.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::time::Instant;
 
 use slath_runner_protocol::report::JobResult;
-use slath_runner_protocol::{Action, Source, Step, Variable};
+use slath_runner_protocol::{
+    Action, FindActions, FoundAction, MAX_ACTIONS, Source, Step, Variable, WantedAction,
+};
 use slath_workflow::action::{self, FILES, Runs, within};
 use slath_workflow::{Options, Problem};
 
@@ -82,21 +84,51 @@ impl Running<'_> {
             }
             _ => None,
         };
-        let mut wanted: VecDeque<Source> = steps.iter().filter_map(remote).collect();
+        let mut wanted: Vec<Source> = steps.iter().filter_map(remote).collect();
         let mut seen = HashSet::new();
-        while let Some(source) = wanted.pop_front() {
-            if !seen.insert(source.clone()) {
-                continue;
+        // One round for each level, so that the server is asked only once
+        // for all actions that are known by then.
+        while !wanted.is_empty() {
+            wanted.retain(|source| seen.insert(source.clone()));
+            self.locate(&wanted)?;
+            for source in std::mem::take(&mut wanted) {
+                let found = self.find(&source).map_err(|e| e.of(&source))?;
+                if let Runs::Steps(steps) = &found.action.runs {
+                    let steps = steps.iter().map(Step::from);
+                    wanted.extend(steps.filter_map(|step| remote(&step)));
+                }
             }
-            let found = self.find(&source).map_err(|e| e.of(&source))?;
-            if let Runs::Steps(steps) = &found.action.runs {
-                wanted.extend(
-                    steps
-                        .iter()
-                        .map(Step::from)
-                        .filter_map(|step| remote(&step)),
-                );
+        }
+        Ok(())
+    }
+
+    /// Asks the server where the repositories of actions are.
+    fn locate(&mut self, sources: &[Source]) -> Result<(), Stopped> {
+        let mut actions: Vec<WantedAction> = Vec::new();
+        for source in sources {
+            if let Source::Remote {
+                repository, commit, ..
+            } = source
+            {
+                let wanted = WantedAction {
+                    repository: repository.clone(),
+                    commit: commit.clone(),
+                };
+                if !self.places.contains_key(&wanted) && !actions.contains(&wanted) {
+                    actions.push(wanted);
+                }
             }
+        }
+        while !actions.is_empty() {
+            let rest = actions.split_off(actions.len().min(MAX_ACTIONS));
+            let find = FindActions { actions };
+            let mover = self.mover(None)?;
+            let found = mover.retry(|| Ok(mover.server.find_actions(mover.task, &find)?))?;
+            if found.len() != find.actions.len() {
+                return Err(Stopped::why("The server's answer isn't complete."));
+            }
+            self.places.extend(find.actions.into_iter().zip(found));
+            actions = rest;
         }
         Ok(())
     }
@@ -111,7 +143,7 @@ impl Running<'_> {
                 path,
                 commit,
             } => {
-                let top = self.fetch(repository, commit)?;
+                let top = self.fetch(source, (repository, commit))?;
                 (top, path, Some((repository, commit)))
             }
         };
@@ -139,22 +171,39 @@ impl Running<'_> {
         Ok(found)
     }
 
-    /// Where the files of a repository are at a commit.
-    fn fetch(&mut self, repository: &str, commit: &str) -> Result<String, Stopped> {
-        let key = (repository.to_owned(), commit.to_owned());
+    /// Where the files of an action's repository are, at a commit.
+    fn fetch(&mut self, of: &Source, (name, commit): (&str, &str)) -> Result<String, Stopped> {
+        let wanted = WantedAction {
+            repository: name.to_owned(),
+            commit: commit.to_owned(),
+        };
+        if !self.places.contains_key(&wanted) {
+            self.locate(std::slice::from_ref(of))?;
+        }
+        let repository = match self.places.get(&wanted) {
+            Some(FoundAction::Repository(repository)) => repository.clone(),
+            Some(FoundAction::Problem(why)) => return Err(Stopped::why(why.clone())),
+            None => return Err(Stopped::why("The server doesn't know where it is.")),
+        };
+        let key = (repository.clone(), commit.to_owned());
         if let Some(there) = self.fetched.get(&key) {
             return Ok(there.clone());
         }
         let start = Instant::now();
         let until = self.until(None);
         let token = &self.work.task.token;
-        let files = self.work.git.files(repository, commit, token, until)?;
+        let files = self.work.git.files(&repository, commit, token, until)?;
         // Not in the workspace, where a checkout would remove them.
         let to = self.directory(&format!("actions/{}", self.fetched.len()));
         self.work.place.unpack(files.path(), &to, until)?;
         let took = start.elapsed().as_secs_f64();
         let short = commit.get(..12).unwrap_or(commit);
-        let line = format!("Fetched the action {repository} at {short} in {took:.1} s");
+        let from = if repository == name {
+            String::new()
+        } else {
+            format!(" from {repository}")
+        };
+        let line = format!("Fetched the action {name}{from} at {short} in {took:.1} s");
         lock(self.work.log).say(&line);
         self.fetched.insert(key, to.clone());
         Ok(to)

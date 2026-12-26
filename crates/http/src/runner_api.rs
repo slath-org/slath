@@ -16,8 +16,8 @@ use futures_util::StreamExt as _;
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
 use slath_runner_protocol::{
-    Answer, Artifact, Artifacts, Find, Found, NextTask, Offer, Register, Registered, Report, Save,
-    Saved, Upload,
+    Answer, Artifact, Artifacts, Find, FindActions, Found, FoundActions, NextTask, Offer, Register,
+    Registered, Report, Save, Saved, Upload,
 };
 use slath_service::blobs::{BlobWriter, Staged};
 use slath_service::ci_artifacts::write_problem;
@@ -189,6 +189,16 @@ async fn cache(
     Ok(send(found.await?))
 }
 
+async fn find_actions(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Path(task): Path<String>,
+    Json(find): Json<FindActions>,
+) -> Result<Json<FoundActions>, AppError> {
+    let services = &state.services;
+    Ok(Json(services.find_actions(&runner, &task, &find).await?))
+}
+
 /// The largest report as JSON: its rows, and the outputs, in which each
 /// character may be escaped.
 fn report_limit(limits: &slath_core::config::Limits) -> usize {
@@ -233,6 +243,11 @@ pub fn router(limits: &slath_core::config::Limits) -> Router<AppState> {
             "/api/runner/v1/tasks/{id}/caches/{cache}",
             Access::Runner,
             get(cache),
+        )
+        .route_as(
+            "/api/runner/v1/tasks/{id}/actions/find",
+            Access::Runner,
+            post(find_actions),
         )
         .route_layer(axum::middleware::from_fn(known_version))
 }

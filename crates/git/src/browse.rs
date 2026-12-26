@@ -155,6 +155,35 @@ pub async fn refs_containing(
         .collect())
 }
 
+/// Whether a commit belongs to a branch or a tag. Git gives anybody who can
+/// read a repository any commit in it by its hash, also one that was only
+/// proposed in a merge request.
+pub async fn is_on_branch_or_tag(
+    runner: &Runner,
+    git_dir: &Path,
+    commit: &ObjectId,
+) -> Result<bool, GitError> {
+    // Merge requests are there as branches, too.
+    let proposed = String::from_utf8_lossy(crate::refs::MR_BRANCH_PREFIX);
+    let out = runner
+        .repo(git_dir)
+        .args(["for-each-ref", "--count=1", "--format=%(refname)"])
+        .arg(format!("--exclude={proposed}"))
+        .args(["--contains", commit.as_str()])
+        .args(["refs/heads/", "refs/tags/"])
+        .output()
+        .await?;
+    match out.status.code() {
+        Some(0) => Ok(!out.stdout.is_empty()),
+        // There's no such commit.
+        Some(129) => Ok(false),
+        _ => Err(GitError::Failed {
+            status: out.status,
+            stderr: out.stderr,
+        }),
+    }
+}
+
 /// A `ref/path` from a URL, resolved.
 #[derive(Debug, Clone)]
 pub struct RefPath {

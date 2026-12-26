@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use slath_tests::server::{GitClient, TestServer, runner_bin};
 use tempfile::TempDir;
 
+use crate::ci_actions::publish;
 use crate::ci_mr_runs::open;
 use crate::ci_runners::{DEMO, registration};
 use crate::ci_runs::{clone, commit};
@@ -494,6 +495,54 @@ jobs:
     }
     // Once, though it's used twice.
     assert_eq!(logs.matches("Fetched the action alice/tools").count(), 1);
+}
+
+#[test]
+fn conf_ci_07_a_runner_gets_actions_from_the_sources() {
+    let w = World::start_with(&format!("{CONFIG}action_sources = [\"bob\"]\n"));
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let at = publish(&w, (&w.bob, "bob/tool"), "internal", tmp.path());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    let workflow = "\
+on: push
+jobs:
+  a: {runs-on: linux, steps: [{uses: acme/tool@AT}]}
+  b: {runs-on: linux, steps: [{run: echo never}, {uses: acme/missing@AT}]}
+";
+    let mut machine = Machine::new(&w, 1, &[]);
+    machine.start();
+    push(&w, &git, &dir, &workflow.replace("AT", &at));
+    machine.until("the jobs have ended", || {
+        !states(&w.s).contains("running") && !states(&w.s).contains("queued")
+    });
+    let logs = logs(&w.s);
+    assert!(
+        states(&w.s).starts_with("a success, b "),
+        "{}",
+        states(&w.s)
+    );
+    assert!(!states(&w.s).ends_with("success"), "{}", states(&w.s));
+    let fetched = format!(
+        "Fetched the action acme/tool from bob/tool at {}",
+        &at[..12]
+    );
+    for line in [&*fetched, "I am bob/tool"] {
+        assert!(logs.contains(line), "{line}\n{logs}");
+    }
+    // Nothing ran before it was clear that something is missing.
+    assert!(!logs.contains("never\n"), "{logs}");
+    let why =
+        w.s.db
+            .query_one("SELECT message FROM ci_jobs WHERE key = 'b'");
+    assert!(
+        why.starts_with("`acme/missing`: This server has no repository"),
+        "{why}"
+    );
+    assert!(
+        why.contains("actions-mirror sync https://github.com/acme/missing"),
+        "{why}"
+    );
 }
 
 const ARTIFACTS: &str = "\

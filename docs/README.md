@@ -52,6 +52,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 - [Workflow syntax](ci/features.md): what CI workflows can use, and how to
   check them.
+- [Actions on your own server](ci/actions.md): how jobs get them without
+  access to the internet.
 - [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other
   systems, and why Slath has its own runner.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and

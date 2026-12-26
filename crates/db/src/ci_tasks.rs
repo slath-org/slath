@@ -396,6 +396,33 @@ pub async fn by_token(
     }))
 }
 
+/// The job that a runner works on. Nothing if the task isn't this runner's
+/// or has ended.
+pub async fn by_task(
+    exec: impl PgExecutor<'_>,
+    task: Uuid,
+    runner: RunnerId,
+) -> Result<Option<TokenJob>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT j.id, j.repo_id, j.trust = 'trusted' AS "is_trusted!", j.token_scopes,
+             m.id IS NOT NULL AND m.source_repo_id IS DISTINCT FROM j.repo_id AS "is_from_fork!"
+         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
+         LEFT JOIN merge_requests m ON m.id = r.mr_id
+         WHERE j.task_id = $1 AND j.runner_id = $2 AND j.finished_at IS NULL"#,
+        task,
+        runner.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(row.map(|row| TokenJob {
+        id: row.id,
+        repo_id: RepoId::from_uuid(row.repo_id),
+        is_trusted: row.is_trusted,
+        is_from_fork: row.is_from_fork,
+        scopes: row.token_scopes,
+    }))
+}
+
 /// The commit that a job runs for.
 pub async fn commit_of(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Option<String>, DbError> {
     Ok(sqlx::query_scalar!(

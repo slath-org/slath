@@ -11,8 +11,8 @@ use serde::de::DeserializeOwned;
 use slath_runner_protocol::report::{Answer, Report};
 use slath_runner_protocol::version::{CURRENT, HEADER, Mismatch, Side, check};
 use slath_runner_protocol::{
-    Artifact, Artifacts, Cache, Find, Found, NextTask, Offer, Register, Registered, Save, Saved,
-    Secret, Task, Upload,
+    Artifact, Artifacts, Cache, Find, FindActions, Found, FoundAction, FoundActions, NextTask,
+    Offer, Register, Registered, Save, Saved, Secret, Task, Upload,
 };
 use ureq::http::Response;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
@@ -157,6 +157,12 @@ impl Server {
 
     pub fn download(&self, task: &str, artifact: &str) -> Result<impl Read + use<>, Error> {
         self.fetch_file(&format!("tasks/{task}/artifacts/{artifact}"))
+    }
+
+    /// Where the actions are that a task names, in the same order.
+    pub fn find_actions(&self, task: &str, find: &FindActions) -> Result<Vec<FoundAction>, Error> {
+        let found: FoundActions = self.call(&format!("tasks/{task}/actions/find"), find)?;
+        Ok(found.actions)
     }
 
     /// The best entry of the caches that a task can read.

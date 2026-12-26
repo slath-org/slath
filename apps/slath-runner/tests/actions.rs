@@ -7,10 +7,14 @@ mod common;
 #[path = "common/repository.rs"]
 mod repository;
 
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use slath_runner_lib::client::Server;
 use slath_runner_protocol::report::JobResult;
 
 use common::{Job, printed, run, with, write};
@@ -313,6 +317,46 @@ fn publish(server: &Path, name: &str, files: &[(&str, &str)]) -> String {
     commit
 }
 
+/// A server that has the actions of `x` in `a`, but not `x/none`. It also
+/// notes how many it was asked for each time.
+fn places() -> (Server, Arc<Mutex<Vec<usize>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let all = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut from = BufReader::new(&stream);
+            let mut size = 0;
+            for line in from.by_ref().lines().map(Result::unwrap) {
+                let line = line.to_ascii_lowercase();
+                if let Some(length) = line.strip_prefix("content-length: ") {
+                    size = length.parse().unwrap();
+                }
+                if line.is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; size];
+            from.read_exact(&mut body).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let actions = body["actions"].as_array().unwrap().iter();
+            let actions = actions.map(|action| match action["repository"].as_str().unwrap() {
+                "x/none" => json!({"problem": "It isn't there."}),
+                name => json!({"repository": name.replace("x/", "a/")}),
+            });
+            let actions: Vec<Value> = actions.collect();
+            all.lock().unwrap().push(actions.len());
+            let answer = json!({ "actions": actions }).to_string();
+            let head = "HTTP/1.1 200 OK\r\nslath-runner-protocol: 1\r\nconnection: close";
+            let size = answer.len();
+            write!(stream, "{head}\r\ncontent-length: {size}\r\n\r\n{answer}").unwrap();
+        }
+    });
+    (Server::new(&url, None).unwrap(), asked)
+}
+
 #[test]
 fn conf_ci_10_actions_of_other_repositories_are_there_before_the_first_step() {
     let server = tempfile::tempdir().unwrap();
@@ -329,7 +373,7 @@ runs:
     ];
     let inner = publish(server.path(), "inner", &files);
     let outer = format!(
-        "runs:\n  using: composite\n  steps:\n    - uses: a/inner/sub@{inner}\n    - uses: ./own\n"
+        "runs:\n  using: composite\n  steps:\n    - uses: x/inner/sub@{inner}\n    - uses: ./own\n"
     );
     let outer = publish(server.path(), "outer", &[("action.yml", &outer)]);
     let start = |commit: &str, name: &str| {
@@ -338,9 +382,13 @@ runs:
         job.server = format!("file://{}", server.path().display());
         let own = "runs: {using: composite, steps: [{run: 'echo of the workspace'}]}";
         job.files = vec![("own/action.yml", own.to_owned())];
-        job.run()
+        let (server, asked) = places();
+        job.artifacts = Some(server);
+        (job.run(), asked)
     };
-    let done = start(&outer, "a/outer");
+    let (done, asked) = start(&outer, "a/outer");
+    // One question for each level.
+    assert_eq!(*asked.lock().unwrap(), [1, 1]);
     let lines = printed(&done);
     let fetched = |name, commit: &str| format!("Fetched the action {name} at {}", &commit[..12]);
     assert!(
@@ -348,20 +396,24 @@ runs:
         "{lines:?}"
     );
     assert!(
-        lines[1].starts_with(&fetched("a/inner", &inner)),
+        lines[1].starts_with(&fetched("x/inner from a/inner", &inner)),
         "{lines:?}"
     );
-    let expected = ["first", "of inner", "a/inner", "of the workspace"];
+    let expected = ["first", "of inner", "x/inner", "of the workspace"];
     assert_eq!(lines[2..], expected);
     assert_eq!(done.outcomes, ["Success", "Success"]);
 
-    for (commit, name) in [("1".repeat(40).as_str(), "a/outer"), (&outer, "a/none")] {
-        let done = start(commit, name);
+    for (commit, name, why) in [
+        ("1".repeat(40).as_str(), "a/outer", "Git couldn't do it: "),
+        (&outer, "a/none", "Git couldn't do it: "),
+        (&outer, "x/none", "It isn't there."),
+    ] {
+        let expected = format!("`{name}`: {why}");
+        let (done, _) = start(commit, name);
         assert_eq!(printed(&done), [""; 0]);
         assert!(done.outcomes.is_empty());
         assert_eq!(done.end.result, JobResult::Failure);
         let why = done.end.message.unwrap();
-        let expected = format!("`{name}`: Git couldn't do it: ");
         assert!(why.starts_with(&expected), "{why}");
     }
 }
