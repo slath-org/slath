@@ -4385,10 +4385,14 @@ name = "slath-runner"
 version = "0.4.1"
 dependencies = [
  "clap",
+ "rustix",
  "serde_json",
  "slath-runner-lib",
  "slath-runner-protocol",
  "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

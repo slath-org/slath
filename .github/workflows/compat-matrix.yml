@@ -101,7 +101,7 @@ jobs:
           echo "SLATH_TEST_JJ=${jj%:}" >> "$GITHUB_ENV"
           echo "jj under test: ${jj%:}"
       - run: just web
-      - run: cargo build --locked -p slath --bins
+      - run: cargo build --locked -p slath -p slath-runner --bins
       - name: Client suite
         run: cargo nextest run --locked --profile ci -p slath-tests --test compat
       - name: Report

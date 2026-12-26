@@ -163,6 +163,48 @@ To use Podman instead of Docker when both are installed, set
 | `just dev-db-stop` | Stop PostgreSQL, keeping its data |
 | `just dev-db-reset` | Delete the development database volume |
 
+## Trying the CI runner
+
+`slath-runner` runs the jobs of workflows. On your own machine:
+
+1. Turn CI on with `enabled = true` under `[ci]` in the server's
+   configuration, and start the server.
+2. Make a registration token, which works once within an hour. You need an
+   access token with `repo:write` for a repository you manage:
+
+   ```sh
+   curl -X POST -H "Authorization: Bearer $TOKEN" \
+     http://127.0.0.1:3000/api/v1/repos/OWNER/NAME/ci/runners/registration-token
+   ```
+
+3. Write `runner.toml`, so that it doesn't need directories of the system:
+
+   ```toml
+   state_dir = "target/runner"
+   # jobs = 2
+   # [container]
+   # engine = "podman"
+   # image = "docker.io/library/debian:13"
+   # memory_mib = 4096
+   # cpus = 2.0
+   # processes = 4096
+   # Lets apt and most database images work, which change users.
+   # may_change_users = true
+   ```
+
+4. Register it, paste the token, and press Ctrl+D. Then start it:
+
+   ```sh
+   slath-runner --config runner.toml register http://127.0.0.1:3000
+   slath-runner --config runner.toml run
+   ```
+
+The runner copies itself into each job's container, so it must not need
+shared libraries; `just test-runner` leaves such a build in
+`target/static`. With `register --host`, jobs run on your machine itself,
+without a container and without isolation. Only do that with workflows of
+your own.
+
 ## Web UI
 
 The UI is rendered on the server (Askama templates in

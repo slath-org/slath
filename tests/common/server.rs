@@ -15,10 +15,18 @@ pub const PASSWORD: &str = "slath test password";
 /// Path of the `slath` binary: `$SLATH_BIN`, or next to the test's deps dir.
 #[must_use]
 pub fn slath_bin() -> PathBuf {
-    if let Some(p) = std::env::var_os("SLATH_BIN") {
-        return PathBuf::from(p);
-    }
-    // `slath` is in target/<profile>. Test binaries live in
+    std::env::var_os("SLATH_BIN").map_or_else(|| built("slath"), PathBuf::from)
+}
+
+/// Path of the `slath-runner` binary.
+#[must_use]
+pub fn runner_bin() -> PathBuf {
+    built("slath-runner")
+}
+
+/// A program of this workspace.
+fn built(name: &str) -> PathBuf {
+    // It's in target/<profile>. Test binaries live in
     // target/<profile>/deps up to Cargo 1.99 and in
     // target/<profile>/build/<package>/<hash>/out since 1.100, helper
     // binaries in target/<profile>: look in the folders above the running
@@ -28,12 +36,12 @@ pub fn slath_bin() -> PathBuf {
     let bin = dir
         .ancestors()
         .take(5)
-        .map(|d| d.join("slath"))
+        .map(|d| d.join(name))
         .find(|p| p.is_file())
-        .unwrap_or_else(|| dir.join("slath"));
+        .unwrap_or_else(|| dir.join(name));
     assert!(
         bin.is_file(),
-        "{} not found; build it with `cargo build -p slath`",
+        "{} not found; build it with `cargo build -p {name}`",
         bin.display()
     );
     bin

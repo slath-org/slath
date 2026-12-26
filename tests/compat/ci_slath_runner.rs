@@ -1,0 +1,330 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! `slath-runner` with a real server. Jobs run on this machine, since not
+//! every one has a container engine; `just test-runner` tests containers.
+
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use slath_tests::server::{GitClient, TestServer, runner_bin};
+use tempfile::TempDir;
+
+use crate::ci_runners::{DEMO, registration};
+use crate::ci_tasks::push;
+use crate::work_orders::World;
+
+const CONFIG: &str = "[ci]\nenabled = true\n";
+
+/// A machine with a runner. Killed at the end.
+struct Machine {
+    directory: TempDir,
+    process: Option<Child>,
+}
+
+impl Drop for Machine {
+    fn drop(&mut self) {
+        if let Some(process) = &mut self.process {
+            let _ = process.kill();
+            let _ = process.wait();
+        }
+    }
+}
+
+impl Machine {
+    /// Registers it for alice/demo.
+    fn new(w: &World, jobs: u32, options: &[&str]) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let state = directory.path().join("state");
+        let config = format!("jobs = {jobs}\nstate_dir = {state:?}\n");
+        std::fs::write(directory.path().join("config.toml"), config).unwrap();
+        let machine = Self {
+            directory,
+            process: None,
+        };
+        let token = registration(&w.s, &w.alice, DEMO);
+        let mut register = machine.command(&["register", &w.s.base(), "--host"]);
+        register.args(["--name", "here"]).args(options);
+        let output = register.env("SLATH_RUNNER_TOKEN", token).output().unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{said}");
+        machine
+    }
+
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = Command::new(runner_bin());
+        command
+            .arg("--config")
+            .arg(self.directory.path().join("config.toml"));
+        command.args(arguments).env_remove("GITHUB_ACTIONS");
+        command
+    }
+
+    fn start(&mut self) {
+        let log = std::fs::File::create(self.directory.path().join("log")).unwrap();
+        let mut run = self.command(&["run"]);
+        self.process = Some(run.stderr(log).stdin(Stdio::null()).spawn().unwrap());
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.directory.path().join("log")).unwrap()
+    }
+
+    /// The directories of jobs.
+    fn jobs(&self) -> usize {
+        let jobs = std::fs::read_dir(self.directory.path().join("state/jobs"));
+        jobs.map_or(0, Iterator::count)
+    }
+
+    fn signal(&self, name: &str) {
+        let id = self.process.as_ref().unwrap().id().to_string();
+        let sent = Command::new("kill").args(["-s", name, &id]).status();
+        assert!(sent.unwrap().success());
+    }
+
+    /// Waits until it has ended by itself, and whether it went well.
+    fn wait(&mut self) -> bool {
+        let mut process = self.process.take().unwrap();
+        let start = Instant::now();
+        loop {
+            if let Some(status) = process.try_wait().unwrap() {
+                return status.success();
+            }
+            assert!(start.elapsed() < Duration::from_secs(30), "{}", self.log());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits until something is as it should be.
+    fn until(&self, what: &str, is_so: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !is_so() {
+            assert!(
+                start.elapsed() < Duration::from_secs(40),
+                "{what}\n{}",
+                self.log()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// The states of all jobs, in order.
+fn states(s: &TestServer) -> String {
+    s.db.query_one("SELECT string_agg(name || ' ' || state, ', ' ORDER BY id) FROM ci_jobs")
+}
+
+/// Everything in the logs of all jobs.
+fn logs(s: &TestServer) -> String {
+    let mut all = String::new();
+    for run in std::fs::read_dir(s.data_dir().join("ci/logs"))
+        .into_iter()
+        .flatten()
+    {
+        for log in std::fs::read_dir(run.unwrap().path()).unwrap() {
+            all += &std::fs::read_to_string(log.unwrap().path()).unwrap();
+        }
+    }
+    all
+}
+
+fn is_running(id: &str) -> bool {
+    let stat = std::fs::read_to_string(Path::new("/proc").join(id).join("stat"));
+    stat.is_ok_and(|stat| !stat.contains(") Z "))
+}
+
+const PIPELINE: &str = "\
+on: push
+env: {KEY: \"${{ secrets.KEY }}\"}
+jobs:
+  build:
+    runs-on: [linux, self-hosted]
+    outputs: {name: \"${{ steps.make.outputs.name }}\"}
+    steps:
+      - {id: make, run: \"echo name=thing-$GITHUB_RUN_NUMBER >> $GITHUB_OUTPUT; echo key $KEY\"}
+  test:
+    needs: build
+    runs-on: linux
+    strategy: {matrix: {part: [1, 2]}}
+    steps:
+      - run: echo testing $NAME part $PART
+        env: {NAME: \"${{ needs.build.outputs.name }}\", PART: \"${{ matrix.part }}\"}
+      - run: exit $(($PART - 1))
+        env: {PART: \"${{ matrix.part }}\"}
+  report:
+    needs: test
+    if: always()
+    runs-on: linux
+    steps: [{run: \"echo result $R\", env: {R: \"${{ needs.test.result }}\"}}]
+";
+
+#[test]
+fn conf_ci_02_a_runner_works_on_a_whole_run() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let body = json!({"value": "a long secret"});
+    let path = "/api/v1/repos/alice/demo/ci/secrets/KEY";
+    let r = w.s.client().api("PUT", path, Some(&w.alice), Some(&body));
+    assert_eq!(r.status, 204, "{}", r.body);
+    let mut machine = Machine::new(&w, 2, &[]);
+    machine.start();
+    let start = Instant::now();
+    push(&w, &git, &tmp.path().join("work"), PIPELINE);
+    let state = || {
+        w.s.db
+            .query_one("SELECT string_agg(state, ',') FROM workflow_runs")
+    };
+    machine.until("the run has ended", || state() == "failure");
+    let took = start.elapsed();
+    let all = states(&w.s);
+    let expected = "build success, test (1) success, test (2) failure, report success";
+    assert_eq!(all, expected, "{}", machine.log());
+    let logs = logs(&w.s);
+    for line in [
+        "key ***",
+        "testing thing-1 part 1",
+        "testing thing-1 part 2",
+        "##[error]The step ended with exit code 1.",
+        "result failure",
+    ] {
+        assert!(logs.contains(line), "{line} isn't in\n{logs}");
+    }
+    assert!(!logs.contains("a long secret"));
+    assert!(!machine.log().contains("a long secret"));
+    // Four short jobs in three stages shouldn't wait for each other long.
+    assert!(took < Duration::from_secs(20), "{took:?}");
+    machine.until("nothing is left", || machine.jobs() == 0);
+    let runners = w.s.client().api(
+        "GET",
+        "/api/v1/repos/alice/demo/ci/runners",
+        Some(&w.alice),
+        None,
+    );
+    let runner: Value = runners.json()[0].clone();
+    assert_eq!(
+        (&runner["name"], &runner["mode"]),
+        (&json!("here"), &json!("host"))
+    );
+}
+
+const SLOW: &str = "\
+on: push
+jobs:
+  slow:
+    runs-on: linux
+    steps:
+      - run: \"sleep 300 & echo $! > /tmp/NAME; echo $$ >> /tmp/NAME; wait\"
+      - {if: always(), run: echo cleaned up}
+";
+
+/// A run with a step that takes long, and the IDs of its processes.
+fn slow(w: &World, machine: &Machine, git: &GitClient, tmp: &Path) -> Vec<String> {
+    let file = tmp.join("processes");
+    push(
+        w,
+        git,
+        &tmp.join("work"),
+        &SLOW.replace("/tmp/NAME", file.to_str().unwrap()),
+    );
+    let read = || std::fs::read_to_string(&file).unwrap_or_default();
+    machine.until("the step runs", || read().lines().count() == 2);
+    read().lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn conf_ci_01_a_cancelled_job_ends_and_cleans_up() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &[]);
+    machine.start();
+    let processes = slow(&w, &machine, &git, tmp.path());
+    let path = "/api/v1/repos/alice/demo/runs/1/cancel";
+    let r = w.s.client().api("POST", path, Some(&w.alice), None);
+    assert!(r.status < 300, "{} {}", r.status, r.body);
+    machine.until("the job is cancelled", || states(&w.s) == "slow cancelled");
+    machine.until("its steps clean up", || logs(&w.s).contains("cleaned up"));
+    assert!(!processes.iter().any(|id| is_running(id)));
+    machine.until("nothing is left", || machine.jobs() == 0);
+}
+
+#[test]
+fn conf_ci_09_nothing_is_left_of_a_killed_runner() {
+    let w = World::start_with("[ci]\nenabled = true\ntask_idle_timeout = \"3s\"\n");
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &[]);
+    machine.start();
+    let processes = slow(&w, &machine, &git, tmp.path());
+    machine.signal("KILL");
+    assert!(!machine.wait());
+    machine.until("the job's processes end", || {
+        !processes.iter().any(|id| is_running(id))
+    });
+    assert_eq!(machine.jobs(), 1);
+    machine.start();
+    machine.until("its directory is removed", || machine.jobs() == 0);
+    // It had started, so it isn't repeated.
+    machine.until("the server gives it up", || states(&w.s) == "slow error");
+}
+
+#[test]
+fn conf_ci_02_a_runner_that_stops_says_so() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &[]);
+    machine.start();
+    let processes = slow(&w, &machine, &git, tmp.path());
+    machine.signal("TERM");
+    assert!(machine.wait(), "{}", machine.log());
+    // Known at once, not only when the server gives up waiting.
+    assert_eq!(states(&w.s), "slow error");
+    let why = w.s.db.query_one("SELECT message FROM ci_jobs");
+    assert!(why.contains("the runner was stopped"), "{why}");
+    assert!(!processes.iter().any(|id| is_running(id)));
+    assert_eq!(machine.jobs(), 0);
+
+    // One that was removed ends by itself, and says why.
+    let runners = "/api/v1/repos/alice/demo/ci/runners";
+    let id = w.s.db.query_one("SELECT id::text FROM runners");
+    let r =
+        w.s.client()
+            .api("DELETE", &format!("{runners}/{id}"), Some(&w.alice), None);
+    assert_eq!(r.status, 204, "{}", r.body);
+    machine.start();
+    assert!(!machine.wait());
+    let log = machine.log();
+    assert!(
+        log.contains("The runner's credential isn't valid, or it was removed."),
+        "{log}"
+    );
+}
+
+#[test]
+fn conf_ci_02_a_job_goes_on_while_the_server_is_away() {
+    let mut w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let mut machine = Machine::new(&w, 1, &["--ephemeral"]);
+    machine.start();
+    let (go, on) = (tmp.path().join("go"), tmp.path().join("on"));
+    let script = format!(
+        "touch {}; until [ -e {} ]; do sleep 0.1; done; echo done",
+        on.display(),
+        go.display()
+    );
+    let workflow =
+        format!("on: push\njobs: {{a: {{runs-on: linux, steps: [{{run: \"{script}\"}}]}}}}\n");
+    push(&w, &git, &tmp.path().join("work"), &workflow);
+    machine.until("the step runs", || on.exists());
+    w.s.stop();
+    std::fs::write(&go, "").unwrap();
+    machine.until("the runner notices", || {
+        machine.log().contains("can't be reached")
+    });
+    w.s.start_again(&slath_tests::server::slath_bin()).unwrap();
+    machine.until("the job is reported", || states(&w.s) == "a success");
+    assert!(logs(&w.s).contains("done"));
+    // It takes one job and is gone.
+    assert!(machine.wait(), "{}", machine.log());
+    assert!(!machine.directory.path().join("state/runner.json").exists());
+    assert_eq!(w.s.db.query_one("SELECT count(*)::text FROM runners"), "0");
+}
