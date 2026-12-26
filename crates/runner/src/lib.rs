@@ -21,5 +21,6 @@ pub mod pack;
 pub mod place;
 pub mod state;
 pub mod steps;
+mod tarball;
 pub mod wire;
 pub mod work;

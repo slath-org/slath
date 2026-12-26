@@ -16,6 +16,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::hash::{hash_file, matches};
+use crate::tarball;
 
 /// Most of what the best level saves, in a fraction of the time.
 const LEVEL: i64 = 3;
@@ -40,6 +41,18 @@ pub enum Order {
     Unpack {
         archive: String,
         directory: String,
+    },
+    PackCache {
+        /// The directory of the job. Paths that aren't absolute start at
+        /// `work` in it.
+        root: String,
+        /// As for an artifact.
+        patterns: String,
+        archive: String,
+    },
+    UnpackCache {
+        archive: String,
+        root: String,
     },
 }
 
@@ -81,19 +94,40 @@ pub fn work(order: &Path) -> Result<(), String> {
                 ..Packed::default()
             })
         }
+        Order::PackCache {
+            root,
+            patterns,
+            archive,
+        } => tarball::pack(Path::new(&root), &patterns, Path::new(&archive)),
+        Order::UnpackCache { archive, root } => {
+            let count = tarball::unpack(Path::new(&archive), Path::new(&root));
+            count.map(|count| Packed {
+                count,
+                ..Packed::default()
+            })
+        }
     };
     let text = serde_json::to_vec(&done).map_err(|e| e.to_string())?;
     let path = answer(&order.display().to_string());
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
-/// A line that says what an artifact is to have, as an absolute path.
-struct Pattern {
+/// A line that says what an artifact or a cache is to have, as an absolute
+/// path.
+pub(crate) struct Pattern {
     is_wanted: bool,
     parts: Vec<String>,
 }
 
 impl Pattern {
+    /// One for each line that has any.
+    pub fn all(lines: &str, directory: &Path) -> Vec<Self> {
+        let lines = lines.lines();
+        lines
+            .filter_map(|line| Self::new(line, directory))
+            .collect()
+    }
+
     fn new(line: &str, directory: &Path) -> Option<Self> {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -126,7 +160,7 @@ impl Pattern {
     }
 }
 
-fn path_of(parts: &[String]) -> PathBuf {
+pub(crate) fn path_of(parts: &[String]) -> PathBuf {
     Path::new("/").join(parts.iter().collect::<PathBuf>())
 }
 
@@ -136,35 +170,16 @@ fn find(
     (directory, patterns): (&Path, &str),
     with_hidden: bool,
 ) -> Result<BTreeMap<String, PathBuf>, String> {
-    let patterns: Vec<Pattern> = patterns
-        .lines()
-        .filter_map(|line| Pattern::new(line, directory))
-        .collect();
-    let starts: Vec<&[String]> = patterns
-        .iter()
-        .filter(|pattern| pattern.is_wanted)
-        .map(Pattern::start)
-        .collect();
-    let mut walk = Walk {
-        patterns: &patterns,
-        with_hidden,
-        top: Pattern::new(".", directory).map_or_else(Vec::new, |top| top.parts),
-        found: Vec::new(),
-        inside: Vec::new(),
-    };
-    for start in &starts {
-        // Another one covers it.
-        let is_part = |other: &&[String]| other.len() < start.len() && start.starts_with(other);
-        if !starts.iter().any(is_part) {
-            walk.look(&mut start.to_vec())?;
-        }
-    }
-    let common = starts.iter().copied().reduce(|a, b| {
+    let patterns = Pattern::all(patterns, directory);
+    let mut walk = Walk::new(&patterns);
+    walk.with_hidden = with_hidden;
+    walk.top = Pattern::new(".", directory).map_or_else(Vec::new, |top| top.parts);
+    let common = starts(&patterns).into_iter().reduce(|a, b| {
         let same = a.iter().zip(b).take_while(|(a, b)| a == b).count();
         &a[..same]
     });
     let common = common.unwrap_or_default().len();
-    let found = walk.found.into_iter().map(|parts| {
+    let found = walk.all()?.into_iter().map(|parts| {
         // The one file that they name is in no directory.
         let from = common.min(parts.len().saturating_sub(1));
         (parts[from..].join("/"), path_of(&parts))
@@ -172,9 +187,18 @@ fn find(
     Ok(found.collect())
 }
 
-struct Walk<'a> {
+/// Where to look for what the patterns name.
+fn starts(patterns: &[Pattern]) -> Vec<&[String]> {
+    let wanted = patterns.iter().filter(|pattern| pattern.is_wanted);
+    wanted.map(Pattern::start).collect()
+}
+
+pub(crate) struct Walk<'a> {
     patterns: &'a [Pattern],
     with_hidden: bool,
+    /// Whether links and directories are found as such, instead of the
+    /// files that they lead to.
+    pub as_it_is: bool,
     /// The workspace. Its own name doesn't matter.
     top: Vec<String>,
     found: Vec<Vec<String>>,
@@ -182,8 +206,42 @@ struct Walk<'a> {
     inside: Vec<(u64, u64)>,
 }
 
-impl Walk<'_> {
-    /// Links are followed, as on GitHub: the artifact has the files.
+impl<'a> Walk<'a> {
+    pub const fn new(patterns: &'a [Pattern]) -> Self {
+        Self {
+            patterns,
+            with_hidden: true,
+            as_it_is: false,
+            top: Vec::new(),
+            found: Vec::new(),
+            inside: Vec::new(),
+        }
+    }
+
+    /// The paths that the patterns name, a directory before what's in it.
+    pub fn all(mut self) -> Result<Vec<Vec<String>>, String> {
+        let starts = starts(self.patterns);
+        for (n, start) in starts.iter().enumerate() {
+            // Another one covers it.
+            let is_part = |(other, parts): (usize, &&[String])| {
+                start.starts_with(parts) && (parts.len() < start.len() || other < n)
+            };
+            if !starts.iter().enumerate().any(is_part) {
+                self.look(&mut start.to_vec())?;
+            }
+        }
+        Ok(self.found)
+    }
+
+    fn is_wanted(&self, parts: &[String]) -> bool {
+        let last = self.patterns.iter().rev().find(|pattern| {
+            let glob: Vec<&str> = pattern.parts.iter().map(String::as_str).collect();
+            matches(&glob, parts)
+        });
+        last.is_some_and(|pattern| pattern.is_wanted)
+    }
+
+    /// For an artifact, links are followed, as on GitHub: it has the files.
     fn look(&mut self, parts: &mut Vec<String>) -> Result<(), String> {
         let is_hidden = parts.last().is_some_and(|name| name.starts_with('.'));
         if is_hidden && !self.with_hidden && !self.top.starts_with(parts) {
@@ -191,21 +249,21 @@ impl Walk<'_> {
         }
         let path = path_of(parts);
         let at = |e: io::Error| format!("{}: {e}", path.display());
-        let about = match std::fs::metadata(&path) {
+        let about = match self.as_it_is {
+            true => std::fs::symlink_metadata(&path),
+            false => std::fs::metadata(&path),
+        };
+        let about = match about {
             Ok(about) => about,
             // Also a link that leads nowhere.
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(at(e)),
         };
-        if about.is_file() {
-            let last = self.patterns.iter().rev().find(|pattern| {
-                let glob: Vec<&str> = pattern.parts.iter().map(String::as_str).collect();
-                matches(&glob, parts)
-            });
-            if last.is_some_and(|pattern| pattern.is_wanted) {
-                self.found.push(parts.clone());
-            }
-        } else if about.is_dir() {
+        let is_found = about.is_file() || about.is_symlink() || (about.is_dir() && self.as_it_is);
+        if is_found && self.is_wanted(parts) {
+            self.found.push(parts.clone());
+        }
+        if about.is_dir() {
             let id = (about.dev(), about.ino());
             if self.inside.contains(&id) {
                 return Ok(());

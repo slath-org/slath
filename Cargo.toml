@@ -83,7 +83,9 @@ toml = "1.1"
 toml_edit = "0.25"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 ureq = { version = "3.6", default-features = false }
+tar = { version = "0.4.47", default-features = false }
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zstd = { version = "0.14.6", default-features = false }
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 url = "2.5"
