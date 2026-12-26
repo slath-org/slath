@@ -169,13 +169,10 @@ To use Podman instead of Docker when both are installed, set
 
 1. Turn CI on with `enabled = true` under `[ci]` in the server's
    configuration, and start the server.
-2. Make a registration token, which works once within an hour. You need an
-   access token with `repo:write` for a repository you manage:
-
-   ```sh
-   curl -X POST -H "Authorization: Bearer $TOKEN" \
-     http://127.0.0.1:3000/api/v1/repos/OWNER/NAME/ci/runners/registration-token
-   ```
+2. Open **Settings > CI** of a repository you manage and choose **Add**
+   under **Runners**. The page shows the command that registers a runner,
+   with a token that works once within an hour. Scripts get one with
+   `POST /api/v1/repos/OWNER/NAME/ci/runners/registration-token`.
 
 3. Write `runner.toml`, so that it doesn't need directories of the system:
 
@@ -192,10 +189,10 @@ To use Podman instead of Docker when both are installed, set
    # may_change_users = true
    ```
 
-4. Register it, paste the token, and press Ctrl+D. Then start it:
+4. Register it with the command from the page and this file, and start it:
 
    ```sh
-   slath-runner --config runner.toml register http://127.0.0.1:3000
+   slath-runner --config runner.toml register http://127.0.0.1:3000 --token TOKEN
    slath-runner --config runner.toml run
    ```
 
