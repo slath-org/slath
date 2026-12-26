@@ -50,7 +50,8 @@ fn dir_size(path: &Path) -> u64 {
 }
 
 /// Fetches all branches and tags of `remote` into the bare repository at
-/// `git_dir`.
+/// `git_dir`, except branches in the place of those that Slath makes for
+/// merge requests.
 pub async fn fetch(
     runner: &Runner,
     git_dir: &Path,
@@ -97,6 +98,7 @@ pub async fn fetch(
             remote.url,
             "+refs/heads/*:refs/heads/*",
             "+refs/tags/*:refs/tags/*",
+            "^refs/heads/mr/*",
         ])
         .timeout(timeout);
     let objects = git_dir.join("objects");

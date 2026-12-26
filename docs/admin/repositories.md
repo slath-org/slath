@@ -45,6 +45,8 @@ and, for administrators, the result.
   try again.
 - Only Git data is imported, not issues, merge requests, wikis, or
   releases. `[import] enabled = false` turns imports off.
+- Branches whose names begin with `mr/` are left out: Slath keeps those
+  names for the branches of merge requests.
 
 ## Maintenance
 

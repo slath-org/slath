@@ -11,9 +11,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use slath_tests::files::serve;
 use slath_tests::fixtures;
 use slath_tests::http::{Client, create_token};
-use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
+use slath_tests::server::{DEMO, GitClient, PASSWORD, TestRepo, TestServer};
 
 const ALLOW_LOCAL: &str = "[import]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n";
 
@@ -261,6 +262,38 @@ fn conf_git_06_redirects_are_not_followed() {
     // The owner sees why on the repository page.
     let page = a.get("/alice/redir");
     assert!(page.body.contains("failed"), "{}", page.body);
+}
+
+/// Slath keeps `mr/<number>` for the branches of merge requests. One from
+/// elsewhere would be hidden, and overwritten by the merge request.
+#[test]
+fn conf_git_06_imports_leave_the_branches_of_merge_requests_alone() {
+    let (git, d) = (GitClient::new(), tempfile::tempdir().unwrap());
+    fixtures::generate("basic", &d.path().join("src"), &[]);
+    git.ok(d.path(), &["clone", "-q", "--bare", "src", "x.git"]);
+    let bare = d.path().join("x.git");
+    let head = git.ok(&bare, &["rev-parse", "HEAD"]).trim().to_owned();
+    for name in ["mr/7", "mr/fix/typo", "mr-8", "old/mr/9"] {
+        git.ok(&bare, &["update-ref", &format!("refs/heads/{name}"), &head]);
+    }
+    git.ok(&bare, &["update-server-info"]);
+    let s = TestServer::start_full(&[], ALLOW_LOCAL);
+    s.create_user("alice", PASSWORD, false);
+    let mut a = s.login("alice", PASSWORD);
+    let token = create_token(&mut a, "t", &["repo:write"]);
+    let url = format!("http://127.0.0.1:{}/x.git", serve(d.path().to_owned()));
+    let r = import_with(&mut a, &token, "copy", &url, "", "");
+    assert_eq!(r.status, 202, "{}", r.body);
+    let report = wait_done(&mut a, &token, "copy");
+    assert_eq!(report["state"], "done", "{report}\n{}", s.log());
+    let copy = s.repo_path(&TestRepo {
+        namespace: "alice",
+        name: "copy",
+    });
+    let there = refs(&bare);
+    let expected: Vec<&str> = there.lines().filter(|l| !l.contains("heads/mr/")).collect();
+    assert_eq!(refs(&copy).lines().collect::<Vec<_>>(), expected);
+    assert!(expected.len() + 2 == there.lines().count() && expected.len() > 2);
 }
 
 /// Imported history is scanned for secrets but not rejected: it exists
