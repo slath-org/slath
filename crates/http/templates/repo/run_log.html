@@ -1,0 +1,14 @@
+{%- import "macros.html" as m -%}
+{#- Lines of a log, and an empty part that asks for those that come later
+    and is replaced by them. -#}
+<tbody>
+{%- for l in lines %}
+{%- if let Some(h) = l.heading %}
+<tr class="log-step"><th scope="rowgroup" colspan="2">{{ h }}</th></tr>
+{%- endif %}
+<tr id="L{{ l.number }}"{% if !l.kind.is_empty() %} class="log-{{ l.kind }}"{% endif %}><th scope="row"><a href="#L{{ l.number }}" class="line-no">{{ l.number }}</a></th><td><code>{% if l.kind == "error" || l.kind == "warning" || l.kind == "notice" %}<strong>{{ l.kind|capitalize }}:</strong> {% endif %}{{ l.html }}</code></td></tr>
+{%- endfor %}
+</tbody>
+{%- if let Some(url) = more %}
+<tbody id="log-more" hx-get="{{ url }}" hx-trigger="load delay:2s" hx-target="this" hx-swap="outerHTML" {% call m::hx(ctx.nonce) %}{% endcall %}></tbody>
+{%- endif %}

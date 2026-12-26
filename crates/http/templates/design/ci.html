@@ -39,5 +39,32 @@
 </div>
 {%- endcall %}
 {%- endcall %}
+
+{%- call cat::entry("log", "Log", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>What a job or one of its steps printed.</dd>
+  <dt>Markup</dt><dd>A <code>table.code-view.code-table.log-table</code> in a scrolling region. Each line has its number in the whole log as an anchor. <code>tr.log-step</code> begins a step; <code>log-error</code>, <code>log-warning</code>, <code>log-notice</code>, <code>log-debug</code>, and <code>log-group</code> are lines that say what they are.</dd>
+  <dt>Variants</dt><dd>What a program colors for a terminal gets one of <code>ansi-red</code>, <code>ansi-green</code>, <code>ansi-yellow</code>, <code>ansi-blue</code>, <code>ansi-magenta</code>, <code>ansi-cyan</code>, and <code>ansi-gray</code>, with <code>ansi-bold</code>, <code>ansi-italic</code>, <code>ansi-underline</code>, and <code>ansi-marked</code> for any background.</dd>
+  <dt>Accessibility</dt><dd>Every color is readable in every theme, whatever a program asks for. Errors and warnings also say so in a word. New lines aren't announced; the job's state is.</dd>
+  <dt>Not for</dt><dd>Code (the code view).</dd>
+</dl>
+{%- call cat::example("Two steps with colored output, a warning, and an error.") %}
+<div class="code-wrap" tabindex="0" role="region" aria-label="Example log">
+<table class="code-view code-table log-table">
+<tbody>
+<tr class="log-step"><th scope="rowgroup" colspan="2">Build</th></tr>
+<tr class="log-group"><th scope="row"><a href="#log" class="line-no">1</a></th><td><code>cargo build --locked</code></td></tr>
+<tr><th scope="row"><a href="#log" class="line-no">2</a></th><td><code>   <span class="ansi-green ansi-bold">Compiling</span> demo v0.1.0</code></td></tr>
+<tr class="log-warning"><th scope="row"><a href="#log" class="line-no">3</a></th><td><code><strong>Warning:</strong> unused variable</code></td></tr>
+<tr><th scope="row"><a href="#log" class="line-no">4</a></th><td><code><span class="ansi-red">red</span> <span class="ansi-yellow">yellow</span> <span class="ansi-blue">blue</span> <span class="ansi-magenta">magenta</span> <span class="ansi-cyan">cyan</span> <span class="ansi-gray">gray</span> <span class="ansi-italic">italic</span> <span class="ansi-underline">underlined</span> <span class="ansi-marked">marked</span></code></td></tr>
+<tr class="log-step"><th scope="rowgroup" colspan="2">Test</th></tr>
+<tr class="log-debug"><th scope="row"><a href="#log" class="line-no">5</a></th><td><code>looking for tests</code></td></tr>
+<tr class="log-notice"><th scope="row"><a href="#log" class="line-no">6</a></th><td><code><strong>Notice:</strong> 12 tests found</code></td></tr>
+<tr class="log-error"><th scope="row"><a href="#log" class="line-no">7</a></th><td><code><strong>Error:</strong> The program ended with the code 101.</code></td></tr>
+</tbody>
+</table>
+</div>
+{%- endcall %}
+{%- endcall %}
 </div>
 {% endblock %}

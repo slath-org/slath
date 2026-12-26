@@ -1,0 +1,32 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ name }} · {{ run_name }} · Run {{ run_number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/runs", "CI runs") %}{% endcall %}{% call m::path_level(ctx, run_href, run_name ~ " #" ~ run_number) %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1><bdi>{{ name }}</bdi></h1>
+    <div class="page-head-actions"><a class="button" href="{{ text_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>{% call m::icon(ctx, "file") %}{% endcall %}Plain text</a></div>
+  </div>
+</header>
+<div class="run-job">
+{% include "repo/run_job_live.html" %}
+<div class="run-log">
+<h2 id="log-title">{% if job.is_whole %}Log{% else %}{% for s in job.steps %}{% if s.is_shown %}{{ s.name }}{% endif %}{% endfor %}{% endif %}</h2>
+{%- if left_out > 0 %}
+<p class="text-secondary">{{ left_out }} earlier lines are only in the <a href="{{ text_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>plain text</a>.</p>
+{%- endif %}
+{%- if is_empty && job.is_over %}
+{%- call msg::empty("Nothing was printed.") %}{% endcall %}
+{%- else %}
+<div class="code-wrap" tabindex="0" role="region" aria-labelledby="log-title">
+<table class="code-view code-table log-table">
+{{ log }}
+</table>
+</div>
+{%- endif %}
+</div>
+</div>
+</div>
+{% endblock %}
