@@ -146,6 +146,10 @@ impl Runner {
 
     /// Runs a whole job; returns its end and its log.
     fn run(&self, job: Value) -> (End, Vec<String>) {
+        self.run_with(job, true)
+    }
+
+    fn run_with(&self, job: Value, may_change_users: bool) -> (End, Vec<String>) {
         // Tests run side by side.
         let id = RUNS.fetch_add(1, Ordering::Relaxed);
         let task: Task = serde_json::from_value(json!({
@@ -160,7 +164,7 @@ impl Runner {
         let way = Way::Containers {
             engine: self.engine.clone(),
             limits: Limits {
-                may_change_users: true,
+                may_change_users,
                 ..LIMITS
             },
             files: self
@@ -389,6 +393,18 @@ fn runs_jobs(kind: Kind) {
 
     // By the step, and by the action from its own copy.
     assert_eq!(count("tested"), 2, "{log:?}");
+
+    // It would change to a user of its own.
+    let database = json!({"id": "a", "name": "a", "steps": [], "services": [{
+        "name": "cache", "image": DATABASE,
+        "health": {"command": "valkey-cli ping", "interval_ms": 300, "retries": 30},
+    }]});
+    let (end, log) = runner.run_with(database, false);
+    let message = end.message.unwrap();
+    assert!(
+        message.contains("`cache` has ended. If its image"),
+        "{message} {log:?}"
+    );
 
     let no_such = json!({"image": "localhost/no/such:1"});
     let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));

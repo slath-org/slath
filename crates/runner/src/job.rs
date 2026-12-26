@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult};
-use slath_runner_protocol::{Container, Job, Secret, Task, Trust};
+use slath_runner_protocol::{Container, Job, Secret, Service, Task, Trust};
 use slath_workflow::expr::Object;
 
 use crate::engine::{self, Engine, INSIDE, Limits, Staged};
@@ -240,7 +240,7 @@ impl One<'_> {
             .place(&mut client)
             .map_err(Error::from)
             .and_then(|place| {
-                let ports = self.services(engine, &place, &addresses)?;
+                let ports = self.services(engine, limits, &place, &addresses)?;
                 self.work(&place, INSIDE.to_owned(), ports)
             });
         if let Err(Error::Place(place::Error::Gone)) = &result {
@@ -277,6 +277,7 @@ impl One<'_> {
     fn services(
         &self,
         engine: &Engine,
+        limits: &Limits,
         place: &Place,
         addresses: &[String],
     ) -> Result<Ports, Error> {
@@ -292,7 +293,10 @@ impl One<'_> {
                     for line in said.lines() {
                         log.say(&format!("{}: {line}", service.name));
                     }
-                    return Err(e.into());
+                    return Err(match e {
+                        engine::Error::Ended(_) => ended(service, limits),
+                        e => e.into(),
+                    });
                 }
             }
             let mut ports = Vec::new();
@@ -302,9 +306,7 @@ impl One<'_> {
                     return Err(Error::Said(why));
                 }
                 let to = format!("{address}:{}", port.inside).parse();
-                let to = to.map_err(|_| {
-                    Error::Said(format!("the service `{}` has ended", service.name))
-                })?;
+                let to = to.map_err(|_| ended(service, limits))?;
                 ports.push((port.inside, place.forward(port.published, to)?));
             }
             all.push((service.name.clone(), ports));
@@ -364,6 +366,18 @@ impl One<'_> {
         };
         Ok(work.run()?)
     }
+}
+
+/// Most images of databases start as root and then change to a user of
+/// their own, but they don't say what's wrong if they can't.
+fn ended(service: &Service, limits: &Limits) -> Error {
+    let hint = if limits.may_change_users {
+        ""
+    } else {
+        ". If its image changes users at the start, the owner of the runner has to allow that \
+            with `may_change_users`"
+    };
+    Error::Said(format!("the service `{}` has ended{hint}", service.name))
 }
 
 /// Waits for a helper whose input has ended, but not forever. Returns

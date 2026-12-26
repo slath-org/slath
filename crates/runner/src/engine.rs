@@ -89,6 +89,8 @@ pub enum Error {
     TooLong(String),
     #[error("cancelled")]
     Cancelled,
+    #[error("the service `{0}` has ended")]
+    Ended(String),
     #[error("`{0}` isn't the name of an image")]
     Image(String),
     /// The server checks these, so one of both sides is wrong.
@@ -364,8 +366,7 @@ impl Engine {
             };
             let state = self.soon(["inspect", "--format", "{{.State.Running}}", &name])?;
             if state != "true" {
-                let why = format!("the service `{}` has ended", service.name);
-                return Err(Error::Said(why));
+                return Err(Error::Ended(service.name.clone()));
             }
             if Instant::now() >= give_up {
                 let why = format!("the service `{}` isn't ready: {error}", service.name);
