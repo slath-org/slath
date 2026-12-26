@@ -11,6 +11,7 @@ use slath_db::merge_requests::Revision;
 use slath_db::statuses::Status;
 
 use crate::Services;
+use crate::ci_open_runs::OpenRun;
 use crate::error::{Result, ServiceError};
 use crate::mr_reviews::Mergeability;
 use crate::mr_threads::ThreadView;
@@ -35,6 +36,8 @@ pub struct Iteration {
     /// The latest status of each required context on the head, when it
     /// failed (`failure` or `error`).
     pub failing_checks: Vec<Status>,
+    /// The CI runs on the head that haven't ended.
+    pub open_runs: Vec<OpenRun>,
     /// The unresolved threads the subject may see.
     pub threads: Vec<ThreadView>,
     pub mergeability: Mergeability,
@@ -98,6 +101,10 @@ impl Services {
                 required.contains(&s.context) && matches!(s.state.as_str(), "failure" | "error")
             })
             .collect();
+        let open_runs = match &revision {
+            Some(r) => self.open_ci_runs_on(subject, &a, &r.head_oid).await?,
+            None => Vec::new(),
+        };
         let threads = self
             .mr_threads(subject, &a, &m)
             .await?
@@ -124,6 +131,7 @@ impl Services {
             revision,
             interdiff,
             failing_checks,
+            open_runs,
             threads,
             mergeability,
             work_order,

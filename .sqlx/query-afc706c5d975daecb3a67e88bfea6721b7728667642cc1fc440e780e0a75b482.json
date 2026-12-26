@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $2",
+  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n             AND ($2::text IS NULL OR r.commit_oid = $2)\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -223,6 +223,7 @@
     "parameters": {
       "Left": [
         "UuidArray",
+        "Text",
         "Int8"
       ]
     },
@@ -250,5 +251,5 @@
       true
     ]
   },
-  "hash": "7893bae0879973f347eb3c35f365303907160d44880e6c610ee89f15adb7db35"
+  "hash": "afc706c5d975daecb3a67e88bfea6721b7728667642cc1fc440e780e0a75b482"
 }

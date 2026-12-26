@@ -60,6 +60,9 @@ pub struct Subjects {
     known: Mutex<HashMap<(RepoId, String), String>>,
 }
 
+/// How many are told for a commit.
+const ON_A_COMMIT: usize = 20;
+
 /// Subjects kept per instance, each at most so long.
 const SUBJECTS: usize = 10_000;
 const SUBJECT_BYTES: usize = 500;
@@ -75,7 +78,22 @@ impl Services {
     ) -> Result<(Vec<OpenRun>, bool)> {
         self.authorize(subject, a, Action::RepoRead)?;
         let repos = HashMap::from([(a.repo.id, a.repo.name.clone())]);
-        self.open_runs(subject, repos, limit).await
+        self.open_runs(subject, (repos, None), limit).await
+    }
+
+    /// Those on one commit, for someone who can read the repository.
+    pub(crate) async fn open_ci_runs_on(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        commit: &str,
+    ) -> Result<Vec<OpenRun>> {
+        if !self.config.ci.enabled {
+            return Ok(Vec::new());
+        }
+        let repos = HashMap::from([(a.repo.id, a.repo.name.clone())]);
+        let runs = self.open_runs(subject, (repos, Some(commit)), ON_A_COMMIT);
+        Ok(runs.await?.0)
     }
 
     /// Those of all repositories of an organization that the subject can
@@ -89,20 +107,20 @@ impl Services {
         let org = slath_db::orgs::get(&self.pool, org).await?;
         let namespace = org.ok_or(ServiceError::NotFound)?.namespace_id;
         let repos = db::repos_with_any(&self.pool, namespace, &viewer(subject)).await?;
-        self.open_runs(subject, repos, limit).await
+        self.open_runs(subject, (repos, None), limit).await
     }
 
     async fn open_runs(
         &self,
         subject: &Subject,
-        repos: HashMap<RepoId, String>,
+        (repos, commit): (HashMap<RepoId, String>, Option<&str>),
         limit: usize,
     ) -> Result<(Vec<OpenRun>, bool)> {
         let ids: Vec<RepoId> = repos.keys().copied().collect();
         let most = i64::try_from(limit).unwrap_or(i64::MAX).saturating_add(1);
         let mut runs = match ids.is_empty() {
             true => Vec::new(),
-            false => db::list(&self.pool, &ids, most).await?,
+            false => db::list(&self.pool, &ids, commit, most).await?,
         };
         let has_more = runs.len() > limit;
         runs.truncate(limit);

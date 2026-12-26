@@ -540,14 +540,17 @@ bots can't, since what agents are told is for people to decide.
   part is exactly what its own endpoint (`…/revisions`,
   `…/commits/<oid>/statuses`, `…/threads?resolved=false`,
   `…/mergeability`, `…/instructions`) returns, with the same
-  permissions. An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
+  permissions. `open_runs` has the CI runs on the head that haven't ended,
+  how many of their jobs passed, failed, run, or wait, and about how long
+  they may still take, so you know when to ask again.
+  An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
   is left out (`too_large`) and listed in `omitted` with the endpoint to
   fetch it from. Check `revision.head_oid`: if someone pushed meanwhile,
   call again.
 - **Fitting a context window:** add `max_bytes=<n>` (at least 1024) to the
   iteration or a state read (MCP: the tools' `max_bytes` argument), and
   the response is at most that many bytes as sent. What the agent must
-  follow or decide on is never cut: the iteration's revision,
+  follow or decide on is never cut: the iteration's revision, open runs,
   mergeability, work order, and instructions; the state reads' goal,
   accountable person, merge blockers, plan approval, and instructions.
   If those alone don't fit, the answer is `422` (`too_small`) with

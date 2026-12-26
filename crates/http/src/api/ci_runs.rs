@@ -13,6 +13,7 @@ use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
 use slath_service::ci_again::Again;
 use slath_service::ci_dispatch::DispatchRequest;
+use slath_service::ci_open_runs::{JobCounts, OpenRun};
 use slath_service::ci_run_access::{RunAt, RunDetails, RunQuery, StepInfo, steps_of, task_id};
 use slath_service::ci_times::{Left, Times};
 use time::OffsetDateTime;
@@ -137,6 +138,55 @@ pub struct CiEstimate {
     pub most_seconds_left: i64,
     /// It has taken longer than usual already. Both numbers are 0 then.
     pub is_overdue: bool,
+}
+
+/// A run that hasn't ended.
+#[derive(Serialize, ToSchema)]
+pub struct CiOpenRun {
+    pub number: i32,
+    /// The name of its workflow.
+    pub name: String,
+    pub event: String,
+    /// `awaiting_approval`, `waiting`, or `running`.
+    pub state: String,
+    pub jobs: CiJobCounts,
+    /// `null` if it doesn't run yet, or if it isn't known for one of its
+    /// jobs.
+    pub estimate: Option<CiEstimate>,
+}
+
+/// How many of a run's jobs are how far. Each combination of a matrix is
+/// one, and skipped jobs aren't counted.
+#[derive(Serialize, ToSchema)]
+pub struct CiJobCounts {
+    pub passed: i64,
+    pub failed: i64,
+    pub running: i64,
+    pub waiting: i64,
+}
+
+impl From<OpenRun> for CiOpenRun {
+    fn from(open: OpenRun) -> Self {
+        let JobCounts {
+            passed,
+            failed,
+            running,
+            waiting,
+        } = open.jobs;
+        Self {
+            number: open.run.number,
+            name: open.run.workflow_name,
+            event: open.run.event,
+            state: open.run.state,
+            jobs: CiJobCounts {
+                passed,
+                failed,
+                running,
+                waiting,
+            },
+            estimate: open.left.map(Into::into),
+        }
+    }
 }
 
 /// A job of the workflow file.

@@ -10276,7 +10276,7 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The\nrevision, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -18813,6 +18813,76 @@
           }
         }
       },
+      "CiJobCounts": {
+        "type": "object",
+        "description": "How many of a run's jobs are how far. Each combination of a matrix is\none, and skipped jobs aren't counted.",
+        "required": [
+          "passed",
+          "failed",
+          "running",
+          "waiting"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CiOpenRun": {
+        "type": "object",
+        "description": "A run that hasn't ended.",
+        "required": [
+          "number",
+          "name",
+          "event",
+          "state",
+          "jobs"
+        ],
+        "properties": {
+          "estimate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiEstimate",
+                "description": "`null` if it doesn't run yet, or if it isn't known for one of its\njobs."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "type": "string"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/CiJobCounts"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of its workflow."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string",
+            "description": "`awaiting_approval`, `waiting`, or `running`."
+          }
+        }
+      },
       "CiRun": {
         "type": "object",
         "description": "One workflow file at one commit, started by an event.",
@@ -21481,6 +21551,7 @@
         "description": "What the next round needs.",
         "required": [
           "failing_checks",
+          "open_runs",
           "threads",
           "mergeability",
           "instructions",
@@ -21519,6 +21590,13 @@
               "$ref": "#/components/schemas/Omitted"
             },
             "description": "What was left out, each with the endpoint that returns all of it;\n`[]` when nothing was."
+          },
+          "open_runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiOpenRun"
+            },
+            "description": "The runs of Slath's CI on the head that haven't ended, at most 20.\nTheir estimates say when it's worth asking again."
           },
           "revision": {
             "oneOf": [

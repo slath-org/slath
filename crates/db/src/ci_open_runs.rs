@@ -42,20 +42,23 @@ pub async fn repos_with_any(
     Ok(rows.map(|r| (RepoId::from_uuid(r.id), r.name)).collect())
 }
 
-/// Those of the repositories, the longest one first. What waits for a person
-/// comes last, since that can be for days.
+/// Those of the repositories, or just of one commit there, the longest one
+/// first. What waits for a person comes last, since that can be for days.
 pub async fn list(
     exec: impl PgExecutor<'_>,
     repos: &[RepoId],
+    commit: Option<&str>,
     limit: i64,
 ) -> Result<Vec<RunInfo>, DbError> {
     let repos: Vec<Uuid> = repos.iter().map(|repo| *repo.as_uuid()).collect();
     Ok(run_infos!(
         exec,
         "WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL
+             AND ($2::text IS NULL OR r.commit_oid = $2)
          ORDER BY r.state = 'awaiting_approval',
-             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $2",
+             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
         &repos,
+        commit,
         limit,
     ))
 }

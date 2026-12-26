@@ -7,7 +7,7 @@ use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_pages::part;
 use crate::ci_reports::{end, report};
-use crate::ci_runs::settled;
+use crate::ci_runs::{clone, commit, settled};
 use crate::ci_secret_repos::{acme, move_demo};
 use crate::ci_tasks::{name, next, push, register};
 use crate::work_orders::World;
@@ -137,4 +137,37 @@ fn conf_ci_23_an_organization_lists_only_what_its_reader_can_see() {
 
     assert_eq!(nobody.get("/alice/-/runs").status, 404, "a person has none");
     assert!(bob.get(PAGE).body.contains("<h1>Running now</h1>"));
+}
+
+/// An agent learns in the call that it makes for each round whether it's
+/// too early for the next one.
+#[test]
+fn conf_ci_23_an_iteration_says_what_still_runs() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    let runner = register(&w, &json!({}));
+    clone(&w, &git, &dir);
+    commit(&git, &dir, &[("README", "x")]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    commit(&git, &dir, &[(".slath/workflows/ci.yml", WORKFLOW)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:topic"]);
+    let body = json!({"title": "Add checks", "source_branch": "topic"});
+    let r = w.api(&w.bob, "POST", "/merge-requests", Some(body));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let path = format!("/merge-requests/{}/iteration", r.json()["number"]);
+    settled(&w.s);
+    let open = || {
+        let r = w.api(&w.carol, "GET", &path, None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()["open_runs"].clone()
+    };
+    let build = next(&w.s, &runner);
+    let run = json!({"number": 1, "name": "Checks", "event": "push", "state": "running",
+        "jobs": {"passed": 0, "failed": 0, "running": 1, "waiting": 1}, "estimate": null});
+    assert_eq!(open(), json!([run]));
+    // The two combinations of `test` never start.
+    report(&w.s, &runner, &build, &end("failure"));
+    settled(&w.s);
+    assert_eq!(open(), json!([]));
 }

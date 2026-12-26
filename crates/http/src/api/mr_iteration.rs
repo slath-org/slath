@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiSubject;
+use super::ci_runs::CiOpenRun;
 use super::merge_requests::MergeabilityBody;
 use super::mr_revisions::RevisionBody;
 use super::mr_threads::ThreadBody;
@@ -43,6 +44,9 @@ pub struct IterationBody {
     /// `error`. Its description, target URL, and annotations say what
     /// failed.
     pub failing_checks: Vec<CommitStatus>,
+    /// The runs of Slath's CI on the head that haven't ended, at most 20.
+    /// Their estimates say when it's worth asking again.
+    pub open_runs: Vec<CiOpenRun>,
     /// The unresolved threads, as `…/threads?resolved=false` returns them.
     pub threads: Vec<ThreadBody>,
     /// As `…/mergeability` returns it.
@@ -90,7 +94,7 @@ pub struct IterationQuery {
     /// The revision you last worked on; adds the interdiff since then.
     pub since: Option<i32>,
     /// The most bytes the response may have (at least 1024). The
-    /// revision, mergeability, work order, and instructions are never cut;
+    /// revision, open runs, mergeability, work order, and instructions are never cut;
     /// failing checks, then threads, then the interdiff fill what's left,
     /// by whole items, and `omitted` lists what was cut.
     #[param(value_type = Option<u64>, minimum = 1024)]
@@ -159,6 +163,7 @@ pub async fn get_iteration(
             too_large: d.too_large,
         }),
         failing_checks: linked(&state, (&ns, &repo), it.failing_checks),
+        open_runs: it.open_runs.into_iter().map(Into::into).collect(),
         threads: it.threads.into_iter().map(Into::into).collect(),
         mergeability: it.mergeability.into(),
         work_order: it.work_order.map(Into::into),
