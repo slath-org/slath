@@ -52,6 +52,10 @@ impl Services {
     /// A job for this runner as soon as there is one, or nothing after a
     /// while.
     pub async fn next_task(&self, runner: &Runner, request: &NextTask) -> Result<Offer> {
+        // It only checks its credential, and may not be running.
+        if request.free == 0 {
+            return Ok(Offer { task: None });
+        }
         let version: String = request.version.chars().take(50).collect();
         slath_db::ci_tasks::seen(&self.pool, runner.id, &version).await?;
         let end = Instant::now() + self.config.limits.ci_task_wait.get();
@@ -64,9 +68,7 @@ impl Services {
                 return Ok(Offer { task: None });
             }
             let start = Instant::now();
-            if request.free > 0
-                && let Some(task) = self.assign(runner).await?
-            {
+            if let Some(task) = self.assign(runner).await? {
                 return Ok(Offer { task: Some(task) });
             }
             // Where it takes long, since many jobs wait for other runners,

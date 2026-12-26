@@ -106,6 +106,12 @@ impl Server {
         Ok(offer.task)
     }
 
+    /// Whether the server knows this runner. Without a free place, it gives
+    /// no job and answers at once.
+    pub fn check(&self) -> Result<(), Error> {
+        self.next_task(0).map(|_| ())
+    }
+
     pub fn report(&self, task: &str, report: &Report) -> Result<Answer, Error> {
         self.call(&format!("tasks/{task}/report"), report)
     }

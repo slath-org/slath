@@ -113,6 +113,26 @@ fn conf_ci_02_a_waiting_runner_gets_a_job_at_once() {
     assert_eq!(w.s.db.query_one(seen), "0.5.1 true");
 }
 
+/// So a runner can be checked beside one that works.
+#[test]
+fn a_runner_without_a_free_place_only_learns_whether_it_is_known() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({}));
+    push(&w, &git, &tmp.path().join("work"), THREE);
+    let known = "SELECT concat(last_seen_at, ' ', version) FROM runners";
+    let before = w.s.db.query_one(known);
+    let check = |credential: &str| {
+        let body = json!({"version": "0.5.2", "free": 0});
+        call(&w.s, "/api/runner/v1/tasks/next", Some(credential), &body)
+    };
+    let r = check(&runner);
+    assert_eq!((r.status, &r.json()["task"]), (200, &Value::Null));
+    assert_eq!(check("slr_unknown").status, 401);
+    assert_eq!(w.s.db.query_one(known), before);
+    assert_eq!(name(&next(&w.s, &runner)), "a");
+}
+
 #[test]
 fn conf_ci_02_waiting_runners_do_not_keep_the_server_from_stopping() {
     let mut w = World::start_with("[ci]\nenabled = true\n");

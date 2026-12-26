@@ -57,7 +57,8 @@ pub struct Registered {
 pub struct NextTask {
     /// It may have been updated since it registered.
     pub version: String,
-    /// How many more jobs it could run now.
+    /// How many more jobs it could run now. With none, it only checks
+    /// whether the server knows it, and gets its answer at once.
     pub free: u32,
 }
 
