@@ -11,6 +11,7 @@
 //! and text can't look different from what they are.
 #![forbid(unsafe_code)]
 
+pub mod ansi;
 mod bounds;
 mod diagram;
 pub mod docs;
