@@ -140,6 +140,7 @@ mod tests {
             key: key.to_owned(),
             position,
             has_matrix: position > 0,
+            matrix: None,
             name: format!("{key} here"),
             context: String::new(),
             labels: Vec::new(),

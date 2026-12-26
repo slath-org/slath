@@ -43,6 +43,7 @@ pub mod ci_runs;
 mod ci_schedules;
 pub mod ci_settings;
 pub mod ci_tasks;
+pub mod ci_times;
 mod ci_trust;
 pub mod ci_values;
 mod conflicts;
@@ -187,6 +188,8 @@ pub struct Services {
     pub ci_news: Arc<ci_tasks::News>,
     pub owners_cache: Arc<owners::OwnersCache>,
     pub projects_cache: Arc<projects::ProjectsCache>,
+    /// How long the jobs of runs that go on usually take.
+    pub times_cache: Arc<ci_times::TimesCache>,
 }
 
 /// One person's name as typed, pasted, or left by a picker: without
@@ -315,6 +318,7 @@ impl Services {
             ci_news: Arc::default(),
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
+            times_cache: Arc::default(),
             scan_rules,
             pool,
             config,

@@ -756,6 +756,8 @@ pub struct TaskInfo {
     /// Which combination of the matrix, if there's one.
     pub position: i32,
     pub has_matrix: bool,
+    /// The values of its combination as JSON, always written the same way.
+    pub matrix: Option<String>,
     pub name: String,
     /// The name of its status.
     pub context: String,
@@ -776,8 +778,8 @@ pub struct TaskInfo {
 pub async fn task_infos(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<TaskInfo>, DbError> {
     Ok(sqlx::query_as!(
         TaskInfo,
-        r#"SELECT key, position, matrix IS NOT NULL AS "has_matrix!", name, context, labels, state,
-             message, step_names, steps, log_size, queued_at, started_at, finished_at
+        r#"SELECT key, position, matrix IS NOT NULL AS "has_matrix!", matrix::text AS matrix, name,
+             context, labels, state, message, step_names, steps, log_size, queued_at, started_at, finished_at
          FROM ci_jobs WHERE run_id = $1 ORDER BY position"#,
         run.as_uuid()
     )

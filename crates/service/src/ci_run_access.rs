@@ -3,6 +3,7 @@
 //! Reading and cancelling CI runs.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
@@ -15,6 +16,7 @@ use time::{Duration, OffsetDateTime};
 use crate::Services;
 use crate::ci_dispatch::full_name;
 use crate::ci_runs::{continue_later, end};
+use crate::ci_times::Times;
 use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
 
@@ -37,6 +39,8 @@ pub struct RunDetails {
     pub inputs: Option<BTreeMap<String, String>>,
     pub jobs: Vec<(JobInfo, Vec<TaskInfo>)>,
     pub artifacts: Vec<Artifact>,
+    /// How long its jobs usually take; empty once it's over.
+    pub times: Arc<Times>,
 }
 
 /// What a job for a runner is called in addresses, such as `test.2`.
@@ -195,7 +199,7 @@ impl Services {
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let run = self.visible_run(subject, a.repo.id, number).await?;
-        self.run_details(run).await
+        self.run_details(a.repo.id, run).await
     }
 
     /// Stops a run: what no runner has yet is cancelled at once, the rest
@@ -230,7 +234,7 @@ impl Services {
         }
         tx.commit().await.map_err(ServiceError::internal)?;
         let run = self.visible_run(subject, a.repo.id, number).await?;
-        self.run_details(run).await
+        self.run_details(a.repo.id, run).await
     }
 
     /// The subjects of the commits that runs are for, by commit. A run can
@@ -276,7 +280,7 @@ impl Services {
             .await
     }
 
-    async fn run_details(&self, run: RunInfo) -> Result<RunDetails> {
+    async fn run_details(&self, repo: RepoId, run: RunInfo) -> Result<RunDetails> {
         let mut tasks: HashMap<String, Vec<TaskInfo>> = HashMap::new();
         for task in db::task_infos(&self.pool, run.id).await? {
             tasks.entry(task.key.clone()).or_default().push(task);
@@ -293,6 +297,7 @@ impl Services {
         Ok(RunDetails {
             jobs: jobs.collect(),
             artifacts: self.artifacts_of(run.id).await?,
+            times: self.usual_times(repo, &run).await?,
             inputs,
             run,
         })
@@ -329,6 +334,7 @@ mod tests {
             key: "a".to_owned(),
             position: 1,
             has_matrix: true,
+            matrix: None,
             name: "a".to_owned(),
             context: "CI / a".to_owned(),
             labels: Vec::new(),
