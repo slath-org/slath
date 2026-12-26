@@ -66,6 +66,8 @@
   padding-block: var(--space-1);
 }
 .option > input {
+  /* Its line is as high as the label's, so that 1lh is that. */
+  font: inherit;
   inline-size: var(--check-size);
   block-size: var(--check-size);
   margin: 0;
