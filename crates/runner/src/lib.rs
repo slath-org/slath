@@ -6,6 +6,7 @@ pub mod command;
 pub mod engine;
 pub mod env_file;
 pub mod inside;
+pub mod log;
 pub mod mask;
 pub mod state;
 pub mod wire;
