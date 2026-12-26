@@ -51,7 +51,7 @@ pub enum Order {
         entries: Vec<Entry>,
         size: usize,
     },
-    /// Asks for a file, or its first part. One that's missing is empty.
+    /// Asks for a file, or its first part.
     Read { path: String, most: u64 },
     /// Makes a port of a service available at `localhost`; any free one if
     /// it doesn't say which.
@@ -88,6 +88,8 @@ pub enum Said {
     Written,
     /// The answer to a `Read`.
     File { content: Bytes, is_whole: bool },
+    /// The answer to a `Read` if there's no such file.
+    Missing,
     /// The answer to a `Forward`: where the service is now.
     Listening { port: u16 },
     /// The answer to a `Hash`; empty if there's no such file.

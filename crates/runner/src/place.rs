@@ -229,11 +229,19 @@ impl Place {
         batch.wait(0)
     }
 
-    /// The first part of a file, and whether that's all of it.
+    /// The first part of a file, and whether that's all of it. One that's
+    /// missing is empty.
     pub fn read(&self, path: &str, most: u64) -> Result<(Vec<u8>, bool), Error> {
+        let read = self.read_if_there(path, most)?;
+        Ok(read.unwrap_or_else(|| (Vec::new(), true)))
+    }
+
+    /// The same, but nothing if it's missing.
+    pub fn read_if_there(&self, path: &str, most: u64) -> Result<Option<(Vec<u8>, bool)>, Error> {
         let path = path.to_owned();
         match self.ask(&Order::Read { path, most })? {
-            Said::File { content, is_whole } => Ok((content.0, is_whole)),
+            Said::File { content, is_whole } => Ok(Some((content.0, is_whole))),
+            Said::Missing => Ok(None),
             other => Err(unexpected(other)),
         }
     }
@@ -363,6 +371,7 @@ fn unexpected(said: Said) -> Error {
 }
 
 /// `hashFiles` of a job's workspace.
+#[derive(Clone)]
 pub struct Workspace<'a> {
     pub place: &'a Place,
     pub path: String,

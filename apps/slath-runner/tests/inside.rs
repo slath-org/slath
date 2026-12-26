@@ -215,12 +215,13 @@ fn conf_ci_10_files_are_written_and_read() {
     for (name, most, content, is_whole) in [
         ("a/b", 9, &b"#!/bin/sh"[..], false),
         ("a/b", 19, b"#!/bin/sh\necho ran\n", true),
-        ("none", 9, b"", true),
     ] {
         helper.send(&read(path(name), most));
         let content = Bytes(content.to_vec());
         assert_eq!(helper.answer(), Said::File { content, is_whole }, "{name}");
     }
+    helper.send(&read(path("none"), 9));
+    assert_eq!(helper.answer(), Said::Missing);
     helper.run(&format!("mkfifo {}", path("pipe")));
     for name in ["pipe", "a"] {
         helper.send(&read(path(name), 9));

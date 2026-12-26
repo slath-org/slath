@@ -119,6 +119,7 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                     content: Bytes(content),
                     is_whole,
                 },
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Said::Missing,
                 Err(e) => failed(&path, &e),
             },
             Order::Forward { port, to } => match forward(port.unwrap_or(0), to) {
@@ -245,10 +246,7 @@ fn open(path: &Path, how: OFlags) -> io::Result<File> {
 
 /// The first bytes of a file, and whether those are all.
 fn read(path: &Path, most: u64) -> io::Result<(Vec<u8>, bool)> {
-    let file = match open(path, OFlags::RDONLY) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), true)),
-        file => file?,
-    };
+    let file = open(path, OFlags::RDONLY)?;
     let mut content = Vec::new();
     file.take(most.saturating_add(1))
         .read_to_end(&mut content)?;
