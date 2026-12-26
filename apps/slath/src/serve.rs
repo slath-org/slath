@@ -168,7 +168,7 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     };
     {
         // Periodic maintenance: purge repositories whose trash time is up
-        // audit events and context records past their retention, and
+        // audit events, CI runs, and context records past their retention, and
         // idempotency results past their 24 hours;
         // schedule repository maintenance;
         // delete attachment and avatar files unused for the grace period.
@@ -185,6 +185,11 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                         }
                         if let Err(e) = svc.purge_audit().await {
                             tracing::warn!(error = %e, "purging old audit events failed");
+                        }
+                        match svc.purge_ci_runs().await {
+                            Ok(n) if n > 0 => tracing::info!(runs = n, "removed old CI runs"),
+                            Ok(_) => {}
+                            Err(e) => tracing::warn!(error = %e, "removing old CI runs failed"),
                         }
                         if let Err(e) = svc.schedule_maintenance().await {
                             tracing::warn!(error = %e, "scheduling repository maintenance failed");

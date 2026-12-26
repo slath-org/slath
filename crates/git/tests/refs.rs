@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use slath_core::ids::MergeRequestId;
+use slath_core::ids::{MergeRequestId, RunId};
 use slath_git::args::RefName;
 use slath_git::refs::{self, RefUpdateError};
 use slath_git::{ObjectId, ObjectReader, Runner, RunnerConfig};
@@ -126,6 +126,41 @@ async fn update_cas_creates_moves_and_deletes_only_from_the_expected_value() {
         refs::read(&f.runner, &f.repo, &nested).await.unwrap(),
         Some(b)
     );
+}
+
+#[tokio::test]
+async fn pins_of_ci_runs_are_listed_and_removed_together() {
+    let f = fixture().await;
+    let one = commit(&f, "one", None).await;
+    let two = commit(&f, "two", Some(&one)).await;
+    assert_eq!(refs::ci_run_pins(&f.runner, &f.repo).await.unwrap(), []);
+    let mut pins = vec![
+        (RunId::new(), one.clone()),
+        (RunId::new(), two.clone()),
+        (RunId::new(), one.clone()),
+    ];
+    let other = refs::mr_head(1);
+    for (name, oid) in pins
+        .iter()
+        .map(|(run, oid)| (refs::ci_run_pin(*run), oid))
+        .chain([(other.clone(), &two)])
+    {
+        refs::update_cas(&f.runner, &f.repo, &name, Some(oid), None)
+            .await
+            .unwrap();
+    }
+    let mut found = refs::ci_run_pins(&f.runner, &f.repo).await.unwrap();
+    found.sort_by_key(|(run, _)| *run);
+    pins.sort_by_key(|(run, _)| *run);
+    assert_eq!(found, pins);
+    let kept = pins.pop().unwrap();
+    refs::remove_ci_run_pins(&f.runner, &f.repo, &pins)
+        .await
+        .unwrap();
+    let left = refs::ci_run_pins(&f.runner, &f.repo).await.unwrap();
+    assert_eq!(left, [kept]);
+    let head = refs::read(&f.runner, &f.repo, &other).await.unwrap();
+    assert_eq!(head, Some(two));
 }
 
 #[tokio::test]

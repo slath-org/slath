@@ -644,6 +644,41 @@ pub async fn list(
         .collect())
 }
 
+/// Removes runs that ended more than `days` ago or have waited for approval
+/// for so long, at most `limit`. Returns them with their repositories.
+pub async fn purge(
+    exec: impl PgExecutor<'_>,
+    days: i32,
+    limit: usize,
+) -> Result<Vec<(RepoId, RunId)>, DbError> {
+    let gone = sqlx::query!(
+        "DELETE FROM workflow_runs WHERE id IN (
+             SELECT id FROM workflow_runs
+             WHERE finished_at < now() - make_interval(days => $1)
+                OR (finished_at IS NULL AND state = 'awaiting_approval'
+                    AND created_at < now() - make_interval(days => $1))
+             LIMIT $2 FOR UPDATE SKIP LOCKED)
+         RETURNING repo_id, id",
+        days,
+        i64::try_from(limit).unwrap_or(i64::MAX)
+    )
+    .fetch_all(exec)
+    .await?;
+    let ids = gone.into_iter();
+    Ok(ids
+        .map(|run| (RepoId::from_uuid(run.repo_id), RunId::from_uuid(run.id)))
+        .collect())
+}
+
+/// Which of the runs there are.
+pub async fn existing(exec: impl PgExecutor<'_>, runs: &[RunId]) -> Result<Vec<RunId>, DbError> {
+    let runs: Vec<Uuid> = runs.iter().map(|run| *run.as_uuid()).collect();
+    let known = sqlx::query_scalar!("SELECT id FROM workflow_runs WHERE id = ANY($1)", &runs)
+        .fetch_all(exec)
+        .await?;
+    Ok(known.into_iter().map(RunId::from_uuid).collect())
+}
+
 /// A job of a run's file, in its order.
 #[derive(Debug, Clone)]
 pub struct JobInfo {

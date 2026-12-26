@@ -276,23 +276,20 @@ pub async fn pin_revision(
     }
 }
 
-/// Removes every reserved ref of a merge request (its pins and incoming
-/// head) and its advertised head, when the merge request itself is deleted.
-pub async fn remove_mr_refs(
+/// The refs whose names start with `prefix`, which ends with a `/`.
+async fn list_under(
     runner: &Runner,
     git_dir: &Path,
-    mr: MergeRequestId,
-    number: u32,
-) -> Result<(), RefUpdateError> {
-    let prefix = format!("refs/slath/mr/{}/", mr.as_uuid());
+    prefix: &str,
+) -> Result<Vec<(RefName, ObjectId)>, GitError> {
     let out = runner
         .repo(git_dir)
         .args(["for-each-ref", "--format=%(objectname) %(refname)"])
         .arg("--end-of-options")
-        .arg(&prefix)
+        .arg(prefix)
         .run()
         .await?;
-    let mut refs: Vec<(RefName, ObjectId)> = Vec::new();
+    let mut refs = Vec::new();
     for line in out.stdout.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
         if let Some(sp) = line.iter().position(|&b| b == b' ')
             && let (Ok(oid), Ok(name)) = (
@@ -303,6 +300,63 @@ pub async fn remove_mr_refs(
             refs.push((name, oid));
         }
     }
+    Ok(refs)
+}
+
+/// The CI runs that have a pin, and what it points to.
+pub async fn ci_run_pins(
+    runner: &Runner,
+    git_dir: &Path,
+) -> Result<Vec<(RunId, ObjectId)>, GitError> {
+    let prefix = "refs/slath/ci/";
+    let refs = list_under(runner, git_dir, prefix).await?;
+    let run = |name: &RefName| {
+        let name = std::str::from_utf8(name.as_bytes()).ok()?;
+        name.strip_prefix(prefix)?.parse().ok()
+    };
+    let pins = refs.into_iter();
+    Ok(pins
+        .filter_map(|(name, oid)| Some((run(&name)?, oid)))
+        .collect())
+}
+
+/// Removes pins of CI runs, all with one process. Either all of them go or
+/// none.
+pub async fn remove_ci_run_pins(
+    runner: &Runner,
+    git_dir: &Path,
+    pins: &[(RunId, ObjectId)],
+) -> Result<(), GitError> {
+    if pins.is_empty() {
+        return Ok(());
+    }
+    let mut stdin = Vec::new();
+    for (run, oid) in pins {
+        stdin.extend_from_slice(b"delete ");
+        stdin.extend_from_slice(ci_run_pin(*run).as_bytes());
+        stdin.push(0);
+        stdin.extend_from_slice(oid.as_str().as_bytes());
+        stdin.push(0);
+    }
+    runner
+        .repo(git_dir)
+        .args(["update-ref", "--no-deref", "-z", "--stdin"])
+        .stdin(stdin)
+        .run()
+        .await?;
+    Ok(())
+}
+
+/// Removes every reserved ref of a merge request (its pins and incoming
+/// head) and its advertised head, when the merge request itself is deleted.
+pub async fn remove_mr_refs(
+    runner: &Runner,
+    git_dir: &Path,
+    mr: MergeRequestId,
+    number: u32,
+) -> Result<(), RefUpdateError> {
+    let prefix = format!("refs/slath/mr/{}/", mr.as_uuid());
+    let mut refs = list_under(runner, git_dir, &prefix).await?;
     let head = mr_head(number);
     if let Some(oid) = read(runner, git_dir, &head).await? {
         refs.push((head, oid));

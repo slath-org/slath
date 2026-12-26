@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM workflow_runs WHERE id IN (\n             SELECT id FROM workflow_runs\n             WHERE finished_at < now() - make_interval(days => $1)\n                OR (finished_at IS NULL AND state = 'awaiting_approval'\n                    AND created_at < now() - make_interval(days => $1))\n             LIMIT $2 FOR UPDATE SKIP LOCKED)\n         RETURNING repo_id, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "324d7c40102e01fad03017af8001d8d7c3ed9b6206407dc32a5b9be280891cf7"
+}

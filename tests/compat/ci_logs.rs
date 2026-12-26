@@ -5,10 +5,12 @@
 
 use serde_json::{Value, json};
 use slath_tests::http::Resp;
-use slath_tests::server::GitClient;
+use slath_tests::server::{DEMO, GitClient, slath_bin};
 
 use crate::ci_reports::report;
+use crate::ci_runs::settled;
 use crate::ci_tasks::{next, push, register};
+use crate::fork_merge_requests::eventually;
 use crate::work_orders::World;
 
 const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
@@ -188,4 +190,65 @@ fn conf_ci_04_the_log_of_a_private_repository_does_not_exist_for_others() {
             "{repo} {run} {job}"
         );
     }
+}
+
+#[test]
+fn conf_ci_04_old_runs_go_with_their_logs() {
+    let mut w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({}));
+    let dir = tmp.path().join("work");
+    let rows = json!([{"at_ms": 1, "step": 0, "text": "a line"}]);
+    let end = json!({"result": "success", "message": null});
+    for _ in 0..3 {
+        let workflow = format!("{WORKFLOW}# {}\n", uuid::Uuid::now_v7());
+        push(&w, &git, &dir, &workflow);
+        let task = next(&w.s, &runner);
+        report(
+            &w.s,
+            &runner,
+            &task,
+            &json!({"from": 0, "rows": rows, "end": end}),
+        );
+    }
+    settled(&w.s);
+    let commit =
+        w.s.db
+            .query_one("SELECT commit_oid FROM workflow_runs WHERE number = 1");
+    // One ended long ago, one is as old but was never approved, one is new.
+    w.s.db.execute(
+        "UPDATE workflow_runs SET created_at = now() - interval '100 days',
+             finished_at = now() - interval '91 days' WHERE number = 1",
+    );
+    w.s.db.execute(
+        "UPDATE workflow_runs SET created_at = now() - interval '91 days',
+             state = 'awaiting_approval', trust = 'external', finished_at = NULL WHERE number = 2",
+    );
+    let repo = w.s.repo_path(&DEMO);
+    let logs = w.s.data_dir().join("ci/logs");
+    let left = |w: &World| {
+        let runs = "SELECT coalesce(string_agg(number::text, ' ' ORDER BY number), '') \
+                    FROM workflow_runs";
+        let pins = git.ok(&repo, &["for-each-ref", "refs/slath/ci/"]);
+        let logs = std::fs::read_dir(&logs).unwrap().count();
+        (w.s.db.query_one(runs), pins.lines().count(), logs)
+    };
+    assert_eq!(left(&w), ("1 2 3".to_owned(), 3, 3));
+    // As if its repository had been deleted.
+    std::fs::create_dir(logs.join(uuid::Uuid::now_v7().to_string())).unwrap();
+    w.s.stop();
+    // It cleans up at the start and then each hour.
+    w.s.start_again(&slath_bin()).unwrap();
+    let expected = ("3".to_owned(), 1, 1);
+    eventually(&w.s, "old runs are removed", || left(&w) == expected);
+    let read = |run: i32| w.api(&w.carol, "GET", &format!("/runs/{run}"), None).status;
+    assert_eq!((read(1), read(3)), (404, 200));
+    // What it reported stays with the commit.
+    let statuses = w.api(
+        &w.carol,
+        "GET",
+        &format!("/commits/{commit}/statuses"),
+        None,
+    );
+    assert!(statuses.body.contains("\"success\""), "{}", statuses.body);
 }

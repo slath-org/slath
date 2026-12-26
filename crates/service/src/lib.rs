@@ -32,6 +32,7 @@ mod ci_job_groups;
 pub mod ci_logs;
 mod ci_mr_runs;
 mod ci_reports;
+mod ci_retention;
 pub mod ci_run_access;
 pub mod ci_runs;
 mod ci_schedules;
