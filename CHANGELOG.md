@@ -16,6 +16,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The API checks workflow files with `POST …/ci/lint`; `[ci.script_inputs]` names more action inputs that can't contain expressions.
 - The documentation lists the workflow syntax Slath reads, and why the rest of GitHub's isn't supported.
 - The documentation compares Slath's CI with GitHub Actions and other systems, and explains why Slath has its own runner.
+- Agents can wait for a change instead of polling: `wait` on the iteration endpoint and on a work order's state, through the API and MCP.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 
 ### Changed

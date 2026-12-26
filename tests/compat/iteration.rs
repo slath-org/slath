@@ -385,7 +385,11 @@ fn iteration(s: &TestServer, token: Option<&str>, n: i64, since: Option<i64>) ->
         "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration",
         &r,
     );
-    r.json()
+    let mut it = r.json();
+    // It's made from the rest.
+    let version = it.as_object_mut().unwrap().remove("version");
+    assert_eq!(version.unwrap().as_str().unwrap().len(), 32);
+    it
 }
 
 /// Statuses on the head (a failing required one with an annotation, a

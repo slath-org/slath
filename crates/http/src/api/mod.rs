@@ -5,6 +5,7 @@
 //! is generated from these handlers ([`openapi`]) and committed as
 //! `docs/api/openapi.json`.
 
+pub mod agent_waits;
 pub mod bot_freeze;
 pub mod bots;
 pub mod budget;
@@ -169,7 +170,7 @@ pub struct Problem {
     /// `budget`, `target`, `plan`, `version`, and `approved` 409; `removed`
     /// 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`
     /// 415; `range_not_satisfiable` 416; `validation_failed` and
-    /// `idempotency_key_reused` 422; `rate_limited` 429; `internal` 500;
+    /// `idempotency_key_reused` 422; `rate_limited`, `too_many_waits` 429; `internal` 500;
     /// `unavailable`, `maintenance`, `computing`, and `busy` 503.
     pub code: String,
     pub detail: Option<String>,

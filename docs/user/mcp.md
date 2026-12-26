@@ -259,7 +259,7 @@ instance offers from what it uses anyway:
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
-| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, unresolved threads, and mergeability; `max_bytes` fits it to a budget |
+| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agents.md#surfaces-for-programs) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
 | `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](merge-requests.md#ai-involvement)) |
@@ -272,7 +272,7 @@ instance offers from what it uses anyway:
 | `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)) |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget), and an order's plan versions ([work orders](agents.md#work-orders-delegating-one-task)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](agents.md#work-orders-delegating-one-task)) |
 
 The arguments are the operation's path and query parameters, such as
 `ns`, `repo`, `number`, `ref`, and `path`. Lists come in pages: pass a

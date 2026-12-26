@@ -41,6 +41,10 @@ pub struct StateItem {
 /// A state read.
 #[derive(Serialize, ToSchema)]
 pub struct StateBody {
+    /// For a work order: changes with what's in `items`. Send it with `wait`
+    /// for the next answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub items: Vec<StateItem>,
     /// What `max_bytes` left out, by kind and merge request, each with the
     /// endpoint that returns all of it; `[]` when nothing was.
@@ -77,20 +81,33 @@ pub struct StateQuery {
     pub max_bytes: Option<String>,
 }
 
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OrderStateQuery {
+    /// The most bytes the response may have (at least 1024), as for a merge
+    /// request's state.
+    #[param(value_type = Option<u64>, minimum = 1024)]
+    pub max_bytes: Option<String>,
+    /// Answers as soon as `version` changes, or after so many seconds
+    /// (`limits.agent_wait` at most) with what there is. Needs a token.
+    #[param(value_type = Option<u64>, minimum = 1)]
+    pub wait: Option<String>,
+    /// With `wait`: the `version` of your last answer. If it's outdated
+    /// already, the answer comes at once, so you miss nothing.
+    pub version: Option<String>,
+}
+
 /// Refuses a `max_bytes` that isn't an integer of at least 1024.
-fn check_budget(q: &StateQuery) -> Result<(), Box<Response>> {
-    super::budget::max_bytes(
-        q.max_bytes
-            .as_ref()
-            .map(|v| format!("max_bytes={v}"))
-            .as_deref(),
-    )
-    .map(|_| ())
-    .map_err(|e| Box::new(e.into_response()))
+fn check_budget(given: Option<&String>) -> Result<(), Box<Response>> {
+    super::budget::max_bytes(given.map(|v| format!("max_bytes={v}")).as_deref())
+        .map(|_| ())
+        .map_err(|e| Box::new(e.into_response()))
 }
 
 fn state_body(items: Vec<StateItem>) -> Response {
     let body = StateBody {
+        // The layer for waits fills it in, once the answer is complete.
+        version: None,
         items,
         omitted: Vec::new(),
     };
@@ -246,7 +263,7 @@ pub async fn get_mr_state(
     Query(q): Query<StateQuery>,
     parts: Parts,
 ) -> Response {
-    if let Err(r) = check_budget(&q) {
+    if let Err(r) = check_budget(q.max_bytes.as_ref()) {
         return *r;
     }
     match mr_items(&state, &parts, (&ns, &repo), number).await {
@@ -260,16 +277,16 @@ pub async fn get_mr_state(
 /// of each of its merge requests as `…/merge-requests/{n}/state` returns
 /// them (instructions already listed aren't repeated).
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/state", tag = "work orders", security((), ("token" = ["repo:read"])),
-    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), StateQuery),
+    params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), OrderStateQuery),
     responses((status = 200, body = StateBody), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn get_order_state(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
     Path((ns, repo, number)): Path<(String, String, i32)>,
-    Query(q): Query<StateQuery>,
+    Query(q): Query<OrderStateQuery>,
     parts: Parts,
 ) -> Response {
-    if let Err(r) = check_budget(&q) {
+    if let Err(r) = check_budget(q.max_bytes.as_ref()) {
         return *r;
     }
     let path = format!("/api/v1/repos/{ns}/{repo}/work-orders/{number}");

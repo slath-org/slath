@@ -10,6 +10,7 @@ mod accountable_review;
 mod action_mirrors;
 mod agent_integrations;
 mod agent_scope;
+mod agent_waits;
 mod approval_rebases;
 mod auto_merge;
 mod brief_media;

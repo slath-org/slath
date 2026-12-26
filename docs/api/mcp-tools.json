@@ -709,6 +709,16 @@
             "description": "The revision you last worked on; adds the interdiff since then.",
             "format": "int32",
             "type": "integer"
+          },
+          "version": {
+            "description": "With `wait`: the `version` of your last answer. If it's outdated\nalready, the answer comes at once, so you miss nothing.",
+            "type": "string"
+          },
+          "wait": {
+            "description": "Answers as soon as `version` changes, or after so many seconds\n(`limits.agent_wait` at most) with what there is. Needs a token.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -1403,7 +1413,7 @@
         "additionalProperties": false,
         "properties": {
           "max_bytes": {
-            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024), as for a merge\nrequest's state.",
             "format": "int64",
             "minimum": 1024,
             "type": "integer"
@@ -1417,6 +1427,16 @@
           },
           "repo": {
             "type": "string"
+          },
+          "version": {
+            "description": "With `wait`: the `version` of your last answer. If it's outdated\nalready, the answer comes at once, so you miss nothing.",
+            "type": "string"
+          },
+          "wait": {
+            "description": "Answers as soon as `version` changes, or after so many seconds\n(`limits.agent_wait` at most) with what there is. Needs a token.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [

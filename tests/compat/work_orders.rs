@@ -1528,7 +1528,7 @@ fn conf_agent_13_the_bot_page_sets_work_orders_only() {
 }
 
 /// One MCP tool call as `token`: the JSON-RPC result.
-fn mcp_call(w: &World, token: &str, name: &str, arguments: Value) -> Value {
+pub fn mcp_call(w: &World, token: &str, name: &str, arguments: Value) -> Value {
     let r = w.s.client().api_with(
         "POST",
         "/api/mcp",

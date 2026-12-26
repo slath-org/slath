@@ -32,6 +32,9 @@ pub struct IterationInterdiff {
 /// What the next round needs.
 #[derive(Serialize, ToSchema)]
 pub struct IterationBody {
+    /// Changes with what's in the answer, but not with how far a run is or
+    /// how long it may still take. Send it with `wait` for the next answer.
+    pub version: String,
     /// The current revision, as the last item of `…/revisions`; `null`
     /// before the first one. Everything else refers to its head.
     pub revision: Option<RevisionBody>,
@@ -45,7 +48,7 @@ pub struct IterationBody {
     /// failed.
     pub failing_checks: Vec<CommitStatus>,
     /// The runs of Slath's CI on the head that haven't ended, at most 20.
-    /// Their estimates say when it's worth asking again.
+    /// Their estimates say about when they end.
     pub open_runs: Vec<CiOpenRun>,
     /// The unresolved threads, as `…/threads?resolved=false` returns them.
     pub threads: Vec<ThreadBody>,
@@ -103,6 +106,13 @@ pub struct IterationQuery {
     /// (filled after the interdiff under `max_bytes`).
     #[serde(default)]
     pub scope_tree: bool,
+    /// Answers as soon as `version` changes, or after so many seconds
+    /// (`limits.agent_wait` at most) with what there is. Needs a token.
+    #[param(value_type = Option<u64>, minimum = 1)]
+    pub wait: Option<String>,
+    /// With `wait`: the `version` of your last answer. If it's outdated
+    /// already, the answer comes at once, so you miss nothing.
+    pub version: Option<String>,
 }
 
 /// The current revision, the interdiff since `since`, failing required
@@ -155,6 +165,8 @@ pub async fn get_iteration(
             .map(|t| super::work_orders::ScopeTreeBody::new(t.commit.clone(), t))
     });
     Ok(Json(IterationBody {
+        // The layer for waits fills it in, once the answer is complete.
+        version: String::new(),
         revision: it.revision.map(Into::into),
         interdiff: it.interdiff.map(|d| IterationInterdiff {
             from: d.from,

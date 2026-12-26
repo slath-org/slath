@@ -106,6 +106,15 @@ impl AppError {
     }
 
     #[must_use]
+    pub fn too_many_waits() -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_waits",
+            "Too many requests of this account are waiting",
+        )
+    }
+
+    #[must_use]
     pub fn unavailable() -> Self {
         Self::new(
             StatusCode::SERVICE_UNAVAILABLE,

@@ -599,6 +599,25 @@ bots can't, since what agents are told is for people to decide.
   [Connecting agents over MCP](mcp.md)).
 - **Events:** [webhooks](webhooks.md) tell an agent about pushes, comments,
   reviews, and statuses, so it doesn't have to poll.
+- **Waiting without webhooks:** an agent that can't be reached from outside
+  lets its request wait. The iteration endpoint and a work order's state
+  read have a `version`, which changes when something changes that an
+  agent would act on: the revision, a required check, a thread, what blocks
+  the merge, the work order, or the instructions. Send it back with `wait`:
+
+  ```sh
+  curl -H "Authorization: Bearer $TOKEN" \
+    "$SLATH/api/v1/repos/alice/demo/merge-requests/7/iteration?wait=50&version=$VERSION"
+  ```
+
+  The answer comes within about a second of a change, and at once if
+  something changed since your last one. After `wait` seconds without a
+  change, you get the same version again; then ask again. The MCP tools
+  `get_iteration` and `get_work_order_state` take the same two arguments.
+  A wait ends after 50 seconds at most (`limits.agent_wait`), counts as one
+  request, and needs a token. An account can have 20 of them at a time
+  (`limits.agent_waits_per_user`); one more answers `429` with the code
+  `too_many_waits`.
 - **Rate limits:** bots get 2,000 requests per hour by default; the
   `RateLimit-*` response headers say how many are left.
 

@@ -10292,6 +10292,26 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Answers as soon as `version` changes, or after so many seconds\n(`limits.agent_wait` at most) with what there is. Needs a token.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "With `wait`: the `version` of your last answer. If it's outdated\nalready, the answer comes at once, so you miss nothing.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -16225,12 +16245,32 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024), as for a merge\nrequest's state.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64",
               "minimum": 1024
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Answers as soon as `version` changes, or after so many seconds\n(`limits.agent_wait` at most) with what there is. Needs a token.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "With `wait`: the `version` of your last answer. If it's outdated\nalready, the answer comes at once, so you miss nothing.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -21550,6 +21590,7 @@
         "type": "object",
         "description": "What the next round needs.",
         "required": [
+          "version",
           "failing_checks",
           "open_runs",
           "threads",
@@ -21596,7 +21637,7 @@
             "items": {
               "$ref": "#/components/schemas/CiOpenRun"
             },
-            "description": "The runs of Slath's CI on the head that haven't ended, at most 20.\nTheir estimates say when it's worth asking again."
+            "description": "The runs of Slath's CI on the head that haven't ended, at most 20.\nTheir estimates say about when they end."
           },
           "revision": {
             "oneOf": [
@@ -21626,6 +21667,10 @@
               "$ref": "#/components/schemas/ThreadBody"
             },
             "description": "The unresolved threads, as `…/threads?resolved=false` returns them."
+          },
+          "version": {
+            "type": "string",
+            "description": "Changes with what's in the answer, but not with how far a run is or\nhow long it may still take. Send it with `wait` for the next answer."
           },
           "work_order": {
             "oneOf": [
@@ -24163,7 +24208,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited` 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, and `approved` 409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited`, `too_many_waits` 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
           },
           "detail": {
             "type": [
@@ -25522,6 +25567,13 @@
               "$ref": "#/components/schemas/StateOmitted"
             },
             "description": "What `max_bytes` left out, by kind and merge request, each with the\nendpoint that returns all of it; `[]` when nothing was."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a work order: changes with what's in `items`. Send it with `wait`\nfor the next answer."
           }
         }
       },
