@@ -9,5 +9,6 @@ pub mod hash;
 pub mod inside;
 pub mod log;
 pub mod mask;
+pub mod place;
 pub mod state;
 pub mod wire;
