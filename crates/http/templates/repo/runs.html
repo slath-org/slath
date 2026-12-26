@@ -8,7 +8,7 @@
   {%- if can_dispatch %}<div class="page-head-actions"><a class="button" href="{{ live.base }}/new">Run workflow</a></div>{% endif %}
   </div>
 </header>
-<div class="stack" id="list-view">
+<div class="{% if live.running.rows.is_empty() %}stack{% else %}stack-groups{% endif %}" id="list-view">
 <div class="cluster">
 {%- let current %}{% for (name, word) in states %}{% if *name == state.as_str() %}{{ word }}{% endif %}{% endfor %}{% if state.is_empty() %}All{% endif %}{% endlet %}
 {%- call m::view_menu(ctx, "State", current, "list-view") %}

@@ -6,6 +6,11 @@
 .run-summary {
   align-items: center;
 }
+/* The time counts, so its text gets longer and shorter. It keeps its room,
+   and what follows it stays where it is. */
+.run-summary > .run-clock {
+  flex: 0 1 13rem;
+}
 .run-state,
 .run-state > svg {
   display: inline-flex;
@@ -147,10 +152,11 @@
 
   display: flex;
   overflow-x: auto;
-  margin-block-end: var(--space-4);
+  margin-block-end: calc(var(--gap-groups) - var(--gap-items));
   scroll-padding-inline: var(--space-4);
 }
 .job-graph-column {
+  container: job-graph-column / inline-size;
   flex: 0 1 14rem;
   min-inline-size: 9rem;
   margin: 0;
@@ -232,6 +238,12 @@
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* The time would leave no room for the name. It's in the list below, too. */
+@container job-graph-column (max-width: 12rem) {
+  .job-graph-took {
+    display: none;
+  }
 }
 
 /* A job: its steps, and beside them the log where there's room. */

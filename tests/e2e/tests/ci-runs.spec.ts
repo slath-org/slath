@@ -125,6 +125,24 @@ test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) =>
     expect(Math.abs(line.to[0] - right.left)).toBeLessThan(1.5);
     expect(Math.abs(line.to[1] - (right.top + right.height / 2))).toBeLessThan(1.5);
   }
+  // The time gets shorter with every full minute, and nothing moves.
+  const moved = await page.locator(".run-summary").evaluate((summary) => {
+    const clock = summary.querySelector("[data-running]");
+    const button = summary.querySelector("button");
+    if (!clock || !button) return ["no time or no button"];
+    const text = clock.textContent;
+    const at = ["59 min 59 s", "1 s"].map((time) => {
+      clock.textContent = time;
+      return JSON.stringify(button.getBoundingClientRect());
+    });
+    clock.textContent = text;
+    return at[0] === at[1] ? [] : at;
+  });
+  expect(moved).toEqual([]);
+  // Each box has room for the name of its job.
+  for (const name of await graph.locator(".job-graph-name").all()) {
+    expect(await name.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  }
   // Nothing moves while the run goes on, and focus stays.
   const test = graph.locator('a[href="#job-test"]');
   await test.focus();
