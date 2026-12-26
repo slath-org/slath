@@ -22,8 +22,7 @@ fn planned(text: &str) -> Value {
     let Plan::Run { jobs, .. } = plan.unwrap() else {
         panic!("the job is skipped");
     };
-    let url = |repository: &str| format!("https://slath.example/{repository}.git");
-    serde_json::to_value(Job::new(&workflow, job, &jobs[0], url)).unwrap()
+    serde_json::to_value(Job::new(&workflow, job, &jobs[0])).unwrap()
 }
 
 #[test]
@@ -112,7 +111,6 @@ jobs:
             step(json!({"action": {"use": {"action": {"local": "tool"}, "with": []}}})),
             step(json!({"condition": "failure()", "action": {"use": {"action": {"remote": {
                 "repository": "o/r", "path": "sub", "commit": commit,
-                "url": "https://slath.example/o/r.git",
             }}, "with": []}}})),
         ],
     });

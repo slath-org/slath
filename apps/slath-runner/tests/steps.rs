@@ -43,6 +43,7 @@ impl Job {
             "job": {"id": "a", "name": "a", "steps": steps},
             "limits": {"seconds": 60, "log_bytes": 1_000_000, "output_bytes": 1000,
                 "report_bytes": 10_000_000},
+            "script_inputs": [],
         });
         Self {
             task,

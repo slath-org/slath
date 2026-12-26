@@ -161,6 +161,7 @@ impl Services {
             secrets,
             token: Secret::new(token.expose().as_str()),
             limits,
+            script_inputs: self.workflow_options().script_inputs,
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok(Some(task))

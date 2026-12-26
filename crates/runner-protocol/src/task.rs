@@ -7,6 +7,7 @@
 //! secrets or the outcome of steps, which only the runner has.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use slath_workflow::expr::Value;
@@ -38,6 +39,10 @@ pub struct Task {
     /// with the job.
     pub token: Secret,
     pub limits: Limits,
+    /// Inputs that an action runs as a script, as action and input. The
+    /// runner reads the files of actions by the same rules as the server
+    /// reads workflows.
+    pub script_inputs: Vec<(String, String)>,
 }
 
 /// What a job may use; more ends it or is cut off.
@@ -156,7 +161,7 @@ pub enum Shell {
 }
 
 /// Where an action comes from.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     /// Part of the runner, such as `actions/checkout`.
@@ -170,7 +175,21 @@ pub enum Source {
         /// The directory in it; empty for the top.
         path: String,
         commit: String,
-        /// Where to fetch it, with the task's token.
-        url: String,
     },
+}
+
+/// As a workflow names it, without the commit.
+impl fmt::Display for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BuiltIn(name) => f.write_str(name),
+            Self::Local(path) => write!(f, "./{path}"),
+            Self::Remote {
+                repository, path, ..
+            } if path.is_empty() => f.write_str(repository),
+            Self::Remote {
+                repository, path, ..
+            } => write!(f, "{repository}/{path}"),
+        }
+    }
 }

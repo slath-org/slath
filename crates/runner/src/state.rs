@@ -348,6 +348,7 @@ mod tests {
             "contexts": {"github": {"ref_name": "main"}, "matrix": {"os": "a"}},
             "job": {"id": "a", "name": "a", "steps": [], "env": env},
             "limits": {"seconds": 1, "log_bytes": 1, "output_bytes": 1, "report_bytes": 1},
+            "script_inputs": [],
         });
         let task: Task = serde_json::from_value(task).unwrap();
         let runner = Object::from_iter([("os", "Linux".into())]);

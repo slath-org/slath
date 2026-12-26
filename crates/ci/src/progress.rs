@@ -63,14 +63,8 @@ pub struct QueuedJob {
 impl Progress {
     /// Decides about every job that's ready, also about those that become
     /// ready because others are skipped, until the run has to wait for
-    /// runners or is done. `name` is what statuses call the workflow, and
-    /// `url` gives the address of a repository that an action names.
-    pub fn advance(
-        &mut self,
-        workflow: &Workflow,
-        name: &str,
-        url: impl Fn(&str) -> String,
-    ) -> Vec<(String, Next)> {
+    /// runners or is done. `name` is what statuses call the workflow.
+    pub fn advance(&mut self, workflow: &Workflow, name: &str) -> Vec<(String, Next)> {
         let mut decided = Vec::new();
         loop {
             let is_queued = |job: &&Job| self.queued.contains(&job.id);
@@ -81,7 +75,7 @@ impl Progress {
             }
             // Each of them is queued or finished afterwards, so this ends.
             for job in ready {
-                let next = self.decide(workflow, job, name, &url);
+                let next = self.decide(workflow, job, name);
                 // Its ID is what branch rules know if it has no name.
                 let next = next.unwrap_or_else(|error| Next::Fail {
                     context: job_context(name, &job.id, &mut self.contexts),
@@ -105,13 +99,7 @@ impl Progress {
         }
     }
 
-    fn decide(
-        &mut self,
-        workflow: &Workflow,
-        job: &Job,
-        name: &str,
-        url: impl Fn(&str) -> String,
-    ) -> Result<Next, Error> {
+    fn decide(&mut self, workflow: &Workflow, job: &Job, name: &str) -> Result<Next, Error> {
         // Names of a job that fails in the end stay free for others.
         let mut names = self.names.clone();
         let (planned, fail_fast, max_parallel) =
@@ -134,7 +122,7 @@ impl Progress {
         let jobs = planned.into_iter().map(|planned| QueuedJob {
             context: job_context(name, &planned.name, &mut self.contexts),
             permissions: job.permissions.or(workflow.permissions).unwrap_or_default(),
-            payload: Payload::new(workflow, job, &planned, &url),
+            payload: Payload::new(workflow, job, &planned),
             planned,
         });
         Ok(Next::Queue {
@@ -178,7 +166,7 @@ mod tests {
     }
 
     fn advance(progress: &mut Progress, workflow: &Workflow) -> Vec<String> {
-        let decided = progress.advance(workflow, "CI", |name| format!("https://x/{name}"));
+        let decided = progress.advance(workflow, "CI");
         let text = decided.into_iter().map(|(id, next)| match next {
             Next::Queue { jobs, .. } => {
                 let contexts: Vec<_> = jobs.into_iter().map(|job| job.context).collect();
@@ -279,7 +267,7 @@ mod tests {
         };
         let workflow = workflow(&format!("{}{}\n", job("a"), job("b")));
         let mut run = Progress::default();
-        let decided = run.advance(&workflow, "CI", |name| name.to_owned());
+        let decided = run.advance(&workflow, "CI");
         let [
             (_, Next::Queue { jobs, .. }),
             (_, Next::Fail { context, why }),

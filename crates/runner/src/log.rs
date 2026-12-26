@@ -179,6 +179,7 @@ mod tests {
             "secrets": {"KEY": "it's secret", "PIN": "123", "NONE": ""},
             "job": {"id": "a", "name": "a", "steps": []},
             "limits": {"seconds": 1, "log_bytes": 9999, "output_bytes": 1, "report_bytes": 9999},
+            "script_inputs": [],
         });
         Log::new(&serde_json::from_value(task).unwrap())
     }

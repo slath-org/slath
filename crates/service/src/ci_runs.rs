@@ -637,9 +637,7 @@ impl Services {
             progress.state.finished.insert(job.key, finished);
         }
 
-        let server = self.web_base();
-        let url = |repository: &str| format!("{server}/{repository}.git");
-        let decide = || progress.advance(workflow, &run.workflow_name, url);
+        let decide = || progress.advance(workflow, &run.workflow_name);
         let decided = self.render_in_place(decide).await?;
         let mut statuses = Vec::new();
         for (key, next) in decided {

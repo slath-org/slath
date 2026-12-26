@@ -10,13 +10,7 @@ use slath_workflow::{Setting, Template, Values, Workflow, container, job, step};
 use crate::{Action, Container, Health, Job, Port, Service, Shell, Source, Step, Variable};
 
 impl Job {
-    /// `url` gives the address of a repository that an action names.
-    pub fn new(
-        workflow: &Workflow,
-        job: &job::Job,
-        planned: &PlannedJob,
-        url: impl Fn(&str) -> String,
-    ) -> Self {
+    pub fn new(workflow: &Workflow, job: &job::Job, planned: &PlannedJob) -> Self {
         let container = job.container.as_ref().zip(planned.image.clone());
         let service = |(name, image): &(String, String)| {
             let (_, service) = job.services.iter().find(|(of, _)| of == name)?;
@@ -28,28 +22,20 @@ impl Job {
         let defaults = [&job.defaults, &workflow.defaults];
         let shell = defaults.iter().find_map(|d| d.shell);
         let directory = defaults.iter().find_map(|d| d.working_directory.as_ref());
-        let step = |step: &step::Step| Step {
-            id: step.id.clone(),
-            name: step.name.as_ref().map(text),
-            condition: step.condition.as_ref().map(|c| c.source.clone()),
-            env: variables(&step.env),
-            continue_on_error: step.continue_on_error.as_ref().map(setting),
-            timeout_minutes: step.timeout_minutes.as_ref().map(setting),
-            action: match &step.action {
-                step::Action::Run {
-                    script,
-                    shell: own_shell,
-                    working_directory,
-                } => Action::Run {
-                    script: script.clone(),
-                    shell: own_shell.or(shell).map(Into::into),
-                    working_directory: working_directory.as_ref().or(directory).map(text),
-                },
-                step::Action::Use { action, with } => Action::Use {
-                    action: Source::new(action, &url),
-                    with: variables(with),
-                },
-            },
+        let step = |step: &step::Step| {
+            let mut step = Step::from(step);
+            if let Action::Run {
+                shell: own_shell,
+                working_directory,
+                ..
+            } = &mut step.action
+            {
+                *own_shell = own_shell.or(shell.map(Into::into));
+                if working_directory.is_none() {
+                    *working_directory = directory.map(text);
+                }
+            }
+            step
         };
         Self {
             id: job.id.clone(),
@@ -124,8 +110,36 @@ impl From<step::Shell> for Shell {
     }
 }
 
-impl Source {
-    fn new(source: &step::Source, url: impl Fn(&str) -> String) -> Self {
+impl From<&step::Step> for Step {
+    fn from(step: &step::Step) -> Self {
+        Self {
+            id: step.id.clone(),
+            name: step.name.as_ref().map(text),
+            condition: step.condition.as_ref().map(|c| c.source.clone()),
+            env: variables(&step.env),
+            continue_on_error: step.continue_on_error.as_ref().map(setting),
+            timeout_minutes: step.timeout_minutes.as_ref().map(setting),
+            action: match &step.action {
+                step::Action::Run {
+                    script,
+                    shell,
+                    working_directory,
+                } => Action::Run {
+                    script: script.clone(),
+                    shell: shell.map(Into::into),
+                    working_directory: working_directory.as_ref().map(text),
+                },
+                step::Action::Use { action, with } => Action::Use {
+                    action: action.into(),
+                    with: variables(with),
+                },
+            },
+        }
+    }
+}
+
+impl From<&step::Source> for Source {
+    fn from(source: &step::Source) -> Self {
         match source {
             step::Source::BuiltIn(name) => Self::BuiltIn((*name).to_owned()),
             step::Source::Local(path) => Self::Local(path.clone()),
@@ -137,7 +151,6 @@ impl Source {
                 repository: repository.clone(),
                 path: path.clone(),
                 commit: commit.clone(),
-                url: url(repository),
             },
         }
     }

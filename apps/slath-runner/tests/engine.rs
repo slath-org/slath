@@ -146,6 +146,7 @@ impl Runner {
             "secrets": {"KEY": "a-long-secret"}, "contexts": {"github": self.code()}, "job": job,
             "limits": {"seconds": 120, "log_bytes": 1_000_000, "output_bytes": 1000,
                 "report_bytes": 1_000_000},
+            "script_inputs": [],
         }))
         .unwrap();
         let helper = PathBuf::from(std::env::var_os("SLATH_RUNNER_BIN").unwrap());

@@ -118,7 +118,6 @@ fn a_task_carries_the_whole_job() {
                             "repository": "acme/setup",
                             "path": "",
                             "commit": "0123456789abcdef0123456789abcdef01234567",
-                            "url": "https://slath.example/acme/setup.git",
                         }},
                         "with": [],
                     }},
@@ -142,6 +141,7 @@ fn a_task_carries_the_whole_job() {
             "output_bytes": 1_048_576,
             "report_bytes": 1_048_576,
         },
+        "script_inputs": [["actions/github-script", "script"]],
     }));
     let shown = format!("{task:?}");
     assert!(!shown.contains("hunter2") && !shown.contains("job-token"));
