@@ -1464,6 +1464,13 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
          SELECT gen_random_uuid(), repo_id, trust, ref, key, repeat('a', 64), repeat('b', 64), size
          FROM workflow_runs, (VALUES ('cargo-1', 2100000000), ('npm-1', 480000000)) c (key, size)",
     );
+    server.db.execute(
+        "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,
+             creator_kind, ci_event, origin)
+         SELECT gen_random_uuid(), repo_id, commit_oid, 'ci/Docs/' || job, 'skipped',
+             'Nothing that it''s for has changed', 'ci', 'push', 'bot'
+         FROM workflow_runs, (VALUES ('links'), ('spelling')) v (job) WHERE number = 1",
+    );
     // As if it had taken some time.
     server.db.execute(
         "UPDATE workflow_runs SET created_at = now() - interval '10 minutes',

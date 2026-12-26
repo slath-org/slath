@@ -103,6 +103,19 @@ test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("test (stable)");
 });
 
+test("conf_ci_13_skipped_checks_fold_into_one_line", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs/1");
+  await tapOrClick(page, page.locator('.page-head-meta a[href*="/commit/"]'));
+  const skipped = page.getByText("ci/Docs/links");
+  await expect(page.getByRole("link", { name: "ci/Checks/test stable" })).toBeVisible();
+  await expect(skipped).toBeHidden();
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByText("Skipped (3)"));
+  await expect(skipped).toBeVisible();
+  await expectAccessible(page);
+});
+
 test("conf_ci_01_the_form_to_run_a_workflow_says_what_is_missing", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/runs");

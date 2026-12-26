@@ -1,4 +1,7 @@
 {#- Weave lists and data. Contracts and examples: /-/design/lists. -#}
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{%- import "components/people.html" as p -%}
 
 {#- More results: previous and next page as buttons below the list. An
     empty href leaves that button out. -#}
@@ -15,4 +18,10 @@
     list. -#}
 {%- macro more(href, n) -%}
 <a class="more-link" href="{{ href }}">and {{ n }} more</a>
+{%- endmacro -%}
+
+{#- A check of a commit in a `plain-list`: its state, who reported it, and
+    when; the name leads to the job of Slath's own CI. -#}
+{%- macro check_row(ctx, st) %}
+  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<span><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}</span></span></li>
 {%- endmacro -%}

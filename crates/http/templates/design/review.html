@@ -35,6 +35,11 @@
   <li class="tone-waiting">{% call m::tone_icon(ctx, "waiting") %}{% endcall %}<span><strong>e2e</strong>: running</span></li>
   <li class="tone-blocking">{% call m::tone_icon(ctx, "blocking") %}{% endcall %}<span><strong>lint</strong>: failed – <code>crates/http/src/ui/merge_requests.rs</code> has an unused import, and line 1549 is never reached<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, crate::ui::Who::Slath, false) %}{% endcall %}, {% call c::time(recent) %}{% endcall %}</span></span></li>
 </ul>
+{%- call d::disclosure(ctx, "Skipped (1)") %}
+<ul class="plain-list">
+  <li class="tone-unknown">{% call m::tone_icon(ctx, "unknown") %}{% endcall %}<span><strong>web</strong>: skipped – Nothing that it's for has changed</span></li>
+</ul>
+{%- endcall %}
 {%- endcall %}
 {%- endcall %}
 

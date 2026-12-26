@@ -1025,7 +1025,8 @@ the `statuses:write` scope:
 didn't have to run), or `neutral` (it ran and has no verdict); the latest
 status per context counts. Every status shows who reported it: Slath knows the
 reporter, not whether the check really ran. The commit page and the
-merge request's **Checks** list them, and
+merge request's **Checks** list them, those that were skipped in a line
+that opens, and
 `GET …/commits/{commit}/statuses` returns them.
 
 When the target's branch protection requires a context, the merge box

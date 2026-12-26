@@ -490,9 +490,9 @@ impl Who {
 /// A commit status as pages show it, with its reporter.
 pub struct StatusRow {
     pub context: String,
-    /// `pending`, `success`, `failure`, or `error`.
+    /// `pending`, `success`, `failure`, `error`, `skipped`, or `neutral`.
     pub state: String,
-    /// The status line's tone: `done`, `waiting`, or `blocking`.
+    /// The status line's tone: `done`, `waiting`, `blocking`, or `unknown`.
     pub tone: &'static str,
     pub reporter: Who,
     pub description: Option<String>,
@@ -515,6 +515,22 @@ impl From<&slath_db::statuses::Status> for Who {
 }
 
 impl StatusRow {
+    /// Whether it's folded away: nothing ran, and nobody has to look.
+    pub fn is_skipped(&self) -> bool {
+        self.state == "skipped"
+    }
+
+    /// Whether any stays in the open list.
+    pub fn any_open(all: &[Self]) -> bool {
+        all.iter().any(|s| !s.is_skipped())
+    }
+
+    /// The summary of those that are folded away, if there are any.
+    pub fn skipped(all: &[Self]) -> Option<String> {
+        let skipped = all.iter().filter(|s| s.is_skipped()).count();
+        (skipped > 0).then(|| format!("Skipped ({skipped})"))
+    }
+
     /// Statuses of a commit of the repository.
     pub fn all(repo: &slath_db::repos::Repo, list: Vec<slath_db::statuses::Status>) -> Vec<Self> {
         let base = format!("/{}/{}", repo.namespace, repo.name);

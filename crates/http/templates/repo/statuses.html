@@ -1,7 +1,17 @@
-{%- if !statuses.is_empty() %}
+{#- The checks of a commit. What was skipped folds into one line. -#}
+{%- if crate::ui::StatusRow::any_open(statuses) %}
 <ul class="plain-list">
-{%- for st in statuses %}
-  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<span><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}</span></span></li>
+{%- for st in statuses if !st.is_skipped() %}
+{%- call l::check_row(ctx, st) %}{% endcall %}
 {%- endfor %}
 </ul>
+{%- endif %}
+{%- if let Some(summary) = crate::ui::StatusRow::skipped(statuses) %}
+{%- call d::disclosure(ctx, summary) %}
+<ul class="plain-list">
+{%- for st in statuses if st.is_skipped() %}
+{%- call l::check_row(ctx, st) %}{% endcall %}
+{%- endfor %}
+</ul>
+{%- endcall %}
 {%- endif %}

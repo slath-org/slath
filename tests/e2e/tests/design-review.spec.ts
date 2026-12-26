@@ -75,7 +75,8 @@ test("conf_design_03_change_graph_survives_grayscale", async ({ page }) => {
 test("conf_design_03_a_checks_icon_stays_beside_its_first_line", async ({ page }) => {
   await page.goto("/-/design/review");
   const checks = page.locator("section[aria-labelledby=status-line] figure li");
-  await expect(checks).toHaveCount(3);
+  await tapOrClick(page, page.getByText("Skipped (1)"));
+  await expect(checks).toHaveCount(4);
   for (const check of await checks.all()) {
     const icon = (await check.locator("> .icon").boundingBox())!;
     const text = (await check.locator("> span").last().boundingBox())!;
