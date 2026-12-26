@@ -16,6 +16,7 @@ use slath_service::ci_run_access::{RUN_STATES, RunDetails, RunQuery, task_id};
 use slath_service::repos::RepoAccess;
 use time::OffsetDateTime;
 
+use super::ci_artifacts::ArtifactRow;
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
 use crate::AppState;
@@ -247,6 +248,8 @@ struct RunLive<'a> {
 struct RunView {
     href: String,
     row: RunRow,
+    artifacts: Vec<ArtifactRow>,
+    can_delete: bool,
     jobs: Vec<JobRow>,
     is_over: bool,
     error: Option<String>,
@@ -322,7 +325,12 @@ fn run_view(
     details: RunDetails,
     subjects: &HashMap<String, String>,
 ) -> RunView {
-    let RunDetails { run, jobs, .. } = details;
+    let RunDetails {
+        run,
+        jobs,
+        artifacts,
+        ..
+    } = details;
     let href = run_href(a, run.number);
     let is_over = run.finished_at.is_some();
     let is_person = matches!(
@@ -332,7 +340,12 @@ fn run_view(
             ..
         }
     );
+    let artifacts = artifacts.into_iter();
     RunView {
+        artifacts: artifacts
+            .map(|kept| ArtifactRow::new(kept, &href))
+            .collect(),
+        can_delete: a.can(subject, Action::CiCancel),
         jobs: job_rows(jobs, &run, &href),
         is_over,
         error: run.error.clone(),

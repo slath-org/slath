@@ -33,6 +33,14 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
   const rows = page.locator(".run-row");
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(3)).toContainText("Skipped");
+  // What the jobs have kept; an image is shown.
+  await expect(page.getByRole("heading", { name: "2 artifacts" })).toBeVisible();
+  const image = page.getByRole("img", { name: "parses-text.png" });
+  await image.scrollIntoViewIfNeeded();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
+  const download = page.waitForEvent("download");
+  await tapOrClick(page, page.getByRole("link", { name: "demo-linux-x86_64" }));
+  expect((await download).suggestedFilename()).toBe("demo-linux-x86_64.zip");
   await expectAccessible(page);
 
   await tapOrClick(page, page.getByRole("link", { name: "test (stable)" }));
@@ -49,6 +57,18 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
   await expect(page.getByText("Nothing was printed.")).toBeVisible();
   await tapOrClick(page, steps.getByRole("link", { name: "All steps" }));
   await expect(page.getByRole("region", { name: "Log" })).toContainText("running 3 tests");
+  await expectAccessible(page);
+});
+
+test("conf_ci_04_a_menu_stays_open_while_the_run_goes_on", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/runs/2");
+  const row = page.locator(".item-row", { hasText: "coverage" });
+  await tapOrClick(page, row.locator("summary"));
+  const remove = row.getByRole("button", { name: "Delete for good" });
+  await expect(remove).toBeVisible();
+  await updates(page, "/alice/ci/runs/2");
+  await expect(remove).toBeVisible();
   await expectAccessible(page);
 });
 

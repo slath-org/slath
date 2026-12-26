@@ -201,3 +201,20 @@
 .ansi-marked {
   background: var(--surface-subtle);
 }
+
+/* An image that a job has kept, such as a screenshot of a failed test. Its
+   size is in its attributes, so that nothing jumps when it arrives. */
+.run-preview {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-block-start: var(--space-2);
+}
+
+.run-preview img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}

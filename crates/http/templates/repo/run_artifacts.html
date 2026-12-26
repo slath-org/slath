@@ -1,0 +1,28 @@
+{#- What the jobs of a run have kept, below its jobs. -#}
+<section class="section" aria-labelledby="artifacts-title">
+<h2 id="artifacts-title">{{ run.artifacts.len() }} artifact{% if run.artifacts.len() != 1 %}s{% endif %}</h2>
+<ul class="item-list">
+{%- for a in run.artifacts %}
+<li class="item-row" id="artifact-{{ a.id }}">
+  <span class="item-state text-secondary">{% call m::icon(ctx, a.icon) %}{% endcall %}</span>
+  <div class="item-main">
+    <a class="item-title" href="{{ a.href }}" download="{{ a.file }}"><bdi>{{ a.name }}</bdi></a>
+    <p class="item-meta text-secondary">{% if a.is_archive %}ZIP file{% else %}<bdi>{{ a.file }}</bdi>{% endif %} from <a href="{{ a.job_href }}"><bdi>{{ a.job }}</bdi></a> · expires {% call c::time(a.expires) %}{% endcall %}</p>
+    {%- if let Some(p) = a.preview %}
+    <a class="run-preview" href="{{ p.href }}"><img src="{{ p.href }}" width="{{ p.width }}" height="{{ p.height }}" alt="{{ a.file }}" loading="lazy" decoding="async"></a>
+    {%- endif %}
+  </div>
+  <span class="item-count text-secondary">{{ a.size }}</span>
+  {%- if run.can_delete %}
+  {%- let label %}Delete {{ a.name }}{% endlet %}
+  {#- It stays open while the run goes on and this part is replaced. -#}
+  <div hx-morph-skip {% call m::hx(ctx.nonce) %}{% endcall %}>
+  {%- call d::menu(ctx, label, "trash-2") %}
+  <form method="post" action="{{ a.href }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-quiet menu-item">Delete for good</button></form>
+  {%- endcall %}
+  </div>
+  {%- endif %}
+</li>
+{%- endfor %}
+</ul>
+</section>

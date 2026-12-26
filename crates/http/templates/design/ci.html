@@ -66,5 +66,20 @@
 </div>
 {%- endcall %}
 {%- endcall %}
+
+{%- call cat::entry("run-preview", "Artifact preview", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>An image that a job has kept, such as a screenshot of a failed test, seen without a download.</dd>
+  <dt>Markup</dt><dd><code>a.run-preview</code> around the <code>img</code>, below the artifact's name in its item row. The link opens the image alone.</dd>
+  <dt>Variants</dt><dd>None. At most 12 rem high. <code>width</code> and <code>height</code> are set, so nothing jumps when the image arrives.</dd>
+  <dt>Accessibility</dt><dd>The alternative text is the file's name: nobody has described the image.</dd>
+  <dt>Not for</dt><dd>Images that people add to a text (attachments), or evidence in a change brief.</dd>
+</dl>
+{%- call cat::example("A screenshot below its artifact.") %}
+<ul class="item-list">
+  <li class="item-row"><span class="item-state text-secondary">{% call m::icon(ctx, "file") %}{% endcall %}</span><div class="item-main"><a class="item-title" href="#run-preview">screenshot</a><p class="item-meta text-secondary">login.png from <a href="#run-preview">test.1</a></p><a class="run-preview" href="#run-preview"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'%3E%3Crect width='160' height='100' fill='%23247a5a'/%3E%3C/svg%3E" width="160" height="100" alt="login.png"></a></div><span class="item-count text-secondary">14 KiB</span></li>
+</ul>
+{%- endcall %}
+{%- endcall %}
 </div>
 {% endblock %}

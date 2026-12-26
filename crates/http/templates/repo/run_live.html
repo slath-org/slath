@@ -1,5 +1,6 @@
 {%- import "macros.html" as m -%}
 {%- import "components/controls.html" as c -%}
+{%- import "components/disclosure.html" as d -%}
 {%- import "components/messages.html" as msg -%}
 {%- import "components/people.html" as p -%}
 {#- A run's state and its jobs, each with a bar for when it waited and
@@ -40,5 +41,8 @@
 {%- endfor %}
 </ul>
 </section>
+{%- endif %}
+{%- if !run.artifacts.is_empty() %}
+{% include "repo/run_artifacts.html" %}
 {%- endif %}
 </div>

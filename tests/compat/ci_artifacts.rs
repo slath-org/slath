@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use slath_tests::http::{Resp, create_token, form_encode};
+use slath_tests::http::{Resp, create_token, csrf_token, form_encode, submit};
 use slath_tests::server::{GitClient, PASSWORD, slath_bin};
 
 use crate::ci_reports::{end, report};
@@ -201,6 +201,60 @@ fn conf_ci_04_artifacts_are_for_people_and_later_jobs() {
     assert_eq!(files(&w), [&image[..], b""].map(hash).into());
     let audited = "SELECT count(*)::text FROM audit_events WHERE action = 'ci.artifact_removed'";
     assert_eq!(w.s.db.query_one(audited), "1");
+}
+
+#[test]
+fn conf_ci_04_artifacts_are_on_the_page_of_the_run() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({}));
+    push(&w, &git, &tmp.path().join("work"), TWO);
+    let work = Work {
+        w: &w,
+        runner: &runner,
+        task: next(&w.s, &runner),
+    };
+    let image = png();
+    work.keep("build", b"PK all of it", &[]);
+    work.keep("shot", &image, &[("file", "shot.png")]);
+
+    // Always a download, and an image is shown as well.
+    let run = "/alice/demo/runs/1";
+    let at = |rest: &str| format!("{run}/artifacts/{rest}");
+    let mut carol = w.s.login("carol", PASSWORD);
+    let page = carol.get(run).body;
+    for part in [
+        "<h2 id=\"artifacts-title\">2 artifacts</h2>",
+        "href=\"/alice/demo/runs/1/artifacts/build\" download=\"build.zip\"",
+        "src=\"/alice/demo/runs/1/artifacts/shot/preview\"",
+    ] {
+        assert!(page.contains(part), "{part}: {page}");
+    }
+    assert!(!page.contains("Delete"));
+    let file = carol.get(&at("shot"));
+    assert_eq!(file.bytes, image);
+    let name = file.header("content-disposition").unwrap();
+    assert!(name.starts_with("attachment;"), "{name}");
+    let shown = carol.get(&at("shot/preview"));
+    assert_eq!(
+        (shown.status, shown.header("content-type")),
+        (200, Some("image/png"))
+    );
+    assert_eq!(carol.get(&at("build/preview")).status, 404);
+    let mut dave = w.s.login("dave", PASSWORD);
+    for path in [at("build"), at("shot/preview")] {
+        assert_eq!(dave.get(&path).status, 404);
+        assert_eq!(w.s.client().get(&path).status, 404);
+    }
+
+    // A reader can't delete any, not even with a form of their own.
+    let token = csrf_token(&page).unwrap();
+    let r = carol.post_form(&at("shot/delete"), &[("_csrf", &token)]);
+    assert_eq!(r.status, 403);
+    let mut bob = w.s.login("bob", PASSWORD);
+    let r = submit(&mut bob, run, &at("shot/delete"), &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(files(&w), [hash(b"PK all of it")].into());
 }
 
 #[test]

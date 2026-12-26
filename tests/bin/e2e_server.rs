@@ -1276,15 +1276,14 @@ fn seed_waiting(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     );
 }
 
-/// Two accounts without a password, as sign-in providers make them:
-/// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
-/// with only the link. The provider isn't configured. Their sessions have
-/// the IDs in tests/e2e/fixtures.ts.
 /// A runner that the browser tests play themselves.
 struct CiRunner<'a> {
     server: &'a TestServer,
     credential: String,
 }
+
+/// An artifact: its name, that of its file if it's just one, and the content.
+type Kept<'a> = (&'a str, Option<&'a str>, &'a [u8]);
 
 impl CiRunner<'_> {
     fn call(&self, path: &str, credential: Option<&str>, body: &Value) -> Value {
@@ -1296,9 +1295,37 @@ impl CiRunner<'_> {
         r.json()
     }
 
+    /// Uploads an artifact: a file with a name, or an archive.
+    fn keep(&self, task: &Value, (name, file, content): Kept<'_>) {
+        use sha2::Digest as _;
+        let hash = sha2::Sha256::digest(content);
+        let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        let mut query = vec![("name", name), ("sha256", &hash)];
+        query.extend(file.map(|file| ("file", file)));
+        let path = format!(
+            "/api/runner/v1/tasks/{}/artifacts?{}",
+            task["id"].as_str().unwrap(),
+            slath_tests::http::form_encode(&query)
+        );
+        let credential = format!("Bearer {}", self.credential);
+        let headers = [
+            ("slath-runner-protocol", "1"),
+            ("authorization", &credential),
+        ];
+        let body = Some(("application/octet-stream", content.to_vec()));
+        let r = self.server.client().request("POST", &path, &headers, body);
+        assert_eq!(r.status, 200, "{path}: {}", r.body);
+    }
+
     /// Takes the next job and reports lines (step and text), steps, and
     /// whether it succeeded, if it has ended.
-    fn work(&self, name: &str, lines: &[(u32, &str)], steps: &Value, succeeded: Option<bool>) {
+    fn work(
+        &self,
+        name: &str,
+        (lines, kept): (&[(u32, &str)], &[Kept<'_>]),
+        steps: &Value,
+        succeeded: Option<bool>,
+    ) {
         let credential = Some(self.credential.as_str());
         let start = std::time::Instant::now();
         let task = loop {
@@ -1310,6 +1337,9 @@ impl CiRunner<'_> {
             assert!(start.elapsed().as_secs() < 30, "no job for {name}");
         };
         assert_eq!(task["job"]["name"], name);
+        for artifact in kept {
+            self.keep(&task, *artifact);
+        }
         let rows: Vec<Value> = (1..)
             .zip(lines)
             .map(|(n, (step, text))| json!({"at_ms": n * 100, "step": step, "text": text}))
@@ -1322,6 +1352,22 @@ impl CiRunner<'_> {
         let path = format!("tasks/{}/report", task["id"].as_str().unwrap());
         self.call(&path, credential, &report);
     }
+}
+
+/// A picture like that of a page: a bar at the top, and lines of text.
+fn screenshot() -> Vec<u8> {
+    let image = image::RgbImage::from_fn(640, 360, |x, y| {
+        let line = (y.saturating_sub(80)) / 28;
+        let is_text = y > 80 && (y - 80) % 28 < 10 && x > 40 && x < 600 - line * 53 % 300;
+        image::Rgb(match (y < 48, is_text) {
+            (true, _) => [36, 71, 58],
+            (_, true) => [150, 160, 154],
+            _ => [246, 247, 243],
+        })
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
 }
 
 /// alice/ci with two runs: one that failed, and one that never ends.
@@ -1401,14 +1447,18 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
         (0, "##[error]The program ended with the code 101."),
     ];
     push("Parse text");
-    runner.work("build", &build, &built, Some(true));
+    let archive: &[u8] = &[0; 34_567];
+    let kept = [("demo-linux-x86_64", None, archive)];
+    runner.work("build", (&build, &kept), &built, Some(true));
     let failed = json!([done(0, 0, 70_000, "failure"), done(1, 70_000, 0, "skipped")]);
-    runner.work("test (stable)", &tests, &failed, Some(false));
+    let image = screenshot();
+    let kept = [("screenshot", Some("parses-text.png"), &image[..])];
+    runner.work("test (stable)", (&tests, &kept), &failed, Some(false));
     let passed = json!([
         done(0, 0, 50_000, "success"),
         done(1, 50_000, 6_000, "success")
     ]);
-    runner.work("test (beta)", &tests[..2], &passed, Some(true));
+    runner.work("test (beta)", (&tests[..2], &[]), &passed, Some(true));
     // As if it had taken some time.
     server.db.execute(
         "UPDATE workflow_runs SET created_at = now() - interval '10 minutes',
@@ -1423,11 +1473,16 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
              WHERE key = 'test';",
     );
     push("Parse text with spaces");
-    runner.work("build", &build, &built, Some(true));
+    let kept = [("coverage", Some("coverage.txt"), &b"81 %\n"[..])];
+    runner.work("build", (&build, &kept), &built, Some(true));
     let running = json!([{"step": 0, "state": {"running": {"started_ms": 0}}}]);
-    runner.work("test (stable)", &tests[..2], &running, None);
+    runner.work("test (stable)", (&tests[..2], &[]), &running, None);
 }
 
+/// Two accounts without a password, as sign-in providers make them:
+/// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
+/// with only the link. The provider isn't configured. Their sessions have
+/// the IDs in tests/e2e/fixtures.ts.
 fn seed_without_password(server: &TestServer) {
     for (name, session) in [
         ("e2e-linked", "e2e-session-of-the-account-with-a-passkey-1"),
