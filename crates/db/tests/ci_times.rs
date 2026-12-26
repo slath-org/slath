@@ -199,3 +199,32 @@ async fn conf_ci_23_each_combination_of_a_matrix_has_its_own_times(pool: PgPool)
     assert_eq!(seen(&pool, repo, 3, false).await, expected);
     assert_eq!(seen(&pool, repo, 3, true).await, [("test".to_owned(), 90)]);
 }
+
+/// A job that ran twice in a run counts twice, and not as one that took from
+/// its first start to its last end.
+#[sqlx::test(migrations = "../../migrations")]
+async fn conf_ci_24_each_attempt_of_a_job_counts_once(pool: PgPool) {
+    let repo = repository(&pool, "acme").await;
+    let job = [("build", None, 60, "success")];
+    run(&pool, repo, (1, "a.yml", "main"), &job).await;
+    for again in [
+        "UPDATE workflow_runs SET attempt = 2",
+        "UPDATE workflow_jobs SET replaced_in = 2",
+        "UPDATE ci_jobs SET replaced_in = 2",
+        "INSERT INTO workflow_jobs (run_id, key, position, needs, run_attempt)
+         SELECT run_id, key, position, needs, 2 FROM workflow_jobs",
+        "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
+             payload, strategy, continue_on_error, timeout_minutes, state, run_attempt,
+             queued_at, started_at, finished_at)
+         SELECT gen_random_uuid(), run_id, key, repo_id, trust, position, name, context, labels,
+             payload, strategy, continue_on_error, timeout_minutes, state, 2,
+             queued_at + interval '1 day', started_at + interval '1 day',
+             finished_at + interval '1 day 10 seconds' FROM ci_jobs",
+    ] {
+        sqlx::query(again).execute(&pool).await.unwrap();
+    }
+    run(&pool, repo, (2, "a.yml", "main"), &[]).await;
+    let expected = [("build".to_owned(), 60), ("build".to_owned(), 70)];
+    assert_eq!(seen(&pool, repo, 2, false).await, expected);
+    assert_eq!(seen(&pool, repo, 2, true).await, expected);
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM workflow_runs WHERE id IN (\n             SELECT id FROM workflow_runs\n             WHERE finished_at < now() - make_interval(days => $1)\n                OR (finished_at IS NULL AND state = 'awaiting_approval'\n                    AND created_at < now() - make_interval(days => $1))\n             LIMIT $2 FOR UPDATE SKIP LOCKED)\n         RETURNING repo_id, id",
+  "query": "DELETE FROM workflow_runs WHERE id IN (\n             SELECT id FROM workflow_runs\n             WHERE finished_at < now() - make_interval(days => $1)\n                OR (finished_at IS NULL AND state = 'awaiting_approval'\n                    AND COALESCE(attempt_at, created_at) < now() - make_interval(days => $1))\n             LIMIT $2 FOR UPDATE SKIP LOCKED)\n         RETURNING repo_id, id",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       false
     ]
   },
-  "hash": "324d7c40102e01fad03017af8001d8d7c3ed9b6206407dc32a5b9be280891cf7"
+  "hash": "d3a96419fa809b45d6c60a4ee0557d4718b820d31799a99715fd39989c358c91"
 }

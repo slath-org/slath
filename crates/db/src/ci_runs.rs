@@ -679,8 +679,8 @@ pub async fn inputs(
     Ok(serde_json::from_value(given).unwrap_or_default())
 }
 
-/// Removes runs that ended more than `days` ago or have waited for approval
-/// for so long, at most `limit`. Returns them with their repositories.
+/// Removes runs whose newest attempt ended more than `days` ago or has waited
+/// for approval for so long, at most `limit`. Returns them with their repositories.
 pub async fn purge(
     exec: impl PgExecutor<'_>,
     days: i32,
@@ -691,7 +691,7 @@ pub async fn purge(
              SELECT id FROM workflow_runs
              WHERE finished_at < now() - make_interval(days => $1)
                 OR (finished_at IS NULL AND state = 'awaiting_approval'
-                    AND created_at < now() - make_interval(days => $1))
+                    AND COALESCE(attempt_at, created_at) < now() - make_interval(days => $1))
              LIMIT $2 FOR UPDATE SKIP LOCKED)
          RETURNING repo_id, id",
         days,

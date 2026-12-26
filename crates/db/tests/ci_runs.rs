@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use serde_json::{Value, json};
-use slath_core::ids::RepoId;
+use slath_core::ids::{RepoId, UserId};
+use slath_db::ci_attempts::{self, NewAttempt};
 use slath_db::ci_runs::{self, GroupRun, NewFileJob, NewJob, NewRun};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
@@ -359,4 +360,68 @@ async fn runs_that_nothing_takes_further_are_found(pool: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(stuck(later).await, [waits, idle]);
+}
+
+/// A run is kept from the end of its newest attempt, or from when that began
+/// to wait for a person, however old the run itself is.
+#[sqlx::test(migrations = "../../migrations")]
+async fn conf_ci_24_a_run_is_kept_from_its_newest_attempt(pool: PgPool) {
+    let repo = repository(&pool).await;
+    let (none, person) = (json!({}), UserId::new());
+    sqlx::query(
+        "WITH n AS (INSERT INTO namespaces (id, name, kind)
+                    VALUES (gen_random_uuid(), 'alice', 'user') RETURNING id)
+         INSERT INTO users (id, namespace_id, kind) SELECT $1, id, 'human' FROM n",
+    )
+    .bind(person.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for trigger in ["ended", "again", "waits"] {
+        let new = run(repo, trigger, "a.yml", &none);
+        let (id, _) = ci_runs::insert(&mut tx, &new, &[]).await.unwrap().unwrap();
+        sqlx::query(
+            "UPDATE workflow_runs SET state = 'failure', created_at = now() - interval '9 days',
+                 started_at = now() - interval '9 days', finished_at = now() - interval '9 days'
+             WHERE id = $1",
+        )
+        .bind(id.as_uuid())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        if trigger == "ended" {
+            continue;
+        }
+        let attempt = NewAttempt {
+            by: person,
+            jobs: "all",
+            keys: &[],
+            contexts: &none,
+            vouched_by: None,
+            state: "awaiting_approval",
+        };
+        ci_attempts::begin(&mut tx, id, &attempt).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE workflow_runs SET state = 'failure', finished_at = now() WHERE trigger_key = 'again'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let left = async |days| {
+        ci_runs::purge(&pool, days, 100).await.unwrap();
+        sqlx::query_scalar::<_, String>("SELECT trigger_key FROM workflow_runs ORDER BY number")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(left(10).await, ["ended", "again", "waits"]);
+    assert_eq!(left(8).await, ["again", "waits"]);
+    sqlx::query("UPDATE workflow_runs SET attempt_at = now() - interval '9 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left(8).await, ["again"]);
 }
