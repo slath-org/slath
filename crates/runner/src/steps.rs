@@ -14,6 +14,7 @@ use slath_workflow::expr::{Object, Value};
 
 use crate::actions::Post;
 use crate::artifacts::Mover;
+use crate::cache::{PATIENCE, Wish};
 use crate::checkout::{Of, Request};
 use crate::client::Server;
 use crate::engine::{self, Until};
@@ -473,21 +474,21 @@ impl Running<'_> {
         match &this.step.action {
             Action::Run { script, shell, .. } => self.script(script, *shell, this, state),
             Action::Use { action, .. } => match action {
-                Source::BuiltIn(name) if name == "actions/checkout" => {
-                    let left = self.checkout(this, state)?;
+                Source::BuiltIn(name) => {
+                    let left = match name.as_str() {
+                        "actions/checkout" => self.checkout(this, state)?,
+                        "actions/upload-artifact" => self.upload(this, state)?,
+                        "actions/download-artifact" => self.download(this, state)?,
+                        "actions/cache" => self.restore_cache(this, state, true)?,
+                        "actions/cache/restore" => self.restore_cache(this, state, false)?,
+                        "actions/cache/save" => self.save_cache(this, state)?,
+                        _ => {
+                            let why = "This version of the runner can't run this action yet.";
+                            return Err(Stopped::why(why));
+                        }
+                    };
                     Ok((Some(Ended::Code(0)), Ok(left)))
                 }
-                Source::BuiltIn(name) if name == "actions/upload-artifact" => {
-                    let left = self.upload(this, state)?;
-                    Ok((Some(Ended::Code(0)), Ok(left)))
-                }
-                Source::BuiltIn(name) if name == "actions/download-artifact" => {
-                    let left = self.download(this, state)?;
-                    Ok((Some(Ended::Code(0)), Ok(left)))
-                }
-                Source::BuiltIn(_) => Err(Stopped::why(
-                    "This version of the runner can't run this action yet.",
-                )),
                 Source::Local(_) | Source::Remote { .. } => self.action(action, this, state),
             },
         }
@@ -644,21 +645,69 @@ impl Running<'_> {
         })
     }
 
-    fn mover(&self, this: &This<'_>) -> Result<Mover<'_>, Stopped> {
+    pub fn mover(&self, limit: Option<Instant>) -> Result<Mover<'_>, Stopped> {
         let server = self.work.server;
         Ok(Mover {
-            server: server.ok_or_else(|| Stopped::why("There's no server for artifacts."))?,
+            server: server.ok_or_else(|| Stopped::why("There's no server for files."))?,
             task: &self.work.task.id,
             place: self.work.place,
             helper: &self.work.helper,
             root: &self.work.root,
-            until: self.until(this.limit),
+            until: self.until(limit),
+            patience: Duration::MAX,
         })
+    }
+
+    /// The same for a cache, which a job can do without.
+    pub fn cache_mover(&self, limit: Option<Instant>) -> Result<Mover<'_>, Stopped> {
+        let mover = self.mover(limit)?;
+        Ok(Mover {
+            patience: PATIENCE,
+            ..mover
+        })
+    }
+
+    fn wish(&self, this: &This<'_>) -> Result<Wish, Stopped> {
+        let machine = self.work.machine;
+        let system = format!("{}-{}", machine.os, machine.arch);
+        self.cache_mover(this.limit)?
+            .wish(&this.prepared.with, &system)
+    }
+
+    /// Fetches an entry of the cache, and sees to it that there's one the
+    /// next time if this step `saves` as well.
+    fn restore_cache(
+        &mut self,
+        this: &This<'_>,
+        state: &State<'_>,
+        saves: bool,
+    ) -> Result<Left, Stopped> {
+        self.start_group(state, this);
+        let wish = self.wish(this)?;
+        let restored = self
+            .cache_mover(this.limit)?
+            .restore(&wish, &this.prepared.with)?;
+        lock(self.work.log).say(&restored.line);
+        if saves && !restored.is_exact {
+            self.posts.push(Post::Cache(wish));
+        }
+        Ok(Left {
+            outputs: restored.outputs,
+            ..Left::default()
+        })
+    }
+
+    fn save_cache(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
+        self.start_group(state, this);
+        let wish = self.wish(this)?;
+        let line = self.cache_mover(this.limit)?.save(&wish)?;
+        lock(self.work.log).say(&line);
+        Ok(Left::default())
     }
 
     fn upload(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
         self.start_group(state, this);
-        let (mut outputs, line) = self.mover(this)?.upload(&this.prepared.with)?;
+        let (mut outputs, line) = self.mover(this.limit)?.upload(&this.prepared.with)?;
         lock(self.work.log).say(&line);
         if !outputs.is_empty() {
             let known = |name| field(self.work.task, name).map(|value| value.to_text().to_string());
@@ -675,7 +724,7 @@ impl Running<'_> {
 
     fn download(&self, this: &This<'_>, state: &State<'_>) -> Result<Left, Stopped> {
         self.start_group(state, this);
-        let (outputs, lines) = self.mover(this)?.download(&this.prepared.with)?;
+        let (outputs, lines) = self.mover(this.limit)?.download(&this.prepared.with)?;
         for line in lines {
             lock(self.work.log).say(&line);
         }

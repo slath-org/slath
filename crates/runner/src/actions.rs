@@ -12,6 +12,7 @@ use slath_runner_protocol::{Action, Source, Step, Variable};
 use slath_workflow::action::{self, FILES, Runs, within};
 use slath_workflow::{Options, Problem};
 
+use crate::cache::Wish;
 use crate::place::{Ended, Program};
 use crate::state::{Left, Pairs};
 use crate::steps::{Around, Done, Running, State, Stopped, This, lock, set, set_about};
@@ -33,8 +34,15 @@ pub(crate) struct Found {
     action: action::Action,
 }
 
+/// What's left for the time after the last step.
+pub(crate) enum Post {
+    Program(Box<PostProgram>),
+    /// Something to save if the job went well.
+    Cache(Wish),
+}
+
 /// A program that an action runs after the job.
-pub(crate) struct Post {
+pub(crate) struct PostProgram {
     /// The action.
     name: String,
     condition: Option<String>,
@@ -212,7 +220,7 @@ impl Running<'_> {
                 set_about(&mut env, &found.about);
                 if let Some(post) = post {
                     // It also runs if the step fails: something may be left.
-                    self.posts.push(Post {
+                    let post = PostProgram {
                         name: source.to_string(),
                         condition: post.condition.as_ref().map(|c| c.source.clone()),
                         inputs: inputs.clone(),
@@ -221,10 +229,12 @@ impl Running<'_> {
                         saved: Vec::new(),
                         program: found.program(&post.program)?,
                         version: *version,
-                    });
+                    };
+                    self.posts.push(Post::Program(Box::new(post)));
                 }
                 let (ended, left) = self.node((&program, *version), env, &inputs, this.limit)?;
-                if let (Some(_), Some(kept), Ok(left)) = (post, self.posts.last_mut(), &left) {
+                let kept = self.posts.last_mut();
+                if let (Some(_), Some(Post::Program(kept)), Ok(left)) = (post, kept, &left) {
                     kept.saved.clone_from(&left.saved);
                 }
                 Ok((Some(ended), left))
@@ -311,6 +321,20 @@ impl Running<'_> {
         Ok((ended, self.left(files)?))
     }
 
+    fn save_after_the_job(&self, wish: &Wish) -> Result<(), Stopped> {
+        for line in ["##[group]After the job: actions/cache", "##[endgroup]"] {
+            lock(self.work.log).say(line);
+        }
+        let line = match self.cache_mover(None)?.save(wish) {
+            Ok(line) => line,
+            Err(Stopped::Gone) => return Err(Stopped::Gone),
+            // The job itself is done.
+            Err(Stopped::Step(_)) => "##[warning]There was no time to save the cache.".to_owned(),
+        };
+        lock(self.work.log).say(&line);
+        Ok(())
+    }
+
     /// Runs what actions have left for the time after the last step, the
     /// latest first.
     pub(crate) fn after_the_job(&mut self, state: &mut State<'_>) -> Result<(), Stopped> {
@@ -321,6 +345,16 @@ impl Running<'_> {
             if self.work.stop.is_given_up() {
                 break;
             }
+            let post = match post {
+                Post::Program(post) => *post,
+                Post::Cache(wish) => {
+                    // What a job leaves that failed may be incomplete.
+                    if state.result() == JobResult::Success {
+                        self.save_after_the_job(&wish)?;
+                    }
+                    continue;
+                }
+            };
             let ended =
                 match state.after_the_job(post.condition.as_deref(), &post.inputs, &post.own) {
                     Ok(None) => continue,

@@ -11,7 +11,8 @@ use serde::de::DeserializeOwned;
 use slath_runner_protocol::report::{Answer, Report};
 use slath_runner_protocol::version::{CURRENT, HEADER, Mismatch, Side, check};
 use slath_runner_protocol::{
-    Artifact, Artifacts, NextTask, Offer, Register, Registered, Secret, Task, Upload,
+    Artifact, Artifacts, Cache, Find, Found, NextTask, Offer, Register, Registered, Save, Saved,
+    Secret, Task, Upload,
 };
 use ureq::http::Response;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
@@ -131,23 +132,18 @@ impl Server {
         size: u64,
         content: &mut dyn Read,
     ) -> Result<Artifact, Error> {
-        let mut request = self
-            .agent
-            .post(self.address(&format!("tasks/{task}/artifacts")))
-            .query("name", &upload.name)
-            .query("sha256", &upload.sha256)
-            .query("overwrite", upload.overwrite.to_string())
-            .content_type("application/octet-stream")
-            .header("content-length", size.to_string())
-            // The server says no before it has all of it.
-            .header("expect", "100-continue");
-        if let Some(file) = &upload.file {
-            request = request.query("file", file);
-        }
-        if let Some(days) = upload.days {
-            request = request.query("days", days.to_string());
-        }
-        read_answer(self.moving(request).send(SendBody::from_reader(content)))
+        let (overwrite, days) = (upload.overwrite.to_string(), upload.days);
+        let days = days.map(|days| days.to_string());
+        let about = [
+            ("name", Some(&upload.name)),
+            ("sha256", Some(&upload.sha256)),
+            ("overwrite", Some(&overwrite)),
+            ("file", upload.file.as_ref()),
+            ("days", days.as_ref()),
+        ];
+        let about = about.into_iter();
+        let about = about.filter_map(|(name, value)| Some((name, value?.as_str())));
+        self.send_file(&format!("tasks/{task}/artifacts"), about, size, content)
     }
 
     /// What the jobs of a task's run have kept so far.
@@ -160,9 +156,57 @@ impl Server {
     }
 
     pub fn download(&self, task: &str, artifact: &str) -> Result<impl Read + use<>, Error> {
-        let path = format!("tasks/{task}/artifacts/{artifact}");
-        let request = self.agent.get(self.address(&path));
-        let answer = self.moving(request).call();
+        self.fetch_file(&format!("tasks/{task}/artifacts/{artifact}"))
+    }
+
+    /// The best entry of the caches that a task can read.
+    pub fn find_cache(&self, task: &str, find: &Find) -> Result<Option<Cache>, Error> {
+        let found: Found = self.call(&format!("tasks/{task}/caches/find"), find)?;
+        Ok(found.cache)
+    }
+
+    /// Keeps an entry for later runs. Returns whether it's a new one.
+    pub fn save_cache(
+        &self,
+        task: &str,
+        save: &Save,
+        size: u64,
+        content: &mut dyn Read,
+    ) -> Result<bool, Error> {
+        let about = [
+            ("key", &*save.key),
+            ("version", &*save.version),
+            ("sha256", &*save.sha256),
+        ];
+        let path = format!("tasks/{task}/caches");
+        let saved: Saved = self.send_file(&path, about, size, content)?;
+        Ok(saved.is_new)
+    }
+
+    pub fn cache(&self, task: &str, cache: &str) -> Result<impl Read + use<>, Error> {
+        self.fetch_file(&format!("tasks/{task}/caches/{cache}"))
+    }
+
+    fn send_file<'a, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        about: impl IntoIterator<Item = (&'a str, &'a str)>,
+        size: u64,
+        content: &mut dyn Read,
+    ) -> Result<T, Error> {
+        let request = self
+            .agent
+            .post(self.address(path))
+            .query_pairs(about)
+            .content_type("application/octet-stream")
+            .header("content-length", size.to_string())
+            // The server says no before it has all of it.
+            .header("expect", "100-continue");
+        read_answer(self.moving(request).send(SendBody::from_reader(content)))
+    }
+
+    fn fetch_file(&self, path: &str) -> Result<impl Read + use<>, Error> {
+        let answer = self.moving(self.agent.get(self.address(path))).call();
         let answer = answer.map_err(|e| Error::Unreachable(e.to_string()))?;
         if !answer.status().is_success() {
             return Err(read_answer::<serde_json::Value>(Ok(answer))

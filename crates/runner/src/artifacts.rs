@@ -30,7 +30,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(15);
 const MOST_SAID: u64 = 1024 * 1024;
 
 /// What a step needs to move files.
-pub struct Mover<'a> {
+pub(crate) struct Mover<'a> {
     pub server: &'a Server,
     pub task: &'a str,
     pub place: &'a Place,
@@ -39,15 +39,17 @@ pub struct Mover<'a> {
     /// The directories of the job: `work`, `temp`, and `home` are in it.
     pub root: &'a str,
     pub until: Until<'a>,
+    /// How long to wait for a server that's away.
+    pub patience: Duration,
 }
 
-fn input<'a>(with: &'a Pairs, name: &str) -> Option<&'a str> {
+pub(crate) fn input<'a>(with: &'a Pairs, name: &str) -> Option<&'a str> {
     let found = with.iter().find(|(known, _)| known == name);
     let value = found.map(|(_, value)| value.trim());
     value.filter(|value| !value.is_empty())
 }
 
-fn is_on(with: &Pairs, name: &str) -> Result<bool, Stopped> {
+pub(crate) fn is_on(with: &Pairs, name: &str) -> Result<bool, Stopped> {
     match input(with, name).map(str::to_ascii_lowercase).as_deref() {
         None | Some("false") => Ok(false),
         Some("true") => Ok(true),
@@ -56,7 +58,7 @@ fn is_on(with: &Pairs, name: &str) -> Result<bool, Stopped> {
 }
 
 /// So many bytes, for people.
-fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64) -> String {
     #[allow(clippy::cast_precision_loss)]
     let mib = bytes as f64 / (1024.0 * 1024.0);
     if bytes < 1024 {
@@ -68,7 +70,7 @@ fn size(bytes: u64) -> String {
     }
 }
 
-fn files(count: usize) -> String {
+pub(crate) fn files(count: usize) -> String {
     match count {
         1 => "1 file".to_owned(),
         count => format!("{count} files"),
@@ -125,17 +127,8 @@ impl Mover<'_> {
             days,
             overwrite,
         };
-        let kept = self.retry(|| {
-            let mut content = Content {
-                mover: self,
-                path: &packed.path,
-                from: 0,
-                part: io::Cursor::default(),
-            };
-            let sent = self
-                .server
-                .upload(self.task, &upload, packed.size, &mut content);
-            sent.map_err(Trouble::from)
+        let kept = self.send(&packed, |content| {
+            self.server.upload(self.task, &upload, packed.size, content)
         });
         if packed.file.is_none() {
             // The next one needs the room.
@@ -219,28 +212,8 @@ impl Mover<'_> {
             },
             None => archive.clone(),
         };
-        self.retry(|| {
-            let mut content = self.server.download(self.task, &artifact.id)?;
-            self.place.write(&path, b"")?;
-            let mut hash = Sha256::new();
-            loop {
-                self.check()?;
-                let mut part = Vec::new();
-                let read = content.by_ref().take(PART).read_to_end(&mut part);
-                read.map_err(|e| client::Error::Unreachable(e.to_string()))?;
-                if part.is_empty() {
-                    break;
-                }
-                hash.update(&part);
-                self.place.append(&path, part)?;
-            }
-            let hash = hash.finalize();
-            let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-            if hash == artifact.sha256 {
-                Ok(())
-            } else {
-                Err(client::Error::Unreachable("the artifact is incomplete".to_owned()).into())
-            }
+        self.receive(&path, &artifact.sha256, || {
+            self.server.download(self.task, &artifact.id)
         })?;
         if artifact.file.is_some() {
             return Ok(1);
@@ -253,21 +226,76 @@ impl Mover<'_> {
         Ok(unpacked.count)
     }
 
+    /// Sends the file that was packed.
+    pub fn send<T>(
+        &self,
+        packed: &Packed,
+        send: impl Fn(&mut dyn Read) -> Result<T, client::Error>,
+    ) -> Result<T, Stopped> {
+        self.retry(|| {
+            let mut content = Content {
+                mover: self,
+                path: &packed.path,
+                from: 0,
+                part: io::Cursor::default(),
+            };
+            Ok(send(&mut content)?)
+        })
+    }
+
+    /// Writes what the server sends to a file, and checks its hash.
+    pub fn receive<R: Read>(
+        &self,
+        path: &str,
+        sha256: &str,
+        fetch: impl Fn() -> Result<R, client::Error>,
+    ) -> Result<(), Stopped> {
+        self.retry(|| {
+            let mut content = fetch()?;
+            self.place.write(path, b"")?;
+            let mut hash = Sha256::new();
+            loop {
+                self.check()?;
+                let mut part = Vec::new();
+                let read = content.by_ref().take(PART).read_to_end(&mut part);
+                read.map_err(|e| client::Error::Unreachable(e.to_string()))?;
+                if part.is_empty() {
+                    break;
+                }
+                hash.update(&part);
+                self.place.append(path, part)?;
+            }
+            let hash = hash.finalize();
+            let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            if hash == sha256 {
+                Ok(())
+            } else {
+                Err(client::Error::Unreachable("the file is incomplete".to_owned()).into())
+            }
+        })
+    }
+
     /// `~` is the home directory of the job.
-    fn without_home(&self, paths: &str) -> String {
+    pub fn without_home(&self, paths: &str) -> String {
         let lines = paths.lines().map(|line| {
             let line = line.trim();
-            match line.strip_prefix("~/") {
-                Some(rest) => format!("{}/home/{rest}", self.root),
-                None => line.to_owned(),
+            let (not, path) = match line.strip_prefix('!') {
+                Some(path) => ("!", path.trim_start()),
+                None => ("", line),
+            };
+            match path.strip_prefix('~') {
+                Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                    format!("{not}{}/home{rest}", self.root)
+                }
+                _ => line.to_owned(),
             }
         });
         lines.collect::<Vec<_>>().join("\n")
     }
 
     /// Has this program do something as the user who runs the steps.
-    fn order(&self, order: &Order) -> Result<Packed, Stopped> {
-        let path = format!("{}/temp/artifact.json", self.root);
+    pub fn order(&self, order: &Order) -> Result<Packed, Stopped> {
+        let path = format!("{}/temp/files.json", self.root);
         let text = serde_json::to_vec(order).map_err(|e| Stopped::why(e.to_string()))?;
         self.place.write(&path, &text)?;
         let program = Program {
@@ -299,7 +327,8 @@ impl Mover<'_> {
 
     /// Tries it again as long as the server is away, until the step has to
     /// stop.
-    fn retry<T>(&self, what: impl Fn() -> Result<T, Trouble>) -> Result<T, Stopped> {
+    pub fn retry<T>(&self, what: impl Fn() -> Result<T, Trouble>) -> Result<T, Stopped> {
+        let start = Instant::now();
         let mut pause = Duration::from_secs(1);
         loop {
             // A transfer that was interrupted since the step has to stop
@@ -311,10 +340,10 @@ impl Mover<'_> {
                 Err(Trouble::Server(e)) => e,
             };
             self.check()?;
-            if !e.may_pass() {
+            if !e.may_pass() || start.elapsed() >= self.patience {
                 return Err(Stopped::why(e.to_string()));
             }
-            tracing::warn!(task = self.task, "an artifact has to wait: {e}");
+            tracing::warn!(task = self.task, "a file has to wait: {e}");
             let next = Instant::now() + pause;
             while Instant::now() < next {
                 self.check()?;
@@ -325,7 +354,7 @@ impl Mover<'_> {
     }
 }
 
-enum Trouble {
+pub(crate) enum Trouble {
     Server(client::Error),
     Stopped(Stopped),
 }

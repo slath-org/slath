@@ -539,3 +539,122 @@ fn conf_ci_10_a_job_gets_what_another_has_kept() {
         FROM ci_artifacts";
     assert_eq!(w.s.db.query_one(kept), "big big, out zip");
 }
+
+const CACHE: &str = "\
+on: push
+jobs:
+  build:
+    runs-on: linux
+    steps:
+      - id: deps
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.deps
+            tools
+          key: KEY
+          restore-keys: deps-
+      - run: echo \"hit <$HIT> from <$FROM>\"; cat ~/.deps/x tools/y || true
+        env:
+          HIT: \"${{ steps.deps.outputs.cache-hit }}\"
+          FROM: \"${{ steps.deps.outputs.cache-matched-key }}\"
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.deps tools
+          echo home-$GITHUB_RUN_NUMBER > ~/.deps/x
+          echo work-$GITHUB_RUN_NUMBER > tools/y
+";
+
+#[test]
+fn conf_ci_10_a_later_run_finds_what_an_earlier_one_left() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runs = std::cell::Cell::new(0);
+    // Each run is on a machine of its own.
+    let run = |workflow: &str, result: &str| {
+        let before = logs(&w.s);
+        let workflow = format!("# {}\n{workflow}", runs.get());
+        push(&w, &git, &tmp.path().join("work"), &workflow);
+        runs.set(runs.get() + 1);
+        let mut machine = Machine::new(&w, 1, &[]);
+        machine.start();
+        let done = format!(
+            "SELECT count(*)::text FROM workflow_runs WHERE number = {} AND state = '{result}'",
+            runs.get()
+        );
+        machine.until("the run has ended", || w.s.db.query_one(&done) == "1");
+        // The logs are in no particular order.
+        let known: std::collections::HashSet<_> = before.lines().collect();
+        let all = logs(&w.s);
+        let new = all.lines().filter(|line| !known.contains(line));
+        new.map(|line| format!("{line}\n")).collect::<String>()
+    };
+    let keys = || {
+        w.s.db
+            .query_one("SELECT string_agg(key, ' ' ORDER BY key) FROM ci_caches")
+    };
+    let has = |log: &str, lines: &[&str]| {
+        for line in lines {
+            assert!(log.contains(line), "{line} isn't in\n{log}");
+        }
+    };
+    let first = run(&CACHE.replace("KEY", "deps-1"), "success");
+    let lines = [
+        "There's no cache for `deps-1` yet.",
+        "hit <> from <>",
+        "Saved `deps-1`: 2 files",
+    ];
+    has(&first, &lines);
+    let second = run(&CACHE.replace("KEY", "deps-1"), "success");
+    let lines = [
+        "Restored `deps-1`: 2 files",
+        "hit <true> from <deps-1>",
+        "home-1",
+        "work-1",
+    ];
+    has(&second, &lines);
+    assert!(!second.contains("After the job"), "{second}");
+    let third = run(&CACHE.replace("KEY", "deps-2"), "success");
+    has(
+        &third,
+        &["hit <false> from <deps-1>", "Saved `deps-2`: 2 files"],
+    );
+    assert_eq!(keys(), "deps-1 deps-2");
+
+    // What a failed job leaves may be incomplete.
+    let steps = "      - uses: actions/cache/restore@v5
+        with: {path: x, key: x, fail-on-cache-miss: true}\n";
+    let fourth = run(
+        &format!("{}{steps}", CACHE.replace("KEY", "deps-3")),
+        "failure",
+    );
+    has(&fourth, &["##[error]There's no cache for `x` yet."]);
+    assert_eq!(keys(), "deps-1 deps-2");
+
+    // Nothing to save, and a step that only saves or only looks.
+    let steps = "\
+on: push
+jobs:
+  build:
+    runs-on: linux
+    steps:
+      - {uses: actions/cache/save@v5, with: {path: nothing, key: none}}
+      - run: echo a > a
+      - {uses: actions/cache/save@v5, with: {path: a, key: a}}
+      - run: rm a
+      - {uses: actions/cache/restore@v5, with: {path: a, key: a, lookup-only: true}}
+      - run: test ! -e a
+      - {uses: actions/cache/restore@v5, with: {path: a, key: a}}
+      - run: cat a
+      - {uses: actions/cache/save@v5, with: {path: a, key: a}}
+";
+    let fifth = run(steps, "success");
+    let lines = [
+        "##[warning]The job goes on without the cache: there are no files at its `path`.",
+        "Saved `a`: 1 file",
+        "There's a cache `a`: ",
+        "Restored `a`: 1 file",
+        "There's a cache `a` already.",
+    ];
+    has(&fifth, &lines);
+}

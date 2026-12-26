@@ -4,6 +4,7 @@
 
 mod actions;
 mod artifacts;
+mod cache;
 pub mod checkout;
 pub mod client;
 pub mod command;
