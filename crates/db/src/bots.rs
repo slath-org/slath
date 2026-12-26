@@ -363,7 +363,7 @@ pub async fn open_mrs(
     let viewer = viewer.map(|v| *v.as_uuid());
     let total = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM merge_requests m JOIN repositories r ON r.id = m.repo_id
-           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting'  AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
+           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
                 OR slath_can_read(r.id, $2::uuid))"#,
         bot.as_uuid(),
         viewer,
@@ -375,7 +375,7 @@ pub async fn open_mrs(
         r#"SELECT n.name::text || '/' || r.name::text AS "repo!", m.number, m.title, m.origin
            FROM merge_requests m JOIN repositories r ON r.id = m.repo_id
            JOIN namespaces n ON n.id = r.namespace_id
-           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting'  AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
+           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
                 OR slath_can_read(r.id, $2::uuid))
            ORDER BY m.created_at DESC LIMIT $4"#,
         bot.as_uuid(),
@@ -410,7 +410,7 @@ pub async fn recent_pushes(
         r#"SELECT n.name::text || '/' || r.name::text AS "repo!", p.transport, p.created_at
            FROM push_events p JOIN repositories r ON r.id = p.repo_id
            JOIN namespaces n ON n.id = r.namespace_id
-           WHERE p.pusher_id = $1 AND r.state <> 'deleting'  AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
+           WHERE p.pusher_id = $1 AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
                 OR slath_can_read(r.id, $2::uuid))
            ORDER BY p.created_at DESC LIMIT $4"#,
         bot.as_uuid(),

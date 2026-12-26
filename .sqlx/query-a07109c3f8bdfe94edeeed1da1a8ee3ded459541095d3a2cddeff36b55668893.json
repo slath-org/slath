@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM merge_requests m JOIN repositories r ON r.id = m.repo_id\n           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $2::uuid))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a07109c3f8bdfe94edeeed1da1a8ee3ded459541095d3a2cddeff36b55668893"
+}

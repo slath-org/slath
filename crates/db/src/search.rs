@@ -58,7 +58,7 @@ pub async fn issues(
         r#"WITH q AS (SELECT websearch_to_tsquery('simple', $1) AS query),
            visible AS (
                SELECT r.id FROM repositories r
-                WHERE r.state <> 'deleting' AND r.issues_enabled
+                WHERE r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND r.issues_enabled
                   AND ($6::uuid IS NULL OR r.id = $6)
                   AND (r.visibility = 'public' OR $3
                        OR ((slath_can_read(r.id, $2::uuid)
@@ -127,7 +127,7 @@ pub async fn repos(
     let rows = sqlx::query!(
         r#"SELECT n.name::text AS "namespace!", r.name::text AS "name!", r.description, r.description_origin, r.visibility
              FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
-            WHERE r.state <> 'deleting'
+            WHERE r.state <> 'deleting' AND ($3 OR r.state <> 'locked')
               AND (r.visibility = 'public' OR $3
                    OR ((slath_can_read(r.id, $2::uuid)
                         OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL))

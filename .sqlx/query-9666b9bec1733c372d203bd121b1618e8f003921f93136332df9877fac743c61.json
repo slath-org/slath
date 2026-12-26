@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT n.name::text || '/' || r.name::text AS \"repo!\", m.number, m.title, m.origin\n           FROM merge_requests m JOIN repositories r ON r.id = m.repo_id\n           JOIN namespaces n ON n.id = r.namespace_id\n           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting'  AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $2::uuid))\n           ORDER BY m.created_at DESC LIMIT $4",
+  "query": "SELECT n.name::text || '/' || r.name::text AS \"repo!\", m.number, m.title, m.origin\n           FROM merge_requests m JOIN repositories r ON r.id = m.repo_id\n           JOIN namespaces n ON n.id = r.namespace_id\n           WHERE m.author_id = $1 AND m.state = 'open' AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (r.visibility = 'public' OR $3 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $2::uuid))\n           ORDER BY m.created_at DESC LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "59f6f36d4c38857583c2a3739e7183e3379e399bc5443a271449e1d0db2a712c"
+  "hash": "9666b9bec1733c372d203bd121b1618e8f003921f93136332df9877fac743c61"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT n.name::text AS \"namespace!\", r.name::text AS \"name!\", r.description, r.description_origin, r.visibility\n             FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n            WHERE r.state <> 'deleting'\n              AND (r.visibility = 'public' OR $3\n                   OR ((slath_can_read(r.id, $2::uuid)\n                        OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL))\n                       AND ($4::uuid[] IS NULL OR r.id = ANY($4))))\n              AND (r.name::text ILIKE $1 OR r.description ILIKE $1\n                   OR (n.name::text || '/' || r.name::text) ILIKE $1)\n            ORDER BY greatest(similarity(r.name::text, $5), similarity(coalesce(r.description, ''), $5)) DESC,\n                     lower(n.name::text), lower(r.name::text)\n           OFFSET $6 LIMIT $7",
+  "query": "SELECT n.name::text AS \"namespace!\", r.name::text AS \"name!\", r.description, r.description_origin, r.visibility\n             FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n            WHERE r.state <> 'deleting' AND ($3 OR r.state <> 'locked')\n              AND (r.visibility = 'public' OR $3\n                   OR ((slath_can_read(r.id, $2::uuid)\n                        OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL))\n                       AND ($4::uuid[] IS NULL OR r.id = ANY($4))))\n              AND (r.name::text ILIKE $1 OR r.description ILIKE $1\n                   OR (n.name::text || '/' || r.name::text) ILIKE $1)\n            ORDER BY greatest(similarity(r.name::text, $5), similarity(coalesce(r.description, ''), $5)) DESC,\n                     lower(n.name::text), lower(r.name::text)\n           OFFSET $6 LIMIT $7",
   "describe": {
     "columns": [
       {
@@ -68,5 +68,5 @@
       false
     ]
   },
-  "hash": "c3efcdff2675c76435c17f577190b7896282a1b401890cb078f29b82a71d2615"
+  "hash": "fb9f86271e794bd40e1504a7d49854ce88fb6f0ce8738d90aae9d825e48eb550"
 }

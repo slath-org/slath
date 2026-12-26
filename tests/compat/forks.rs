@@ -11,6 +11,8 @@ use std::os::unix::fs::MetadataExt;
 use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestRepo, TestServer};
 
+use crate::fork_merge_requests::eventually;
+
 const FORK: TestRepo = TestRepo {
     namespace: "bob",
     name: "demo",
@@ -403,6 +405,61 @@ fn conf_git_10_fork_is_offered_only_to_another_namespace() {
         "{}",
         form.body
     );
+}
+
+/// A fork is locked while its owner can't read the original. Nobody but
+/// administrators may see that it exists, in lists and searches too.
+#[test]
+fn a_locked_fork_is_in_no_list() {
+    let s = TestServer::start();
+    for (who, is_admin) in [("bob", false), ("olga", true)] {
+        s.create_user(who, PASSWORD, is_admin);
+    }
+    let [mut as_bob, mut as_olga] = ["bob", "olga"].map(|who| s.login(who, PASSWORD));
+    let scopes = ["repo:write", "issues:write"];
+    let bob = slath_tests::http::create_token(&mut as_bob, "bob", &scopes);
+    let alice = token(&s, "alice");
+    let access = |method: &str| {
+        let path = "/alice/demo/collaborators/bob";
+        let role = (method == "PUT").then(|| json!({"role": "read"}));
+        let r = api(&s, &alice, method, path, role);
+        assert!(r.status < 300, "{}", r.body);
+    };
+    access("PUT");
+    let body = Some(json!({"namespace": "bob", "name": "hideout"}));
+    let r = api(&s, &bob, "POST", "/alice/demo/forks", body);
+    assert_eq!(r.status, 202, "{}", r.body);
+    wait_done(&s, &bob, "/bob/hideout/fork");
+    let issue = Some(json!({"title": "A leaking roof"}));
+    let r = api(&s, &bob, "POST", "/bob/hideout/issues", issue);
+    assert_eq!(r.status, 201, "{}", r.body);
+
+    let lists = [
+        ("/bob", "/bob/hideout"),
+        ("/-/explore", "/bob/hideout"),
+        ("/-/search?q=hideout&type=repos", "/bob/hideout"),
+        ("/-/search?q=leaking", "/bob/hideout/issues/1"),
+    ];
+    let mut listed = |is_admin: bool| {
+        let who = if is_admin { &mut as_olga } else { &mut as_bob };
+        let pages = lists.map(|(page, link)| who.get(page).body.contains(link));
+        let all = api(&s, &bob, "GET", "", None).body;
+        (pages, all.contains("hideout"))
+    };
+    let state = |is: &str| {
+        eventually(&s, "the fork isn't reviewed", || {
+            s.db.query_one("SELECT state FROM repositories WHERE name = 'hideout'") == is
+        });
+    };
+    assert_eq!(listed(false), ([true; 4], true));
+    access("DELETE");
+    state("locked");
+    assert_eq!(listed(false), ([false; 4], false));
+    // Exploring isn't for administration.
+    assert_eq!(listed(true).0, [true, false, true, true]);
+    access("PUT");
+    state("active");
+    assert_eq!(listed(false), ([true; 4], true));
 }
 
 /// A fork never follows a symlink in the parent's object store (catalogue
