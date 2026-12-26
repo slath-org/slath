@@ -130,7 +130,12 @@ impl Job {
         assert!(helper.wait().unwrap().success());
         let report = lock(&log).report();
         let outcome = |state| match state {
-            StepState::Finished { outcome, .. } => format!("{outcome:?}"),
+            StepState::Finished {
+                outcome, exit_code, ..
+            } => match exit_code {
+                Some(code) => format!("{outcome:?} {code}"),
+                None => format!("{outcome:?}"),
+            },
             other => format!("{other:?}"),
         };
         let root = root.path().to_str().unwrap();

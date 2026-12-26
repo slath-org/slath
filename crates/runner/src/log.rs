@@ -122,7 +122,7 @@ impl Log {
         self.outbox.step(step, StepState::Running { started_ms });
     }
 
-    pub fn finish_step(&mut self, step: u32, outcome: Outcome) {
+    pub fn finish_step(&mut self, step: u32, outcome: Outcome, exit_code: Option<i32>) {
         let now = self.now();
         let started = self.step.take().filter(|(of, _)| *of == step);
         let started_ms = started.map_or(now, |(_, started)| started);
@@ -130,6 +130,7 @@ impl Log {
             started_ms,
             took_ms: now - started_ms,
             outcome,
+            exit_code,
         };
         self.outbox.step(step, finished);
     }
@@ -249,7 +250,7 @@ mod tests {
             log.printed(line);
         }
         // Another program starts with commands on.
-        log.finish_step(0, Outcome::Success);
+        log.finish_step(0, Outcome::Success, None);
         log.start_step(1);
         log.start_program();
         log.printed("::endgroup::");

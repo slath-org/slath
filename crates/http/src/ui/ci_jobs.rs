@@ -313,6 +313,7 @@ mod tests {
             state,
             started_at: None,
             finished_at: None,
+            exit_code: None,
         };
         let steps = [step("success"), step("failure"), step("skipped")];
         assert_eq!(shown_step("", &steps), Some(1));

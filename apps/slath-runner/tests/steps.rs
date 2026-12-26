@@ -148,9 +148,9 @@ fn conf_ci_10_a_failure_skips_what_does_not_ask_to_run() {
     ];
     assert_eq!(printed(&done), expected);
     let outcomes = [
-        "IgnoredFailure",
+        "IgnoredFailure 3",
         "Success",
-        "Failure",
+        "Failure 1",
         "Skipped",
         "Failure",
         "Success",

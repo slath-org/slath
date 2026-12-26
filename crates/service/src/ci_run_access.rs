@@ -87,6 +87,8 @@ pub struct StepInfo {
     pub state: &'static str,
     pub started_at: Option<OffsetDateTime>,
     pub finished_at: Option<OffsetDateTime>,
+    /// Of its program, if that's why it failed.
+    pub exit_code: Option<i32>,
 }
 
 /// The steps of a job in their order. The runner measures from the start of
@@ -99,6 +101,10 @@ pub fn steps_of(task: &TaskInfo) -> Vec<StepInfo> {
     };
     let step = |(place, name): (usize, &String)| {
         let known = reported.get(place).copied().unwrap_or_default();
+        let exit_code = match known {
+            StepState::Finished { exit_code, .. } => exit_code,
+            _ => None,
+        };
         let (state, started_at, finished_at) = match known {
             // Its runner didn't come so far, or has gone silent.
             StepState::Waiting if task.finished_at.is_some() => ("skipped", None, None),
@@ -111,6 +117,7 @@ pub fn steps_of(task: &TaskInfo) -> Vec<StepInfo> {
                 started_ms,
                 took_ms,
                 outcome,
+                ..
             } => {
                 let state = match outcome {
                     Outcome::Success => "success",
@@ -128,6 +135,7 @@ pub fn steps_of(task: &TaskInfo) -> Vec<StepInfo> {
             state,
             started_at,
             finished_at,
+            exit_code,
         }
     };
     task.step_names.iter().enumerate().map(step).collect()

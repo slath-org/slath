@@ -19267,6 +19267,14 @@
           "state"
         ],
         "properties": {
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Of its program, if that's why the step failed."
+          },
           "finished_at": {
             "type": [
               "string",

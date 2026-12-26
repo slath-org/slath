@@ -65,6 +65,10 @@ pub enum StepState {
         started_ms: u64,
         took_ms: u64,
         outcome: Outcome,
+        /// With which its program failed, if that's why the step did. For
+        /// an action, that of its step.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit_code: Option<i32>,
     },
 }
 

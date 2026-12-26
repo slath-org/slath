@@ -136,7 +136,8 @@ runs:
     let mut expected = [failed("success"), failed("failure")].concat();
     expected.push("1 failure");
     assert_eq!(printed(&done), expected);
-    assert_eq!(done.outcomes, ["Failure", "Skipped", "Failure", "Success"]);
+    let outcomes = ["Failure 3", "Skipped", "Failure 3", "Success"];
+    assert_eq!(done.outcomes, outcomes);
     assert_eq!(done.end.result, JobResult::Failure);
 }
 
@@ -185,7 +186,13 @@ fn conf_ci_10_an_action_can_be_a_program_with_another_after_the_job() {
         "post one one one-new []",
     ];
     assert_eq!(printed(&done), expected);
-    let outcomes = ["Success", "Success", "Success", "IgnoredFailure", "Success"];
+    let outcomes = [
+        "Success",
+        "Success",
+        "Success",
+        "IgnoredFailure 4",
+        "Success",
+    ];
     assert_eq!(done.outcomes, outcomes);
     assert_eq!(done.end.result, JobResult::Failure);
     let why = "`./a` failed after the last step.";

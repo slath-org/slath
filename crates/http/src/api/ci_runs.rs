@@ -246,6 +246,8 @@ pub struct CiStep {
     pub state: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    /// Of its program, if that's why the step failed.
+    pub exit_code: Option<i32>,
 }
 
 fn iso(at: OffsetDateTime) -> String {
@@ -314,6 +316,7 @@ impl CiJob {
             state: step.state.to_owned(),
             started_at: step.started_at.map(iso),
             finished_at: step.finished_at.map(iso),
+            exit_code: step.exit_code,
         };
         let task = |task: TaskInfo| CiTask {
             id: task_id(&task),

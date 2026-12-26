@@ -183,6 +183,9 @@ pub(crate) struct Running<'a> {
     pub posts: Vec<Post>,
     /// The action whose program after the job failed first.
     pub failed_after: Option<String>,
+    /// With which code the last step failed, also one of an action, if it
+    /// was a code.
+    failed_with: Option<i32>,
     is_cancelled: bool,
     is_late: bool,
 }
@@ -221,6 +224,7 @@ impl Work<'_> {
             fetched: HashMap::new(),
             posts: Vec::new(),
             failed_after: None,
+            failed_with: None,
             is_cancelled: false,
             is_late: false,
         };
@@ -349,16 +353,19 @@ impl Running<'_> {
             if let Some(n) = n.filter(|_| !is_skipped) {
                 lock(self.work.log).start_step(n);
             }
-            let (outcome, left) = match prepared {
-                Ok(None) => (Outcome::Skipped, Left::default()),
+            let (outcome, code, left) = match prepared {
+                Ok(None) => (Outcome::Skipped, None, Left::default()),
                 Err(why) => {
                     lock(self.work.log).error(&why);
-                    (Outcome::Failure, Left::default())
+                    (Outcome::Failure, None, Left::default())
                 }
                 Ok(Some(prepared)) => self.one(step, prepared, state, around)?,
             };
+            if outcome == Outcome::Failure {
+                self.failed_with = code;
+            }
             if let Some(n) = n {
-                lock(self.work.log).finish_step(n, outcome);
+                lock(self.work.log).finish_step(n, outcome, code);
             }
             if around.is_some() {
                 all.env.extend(left.env.iter().cloned());
@@ -369,14 +376,14 @@ impl Running<'_> {
         Ok(all)
     }
 
-    /// Runs one step to its end.
+    /// Runs one step to its end. The code is that of a failure.
     fn one(
         &mut self,
         step: &Step,
         prepared: Prepared,
         state: &State<'_>,
         around: Option<Around>,
-    ) -> Result<(Outcome, Left), Stopped> {
+    ) -> Result<(Outcome, Option<i32>, Left), Stopped> {
         let started = Instant::now();
         let own = prepared.timeout.and_then(|time| started.checked_add(time));
         let limit = around.and_then(|around| around.limit);
@@ -396,6 +403,12 @@ impl Running<'_> {
             Some(Ended::Cancelled) => Outcome::Cancelled,
             _ => Outcome::Failure,
         };
+        let code = match &ended {
+            Some(Ended::Code(code)) => Some(*code).filter(|code| *code != 0),
+            Some(_) => None,
+            // One of its steps has failed.
+            None => self.failed_with,
+        };
         let was_late = self.is_late;
         let why = ended.and_then(|ended| self.why(&ended, started, own));
         let mut log = lock(self.work.log);
@@ -413,7 +426,7 @@ impl Running<'_> {
         if outcome == Outcome::Failure && this.prepared.ignores_failure && !has_used_up_time {
             outcome = Outcome::IgnoredFailure;
         }
-        Ok((outcome, left))
+        Ok((outcome, code, left))
     }
 
     /// What the log says about a program that didn't end well. `own` is when

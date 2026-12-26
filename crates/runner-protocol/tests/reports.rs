@@ -113,6 +113,7 @@ proptest! {
                         started_ms: 0,
                         took_ms: at_ms,
                         outcome: Outcome::Success,
+                        exit_code: None,
                     };
                     let running = StepState::Running { started_ms: at_ms };
                     finished_after[step as usize] = log.len() as u64;
