@@ -1,0 +1,17 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ run.row.name }} · Run {{ run.row.number }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/runs", "CI runs") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row"><h1><bdi>{{ run.row.name }}</bdi> <span class="text-secondary">#{{ run.row.number }}</span></h1></div>
+  {%- if let Some(s) = run.row.subject %}
+  <p><bdi>{{ s }}</bdi></p>
+  {%- endif %}
+  <p class="page-head-meta"><span>{{ run.row.event }}{% if let Some(w) = run.row.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} on <code>{% call c::path(run.row.ref_name) %}{% endcall %}</code> at {% call c::hash(run.row.commit, base ~ "/commit/" ~ run.row.commit) %}{% endcall %}, {% call c::time(run.row.created) %}{% endcall %} · <a href="{{ base }}/blob/{{ run.row.commit }}/{{ path }}"><code>{% call c::path(path) %}{% endcall %}</code></a></span></p>
+</header>
+{% include "repo/run_live.html" %}
+</div>
+{% endblock %}

@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test, toast, USERS } from "../fixtures";
 
 /** Every page of the design catalog. */
-const CATALOG = ["", "/foundations", "/frame", "/layout", "/messages", "/forms", "/disclosure", "/lists", "/people", "/controls", "/review", "/code"].map(
+const CATALOG = ["", "/foundations", "/frame", "/layout", "/messages", "/forms", "/disclosure", "/lists", "/people", "/controls", "/review", "/code", "/ci"].map(
   (p) => `/-/design${p}`,
 );
 

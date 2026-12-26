@@ -7,6 +7,9 @@
 {%- if header.merge_requests %}
 {%- call m::side_item(ctx, base ~ "/merge-requests", "git-pull-request", "Merge requests", header.area() == "merge-requests", "m") %}{% endcall %}
 {%- endif %}
+{%- if header.runs %}
+{%- call m::side_item(ctx, base ~ "/runs", "activity", "CI runs", header.area() == "runs") %}{% endcall %}
+{%- endif %}
 {%- if header.can_admin %}
 {%- call m::side_item(ctx, base ~ "/settings/general", "settings", "Settings", header.area() == "settings") %}{% endcall %}
 {%- endif %}

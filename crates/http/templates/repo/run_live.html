@@ -1,0 +1,44 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{%- import "components/messages.html" as msg -%}
+{%- import "components/people.html" as p -%}
+{#- A run's state and its jobs, each with a bar for when it waited and
+    ran. While the run goes on, this part asks for itself again. -#}
+<div id="run-live" class="stack-groups"
+  {%- if !run.is_over %} hx-get="{{ run.href }}" hx-trigger="load delay:3s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+<div class="cluster run-summary">
+  <span class="status-line status-inline tone-{{ run.row.state.tone }}" role="status">{% call m::icon(ctx, run.row.state.icon) %}{% endcall %}<strong>{{ run.row.state.word }}</strong></span>
+  {%- if !run.row.took.is_empty() %}<span class="text-secondary">{{ run.row.took }}</span>{% endif %}
+  {%- if run.can_approve %}
+  <form method="post" action="{{ run.href }}/approve"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-primary">Approve and run</button></form>
+  {%- endif %}
+  {%- if run.can_cancel %}
+  <form method="post" action="{{ run.href }}/cancel"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button">Cancel run</button></form>
+  {%- else if run.is_stopping %}<span class="text-secondary">Stopping…</span>
+  {%- endif %}
+</div>
+{%- if run.can_approve %}
+{%- call msg::notice() %}<p>Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.</p>{% endcall %}
+{%- endif %}
+{%- if let Some((by, at)) = run.approved %}
+<p class="text-secondary">Approved {% if let Some(w) = by %}by {% call p::who(ctx, w, false) %}{% endcall %}{% else %}by the repository's settings{% endif %}, {% call c::time(at) %}{% endcall %}</p>
+{%- endif %}
+{%- if let Some(e) = run.error %}
+{%- call msg::notice("warning") %}<p>{{ e }}</p>{% endcall %}
+{%- endif %}
+{%- if !run.jobs.is_empty() %}
+<section class="section" aria-labelledby="jobs-title">
+<h2 id="jobs-title">{{ run.jobs.len() }} job{% if run.jobs.len() != 1 %}s{% endif %}</h2>
+<ul class="run-rows">
+{%- for j in run.jobs %}
+  <li class="run-row tone-{{ j.state.tone }}">
+    <span class="run-state" data-tip="{{ j.state.word }}">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span>
+    <span class="run-name">{% if let Some(h) = j.href %}<a href="{{ h }}"><bdi>{{ j.name }}</bdi></a>{% else %}<bdi>{{ j.name }}</bdi>{% endif %}{% if !j.reason.is_empty() %}<span class="item-meta text-secondary">{{ j.reason }}</span>{% endif %}</span>
+    {%- if let Some(b) = j.bar %}{% include "repo/run_bar.html" %}{% endif %}
+    <span class="run-took text-secondary">{{ j.took }}</span>
+  </li>
+{%- endfor %}
+</ul>
+</section>
+{%- endif %}
+</div>

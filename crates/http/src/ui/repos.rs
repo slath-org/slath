@@ -93,8 +93,11 @@ pub struct RepoHeader {
     pub issues: bool,
     /// The repository has merge requests.
     pub merge_requests: bool,
+    /// The repository had CI runs.
+    pub runs: bool,
     /// The page's section: `code` (files), `commits`, `branches`, `tags`,
-    /// `forks`, `fork`, `projects`, `push`, `issues`, `merge-requests`, or `settings`.
+    /// `forks`, `fork`, `projects`, `push`, `issues`, `merge-requests`, `runs`, or
+    /// `settings`.
     pub tab: &'static str,
     /// The viewer's subscription (`watching`, `ignoring`, `default`), shown
     /// to signed-in viewers on every repository page.
@@ -171,11 +174,11 @@ pub struct ImportView {
 
 impl RepoHeader {
     /// The side menu's area the page belongs to: `code`, `issues`,
-    /// `merge-requests`, or `settings`.
+    /// `merge-requests`, `runs`, or `settings`.
     #[must_use]
     pub fn area(&self) -> &'static str {
         match self.tab {
-            "issues" | "merge-requests" | "settings" => self.tab,
+            "issues" | "merge-requests" | "runs" | "settings" => self.tab,
             _ => "code",
         }
     }
@@ -220,6 +223,7 @@ impl RepoHeader {
             can_admin: a.can(subject, Action::RepoSettings),
             issues: a.repo.issues_enabled,
             merge_requests: false,
+            runs: false,
             tab,
             watch: None,
             starred: None,
@@ -244,6 +248,7 @@ impl RepoHeader {
     ) -> Self {
         let mut header = Self::new(a, subject, tab);
         header.merge_requests = state.services.mrs_enabled(a).await;
+        header.runs = state.services.has_ci_runs(a).await;
         if header.area() == "code" {
             header.projects = state.services.repo_has_projects(a).await;
             header.tool = tool_choice(state, subject).await.unwrap_or_default();

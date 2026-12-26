@@ -1,0 +1,6 @@
+{#- When something waited (thin) and ran (full), on the time of the whole.
+    The words beside it say how long, so screen readers skip it. -#}
+<svg class="run-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  {%- if b.wait < b.start %}<rect class="run-bar-wait" x="{{ b.wait }}" y="1.5" width="{{ b.start - b.wait }}" height="1"></rect>{% endif -%}
+  {%- if b.width > 0.0 %}<rect class="tone-{{ b.tone }}" x="{{ b.start }}" y="0" width="{{ b.width }}" height="4"></rect>{% endif -%}
+</svg>

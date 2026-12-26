@@ -1,0 +1,484 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! CI runs: the list of a repository, and a run with its jobs. What isn't
+//! over yet reloads itself in place. For a job, see `ci_jobs`.
+
+use std::collections::HashMap;
+
+use askama::Template;
+use axum::extract::{Path, Query, State};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::{Form, Router};
+use serde::Deserialize;
+use slath_core::authz::{Action, Subject, UserKind};
+use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_service::ci_run_access::{RUN_STATES, RunDetails, RunQuery, task_id};
+use slath_service::repos::RepoAccess;
+use time::OffsetDateTime;
+
+use super::repos::RepoHeader;
+use super::{HxRequest, PageCtx, Time, Who, render, render_hx};
+use crate::AppState;
+use crate::auth::{MaybeSession, RequireSession};
+use crate::error::AppError;
+use crate::routes::{Access, RouteExt};
+
+/// The area of the side menu.
+pub(super) const TAB: &str = "runs";
+const PER_PAGE: usize = 30;
+
+/// A state as pages show it: never by its color alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct StateView {
+    pub tone: &'static str,
+    pub icon: &'static str,
+    pub word: &'static str,
+}
+
+pub(super) fn state_view(state: &str) -> StateView {
+    let (tone, icon, word) = match state {
+        "success" => ("done", "circle-check", "Succeeded"),
+        "failure" => ("blocking", "circle-x", "Failed"),
+        "error" => ("blocking", "triangle-alert", "Couldn't run"),
+        "ignored_failure" => ("unknown", "triangle-alert", "Failed, but doesn't count"),
+        "cancelled" => ("unknown", "x", "Cancelled"),
+        "skipped" => ("unknown", "circle-dashed", "Skipped"),
+        "running" => ("waiting", "activity", "Running"),
+        "awaiting_approval" => ("waiting", "user-search", "Waiting for approval"),
+        "queued" => ("waiting", "clock", "Waiting for a runner"),
+        "blocked" => ("waiting", "clock", "Waiting for other jobs"),
+        _ => ("waiting", "clock", "Waiting"),
+    };
+    StateView { tone, icon, word }
+}
+
+/// How long something took, or has been running.
+pub(super) fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
+    let Some(from) = from else {
+        return String::new();
+    };
+    let seconds = (to - from).whole_seconds().max(0);
+    match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
+        (0, 0, s) => format!("{s} s"),
+        (0, m, s) => format!("{m} min {s} s"),
+        (h, m, _) => format!("{h} h {m} min"),
+    }
+}
+
+/// When something ran, as a bar on the time of the whole; in percent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Bar {
+    pub tone: &'static str,
+    /// Where it began to wait, if it did.
+    pub wait: f64,
+    pub start: f64,
+    pub width: f64,
+}
+
+/// A bar for what waited from the first time on and ran between the others.
+pub(super) fn bar(
+    (whole_start, whole_end): (OffsetDateTime, OffsetDateTime),
+    (queued, started, ended): (OffsetDateTime, Option<OffsetDateTime>, OffsetDateTime),
+    tone: &'static str,
+) -> Bar {
+    let whole = (whole_end - whole_start).as_seconds_f64().max(0.001);
+    let at = |time: OffsetDateTime| {
+        let part = (time - whole_start).as_seconds_f64() / whole * 100.0;
+        (part.clamp(0.0, 100.0) * 100.0).round() / 100.0
+    };
+    let end = at(ended);
+    let start = started.map_or(end, at);
+    // What was short is still seen.
+    let width = if started.is_some() {
+        (end - start).max(0.5)
+    } else {
+        0.0
+    };
+    Bar {
+        tone,
+        wait: at(queued).min(start),
+        start: start.min(100.0 - width),
+        width,
+    }
+}
+
+struct RunRow {
+    number: i32,
+    /// What its commit is about, if that's known.
+    subject: Option<String>,
+    name: String,
+    state: StateView,
+    /// `None` if nobody started it.
+    actor: Option<Who>,
+    event: &'static str,
+    ref_name: String,
+    commit: String,
+    created: Time,
+    took: String,
+}
+
+fn event_words(event: &str) -> &'static str {
+    match event {
+        "push" => "Push",
+        "pull_request" => "Merge request",
+        "workflow_dispatch" => "Started by hand",
+        "schedule" => "Schedule",
+        _ => "Event",
+    }
+}
+
+/// The short name of a branch or tag, or a merge request as `!7`.
+fn short_ref(name: &[u8]) -> String {
+    let name = String::from_utf8_lossy(name);
+    let request = name.strip_prefix("refs/merge-requests/");
+    if let Some((number, _)) = request.and_then(|rest| rest.split_once('/')) {
+        return format!("!{number}");
+    }
+    let short = ["refs/heads/", "refs/tags/"]
+        .iter()
+        .find_map(|start| name.strip_prefix(start));
+    short.unwrap_or(&name).to_owned()
+}
+
+impl RunRow {
+    fn new(run: RunInfo, subjects: &HashMap<String, String>) -> Self {
+        let end = run.finished_at.unwrap_or_else(OffsetDateTime::now_utc);
+        Self {
+            number: run.number,
+            state: state_view(&run.state),
+            actor: match (run.event.as_str(), run.actor) {
+                (_, Some(name)) => Some(Who::Account(name)),
+                ("schedule", None) => None,
+                (_, None) => Some(Who::Deleted),
+            },
+            event: event_words(&run.event),
+            ref_name: short_ref(&run.ref_name),
+            subject: subjects
+                .get(&run.commit_oid)
+                .filter(|s| !s.is_empty())
+                .cloned(),
+            commit: run.commit_oid,
+            created: run.created_at.into(),
+            took: duration(run.started_at, end),
+            name: run.workflow_name,
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "repo/runs.html")]
+struct RunsPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    runs: Vec<RunRow>,
+    /// The chosen state, or empty for all.
+    state: String,
+    /// The states to choose from, with their words.
+    states: Vec<(&'static str, &'static str)>,
+    next: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct RunsQuery {
+    #[serde(default)]
+    state: String,
+    page: Option<usize>,
+}
+
+async fn runs(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    Path((ns, repo)): Path<(String, String)>,
+    Query(q): Query<RunsQuery>,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let services = &state.services;
+    let a = services
+        .repo_access(&subject, &ns, &repo, Action::RepoRead)
+        .await?;
+    // An unknown state is none, as in the other lists.
+    let chosen = RUN_STATES.into_iter().find(|state| *state == q.state);
+    let query = RunQuery {
+        state: chosen.map(str::to_owned),
+        ..RunQuery::default()
+    };
+    let page = q.page.unwrap_or(1).clamp(1, 10_000);
+    let part = ((page - 1) * PER_PAGE, PER_PAGE);
+    let (runs, more) = services
+        .ci_runs(&subject, (&ns, &repo), &query, part)
+        .await?;
+    let chosen = chosen.unwrap_or_default();
+    let subjects = services.run_subjects(&a, &runs).await;
+    let rows = runs.into_iter().map(|run| RunRow::new(run, &subjects));
+    Ok(render(&RunsPage {
+        header: RepoHeader::load(&state, &a, &subject, TAB).await,
+        runs: rows.collect(),
+        next: more.then(|| format!("?state={chosen}&page={}", page + 1)),
+        states: RUN_STATES
+            .map(|state| (state, state_view(state).word))
+            .into(),
+        state: chosen.to_owned(),
+        ctx,
+    }))
+}
+
+struct JobRow {
+    name: String,
+    /// Its page; a job that hasn't been given to runners has none.
+    href: Option<String>,
+    state: StateView,
+    /// Why it's in this state, if that isn't clear.
+    reason: String,
+    took: String,
+    bar: Option<Bar>,
+}
+
+/// What of a run changes while it goes on.
+#[derive(Template)]
+#[template(path = "repo/run_live.html")]
+struct RunLive<'a> {
+    ctx: &'a PageCtx,
+    run: &'a RunView,
+}
+
+struct RunView {
+    href: String,
+    row: RunRow,
+    jobs: Vec<JobRow>,
+    is_over: bool,
+    error: Option<String>,
+    /// Someone asked it to stop, and it hasn't yet.
+    is_stopping: bool,
+    can_cancel: bool,
+    can_approve: bool,
+    approved: Option<(Option<Who>, Time)>,
+}
+
+#[derive(Template)]
+#[template(path = "repo/run.html")]
+struct RunPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    run: RunView,
+    path: String,
+}
+
+pub(super) fn run_href(a: &RepoAccess, number: i32) -> String {
+    format!("/{}/{}/runs/{number}", a.repo.namespace, a.repo.name)
+}
+
+/// The jobs of a run on its time: one row for each that runners get, and
+/// one for each that isn't so far.
+fn job_rows(jobs: Vec<(JobInfo, Vec<TaskInfo>)>, run: &RunInfo, href: &str) -> Vec<JobRow> {
+    let now = OffsetDateTime::now_utc();
+    let whole = (run.created_at, run.finished_at.unwrap_or(now));
+    let mut rows = Vec::new();
+    for (job, tasks) in jobs {
+        if tasks.is_empty() {
+            let state = job.outcome.as_deref().unwrap_or("blocked");
+            let needs = if job.needs.is_empty() || job.outcome.is_some() {
+                String::new()
+            } else {
+                format!("Needs {}", job.needs.join(", "))
+            };
+            rows.push(JobRow {
+                name: job.key,
+                href: None,
+                state: state_view(state),
+                reason: job.error.unwrap_or(needs),
+                took: String::new(),
+                bar: None,
+            });
+            continue;
+        }
+        for task in tasks {
+            let state = state_view(&task.state);
+            let end = task.finished_at.unwrap_or(now);
+            rows.push(JobRow {
+                href: Some(format!("{href}/jobs/{}", task_id(&task))),
+                state,
+                took: duration(task.started_at, end),
+                bar: Some(bar(
+                    whole,
+                    (task.queued_at, task.started_at, end),
+                    state.tone,
+                )),
+                reason: task.message.unwrap_or_default(),
+                name: task.name,
+            });
+        }
+    }
+    rows
+}
+
+fn run_view(
+    a: &RepoAccess,
+    subject: &Subject,
+    details: RunDetails,
+    subjects: &HashMap<String, String>,
+) -> RunView {
+    let RunDetails { run, jobs } = details;
+    let href = run_href(a, run.number);
+    let is_over = run.finished_at.is_some();
+    let is_person = matches!(
+        subject,
+        Subject::User {
+            kind: UserKind::Human,
+            ..
+        }
+    );
+    RunView {
+        jobs: job_rows(jobs, &run, &href),
+        is_over,
+        error: run.error.clone(),
+        is_stopping: !is_over && run.cancel_requested_at.is_some(),
+        can_cancel: !is_over
+            && run.cancel_requested_at.is_none()
+            && a.can(subject, Action::CiCancel),
+        can_approve: run.state == "awaiting_approval"
+            && is_person
+            && a.can(subject, Action::CiApproveExternalRun),
+        approved: run.approved_at.map(|at| {
+            let by = run.approved_by.clone().map(Who::Account);
+            (by, at.into())
+        }),
+        row: RunRow::new(run, subjects),
+        href,
+    }
+}
+
+async fn run(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    hx: HxRequest,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+) -> Result<Response, AppError> {
+    let subject = session.subject();
+    let services = &state.services;
+    let a = services
+        .repo_access(&subject, &ns, &repo, Action::RepoRead)
+        .await?;
+    let details = services.ci_run(&subject, (&ns, &repo), number).await?;
+    let path = details.run.workflow_path.clone();
+    // The part that changes doesn't show the commit.
+    let subjects = match hx.partial {
+        true => HashMap::new(),
+        false => {
+            services
+                .run_subjects(&a, std::slice::from_ref(&details.run))
+                .await
+        }
+    };
+    let run = run_view(&a, &subject, details, &subjects);
+    if hx.partial {
+        let live = RunLive {
+            ctx: &ctx,
+            run: &run,
+        };
+        return Ok(render_hx(hx, &live, &live));
+    }
+    Ok(render(&RunPage {
+        header: RepoHeader::load(&state, &a, &subject, TAB).await,
+        run,
+        path,
+        ctx,
+    }))
+}
+
+/// A form without fields of its own.
+#[derive(Deserialize)]
+struct Pressed {}
+
+async fn cancel(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Form(Pressed {}): Form<Pressed>,
+) -> Result<Response, AppError> {
+    let services = &state.services;
+    services
+        .cancel_ci_run(&s.subject, (&ns, &repo), number)
+        .await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
+}
+
+async fn approve(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Form(Pressed {}): Form<Pressed>,
+) -> Result<Response, AppError> {
+    let services = &state.services;
+    services
+        .approve_ci_run(&s.subject, (&ns, &repo), number)
+        .await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
+}
+
+pub fn router() -> Router<AppState> {
+    use axum::routing::{get, post};
+    Router::new()
+        .route_as("/{ns}/{repo}/runs", Access::Resource, get(runs))
+        .route_as("/{ns}/{repo}/runs/{number}", Access::Resource, get(run))
+        .route_as(
+            "/{ns}/{repo}/runs/{number}/cancel",
+            Access::Resource,
+            post(cancel),
+        )
+        .route_as(
+            "/{ns}/{repo}/runs/{number}/approve",
+            Access::Resource,
+            post(approve),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+
+    #[test]
+    fn bars_stand_on_the_time_of_the_whole() {
+        let at = |second: i64| datetime!(2026-12-26 10:00 UTC) + time::Duration::seconds(second);
+        let whole = (at(0), at(100));
+        let seen = |queued, started: Option<i64>, ended| {
+            let bar = bar(whole, (at(queued), started.map(at), at(ended)), "done");
+            (bar.wait, bar.start, bar.width)
+        };
+        assert_eq!(seen(10, Some(20), 50), (10.0, 20.0, 30.0));
+        // One that only waits has no part that ran.
+        assert_eq!(seen(10, None, 100), (10.0, 100.0, 0.0));
+        // Too short to be seen, also at the end.
+        assert_eq!(seen(0, Some(0), 0), (0.0, 0.0, 0.5));
+        assert_eq!(seen(0, Some(100), 100), (0.0, 99.5, 0.5));
+        // A whole without a length doesn't divide by zero.
+        let none = bar((at(0), at(0)), (at(0), Some(at(0)), at(0)), "done");
+        assert!(none.start.is_finite() && none.width.is_finite());
+    }
+
+    #[test]
+    fn durations_are_short() {
+        let end = datetime!(2026-12-26 10:00 UTC);
+        let seen = |seconds| duration(Some(end - time::Duration::seconds(seconds)), end);
+        assert_eq!(seen(0), "0 s");
+        assert_eq!(seen(61), "1 min 1 s");
+        assert_eq!(seen(3 * 3600 + 125), "3 h 2 min");
+        assert_eq!(seen(-5), "0 s");
+        assert_eq!(duration(None, end), "");
+    }
+
+    #[test]
+    fn refs_have_short_names() {
+        for (name, short) in [
+            ("refs/heads/a/b", "a/b"),
+            ("refs/tags/v1", "v1"),
+            ("refs/merge-requests/7/head", "!7"),
+            ("refs/other", "refs/other"),
+        ] {
+            assert_eq!(short_ref(name.as_bytes()), short);
+        }
+    }
+}

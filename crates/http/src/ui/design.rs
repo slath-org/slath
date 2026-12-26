@@ -162,6 +162,13 @@ struct ListsFamily {
     demo_bar: super::projects::ReadinessBar,
 }
 
+/// The CI family: the rows of a run, and logs.
+#[derive(Template)]
+#[template(path = "design/ci.html")]
+struct CiFamily {
+    ctx: PageCtx,
+}
+
 /// The people family: avatars, account names, Git identities.
 #[derive(Template)]
 #[template(path = "design/people.html")]
@@ -264,6 +271,7 @@ async fn family(
                 },
             ),
         })),
+        "ci" => Ok(render(&CiFamily { ctx })),
         "controls" => {
             let now = time::OffsetDateTime::now_utc();
             Ok(render(&ControlsFamily {

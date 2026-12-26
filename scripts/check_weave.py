@@ -81,6 +81,7 @@ ENTRY_MARKERS = {
     "rows": r"item-list", "groups": r"item-group-heading", "table": r"table-records", "facts": r'class="facts"', "pager": r"l::pager\(",
     "more": r"l::more\(", "readiness-bar": r"m::readiness_bar\(", "path-line": r"m::path_line\(", "role-ladder": r"m::role_ladder\(",
     "filter-bar": r'class="cluster filter-bar"',
+    "run-rows": r'class="run-rows"',
     "account": r"p::account\(", "avatar-upload": r"p::avatar_upload\(", "git-identity": r"p::git_identity\(", "avatar-group": r"p::avatar_group\(",
     "links": r"c::external\(", "tooltip": r"data-tip=", "time": r"c::time\(", "hash": r"c::hash\(",
     "cut": r"c::cut\(", "popover": r"c::popover\(", "password": r'type="password"', "count": r"maxlength=",
