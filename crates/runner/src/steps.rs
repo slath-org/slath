@@ -49,6 +49,18 @@ impl Stop {
         self.dropped.store(true, Ordering::Relaxed);
         self.cancel();
     }
+
+    pub fn is_given_up(&self) -> bool {
+        self.dropped.load(Ordering::Relaxed)
+    }
+
+    /// For what comes before the first step.
+    pub fn until(&self, deadline: Instant) -> Until<'_> {
+        Until {
+            deadline,
+            cancelled: &self.cancelled,
+        }
+    }
 }
 
 /// What a job learns about the runner.

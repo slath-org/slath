@@ -1,0 +1,351 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: Apache-2.0
+//! One job from start to finish: its container and services or its
+//! directory, its steps, and that nothing of it is left.
+
+use std::collections::BTreeMap;
+use std::io::{self, Read};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use slath_runner_protocol::report::{End, JobResult};
+use slath_runner_protocol::{Container, Task};
+use slath_workflow::expr::Object;
+
+use crate::engine::{self, Engine, INSIDE, Limits};
+use crate::place::{self, Place};
+use crate::state::{Files, JobState};
+use crate::steps::{Machine, Ports, SharedLog, Stop, Work, lock};
+
+/// What a job on this machine sees of its environment.
+const KEPT: [&str; 6] = ["PATH", "LANG", "LC_ALL", "TZ", "USER", "LOGNAME"];
+
+/// Where jobs run.
+#[derive(Debug, Clone)]
+pub enum Way {
+    /// Each in containers of its own.
+    Containers {
+        engine: Engine,
+        limits: Limits,
+        /// From [`engine::stage`].
+        files: PathBuf,
+        /// For jobs that name none.
+        image: String,
+    },
+    /// On this machine, each in a directory of its own in here.
+    Host { directory: PathBuf, helper: PathBuf },
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error("{0}")]
+    Engine(#[from] engine::Error),
+    #[error("{0}")]
+    Place(#[from] place::Error),
+    #[error("{0}")]
+    Io(#[from] io::Error),
+    #[error("{0}")]
+    Said(String),
+}
+
+impl Way {
+    /// Removes what a runner that was killed has left.
+    pub fn clean(&self) -> Result<(), String> {
+        match self {
+            Self::Containers { engine, .. } => engine.remove_leftovers().map_err(|e| e.to_string()),
+            Self::Host { directory, .. } => {
+                remove(directory).map_err(|e| format!("{}: {e}", directory.display()))
+            }
+        }
+    }
+}
+
+/// Runs a job. Whatever happens, it has an end, and nothing of it is left.
+pub fn run(task: &Task, way: &Way, machine: &Machine, log: &SharedLog, stop: &Stop) -> End {
+    let time = Duration::from_secs(task.limits.seconds);
+    let now = Instant::now();
+    let one = One {
+        task,
+        machine,
+        log,
+        stop,
+        // A limit that is too far away for the clock is none.
+        deadline: now
+            .checked_add(time)
+            .unwrap_or(now + Duration::from_secs(86_400)),
+    };
+    let result = match way {
+        Way::Containers {
+            engine,
+            limits,
+            files,
+            image,
+        } => {
+            let result = one.in_containers(engine, limits, files, image);
+            if let Err(e) = engine.remove(&task.id) {
+                tracing::warn!(task = task.id, "can't remove the job's containers: {e}");
+            }
+            result
+        }
+        Way::Host { directory, helper } => one.on_host(&directory.join(&task.id), helper),
+    };
+    result.unwrap_or_else(|e| {
+        let result = match e {
+            Error::Engine(engine::Error::Cancelled) => JobResult::Cancelled,
+            _ => JobResult::Error,
+        };
+        End {
+            result,
+            message: (result == JobResult::Error).then(|| e.to_string()),
+            outputs: BTreeMap::new(),
+        }
+    })
+}
+
+struct One<'a> {
+    task: &'a Task,
+    machine: &'a Machine,
+    log: &'a SharedLog,
+    stop: &'a Stop,
+    deadline: Instant,
+}
+
+impl One<'_> {
+    fn in_containers(
+        &self,
+        engine: &Engine,
+        limits: &Limits,
+        files: &Path,
+        image: &str,
+    ) -> Result<End, Error> {
+        let (id, job) = (&self.task.id, &self.task.job);
+        let container = job.container.clone().unwrap_or_else(|| Container {
+            image: image.to_owned(),
+            env: Vec::new(),
+        });
+        engine.create_network(id)?;
+        self.pull(engine, &container.image)?;
+        // What the variables of services are computed from.
+        let state = JobState::new(self.task, Object::default(), "", NoFiles);
+        let state = state.map_err(Error::Said)?;
+        let mut addresses = Vec::new();
+        for service in &job.services {
+            self.pull(engine, &service.image)?;
+            let env = state.container_env(&service.env);
+            let env = env.map_err(|e| Error::Said(format!("service `{}`: {e}", service.name)))?;
+            let address = engine.start_service(id, service, &env, limits)?;
+            addresses.push(address);
+        }
+        let name = engine.create_job(id, &container, limits, files)?;
+        let mut client = engine.start_job(&name)?;
+        // It says why a container can't start.
+        let errors = client.stderr.take();
+        let errors = thread::spawn(move || {
+            let mut text = String::new();
+            let _ = errors.map(|errors| errors.take(64 * 1024).read_to_string(&mut text));
+            text
+        });
+        let result = self
+            .place(&mut client)
+            .map_err(Error::from)
+            .and_then(|place| {
+                let ports = self.services(engine, &place, &addresses)?;
+                self.work(&place, INSIDE.to_owned(), ports)
+            });
+        if let Err(Error::Place(place::Error::Gone)) = &result {
+            let _ = client.kill();
+            let _ = client.wait();
+            let errors = errors.join().unwrap_or_default();
+            let why = errors.lines().rev().find(|line| !line.trim().is_empty());
+            let why = why.unwrap_or("it may have used too much memory");
+            return Err(Error::Said(format!("the job's container has ended: {why}")));
+        }
+        end(&mut client);
+        result
+    }
+
+    fn pull(&self, engine: &Engine, image: &str) -> Result<(), Error> {
+        let start = Instant::now();
+        let is_new = engine.pull(image, self.stop.until(self.deadline));
+        if is_new.map_err(|e| match e {
+            engine::Error::Cancelled => Error::Engine(e),
+            e => Error::Said(format!("the image `{image}` can't be fetched: {e}")),
+        })? {
+            let took = start.elapsed().as_secs();
+            lock(self.log).say(&format!("Fetched the image {image} in {took} s"));
+        }
+        Ok(())
+    }
+
+    /// Waits until the services are ready, and makes their ports available
+    /// at `localhost`.
+    fn services(
+        &self,
+        engine: &Engine,
+        place: &Place,
+        addresses: &[String],
+    ) -> Result<Ports, Error> {
+        let mut all = Vec::new();
+        for (service, address) in self.task.job.services.iter().zip(addresses) {
+            if let Some(health) = &service.health {
+                let until = self.stop.until(self.deadline);
+                let ready = engine.wait_for(&self.task.id, service, health, until);
+                if let Err(e) = ready {
+                    // What it printed is the best hint.
+                    let mut log = lock(self.log);
+                    let said = engine.log_of(&self.task.id, service).unwrap_or_default();
+                    for line in said.lines() {
+                        log.say(&format!("{}: {line}", service.name));
+                    }
+                    return Err(e.into());
+                }
+            }
+            let mut ports = Vec::new();
+            for port in &service.ports {
+                if port.udp {
+                    let why = format!("service `{}`: UDP ports aren't supported yet", service.name);
+                    return Err(Error::Said(why));
+                }
+                let to = format!("{address}:{}", port.inside).parse();
+                let to = to.map_err(|_| {
+                    Error::Said(format!("the service `{}` has ended", service.name))
+                })?;
+                ports.push((port.inside, place.forward(port.published, to)?));
+            }
+            all.push((service.name.clone(), ports));
+        }
+        Ok(all)
+    }
+
+    fn on_host(&self, directory: &Path, helper: &Path) -> Result<End, Error> {
+        let job = &self.task.job;
+        if job.container.is_some() || !job.services.is_empty() {
+            let why = "this runner works without containers, so it can't run a job with \
+                `container` or `services`";
+            return Err(Error::Said(why.to_owned()));
+        }
+        let mut private = std::fs::DirBuilder::new();
+        private.recursive(true).mode(0o700);
+        for name in ["work", "temp", "home"] {
+            private.create(directory.join(name))?;
+        }
+        let root = directory
+            .to_str()
+            .ok_or_else(|| Error::Said("the state directory isn't UTF-8".to_owned()))?;
+        let mut command = Command::new(helper);
+        command.arg("inside").env_clear().current_dir(directory);
+        command.envs(
+            KEPT.iter()
+                .filter_map(|name| Some((name, std::env::var_os(name)?))),
+        );
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut client = command.spawn()?;
+        let result = self
+            .place(&mut client)
+            .map_err(Error::from)
+            .and_then(|place| self.work(&place, root.to_owned(), Vec::new()));
+        // Without its input, the helper ends everything that still runs.
+        end(&mut client);
+        if let Err(e) = remove(directory) {
+            tracing::warn!(task = self.task.id, "can't remove the job's directory: {e}");
+        }
+        result
+    }
+
+    fn place(&self, client: &mut Child) -> Result<Place, place::Error> {
+        let (Some(orders), Some(answers)) = (client.stdin.take(), client.stdout.take()) else {
+            return Err(place::Error::Gone);
+        };
+        let log = self.log.clone();
+        Place::new(orders, answers, move |line| lock(&log).printed(line))
+    }
+
+    fn work(&self, place: &Place, root: String, services: Ports) -> Result<End, Error> {
+        let work = Work {
+            task: self.task,
+            place,
+            log: self.log,
+            machine: self.machine,
+            services,
+            root,
+            stop: self.stop,
+            deadline: self.deadline,
+        };
+        Ok(work.run()?)
+    }
+}
+
+/// Waits for a helper whose input has ended, but not forever.
+fn end(client: &mut Child) {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(20) {
+        if !matches!(client.try_wait(), Ok(None)) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let _ = client.kill();
+    let _ = client.wait();
+}
+
+/// Removes a directory if it's there, also one in which a job has taken
+/// away the right to change something, as some tools do.
+fn remove(directory: &Path) -> io::Result<()> {
+    let missing = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
+    match std::fs::remove_dir_all(directory) {
+        Err(e) if missing(&e) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            make_writable(directory)?;
+            std::fs::remove_dir_all(directory)
+        }
+        result => result,
+    }
+}
+
+fn make_writable(directory: &Path) -> io::Result<()> {
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))?;
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        // Not through a link: that could lead out of the directory.
+        if entry.file_type()?.is_dir() {
+            make_writable(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Services start before there are any files.
+struct NoFiles;
+
+impl Files for NoFiles {
+    fn hash(&self, _: &[String]) -> Result<String, String> {
+        Err("`hashFiles` can only be used in steps".to_owned())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conf_ci_04_a_directory_without_rights_is_removed() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("kept"), "").unwrap();
+        let directory = tempfile::tempdir().unwrap().keep();
+        let inner = directory.join("a/b");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("c"), "").unwrap();
+        std::os::unix::fs::symlink(outside.path(), directory.join("a/link")).unwrap();
+        for path in [&inner, &directory.join("a")] {
+            let locked = std::fs::Permissions::from_mode(0o500);
+            std::fs::set_permissions(path, locked).unwrap();
+        }
+        remove(&directory).unwrap();
+        assert!(!directory.exists() && outside.path().join("kept").exists());
+        remove(&directory).unwrap();
+    }
+}

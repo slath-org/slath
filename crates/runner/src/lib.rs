@@ -9,6 +9,7 @@ pub mod engine;
 pub mod env_file;
 pub mod hash;
 pub mod inside;
+pub mod job;
 pub mod log;
 pub mod mask;
 pub mod place;

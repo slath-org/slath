@@ -9,11 +9,17 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde_json::{Value, json};
 use slath_runner_lib::engine::{Engine, Kind, Limits, Until, stage};
+use slath_runner_lib::job::{self, Way};
+use slath_runner_lib::log::Log;
+use slath_runner_lib::steps::{Machine, Stop};
 use slath_runner_lib::wire::{Order, Said, receive, send};
-use slath_runner_protocol::{Container, Health, Service};
+use slath_runner_protocol::report::{End, JobResult};
+use slath_runner_protocol::{Container, Health, Service, Task};
 use tempfile::TempDir;
 
 const SHELL: &str = "docker.io/library/busybox:1.37\
@@ -93,6 +99,37 @@ impl Runner {
         };
         assert!(matches!(job.answer(), Said::Ready { .. }));
         job
+    }
+
+    /// Runs a whole job; returns its end and its log.
+    fn run(&self, job: Value) -> (End, Vec<String>) {
+        let task: Task = serde_json::from_value(json!({
+            "id": format!("w{}", std::process::id()), "trust": "external", "token": "x",
+            "secrets": {"KEY": "a-long-secret"}, "contexts": {}, "job": job,
+            "limits": {"seconds": 120, "log_bytes": 1_000_000, "output_bytes": 1000,
+                "report_bytes": 1_000_000},
+        }))
+        .unwrap();
+        let helper = PathBuf::from(std::env::var_os("SLATH_RUNNER_BIN").unwrap());
+        let way = Way::Containers {
+            engine: self.engine.clone(),
+            limits: Limits {
+                may_change_users: true,
+                ..LIMITS
+            },
+            files: stage(self.directory.path(), &helper).unwrap(),
+            image: SHELL.to_owned(),
+        };
+        let machine = Machine {
+            name: "here".to_owned(),
+            os: "Linux",
+            arch: "X64",
+        };
+        let log = Arc::new(Mutex::new(Log::new(&task)));
+        let end = job::run(&task, &way, &machine, &log, &Stop::default());
+        let rows = log.lock().unwrap().report().rows;
+        assert_eq!(self.left(&format!("slath-{}", task.id)), "");
+        (end, rows.into_iter().map(|row| row.text).collect())
     }
 
     fn says(&self, arguments: &[&str]) -> String {
@@ -243,6 +280,44 @@ fn has_services(kind: Kind) {
     assert!(error.contains("`gone` has ended"), "{error}");
 }
 
+/// Whole jobs, and what they say if one can't start.
+fn runs_jobs(kind: Kind) {
+    let runner = Runner::new(kind);
+    let run = |script: &str| json!({"action": {"run": {"script": script}}});
+    let ask = |at: &str| {
+        let words = "printf 'AUTH a-long-secret\\r\\nPING\\r\\n'";
+        format!("{words} | nc -w 2 {at} 6379 | tr -d '\\r'")
+    };
+    let options = "--requirepass ${{ secrets.KEY }}";
+    let mut shown = run("echo $KEY");
+    shown["env"] = json!([{"name": "KEY", "value": "${{ secrets.KEY }}"}]);
+    let (end, log) = runner.run(json!({
+        "id": "a", "name": "a",
+        "steps": [run(&ask("cache")), run(&ask("localhost")), shown],
+        "services": [{
+            "name": "cache", "image": DATABASE, "ports": [{"published": 6379, "inside": 6379}],
+            "env": [{"name": "VALKEY_EXTRA_FLAGS", "value": options}],
+            "health": {"command": "valkey-cli ping", "interval_ms": 300, "retries": 30},
+        }],
+    }));
+    assert_eq!(end.result, JobResult::Success, "{end:?} {log:?}");
+    let count = |line: &str| log.iter().filter(|l| *l == line).count();
+    assert_eq!(
+        (count("+OK"), count("+PONG"), count("***")),
+        (2, 2, 1),
+        "{log:?}"
+    );
+
+    let no_such = json!({"image": "localhost/no/such:1"});
+    let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));
+    let message = end.message.unwrap();
+    assert_eq!(end.result, JobResult::Error);
+    assert!(
+        message.contains("the image `localhost/no/such:1` can't be fetched: "),
+        "{message}"
+    );
+}
+
 /// Nothing is left of a runner that was killed, and it removes only its
 /// own.
 fn leaves_nothing(kind: Kind) {
@@ -304,4 +379,16 @@ fn conf_ci_04_podman_keeps_nothing_of_a_killed_runner() {
 #[ignore = "needs Docker; run `just test-runner`"]
 fn conf_ci_04_docker_keeps_nothing_of_a_killed_runner() {
     leaves_nothing(Kind::Docker);
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_runs_jobs() {
+    runs_jobs(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_runs_jobs() {
+    runs_jobs(Kind::Docker);
 }

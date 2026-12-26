@@ -24,6 +24,7 @@ slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+tracing.workspace = true
 ureq = { workspace = true, features = ["rustls"] }
 
 [dev-dependencies]
