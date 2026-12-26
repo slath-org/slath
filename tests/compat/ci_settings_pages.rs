@@ -196,7 +196,7 @@ fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
     let r = submit(&mut alice, "/-/orgs/new", "/-/orgs", &fields);
     assert_eq!(r.status, 303);
     let page = "/acme/-/ci";
-    let fields = [("name", "KEY"), ("value", SECRET)];
+    let fields = [("name", "KEY"), ("value", SECRET), ("to", "all")];
     send(&mut alice, page, "/values/secrets", &fields);
     let of = "SELECT count(*)::text FROM ci_secrets WHERE org_id IS NOT NULL";
     assert_eq!(w.s.db.query_one(of), "1");
@@ -224,6 +224,84 @@ fn conf_ci_03_owners_and_administrators_have_a_page_of_their_own() {
     let scopes = "SELECT string_agg(coalesce(org_id::text, 'all'), ' ') FROM runners
         WHERE org_id IS NULL";
     assert_eq!(w.s.db.query_one(scopes), "all");
+}
+
+#[test]
+fn conf_ci_26_owners_choose_who_gets_a_secret_on_a_page() {
+    let w = World::start_with(CONFIG);
+    let mut alice = w.s.login("alice", PASSWORD);
+    let fields = [("name", "acme"), ("display_name", "")];
+    let r = submit(&mut alice, "/-/orgs/new", "/-/orgs", &fields);
+    assert_eq!(r.status, 303);
+    for name in ["one", "two"] {
+        let body = json!({"namespace": "acme", "name": name, "visibility": "private"});
+        let r =
+            w.s.client()
+                .api("POST", "/api/v1/repos", Some(&w.alice), Some(&body));
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+    let (page, new) = ("/acme/-/ci", "/acme/-/ci/values/secrets");
+    // It starts without a choice, and a mistake keeps the one that was made.
+    let r = submit(
+        &mut alice,
+        page,
+        new,
+        &[("name", "KEY"), ("value", SECRET), ("to", "chosen")],
+    );
+    assert_eq!(r.status, 422);
+    assert!(r.body.contains("id=\"secret-repos-error\""), "{}", r.body);
+    let ticked = "name=\"repo\" value=\"two\" checked";
+    assert!(!r.body.contains("name=\"repo\" value=\"two\" checked"));
+    let wrong = [
+        ("name", "KEY"),
+        ("value", ""),
+        ("to", "chosen"),
+        ("repo", "two"),
+    ];
+    let r = submit(&mut alice, page, new, &wrong);
+    assert!(r.status == 422 && r.body.contains(ticked), "{}", r.body);
+
+    let fields = [
+        ("name", "KEY"),
+        ("value", SECRET),
+        ("to", "chosen"),
+        ("repo", "two"),
+    ];
+    send(&mut alice, page, "/values/secrets", &fields);
+    assert!(get(&mut alice, page).contains("1 repository"));
+    let one = "/acme/-/ci/values/secrets/KEY";
+    let shown = get(&mut alice, one);
+    assert!(
+        shown.contains(ticked) && !shown.contains("hunter2"),
+        "{shown}"
+    );
+    let sealed = "SELECT encode(value_enc, 'hex') FROM ci_secrets";
+    let before = w.s.db.query_one(sealed);
+    // Only the choice changes, then only the value.
+    let both = [
+        ("to", "chosen"),
+        ("repo", "one"),
+        ("repo", "two"),
+        ("value", ""),
+    ];
+    let r = submit(&mut alice, one, one, &both);
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(w.s.db.query_one(sealed), before);
+    assert!(get(&mut alice, page).contains("2 repositories"));
+    send(
+        &mut alice,
+        page,
+        "/values/secrets",
+        &[("name", "KEY"), ("value", "x"), ("to", "chosen")],
+    );
+    assert_ne!(w.s.db.query_one(sealed), before);
+    assert!(get(&mut alice, page).contains("2 repositories"));
+
+    let mut bob = w.s.login("bob", PASSWORD);
+    assert_eq!(bob.get(one).status, 404);
+    let r = submit(&mut bob, "/-/settings/profile", one, &both);
+    assert_eq!(r.status, 404);
+    assert_eq!(alice.get("/acme/-/ci/values/secrets/OTHER").status, 404);
 }
 
 #[test]

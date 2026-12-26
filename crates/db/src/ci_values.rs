@@ -159,6 +159,26 @@ pub async fn repos_named(
         .collect())
 }
 
+/// The names of an organization's repositories, those in `first` first.
+pub async fn repo_names(
+    exec: impl PgExecutor<'_>,
+    org: OrgId,
+    first: &[String],
+    limit: i64,
+) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT r.name::text AS "name!" FROM repositories r
+           JOIN organizations o ON o.namespace_id = r.namespace_id
+           WHERE o.id = $1 AND r.state <> 'deleting'
+           ORDER BY r.name = ANY($2::text[]::citext[]) DESC, r.name LIMIT $3"#,
+        org.as_uuid(),
+        first,
+        limit
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
 /// What a new choice of repositories changes.
 #[derive(Debug, Default)]
 pub struct Rechosen {

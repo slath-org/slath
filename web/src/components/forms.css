@@ -96,6 +96,16 @@
   display: none;
 }
 
+/* Many options: they scroll in a box, which ends in the middle of one to
+   show that there are more. */
+.option-list {
+  max-block-size: calc(6.5 * (var(--target-min) + 2 * var(--space-1)));
+  overflow-y: auto;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
 /* A group of fields: a legend in the subsection heading's style, 8 px
    above the fields, which keep the items distance. Groups are the groups
    distance apart from what's around them. */

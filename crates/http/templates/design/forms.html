@@ -110,6 +110,27 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("option-list", "List of options", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Many checkboxes that answer one part of a question, such as the repositories that get a secret. They scroll in a box, so the rest of the form stays in reach.</dd>
+  <dt>Markup</dt><dd><code>f::option_list(label)</code> around <code>f::option</code> calls, mostly inside <code>f::option_follow_up</code>.</dd>
+  <dt>Variants</dt><dd>Few options (as high as they are); many (scrolls).</dd>
+  <dt>Accessibility</dt><dd>A group with a name. The box scrolls to the option that has the focus, so it needs no focus of its own.</dd>
+  <dt>Not for</dt><dd>A handful of options (a question); one choice out of many (a select).</dd>
+</dl>
+{%- call cat::example("Seven repositories, two of them chosen.") %}
+<div class="form-layout">
+  {%- call f::option_list("Repositories") %}
+  {%- for name in ["website", "api", "docs", "handbook", "infrastructure", "mobile", "tools"] %}
+  {%- let box_id = "demo-repo-" ~ loop.index %}
+  {%- let is_on = loop.index < 3 %}
+  {%- call f::option("checkbox", box_id, "repo", name, name, is_on) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("field-group", "Group of fields", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Two or more fields that belong together, under a legend in the subsection heading's style; its fields keep the items distance, and the group is the groups distance from what's around it.</dd>

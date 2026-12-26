@@ -52,6 +52,14 @@ impl Place {
         }
     }
 
+    /// The name of the organization, if it's one.
+    fn org(&self) -> &str {
+        match self {
+            Self::Org { name, .. } => name,
+            _ => "",
+        }
+    }
+
     fn values(&self) -> Option<ValueOwner<'_>> {
         match self {
             Self::Repo(a) => Some(ValueOwner::Repo(&a.repo.namespace, &a.repo.name)),
@@ -154,7 +162,51 @@ struct NewRunner {
 
 struct SecretRow {
     name: String,
+    /// Which repositories get it, in words; empty if it's a repository's own.
+    repos: String,
     updated: Time,
+}
+
+/// The repositories of an organization to choose from for a secret.
+struct RepoPicker {
+    is_all: bool,
+    repos: Vec<RepoChoice>,
+    /// There are more than a secret can be for.
+    has_more: bool,
+}
+
+struct RepoChoice {
+    name: String,
+    is_chosen: bool,
+}
+
+impl RepoPicker {
+    /// `None` if the secrets here aren't an organization's.
+    async fn load(
+        state: &AppState,
+        s: &Subject,
+        place: &Place,
+        repos: Option<&SecretRepos>,
+    ) -> Result<Option<Self>, AppError> {
+        let Place::Org { id, .. } = place else {
+            return Ok(None);
+        };
+        let chosen = match repos {
+            Some(SecretRepos::Chosen(names)) => names.as_slice(),
+            _ => &[],
+        };
+        let (names, has_more) = state.services.repos_for_ci_secret(s, *id, chosen).await?;
+        let is_chosen = |name: &String| chosen.iter().any(|c| c.eq_ignore_ascii_case(name));
+        let repos_shown = names.into_iter().map(|name| RepoChoice {
+            is_chosen: is_chosen(&name),
+            name,
+        });
+        Ok(Some(Self {
+            is_all: repos == Some(&SecretRepos::All),
+            repos: repos_shown.collect(),
+            has_more,
+        }))
+    }
 }
 
 struct VariableRow {
@@ -171,6 +223,7 @@ struct ValueForm {
     name: String,
     value: String,
     is_external: bool,
+    repos: Option<SecretRepos>,
     errors: Vec<FieldError>,
 }
 
@@ -255,6 +308,7 @@ struct CiView {
     message: Option<&'static str>,
     errors: Vec<FieldError>,
     secret: ValueForm,
+    picker: Option<RepoPicker>,
     variable: ValueForm,
 }
 
@@ -272,6 +326,18 @@ struct OrgCi {
     ctx: PageCtx,
     org: String,
     v: CiView,
+}
+
+#[derive(Template)]
+#[template(path = "org_ci_secret.html")]
+struct OrgCiSecret {
+    ctx: PageCtx,
+    org: String,
+    base: String,
+    name: String,
+    updated: Time,
+    picker: RepoPicker,
+    form: ValueForm,
 }
 
 #[derive(Template)]
@@ -313,6 +379,7 @@ async fn view(
         }
         _ => Vec::new(),
     };
+    let picker = RepoPicker::load(state, s, place, outcome.secret.repos.as_ref()).await?;
     let new_runner = outcome.registration.map(|new| NewRunner {
         command: format!(
             "slath-runner register {} --token {}",
@@ -334,6 +401,7 @@ async fn view(
         message: outcome.message,
         errors: outcome.errors,
         secret: outcome.secret,
+        picker,
         variable: outcome.variable,
     })
 }
@@ -341,6 +409,15 @@ async fn view(
 fn secret_rows(secrets: Vec<SecretInfo>) -> Vec<SecretRow> {
     let rows = secrets.into_iter().map(|secret| SecretRow {
         name: secret.name,
+        repos: match secret.repos {
+            None => String::new(),
+            Some(SecretRepos::All) => "All repositories".to_owned(),
+            Some(SecretRepos::Chosen(names)) => match names.len() {
+                0 => "No repository".to_owned(),
+                1 => "1 repository".to_owned(),
+                n => format!("{n} repositories"),
+            },
+        },
         updated: secret.updated_at.into(),
     });
     rows.collect()
@@ -520,13 +597,41 @@ async fn save_rules(
 }
 
 /// A secret, or a variable.
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct ValueSent {
     #[serde(default)]
     name: String,
     #[serde(default)]
     value: String,
     external: Option<String>,
+    /// For a secret of an organization, whose form sends many `repo`.
+    #[serde(skip)]
+    repos: Option<SecretRepos>,
+}
+
+type Fields = Form<Vec<(String, String)>>;
+
+impl ValueSent {
+    fn of_org(Form(fields): Fields) -> Self {
+        let mut sent = Self::default();
+        let (mut is_all, mut chosen) = (false, Vec::new());
+        for (key, value) in fields {
+            match key.as_str() {
+                "name" => sent.name = value,
+                "value" => sent.value = value,
+                "external" => sent.external = Some(value),
+                "to" => is_all = value == "all",
+                "repo" => chosen.push(value),
+                _ => {}
+            }
+        }
+        sent.repos = Some(if is_all {
+            SecretRepos::All
+        } else {
+            SecretRepos::Chosen(chosen)
+        });
+        sent
+    }
 }
 
 async fn save_secret(
@@ -540,13 +645,16 @@ async fn save_secret(
     let (name, value) = (sent.name.trim(), Secret::new(sent.value));
     let change = SecretChange {
         value: Some(&value),
-        repos: matches!(owner, ValueOwner::Org(_)).then_some(SecretRepos::All),
+        // Without a choice, one with this name keeps the one it has, and a
+        // new one is refused.
+        repos: (sent.repos.clone()).filter(|repos| *repos != SecretRepos::Chosen(Vec::new())),
     };
     match state.services.set_ci_secret(s, owner, name, change).await {
         Ok(()) => Ok(back(&place, "secret")),
         Err(ServiceError::Invalid(errors)) => {
             let secret = ValueForm {
                 name: sent.name,
+                repos: sent.repos,
                 errors,
                 ..ValueForm::default()
             };
@@ -577,6 +685,7 @@ async fn save_variable(
                 name: sent.name,
                 value: sent.value,
                 errors,
+                ..ValueForm::default()
             };
             let outcome = Outcome {
                 variable,
@@ -586,6 +695,36 @@ async fn save_variable(
         }
         Err(e) => Err(e.into()),
     }
+}
+
+/// A secret of an organization, to change its value or who gets it.
+async fn org_secret(
+    state: &AppState,
+    ctx: PageCtx,
+    s: &Subject,
+    (place, name): (&Place, &str),
+    form: ValueForm,
+) -> Result<Response, AppError> {
+    let owner = place.values().ok_or_else(AppError::not_found)?;
+    let secrets = state.services.ci_secrets(s, owner).await?;
+    let secret = secrets.into_iter().find(|secret| secret.name == name);
+    let secret = secret.ok_or_else(AppError::not_found)?;
+    let repos = form.repos.as_ref().or(secret.repos.as_ref());
+    let picker = RepoPicker::load(state, s, place, repos).await?;
+    let is_wrong = !form.errors.is_empty();
+    let mut res = render(&OrgCiSecret {
+        ctx,
+        org: place.org().to_owned(),
+        base: place.base(),
+        name: secret.name,
+        updated: secret.updated_at.into(),
+        picker: picker.ok_or_else(AppError::not_found)?,
+        form,
+    });
+    if is_wrong {
+        *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    Ok(res)
 }
 
 async fn delete_value(
@@ -730,10 +869,55 @@ async fn org_save_value(
     ctx: PageCtx,
     Sudo(s): Sudo,
     Path((org, kind)): Path<(String, String)>,
-    Form(sent): Form<ValueSent>,
+    fields: Fields,
 ) -> Result<Response, AppError> {
     let place = org_place(&state, &s.subject, &org).await?;
+    let sent = ValueSent::of_org(fields);
     save_value(&state, ctx, &s.subject, (place, &kind), sent).await
+}
+
+async fn org_secret_page(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    Path((org, name)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let s = session.subject();
+    let place = org_place(&state, &s, &org).await?;
+    org_secret(&state, ctx, &s, (&place, &name), ValueForm::default()).await
+}
+
+async fn org_change_secret(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    Sudo(s): Sudo,
+    Path((org, name)): Path<(String, String)>,
+    fields: Fields,
+) -> Result<Response, AppError> {
+    let place = org_place(&state, &s.subject, &org).await?;
+    let owner = place.values().ok_or_else(AppError::not_found)?;
+    let sent = ValueSent::of_org(fields);
+    let value = Some(Secret::new(sent.value)).filter(|value| !value.expose().is_empty());
+    let change = SecretChange {
+        value: value.as_ref(),
+        repos: sent.repos.clone(),
+    };
+    let services = &state.services;
+    match services
+        .set_ci_secret(&s.subject, owner, &name, change)
+        .await
+    {
+        Ok(()) => Ok(back(&place, "secret")),
+        Err(ServiceError::Invalid(errors)) => {
+            let form = ValueForm {
+                repos: sent.repos,
+                errors,
+                ..ValueForm::default()
+            };
+            org_secret(&state, ctx, &s.subject, (&place, &name), form).await
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 async fn org_delete_value(
@@ -818,6 +1002,11 @@ pub fn router() -> Router<AppState> {
             post(org_change_runner),
         )
         .route_as("/{org}/-/ci/values/{kind}", resource, post(org_save_value))
+        .route_as(
+            "/{org}/-/ci/values/secrets/{name}",
+            resource,
+            get(org_secret_page).post(org_change_secret),
+        )
         .route_as(
             "/{org}/-/ci/values/{kind}/{name}/delete",
             resource,

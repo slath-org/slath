@@ -120,6 +120,23 @@ impl Services {
         Ok(())
     }
 
+    /// The names of an organization's repositories to choose from for a
+    /// secret, the `chosen` ones first, and whether there are more.
+    pub async fn repos_for_ci_secret(
+        &self,
+        by: &Subject,
+        org: OrgId,
+        chosen: &[String],
+    ) -> Result<(Vec<String>, bool)> {
+        self.ci_value_owner(by, ValueOwner::Org(org)).await?;
+        let most = self.config.limits.ci_repositories_per_secret;
+        let limit = i64::try_from(most + 1).unwrap_or(i64::MAX);
+        let mut names = db::repo_names(&self.pool, org, chosen, limit).await?;
+        let has_more = names.len() > most;
+        names.truncate(most);
+        Ok((names, has_more))
+    }
+
     async fn seal_ci_secret(&self, name: &str, value: &str) -> Result<SealedSecret> {
         let id = Uuid::now_v7();
         let sealed = self

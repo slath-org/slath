@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.name::text AS \"name!\" FROM repositories r\n           JOIN organizations o ON o.namespace_id = r.namespace_id\n           WHERE o.id = $1 AND r.state <> 'deleting'\n           ORDER BY r.name = ANY($2::text[]::citext[]) DESC, r.name LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8a988beb313d4968624f91a2db1fa4f262e6cc30d5be0acf430f496968a402b5"
+}
