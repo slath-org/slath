@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use slath_core::Secret;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::{OrgId, RepoId};
-use slath_db::ci_values::{self as db, Owner, SealedSecret, SecretInfo, Variable};
+use slath_db::ci_values::{
+    self as db, Owner, Rechosen, SealedSecret, SecretInfo, SecretRepos, Variable,
+};
 use slath_workflow::secrets::NamedSecrets;
 use uuid::Uuid;
 
@@ -21,6 +23,14 @@ use crate::error::{Result, ServiceError};
 pub enum ValueOwner<'a> {
     Org(OrgId),
     Repo(&'a str, &'a str),
+}
+
+/// What to change about a secret. What's `None` stays as it is.
+#[derive(Debug, Default)]
+pub struct SecretChange<'a> {
+    pub value: Option<&'a Secret<String>>,
+    /// The repositories that get it, if it's an organization's.
+    pub repos: Option<SecretRepos>,
 }
 
 impl Services {
@@ -45,32 +55,106 @@ impl Services {
         Ok(db::secrets(&self.pool, owner).await?)
     }
 
+    /// Sets a secret, or only which repositories of an organization get it:
+    /// nobody can look its value up to send it again.
     pub async fn set_ci_secret(
         &self,
         by: &Subject,
         of: ValueOwner<'_>,
         name: &str,
-        value: &Secret<String>,
+        change: SecretChange<'_>,
     ) -> Result<()> {
         let owner = self.ci_value_owner(by, of).await?;
-        let limits = &self.config.limits;
-        check(name, value.expose(), limits.ci_secret_bytes.as_usize())?;
-        if value.expose().is_empty() {
-            return Err(ServiceError::invalid("value", "required", "Enter a value."));
+        let value = change.value.map(Secret::expose);
+        let most = self.config.limits.ci_secret_bytes.as_usize();
+        check(name, value.map_or("", String::as_str), most)?;
+        let no_value = || ServiceError::invalid("value", "required", "Enter a value.");
+        if value.is_some_and(String::is_empty) {
+            return Err(no_value());
         }
+        let repos = match change.repos {
+            Some(repos) => Some(self.chosen_repos(owner, repos).await?),
+            None => None,
+        };
+        let sealed = match value {
+            Some(value) => Some(self.seal_ci_secret(name, value).await?),
+            None => None,
+        };
+
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let before = db::lock_secret(&mut *tx, owner, name).await?;
+        if before.is_none() && matches!(owner, Owner::Org(_)) {
+            // `Some(None)` is all of them.
+            let is_chosen =
+                matches!(&repos, Some(repos) if repos.as_ref().is_none_or(|all| !all.is_empty()));
+            if !is_chosen {
+                let message = "Choose which repositories get it.";
+                return Err(ServiceError::invalid("repositories", "required", message));
+            }
+        }
+        let id = match (&sealed, before) {
+            (Some(secret), _) => {
+                let most = self.most_ci_values();
+                self.require_room(db::set_secret(&mut *tx, owner, secret, most).await?)?;
+                secret.id
+            }
+            (None, Some(id)) => id,
+            (None, None) => return Err(no_value()),
+        };
+        let rechosen = match &repos {
+            Some(repos) => Some(db::choose_repos(&mut tx, id, repos.as_deref()).await?),
+            None => None,
+        };
+        tx.commit().await.map_err(ServiceError::internal)?;
+
+        if sealed.is_some() {
+            self.audit_ci_value(by, "ci.secret_set", owner, name).await;
+        }
+        if let (Some(repos), Some(Rechosen { added, removed })) = (repos, rechosen) {
+            let data = serde_json::json!({
+                "name": name, "all": repos.is_none(), "added": added, "removed": removed,
+            });
+            self.audit(by, "ci.secret_repositories", target(owner), data)
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn seal_ci_secret(&self, name: &str, value: &str) -> Result<SealedSecret> {
         let id = Uuid::now_v7();
-        let plain = value.expose().as_bytes();
-        let sealed = self.seal(plain, TABLE, COLUMN, &id.to_string()).await?;
-        let secret = SealedSecret {
+        let sealed = self
+            .seal(value.as_bytes(), TABLE, COLUMN, &id.to_string())
+            .await?;
+        Ok(SealedSecret {
             id,
             name: name.to_owned(),
             value_enc: sealed.ciphertext,
             key_id: sealed.key_id,
+        })
+    }
+
+    /// The chosen repositories of an organization; `None` for all.
+    async fn chosen_repos(&self, owner: Owner, repos: SecretRepos) -> Result<Option<Vec<RepoId>>> {
+        let wrong = |code, message: String| ServiceError::invalid("repositories", code, message);
+        let Owner::Org(org) = owner else {
+            let message = "Only a secret of an organization has repositories to choose.";
+            return Err(wrong("not_allowed", message.to_owned()));
         };
-        let has_room = db::set_secret(&self.pool, owner, &secret, self.most_ci_values()).await?;
-        self.require_room(has_room)?;
-        self.audit_ci_value(by, "ci.secret_set", owner, name).await;
-        Ok(())
+        let SecretRepos::Chosen(names) = repos else {
+            return Ok(None);
+        };
+        let most = self.config.limits.ci_repositories_per_secret;
+        if names.len() > most {
+            let message = format!("Choose at most {most}, or all of them.");
+            return Err(wrong("too_many", message));
+        }
+        let found = db::repos_named(&self.pool, org, &names).await?;
+        let is_found = |name: &&String| found.iter().any(|(_, n)| n.eq_ignore_ascii_case(name));
+        if let Some(name) = names.iter().find(|name| !is_found(name)) {
+            let message = format!("The organization has no repository \"{name}\".");
+            return Err(wrong("unknown", message));
+        }
+        Ok(Some(found.into_iter().map(|(id, _)| id).collect()))
     }
 
     pub async fn delete_ci_secret(
@@ -140,12 +224,8 @@ impl Services {
     }
 
     async fn audit_ci_value(&self, by: &Subject, action: &str, owner: Owner, name: &str) {
-        let target = match owner {
-            Owner::Org(id) => Target::org(*id.as_uuid()),
-            Owner::Repo(id) => Target::repo(*id.as_uuid()),
-        };
         let name = serde_json::json!({ "name": name });
-        self.audit(by, action, target, name).await;
+        self.audit(by, action, target(owner), name).await;
     }
 
     /// The secrets that a trusted job names, by name. `Err` inside says
@@ -179,6 +259,13 @@ impl Services {
 
 const TABLE: &str = "ci_secrets";
 const COLUMN: &str = "value_enc";
+
+fn target(owner: Owner) -> Target {
+    match owner {
+        Owner::Org(id) => Target::org(*id.as_uuid()),
+        Owner::Repo(id) => Target::repo(*id.as_uuid()),
+    }
+}
 
 /// The names that GitHub allows, in capital letters.
 fn check(name: &str, value: &str, most: usize) -> Result<()> {

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH new AS (\n               INSERT INTO ci_secret_repos (secret_id, repo_id)\n               SELECT $1, repo FROM unnest($2::uuid[]) AS repo\n               ON CONFLICT DO NOTHING RETURNING repo_id\n           )\n           SELECT r.name::text AS \"name!\" FROM new JOIN repositories r ON r.id = new.repo_id\n           ORDER BY r.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d4d1965daa9c845a4f2458d2cf50898bddd814b76da8052ada0b19abb80761b0"
+}

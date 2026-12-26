@@ -18,11 +18,11 @@ use slath_core::Secret;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::OrgId;
 use slath_db::ci_settings::{Change, Settings};
-use slath_db::ci_values::{SecretInfo, Variable};
+use slath_db::ci_values::{SecretInfo, SecretRepos, Variable};
 use slath_db::orgs::NamespaceKind;
 use slath_db::runners::Listed;
 use slath_service::ci_files::Stored;
-use slath_service::ci_values::ValueOwner;
+use slath_service::ci_values::{SecretChange, ValueOwner};
 use slath_service::repos::RepoAccess;
 use slath_service::runners::{Registration, RunnerChange, RunnerScope};
 use slath_service::{FieldError, ServiceError};
@@ -538,7 +538,11 @@ async fn save_secret(
 ) -> Result<Response, AppError> {
     let owner = place.values().ok_or_else(AppError::not_found)?;
     let (name, value) = (sent.name.trim(), Secret::new(sent.value));
-    match state.services.set_ci_secret(s, owner, name, &value).await {
+    let change = SecretChange {
+        value: Some(&value),
+        repos: matches!(owner, ValueOwner::Org(_)).then_some(SecretRepos::All),
+    };
+    match state.services.set_ci_secret(s, owner, name, change).await {
         Ok(()) => Ok(back(&place, "secret")),
         Err(ServiceError::Invalid(errors)) => {
             let secret = ValueForm {

@@ -454,6 +454,8 @@ pub struct Limits {
     /// variables.
     pub ci_values_per_owner: usize,
     pub ci_secret_bytes: Bytes,
+    /// The repositories chosen for one secret of an organization.
+    pub ci_repositories_per_secret: usize,
     /// Each run keeps its variables, so they're small.
     pub ci_variable_bytes: Bytes,
     /// Line annotations (findings) per commit status.
@@ -603,6 +605,7 @@ impl Default for Limits {
             ci_task_wait: Dur::secs(30),
             ci_values_per_owner: 100,
             ci_secret_bytes: Bytes(48 * 1024),
+            ci_repositories_per_secret: 500,
             ci_variable_bytes: Bytes(4 * 1024),
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),

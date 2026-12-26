@@ -2024,7 +2024,7 @@
         "tags": [
           "ci"
         ],
-        "summary": "The secrets that the CI jobs of all repositories of an organization can use (owners). Only the names: nobody can read a value again.",
+        "summary": "The secrets of an organization for the CI jobs of its repositories (owners), and which ones get them. Nobody can read a value again.",
         "operationId": "list_org_ci_secrets",
         "parameters": [
           {
@@ -2043,7 +2043,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CiSecret"
+                    "$ref": "#/components/schemas/OrgCiSecret"
                   }
                 }
               }
@@ -2091,7 +2091,7 @@
         "tags": [
           "ci"
         ],
-        "summary": "Sets a secret that the CI jobs of all repositories of an organization can use (owners).\nA repository's own with the same name comes first.",
+        "summary": "Sets a secret of an organization for the CI jobs of the repositories chosen here (owners).\nA repository's own with the same name comes first.",
         "operationId": "set_org_ci_secret",
         "parameters": [
           {
@@ -2115,7 +2115,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetCiSecret"
+                "$ref": "#/components/schemas/SetOrgCiSecret"
               }
             }
           },
@@ -2172,7 +2172,7 @@
         "tags": [
           "ci"
         ],
-        "summary": "Deletes a secret that the CI jobs of all repositories of an organization can use (owners).",
+        "summary": "Deletes a secret of an organization (owners).",
         "operationId": "delete_org_ci_secret",
         "parameters": [
           {
@@ -17423,6 +17423,12 @@
           }
         }
       },
+      "AllRepositories": {
+        "type": "string",
+        "enum": [
+          "all"
+        ]
+      },
       "AppliesToBody": {
         "type": "object",
         "description": "What a required context applies to: it's required only when what\nwould land changes a path in one of these projects or path classes (as\nthe default branch defines them), or matching one of these globs. A\nname the default branch doesn't define keeps the context required.",
@@ -18886,6 +18892,20 @@
             "type": "string"
           }
         }
+      },
+      "CiSecretRepositories": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AllRepositories"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "The repositories of an organization that get a secret: `\"all\"`, later\nones included, or a list of names."
       },
       "CiSettings": {
         "type": "object",
@@ -23193,6 +23213,27 @@
           }
         }
       },
+      "OrgCiSecret": {
+        "type": "object",
+        "description": "A secret of an organization's CI, without its value.",
+        "required": [
+          "name",
+          "updated_at",
+          "repositories"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/CiSecretRepositories"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When its value was set."
+          }
+        }
+      },
       "OrgPage": {
         "type": "object",
         "required": [
@@ -24920,6 +24961,30 @@
           },
           "value": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetOrgCiSecret": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiSecretRepositories",
+                "description": "Who gets it, since everyone who can push there can read it in a job.\nA new secret needs this; another one keeps its choice without it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Values of fewer than four characters can't be hidden in logs.\nWithout one, the secret keeps the value it has."
           }
         },
         "additionalProperties": false

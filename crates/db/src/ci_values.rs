@@ -4,7 +4,7 @@
 //! of its organization with the same name.
 
 use slath_core::ids::{OrgId, RepoId};
-use sqlx::PgExecutor;
+use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -26,11 +26,23 @@ impl Owner {
     }
 }
 
+/// The repositories of an organization that get a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretRepos {
+    /// Later ones too.
+    All,
+    /// Their names, in order.
+    Chosen(Vec<String>),
+}
+
 /// What can be told about a secret.
 #[derive(Debug, Clone)]
 pub struct SecretInfo {
     pub name: String,
+    /// When its value was set.
     pub updated_at: OffsetDateTime,
+    /// `None` if it's a repository's own.
+    pub repos: Option<SecretRepos>,
 }
 
 /// An encrypted secret, bound to its ID.
@@ -82,14 +94,119 @@ pub async fn set_secret(
 
 pub async fn secrets(exec: impl PgExecutor<'_>, owner: Owner) -> Result<Vec<SecretInfo>, DbError> {
     let (repo, org) = owner.ids();
-    Ok(sqlx::query_as!(
-        SecretInfo,
-        "SELECT name, updated_at FROM ci_secrets WHERE repo_id = $1 OR org_id = $2 ORDER BY name",
+    let rows = sqlx::query!(
+        r#"SELECT s.name, s.updated_at, s.all_repos,
+                  ARRAY(SELECT r.name::text FROM ci_secret_repos c
+                        JOIN repositories r ON r.id = c.repo_id
+                        WHERE c.secret_id = s.id AND r.state <> 'deleting'
+                        ORDER BY r.name) AS "chosen!"
+           FROM ci_secrets s WHERE s.repo_id = $1 OR s.org_id = $2 ORDER BY s.name"#,
         repo,
         org
     )
     .fetch_all(exec)
+    .await?;
+    let secrets = rows.into_iter().map(|row| SecretInfo {
+        name: row.name,
+        updated_at: row.updated_at,
+        repos: org.map(|_| {
+            if row.all_repos {
+                SecretRepos::All
+            } else {
+                SecretRepos::Chosen(row.chosen)
+            }
+        }),
+    });
+    Ok(secrets.collect())
+}
+
+/// The ID of a secret, which nobody else changes until the transaction ends.
+pub async fn lock_secret(
+    exec: impl PgExecutor<'_>,
+    owner: Owner,
+    name: &str,
+) -> Result<Option<Uuid>, DbError> {
+    let (repo, org) = owner.ids();
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM ci_secrets WHERE (repo_id = $1 OR org_id = $2) AND name = $3 FOR UPDATE",
+        repo,
+        org,
+        name
+    )
+    .fetch_optional(exec)
     .await?)
+}
+
+/// The repositories of an organization with these names, however they're
+/// spelled.
+pub async fn repos_named(
+    exec: impl PgExecutor<'_>,
+    org: OrgId,
+    names: &[String],
+) -> Result<Vec<(RepoId, String)>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT r.id, r.name::text AS "name!" FROM repositories r
+           JOIN organizations o ON o.namespace_id = r.namespace_id
+           WHERE o.id = $1 AND r.state <> 'deleting' AND r.name = ANY($2::text[]::citext[])"#,
+        org.as_uuid(),
+        names
+    )
+    .fetch_all(exec)
+    .await?;
+    let repos = rows.into_iter();
+    Ok(repos
+        .map(|row| (RepoId::from_uuid(row.id), row.name))
+        .collect())
+}
+
+/// What a new choice of repositories changes.
+#[derive(Debug, Default)]
+pub struct Rechosen {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// Chooses who gets a secret: these repositories, or with `None` all.
+pub async fn choose_repos(
+    tx: &mut PgConnection,
+    secret: Uuid,
+    repos: Option<&[RepoId]>,
+) -> Result<Rechosen, DbError> {
+    let chosen: Vec<Uuid> = repos
+        .unwrap_or_default()
+        .iter()
+        .map(|r| *r.as_uuid())
+        .collect();
+    sqlx::query!(
+        "UPDATE ci_secrets SET all_repos = $2 WHERE id = $1",
+        secret,
+        repos.is_none()
+    )
+    .execute(&mut *tx)
+    .await?;
+    let removed = sqlx::query_scalar!(
+        r#"DELETE FROM ci_secret_repos c USING repositories r
+           WHERE c.secret_id = $1 AND c.repo_id <> ALL($2) AND r.id = c.repo_id
+           RETURNING r.name::text AS "name!""#,
+        secret,
+        &chosen
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let added = sqlx::query_scalar!(
+        r#"WITH new AS (
+               INSERT INTO ci_secret_repos (secret_id, repo_id)
+               SELECT $1, repo FROM unnest($2::uuid[]) AS repo
+               ON CONFLICT DO NOTHING RETURNING repo_id
+           )
+           SELECT r.name::text AS "name!" FROM new JOIN repositories r ON r.id = new.repo_id
+           ORDER BY r.name"#,
+        secret,
+        &chosen
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Rechosen { added, removed })
 }
 
 /// Returns whether there was one.
@@ -121,7 +238,9 @@ pub async fn secrets_for(
         "SELECT DISTINCT ON (s.name) s.id, s.name, s.value_enc, s.key_id
          FROM repositories r
          LEFT JOIN organizations o ON o.namespace_id = r.namespace_id
-         JOIN ci_secrets s ON s.repo_id = r.id OR s.org_id = o.id
+         JOIN ci_secrets s ON s.repo_id = r.id
+             OR s.org_id = o.id AND (s.all_repos OR EXISTS (
+                 SELECT 1 FROM ci_secret_repos c WHERE c.secret_id = s.id AND c.repo_id = r.id))
          WHERE r.id = $1 AND ($2::text[] IS NULL OR s.name = ANY($2))
          ORDER BY s.name, s.repo_id NULLS LAST",
         repo.as_uuid(),

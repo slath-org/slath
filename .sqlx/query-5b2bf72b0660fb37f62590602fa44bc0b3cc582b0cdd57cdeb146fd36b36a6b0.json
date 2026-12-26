@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT ON (s.name) s.id, s.name, s.value_enc, s.key_id\n         FROM repositories r\n         LEFT JOIN organizations o ON o.namespace_id = r.namespace_id\n         JOIN ci_secrets s ON s.repo_id = r.id OR s.org_id = o.id\n         WHERE r.id = $1 AND ($2::text[] IS NULL OR s.name = ANY($2))\n         ORDER BY s.name, s.repo_id NULLS LAST",
+  "query": "SELECT DISTINCT ON (s.name) s.id, s.name, s.value_enc, s.key_id\n         FROM repositories r\n         LEFT JOIN organizations o ON o.namespace_id = r.namespace_id\n         JOIN ci_secrets s ON s.repo_id = r.id\n             OR s.org_id = o.id AND (s.all_repos OR EXISTS (\n                 SELECT 1 FROM ci_secret_repos c WHERE c.secret_id = s.id AND c.repo_id = r.id))\n         WHERE r.id = $1 AND ($2::text[] IS NULL OR s.name = ANY($2))\n         ORDER BY s.name, s.repo_id NULLS LAST",
   "describe": {
     "columns": [
       {
@@ -61,5 +61,5 @@
       false
     ]
   },
-  "hash": "cb79c60fc03604c47b938b9f304d33a6bbe6ac79a18ce8f7d02b5ae36282c634"
+  "hash": "5b2bf72b0660fb37f62590602fa44bc0b3cc582b0cdd57cdeb146fd36b36a6b0"
 }

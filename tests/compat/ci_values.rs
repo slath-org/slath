@@ -17,7 +17,7 @@ const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n\
 const DEMO: &str = "/api/v1/repos/alice/demo/ci";
 const ACME: &str = "/api/v1/orgs/acme/ci";
 
-fn call(w: &World, who: &str, method: &str, path: &str, body: Option<Value>) -> Resp {
+pub(crate) fn call(w: &World, who: &str, method: &str, path: &str, body: Option<Value>) -> Resp {
     w.s.client().api(method, path, Some(who), body.as_ref())
 }
 
@@ -198,7 +198,12 @@ fn conf_ci_03_a_repository_comes_before_its_organization() {
             403 | 404
         ));
         for name in ["OURS", "BOTH"] {
-            set(&w, &alice, &format!("{path}/{name}"), "of acme");
+            let mut body = json!({"value": "of acme"});
+            if many == "secrets" {
+                body["repositories"] = json!("all");
+            }
+            let path = format!("{path}/{name}");
+            assert_eq!(call(&w, &alice, "PUT", &path, Some(body)).status, 204);
         }
         assert_eq!(
             call(&w, &alice, "GET", &path, None).json()[1]["name"],

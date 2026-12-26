@@ -33,6 +33,7 @@ mod ci_runner_admin;
 mod ci_runners;
 mod ci_runs;
 mod ci_schedules;
+mod ci_secret_repos;
 mod ci_settings;
 mod ci_settings_pages;
 mod ci_slath_runner;

@@ -11,7 +11,8 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_core::Secret;
 use slath_core::authz::Subject;
-use slath_service::ci_values::ValueOwner;
+use slath_db::ci_values::SecretRepos;
+use slath_service::ci_values::{SecretChange, ValueOwner};
 use utoipa::ToSchema;
 
 use super::ApiUser;
@@ -35,6 +36,42 @@ pub struct SetCiSecret {
     pub value: Secret<String>,
 }
 
+/// The repositories of an organization that get a secret: `"all"`, later
+/// ones included, or a list of names.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(untagged, expecting = "expected \"all\" or a list of names")]
+pub enum CiSecretRepositories {
+    All(AllRepositories),
+    Chosen(Vec<String>),
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum AllRepositories {
+    All,
+}
+
+/// A secret of an organization's CI, without its value.
+#[derive(Serialize, ToSchema)]
+pub struct OrgCiSecret {
+    pub name: String,
+    /// When its value was set.
+    pub updated_at: String,
+    pub repositories: CiSecretRepositories,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetOrgCiSecret {
+    /// Values of fewer than four characters can't be hidden in logs.
+    /// Without one, the secret keeps the value it has.
+    #[schema(value_type = Option<String>)]
+    pub value: Option<Secret<String>>,
+    /// Who gets it, since everyone who can push there can read it in a job.
+    /// A new secret needs this; another one keeps its choice without it.
+    pub repositories: Option<CiSecretRepositories>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct CiVariable {
     pub name: String,
@@ -53,36 +90,11 @@ pub struct SetCiVariable {
     pub expose_to_external: bool,
 }
 
-async fn secrets(
-    state: &AppState,
-    s: &Subject,
-    of: ValueOwner<'_>,
-) -> Result<Json<Vec<CiSecret>>, AppError> {
-    let secrets = state.services.ci_secrets(s, of).await?;
-    let secrets = secrets.into_iter().map(|secret| CiSecret {
-        name: secret.name,
-        updated_at: crate::ui::Time::from(secret.updated_at).iso,
-    });
-    Ok(Json(secrets.collect()))
-}
-
-async fn set_secret(
-    state: &AppState,
-    s: &Subject,
-    of: ValueOwner<'_>,
-    name: &str,
-    body: serde_json::Value,
-) -> Result<Response, AppError> {
-    state.services.ci_value_owner(s, of).await?;
-    let body: SetCiSecret = strict_body(body)?;
-    state
-        .services
-        .set_ci_secret(s, of, name, &body.value)
-        .await?;
-    // It keeps the request's digest, which a short value could be guessed
-    // from, out of what's stored for `Idempotency-Key`.
+/// It keeps the request's digest, which a short value could be guessed
+/// from, out of what's stored for `Idempotency-Key`.
+fn secret_is_set() -> Response {
     let no_store = [(header::CACHE_CONTROL, "no-store")];
-    Ok((StatusCode::NO_CONTENT, no_store).into_response())
+    (StatusCode::NO_CONTENT, no_store).into_response()
 }
 
 async fn variables(
@@ -122,7 +134,13 @@ pub async fn list_repo_ci_secrets(
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
 ) -> Result<Json<Vec<CiSecret>>, AppError> {
-    secrets(&state, &s, ValueOwner::Repo(&ns, &repo)).await
+    let of = ValueOwner::Repo(&ns, &repo);
+    let secrets = state.services.ci_secrets(&s, of).await?;
+    let secrets = secrets.into_iter().map(|secret| CiSecret {
+        name: secret.name,
+        updated_at: crate::ui::Time::from(secret.updated_at).iso,
+    });
+    Ok(Json(secrets.collect()))
 }
 
 /// Sets a secret that a repository's CI jobs can use (admins).
@@ -135,7 +153,15 @@ pub async fn set_repo_ci_secret(
     Path((ns, repo, name)): Path<(String, String, String)>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Response, AppError> {
-    set_secret(&state, &s, ValueOwner::Repo(&ns, &repo), &name, body).await
+    let of = ValueOwner::Repo(&ns, &repo);
+    state.services.ci_value_owner(&s, of).await?;
+    let body: SetCiSecret = strict_body(body)?;
+    let change = SecretChange {
+        value: Some(&body.value),
+        repos: None,
+    };
+    state.services.set_ci_secret(&s, of, &name, change).await?;
+    Ok(secret_is_set())
 }
 
 /// Deletes a secret that a repository's CI jobs can use (admins).
@@ -188,21 +214,31 @@ pub async fn delete_repo_ci_variable(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The secrets that the CI jobs of all repositories of an organization can use (owners). Only the names: nobody can read a value again.
+/// The secrets of an organization for the CI jobs of its repositories (owners), and which ones get them. Nobody can read a value again.
 #[utoipa::path(get, path = "/api/v1/orgs/{org}/ci/secrets", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path)),
-    responses((status = 200, body = Vec<CiSecret>), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+    responses((status = 200, body = Vec<OrgCiSecret>), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
 pub async fn list_org_ci_secrets(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path(org): Path<String>,
-) -> Result<Json<Vec<CiSecret>>, AppError> {
+) -> Result<Json<Vec<OrgCiSecret>>, AppError> {
     let org = super::orgs::org_id(&state, &org).await?;
-    secrets(&state, &s, ValueOwner::Org(org)).await
+    let secrets = state.services.ci_secrets(&s, ValueOwner::Org(org)).await?;
+    let secrets = secrets.into_iter().map(|secret| OrgCiSecret {
+        name: secret.name,
+        updated_at: crate::ui::Time::from(secret.updated_at).iso,
+        repositories: match secret.repos {
+            Some(SecretRepos::All) => CiSecretRepositories::All(AllRepositories::All),
+            Some(SecretRepos::Chosen(names)) => CiSecretRepositories::Chosen(names),
+            None => CiSecretRepositories::Chosen(Vec::new()),
+        },
+    });
+    Ok(Json(secrets.collect()))
 }
 
-/// Sets a secret that the CI jobs of all repositories of an organization can use (owners).
+/// Sets a secret of an organization for the CI jobs of the repositories chosen here (owners).
 /// A repository's own with the same name comes first.
-#[utoipa::path(put, path = "/api/v1/orgs/{org}/ci/secrets/{name}", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path), ("name" = String, Path)), request_body = SetCiSecret,
+#[utoipa::path(put, path = "/api/v1/orgs/{org}/ci/secrets/{name}", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path), ("name" = String, Path)), request_body = SetOrgCiSecret,
     responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn set_org_ci_secret(
     State(state): State<AppState>,
@@ -211,10 +247,21 @@ pub async fn set_org_ci_secret(
     Json(body): Json<serde_json::Value>,
 ) -> Result<Response, AppError> {
     let org = super::orgs::org_id(&state, &org).await?;
-    set_secret(&state, &s, ValueOwner::Org(org), &name, body).await
+    let of = ValueOwner::Org(org);
+    state.services.ci_value_owner(&s, of).await?;
+    let body: SetOrgCiSecret = strict_body(body)?;
+    let change = SecretChange {
+        value: body.value.as_ref(),
+        repos: body.repositories.map(|repos| match repos {
+            CiSecretRepositories::All(_) => SecretRepos::All,
+            CiSecretRepositories::Chosen(names) => SecretRepos::Chosen(names),
+        }),
+    };
+    state.services.set_ci_secret(&s, of, &name, change).await?;
+    Ok(secret_is_set())
 }
 
-/// Deletes a secret that the CI jobs of all repositories of an organization can use (owners).
+/// Deletes a secret of an organization (owners).
 #[utoipa::path(delete, path = "/api/v1/orgs/{org}/ci/secrets/{name}", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path), ("name" = String, Path)),
     responses((status = 204), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
 pub async fn delete_org_ci_secret(
