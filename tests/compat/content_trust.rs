@@ -353,6 +353,7 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
             format!("/commits/{head}"),
             format!("/commits/{head}/diff"),
             format!("/commits/{head}/statuses"),
+            format!("/commits/{head}/failed-jobs"),
             format!("/commits?ref={head}"),
             format!("/commits?ref=mr/{n}"),
             format!("/tree?ref={head}"),

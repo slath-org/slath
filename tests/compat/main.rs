@@ -26,6 +26,7 @@ mod ci_artifacts;
 mod ci_attacks;
 mod ci_caches;
 mod ci_dispatch;
+mod ci_failures;
 mod ci_job_groups;
 mod ci_logs;
 mod ci_mr_runs;

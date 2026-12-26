@@ -681,12 +681,12 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration`; the result is its response.",
+      "description": "The current revision, the interdiff since `since`, failing required\nchecks, why CI jobs failed, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "max_bytes": {
-            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
             "format": "int64",
             "minimum": 1024,
             "type": "integer"
@@ -1078,6 +1078,42 @@
         "type": "object"
       },
       "name": "get_ci_run"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Why jobs of Slath's own CI failed on a commit: those whose latest status\nis `failure` or `error`, each with the step that failed and the end of\nits log.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/commits/{oid}/failed-jobs`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "oid": {
+            "type": "string"
+          },
+          "repo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "oid"
+        ],
+        "type": "object"
+      },
+      "name": "list_failed_ci_jobs"
     },
     {
       "annotations": {
@@ -1516,12 +1552,12 @@
       "annotations": {
         "readOnlyHint": true
       },
-      "description": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, approvals and other verdicts\n(with `stale`), open threads, the accountable person, and what blocks\nmerging. Each item is\nwhat its `record` returns for it, with the same authorization.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/state`; the result is its response.",
+      "description": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, why CI jobs failed there,\napprovals and other verdicts (with `stale`), open threads, the accountable person, and what blocks\nmerging. Each item is\nwhat its `record` returns for it, with the same authorization.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/merge-requests/{number}/state`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "max_bytes": {
-            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, failed jobs, approvals, verdicts,\nopen threads, then change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
             "format": "int64",
             "minimum": 1024,
             "type": "integer"

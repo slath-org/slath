@@ -5859,6 +5859,97 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/commits/{oid}/failed-jobs": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Why jobs of Slath's own CI failed on a commit: those whose latest status\nis `failure` or `error`, each with the step that failed and the end of\nits log.",
+        "operationId": "list_failed_jobs",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "oid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiFailedJobPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/commits/{oid}/patch": {
       "get": {
         "tags": [
@@ -10235,7 +10326,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.",
+        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, why CI jobs failed, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.",
         "operationId": "get_iteration",
         "parameters": [
           {
@@ -10276,7 +10367,7 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, then threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -11203,7 +11294,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, approvals and other verdicts\n(with `stale`), open threads, the accountable person, and what blocks\nmerging. Each item is\nwhat its `record` returns for it, with the same authorization.",
+        "summary": "A merge request's state in one read: the merge request, its change\nversions, the statuses on its exact head, why CI jobs failed there,\napprovals and other verdicts (with `stale`), open threads, the accountable person, and what blocks\nmerging. Each item is\nwhat its `record` returns for it, with the same authorization.",
         "operationId": "get_mr_state",
         "parameters": [
           {
@@ -11234,7 +11325,7 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, approvals, verdicts, open threads,\nthen change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The goal,\naccountable person, merge blockers, plan approval, and instructions\nare never cut; plans, statuses, failed jobs, approvals, verdicts,\nopen threads, then change versions fill what's left, by whole items, and\n`omitted` lists what was cut.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -18813,6 +18904,118 @@
           }
         }
       },
+      "CiFailedJob": {
+        "type": "object",
+        "description": "A failed job of Slath's own CI, or a run that couldn't start one.",
+        "required": [
+          "untrusted_content",
+          "run",
+          "context",
+          "state"
+        ],
+        "properties": {
+          "context": {
+            "type": "string",
+            "description": "The context of its status."
+          },
+          "job": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its `id` in the run; `null` if the workflow or a job couldn't start."
+          },
+          "log": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiLogEnd",
+                "description": "`null` without a job."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it ended as it did, if no step says it."
+          },
+          "run": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number of its run."
+          },
+          "state": {
+            "type": "string",
+            "description": "`failure`, or `error` if it couldn't run to its end."
+          },
+          "step": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiFailedStep",
+                "description": "The first step that failed; `null` if none did, as when the runner\nwas lost."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: names and the log come from the code that ran."
+          }
+        }
+      },
+      "CiFailedJobPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiFailedJob"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CiFailedStep": {
+        "type": "object",
+        "required": [
+          "number",
+          "name"
+        ],
+        "properties": {
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` if its program didn't fail with one: it couldn't start, or a\nsignal or a timeout ended it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the workflow file, or what it runs."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1.",
+            "minimum": 0
+          }
+        }
+      },
       "CiJob": {
         "type": "object",
         "description": "A job of the workflow file.",
@@ -18878,6 +19081,31 @@
           "waiting": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CiLogEnd": {
+        "type": "object",
+        "description": "The end of a log.",
+        "required": [
+          "text",
+          "lines_left_out",
+          "next"
+        ],
+        "properties": {
+          "lines_left_out": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many lines before them were left out.",
+            "minimum": 0
+          },
+          "next": {
+            "type": "string",
+            "description": "The API path that returns all of them."
+          },
+          "text": {
+            "type": "string",
+            "description": "The last lines of the failed step, or of the job without one, as\nplain text: at most `limits.failure_log_lines` (100) and\n`limits.failure_log_bytes` (8 KiB)."
           }
         }
       },
@@ -21600,6 +21828,7 @@
         "required": [
           "version",
           "failing_checks",
+          "failed_jobs",
           "open_runs",
           "threads",
           "mergeability",
@@ -21607,6 +21836,13 @@
           "omitted"
         ],
         "properties": {
+          "failed_jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiFailedJob"
+            },
+            "description": "Why jobs of Slath's own CI failed on the head, whether or not a\ncheck is required, as `…/commits/{oid}/failed-jobs` returns them;\nat most ten."
+          },
           "failing_checks": {
             "type": "array",
             "items": {
@@ -23280,7 +23516,7 @@
           },
           "section": {
             "type": "string",
-            "description": "`failing_checks`, `threads`, `interdiff`, or `scope_tree` in the\niteration; an item kind in the state reads."
+            "description": "`failing_checks`, `failed_jobs`, `threads`, `interdiff`, or\n`scope_tree` in the iteration; an item kind in the state reads."
           },
           "total": {
             "type": [
@@ -25574,7 +25810,7 @@
             "items": {
               "$ref": "#/components/schemas/StateOmitted"
             },
-            "description": "What `max_bytes` left out, by kind and merge request, each with the\nendpoint that returns all of it; `[]` when nothing was."
+            "description": "What was left out, by kind and merge request, each with the\nendpoint that returns all of it; `[]` when nothing was."
           },
           "version": {
             "type": [
@@ -25601,7 +25837,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`goal`, `plan`, `plan_approval`, `instructions`, `merge_request`,\n`change_version`, `status`, `approval`, `verdict`, `open_thread`, or\n`merge_blocker`."
+            "description": "`goal`, `plan`, `plan_approval`, `instructions`, `merge_request`,\n`change_version`, `status`, `failed_job`, `approval`, `verdict`,\n`open_thread`, or `merge_blocker`."
           },
           "record": {
             "type": "string",
@@ -25615,7 +25851,7 @@
       },
       "StateOmitted": {
         "type": "object",
-        "description": "Items of one kind that a byte budget left out.",
+        "description": "Items of one kind that were left out.",
         "required": [
           "kind",
           "returned",
@@ -25626,7 +25862,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`plan`, `status`, `approval`, `verdict`, `open_thread`, or\n`change_version`."
+            "description": "`plan`, `status`, `failed_job`, `approval`, `verdict`,\n`open_thread`, or `change_version`."
           },
           "merge_request": {
             "type": [
@@ -25642,7 +25878,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`budget`."
+            "description": "`budget` (cut to fit `max_bytes`), or `limit` for failed jobs past\nthe first ten."
           },
           "returned": {
             "type": "integer",

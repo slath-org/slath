@@ -391,6 +391,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             format!("{r}/runs/1"),
         ),
         (
+            "list_failed_ci_jobs",
+            repo(json!({"oid": h})),
+            format!("{r}/commits/{h}/failed-jobs"),
+        ),
+        (
             "get_ci_job_log",
             repo(json!({"number": 1, "job": "build"})),
             format!("{r}/runs/1/jobs/build/log.txt"),

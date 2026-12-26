@@ -68,6 +68,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("list_statuses", "list_statuses"),
     ("list_ci_runs", "list_runs"),
     ("get_ci_run", "get_run"),
+    ("list_failed_ci_jobs", "list_failed_jobs"),
     ("get_ci_job_log", "get_job_log"),
     ("list_change_briefs", "list_briefs"),
     ("list_merge_request_briefs", "list_mr_briefs"),

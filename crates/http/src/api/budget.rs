@@ -26,9 +26,10 @@ const ORDER_STATE: &str = "/api/v1/repos/{ns}/{repo}/work-orders/{number}/state"
 
 /// The kinds of a state read that a budget cuts, in the order they get
 /// what's left. Every other kind is core.
-const STATE_ORDER: [&str; 6] = [
+const STATE_ORDER: [&str; 7] = [
     "plan",
     "status",
+    "failed_job",
     "approval",
     "verdict",
     "open_thread",
@@ -150,6 +151,7 @@ impl Model {
         let repo = base.split("/merge-requests/").next().unwrap_or_default();
         for (field, next) in [
             ("/failing_checks", format!("{repo}/commits/{head}/statuses")),
+            ("/failed_jobs", format!("{repo}/commits/{head}/failed-jobs")),
             ("/threads", format!("{base}/threads?resolved=false")),
         ] {
             let items = take_array(&mut body, field);
@@ -425,6 +427,7 @@ mod tests {
             "mergeability": {"mergeable": false, "requirements": []},
             "work_order": null,
             "instructions": {"files": []},
+            "failed_jobs": (0..checks).map(|i| json!({"run": i, "log": "line ".repeat(i)})).collect::<Vec<_>>(),
             "failing_checks": (0..checks).map(|i| json!({"context": format!("ci/{i}"), "state": "failure"})).collect::<Vec<_>>(),
             "threads": (0..threads).map(|i| thread(i, 20 + i)).collect::<Vec<_>>(),
             "interdiff": {"from": 1, "to": 3, "text": "x".repeat(interdiff), "too_large": false},

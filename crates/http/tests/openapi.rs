@@ -81,6 +81,16 @@ const TEXT_FIELDS: &[&str] = &[
 /// Free-text fields without origin labels, and why (spec: origin labels).
 const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
     (
+        "CiFailedJob",
+        "message",
+        "always marked as untrusted; written by Slath or a runner, so no person is its origin",
+    ),
+    (
+        "CiLogEnd",
+        "text",
+        "nested in CiFailedJob, which is always marked as untrusted; printed by a program",
+    ),
+    (
         "MetadataWarningJson",
         "description",
         "a push protection rule's description, built in or from the site's configuration",

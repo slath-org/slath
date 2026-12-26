@@ -37,7 +37,7 @@ fn during(w: &World, token: &str, path: &str, change: impl FnOnce()) -> (Resp, D
 }
 
 /// It returns early, and with another version.
-fn ends(w: &World, token: &str, path: &str, what: &str, change: impl FnOnce()) -> Value {
+pub(crate) fn ends(w: &World, token: &str, path: &str, what: &str, change: impl FnOnce()) -> Value {
     let before = version(&w.api(token, "GET", path, None));
     let path = format!("{path}?wait=60&version={before}");
     let (r, took) = during(w, token, &path, change);

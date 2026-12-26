@@ -259,7 +259,7 @@ instance offers from what it uses anyway:
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
-| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agents.md#surfaces-for-programs) |
+| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agents.md#surfaces-for-programs) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
 | `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](merge-requests.md#ai-involvement)) |
@@ -268,6 +268,7 @@ instance offers from what it uses anyway:
 | `list_statuses` | The checks on a commit |
 | `list_ci_runs` | The CI runs of a repository, by commit, branch, or state |
 | `get_ci_run` | A CI run with its jobs and their steps; an earlier attempt with `attempt` |
+| `list_failed_ci_jobs` | Why CI jobs failed on a commit: the step, its exit code, and the last lines of its log |
 | `get_ci_job_log` | The log of a CI job, or only its last lines (`tail`) or one step (`step`) |
 | `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |

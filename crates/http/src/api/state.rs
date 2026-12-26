@@ -13,6 +13,7 @@ use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde_json::Value;
+use slath_service::ci_failures::IN_AN_ANSWER;
 use utoipa::ToSchema;
 
 use super::ApiSubject;
@@ -24,8 +25,8 @@ use crate::routes::{Access, RouteExt};
 #[derive(Serialize, ToSchema)]
 pub struct StateItem {
     /// `goal`, `plan`, `plan_approval`, `instructions`, `merge_request`,
-    /// `change_version`, `status`, `approval`, `verdict`, `open_thread`, or
-    /// `merge_blocker`.
+    /// `change_version`, `status`, `failed_job`, `approval`, `verdict`,
+    /// `open_thread`, or `merge_blocker`.
     pub kind: &'static str,
     /// The API path of the record it comes from.
     pub record: String,
@@ -46,16 +47,16 @@ pub struct StateBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     pub items: Vec<StateItem>,
-    /// What `max_bytes` left out, by kind and merge request, each with the
+    /// What was left out, by kind and merge request, each with the
     /// endpoint that returns all of it; `[]` when nothing was.
     pub omitted: Vec<StateOmitted>,
 }
 
-/// Items of one kind that a byte budget left out.
+/// Items of one kind that were left out.
 #[derive(Serialize, ToSchema)]
 pub struct StateOmitted {
-    /// `plan`, `status`, `approval`, `verdict`, `open_thread`, or
-    /// `change_version`.
+    /// `plan`, `status`, `failed_job`, `approval`, `verdict`,
+    /// `open_thread`, or `change_version`.
     pub kind: String,
     /// The merge request the items belong to; `null` for an order's plans.
     pub merge_request: Option<i32>,
@@ -63,7 +64,8 @@ pub struct StateOmitted {
     pub returned: usize,
     /// How many there are.
     pub total: usize,
-    /// `budget`.
+    /// `budget` (cut to fit `max_bytes`), or `limit` for failed jobs past
+    /// the first ten.
     pub reason: &'static str,
     /// The API path that returns all of them.
     pub next: String,
@@ -74,8 +76,8 @@ pub struct StateOmitted {
 pub struct StateQuery {
     /// The most bytes the response may have (at least 1024). The goal,
     /// accountable person, merge blockers, plan approval, and instructions
-    /// are never cut; plans, statuses, approvals, verdicts, open threads,
-    /// then change versions fill what's left, by whole items, and
+    /// are never cut; plans, statuses, failed jobs, approvals, verdicts,
+    /// open threads, then change versions fill what's left, by whole items, and
     /// `omitted` lists what was cut.
     #[param(value_type = Option<u64>, minimum = 1024)]
     pub max_bytes: Option<String>,
@@ -104,12 +106,12 @@ fn check_budget(given: Option<&String>) -> Result<(), Box<Response>> {
         .map_err(|e| Box::new(e.into_response()))
 }
 
-fn state_body(items: Vec<StateItem>) -> Response {
+fn state_body(items: Vec<StateItem>, omitted: Vec<StateOmitted>) -> Response {
     let body = StateBody {
         // The layer for waits fills it in, once the answer is complete.
         version: None,
         items,
-        omitted: Vec::new(),
+        omitted,
     };
     (StatusCode::OK, axum::Json(body)).into_response()
 }
@@ -151,12 +153,13 @@ fn items_of(v: &Value) -> Vec<Value> {
     }
 }
 
-/// The items of merge request `number` (`base` is its API path).
+/// The items of merge request `number`, and which are left out.
 async fn mr_items(
     state: &AppState,
     parts: &Parts,
     (ns, repo): (&str, &str),
     number: i32,
+    omitted: &mut Vec<StateOmitted>,
 ) -> Result<Vec<StateItem>, Refusal> {
     let base = format!("/api/v1/repos/{ns}/{repo}/merge-requests/{number}");
     let mut out = Vec::new();
@@ -192,13 +195,42 @@ async fn mr_items(
     }
     if let Some(head) = mr.get("head_oid").and_then(Value::as_str) {
         let path = format!("/api/v1/repos/{ns}/{repo}/commits/{head}/statuses");
-        for st in items_of(&get(state, parts, &path).await?) {
+        let statuses = items_of(&get(state, parts, &path).await?);
+        let failed = statuses.iter().filter(|st| {
+            let is_failed = matches!(st["state"].as_str(), Some("failure" | "error"));
+            is_failed && st["reporter_kind"] == "slath" && !st["run"].is_null()
+        });
+        let failed = failed.count();
+        for st in statuses {
             out.push(StateItem {
                 kind: "status",
                 record: path.clone(),
                 evidence: "reported",
                 value: st,
             });
+        }
+        if failed > 0 {
+            let path = format!("/api/v1/repos/{ns}/{repo}/commits/{head}/failed-jobs");
+            let first = format!("{path}?limit={IN_AN_ANSWER}");
+            let jobs = items_of(&get(state, parts, &first).await?);
+            if jobs.len() < failed {
+                omitted.push(StateOmitted {
+                    kind: "failed_job".to_owned(),
+                    merge_request: Some(number),
+                    returned: jobs.len(),
+                    total: failed,
+                    reason: "limit",
+                    next: path.clone(),
+                });
+            }
+            for job in jobs {
+                out.push(StateItem {
+                    kind: "failed_job",
+                    record: path.clone(),
+                    evidence: "observed",
+                    value: job,
+                });
+            }
         }
     }
     let reviews = format!("{base}/reviews");
@@ -249,8 +281,8 @@ async fn mr_items(
 }
 
 /// A merge request's state in one read: the merge request, its change
-/// versions, the statuses on its exact head, approvals and other verdicts
-/// (with `stale`), open threads, the accountable person, and what blocks
+/// versions, the statuses on its exact head, why CI jobs failed there,
+/// approvals and other verdicts (with `stale`), open threads, the accountable person, and what blocks
 /// merging. Each item is
 /// what its `record` returns for it, with the same authorization.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/state", tag = "merge requests", security((), ("token" = ["repo:read"])),
@@ -266,8 +298,9 @@ pub async fn get_mr_state(
     if let Err(r) = check_budget(q.max_bytes.as_ref()) {
         return *r;
     }
-    match mr_items(&state, &parts, (&ns, &repo), number).await {
-        Ok(items) => state_body(items),
+    let mut omitted = Vec::new();
+    match mr_items(&state, &parts, (&ns, &repo), number, &mut omitted).await {
+        Ok(items) => state_body(items, omitted),
         Err(r) => *r,
     }
 }
@@ -346,8 +379,9 @@ pub async fn get_order_state(
         }),
         Err(r) => return *r,
     }
+    let mut omitted = Vec::new();
     for n in mrs {
-        match mr_items(&state, &parts, (&ns, &repo), n).await {
+        match mr_items(&state, &parts, (&ns, &repo), n, &mut omitted).await {
             // The same instructions once, however many merge requests
             // share a target branch.
             Ok(i) => {
@@ -364,7 +398,7 @@ pub async fn get_order_state(
             Err(r) => return *r,
         }
     }
-    state_body(items)
+    state_body(items, omitted)
 }
 
 pub fn router() -> Router<AppState> {

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! One call per iteration of an author or agent: the current revision,
-//! what changed since an earlier one, failing required checks, unresolved
-//! threads, mergeability, and the agent instructions of the target
+//! what changed since an earlier one, failing required checks, why CI jobs
+//! failed, unresolved threads, mergeability, and the agent instructions of the target
 //! branch. Composed from the calls behind the
 //! individual endpoints, so it never says more than they do.
 
@@ -11,6 +11,7 @@ use slath_db::merge_requests::Revision;
 use slath_db::statuses::Status;
 
 use crate::Services;
+use crate::ci_failures::{Failure, IN_AN_ANSWER};
 use crate::ci_open_runs::OpenRun;
 use crate::error::{Result, ServiceError};
 use crate::mr_reviews::Mergeability;
@@ -36,6 +37,8 @@ pub struct Iteration {
     /// The latest status of each required context on the head, when it
     /// failed (`failure` or `error`).
     pub failing_checks: Vec<Status>,
+    /// The first of the CI jobs that failed on the head, and how many did.
+    pub failed_jobs: (Vec<Failure>, usize),
     /// The CI runs on the head that haven't ended.
     pub open_runs: Vec<OpenRun>,
     /// The unresolved threads the subject may see.
@@ -93,9 +96,10 @@ impl Services {
             _ => None,
         };
         let required = self.mr_required_contexts(&m).await?;
-        let failing_checks = self
-            .mr_statuses(&m)
-            .await?
+        let statuses = self.mr_statuses(&m).await?;
+        let shown = (0, IN_AN_ANSWER);
+        let failed_jobs = self.failures(a.repo.id, &statuses, shown).await?;
+        let failing_checks = statuses
             .into_iter()
             .filter(|s| {
                 required.contains(&s.context) && matches!(s.state.as_str(), "failure" | "error")
@@ -131,6 +135,7 @@ impl Services {
             revision,
             interdiff,
             failing_checks,
+            failed_jobs,
             open_runs,
             threads,
             mergeability,
