@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use rustix::fs::{Mode, OFlags};
 use rustix::process::{Pid, Signal};
 
+use crate::hash::hash_files;
 use crate::wire::{Bytes, Order, Said, receive, send};
 
 /// A longer line is cut in pieces.
@@ -103,6 +104,13 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
             Order::Forward { port, to } => match forward(port.unwrap_or(0), to) {
                 Ok(port) => Said::Listening { port },
                 Err(e) => failed(&format!("port {}", port.unwrap_or(0)), &e),
+            },
+            Order::Hash {
+                directory,
+                patterns,
+            } => match hash_files(Path::new(&directory), &patterns) {
+                Ok(hash) => Said::Hash { hash },
+                Err(e) => failed(&directory, &e),
             },
             Order::End => break Ok(()),
         };

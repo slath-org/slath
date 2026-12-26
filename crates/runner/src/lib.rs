@@ -5,6 +5,7 @@
 pub mod command;
 pub mod engine;
 pub mod env_file;
+pub mod hash;
 pub mod inside;
 pub mod log;
 pub mod mask;

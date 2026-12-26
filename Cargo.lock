@@ -4400,8 +4400,10 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "slath-runner-protocol",
  "slath-workflow",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

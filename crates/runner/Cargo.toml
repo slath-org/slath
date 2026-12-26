@@ -19,12 +19,14 @@ base64.workspace = true
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

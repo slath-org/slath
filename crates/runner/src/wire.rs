@@ -49,6 +49,11 @@ pub enum Order {
         port: Option<u16>,
         to: std::net::SocketAddr,
     },
+    /// Asks for one hash of all files that patterns name.
+    Hash {
+        directory: String,
+        patterns: Vec<String>,
+    },
     /// Ends everything that runs, and the helper.
     End,
 }
@@ -75,7 +80,9 @@ pub enum Said {
     File { content: Bytes, is_whole: bool },
     /// The answer to a `Forward`: where the service is now.
     Listening { port: u16 },
-    /// A `Write`, `Read`, or `Forward` that didn't work.
+    /// The answer to a `Hash`; empty if there's no such file.
+    Hash { hash: String },
+    /// An order other than `Run` or `Stop` that didn't work.
     Failed { why: String },
 }
 
