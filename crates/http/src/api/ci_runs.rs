@@ -335,6 +335,7 @@ pub async fn list_runs(
         commit: q.commit,
         ref_name: q.ref_name,
         state: q.state,
+        is_over: None,
     };
     let (runs, more) = state
         .services

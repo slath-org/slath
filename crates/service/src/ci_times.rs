@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 
 pub use slath_ci::estimate::Left;
 use slath_ci::estimate::{self, Job, Phase, Usual};
-use slath_core::ids::{RepoId, RunId};
-use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_core::ids::RunId;
+use slath_db::ci_runs::{RunInfo, TaskInfo};
 use slath_db::ci_times::earlier;
 use time::OffsetDateTime;
 
@@ -48,7 +48,7 @@ pub struct TimesCache {
 const CACHE_ENTRIES: usize = 1000;
 
 impl Services {
-    pub(crate) async fn usual_times(&self, repo: RepoId, run: &RunInfo) -> Result<Arc<Times>> {
+    pub(crate) async fn usual_times(&self, run: &RunInfo) -> Result<Arc<Times>> {
         if run.finished_at.is_some() {
             return Ok(Arc::default());
         }
@@ -59,7 +59,7 @@ impl Services {
         let mut waited = Vec::new();
         let mut jobs: HashMap<_, Vec<i64>> = HashMap::new();
         let mut whole: HashMap<_, Vec<i64>> = HashMap::new();
-        for job in earlier(&self.pool, repo, run).await? {
+        for job in earlier(&self.pool, run).await? {
             if job.is_whole {
                 waited.push(job.waited);
                 whole.entry(job.key).or_default().push(job.took);
@@ -104,14 +104,32 @@ impl Times {
 
     /// What's left of a run that runs. Jobs that may still be skipped count.
     pub fn of_run(&self, details: &RunDetails, now: OffsetDateTime) -> Option<Left> {
-        let RunDetails { run, jobs, .. } = details;
-        if run.state != "running" || run.cancel_requested_at.is_some() {
+        let jobs = details.jobs.iter().map(|(job, tasks)| OpenJob {
+            key: &job.key,
+            needs: &job.needs,
+            is_over: job.outcome.is_some(),
+            started: tasks.iter().filter_map(|task| task.started_at).min(),
+        });
+        self.left_of(&details.run, &jobs.collect::<Vec<_>>(), now)
+    }
+
+    pub(crate) fn left_of(
+        &self,
+        run: &RunInfo,
+        jobs: &[OpenJob<'_>],
+        now: OffsetDateTime,
+    ) -> Option<Left> {
+        if !may_have_estimate(run) {
             return None;
         }
-        let place = |key: &String| jobs.iter().position(|(job, _)| job.key == *key);
-        let all = jobs.iter().map(|(job, tasks)| Job {
-            phase: phase((job, tasks), now),
-            usual: self.whole.get(&job.key).copied(),
+        let place = |key: &String| jobs.iter().position(|job| job.key == *key);
+        let all = jobs.iter().map(|job| Job {
+            phase: match job.started {
+                _ if job.is_over => Phase::Over,
+                Some(started) => Phase::Running(passed(started, now)),
+                None => Phase::Waiting,
+            },
+            usual: self.whole.get(job.key).copied(),
             needs: job.needs.iter().filter_map(place).collect(),
         });
         let all: Vec<Job> = all.collect();
@@ -119,15 +137,19 @@ impl Times {
     }
 }
 
-fn passed(started: OffsetDateTime, now: OffsetDateTime) -> i64 {
-    (now - started).whole_seconds().max(0)
+/// Not while it waits, for an approval too, or is being stopped.
+pub(crate) fn may_have_estimate(run: &RunInfo) -> bool {
+    run.state == "running" && run.cancel_requested_at.is_none()
 }
 
-fn phase((job, tasks): (&JobInfo, &[TaskInfo]), now: OffsetDateTime) -> Phase {
-    let started = tasks.iter().filter_map(|task| task.started_at).min();
-    match started {
-        _ if job.outcome.is_some() => Phase::Over,
-        Some(started) => Phase::Running(passed(started, now)),
-        None => Phase::Waiting,
-    }
+/// What an estimate needs to know of a job of the file.
+pub(crate) struct OpenJob<'a> {
+    pub key: &'a str,
+    pub needs: &'a [String],
+    pub is_over: bool,
+    pub started: Option<OffsetDateTime>,
+}
+
+fn passed(started: OffsetDateTime, now: OffsetDateTime) -> i64 {
+    (now - started).whole_seconds().max(0)
 }

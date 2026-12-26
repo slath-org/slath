@@ -568,6 +568,7 @@ pub async fn trusts_bots(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool
 #[derive(Debug, Clone)]
 pub struct RunInfo {
     pub id: RunId,
+    pub repo_id: RepoId,
     pub number: i32,
     pub workflow_path: String,
     pub workflow_name: String,
@@ -601,6 +602,56 @@ pub struct RunFilter<'a> {
     /// Full name of the branch or tag.
     pub ref_name: Option<&'a [u8]>,
     pub state: Option<&'a str>,
+    pub is_over: Option<bool>,
+}
+
+/// Runs with the names of the people. Lists differ in what comes after the
+/// tables, which is `$rest`.
+macro_rules! run_infos {
+    ($exec:expr, $rest:tt, $($given:expr),* $(,)?) => {{
+        let rows = sqlx::query!(
+            r#"SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,
+                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,
+                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,
+                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
+                 r.started_at, r.finished_at
+             FROM workflow_runs r
+             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
+             LEFT JOIN namespaces an ON an.id = a.namespace_id
+             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'
+             LEFT JOIN namespaces bn ON bn.id = b.namespace_id
+             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'
+             LEFT JOIN namespaces cn ON cn.id = c.namespace_id "# + $rest,
+            $($given),*
+        )
+        .fetch_all($exec)
+        .await?;
+        rows.into_iter()
+            .map(|r| RunInfo {
+                id: RunId::from_uuid(r.id),
+                repo_id: RepoId::from_uuid(r.repo_id),
+                number: r.number,
+                workflow_path: r.workflow_path,
+                workflow_name: r.workflow_name,
+                commit_oid: r.commit_oid,
+                ref_name: r.r#ref,
+                event: r.event,
+                actor: r.actor,
+                trust: r.trust,
+                approved_at: r.approved_at,
+                approved_by: r.approved_by,
+                concurrency_group: r.concurrency_group,
+                state: r.state,
+                attempt: r.attempt,
+                error: r.error,
+                cancel_requested_at: r.cancel_requested_at,
+                cancel_requested_by: r.cancel_requested_by,
+                created_at: r.created_at,
+                started_at: r.started_at,
+                finished_at: r.finished_at,
+            })
+            .collect::<Vec<_>>()
+    }};
 }
 
 /// A repository's runs, newest first.
@@ -610,58 +661,22 @@ pub async fn list(
     filter: RunFilter<'_>,
     (offset, limit): (i64, i64),
 ) -> Result<Vec<RunInfo>, DbError> {
-    let rows = sqlx::query!(
-        r#"SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,
-             an.name::text AS actor, r.trust, r.approved_at, bn.name::text AS approved_by,
-             r.concurrency_group, r.state, r.attempt, r.error,
-             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
-             r.started_at, r.finished_at
-         FROM workflow_runs r
-         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
-         LEFT JOIN namespaces an ON an.id = a.namespace_id
-         LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'
-         LEFT JOIN namespaces bn ON bn.id = b.namespace_id
-         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'
-         LEFT JOIN namespaces cn ON cn.id = c.namespace_id
-         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)
+    Ok(run_infos!(
+        exec,
+        "WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)
              AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)
              AND ($5::text IS NULL OR r.state = $5)
-         ORDER BY r.number DESC OFFSET $6 LIMIT $7"#,
+             AND ($6::bool IS NULL OR (r.finished_at IS NOT NULL) = $6)
+         ORDER BY r.number DESC OFFSET $7 LIMIT $8",
         repo.as_uuid(),
         filter.number,
         filter.commit_oid,
         filter.ref_name,
         filter.state,
+        filter.is_over,
         offset,
-        limit
-    )
-    .fetch_all(exec)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| RunInfo {
-            id: RunId::from_uuid(r.id),
-            number: r.number,
-            workflow_path: r.workflow_path,
-            workflow_name: r.workflow_name,
-            commit_oid: r.commit_oid,
-            ref_name: r.r#ref,
-            event: r.event,
-            actor: r.actor,
-            trust: r.trust,
-            approved_at: r.approved_at,
-            approved_by: r.approved_by,
-            concurrency_group: r.concurrency_group,
-            state: r.state,
-            attempt: r.attempt,
-            error: r.error,
-            cancel_requested_at: r.cancel_requested_at,
-            cancel_requested_by: r.cancel_requested_by,
-            created_at: r.created_at,
-            started_at: r.started_at,
-            finished_at: r.finished_at,
-        })
-        .collect())
+        limit,
+    ))
 }
 
 /// What a run that was started by hand has been given, as text.

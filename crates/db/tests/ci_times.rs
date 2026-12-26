@@ -91,7 +91,7 @@ async fn seen(pool: &PgPool, repo: RepoId, number: i32, is_whole: bool) -> Vec<(
         ..RunFilter::default()
     };
     let runs = ci_runs::list(pool, repo, filter, (0, 1)).await.unwrap();
-    let mut all: Vec<_> = earlier(pool, repo, &runs[0])
+    let mut all: Vec<_> = earlier(pool, &runs[0])
         .await
         .unwrap()
         .into_iter()

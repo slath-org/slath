@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.number, r.workflow_path, r.workflow_name, r.commit_oid, r.ref, r.event,\n             an.name::text AS actor, r.trust, r.approved_at, bn.name::text AS approved_by,\n             r.concurrency_group, r.state, r.attempt, r.error,\n             r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n             r.started_at, r.finished_at\n         FROM workflow_runs r\n         LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n         LEFT JOIN namespaces cn ON cn.id = c.namespace_id\n         WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)\n             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)\n             AND ($5::text IS NULL OR r.state = $5)\n         ORDER BY r.number DESC OFFSET $6 LIMIT $7",
+  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = $1 AND ($2::int IS NULL OR r.number = $2)\n             AND ($3::text IS NULL OR r.commit_oid = $3) AND ($4::bytea IS NULL OR r.ref = $4)\n             AND ($5::text IS NULL OR r.state = $5)\n             AND ($6::bool IS NULL OR (r.finished_at IS NOT NULL) = $6)\n         ORDER BY r.number DESC OFFSET $7 LIMIT $8",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "number",
         "type_info": "Int4",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "workflow_path",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "workflow_name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "commit_oid",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "ref",
         "type_info": "Bytea",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "event",
         "type_info": "Text",
         "origin": {
@@ -81,13 +92,13 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "actor",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "trust",
         "type_info": "Text",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "approved_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -109,13 +120,13 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "approved_by",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "concurrency_group",
         "type_info": "Text",
         "origin": {
@@ -126,7 +137,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -137,7 +148,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "attempt",
         "type_info": "Int4",
         "origin": {
@@ -148,7 +159,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "error",
         "type_info": "Text",
         "origin": {
@@ -159,7 +170,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "cancel_requested_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -170,13 +181,13 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "cancel_requested_by",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -187,7 +198,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -198,7 +209,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -216,11 +227,13 @@
         "Text",
         "Bytea",
         "Text",
+        "Bool",
         "Int8",
         "Int8"
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -243,5 +256,5 @@
       true
     ]
   },
-  "hash": "21a26d94a6beb36770dda91f30af14f7d03d712e7fe1760ac3a9144476221a0e"
+  "hash": "959f4b6debdd821b9822b060f320f45f41582775d14141715425e493a893d6d1"
 }

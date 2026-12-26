@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! How long the jobs of a workflow took in earlier runs.
 
-use slath_core::ids::RepoId;
 use sqlx::PgExecutor;
 
 use crate::DbError;
@@ -25,11 +24,7 @@ pub struct Earlier {
 
 /// The last 10 of each job before `run`, those on the same branch first. It
 /// looks at 100 runs, so that a workflow with many of them costs no more.
-pub async fn earlier(
-    exec: impl PgExecutor<'_>,
-    repo: RepoId,
-    run: &RunInfo,
-) -> Result<Vec<Earlier>, DbError> {
+pub async fn earlier(exec: impl PgExecutor<'_>, run: &RunInfo) -> Result<Vec<Earlier>, DbError> {
     Ok(sqlx::query_as!(
         Earlier,
         r#"WITH recent AS (
@@ -53,7 +48,7 @@ pub async fn earlier(
              EXTRACT(EPOCH FROM took)::bigint AS "took!",
              EXTRACT(EPOCH FROM waited)::bigint AS "waited!"
          FROM ranked WHERE place <= 10 AND took IS NOT NULL"#,
-        repo.as_uuid(),
+        run.repo_id.as_uuid(),
         run.workflow_path,
         run.ref_name,
         run.number

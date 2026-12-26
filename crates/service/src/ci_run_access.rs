@@ -140,6 +140,7 @@ pub struct RunQuery {
     /// A branch or tag, with or without `refs/heads/`.
     pub ref_name: Option<String>,
     pub state: Option<String>,
+    pub is_over: Option<bool>,
 }
 
 impl Services {
@@ -184,6 +185,7 @@ impl Services {
             commit_oid: commit.as_ref().map(ObjectId::as_str),
             ref_name: ref_name.as_ref().map(String::as_bytes),
             state: query.state.as_deref(),
+            is_over: query.is_over,
         };
         let page = (
             i64::try_from(offset).unwrap_or(i64::MAX),
@@ -192,22 +194,7 @@ impl Services {
         let mut runs = db::list(&self.pool, a.repo.id, filter, page).await?;
         let has_more = runs.len() > limit;
         runs.truncate(limit);
-        let mut hidden: HashMap<String, bool> = HashMap::new();
-        let mut shown = Vec::with_capacity(runs.len());
-        for run in runs {
-            let is_hidden = match hidden.get(&run.commit_oid) {
-                Some(is_hidden) => *is_hidden,
-                None => {
-                    let is_hidden = self.hides_run(subject, a.repo.id, &run).await?;
-                    hidden.insert(run.commit_oid.clone(), is_hidden);
-                    is_hidden
-                }
-            };
-            if !is_hidden {
-                shown.push(run);
-            }
-        }
-        Ok((shown, has_more))
+        Ok((self.shown_runs(subject, runs).await?, has_more))
     }
 
     pub async fn ci_run(
@@ -220,7 +207,7 @@ impl Services {
             .repo_access(subject, ns, repo, Action::RepoRead)
             .await?;
         let run = self.visible_run(subject, a.repo.id, run).await?;
-        self.run_details(a.repo.id, run).await
+        self.run_details(run).await
     }
 
     /// Stops a run: what no runner has yet is cancelled at once, the rest
@@ -255,7 +242,7 @@ impl Services {
         }
         tx.commit().await.map_err(ServiceError::internal)?;
         let run = self.visible_run(subject, a.repo.id, number.into()).await?;
-        self.run_details(a.repo.id, run).await
+        self.run_details(run).await
     }
 
     /// The subjects of the commits that runs are for, by commit. A run can
@@ -287,7 +274,7 @@ impl Services {
         };
         let run = db::list(&self.pool, repo, filter, (0, 1)).await?.pop();
         let mut run = run.ok_or(ServiceError::NotFound)?;
-        if self.hides_run(subject, repo, &run).await? {
+        if self.hides_run(subject, &run).await? {
             return Err(ServiceError::NotFound);
         }
         if let Some(attempt) = at.attempt.filter(|attempt| *attempt != run.attempt) {
@@ -308,15 +295,40 @@ impl Services {
         Ok(run)
     }
 
+    /// Without those that [`Self::hides_run`].
+    pub(crate) async fn shown_runs(
+        &self,
+        subject: &Subject,
+        runs: Vec<RunInfo>,
+    ) -> Result<Vec<RunInfo>> {
+        let mut hidden: HashMap<(RepoId, String), bool> = HashMap::new();
+        let mut shown = Vec::with_capacity(runs.len());
+        for run in runs {
+            let commit = (run.repo_id, run.commit_oid.clone());
+            let is_hidden = match hidden.get(&commit) {
+                Some(is_hidden) => *is_hidden,
+                None => {
+                    let is_hidden = self.hides_run(subject, &run).await?;
+                    hidden.insert(commit, is_hidden);
+                    is_hidden
+                }
+            };
+            if !is_hidden {
+                shown.push(run);
+            }
+        }
+        Ok(shown)
+    }
+
     /// A run shows names and errors from the files of its commit, so it's
     /// hidden from agents that must not see the commit.
-    async fn hides_run(&self, subject: &Subject, repo: RepoId, run: &RunInfo) -> Result<bool> {
+    async fn hides_run(&self, subject: &Subject, run: &RunInfo) -> Result<bool> {
         let commit = ObjectId::parse(&run.commit_oid).map_err(ServiceError::internal)?;
-        self.content_trust_hides_commit(subject, repo, &commit)
+        self.content_trust_hides_commit(subject, run.repo_id, &commit)
             .await
     }
 
-    async fn run_details(&self, repo: RepoId, run: RunInfo) -> Result<RunDetails> {
+    async fn run_details(&self, run: RunInfo) -> Result<RunDetails> {
         let mut tasks: HashMap<String, Vec<TaskInfo>> = HashMap::new();
         for task in db::task_infos(&self.pool, run.id, run.attempt).await? {
             tasks.entry(task.key.clone()).or_default().push(task);
@@ -334,7 +346,7 @@ impl Services {
             jobs: jobs.collect(),
             attempts: slath_db::ci_attempts::list(&self.pool, run.id).await?,
             artifacts: self.artifacts_of((run.id, run.attempt)).await?,
-            times: self.usual_times(repo, &run).await?,
+            times: self.usual_times(&run).await?,
             inputs,
             run,
         })
