@@ -32,6 +32,8 @@ pub struct Protection {
     /// Context -> what it applies to (`{projects, classes, paths}`); a
     /// context without an entry is always required.
     pub status_applies_to: serde_json::Value,
+    /// The required contexts that `skipped` meets.
+    pub status_skipped_ok: Vec<String>,
     /// Any new revision makes earlier approvals stale.
     pub dismiss_approvals_on_new_revision: bool,
     /// Bots that may merge into and push to matching branches.
@@ -74,6 +76,7 @@ pub struct NewProtection<'a> {
     pub statuses_on_head_ok: bool,
     pub status_reporters: &'a serde_json::Value,
     pub status_applies_to: &'a serde_json::Value,
+    pub status_skipped_ok: &'a [String],
     pub dismiss_approvals_on_new_revision: bool,
     pub bot_merge_allowlist: &'a [uuid::Uuid],
     pub ready_waits_for_checks: bool,
@@ -94,7 +97,8 @@ pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protect
                 require_up_to_date, bots_count_as_approvers, required_status_contexts,
                 statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,
                 ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,
-                class_rules, tiers, require_owners, owners_override, status_applies_to, created_at
+                class_rules, tiers, require_owners, owners_override, status_applies_to,
+                status_skipped_ok, created_at
          FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
         repo.as_uuid()
     )
@@ -115,9 +119,9 @@ pub async fn upsert(
              bots_count_as_approvers, required_status_contexts, statuses_on_head_ok, status_reporters,
              dismiss_approvals_on_new_revision, bot_merge_allowlist, ready_waits_for_checks, single_maintainer,
              fact_rules, require_viewed_files, class_rules, tiers, require_owners, owners_override,
-             status_applies_to)
+             status_applies_to, status_skipped_ok)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21, $22, $23, $24, $25, $26)
+             $20, $21, $22, $23, $24, $25, $26, $27)
          ON CONFLICT (repo_id, pattern) DO UPDATE SET block_force_push = EXCLUDED.block_force_push,
              block_deletion = EXCLUDED.block_deletion, require_mr = EXCLUDED.require_mr,
              push_role = EXCLUDED.push_role, required_approvals = EXCLUDED.required_approvals,
@@ -138,7 +142,8 @@ pub async fn upsert(
              tiers = EXCLUDED.tiers,
              require_owners = EXCLUDED.require_owners,
              owners_override = EXCLUDED.owners_override,
-             status_applies_to = EXCLUDED.status_applies_to
+             status_applies_to = EXCLUDED.status_applies_to,
+             status_skipped_ok = EXCLUDED.status_skipped_ok
          RETURNING id",
         uuid::Uuid::now_v7(),
         repo.as_uuid(),
@@ -165,7 +170,8 @@ pub async fn upsert(
         p.tiers,
         p.require_owners,
         p.owners_override,
-        p.status_applies_to
+        p.status_applies_to,
+        p.status_skipped_ok
     )
     .fetch_one(exec)
     .await?;

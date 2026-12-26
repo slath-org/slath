@@ -540,12 +540,14 @@ impl Services {
         // that protection requires is removed.
         for context in self.order_required_checks(m).await? {
             match e.required_checks.iter_mut().find(|c| c.context == context) {
-                // The order requires it, whatever protection limits it to.
-                Some(c) => c.applies_to = None,
+                // The order requires it, whatever protection limits it
+                // to, and it has to run.
+                Some(c) => (c.applies_to, c.skipped_ok) = (None, false),
                 None => e.required_checks.push(crate::protections::RequiredCheck {
                     context,
                     reporters: None,
                     applies_to: None,
+                    skipped_ok: false,
                     why: None,
                 }),
             }

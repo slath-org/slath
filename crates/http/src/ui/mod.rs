@@ -526,6 +526,7 @@ impl StatusRow {
             tone: match s.state.as_str() {
                 "success" => "done",
                 "pending" => "waiting",
+                "skipped" | "neutral" => "unknown",
                 _ => "blocking",
             },
             reporter: Who::from(&s),

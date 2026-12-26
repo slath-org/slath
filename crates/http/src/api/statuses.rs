@@ -24,7 +24,8 @@ pub struct CommitStatus {
     pub origin: super::TextOrigin,
     pub commit_oid: String,
     pub context: String,
-    /// `pending`, `success`, `failure`, or `error`.
+    /// `pending`, `success`, `failure`, `error`, `skipped` (it didn't have
+    /// to run), or `neutral` (it ran and has no verdict).
     pub state: String,
     pub description: Option<String>,
     /// For Slath's own CI, the page of the job.
@@ -131,7 +132,8 @@ pub fn linked(
 /// validation.
 #[derive(Deserialize, ToSchema)]
 pub struct NewStatus {
-    /// `pending`, `success`, `failure`, or `error`.
+    /// `pending`, `success`, `failure`, `error`, `skipped` (it didn't have
+    /// to run), or `neutral` (it ran and has no verdict).
     #[serde(default)]
     pub state: String,
     /// Up to 100 letters, digits, spaces, and `. _ / : -`.

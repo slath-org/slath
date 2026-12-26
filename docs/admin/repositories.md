@@ -290,6 +290,10 @@ For merging merge requests into a protected branch:
   to count only those reporters' statuses (`ci/build by ci-bot`).
   `slath` stands for the CI of Slath itself: with `ci/Tests/build by slath`,
   only what Slath saw a job do counts, never what somebody reported.
+  Add `or skipped` (`ci/web or skipped by ci-bot`) for a check that doesn't
+  always have to run, such as one of a workflow for part of the files. It
+  then also counts when it reports `skipped`. In the API:
+  `status_skipped_ok`.
   Statuses from the merge request's author and from the author's bots
   (owned by them, or by an organization whose only owner they are) never
   count, whatever the rule says, except under the one-maintainer policy
@@ -305,7 +309,8 @@ tiers come from one rule (two rules with tiers for one branch block merging),
 any rule can require owners and an override team counts only if every rule names it,
 and may merge only if every rule lists them,
 and the required checks of all rules apply (with reporter lists, only
-reporters on every list count).
+reporters on every list count, and `skipped` counts only if every rule
+that requires the check accepts it).
 
 ### Sensitive paths
 

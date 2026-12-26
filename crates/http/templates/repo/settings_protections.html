@@ -133,7 +133,7 @@
   <div class="field">
     <label for="required_checks">Required status checks <span class="text-secondary">(optional)</span></label>
     <textarea id="required_checks" name="required_checks" rows="3" autocapitalize="none" spellcheck="false"{% call f::described("required_checks", "x", self.error("required_checks").unwrap_or_default()) %}{% endcall %}>{{ form.required_checks }}</textarea>
-    <p id="required_checks-hint" class="hint">One status context per line, for example <code>ci/build</code>. To count only some reporters' statuses: <code>ci/build by ci-bot, alice</code>, or <code>by slath</code> for Slath's own CI. To require it only for changes to some projects, path classes, or globs: <code>ci/web when web, docs/**</code>. Statuses from the merge request's author and the author's bots never count. <a href="/-/docs/user/merge-requests.html#checks-for-one-part-of-a-repository">Checks for one part</a></p>
+    <p id="required_checks-hint" class="hint">One status context per line, for example <code>ci/web</code>. After it, in this order: <code>or skipped</code> if it doesn't always have to run, <code>by ci-bot, alice</code> to count only their reports (<code>slath</code> is Slath's own CI), and <code>when web, docs/**</code> to require it only for changes to these projects, path classes, or globs. Statuses from the merge request's author and the author's bots never count. <a href="/-/docs/user/merge-requests.html#checks-for-one-part-of-a-repository">Checks for one part</a></p>
     {%- if let Some(e) = self.error("required_checks") %}
     <p id="required_checks-error" class="field-error">{{ e }}</p>
     {%- endif %}

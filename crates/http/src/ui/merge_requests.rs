@@ -3203,13 +3203,20 @@ async fn stack_page(
                     .collect(),
                 _ => Vec::new(),
             };
-            let checks = statuses.get(&c.oid).map(|list| {
+            let checks = statuses.get(&c.oid).and_then(|list| {
+                let list: Vec<_> = list
+                    .iter()
+                    .filter(|s| slath_service::statuses::has_verdict(s))
+                    .collect();
+                if list.is_empty() {
+                    return None;
+                }
                 let failing = list
                     .iter()
                     .filter(|s| matches!(s.state.as_str(), "failure" | "error"))
                     .count();
                 let pending = list.iter().filter(|s| s.state == "pending").count();
-                if failing > 0 {
+                Some(if failing > 0 {
                     (
                         "blocking",
                         format!("{failing} of {} checks failing", list.len()),
@@ -3221,7 +3228,7 @@ async fn stack_page(
                     )
                 } else {
                     ("done", format!("{} checks passed", list.len()))
-                }
+                })
             });
             let review = entry
                 .as_ref()

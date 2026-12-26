@@ -948,19 +948,28 @@ fn mergeable(u: &Users, n: i64) -> Value {
         .clone()
 }
 
-/// A "skipped" or "neutral" report isn't a state Slath knows, so a required
-/// check stays pending (Gitea and GitLab advisories where a skipped job
-/// satisfied a required check).
+/// A check that was skipped or has no verdict doesn't meet a requirement
+/// that doesn't say so (Gitea and GitLab advisories where a skipped job
+/// satisfied a required check). Neither does what isn't a state at all.
 #[test]
 fn conf_review_04_skipped_status_does_not_satisfy() {
     let (u, n, head, _) = status_setup(
         json!({"pattern": "main", "required_approvals": 0, "required_status_contexts": ["ci/build"]}),
     );
-    for state in ["skipped", "neutral", "cancelled", "SUCCESS", "success "] {
+    for state in ["cancelled", "SUCCESS", "success "] {
         assert_eq!(report(&u, &u.bob, &head, state).status, 422, "{state}");
     }
     assert_eq!(requirement(&u, n, "statuses").0, "pending");
     assert_eq!(mergeable(&u, n), false);
+    for state in ["skipped", "neutral"] {
+        assert_eq!(report(&u, &u.bob, &head, state).status, 201, "{state}");
+        assert_eq!(requirement(&u, n, "statuses").0, "unmet", "{state}");
+        assert_eq!(mergeable(&u, n), false, "{state}");
+        let body = json!({"expected_head_oid": head});
+        let path = format!("/merge-requests/{n}/merge");
+        let r = api(&u, &u.alice, "POST", &path, Some(body));
+        assert!(matches!(r.status, 409 | 422), "{state}: {}", r.body);
+    }
 }
 
 /// An approval doesn't carry over to a revision with other code: the

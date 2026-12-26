@@ -1021,8 +1021,9 @@ the `statuses:write` scope:
 {"state": "success", "context": "ci/build", "target_url": "https://ci.example.org/runs/42"}
 ```
 
-`state` is `pending`, `success`, `failure`, or `error`; the latest status
-per context counts. Every status shows who reported it: Slath knows the
+`state` is `pending`, `success`, `failure`, `error`, `skipped` (the check
+didn't have to run), or `neutral` (it ran and has no verdict); the latest
+status per context counts. Every status shows who reported it: Slath knows the
 reporter, not whether the check really ran. The commit page and the
 merge request's **Checks** list them, and
 `GET …/commits/{commit}/statuses` returns them.
@@ -1032,7 +1033,9 @@ shows it, with the reporter and why a status didn't count:
 
 - only statuses on the merge request's head commit count;
 - never the author's own statuses, or those of bots the author owns;
-- if the rule lists reporters for the context, only theirs.
+- if the rule lists reporters for the context, only theirs;
+- `skipped` only if the rule accepts it for this check, and `neutral`
+  never.
 
 ### Checks for one part of a repository
 

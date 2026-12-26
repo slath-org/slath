@@ -21,12 +21,15 @@ use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::mr_reviews::{Mergeability, readiness_summary};
 use crate::repos::RepoAccess;
+use crate::statuses::has_verdict;
 
 /// The latest checks of a head in one tone (`done`, `waiting`,
 /// `blocking`) and words: failing if any failed, running if any is
-/// pending, passed if all passed; `None` without any.
+/// pending, passed if all passed; `None` without any. Those that didn't
+/// have to run or have no verdict aren't counted.
 #[must_use]
 pub fn checks_state(statuses: &[Status]) -> Option<(&'static str, String)> {
+    let statuses: Vec<&Status> = statuses.iter().filter(|s| has_verdict(s)).collect();
     let total = statuses.len();
     if total == 0 {
         return None;

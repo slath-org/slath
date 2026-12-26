@@ -14,7 +14,7 @@ pub struct Status {
     pub id: uuid::Uuid,
     pub commit_oid: String,
     pub context: String,
-    /// `pending`, `success`, `failure`, or `error`.
+    /// `pending`, `success`, `failure`, `error`, `skipped`, or `neutral`.
     pub state: String,
     pub description: Option<String>,
     pub target_url: Option<String>,

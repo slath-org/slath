@@ -216,13 +216,16 @@ fn add_checks(eff: &mut Effective, checks: &[tiers::Check]) {
         {
             Some(x) => {
                 x.reporters = Reporters::of_both(x.reporters.take(), list);
-                // The tier requires it, whatever the protection limits it to.
+                // The tier requires it, whatever the protection limits it
+                // to, and it has to run.
                 x.applies_to = None;
+                x.skipped_ok = false;
             }
             None => eff.required_checks.push(RequiredCheck {
                 context: c.context.clone(),
                 reporters: list,
                 applies_to: None,
+                skipped_ok: false,
                 why: None,
             }),
         }
@@ -283,6 +286,7 @@ impl Services {
                     context: (*ctx).to_owned(),
                     reporters: None,
                     applies_to: None,
+                    skipped_ok: false,
                     why: None,
                 });
             for s in crate::statuses::candidates(&all, &check) {

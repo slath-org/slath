@@ -1852,6 +1852,9 @@ async fn protections_page(
                 .iter()
                 .map(|c| {
                     let mut line = c.clone();
+                    if r.status_skipped_ok.contains(c) {
+                        line.push_str(" or skipped");
+                    }
                     if let Some(n) = names.get(c).filter(|n| !n.is_empty()) {
                         line = format!("{line} by {}", n.join(", "));
                     }
@@ -1981,7 +1984,7 @@ struct RuleForm {
 }
 
 /// Parses the required checks field: one per line, `context`, optionally
-/// with `by name, name` and then `when name, glob`.
+/// with `or skipped`, `by name, name`, and `when name, glob`, in this order.
 fn parse_required_checks(text: &str) -> Vec<slath_service::protections::CheckInput> {
     let list = |s: &str| -> Vec<String> {
         s.split(',')
@@ -1996,10 +1999,12 @@ fn parse_required_checks(text: &str) -> Vec<slath_service::protections::CheckInp
         .map(|l| {
             let (head, when) = l.split_once(" when ").unwrap_or((l, ""));
             let (context, by) = head.split_once(" by ").unwrap_or((head, ""));
+            let required = context.trim_end().strip_suffix(" or skipped");
             slath_service::protections::CheckInput {
-                context: context.trim().to_owned(),
+                context: required.unwrap_or(context).trim().to_owned(),
                 reporters: list(by),
                 when: list(when),
+                skipped_ok: required.is_some(),
                 ..Default::default()
             }
         })

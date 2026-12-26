@@ -156,6 +156,8 @@ pub async fn plan_panel(
                             "success" => ("passed", "done"),
                             "failure" => ("failed", "blocking"),
                             "error" => ("error", "blocking"),
+                            "skipped" => ("skipped", "unknown"),
+                            "neutral" => ("neutral", "unknown"),
                             _ => ("pending", "waiting"),
                         };
                         (Some("Reported"), format!("{ctx}: {word}"), tone)

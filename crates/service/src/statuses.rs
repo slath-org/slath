@@ -168,9 +168,17 @@ pub fn latest_per_context(all: &[Status]) -> Vec<Status> {
     out
 }
 
+/// Whether a status says how a check went, or that it still runs. The
+/// others need nobody's attention.
+#[must_use]
+pub fn has_verdict(s: &Status) -> bool {
+    !matches!(s.state.as_str(), "skipped" | "neutral")
+}
+
 /// What Slath's own CI says about a context. A push and a merge request can
 /// both run it on the same commit: the latest result of each counts, and of
-/// these the worst, so a success doesn't hide a failure of the other.
+/// these the worst, so a success doesn't hide a failure of the other. That
+/// it was skipped only counts without another result.
 fn of_ci<'a>(all: &'a [Status], context: &str) -> Option<&'a Status> {
     let mut latest: Vec<&Status> = Vec::new();
     for s in all.iter().filter(|s| s.is_ci && s.context == context) {
@@ -179,9 +187,10 @@ fn of_ci<'a>(all: &'a [Status], context: &str) -> Option<&'a Status> {
         }
     }
     let badness = |s: &&Status| match s.state.as_str() {
-        "success" => 0,
-        "pending" => 1,
-        _ => 2,
+        "skipped" => 0,
+        "success" => 1,
+        "pending" => 2,
+        _ => 3,
     };
     // Of equally bad ones, the newest.
     latest.into_iter().rev().max_by_key(badness)
@@ -258,12 +267,12 @@ impl Services {
         };
         if !matches!(
             s.state.as_str(),
-            "pending" | "success" | "failure" | "error"
+            "pending" | "success" | "failure" | "error" | "skipped" | "neutral"
         ) {
             return Err(ServiceError::invalid(
                 "state",
                 "invalid",
-                "Use pending, success, failure, or error.",
+                "Use pending, success, failure, error, skipped, or neutral.",
             ));
         }
         let context = s.context.trim();
@@ -624,6 +633,27 @@ impl Services {
                     reason: format!("{ctx}: pending, reported by {}{under}.", by(s)),
                     fix: Some("Wait for the check".to_owned()),
                 },
+                Some(s) if s.state == "skipped" && check.skipped_ok => {
+                    by_policy |= counted_by_policy;
+                    Requirement {
+                        key: "statuses",
+                        state: "met",
+                        tone: "done",
+                        reason: format!("{ctx}: skipped, reported by {}{under}.", by(s)),
+                        fix: None,
+                    }
+                }
+                Some(s) if !has_verdict(s) => Requirement {
+                    key: "statuses",
+                    state: "unmet",
+                    tone: "blocking",
+                    reason: format!(
+                        "{ctx}: {}, reported by {}, but it has to succeed here.",
+                        s.state,
+                        by(s)
+                    ),
+                    fix: Some("Have it run, or change in branch protection when it's required".to_owned()),
+                },
                 Some(s) => Requirement {
                     key: "statuses",
                     state: "unmet",
@@ -836,6 +866,7 @@ mod tests {
             context: context.to_owned(),
             reporters,
             applies_to: None,
+            skipped_ok: false,
             why: None,
         };
         let states = |check: &RequiredCheck| -> Vec<&str> {
@@ -866,6 +897,15 @@ mod tests {
                 "pending",
             ),
             (&[("pull_request", "pending"), ("push", "error")], "error"),
+            // It ran for one of them.
+            (
+                &[("pull_request", "skipped"), ("push", "success")],
+                "success",
+            ),
+            (
+                &[("push", "skipped"), ("pull_request", "skipped")],
+                "skipped",
+            ),
             // Running it again replaces the result of its own event.
             (
                 &[

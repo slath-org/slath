@@ -19370,7 +19370,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`pending`, `success`, `failure`, or `error`."
+            "description": "`pending`, `success`, `failure`, `error`, `skipped` (it didn't have\nto run), or `neutral` (it ran and has no verdict)."
           },
           "target_url": {
             "type": [
@@ -22577,7 +22577,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`pending`, `success`, `failure`, or `error`."
+            "description": "`pending`, `success`, `failure`, `error`, `skipped` (it didn't have\nto run), or `neutral` (it ran and has no verdict)."
           },
           "target_url": {
             "type": [
@@ -23697,6 +23697,13 @@
               "type": "string"
             }
           },
+          "status_skipped_ok": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The required contexts that `skipped` meets, too, since they don't\nalways have to run."
+          },
           "statuses_on_head_ok": {
             "type": "boolean"
           },
@@ -24097,6 +24104,7 @@
           "required_status_contexts",
           "status_reporters",
           "status_applies_to",
+          "status_skipped_ok",
           "statuses_on_head_ok",
           "dismiss_approvals_on_new_revision",
           "bot_merge_allowlist",
@@ -24225,6 +24233,13 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "status_skipped_ok": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The required contexts that `skipped` meets, too."
           },
           "statuses_on_head_ok": {
             "type": "boolean",

@@ -84,6 +84,7 @@ mod rendered_docs;
 mod reserved_refs;
 mod reviews;
 mod saved_views;
+mod skipped_checks;
 mod source_consent;
 mod suggestions;
 mod tag_rules;

@@ -1002,6 +1002,8 @@ pub struct ProtectionRule {
     /// Per context, what it applies to; a context without an entry is
     /// always required.
     pub status_applies_to: std::collections::BTreeMap<String, AppliesToBody>,
+    /// The required contexts that `skipped` meets, too.
+    pub status_skipped_ok: Vec<String>,
     /// Statuses on the head also count for rebase and merge commits.
     pub statuses_on_head_ok: bool,
     /// Any new revision makes earlier approvals stale, even a rebase.
@@ -1226,6 +1228,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             required_status_contexts: p.required_status_contexts.clone(),
             status_reporters: std::collections::BTreeMap::new(),
             status_applies_to: std::collections::BTreeMap::new(),
+            status_skipped_ok: p.status_skipped_ok.clone(),
             bot_merge_allowlist: Vec::new(),
             statuses_on_head_ok: p.statuses_on_head_ok,
             dismiss_approvals_on_new_revision: p.dismiss_approvals_on_new_revision,
@@ -1719,6 +1722,10 @@ pub struct PostProtection {
     /// accepted and keep the context required until it does.
     #[serde(default)]
     pub status_applies_to: std::collections::BTreeMap<String, AppliesToBody>,
+    /// The required contexts that `skipped` meets, too, since they don't
+    /// always have to run.
+    #[serde(default)]
+    pub status_skipped_ok: Vec<String>,
     #[serde(default = "yes")]
     pub statuses_on_head_ok: bool,
     #[serde(default)]
@@ -1792,13 +1799,14 @@ pub async fn post_protection(
     // Access first: a repository the caller can't manage answers the
     // same whatever the body.
     state.services.protections(&s, &ns, &repo).await?;
-    if let Some(ctx) = p
-        .status_applies_to
-        .keys()
-        .find(|c| !p.required_status_contexts.contains(c))
+    let applies = p.status_applies_to.keys().map(|c| ("status_applies_to", c));
+    let skipped = p.status_skipped_ok.iter().map(|c| ("status_skipped_ok", c));
+    if let Some((field, ctx)) = applies
+        .chain(skipped)
+        .find(|(_, c)| !p.required_status_contexts.contains(c))
     {
         return Err(slath_service::ServiceError::invalid(
-            "status_applies_to",
+            field,
             "unknown",
             format!("{ctx} isn't a required status context of this rule."),
         )
@@ -1833,6 +1841,7 @@ pub async fn post_protection(
                             .map(Into::into)
                             .unwrap_or_default(),
                         when: Vec::new(),
+                        skipped_ok: p.status_skipped_ok.contains(c),
                     })
                     .collect(),
                 statuses_on_head_ok: p.statuses_on_head_ok,

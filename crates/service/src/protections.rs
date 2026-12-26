@@ -24,6 +24,8 @@ pub struct RequiredCheck {
     pub reporters: Option<Reporters>,
     /// What it applies to; `None`: always required.
     pub applies_to: Option<AppliesTo>,
+    /// Whether it may be skipped.
+    pub skipped_ok: bool,
     /// Why it's required though its entry limits it: a name the entry
     /// lists isn't in effect on the default branch.
     pub why: Option<String>,
@@ -346,9 +348,11 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         for ctx in &r.required_status_contexts {
             let list = lists.get(ctx).cloned();
             let scope = scopes.get(ctx).filter(|s| !s.is_empty()).cloned();
+            let skipped_ok = r.status_skipped_ok.contains(ctx);
             match e.required_checks.iter_mut().find(|c| c.context == *ctx) {
                 Some(c) => {
                     c.reporters = Reporters::of_both(c.reporters.take(), list);
+                    c.skipped_ok &= skipped_ok;
                     // Always required if one rule says so; else where any
                     // rule says.
                     c.applies_to = match (c.applies_to.take(), scope) {
@@ -363,6 +367,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
                     context: ctx.clone(),
                     reporters: list,
                     applies_to: scope,
+                    skipped_ok,
                     why: None,
                 }),
             }
@@ -458,6 +463,8 @@ pub struct CheckInput {
     /// What it applies to, as the form's `when` writes it: names of
     /// projects or path classes of the default branch, and globs.
     pub when: Vec<String>,
+    /// Whether `skipped` meets it.
+    pub skipped_ok: bool,
 }
 
 /// Whether `s` is a valid status context.
@@ -551,11 +558,13 @@ impl Services {
         let mut contexts = Vec::new();
         let mut reporters = serde_json::Map::new();
         let mut scopes = serde_json::Map::new();
+        let mut skipped_ok = Vec::new();
         for CheckInput {
             context: ctx,
             reporters: names,
             applies_to,
             when,
+            skipped_ok: may_skip,
         } in &r.required_checks
         {
             let ctx = ctx.trim();
@@ -585,6 +594,7 @@ impl Services {
             }
             if !contexts.iter().any(|c: &String| c == ctx) {
                 contexts.push(ctx.to_owned());
+                skipped_ok.extend(may_skip.then(|| ctx.to_owned()));
             }
             if !ids.is_empty() {
                 reporters.insert(ctx.to_owned(), serde_json::Value::Array(ids));
@@ -673,6 +683,7 @@ impl Services {
                 statuses_on_head_ok: r.statuses_on_head_ok,
                 status_reporters: &reporters,
                 status_applies_to: &scopes,
+                status_skipped_ok: &skipped_ok,
                 dismiss_approvals_on_new_revision: r.dismiss_approvals_on_new_revision,
                 bot_merge_allowlist: &bot_mergers,
                 ready_waits_for_checks: r.ready_waits_for_checks,
@@ -704,6 +715,7 @@ impl Services {
                 "required_status_contexts": contexts,
                 "status_reporters": reporters,
                 "status_applies_to": scopes,
+                "status_skipped_ok": skipped_ok,
                 "statuses_on_head_ok": r.statuses_on_head_ok,
                 "dismiss_approvals_on_new_revision": r.dismiss_approvals_on_new_revision,
                 "bot_merge_allowlist": bot_mergers,
@@ -1045,6 +1057,7 @@ mod tests {
             statuses_on_head_ok: true,
             status_reporters: serde_json::json!({}),
             status_applies_to: serde_json::json!({}),
+            status_skipped_ok: Vec::new(),
             dismiss_approvals_on_new_revision: false,
             bot_merge_allowlist: Vec::new(),
             ready_waits_for_checks: true,
