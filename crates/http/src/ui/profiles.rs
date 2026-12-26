@@ -183,7 +183,7 @@ async fn create_org(
 }
 
 /// Resolves `/{org}/-/…` to an organization (404 for users and unknown names).
-async fn org_of(
+pub(super) async fn org_of(
     state: &AppState,
     name: &str,
 ) -> Result<(String, slath_core::ids::OrgId), AppError> {

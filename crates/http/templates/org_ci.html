@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}CI · {{ org }}{% endblock %}
+{% block title %}CI settings · {{ org }}{% endblock %}
 {% block sidebar %}{% let org_name = org.as_str() %}{% let org_area = "ci" %}{% let org_member = true %}{% let org_manage = true %}{% include "org_sidebar.html" %}{% endblock %}
 {% block content %}
 <div class="page">
 <header class="page-head">
-  <div class="page-head-row"><h1>CI</h1></div>
+  <div class="page-head-row"><h1>CI settings</h1></div>
   <p class="page-head-intro">For all repositories of the organization. What a repository sets itself comes first.</p>
 </header>
 {% include "ci/settings.html" %}

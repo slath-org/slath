@@ -954,6 +954,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(ci_artifacts::router())
         .merge(ci_dispatch::router())
         .merge(ci_jobs::router())
+        .merge(ci_open_runs::router())
         .merge(ci_runs::router())
         .merge(ci_settings::router())
         .merge(involvement::router())

@@ -2,13 +2,45 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Runs that haven't ended, for lists that ask again every few seconds.
 
-use slath_core::ids::{RepoId, RunId};
+use std::collections::HashMap;
+
+use slath_core::ids::{NamespaceId, RepoId, RunId};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::DbError;
 use crate::ci_runs::{RunInfo, run_infos};
+use crate::search::Viewer;
+
+/// The repositories of a namespace with such runs that the viewer can read,
+/// with their names. Few have some, so access is only looked up for those.
+pub async fn repos_with_any(
+    exec: impl PgExecutor<'_>,
+    namespace: NamespaceId,
+    viewer: &Viewer,
+) -> Result<HashMap<RepoId, String>, DbError> {
+    let (user, is_site_admin, only) = viewer.parts();
+    let rows = sqlx::query!(
+        r#"WITH busy AS MATERIALIZED (
+             SELECT p.id, p.name::text AS name, p.visibility, p.state FROM repositories p
+             WHERE p.namespace_id = $1 AND p.state <> 'deleting' AND EXISTS (
+                 SELECT 1 FROM workflow_runs r WHERE r.repo_id = p.id AND r.finished_at IS NULL))
+         SELECT id AS "id!", name AS "name!" FROM busy
+         WHERE $3 OR (state <> 'locked' AND (visibility = 'public'
+             OR ((slath_can_read(id, $2::uuid)
+                  OR (visibility = 'internal' AND $2::uuid IS NOT NULL))
+                 AND ($4::uuid[] IS NULL OR id = ANY($4)))))"#,
+        namespace.as_uuid(),
+        user,
+        is_site_admin,
+        only.as_deref()
+    )
+    .fetch_all(exec)
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows.map(|r| (RepoId::from_uuid(r.id), r.name)).collect())
+}
 
 /// Those of the repositories, the longest one first. What waits for a person
 /// comes last, since that can be for days.

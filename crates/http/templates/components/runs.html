@@ -2,7 +2,8 @@
 {%- import "components/controls.html" as c -%}
 {%- import "components/people.html" as p -%}
 {#- What a run in a list is, below its title: its workflow and number, what
-    started it, where, and when. -#}
+    started it, where, and when. A list for several repositories says which
+    one first. -#}
 {%- macro about(ctx, r) -%}
-{% if r.subject.is_some() %}<bdi>{{ r.name }}</bdi> {% endif %}#{{ r.number }}{% if r.attempt > 1 %}, attempt {{ r.attempt }}{% endif %} · {{ r.event }}{% if let Some(w) = r.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} · <code>{% call c::path(r.ref_name) %}{% endcall %}</code> · {% call c::time(r.created) %}{% endcall %}
+{% if let Some(repo) = r.repo %}<bdi>{{ repo }}</bdi> · {% endif %}{% if r.subject.is_some() %}<bdi>{{ r.name }}</bdi> {% endif %}#{{ r.number }}{% if r.attempt > 1 %}, attempt {{ r.attempt }}{% endif %} · {{ r.event }}{% if let Some(w) = r.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} · <code>{% call c::path(r.ref_name) %}{% endcall %}</code> · {% call c::time(r.created) %}{% endcall %}
 {%- endmacro -%}

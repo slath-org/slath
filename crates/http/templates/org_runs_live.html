@@ -1,0 +1,9 @@
+{%- import "macros.html" as m -%}
+{%- import "components/messages.html" as msg -%}
+<div id="runs-live" class="stack-groups" hx-get="/{{ org }}/-/runs" hx-trigger="every 5s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}>
+{%- if running.rows.is_empty() %}
+{%- call msg::empty("Nothing is running.") %}{% endcall %}
+{%- else %}
+{% include "repo/running.html" %}
+{%- endif %}
+</div>

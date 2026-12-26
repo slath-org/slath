@@ -1595,6 +1595,56 @@ fn seed_ci_again(server: &TestServer, git: &GitClient) {
     }
 }
 
+/// Runs in two repositories of `e2e-org` that go on forever: in `api`, a job
+/// has passed, one has failed, and one runs; in `website`, all wait.
+fn seed_ci_org(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let token = slath_tests::http::create_token(&mut alice, "ci-org", &["repo:write"]);
+    for (repo, about) in [
+        ("api", "Answer in half the time"),
+        ("website", "Welcome everyone"),
+    ] {
+        let body = json!({"namespace": "e2e-org", "name": repo, "visibility": "private"});
+        let mut c = server.client();
+        let made = c.api("POST", "/api/v1/repos", Some(&token), Some(&body));
+        assert_eq!(made.status, 201, "{}", made.body);
+        let work = tempfile::tempdir().unwrap();
+        let w = work.path();
+        git.ok(w, &["init", "-q", "-b", "main"]);
+        std::fs::create_dir_all(w.join(".slath/workflows")).unwrap();
+        let job = "{runs-on: linux, steps: [{run: make}]}";
+        std::fs::write(
+            w.join(".slath/workflows/checks.yml"),
+            format!(
+                "name: Checks\non: push\njobs:\n  build: {job}\n  lint: {job}\n  test: {job}\n  \
+                 publish: {{needs: test, runs-on: linux, steps: [{{run: make}}]}}\n"
+            ),
+        )
+        .unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", about]);
+        let url = format!("http://git:{token}@{}/e2e-org/{repo}.git", server.addr);
+        git.ok(w, &["push", "-q", &url, "main"]);
+    }
+    let of = "(SELECT r.id FROM workflow_runs r JOIN repositories p ON p.id = r.repo_id
+               JOIN namespaces n ON n.id = p.namespace_id WHERE n.name = 'e2e-org'";
+    let start = std::time::Instant::now();
+    let planned = format!("SELECT count(*)::text FROM ci_jobs WHERE run_id IN {of})");
+    while server.db.query_one(&planned) != "6" {
+        assert!(start.elapsed().as_secs() < 30, "the runs don't start");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    server.db.execute(&format!(
+        "UPDATE ci_jobs SET started_at = now() - interval '200 seconds',
+             finished_at = CASE key WHEN 'test' THEN NULL ELSE now() - interval '90 seconds' END,
+             state = CASE key WHEN 'build' THEN 'success' WHEN 'lint' THEN 'failure'
+                 ELSE 'running' END
+             WHERE run_id IN {of} AND p.name = 'api');
+         UPDATE workflow_runs SET created_at = now() - interval '205 seconds',
+             started_at = now() - interval '200 seconds' WHERE id IN {of} AND p.name = 'api')",
+    ));
+}
+
 /// Two accounts without a password, as sign-in providers make them:
 /// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
 /// with only the link. The provider isn't configured. Their sessions have
@@ -1727,6 +1777,7 @@ fn main() {
     timed("without password", || seed_without_password(&server));
     timed("CI", || seed_ci(&server, &git));
     timed("CI again", || seed_ci_again(&server, &git));
+    timed("CI of an organization", || seed_ci_org(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

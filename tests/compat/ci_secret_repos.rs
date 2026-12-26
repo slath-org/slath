@@ -18,7 +18,7 @@ const WORKFLOW: &str = "on: push\njobs:\n  a:\n    runs-on: linux\n    steps: \
 
 /// Alice's token, who owns `acme`. Its repositories are `demo`, moved there
 /// from alice, `one`, and `two`.
-fn acme(w: &World) -> String {
+pub(crate) fn acme(w: &World) -> String {
     let alice = token(&w.s, "alice", &["repo:write", "user:write"]);
     let made = Some(json!({"name": "acme"}));
     let r = call(w, &alice, "POST", "/api/v1/orgs", made);
@@ -32,7 +32,7 @@ fn acme(w: &World) -> String {
 }
 
 /// Moves `demo` to the organization, or back to alice.
-fn move_demo(w: &World, to: &str) {
+pub(crate) fn move_demo(w: &World, to: &str) {
     w.s.db.execute(&format!(
         "UPDATE repositories SET namespace_id = (SELECT id FROM namespaces WHERE name = '{to}')
          WHERE name = 'demo'"

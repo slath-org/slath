@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The list of what runs right now in a repository.
+//! The lists of what runs right now, of a repository and an organization.
 
 use serde_json::json;
 use slath_tests::server::{GitClient, PASSWORD};
@@ -8,6 +8,7 @@ use slath_tests::server::{GitClient, PASSWORD};
 use crate::ci_pages::part;
 use crate::ci_reports::{end, report};
 use crate::ci_runs::settled;
+use crate::ci_secret_repos::{acme, move_demo};
 use crate::ci_tasks::{name, next, push, register};
 use crate::work_orders::World;
 
@@ -87,4 +88,53 @@ fn conf_ci_23_a_repository_starts_with_what_runs() {
     let chosen = part(&mut carol, &format!("{RUNS}?state=running")).body;
     assert_eq!(rows(&chosen), (vec![], vec!["3"]));
     assert!(!chosen.contains("hx-get"), "{chosen}");
+}
+
+#[test]
+fn conf_ci_23_an_organization_lists_only_what_its_reader_can_see() {
+    const PAGE: &str = "/acme/-/runs";
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    push(&w, &git, &tmp.path().join("work"), WORKFLOW);
+    acme(&w);
+    move_demo(&w, "acme");
+    w.s.db.execute(
+        "INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
+             workflow_blob_oid, commit_oid, ref, event, trust, contexts, state, created_at)
+         SELECT gen_random_uuid(), p.id, 7, trigger_key, workflow_path, workflow_name,
+             workflow_blob_oid, commit_oid, ref, event, trust, contexts, 'waiting',
+             r.created_at + CASE p.name WHEN 'one' THEN interval '1 s' ELSE interval '2 s' END
+         FROM workflow_runs r, repositories p WHERE p.name IN ('one', 'two')",
+    );
+    let mut nobody = w.s.client();
+    let [mut alice, mut bob, mut dave] =
+        ["alice", "bob", "dave"].map(|who| w.s.login(who, PASSWORD));
+    let mut seen = || {
+        let all = [&mut alice, &mut bob, &mut dave, &mut nobody];
+        all.map(|who| {
+            let page = part(who, PAGE).body;
+            assert_eq!(
+                rows(&page).0.is_empty(),
+                page.contains("Nothing is running.")
+            );
+            // The others aren't mentioned at all.
+            let named = ["demo", "one", "two"].map(|repo| page.contains(&format!("/acme/{repo}/")));
+            let listed = ["demo-1", "one-7", "two-7"].map(|row| rows(&page).0.contains(&row));
+            assert_eq!(named, listed, "{page}");
+            rows(&page).0.join(" ")
+        })
+    };
+    let set = |what: &str| w.s.db.execute(&format!("UPDATE repositories SET {what}"));
+    let all = "demo-1 one-7 two-7";
+    // Alice owns it, and Bob works on `demo`.
+    assert_eq!(seen(), [all, "demo-1", "", ""]);
+    set("visibility = 'internal' WHERE name = 'one'");
+    set("visibility = 'public' WHERE name = 'two'");
+    assert_eq!(seen(), [all, all, "one-7 two-7", "two-7"]);
+    // A fork whose owner can't read its parent anymore is hidden from all.
+    set("state = 'locked', visibility = 'internal' WHERE name IN ('demo', 'one')");
+    assert_eq!(seen(), ["two-7"; 4]);
+
+    assert_eq!(nobody.get("/alice/-/runs").status, 404, "a person has none");
+    assert!(bob.get(PAGE).body.contains("<h1>Running now</h1>"));
 }

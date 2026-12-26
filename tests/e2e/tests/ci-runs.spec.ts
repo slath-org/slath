@@ -156,6 +156,20 @@ test("conf_ci_23_lists_start_with_what_runs", async ({ page }) => {
   await updates(page, "/alice/ci/runs");
   await expect(link).toBeFocused();
   await expect(row.locator("[data-running]")).not.toHaveText(before ?? "");
+
+  // An organization has the same for all of its repositories.
+  await page.goto("/e2e-org");
+  await tapOrClick(page, (await sideMenu(page, "Organization")).getByRole("link", { name: "CI runs" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Running now");
+  const rows = page.locator(".run-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("api · Checks #1");
+  await expect(rows.first()).toContainText("Jobs: 1 passed, 1 failed, 1 running, 1 waiting");
+  await expect(rows.last()).toContainText("Jobs: 4 waiting");
+  await updates(page, "/e2e-org/-/runs");
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("link", { name: "Answer in half the time" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Checks #1");
 });
 
 test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {

@@ -158,6 +158,8 @@ pub(super) fn bar(
 pub(super) struct RunRow {
     /// Of its row, so that it stays the same one when the list changes.
     pub id: String,
+    /// If the list has runs of several.
+    pub repo: Option<String>,
     pub number: i32,
     pub attempt: i32,
     /// What its commit is about, if that's known.
@@ -201,6 +203,7 @@ impl RunRow {
         let now = OffsetDateTime::now_utc();
         Self {
             id: format!("run-{}", run.number),
+            repo: None,
             number: run.number,
             attempt: run.attempt,
             state: state_view(&run.state),
@@ -220,6 +223,12 @@ impl RunRow {
             took: Took::new((run.started_at, run.finished_at), now),
             name: run.workflow_name,
         }
+    }
+
+    /// In a list with runs of several repositories.
+    pub fn of_repo(&mut self, repo: String) {
+        self.id = format!("run-{repo}-{}", self.number);
+        self.repo = Some(repo);
     }
 }
 

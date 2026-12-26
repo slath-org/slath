@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What's running right now in a repository. Pages
+//! What's running right now, in a repository or a whole organization. Pages
 //! ask for it every few seconds, so it takes a few queries for all runs
 //! together, and no process if the commits are known.
 
@@ -8,15 +8,16 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use slath_core::authz::{Action, Subject};
-use slath_core::ids::{RepoId, RunId};
+use slath_core::ids::{OrgId, RepoId, RunId};
 use slath_db::ci_open_runs::{self as db, JobProgress};
 use slath_db::ci_runs::RunInfo;
 use time::OffsetDateTime;
 
 use crate::Services;
 use crate::ci_times::{Left, OpenJob, may_have_estimate};
-use crate::error::Result;
+use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
+use crate::search::viewer;
 
 /// A run that waits or runs.
 #[derive(Debug, Clone)]
@@ -74,6 +75,20 @@ impl Services {
     ) -> Result<(Vec<OpenRun>, bool)> {
         self.authorize(subject, a, Action::RepoRead)?;
         let repos = HashMap::from([(a.repo.id, a.repo.name.clone())]);
+        self.open_runs(subject, repos, limit).await
+    }
+
+    /// Those of all repositories of an organization that the subject can
+    /// read. The others aren't mentioned.
+    pub async fn open_ci_runs_of_org(
+        &self,
+        subject: &Subject,
+        org: OrgId,
+        limit: usize,
+    ) -> Result<(Vec<OpenRun>, bool)> {
+        let org = slath_db::orgs::get(&self.pool, org).await?;
+        let namespace = org.ok_or(ServiceError::NotFound)?.namespace_id;
+        let repos = db::repos_with_any(&self.pool, namespace, &viewer(subject)).await?;
         self.open_runs(subject, repos, limit).await
     }
 

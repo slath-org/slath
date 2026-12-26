@@ -15,7 +15,8 @@ use crate::error::Result;
 /// Longest query in characters.
 const MAX_QUERY: usize = 200;
 
-fn viewer(subject: &Subject) -> Viewer {
+/// What of all repositories the subject can see, for queries that filter by it.
+pub(crate) fn viewer(subject: &Subject) -> Viewer {
     match subject {
         Subject::User {
             id,

@@ -97,6 +97,8 @@ export const MIGRATED = [
   "org:/-/bots",
   "org:/-/webhooks",
   "org:/-/ci",
+  "org:/-/runs",
+  "/e2e-org/-/runs",
   "org:bot",
   "org:",
   // Account, sign-in, and onboarding; "anon:" pages signed out.

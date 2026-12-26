@@ -20,7 +20,7 @@ pub struct Viewer {
 }
 
 impl Viewer {
-    fn parts(&self) -> (Option<uuid::Uuid>, bool, Option<Vec<uuid::Uuid>>) {
+    pub(crate) fn parts(&self) -> (Option<uuid::Uuid>, bool, Option<Vec<uuid::Uuid>>) {
         (
             self.user.map(|u| *u.as_uuid()),
             self.site_admin,

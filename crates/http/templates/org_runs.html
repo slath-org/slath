@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Running now · {{ org }}{% endblock %}
+{% block sidebar %}{% let org_name = org.as_str() %}{% let org_area = "runs" %}{% let org_member = is_member %}{% let org_manage = can_manage %}{% include "org_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+<header class="page-head">
+  <div class="page-head-row"><h1>Running now</h1></div>
+</header>
+{% include "org_runs_live.html" %}
+</div>
+{% endblock %}
