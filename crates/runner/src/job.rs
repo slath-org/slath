@@ -228,10 +228,7 @@ impl One<'_> {
             return Err(Error::Said(why.to_owned()));
         }
         let mut private = std::fs::DirBuilder::new();
-        private.recursive(true).mode(0o700);
-        for name in ["work", "temp", "home"] {
-            private.create(directory.join(name))?;
-        }
+        private.recursive(true).mode(0o700).create(directory)?;
         let root = directory
             .to_str()
             .ok_or_else(|| Error::Said("the state directory isn't UTF-8".to_owned()))?;
@@ -264,6 +261,7 @@ impl One<'_> {
     }
 
     fn work(&self, place: &Place, root: String, services: Ports) -> Result<End, Error> {
+        place.make_directories(&root)?;
         let work = Work {
             task: self.task,
             place,

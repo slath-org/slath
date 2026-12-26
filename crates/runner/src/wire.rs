@@ -41,6 +41,16 @@ pub enum Order {
         content: Bytes,
         is_executable: bool,
     },
+    /// Writes what `entries` describe into a directory, in this order. So
+    /// many bytes come after the message: the contents of all its files,
+    /// one after the other, since as text they'd take much longer.
+    Unpack {
+        directory: String,
+        /// Removes what's in the directory first.
+        is_new: bool,
+        entries: Vec<Entry>,
+        size: usize,
+    },
     /// Asks for a file, or its first part. One that's missing is empty.
     Read { path: String, most: u64 },
     /// Makes a port of a service available at `localhost`; any free one if
@@ -74,7 +84,7 @@ pub enum Said {
     },
     /// A program couldn't be started.
     NotStarted { id: u32, why: String },
-    /// The answer to a `Write`.
+    /// The answer to a `Write` or an `Unpack`.
     Written,
     /// The answer to a `Read`.
     File { content: Bytes, is_whole: bool },
@@ -84,6 +94,31 @@ pub enum Said {
     Hash { hash: String },
     /// An order other than `Run` or `Stop` that didn't work.
     Failed { why: String },
+}
+
+/// Something in a directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    /// Its path there. Git takes names that aren't UTF-8.
+    pub path: Bytes,
+    pub kind: EntryKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKind {
+    Directory,
+    File {
+        size: usize,
+        is_executable: bool,
+    },
+    /// More of the file that came last.
+    More {
+        size: usize,
+    },
+    Link {
+        to: Bytes,
+    },
 }
 
 /// Any bytes, as Base64.

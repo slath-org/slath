@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rustix::process::{Pid, Signal};
 use slath_runner_protocol::{Container, Health, Service};
 use slath_workflow::image::full_name;
 
@@ -364,35 +365,48 @@ impl Engine {
         input: &[u8],
         until: Until<'_>,
     ) -> Result<String, Error> {
-        let mut command = self.command(arguments);
-        let what = command.get_args().next().unwrap_or_default();
-        let what = format!("{} {}", self.program.display(), what.display());
-        command.stdin(Stdio::piped()).stdout(Stdio::piped());
-        command.stderr(Stdio::piped());
-        let mut child = self.spawn(command)?;
-        let to = child.stdin.take();
-        let (output, errors) = (child.stdout.take(), child.stderr.take());
-        thread::scope(|scope| {
-            scope.spawn(move || {
-                // If it doesn't read all, it has ended and says why.
-                let _ = to.map(|mut to| to.write_all(input));
-            });
-            let output = scope.spawn(move || output.map(keep).unwrap_or_default());
-            let errors = scope.spawn(move || errors.map(keep).unwrap_or_default());
-            let ended = wait(&mut child, until, &what);
-            let output = output.join().unwrap_or_default();
-            let errors = errors.join().unwrap_or_default();
-            if ended? {
-                return Ok(output.trim_end().to_owned());
-            }
+        output(self.command(arguments), input, until)?.map_err(|errors| {
             let mut lines = errors.lines().rev().map(str::trim);
             let last = lines.find(|line| !line.is_empty());
-            Err(Error::Said(match last {
-                Some(line) => line.chars().take(1000).collect(),
-                None => format!("{what} failed"),
-            }))
+            Error::Said(last.map_or_else(
+                || format!("{} failed", self.program.display()),
+                |line| line.chars().take(1000).collect(),
+            ))
         })
     }
+}
+
+/// Runs a program and returns what it prints. The inner error is what it
+/// says if it fails.
+pub(crate) fn output(
+    mut command: Command,
+    input: &[u8],
+    until: Until<'_>,
+) -> Result<Result<String, String>, Error> {
+    let program = command.get_program().display().to_string();
+    let first = command.get_args().next().unwrap_or_default();
+    let what = format!("{program} {}", first.display());
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    command.stderr(Stdio::piped()).process_group(0);
+    let mut child = command.spawn().map_err(|e| Error::Program(program, e))?;
+    let to = child.stdin.take();
+    let (output, errors) = (child.stdout.take(), child.stderr.take());
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            // If it doesn't read all, it has ended and says why.
+            let _ = to.map(|mut to| to.write_all(input));
+        });
+        let output = scope.spawn(move || output.map(keep).unwrap_or_default());
+        let errors = scope.spawn(move || errors.map(keep).unwrap_or_default());
+        let ended = wait(&mut child, until, &what);
+        let output = output.join().unwrap_or_default();
+        let errors = errors.join().unwrap_or_default();
+        Ok(if ended? {
+            Ok(output.trim_end().to_owned())
+        } else {
+            Err(errors)
+        })
+    })
 }
 
 /// Makes the directory that goes into each job's container, once per start
@@ -400,17 +414,12 @@ impl Engine {
 pub fn stage(in_directory: &Path, helper: &Path) -> io::Result<PathBuf> {
     let directory = in_directory.join(INSIDE.trim_start_matches('/'));
     let mode = std::fs::Permissions::from_mode;
-    for (name, bits) in [
-        ("", 0o755),
-        ("home", 0o777),
-        ("temp", 0o777),
-        ("work", 0o777),
-    ] {
-        // An image may have a user of its own, who works in these.
-        let path = directory.join(name);
-        std::fs::create_dir_all(&path)?;
-        std::fs::set_permissions(&path, mode(bits))?;
-    }
+    std::fs::create_dir_all(&directory)?;
+    // An image may have a user of its own, whose helper makes directories
+    // there but can't replace the program. Docker would leave directories
+    // made here to a user of this machine, and Git refuses to work in one
+    // that belongs to somebody else.
+    std::fs::set_permissions(&directory, mode(0o1777))?;
     // Another name first, since a copy that runs can't be written to.
     let (new, to) = (directory.join("new"), directory.join("slath-runner"));
     std::fs::copy(helper, &new)?;
@@ -433,6 +442,8 @@ fn wait(child: &mut Child, until: Until<'_>, what: &str) -> Result<bool, Error> 
             return Ok(status.success());
         }
         if let Err(e) = pause(LOOK, until) {
+            // With what it has started, which could keep its output open.
+            let _ = rustix::process::kill_process_group(Pid::from_child(child), Signal::KILL);
             child.kill()?;
             child.wait()?;
             return Err(match e {
@@ -627,7 +638,7 @@ mod tests {
         );
         assert_eq!(error.unwrap_err().to_string(), "b");
         let start = Instant::now();
-        let error = sh.call(["-c", "exec sleep 60"], &[], until(100));
+        let error = sh.call(["-c", "sleep 60 & wait"], &[], until(100));
         assert!(matches!(error, Err(Error::TooLong(_))));
         cancelled.store(true, Ordering::Relaxed);
         let error = sh.call(["-c", "exec sleep 60"], &[], until(60_000));

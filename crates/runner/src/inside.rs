@@ -4,10 +4,12 @@
 //! it's told and what it answers.
 
 use std::collections::HashMap;
-use std::fs::File;
+use std::ffi::OsStr;
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -20,7 +22,7 @@ use rustix::fs::{Mode, OFlags};
 use rustix::process::{Pid, Signal};
 
 use crate::hash::hash_files;
-use crate::wire::{Bytes, Order, Said, receive, send};
+use crate::wire::{Bytes, Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
 
 /// A longer line is cut in pieces.
 const MAX_PRINTED: usize = 1024 * 1024;
@@ -86,6 +88,24 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 }
                 continue;
             }
+            Order::Unpack {
+                directory,
+                is_new,
+                entries,
+                size,
+            } => {
+                if size > MAX_LINE {
+                    break Err(io::Error::other("a message is too long"));
+                }
+                let mut contents = vec![0; size];
+                if let Err(e) = orders.read_exact(&mut contents) {
+                    break Err(e);
+                }
+                match unpack(Path::new(&directory), is_new, &entries, &contents) {
+                    Ok(()) => Said::Written,
+                    Err(why) => Said::Failed { why },
+                }
+            }
             Order::Write {
                 path,
                 content,
@@ -138,6 +158,65 @@ fn failed(path: &str, e: &io::Error) -> Said {
     Said::Failed {
         why: format!("{path}: {e}"),
     }
+}
+
+/// Writes files and directories. An error names the path.
+fn unpack(
+    directory: &Path,
+    is_new: bool,
+    entries: &[Entry],
+    mut contents: &[u8],
+) -> Result<(), String> {
+    let at = |path: &Path, e: &io::Error| format!("{}: {e}", path.display());
+    if is_new {
+        empty(directory).map_err(|e| at(directory, &e))?;
+    }
+    std::fs::create_dir_all(directory).map_err(|e| at(directory, &e))?;
+    let mut next = |size| {
+        let (content, rest) = contents.split_at_checked(size).unwrap_or_default();
+        contents = rest;
+        content
+    };
+    for entry in entries {
+        let path = directory.join(OsStr::from_bytes(&entry.path.0));
+        let done = match &entry.kind {
+            EntryKind::Directory => std::fs::create_dir(&path),
+            EntryKind::File {
+                size,
+                is_executable,
+            } => {
+                let mode = if *is_executable { 0o777 } else { 0o666 };
+                let mut options = OpenOptions::new();
+                let file = options.write(true).create_new(true).mode(mode).open(&path);
+                file.and_then(|mut file| file.write_all(next(*size)))
+            }
+            EntryKind::More { size } => {
+                let file = open(&path, OFlags::WRONLY | OFlags::APPEND);
+                file.and_then(|mut file| file.write_all(next(*size)))
+            }
+            EntryKind::Link { to } => std::os::unix::fs::symlink(OsStr::from_bytes(&to.0), &path),
+        };
+        done.map_err(|e| at(&path, &e))?;
+    }
+    Ok(())
+}
+
+/// Removes everything in a directory, but not the directory: that may be
+/// where a program is.
+fn empty(directory: &Path) -> io::Result<()> {
+    let entries = match std::fs::read_dir(directory) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 fn write(path: &Path, content: &[u8], is_executable: bool) -> io::Result<()> {

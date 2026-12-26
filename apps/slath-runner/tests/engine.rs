@@ -17,7 +17,7 @@ use slath_runner_lib::engine::{Engine, Kind, Limits, Until, stage};
 use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
 use slath_runner_lib::steps::{Machine, Stop};
-use slath_runner_lib::wire::{Order, Said, receive, send};
+use slath_runner_lib::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
 use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Health, Service, Task};
 use tempfile::TempDir;
@@ -98,6 +98,17 @@ impl Runner {
             client,
         };
         assert!(matches!(job.answer(), Said::Ready { .. }));
+        let entry = |name: &str| Entry {
+            path: Bytes(name.as_bytes().to_vec()),
+            kind: EntryKind::Directory,
+        };
+        job.send(&Order::Unpack {
+            directory: "/slath".to_owned(),
+            is_new: false,
+            entries: ["work", "temp", "home"].map(entry).to_vec(),
+            size: 0,
+        });
+        assert_eq!(job.answer(), Said::Written);
         job
     }
 
@@ -210,10 +221,11 @@ fn is_isolated(kind: Kind) {
         "ls {home} /var/run/docker.sock /run/podman 2>/dev/null"
     ));
     assert_ne!(code, Some(0));
-    assert_eq!(
-        job.run("echo x > a && cat a && pwd").0,
-        ["x", "/slath/work"]
-    );
+    let (lines, _) = job.run("echo x > a && cat a && pwd");
+    assert_eq!(lines, ["x", "/slath/work"]);
+    // Git works only in directories of its own user.
+    let (lines, _) = job.run("test $(stat -c %u .) = $(id -u) && echo mine");
+    assert_eq!(lines, ["mine"]);
 
     runner.engine.remove(&task).unwrap();
     assert_eq!(runner.left(&name), "");
@@ -307,6 +319,7 @@ fn runs_jobs(kind: Kind) {
         (2, 2, 1),
         "{log:?}"
     );
+
 
     let no_such = json!({"image": "localhost/no/such:1"});
     let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));

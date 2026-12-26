@@ -3,8 +3,12 @@
 //! Where the steps of a job run: the runner's side of the helper, in a
 //! container or on this machine.
 
+use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::net::SocketAddr;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -13,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use crate::engine::Until;
 use crate::state::{Files, Pairs};
-use crate::wire::{Bytes, Order, Said, receive, send};
+use crate::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
 
 /// How long a program has to stop by itself.
 const GRACE: Duration = Duration::from_secs(10);
@@ -22,6 +26,10 @@ const GRACE: Duration = Duration::from_secs(10);
 const SOON: Duration = Duration::from_secs(120);
 
 const LOOK: Duration = Duration::from_millis(50);
+
+/// How many bytes of files go to the helper at once.
+const BATCH: usize = 1024 * 1024;
+const MOST_ENTRIES: usize = 4096;
 
 pub struct Place {
     talk: Mutex<Talk>,
@@ -164,6 +172,63 @@ impl Place {
         }
     }
 
+    /// Makes the directories that a job works in, as the user who runs its
+    /// steps.
+    pub fn make_directories(&self, root: &str) -> Result<(), Error> {
+        let entry = |name: &str| Entry {
+            path: Bytes(name.as_bytes().to_vec()),
+            kind: EntryKind::Directory,
+        };
+        let order = Order::Unpack {
+            directory: root.to_owned(),
+            is_new: false,
+            entries: ["work", "temp", "home"].map(entry).to_vec(),
+            size: 0,
+        };
+        match self.ask(&order)? {
+            Said::Written => Ok(()),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    /// Copies a directory of this machine there, in place of what's there.
+    pub fn unpack(&self, from: &Path, to: &str, until: Until<'_>) -> Result<(), Error> {
+        let mut talk = self.talk();
+        let mut batch = Batch {
+            talk: &mut talk,
+            to,
+            is_new: true,
+            entries: Vec::new(),
+            contents: Vec::new(),
+            under_way: 0,
+        };
+        let said = |e: std::io::Error| Error::Said(e.to_string());
+        let mut directories = vec![PathBuf::new()];
+        while let Some(directory) = directories.pop() {
+            for entry in std::fs::read_dir(from.join(&directory)).map_err(said)? {
+                if until.cancelled.load(Ordering::Relaxed) || Instant::now() >= until.deadline {
+                    return Err(Error::Said("it was stopped".to_owned()));
+                }
+                let entry = entry.map_err(said)?;
+                let path = directory.join(entry.file_name());
+                // Of the entry itself: a link could lead anywhere.
+                let kind = entry.file_type().map_err(said)?;
+                if kind.is_dir() {
+                    batch.add(&path, EntryKind::Directory)?;
+                    directories.push(path);
+                } else if kind.is_symlink() {
+                    let to = std::fs::read_link(entry.path()).map_err(said)?;
+                    let to = Bytes(to.into_os_string().into_vec());
+                    batch.add(&path, EntryKind::Link { to })?;
+                } else if kind.is_file() {
+                    batch.file(&path, &entry.path())?;
+                }
+            }
+        }
+        batch.send()?;
+        batch.wait(0)
+    }
+
     /// The first part of a file, and whether that's all of it.
     pub fn read(&self, path: &str, most: u64) -> Result<(Vec<u8>, bool), Error> {
         let path = path.to_owned();
@@ -189,6 +254,97 @@ impl Place {
         let mut talk = self.talk();
         talk.order(order)?;
         talk.said.recv_timeout(SOON).map_err(|_| Error::Gone)
+    }
+}
+
+/// What goes to the helper in one message.
+struct Batch<'a> {
+    talk: &'a mut Talk,
+    to: &'a str,
+    /// Whether nothing has been sent.
+    is_new: bool,
+    entries: Vec<Entry>,
+    contents: Vec<u8>,
+    /// How many messages have no answer yet.
+    under_way: usize,
+}
+
+impl Batch<'_> {
+    fn add(&mut self, path: &Path, kind: EntryKind) -> Result<(), Error> {
+        let path = Bytes(path.as_os_str().as_bytes().to_vec());
+        self.entries.push(Entry { path, kind });
+        if self.contents.len() >= BATCH || self.entries.len() >= MOST_ENTRIES {
+            self.send()?;
+        }
+        Ok(())
+    }
+
+    fn file(&mut self, path: &Path, from: &Path) -> Result<(), Error> {
+        let said = |e: std::io::Error| Error::Said(e.to_string());
+        let mut file = File::open(from).map_err(said)?;
+        let known = file.metadata().map_err(said)?;
+        let is_executable = known.permissions().mode() & 0o100 != 0;
+        let mut is_first = true;
+        loop {
+            let mut part = Read::take(&mut file, BATCH as u64);
+            let size = part.read_to_end(&mut self.contents).map_err(said)?;
+            if is_first {
+                let kind = EntryKind::File {
+                    size,
+                    is_executable,
+                };
+                self.add(path, kind)?;
+            } else if size > 0 {
+                self.add(path, EntryKind::More { size })?;
+            }
+            if size < BATCH {
+                return Ok(());
+            }
+            is_first = false;
+        }
+    }
+
+    fn send(&mut self) -> Result<(), Error> {
+        // The helper writes one while the next is read. Its answers must
+        // not pile up, or both sides would wait for each other.
+        self.wait(3)?;
+        self.talk.order(&Order::Unpack {
+            directory: self.to.to_owned(),
+            is_new: std::mem::take(&mut self.is_new),
+            entries: std::mem::take(&mut self.entries),
+            size: self.contents.len(),
+        })?;
+        let sent = self.talk.orders.write_all(&self.contents);
+        let sent = sent.and_then(|()| self.talk.orders.flush());
+        sent.map_err(|_| Error::Gone)?;
+        self.contents.clear();
+        self.under_way += 1;
+        Ok(())
+    }
+
+    /// Waits until at most so many messages have no answer.
+    fn wait(&mut self, most: usize) -> Result<(), Error> {
+        while self.under_way > most {
+            let Ok(said) = self.talk.said.recv_timeout(SOON) else {
+                self.under_way = 0;
+                return Err(Error::Gone);
+            };
+            self.under_way -= 1;
+            if said != Said::Written {
+                return Err(unexpected(said));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Batch<'_> {
+    /// After an error, answers may still come. Whoever talks to the helper
+    /// next must not take them for its own.
+    fn drop(&mut self) {
+        while self.under_way > 0 {
+            let _ = self.wait(self.under_way - 1);
+        }
     }
 }
 
