@@ -75,7 +75,13 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                     Ok(()) => continue,
                     Err(e) => Said::NotStarted {
                         id,
-                        why: e.to_string(),
+                        why: match e.kind() {
+                            // There's a limit for each job.
+                            io::ErrorKind::WouldBlock => {
+                                "too many processes are still running".to_owned()
+                            }
+                            _ => e.to_string(),
+                        },
                     },
                 }
             }
@@ -84,7 +90,9 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 if let Some(group) = group {
                     let running = running.clone();
                     let grace = Duration::from_millis(grace_ms);
-                    thread::spawn(move || stop(id, group, grace, &running));
+                    if spawn(move || stop(id, group, grace, &running)).is_err() {
+                        let _ = rustix::process::kill_process_group(group, Signal::KILL);
+                    }
                 }
                 continue;
             }
@@ -156,6 +164,13 @@ fn text((name, value): (std::ffi::OsString, std::ffi::OsString)) -> Option<(Stri
 
 fn lock<T>(shared: &Shared<T>) -> MutexGuard<'_, T> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Starts a thread. It counts as a process, so a job that has as many as it
+/// may have prevents it. This one has to go on then: without it, the job's
+/// container ends.
+fn spawn(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    thread::Builder::new().spawn(work).map(drop)
 }
 
 fn say<W: Write>(answers: &Shared<W>, said: &Said) -> io::Result<()> {
@@ -272,17 +287,15 @@ fn forward(port: u16, to: SocketAddr) -> io::Result<u16> {
     // container has it.
     let other = TcpListener::bind((Ipv6Addr::LOCALHOST, port)).ok();
     for listener in [Some(listener), other].into_iter().flatten() {
-        thread::spawn(move || {
+        spawn(move || {
             for connection in listener.incoming() {
-                match connection {
-                    Ok(from) => {
-                        thread::spawn(move || connect(&from, to));
-                    }
-                    // Too many files are open, for example.
-                    Err(_) => thread::sleep(LOOK),
+                let passed_on = connection.and_then(|from| spawn(move || connect(&from, to)));
+                // Too many files are open, for example.
+                if passed_on.is_err() {
+                    thread::sleep(LOOK);
                 }
             }
-        });
+        })?;
     }
     Ok(port)
 }
@@ -298,8 +311,10 @@ fn connect(from: &TcpStream, to: SocketAddr) {
         let _ = to.shutdown(Shutdown::Write);
     };
     thread::scope(|scope| {
-        scope.spawn(|| copy(from, &service));
-        copy(&service, from);
+        let there = thread::Builder::new().spawn_scoped(scope, || copy(from, &service));
+        if there.is_ok() {
+            copy(&service, from);
+        }
     });
 }
 
@@ -315,26 +330,24 @@ fn start<W: Write + Send + 'static>(
     let (output, input) = io::pipe()?;
     command.stdin(Stdio::null()).process_group(0);
     command.stdout(input.try_clone()?).stderr(input);
-    let child = command.spawn()?;
-    // It holds the other end of the pipe.
-    drop(command);
-    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
-        lock(running).insert(id, group);
-    }
     // It waits for the runner to keep up, instead of filling the memory.
     let (lines, printed) = sync_channel(1000);
-    thread::spawn(move || {
+    spawn(move || {
         let mut output = BufReader::new(output);
         while let Ok(Some(line)) = line(&mut output) {
             if lines.send(line).is_err() {
                 break;
             }
         }
-    });
-    let (answers, running) = (answers.clone(), running.clone());
-    thread::spawn(move || {
+    })?;
+    // Both threads are there before the program is, so that none runs that
+    // nobody watches. They end if it can't be started.
+    let (started, child) = sync_channel(1);
+    let (answers, now_running) = (answers.clone(), running.clone());
+    spawn(move || {
+        let Ok(child) = child.recv() else { return };
         let said = tell(id, child, &printed, &answers);
-        lock(&running).remove(&id);
+        lock(&now_running).remove(&id);
         // If nobody listens anymore, the runner is gone.
         let _ = say(&answers, &said);
         // What still runs in the background can go on printing.
@@ -343,7 +356,12 @@ fn start<W: Write + Send + 'static>(
                 break;
             }
         }
-    });
+    })?;
+    let child = command.spawn()?;
+    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+        lock(running).insert(id, group);
+    }
+    let _ = started.send(child);
     Ok(())
 }
 

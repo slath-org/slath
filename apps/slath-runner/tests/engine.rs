@@ -5,6 +5,9 @@
 //! image.
 #![allow(clippy::unwrap_used)]
 
+#[path = "common/places.rs"]
+mod places;
+
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command};
@@ -22,6 +25,8 @@ use slath_runner_lib::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send
 use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Health, Service, Task};
 use tempfile::TempDir;
+
+use places::places;
 
 const SHELL: &str = "docker.io/library/busybox:1.37\
     @sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028";
@@ -185,7 +190,9 @@ impl Runner {
             ca_file: None,
             keeps_copies: false,
         };
-        let end = job::run(&task, &way, (&machine, &git, None), &log, &Stop::default());
+        let (server, _) = places();
+        let around = (&machine, &git, Some(&server));
+        let end = job::run(&task, &way, around, &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;
         // Only services may go on until everything is removed.
         let name = format!("slath-{}", task.id);
@@ -416,6 +423,38 @@ fn runs_jobs(kind: Kind) {
     );
 }
 
+/// A job that takes all it can get harms only itself, and says why.
+fn holds_limits(kind: Kind) {
+    let runner = Runner::new(kind);
+    let run = |script: &str| {
+        let action = json!({"run": {"script": script}});
+        json!({"action": action, "continue_on_error": "true"})
+    };
+    let many = "i=0; while [ $i -lt 400 ]; do sleep 60 & i=$((i + 1)); done; echo started all";
+    let (end, log) = runner.run(json!({
+        "id": "a", "name": "a",
+        "steps": [
+            run("tail /dev/zero; echo tail $?"),
+            run("echo memory is back"),
+            run(many),
+            run("echo one more"),
+        ],
+    }));
+    let has = |line: &str| log.iter().any(|l| l == line);
+    let killed = "##[error]The step ended with exit code 137.";
+    assert!(has(killed), "{end:?} {log:?}");
+    assert!(has("memory is back"), "{end:?} {log:?}");
+    assert!(!has("started all"), "{end:?} {log:?}");
+    // What a step leaves in the background goes on until the job ends.
+    let full = "too many processes are still running";
+    assert!(log.iter().any(|l| l.ends_with(full)), "{end:?} {log:?}");
+    assert_eq!(end.result, JobResult::Success, "{log:?}");
+    let next = json!({"id": "a", "name": "a", "steps": [run("echo as new")]});
+    let (end, log) = runner.run(next);
+    assert_eq!(end.result, JobResult::Success, "{end:?}");
+    assert!(log.iter().any(|l| l == "as new"), "{log:?}");
+}
+
 /// Nothing is left of a runner that was killed, and it removes only its
 /// own.
 fn leaves_nothing(kind: Kind) {
@@ -453,6 +492,18 @@ fn conf_ci_04_podman_isolates_jobs() {
 #[ignore = "needs Docker; run `just test-runner`"]
 fn conf_ci_04_docker_isolates_jobs() {
     is_isolated(Kind::Docker);
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_holds_limits() {
+    holds_limits(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_holds_limits() {
+    holds_limits(Kind::Docker);
 }
 
 #[test]
