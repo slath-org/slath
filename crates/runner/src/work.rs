@@ -85,7 +85,13 @@ impl Runner {
             let count = u32::try_from(running.len()).unwrap_or(u32::MAX);
             let free = runner.jobs.saturating_sub(count);
             if end.is_none() && !is_asking && free > 0 && pause.is_over() {
-                is_asking = ask.send(free).is_ok();
+                if runner.way.is_full() {
+                    // It would fail one job after the other.
+                    tracing::warn!("almost no space is left, so it takes no jobs");
+                    pause.longer();
+                } else {
+                    is_asking = ask.send(free).is_ok();
+                }
             }
             let event = match events.recv_timeout(pause.left().unwrap_or(QUIET)) {
                 Ok(event) => event,

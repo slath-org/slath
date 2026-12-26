@@ -20,6 +20,7 @@ pub mod log;
 pub mod mask;
 pub mod pack;
 pub mod place;
+pub mod space;
 pub mod state;
 pub mod steps;
 mod tarball;

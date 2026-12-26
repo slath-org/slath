@@ -10,6 +10,7 @@ use slath_runner_lib::config::{Config, Identity};
 use slath_runner_lib::engine::{Engine, Kind};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::Way;
+use slath_runner_lib::space::Storage;
 use slath_runner_lib::steps::Machine;
 use slath_runner_lib::work::{Event, Runner};
 use slath_runner_protocol::Mode;
@@ -89,8 +90,10 @@ fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way
     let (engine, version) = find_engine(config, &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
     let files = engine.stage(&config.state_dir, helper, identity.ephemeral);
+    let storage = engine.storage().map_err(|e| e.to_string())?;
     Ok(Way::Containers {
         engine,
+        storage: Storage::new(storage),
         limits: config.limits(),
         files: files.map_err(|e| format!("{}: {e}", config.state_dir.display()))?,
         image: config

@@ -72,6 +72,8 @@ pub struct Limits {
     /// In thousandths of a processor.
     pub cpu_millis: u64,
     pub processes: u32,
+    /// For all containers of a job together. See [`crate::space`].
+    pub disk_bytes: u64,
     /// Lets root in the container change owners and become other users
     /// there. Package managers do that, and most images of databases when
     /// they start. Without it, a container has no capabilities at all.
@@ -390,6 +392,36 @@ impl Engine {
         Ok(text)
     }
 
+    /// How much the containers of a task have written. What is in volumes
+    /// that an image declares isn't in it: the engines don't say how much
+    /// that is, or only for people and slowly.
+    pub(crate) fn written(&self, task: &str, until: Until<'_>) -> Result<u64, Error> {
+        let [_, of_task] = self.labels(task)?;
+        let containers = self.containers(&of_task, until)?;
+        if containers.is_empty() {
+            return Ok(0);
+        }
+        let arguments = ["container", "inspect", "--size", "--format", "{{.SizeRw}}"];
+        let arguments = arguments.into_iter().chain(containers.lines());
+        let sizes = self.call(arguments, &[], until)?;
+        let sizes = sizes.lines().map(|size| size.trim().parse::<u64>());
+        sizes
+            .sum::<Result<_, _>>()
+            .map_err(|_| Error::Said("the engine doesn't know the size of a container".to_owned()))
+    }
+
+    /// The containers of this runner that have a label, too.
+    fn containers(&self, label: &str, until: Until<'_>) -> Result<String, Error> {
+        let [own, filter] = self.filters(label);
+        self.call(["ps", "--all", "--quiet", &own, &filter], &[], until)
+    }
+
+    /// Both have to fit, whichever is asked for.
+    fn filters(&self, label: &str) -> [String; 2] {
+        let filter = label.replacen("--label=", "--filter=label=", 1);
+        [format!("--filter=label={RUNNER}={}", self.runner), filter]
+    }
+
     /// Removes everything of one task.
     pub fn remove(&self, task: &str) -> Result<(), Error> {
         let [_, of_task] = self.labels(task)?;
@@ -409,10 +441,8 @@ impl Engine {
     }
 
     fn remove_all(&self, label: &str) -> Result<(), Error> {
-        let filter = label.replacen("--label=", "--filter=label=", 1);
-        // Both labels have to fit, whichever is asked for.
-        let own = format!("--filter=label={RUNNER}={}", self.runner);
-        let list = || self.soon(["ps", "--all", "--quiet", &own, &filter]);
+        let not_cancelled = AtomicBool::new(false);
+        let list = || self.containers(label, soon(&not_cancelled));
         let containers = list()?;
         let mut arguments = vec!["rm", "--force", "--volumes"];
         if self.kind == Kind::Podman {
@@ -429,6 +459,7 @@ impl Engine {
         {
             return Err(e);
         }
+        let [own, filter] = self.filters(label);
         let networks = self.soon(["network", "ls", "--quiet", &own, &filter])?;
         let mut arguments = vec!["network", "rm"];
         arguments.extend(networks.lines());
@@ -587,7 +618,7 @@ fn archive(helper: &[u8]) -> Vec<u8> {
     all
 }
 
-fn soon(cancelled: &AtomicBool) -> Until<'_> {
+pub(crate) fn soon(cancelled: &AtomicBool) -> Until<'_> {
     Until {
         deadline: Instant::now() + SOON,
         cancelled,
@@ -613,7 +644,7 @@ fn wait(child: &mut Child, until: Until<'_>, what: &str) -> Result<bool, Error> 
     }
 }
 
-fn pause(time: Duration, until: Until<'_>) -> Result<(), Error> {
+pub(crate) fn pause(time: Duration, until: Until<'_>) -> Result<(), Error> {
     let end = Instant::now() + time;
     loop {
         if until.cancelled.load(Ordering::Relaxed) {
@@ -692,6 +723,7 @@ mod tests {
         memory_bytes: 1 << 30,
         cpu_millis: 1050,
         processes: 100,
+        disk_bytes: 1 << 30,
         may_change_users: false,
     };
 

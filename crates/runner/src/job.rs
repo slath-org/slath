@@ -8,6 +8,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -21,6 +22,7 @@ use crate::engine::{self, Engine, HELPER, INSIDE, Limits, Staged};
 use crate::git::Git;
 use crate::log::Log;
 use crate::place::{self, Place};
+use crate::space::{self, Storage};
 use crate::state::{Files, JobState};
 use crate::steps::{self, Machine, Ports, SharedLog, Stop, Work, lock};
 
@@ -45,6 +47,7 @@ pub enum Way {
         files: Staged,
         /// For jobs that name none.
         image: String,
+        storage: Storage,
     },
     /// On this machine, each in a directory of its own in here.
     Host { directory: PathBuf, helper: PathBuf },
@@ -70,6 +73,14 @@ impl Way {
             Self::Host { directory, .. } => {
                 remove(directory).map_err(|e| format!("{}: {e}", directory.display()))
             }
+        }
+    }
+
+    /// Whether there's too little room for another job.
+    pub fn is_full(&self) -> bool {
+        match self {
+            Self::Containers { storage, .. } => storage.is_full(),
+            Self::Host { directory, .. } => Storage::new(directory.clone()).is_full(),
         }
     }
 
@@ -117,10 +128,23 @@ pub fn run(
             limits,
             files,
             image,
-        } => one
-            .in_containers(engine, limits, files, image)
+            storage,
+        } => {
+            let is_over = AtomicBool::new(false);
+            let watch = || space::watch((engine, limits, storage), &task.id, &is_over);
+            let result = thread::scope(|scope| {
+                let watch = scope.spawn(watch);
+                let result = one.in_containers(engine, limits, files, image);
+                is_over.store(true, Ordering::Relaxed);
+                // The job has only seen its container end.
+                match watch.join() {
+                    Ok(Some(why)) => Err(Error::Said(why)),
+                    _ => result,
+                }
+            });
             // Something in there may still run.
-            .inspect_err(|_| way.clear(&task.id)),
+            result.inspect_err(|_| way.clear(&task.id))
+        }
         Way::Host { directory, helper } => one.on_host(&directory.join(&task.id), helper),
     };
     result.unwrap_or_else(|e| {
@@ -175,6 +199,7 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
         limits: limits.clone(),
         files,
         image: IMAGE.to_owned(),
+        storage: Storage::new(directory.path().to_owned()),
     };
     let machine = Machine {
         name: String::new(),

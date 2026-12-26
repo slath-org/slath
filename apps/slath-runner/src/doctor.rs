@@ -12,13 +12,12 @@ use clap::{Args, ValueEnum};
 use serde_json::{Value, json};
 use slath_runner_lib::client;
 use slath_runner_lib::config::{Config, Identity, machine_memory};
+use slath_runner_lib::space::{self, GIB};
 use slath_runner_lib::{git, job};
 use slath_runner_protocol::Mode;
 
 use crate::register::connect;
 use crate::run::find_engine;
-
-const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 #[derive(Args)]
 pub struct Arguments {
@@ -228,7 +227,7 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
     let limits = config.limits();
     let used = limits.memory_bytes.saturating_mul(config.jobs.into());
     let detail = format!(
-        "{} job(s) at once; each container up to {:.1} GiB, {:.1} processors, {} processes",
+        "{} job(s) at once; each container up to {:.1} GiB of memory, {:.1} processors, {} processes",
         config.jobs,
         limits.memory_bytes as f64 / GIB,
         limits.cpu_millis as f64 / 1000.0,
@@ -290,7 +289,17 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
             "use the released program",
         );
     }
-    engine.storage().ok()
+    let storage = engine.storage().ok()?;
+    let (free, most) = (space::free(&storage)?, limits.disk_bytes);
+    let detail = format!("each job may write up to {:.1} GiB", most as f64 / GIB);
+    if free < most.saturating_mul(config.jobs.into()) {
+        let fix = "make room, or lower `jobs` or `container.disk_mib`: together they can write \
+            more than is free, and the runner would end them";
+        found.warn("limits.disk", detail, fix);
+    } else {
+        found.ok("limits.disk", detail);
+    }
+    Some(storage)
 }
 
 /// Looks at the free space, once for each file system.
@@ -307,10 +316,10 @@ fn disks(paths: &[std::path::PathBuf], found: &mut Findings) {
             continue;
         }
         seen.push(device);
-        let Ok(disk) = rustix::fs::statvfs(there) else {
+        let Some(free) = space::free(there) else {
             continue;
         };
-        let free = disk.f_bavail.saturating_mul(disk.f_frsize) as f64 / GIB;
+        let free = free as f64 / GIB;
         let detail = format!("{free:.1} GiB free at {}", path.display());
         let fix = "make room, or move it to a larger disk; images and jobs need it";
         match free {

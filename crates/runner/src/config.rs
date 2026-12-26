@@ -45,6 +45,8 @@ pub struct ContainerConfig {
     /// For each container; all if it's missing.
     pub cpus: Option<f64>,
     pub processes: Option<u32>,
+    /// For all containers of a job together.
+    pub disk_mib: Option<u64>,
     /// Lets package managers and databases change users in a container.
     pub may_change_users: bool,
 }
@@ -114,6 +116,8 @@ impl Config {
             Err("`container.memory_mib` must be at least 64")
         } else if self.container.processes.is_some_and(|count| count < 16) {
             Err("`container.processes` must be at least 16")
+        } else if self.container.disk_mib.is_some_and(|mib| mib < 64) {
+            Err("`container.disk_mib` must be at least 64")
         } else {
             Ok(())
         }
@@ -135,6 +139,7 @@ impl Config {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             cpu_millis: (cpus * 1000.0) as u64,
             processes: container.processes.unwrap_or(4096),
+            disk_bytes: container.disk_mib.unwrap_or(20 * 1024).saturating_mul(MIB),
             may_change_users: container.may_change_users,
         }
     }
@@ -249,19 +254,21 @@ mod tests {
     #[test]
     fn conf_ci_04_the_owner_sets_the_limits() {
         let text = "jobs = 4\n[container]\nengine = \"docker\"\nmemory_mib = 512\n\
-            cpus = 1.5\nprocesses = 99\nmay_change_users = true\n";
+            cpus = 1.5\nprocesses = 99\ndisk_mib = 100\nmay_change_users = true\n";
         let config = read(text).unwrap();
         assert_eq!(config.container.engine, Some(EngineName::Docker));
         let limits = Limits {
             memory_bytes: 512 * MIB,
             cpu_millis: 1500,
             processes: 99,
+            disk_bytes: 100 * MIB,
             may_change_users: true,
         };
         assert_eq!(config.limits(), limits);
         for bad in [
             "jobs = 0",
             "job = 1",
+            "[container]\ndisk_mib = 1",
             "[container]\nprivileged = true",
             "[container]\ncpus = nan",
             "[container]\ncpus = -1.0",

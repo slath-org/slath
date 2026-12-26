@@ -20,6 +20,7 @@ use slath_runner_lib::engine::{Engine, Kind, Limits, Until};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
+use slath_runner_lib::space::Storage;
 use slath_runner_lib::steps::{Machine, Stop};
 use slath_runner_lib::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
 use slath_runner_protocol::report::{End, JobResult};
@@ -37,6 +38,7 @@ const LIMITS: Limits = Limits {
     memory_bytes: 512 << 20,
     cpu_millis: 1000,
     processes: 200,
+    disk_bytes: 200 << 20,
     may_change_users: false,
 };
 
@@ -55,6 +57,7 @@ struct Runner {
     engine: Engine,
     program: &'static str,
     directory: TempDir,
+    storage: Storage,
 }
 
 impl Drop for Runner {
@@ -80,10 +83,12 @@ impl Runner {
         };
         let engine = Engine::new(kind, PathBuf::from(program), &id).unwrap();
         assert!(!engine.version().unwrap().is_empty());
+        let storage = Storage::new(engine.storage().unwrap());
         Self {
             engine,
             program,
             directory,
+            storage,
         }
     }
 
@@ -177,6 +182,7 @@ impl Runner {
                 .stage(self.directory.path(), &helper, false)
                 .unwrap(),
             image: SHELL.to_owned(),
+            storage: self.storage.clone(),
         };
         let machine = Machine {
             name: "here".to_owned(),
@@ -196,8 +202,9 @@ impl Runner {
         let rows = log.lock().unwrap().report().rows;
         // Only services may go on until everything is removed.
         let name = format!("slath-{}", task.id);
-        let running = self.says(&["ps", "--quiet", &format!("--filter=name=^{name}$")]);
-        assert_eq!(running, "");
+        let running = ["ps", "--quiet", &format!("--filter=name=^{name}$")];
+        // Docker needs a moment to notice.
+        eventually("no step runs", || self.says(&running).is_empty());
         way.clear(&task.id);
         assert_eq!(self.left(&format!("slath-{}", task.id)), "");
         (end, rows.into_iter().map(|row| row.text).collect())
@@ -455,6 +462,24 @@ fn holds_limits(kind: Kind) {
     assert!(log.iter().any(|l| l == "as new"), "{log:?}");
 }
 
+/// A job can't fill the disk.
+fn guards_the_disk(kind: Kind) {
+    let mut runner = Runner::new(kind);
+    let is_ended = |because: &str, runner: &Runner| {
+        let script = "dd if=/dev/zero of=big bs=1M count=250; echo written; sleep 110";
+        let step = json!({"action": {"run": {"script": script}}});
+        let (end, log) = runner.run(json!({"id": "a", "name": "a", "steps": [step]}));
+        let message = end.message.unwrap_or_default();
+        assert_eq!(end.result, JobResult::Error, "{message} {log:?}");
+        assert!(message.contains(because), "{message} {log:?}");
+    };
+    is_ended("has written more than 0.2 GiB", &runner);
+
+    // Too little is left for the engine itself.
+    runner.storage.reserve_bytes = u64::MAX;
+    is_ended("almost no space left", &runner);
+}
+
 /// Nothing is left of a runner that was killed, and it removes only its
 /// own.
 fn leaves_nothing(kind: Kind) {
@@ -504,6 +529,18 @@ fn conf_ci_04_podman_holds_limits() {
 #[ignore = "needs Docker; run `just test-runner`"]
 fn conf_ci_04_docker_holds_limits() {
     holds_limits(Kind::Docker);
+}
+
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_guards_the_disk() {
+    guards_the_disk(Kind::Podman);
+}
+
+#[test]
+#[ignore = "needs Docker; run `just test-runner`"]
+fn conf_ci_04_docker_guards_the_disk() {
+    guards_the_disk(Kind::Docker);
 }
 
 #[test]
