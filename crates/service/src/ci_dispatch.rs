@@ -105,11 +105,13 @@ impl Services {
         let trust = self.trust_of_head(repo, source, head.as_str()).await?;
         let actor = self.ci_actor(Some(*by)).await?;
         let server = self.web_base();
+        let id = repo.id.to_string();
         let github = Dispatch {
             place: Place {
                 server: &server,
                 owner: &repo.namespace,
                 repository: &repo.name,
+                id: &id,
                 default_branch: &repo.default_branch,
                 actor: &actor,
             },

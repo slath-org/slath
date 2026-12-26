@@ -13,6 +13,8 @@ pub struct Place<'a> {
     pub server: &'a str,
     pub owner: &'a str,
     pub repository: &'a str,
+    /// It stays when the repository is renamed.
+    pub id: &'a str,
     pub default_branch: &'a str,
     /// Who did it, if that's known.
     pub actor: &'a str,
@@ -36,6 +38,7 @@ impl Place<'_> {
             ("event_name", event_name.into()),
             ("event", event),
             ("repository", full_name.as_str().into()),
+            ("repository_id", self.id.into()),
             ("repository_owner", self.owner.into()),
             ("actor", self.actor.into()),
             ("triggering_actor", self.actor.into()),
@@ -254,6 +257,7 @@ mod tests {
         server: "https://slath.example",
         owner: "acme",
         repository: "app",
+        id: "17",
         default_branch: "main",
         actor: "alice",
     };
@@ -287,6 +291,7 @@ mod tests {
             ("ref_name", "feature/x"),
             ("ref_type", "branch"),
             ("repository", "acme/app"),
+            ("repository_id", "17"),
             ("api_url", "https://slath.example/api/v1"),
             ("event.created", "true"),
             ("event.repository.owner.login", "acme"),

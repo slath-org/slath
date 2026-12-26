@@ -156,11 +156,13 @@ impl Services {
         let source = (repo.id, name.as_bytes());
         let trust = self.trust_of_head(repo, source, commit.as_str()).await?;
         let server = self.web_base();
+        let id = repo.id.to_string();
         let github = Scheduled {
             place: Place {
                 server: &server,
                 owner: &repo.namespace,
                 repository: &repo.name,
+                id: &id,
                 default_branch: &repo.default_branch,
                 actor: "",
             },

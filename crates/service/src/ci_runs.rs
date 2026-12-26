@@ -174,11 +174,13 @@ impl Services {
             self.render_document(find).await?
         };
         let server = self.web_base();
+        let id = repo.id.to_string();
         let github = github::Push {
             place: github::Place {
                 server: &server,
                 owner: &repo.namespace,
                 repository: &repo.name,
+                id: &id,
                 default_branch: &repo.default_branch,
                 actor: &actor,
             },

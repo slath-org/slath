@@ -156,6 +156,7 @@ impl Services {
             return Ok(());
         }
         let server = self.web_base();
+        let id = repo.id.to_string();
         let actor = self.ci_actor(happened.actor).await?;
         let source = self.mr_source_name(&m).await?.unwrap_or_default();
         let github = Request {
@@ -163,6 +164,7 @@ impl Services {
                 server: &server,
                 owner: &repo.namespace,
                 repository: &repo.name,
+                id: &id,
                 default_branch: &repo.default_branch,
                 actor: &actor,
             },
