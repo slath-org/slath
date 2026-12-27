@@ -11,7 +11,7 @@ use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
 use slath_ci::progress::{Next, Progress, Skipped};
 use slath_ci::settle::{Ended, settle};
-use slath_ci::start::{File, Start, starts, workflow};
+use slath_ci::start::{File, Start, starts, text, workflow};
 use slath_core::authz::RepoState;
 use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
@@ -19,10 +19,9 @@ use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
 use slath_db::statuses::{CiStatus, StatusRun};
 use slath_db::worker::JobError;
-use slath_git::args::RepoPath;
-use slath_git::browse::{self, PathObject};
+use slath_git::browse;
 use slath_git::ipc::RefUpdate;
-use slath_git::object::{Blob, EntryKind};
+use slath_git::object::Blob;
 use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, update_cas};
 use slath_git::{ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
@@ -298,17 +297,8 @@ impl Services {
             .map_err(internal)?;
         let mut blobs = HashMap::new();
         for directory in [DIRECTORY, GITHUB_DIRECTORY] {
-            let path = RepoPath::parse(directory).map_err(ServiceError::internal)?;
-            let found = browse::lookup_path(&mut reader, commit, &path).await;
-            let Some(PathObject::Tree(entries)) = found.map_err(internal)? else {
-                continue;
-            };
-            let is_file = |kind| matches!(kind, EntryKind::File | EntryKind::Executable);
-            for entry in entries.into_iter().filter(|entry| is_file(entry.kind())) {
-                if let Ok(name) = std::str::from_utf8(&entry.name) {
-                    blobs.insert(format!("{directory}/{name}"), entry.oid);
-                }
-            }
+            let found = browse::files_in(&mut reader, commit, directory).await;
+            blobs.extend(found.map_err(internal)?);
         }
         let is_githubs = |path: &String| path.starts_with(GITHUB_DIRECTORY);
         let with_github = blobs.keys().any(is_githubs)
@@ -322,14 +312,10 @@ impl Services {
                 Some(problem) => Err(problem),
                 None => {
                     let blob = reader.read_blob(oid, yaml::MAX_BYTES).await;
-                    match blob.map_err(internal)? {
-                        Blob::Data(data) => String::from_utf8(data)
-                            .map_err(|_| "the file isn't text in UTF-8".to_owned()),
-                        Blob::TooLarge { .. } => {
-                            let most = yaml::MAX_BYTES / 1024;
-                            Err(format!("the file is larger than {most} KiB"))
-                        }
-                    }
+                    text(match blob.map_err(internal)? {
+                        Blob::Data(data) => Some(data),
+                        Blob::TooLarge { .. } => None,
+                    })
                 }
             };
             files.push(File {

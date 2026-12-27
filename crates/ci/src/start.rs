@@ -3,7 +3,7 @@
 //! Which workflows of a commit an event starts.
 
 use slath_workflow::event::{Effect, Event, Files};
-use slath_workflow::{Options, Problem, Severity, Workflow, parse};
+use slath_workflow::{Options, Problem, Severity, Workflow, parse, yaml};
 
 use crate::context::workflow_names;
 
@@ -86,6 +86,16 @@ fn file_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
+/// The text of a file, or why it can't be read. No content means that it's
+/// larger than [`yaml::MAX_BYTES`].
+pub fn text(content: Option<Vec<u8>>) -> Result<String, String> {
+    let Some(content) = content else {
+        let most = yaml::MAX_BYTES / 1024;
+        return Err(format!("the file is larger than {most} KiB"));
+    };
+    String::from_utf8(content).map_err(|_| "the file isn't text in UTF-8".to_owned())
+}
+
 /// Reads the text of a file. If it has errors, they are listed with their
 /// lines.
 pub fn workflow(text: &str, options: &Options) -> Result<Workflow, String> {
@@ -110,6 +120,13 @@ mod tests {
     use slath_workflow::event::Files;
 
     use super::*;
+
+    #[test]
+    fn a_file_that_is_not_read_says_why() {
+        assert_eq!(text(Some(b"on: push".to_vec())), Ok("on: push".to_owned()));
+        assert!(text(Some(vec![0xff])).unwrap_err().contains("UTF-8"));
+        assert!(text(None).unwrap_err().contains("512 KiB"));
+    }
 
     const JOBS: &str = "jobs: {a: {runs-on: x, steps: [{run: x}]}}";
 

@@ -10,7 +10,7 @@ use std::path::Path;
 
 use crate::args::{RefName, RepoPath};
 use crate::error::GitError;
-use crate::object::{Blob, ObjectId, ObjectReader, TreeEntry};
+use crate::object::{Blob, EntryKind, ObjectId, ObjectReader, TreeEntry};
 use crate::runner::{Runner, Texts};
 
 /// The ID of the empty tree (base for a root commit's diff).
@@ -264,6 +264,26 @@ pub async fn resolve_ref_path(
 pub enum PathObject {
     Tree(Vec<TreeEntry>),
     Blob { entry: TreeEntry },
+}
+
+/// The files directly in a directory of a commit, by path. Links aren't
+/// among them: they could name a file anywhere.
+pub async fn files_in(
+    reader: &mut ObjectReader,
+    commit: &ObjectId,
+    directory: &str,
+) -> Result<Vec<(String, ObjectId)>, GitError> {
+    let path = RepoPath::parse(directory).map_err(GitError::InvalidArgument)?;
+    let Some(PathObject::Tree(entries)) = lookup_path(reader, commit, &path).await? else {
+        return Ok(Vec::new());
+    };
+    let is_file = |kind| matches!(kind, EntryKind::File | EntryKind::Executable);
+    let files = entries.into_iter().filter(|entry| is_file(entry.kind()));
+    let named = files.filter_map(|entry| {
+        let name = std::str::from_utf8(&entry.name).ok()?;
+        Some((format!("{directory}/{name}"), entry.oid.clone()))
+    });
+    Ok(named.collect())
 }
 
 /// Walks `path` from the commit's root tree.
