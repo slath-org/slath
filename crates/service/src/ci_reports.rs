@@ -69,9 +69,10 @@ impl Services {
         Ok(answer)
     }
 
-    /// Takes jobs away from runners that have gone silent. Run
-    /// periodically, but only once runners have had time to report again
-    /// after the server itself was away.
+    /// Takes jobs away from runners that have gone silent, and forgets those
+    /// for one job whose machine is long gone. Run periodically, but only
+    /// once runners have had time to report again after the server itself was
+    /// away.
     pub async fn lose_silent_runners(&self) -> Result<()> {
         let idle = self.config.ci.task_idle_timeout.get().as_secs_f64();
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
@@ -80,7 +81,8 @@ impl Services {
         if is_waiting {
             self.ci_news.spread();
         }
-        Ok(slath_db::runner_tests::lose(&self.pool, idle).await?)
+        slath_db::runner_tests::lose(&self.pool, idle).await?;
+        Ok(slath_db::runners::remove_abandoned(&self.pool).await?)
     }
 }
 

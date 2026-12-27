@@ -319,6 +319,18 @@ pub async fn update(
     Ok(done.rows_affected() > 0)
 }
 
+/// Removes runners for one job that nobody has heard of for a day. Their
+/// machines are gone, whether they've had a job or not.
+pub async fn remove_abandoned(exec: impl PgExecutor<'_>) -> Result<(), DbError> {
+    let removed = sqlx::query!(
+        "DELETE FROM runners r
+         WHERE is_ephemeral AND coalesce(last_seen_at, created_at) < now() - interval '1 day'
+             AND NOT EXISTS (SELECT 1 FROM ci_jobs WHERE runner_id = r.id AND state = 'running')"
+    );
+    removed.execute(exec).await?;
+    Ok(())
+}
+
 /// Keeps what a runner tells about its machine.
 pub async fn set_about(
     exec: impl PgExecutor<'_>,

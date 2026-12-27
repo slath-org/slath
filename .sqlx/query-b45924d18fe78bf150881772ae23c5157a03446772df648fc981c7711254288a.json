@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM runners r\n         WHERE is_ephemeral AND coalesce(last_seen_at, created_at) < now() - interval '1 day'\n             AND NOT EXISTS (SELECT 1 FROM ci_jobs WHERE runner_id = r.id AND state = 'running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b45924d18fe78bf150881772ae23c5157a03446772df648fc981c7711254288a"
+}

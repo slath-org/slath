@@ -179,6 +179,23 @@ fn conf_ci_02_a_job_that_had_started_is_not_repeated() {
 }
 
 #[test]
+fn conf_ci_02_a_runner_for_one_job_whose_machine_is_gone_is_forgotten() {
+    let config = CONFIG.replace("true\n", "true\ntask_idle_timeout = \"3s\"\n");
+    let w = World::start_with(&config);
+    for (name, is_for_one, days) in [("old", true, 2), ("new", true, 0), ("usual", false, 2)] {
+        register(&w, &json!({"name": name, "ephemeral": is_for_one}));
+        w.s.db.execute(&format!(
+            "UPDATE runners SET last_seen_at = now() - {days} * interval '1 day'
+             WHERE name = '{name}'"
+        ));
+    }
+    let left = "SELECT string_agg(name, ' ' ORDER BY name) FROM runners";
+    eventually(&w.s, "it's never forgotten", || {
+        w.s.db.query_one(left) == "new usual"
+    });
+}
+
+#[test]
 fn conf_ci_02_a_runner_learns_that_its_job_is_cancelled() {
     let w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
