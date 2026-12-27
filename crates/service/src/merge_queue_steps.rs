@@ -145,17 +145,21 @@ impl Services {
     /// Lands, removes, or builds one entry. Returns whether anything
     /// changed, so that there may be more to do.
     async fn queue_step(&self, repo: RepoId, branch: &str) -> Result<bool> {
-        let entries = db::entries(&self.pool, repo, branch).await?;
-        let open = db::candidates(&self.pool, repo, branch).await?;
+        let target = RefName::branch(branch.as_bytes()).map_err(ServiceError::internal)?;
+        // A landing keeps this lock from before it moves the branch until its
+        // entry is gone, so the branch and the entries fit together.
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        slath_db::merge_requests::lock_target(&mut *tx, repo, branch).await?;
+        let entries = db::entries(&mut *tx, repo, branch).await?;
+        let open = db::candidates(&mut *tx, repo, branch).await?;
         if entries.is_empty() && open.is_empty() {
             return Ok(false);
         }
-        let minutes = self.merge_queue_of(repo, branch).await?;
-        let target = RefName::branch(branch.as_bytes()).map_err(ServiceError::internal)?;
-        let dir = self.repo_path(repo);
-        let head = slath_git::refs::read(&self.runner, &dir, &target)
+        let head = slath_git::refs::read(&self.runner, &self.repo_path(repo), &target)
             .await
             .map_err(ServiceError::internal)?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let minutes = self.merge_queue_of(repo, branch).await?;
         let mut base = head.as_ref().map(|h| h.as_str().to_owned());
         let mut kept: Vec<Uuid> = Vec::new();
         // Who has added what's in the last one of them.
@@ -301,6 +305,12 @@ impl Services {
         let is_tested = checks.requirements.iter().all(|r| r.state == "met");
         let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        slath_db::merge_requests::lock_target(&mut *tx, m.repo_id, &entry.target_branch).await?;
+        let now = db::get(&mut *tx, m.id).await?;
+        if now.is_none_or(|now| now.place != entry.place) {
+            // It has landed or left meanwhile.
+            return Ok(Attempt::Built);
+        }
         let Some(id) = db::insert_candidate(&mut *tx, &new).await? else {
             // Another job was faster.
             return Ok(Attempt::Built);

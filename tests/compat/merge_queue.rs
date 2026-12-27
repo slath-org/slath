@@ -97,11 +97,16 @@ impl Queue {
 
     /// Alice reports the check `ci` on a commit.
     fn check(&self, commit: &str, state: &str) {
+        self.report(commit, state);
+        settled(&self.w.s);
+    }
+
+    /// The same without waiting for what follows from it.
+    fn report(&self, commit: &str, state: &str) {
         let body = json!({"context": "ci", "state": state});
         let path = format!("/statuses/{commit}");
         let r = self.w.api(&self.checks, "POST", &path, Some(body));
         assert_eq!(r.status, 201, "{}", r.body);
-        settled(&self.w.s);
     }
 
     /// Lets the head of a merge request pass, and adds it to the queue.
@@ -222,6 +227,34 @@ fn conf_review_18_what_lands_is_what_was_tested() {
     assert_eq!(q.git.ok(&q.dir, &refs), "", "nothing stays behind");
     let kept = "SELECT string_agg(outcome, ' ' ORDER BY id) FROM merge_queue_candidates";
     assert_eq!(q.w.s.db.query_one(kept), "landed failed");
+}
+
+#[test]
+fn conf_review_18_what_is_landing_is_not_built_again() {
+    let q = Queue::start(OFF, "ci", &[]);
+    let (a, b) = (q.open("a", "one"), q.open("b", "two"));
+    q.add(a);
+    q.add(b);
+    let (first, second) = (q.candidate(a), q.candidate(b));
+    // The branch moves long before the database says that it has landed.
+    q.w.s.db.execute(
+        "CREATE FUNCTION slowly() RETURNS trigger LANGUAGE plpgsql
+         AS $$ BEGIN PERFORM pg_sleep(2); RETURN NULL; END $$",
+    );
+    q.w.s.db.execute(
+        "CREATE TRIGGER slowly AFTER UPDATE OF state ON merge_requests FOR EACH ROW
+         WHEN (NEW.state = 'merged') EXECUTE FUNCTION slowly()",
+    );
+    q.report(&first, "success");
+    eventually(&q.w.s, "main didn't move", || q.head_of("main") == first);
+    assert_eq!(q.mr(a)["state"], "open", "it's still landing");
+    // Meanwhile, the queue is told to go on.
+    q.check(&second, "pending");
+    assert_eq!(q.mr(a)["state"], "merged");
+    let built = "SELECT string_agg(coalesce(outcome, 'open'), ' ' ORDER BY id)
+                 FROM merge_queue_candidates";
+    assert_eq!(q.w.s.db.query_one(built), "landed open");
+    assert_eq!(q.candidate(b), second);
 }
 
 #[test]
