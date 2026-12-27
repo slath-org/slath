@@ -100,6 +100,9 @@ impl Services {
         if job.payload.get("mr_id").is_some() {
             return self.run_mr_trigger(job).await;
         }
+        if job.payload.get("candidate").is_some() {
+            return self.run_queue_trigger(job).await;
+        }
         if job.payload.get("schedules").is_some() {
             return self.run_schedule_trigger(job).await;
         }

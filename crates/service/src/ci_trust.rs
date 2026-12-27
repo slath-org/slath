@@ -100,7 +100,7 @@ impl Services {
     }
 
     /// All of them must have write access now.
-    async fn standing(&self, repo: &Repo, people: Vec<UserId>) -> Result<Standing> {
+    pub(crate) async fn standing(&self, repo: &Repo, people: Vec<UserId>) -> Result<Standing> {
         let mut has_bots = false;
         for person in &people {
             let Some(user) = slath_db::users::get(&self.pool, *person).await? else {

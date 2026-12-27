@@ -400,11 +400,18 @@ impl Services {
             .await;
     }
 
-    /// Removes the refs of candidates that aren't tested anymore. What fails
-    /// here only costs room.
+    /// Removes what a candidate has left behind once it isn't tested
+    /// anymore: its ref, and the CI runs that go on. What fails here only
+    /// costs time or room.
     pub(crate) async fn clean_up(&self, repo: RepoId, ended: &[Candidate]) {
         for candidate in ended {
             self.remove_candidate_refs(repo, candidate).await;
+            if let Err(e) = self
+                .cancel_candidate_runs(repo, &candidate.commit_oid)
+                .await
+            {
+                tracing::warn!(error = %e, "cancelling the runs of a merge queue's commit failed");
+            }
         }
     }
 

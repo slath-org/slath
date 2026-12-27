@@ -16,7 +16,7 @@ use time::{Duration, OffsetDateTime};
 
 use crate::Services;
 use crate::ci_dispatch::full_name;
-use crate::ci_runs::{continue_later, end};
+use crate::ci_queue_runs::cancel;
 use crate::ci_times::Times;
 use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
@@ -235,19 +235,8 @@ impl Services {
         };
         let run = self.visible_run(subject, a.repo.id, number.into()).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        // Whoever changes a group takes it before its runs.
-        if let Some(group) = &run.concurrency_group {
-            db::lock_group(&mut tx, a.repo.id, group).await?;
-        }
-        let locked = db::lock(&mut tx, run.id).await?;
-        let locked = locked.ok_or(ServiceError::NotFound)?;
-        if db::request_cancel(&mut tx, run.id, Some(*by)).await? {
-            if locked.state == "running" {
-                continue_later(&mut tx, run.id).await?;
-            } else {
-                end(&mut tx, &locked, "cancelled", None).await?;
-            }
-        }
+        let asked = (run.id, run.concurrency_group);
+        cancel(&mut tx, a.repo.id, &asked, Some(*by)).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         let run = self.visible_run(subject, a.repo.id, number.into()).await?;
         self.run_details(run).await

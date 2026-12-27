@@ -20,7 +20,7 @@ use crate::merge::MergeInput;
 use crate::merge_queue::Left;
 use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
-use crate::{ConflictCode, Services, conflicts};
+use crate::{ConflictCode, Services, ci_queue_runs, conflicts};
 
 /// More than a full queue needs. The rest is for the next job.
 const MAX_STEPS: usize = 100;
@@ -158,6 +158,8 @@ impl Services {
             .map_err(ServiceError::internal)?;
         let mut base = head.as_ref().map(|h| h.as_str().to_owned());
         let mut kept: Vec<Uuid> = Vec::new();
+        // Who has added what's in the last one of them.
+        let mut people: Vec<Uuid> = Vec::new();
         let most = self.config.limits.merge_queue_candidates;
         for entry in &entries {
             let id = MergeRequestId::from_uuid(entry.mr_id);
@@ -182,10 +184,11 @@ impl Services {
             if !is_first && entry.refused_on.as_ref() == Some(on) {
                 continue;
             }
+            people.push(entry.added_by);
             let mut built = open.iter();
             let found = built.find(|c| c.base_oid == *on && c.places == [entry.place]);
             let Some(candidate) = found else {
-                match self.build_candidate(entry, &m, on).await? {
+                match self.build_candidate(entry, &m, on, &people).await? {
                     Attempt::Built => return Ok(true),
                     Attempt::Refused(why, _) if is_first => {
                         self.leave_queue(&m, None, &why).await?;
@@ -194,6 +197,7 @@ impl Services {
                     // It may work without what's ahead, so those behind it
                     // don't wait for it.
                     Attempt::Refused(why, files) => {
+                        people.pop();
                         let why = match files.as_slice() {
                             [] => why.detail,
                             files => format!(
@@ -254,8 +258,14 @@ impl Services {
     }
 
     /// Builds the commit that lands if everything ahead does, on the commit
-    /// `on`.
-    async fn build_candidate(&self, entry: &Entry, m: &MergeRequest, on: &str) -> Result<Attempt> {
+    /// `on`, and has it tested. `people` have added what's in it.
+    async fn build_candidate(
+        &self,
+        entry: &Entry,
+        m: &MergeRequest,
+        on: &str,
+        people: &[Uuid],
+    ) -> Result<Attempt> {
         let Some((subject, a)) = self.queuer(entry).await? else {
             let why = "Whoever added it can't merge it anymore.";
             return Ok(Attempt::Refused(
@@ -286,13 +296,19 @@ impl Services {
             commit_oid: commit.as_str(),
             built: &serde_json::to_value(kept).map_err(ServiceError::internal)?,
         };
+        // A fast-forward adds nothing that wasn't tested.
+        let checks = self.candidate_checks(&a, m, entry, commit.as_str()).await?;
+        let is_tested = checks.requirements.iter().all(|r| r.state == "met");
         let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        if db::insert_candidate(&mut *tx, &new).await?.is_none() {
+        let Some(id) = db::insert_candidate(&mut *tx, &new).await? else {
             // Another job was faster.
             return Ok(Attempt::Built);
-        }
+        };
         db::set_refused(&mut *tx, m.id, None).await?;
+        if !is_tested {
+            slath_db::jobs::enqueue(&mut *tx, &ci_queue_runs::trigger(id, people)).await?;
+        }
         // Before others can see the candidate, so that it always has its
         // commit. If the transaction fails, the next one moves the ref.
         let name = slath_git::refs::mr_queued(number);

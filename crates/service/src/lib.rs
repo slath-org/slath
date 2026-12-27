@@ -41,6 +41,7 @@ mod ci_job_groups;
 pub mod ci_logs;
 mod ci_mr_runs;
 pub mod ci_open_runs;
+pub(crate) mod ci_queue_runs;
 mod ci_reports;
 mod ci_retention;
 pub mod ci_run_access;
