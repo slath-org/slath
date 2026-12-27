@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\", j.state,\n               s.status AS \"status!\", CASE WHEN s.status = 'success' AND EXISTS (\n                   SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context\n                     AND e.replaced_in IS NOT NULL AND e.state <> 'success')\n               THEN j.run_attempt END AS passed_on",
+  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\", j.state,\n               s.status AS \"status!\", CASE WHEN s.status = 'success' AND EXISTS (\n                   SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context\n                     AND e.replaced_in IS NOT NULL AND e.state <> 'success')\n               THEN j.run_attempt END AS passed_on,\n               CASE WHEN j.finished_at IS NOT NULL AND s.status <> 'success'\n               THEN left(regexp_replace(j.message, '[[:cntrl:]]+', ' ', 'g'), 1000) END AS why",
   "describe": {
     "columns": [
       {
@@ -64,6 +64,12 @@
         "name": "passed_on",
         "type_info": "Int4",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "why",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -78,8 +84,9 @@
       null,
       false,
       null,
+      null,
       null
     ]
   },
-  "hash": "54ed2eebb5d826e14ce53ad997f291711f0fc3898792147d3d8b8686d695593d"
+  "hash": "4ed350fdda4e20510107a1ea226af5cdb25da7ff4c47ba57d3e53e8cbc663933"
 }

@@ -157,8 +157,14 @@ fn conf_ci_02_a_silent_runner_loses_its_job() {
     });
     assert_eq!(report(&w.s, &other, &again, &success), answer(0, "drop"));
     assert_eq!(jobs(&w.s), "a error 2 failure");
-    let why = w.s.db.query_one("SELECT message FROM ci_jobs");
-    assert_eq!(why, "The runner stopped reporting.");
+    // The check says so, too.
+    let why = "The runner stopped reporting.";
+    for query in [
+        "SELECT message FROM ci_jobs",
+        "SELECT description FROM commit_statuses ORDER BY created_at DESC LIMIT 1",
+    ] {
+        assert_eq!(w.s.db.query_one(query), why);
+    }
 }
 
 #[test]

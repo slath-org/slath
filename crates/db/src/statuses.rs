@@ -162,7 +162,8 @@ pub struct CiStatus {
 }
 
 /// Reports the jobs of a CI run whose state has changed since the last
-/// time. The caller holds the run.
+/// time, with the reason if one couldn't run or was stopped. The caller
+/// holds the run.
 pub async fn report_ci(
     conn: &mut sqlx::PgConnection,
     run: RunId,
@@ -178,7 +179,9 @@ pub async fn report_ci(
                s.status AS "status!", CASE WHEN s.status = 'success' AND EXISTS (
                    SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context
                      AND e.replaced_in IS NOT NULL AND e.state <> 'success')
-               THEN j.run_attempt END AS passed_on"#,
+               THEN j.run_attempt END AS passed_on,
+               CASE WHEN j.finished_at IS NOT NULL AND s.status <> 'success'
+               THEN left(regexp_replace(j.message, '[[:cntrl:]]+', ' ', 'g'), 1000) END AS why"#,
         run.as_uuid()
     )
     .fetch_all(&mut *conn)
@@ -193,7 +196,9 @@ pub async fn report_ci(
             )),
             description: match job.passed_on {
                 Some(attempt) => Some(format!("Passed on attempt {attempt}")),
-                None => (job.state == "cancelled").then(|| "Cancelled".to_owned()),
+                None => job
+                    .why
+                    .or_else(|| (job.state == "cancelled").then(|| "Cancelled".to_owned())),
             },
             state: job.status,
             after_failure: false,
