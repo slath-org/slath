@@ -39,10 +39,10 @@
 <p class="text-secondary">{% if g.is_failed_only %}Failed jobs run{% else %}Run{% endif %} again by {% call p::who(ctx, g.by, false) %}{% endcall %}, {% call c::time(g.at) %}{% endcall %}</p>
 {%- endif %}
 {%- if run.can_approve %}
-{%- call msg::notice() %}<p>{% if run.withheld.is_empty() %}Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.{% else %}A bot pushed this, and it reads {% for name in run.withheld %}{% if !loop.first %}, {% endif %}{% if name == "*" %}secrets whose names it computes{% else %}<code>{{ name }}</code>{% endif %}{% endfor %}. Bots’ code doesn’t get secrets, also not if you let it run.{% endif %}</p>{% endcall %}
+{%- call msg::notice() %}<p>{% if run.withheld.is_empty() %}Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.{% else %}A bot pushed this, and it reads {% for name in run.withheld %}{% if !loop.first %}, {% endif %}{% if name == "*" %}secrets whose names it computes{% else %}<code>{{ name }}</code>{% endif %}{% endfor %}. Bots' code doesn't get secrets, also not if you let it run.{% endif %}</p>{% endcall %}
 {%- endif %}
 {%- if run.is_isolated %}
-<p class="text-secondary">Bots’ code: runs without secrets, on a runner for one job</p>
+<p class="text-secondary">Bots' code: runs without secrets, on a runner for one job</p>
 {%- endif %}
 {%- if let Some((by, at)) = run.approved %}
 <p class="text-secondary">Approved {% if let Some(w) = by %}by {% call p::who(ctx, w, false) %}{% endcall %}{% else %}by the repository's settings{% endif %}, {% call c::time(at) %}{% endcall %}</p>

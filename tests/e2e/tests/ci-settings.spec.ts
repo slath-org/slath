@@ -95,7 +95,7 @@ test("conf_ci_12_an_admin_decides_how_code_of_bots_runs", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/robots/settings/ci");
   // The runner there isn't for one job, and the page says why jobs wait.
-  await expect(page.getByText("It’s bots’ code, which needs a runner for one job that accepts code from outside.")).toBeVisible();
+  await expect(page.getByText("It's bots' code, which needs a runner for one job that accepts code from outside.")).toBeVisible();
   const bots = page.getByRole("group", { name: "What bots with write access push" });
   const isolated = bots.getByRole("radio", { name: "Start by itself, without secrets" });
   await expect(isolated).toBeChecked();

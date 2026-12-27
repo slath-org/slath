@@ -5,7 +5,7 @@
 <div id="runner-setup" class="stack"
   {%- if !steps.is_over %} hx-get="{{ steps.page }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
 {%- if steps.is_over && steps.runner.is_none() %}
-<p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>The command doesn’t work anymore. Add the runner again to get a new one.</span></p>
+<p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>The command doesn't work anymore. Add the runner again to get a new one.</span></p>
 {%- else %}
 <div role="status">
 <ol class="steps">

@@ -32,6 +32,10 @@ class TemplateRules(unittest.TestCase):
         # Headings inside template expressions don't count.
         self.assertEqual(rules('<h1>a</h1>{{ "<h4>" }}<h2>b</h2>'), [])
 
+    def test_one_kind_of_apostrophe(self):
+        self.assertEqual(rules("<p>It\u2019s its turn.</p>"), ["apostrophe"])
+        self.assertEqual(rules("<p>It's its turn.</p>"), [])
+
     def test_two_fields_make_a_group(self):
         two = '<div class="field"></div><div class="field"></div>'
         self.assertEqual(rules(f"<fieldset><legend>x</legend>{two}</fieldset>"), ["field-group"])

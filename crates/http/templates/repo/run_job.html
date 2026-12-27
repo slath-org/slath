@@ -15,7 +15,7 @@
 <div class="run-log">
 <h2 id="log-title">{% if job.is_whole %}Log{% else %}{% for s in job.steps %}{% if s.is_shown %}{{ s.name }}{% endif %}{% endfor %}{% endif %}</h2>
 {%- if left_out > 0 %}
-<p class="text-secondary">{{ left_out }} earlier lines are only in the <a href="{{ text_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>plain text</a>.</p>
+<p class="text-secondary">{{ left_out }} earlier line{% if left_out == 1 %} is{% else %}s are{% endif %} only in the <a href="{{ text_href }}" hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %}>plain text</a>.</p>
 {%- endif %}
 {%- if is_empty && job.is_over %}
 {%- call msg::empty("Nothing was printed.") %}{% endcall %}

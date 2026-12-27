@@ -470,6 +470,12 @@
   }
 }
 
+/* A log whose first line is still to come needs no frame. */
+.code-wrap:has(> .log-table):not(:has(tr)) {
+  border: 0;
+  background: none;
+}
+
 /* Long lines wrap: a message is read, not aligned like code. */
 .log-table td {
   white-space: pre-wrap;

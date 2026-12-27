@@ -148,7 +148,7 @@ impl From<Stuck> for StuckRow {
                 Why::Disabled => "The runners with these labels get no jobs.",
                 Why::External => "The runners with these labels refuse code from outside.",
                 Why::Isolated => {
-                    "It’s bots’ code, which needs a runner for one job that accepts code from outside."
+                    "It's bots' code, which needs a runner for one job that accepts code from outside."
                 }
             },
         }

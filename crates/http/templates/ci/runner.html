@@ -36,7 +36,7 @@
     <a class="item-title" href="{{ known.0 }}"><bdi>{{ known.1 }}</bdi></a>
     <p class="item-meta text-secondary"><bdi>{{ known.2 }}</bdi> · {% call c::time(j.started) %}{% endcall %}</p>
     {%- else %}
-    <span class="item-title">A job of a repository you can’t see</span>
+    <span class="item-title">A job of a repository you can't see</span>
     <p class="item-meta text-secondary">{% call c::time(j.started) %}{% endcall %}</p>
     {%- endif %}
   </div>
@@ -69,7 +69,7 @@
   <dt>{{ fact.0 }}</dt><dd>{{ fact.1 }}</dd>
   {%- endfor %}
 </dl>
-<p class="text-secondary">{% if v.page.setup.is_empty() %}The rest is known once it has started. {% endif %}Its machine’s <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-configuration.html">configuration file</a> decides this, and nobody can change it from here.</p>
+<p class="text-secondary">{% if v.page.setup.is_empty() %}The rest is known once it has started. {% endif %}Its machine's <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-configuration.html">configuration file</a> decides this, and nobody can change it from here.</p>
 </div>
 </section>
 <section class="section" aria-labelledby="check-heading">
@@ -89,7 +89,7 @@
 <p class="text-secondary">Checked {% call c::time(t) %}{% endcall %}. {% if v.page.checks.is_empty() %}<code>slath-runner doctor</code> checks it again.{% else %}<code>slath-runner doctor</code> on its machine says more, and <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-operation.html#what-slath-runner-doctor-checks">what to do</a>.{% endif %}</p>
 </div>
 {%- else %}
-<p>Not checked yet. <code>slath-runner doctor</code> on its machine finds out what doesn’t work and what to do.</p>
+<p>Not checked yet. <code>slath-runner doctor</code> on its machine finds out what doesn't work and what to do.</p>
 {%- endif %}
 </section>
 <section class="section" aria-labelledby="outside-heading">
@@ -99,12 +99,12 @@
 {%- else %}
 <form method="post" class="stack">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  <p>{% if r.accepts_external %}It also runs code from people without write access. A container keeps that from the machine as long as the container engine has no gap, so the machine shouldn’t have anything else on it.{% else %}It gets no code from people without write access, such as merge requests from forks.{% endif %}</p>
+  <p>{% if r.accepts_external %}It also runs code from people without write access. A container keeps that from the machine as long as the container engine has no gap, so the machine shouldn't have anything else on it.{% else %}It gets no code from people without write access, such as merge requests from forks.{% endif %}</p>
   <p><button type="submit" name="do" value="{% if r.accepts_external %}refuse{% else %}accept{% endif %}" class="button">{% if r.accepts_external %}Refuse{% else %}Accept{% endif %}<span class="visually-hidden"> code from outside</span></button></p>
 </form>
 {%- endif %}
 </section>
-{%- call f::danger("delete-heading", "Delete the runner", "It’s locked out at once. Its jobs that have started fail; the others go to another runner.") %}
+{%- call f::danger("delete-heading", "Delete the runner", "It's locked out at once. Its jobs that have started fail; the others go to another runner.") %}
 <form method="post">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <button type="submit" name="do" value="delete" class="button button-danger">Delete<span class="visually-hidden"> the runner {{ r.name }}</span></button>
