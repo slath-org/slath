@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! How long CI jobs wait for a runner, and which can't get any.
+//! How long CI jobs wait for a runner, which can't get any, and what each
+//! runner has worked on.
 
+use slath_core::ids::{RepoId, RunnerId};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::DbError;
 use crate::runners::Scope;
+use crate::search::Viewer;
 
 /// How long some jobs waited, in seconds.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -125,4 +129,80 @@ pub async fn stuck(exec: impl PgExecutor<'_>, scope: Scope) -> Result<Vec<Stuck>
         since: row.since,
     });
     Ok(stuck.collect())
+}
+
+/// A job that a runner has worked on.
+#[derive(Debug, Clone)]
+pub struct RunnerJob {
+    pub id: Uuid,
+    pub state: String,
+    pub started_at: OffsetDateTime,
+    pub finished_at: Option<OffsetDateTime>,
+    /// Missing if the viewer can't read its repository.
+    pub known: Option<KnownJob>,
+}
+
+#[derive(Debug, Clone)]
+pub struct KnownJob {
+    pub name: String,
+    pub repo_id: RepoId,
+    pub namespace: String,
+    pub repo: String,
+    pub run: i32,
+    pub commit_oid: String,
+}
+
+/// What a runner has worked on in the last 24 hours, the newest first.
+pub async fn of_runner(
+    exec: impl PgExecutor<'_>,
+    runner: RunnerId,
+    viewer: &Viewer,
+    limit: i64,
+) -> Result<Vec<RunnerJob>, DbError> {
+    let (user, is_site_admin, only) = viewer.parts();
+    let rows = sqlx::query!(
+        r#"WITH latest AS MATERIALIZED (
+             SELECT id, run_id, repo_id, name, state, started_at, finished_at FROM ci_jobs
+             WHERE runner_id = $1 AND started_at > now() - interval '24 hours'
+             ORDER BY started_at DESC LIMIT $5
+         ), known AS MATERIALIZED (
+             SELECT p.id, p.name::text AS repo, n.name::text AS namespace
+             FROM repositories p JOIN namespaces n ON n.id = p.namespace_id
+             WHERE p.id IN (SELECT repo_id FROM latest) AND p.state <> 'deleting'
+               AND ($3 OR (p.state <> 'locked' AND (p.visibility = 'public'
+                 OR ((slath_can_read(p.id, $2::uuid)
+                      OR (p.visibility = 'internal' AND $2::uuid IS NOT NULL))
+                     AND ($4::uuid[] IS NULL OR p.id = ANY($4))))))
+         )
+         SELECT j.id, j.state, j.started_at AS "started_at!", j.finished_at, j.name, j.repo_id,
+             r.number, r.commit_oid, k.repo AS "repo?", k.namespace AS "namespace?"
+         FROM latest j JOIN workflow_runs r ON r.id = j.run_id
+         LEFT JOIN known k ON k.id = j.repo_id
+         ORDER BY j.started_at DESC"#,
+        runner.as_uuid(),
+        user,
+        is_site_admin,
+        only.as_deref(),
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    let jobs = rows.into_iter().map(|row| RunnerJob {
+        id: row.id,
+        state: row.state,
+        started_at: row.started_at,
+        finished_at: row.finished_at,
+        known: row
+            .namespace
+            .zip(row.repo)
+            .map(|(namespace, repo)| KnownJob {
+                name: row.name,
+                repo_id: RepoId::from_uuid(row.repo_id),
+                namespace,
+                repo,
+                run: row.number,
+                commit_oid: row.commit_oid,
+            }),
+    });
+    Ok(jobs.collect())
 }

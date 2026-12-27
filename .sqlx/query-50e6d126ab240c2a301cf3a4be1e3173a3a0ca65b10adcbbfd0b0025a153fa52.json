@@ -1,0 +1,130 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH latest AS MATERIALIZED (\n             SELECT id, run_id, repo_id, name, state, started_at, finished_at FROM ci_jobs\n             WHERE runner_id = $1 AND started_at > now() - interval '24 hours'\n             ORDER BY started_at DESC LIMIT $5\n         ), known AS MATERIALIZED (\n             SELECT p.id, p.name::text AS repo, n.name::text AS namespace\n             FROM repositories p JOIN namespaces n ON n.id = p.namespace_id\n             WHERE p.id IN (SELECT repo_id FROM latest) AND p.state <> 'deleting'\n               AND ($3 OR (p.state <> 'locked' AND (p.visibility = 'public'\n                 OR ((slath_can_read(p.id, $2::uuid)\n                      OR (p.visibility = 'internal' AND $2::uuid IS NOT NULL))\n                     AND ($4::uuid[] IS NULL OR p.id = ANY($4))))))\n         )\n         SELECT j.id, j.state, j.started_at AS \"started_at!\", j.finished_at, j.name, j.repo_id,\n             r.number, r.commit_oid, k.repo AS \"repo?\", k.namespace AS \"namespace?\"\n         FROM latest j JOIN workflow_runs r ON r.id = j.run_id\n         LEFT JOIN known k ON k.id = j.repo_id\n         ORDER BY j.started_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "started_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "repo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "namespace?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "50e6d126ab240c2a301cf3a4be1e3173a3a0ca65b10adcbbfd0b0025a153fa52"
+}

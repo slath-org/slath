@@ -92,7 +92,7 @@ impl Services {
         Ok(db::list(&self.pool, scope, None).await?)
     }
 
-    async fn one_runner(&self, scope: Scope, id: RunnerId) -> Result<Listed> {
+    pub(crate) async fn one_runner(&self, scope: Scope, id: RunnerId) -> Result<Listed> {
         let found = db::list(&self.pool, scope, Some(id)).await?;
         found.into_iter().next().ok_or(ServiceError::NotFound)
     }
