@@ -44,6 +44,7 @@ The same is available in the API under
 | `merge_request` | a merge request is `opened`, `updated` (a new revision), `ready`, `closed`, `reopened`, or `merged` |
 | `merge_request_comment` | someone comments on a merge request or in one of its review threads |
 | `merge_request_review` | someone submits a review (`approve`, `request_changes`, or `comment`) |
+| `merge_queue` | the [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`): report the required checks on `candidate.commit`, which is also at `candidate.ref` |
 | `issue` | an issue is `opened`, `closed`, `reopened`, or `assigned` |
 | `issue_comment` | someone comments on an issue |
 | `status` | a check reports a status on a commit (`action`: the state; the `status` object includes its `annotations`) |
@@ -55,8 +56,8 @@ The same is available in the API under
 Every payload is JSON with `event`, `action` (where the event has one),
 `repository` (`id`, `full_name`, `visibility`, `html_url`, `api_url`),
 `sender` (`username`, `kind`), and the event's object: `push`,
-`merge_request`, `issue`, `comment`, `review`, `status`, `fork`, or
-`change`. A `push` lists at most 20 commits; very long texts are cut and
+`merge_request`, `issue`, `comment`, `review`, `status`, `fork`,
+`candidate` (with its `merge_request`), or `change`. A `push` lists at most 20 commits; very long texts are cut and
 end in "… (cut)". Issues, merge requests, comments, reviews, and statuses
 carry `untrusted_content` and the `origin` of their text, and
 `hidden_characters` when it has characters that don't show, as in the API

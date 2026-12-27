@@ -1326,3 +1326,80 @@ fn conf_api_07_a_switch_to_ids_only_also_thins_redeliveries() {
         "1"
     );
 }
+
+/// A CI system that isn't Slath's own learns which commit to test, and its
+/// result lets the change land.
+#[test]
+fn conf_review_18_other_ci_systems_are_asked_to_test_what_lands() {
+    let s = TestServer::start_full(&[DEMO], LOCAL);
+    s.create_user("checks", PASSWORD, false);
+    let token = |name: &str, scopes: &[&str]| {
+        slath_tests::http::create_token(&mut s.login(name, PASSWORD), "t", scopes)
+    };
+    let alice = token("alice", &["repo:write", "mrs:write"]);
+    let checks = token("checks", &["statuses:write"]);
+    let call = |token: &str, method: &str, path: &str, body: Option<Value>| {
+        let path = format!("/api/v1/repos/alice/demo{path}");
+        let r = api(&s, token, method, &path, body);
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r
+    };
+    let ask = |method: &str, path: &str, body| call(&alice, method, path, body);
+    let write = json!({"role": "write"});
+    ask("PUT", "/collaborators/checks", Some(write));
+    let (port, got) = receiver(vec![200]);
+    let url = format!("http://127.0.0.1:{port}/");
+    let hook = json!({"url": url, "events": ["merge_queue"], "payload": "ids"});
+    ask("POST", "/webhooks", Some(hook));
+
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path();
+    git.ok(dir, &["init", "-q", "-b", "main"]);
+    for (branch, file) in [("main", "README"), ("topic", "notes")] {
+        git.ok(dir, &["switch", "-qC", branch]);
+        std::fs::write(dir.join(file), "x\n").unwrap();
+        git.ok(dir, &["add", "."]);
+        git.ok(dir, &["commit", "-qm", &format!("Add {file}")]);
+        git.ok(dir, &["push", "-q", &s.url(&DEMO), branch]);
+    }
+    let of = |name: &str| git.ok(dir, &["rev-parse", name]).trim().to_owned();
+    let (main, head) = (of("main"), of("topic"));
+    let rule = json!({"pattern": "main", "required_status_contexts": ["ci"],
+        "required_approvals": 0, "merge_queue_minutes": 60});
+    ask("POST", "/protections", Some(rule));
+    let new = json!({"source_branch": "topic", "title": format!("Notes {MARK}")});
+    ask("POST", "/merge-requests", Some(new));
+    let mr = || ask("GET", "/merge-requests/1", None).json();
+    wait_for("no revision", &s, || mr()["revisions"] == 1);
+    let passed = json!({"state": "success", "context": "ci"});
+    let report = |commit: &str| {
+        let path = format!("/statuses/{commit}");
+        call(&checks, "POST", &path, Some(passed.clone()));
+    };
+    report(&head);
+    let queue = json!({"expected_head_oid": head, "strategy": "merge-commit"});
+    ask("POST", "/merge-requests/1/queue", Some(queue));
+
+    wait_for("no delivery", &s, || !got.lock().unwrap().is_empty());
+    let sent = got.lock().unwrap()[0].json();
+    assert_eq!(
+        (&sent["event"], &sent["action"]),
+        (&json!("merge_queue"), &json!("candidate"))
+    );
+    assert_eq!(sent["merge_request"]["number"], 1, "{sent}");
+    assert!(!sent.to_string().contains(MARK), "{sent}");
+    let candidate = &sent["candidate"];
+    assert_eq!(candidate["base"], json!(main), "{sent}");
+    assert_eq!(candidate["ref"], "refs/merge-requests/1/queued", "{sent}");
+    let commit = candidate["commit"].as_str().unwrap();
+    git.ok(
+        dir,
+        &["fetch", "-q", &s.url(&DEMO), "refs/merge-requests/1/queued"],
+    );
+    assert_eq!(of("FETCH_HEAD"), commit);
+
+    report(commit);
+    wait_for("it hasn't landed", &s, || mr()["state"] == "merged");
+    git.ok(dir, &["fetch", "-q", &s.url(&DEMO), "main"]);
+    assert_eq!(of("FETCH_HEAD"), commit);
+}

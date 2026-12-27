@@ -37,6 +37,7 @@ pub const EVENTS: &[&str] = &[
     "status",
     "repo",
     "work_order",
+    "merge_queue",
 ];
 /// Attempts per delivery.
 pub const MAX_ATTEMPTS: i32 = 8;
@@ -169,6 +170,9 @@ const IDS_ONLY: &[&str] = &[
     "merge_request.target_branch",
     "merge_request.html_url",
     "merge_request.api_url",
+    "candidate.commit",
+    "candidate.base",
+    "candidate.ref",
     "issue.number",
     "issue.state",
     "issue.html_url",
@@ -1083,17 +1087,13 @@ impl Services {
         }))
     }
 
-    /// Webhook deliveries for an action on a merge request.
-    pub(crate) async fn webhook_mr(
+    /// A merge request as payloads have it, with the address to read it
+    /// again.
+    async fn mr_object(
         &self,
-        actor: Option<UserId>,
         m: &slath_db::merge_requests::MergeRequest,
-        what: &crate::notifications::MrActivity,
-    ) {
-        use crate::notifications::MrActivity as A;
-        let Ok(Some(r)) = slath_db::repos::get(&self.pool, m.repo_id).await else {
-            return;
-        };
+    ) -> Option<(serde_json::Value, String)> {
+        let r = slath_db::repos::get(&self.pool, m.repo_id).await.ok()??;
         let (ns, name) = (&r.namespace, &r.name);
         let base = self.web_base();
         let mr_api = format!(
@@ -1117,6 +1117,42 @@ impl Services {
             "html_url": format!("{base}/{ns}/{name}/merge-requests/{}", m.number),
             "api_url": mr_api,
         });
+        Some((object, mr_api))
+    }
+
+    /// Asks receivers to test a commit that the merge queue would land.
+    /// Slath's own CI does that without a webhook.
+    pub(crate) async fn webhook_candidate(
+        &self,
+        actor: UserId,
+        m: &slath_db::merge_requests::MergeRequest,
+        (commit, base): (&str, &str),
+    ) {
+        let Some((merge_request, _)) = self.mr_object(m).await else {
+            return;
+        };
+        let candidate = serde_json::json!({
+            "commit": commit,
+            "base": base,
+            "ref": format!("refs/merge-requests/{}/queued", m.number),
+        });
+        let object = serde_json::json!({"candidate": candidate, "merge_request": merge_request});
+        let event = ("merge_queue", Some("candidate"));
+        self.emit_webhook(m.repo_id, Some(actor), event, Needs::MergeRequests, object)
+            .await;
+    }
+
+    /// Webhook deliveries for an action on a merge request.
+    pub(crate) async fn webhook_mr(
+        &self,
+        actor: Option<UserId>,
+        m: &slath_db::merge_requests::MergeRequest,
+        what: &crate::notifications::MrActivity,
+    ) {
+        use crate::notifications::MrActivity as A;
+        let Some((object, mr_api)) = self.mr_object(m).await else {
+            return;
+        };
         let mut payload = serde_json::json!({"merge_request": object});
         let (event, action) = match what {
             A::Opened => ("merge_request", "opened"),

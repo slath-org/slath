@@ -39,6 +39,10 @@ const EVENT_CHOICES: &[(&str, &str)] = &[
         "Comments on merge requests and in their review threads",
     ),
     ("merge_request_review", "Reviews submitted"),
+    (
+        "merge_queue",
+        "Commits that the merge queue wants to have tested",
+    ),
     ("issue", "Issues opened, closed, reopened, or assigned"),
     ("issue_comment", "Comments on issues"),
     ("status", "Statuses reported on commits"),

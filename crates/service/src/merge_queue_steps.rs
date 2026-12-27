@@ -316,6 +316,11 @@ impl Services {
             .await
             .map_err(ServiceError::internal)?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        if !is_tested {
+            let queuer = UserId::from_uuid(entry.added_by);
+            self.webhook_candidate(queuer, m, (commit.as_str(), on))
+                .await;
+        }
         Ok(Attempt::Built)
     }
 
