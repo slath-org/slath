@@ -1432,6 +1432,32 @@ mod tests {
     }
 
     #[test]
+    fn conf_docs_01_the_guide_has_every_setting_of_ci() {
+        let guide = include_str!("../../../docs/ci/server.md");
+        let row = |name: &str| guide.contains(&format!("\n| `{name}` | "));
+        let known = |error: String| {
+            let (_, names) = error.split_once("expected one of ").unwrap();
+            let names = names.split('`').skip(1).step_by(2);
+            names.map(str::to_owned).collect::<Vec<_>>()
+        };
+        let settings = known(toml::from_str::<Ci>("nothing = 1").unwrap_err().to_string());
+        assert!(settings.len() > 10, "{settings:?}");
+        for name in &settings {
+            assert!(row(name), "{name}");
+        }
+        let limits = known(
+            toml::from_str::<Limits>("nothing = 1")
+                .unwrap_err()
+                .to_string(),
+        );
+        let rows = guide.lines().filter_map(|line| line.strip_prefix("| `"));
+        for name in rows.filter_map(|row| row.split('`').next()) {
+            let is_there = |all: &[String]| all.iter().any(|known| known == name);
+            assert!(is_there(&settings) || is_there(&limits), "{name} is gone");
+        }
+    }
+
+    #[test]
     fn byte_sizes() {
         assert_eq!("10MiB".parse::<Bytes>().unwrap().get(), 10 << 20);
         assert_eq!("2GiB".parse::<Bytes>().unwrap().get(), 2 << 30);

@@ -12,6 +12,8 @@ so it needs no open port, and it can stand behind a firewall.
 
 ## What you need
 
+- **CI switched on** for the server, which an administrator
+  [does once](server.md).
 - **A machine of its own,** never the one of your Slath server. A virtual
   machine is fine.
 - **Linux** on x86-64 or ARM64.

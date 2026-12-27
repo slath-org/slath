@@ -4,7 +4,7 @@
 {%- call msg::saved(m) %}{% endcall %}
 {%- endif %}
 {%- if !v.is_enabled %}
-{%- call msg::notice() %}<p>CI is switched off on this instance, so nothing here has an effect yet. {% if v.what == "instance" %}Set <code>enabled = true</code> in the section <code>[ci]</code> of its configuration to switch it on.{% else %}Its administrators can switch it on.{% endif %}</p>{% endcall %}
+{%- call msg::notice() %}<p>CI is switched off on this instance, so nothing here has an effect yet. {% if v.what == "instance" %}Set <code>enabled = true</code> in the section <code>[ci]</code> of its configuration to <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/server.html">switch it on</a>.{% else %}Its administrators can switch it on.{% endif %}</p>{% endcall %}
 {%- endif %}
 {%- let errors = v.errors.clone() %}
 {% include "settings/errors.html" %}
