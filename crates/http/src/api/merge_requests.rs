@@ -16,7 +16,7 @@ use slath_service::mr_changes::{Outcome, Rebind};
 use utoipa::{IntoParams, ToSchema};
 
 use super::support::{PageParams, page};
-use super::{ApiSubject, ApiUser};
+use super::{ApiSubject, ApiUser, OptionalJson};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -1803,9 +1803,9 @@ pub async fn accountable_step(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo, number, step)): Path<(String, String, i32, String)>,
-    body: Option<Json<AccountableStep>>,
+    OptionalJson(body): OptionalJson<AccountableStep>,
 ) -> Result<Json<MergeRequest>, AppError> {
-    let b = body.map(|Json(b)| b).unwrap_or_default();
+    let b = body.unwrap_or_default();
     match step.as_str() {
         "take" => {
             state

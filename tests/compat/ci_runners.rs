@@ -246,6 +246,12 @@ fn conf_sec_02_only_admins_add_runners() {
         assert_eq!(r.status, status, "{path}: {}", r.body);
     }
     assert_eq!(w.s.client().api("POST", DEMO, None, None).status, 401);
+    // Many clients name the type also if they send nothing.
+    let json = [("content-type", "application/json")];
+    let mut c = w.s.client();
+    let r = c.api_with("POST", DEMO, Some(&w.alice), None, &json);
+    assert_eq!(r.status, 201, "{}", r.body);
+    w.s.db.execute("DELETE FROM runner_registrations");
     assert_eq!(count(&w.s, "runner_registrations"), "0");
 
     for (who, path, scope) in [(&owner, org, "org"), (&site, instance, "instance")] {

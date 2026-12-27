@@ -44,7 +44,9 @@ pub mod webhooks;
 pub mod work_orders;
 pub mod workflows;
 
-use axum::extract::FromRequestParts;
+use axum::body::HttpBody;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Request};
 use axum::http::header;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
@@ -56,6 +58,26 @@ use utoipa::{OpenApi, ToSchema};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
+
+/// A JSON body that may be left out. Many clients say `application/json`
+/// with every request, so that alone doesn't make an empty one wrong.
+pub struct OptionalJson<T>(pub Option<T>);
+
+impl<S, T> FromRequest<S> for OptionalJson<T>
+where
+    S: Send + Sync,
+    T: serde::de::DeserializeOwned,
+{
+    type Rejection = JsonRejection;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        if req.body().is_end_stream() {
+            return Ok(Self(None));
+        }
+        let body = <Json<T> as OptionalFromRequest<S>>::from_request(req, state).await?;
+        Ok(Self(body.map(|Json(body)| body)))
+    }
+}
 
 /// The subject of an API request: anonymous without `Authorization`, the
 /// token's user with a valid bearer token. Any other `Authorization` value

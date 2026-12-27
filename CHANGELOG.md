@@ -42,6 +42,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Checkboxes and radio buttons in forms line up with their labels.
 - Merge when ready merges only the commit you saw when you turned it on; one that someone pushed at the same moment could be merged, too.
 - Imports leave out branches named `mr/…`: Slath uses these names for merge requests, which could overwrite an imported branch unnoticed.
+- The API accepts an empty request that names a JSON type where the body is optional; it answered `400`.
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
 - Opening a very large file, its blame, or a large diff no longer delays the answers to other people's requests.
 - A push whose checks take longer than 5 seconds, such as the first push of a large repository, is no longer refused.

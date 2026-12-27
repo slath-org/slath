@@ -17,8 +17,8 @@ use slath_service::runner_about;
 use slath_service::runners::{RunnerChange, RunnerScope};
 use utoipa::ToSchema;
 
-use super::ApiUser;
 use super::support::strict_body;
+use super::{ApiUser, OptionalJson};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -226,11 +226,11 @@ async fn create(
     state: &AppState,
     s: &Subject,
     scope: RunnerScope<'_>,
-    body: Option<Json<serde_json::Value>>,
+    body: Option<serde_json::Value>,
 ) -> Result<Response, AppError> {
     let services = &state.services;
     let wanted: NewRunnerRegistration = match body {
-        Some(Json(body)) => {
+        Some(body) => {
             // Whoever may not make one learns nothing from a wrong body.
             services.ci_runners(s, scope).await?;
             strict_body(body)?
@@ -256,7 +256,7 @@ pub async fn register_repo_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
-    body: Option<Json<serde_json::Value>>,
+    OptionalJson(body): OptionalJson<serde_json::Value>,
 ) -> Result<Response, AppError> {
     create(&state, &s, RunnerScope::Repo(&ns, &repo), body).await
 }
@@ -269,7 +269,7 @@ pub async fn register_org_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path(org): Path<String>,
-    body: Option<Json<serde_json::Value>>,
+    OptionalJson(body): OptionalJson<serde_json::Value>,
 ) -> Result<Response, AppError> {
     let org = super::orgs::org_id(&state, &org).await?;
     create(&state, &s, RunnerScope::Org(org), body).await
@@ -282,7 +282,7 @@ pub async fn register_org_runner(
 pub async fn register_instance_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
-    body: Option<Json<serde_json::Value>>,
+    OptionalJson(body): OptionalJson<serde_json::Value>,
 ) -> Result<Response, AppError> {
     create(&state, &s, RunnerScope::Instance, body).await
 }
