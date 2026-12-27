@@ -205,7 +205,7 @@ impl Services {
         };
         // The file from the commit that labels it.
         let blob = self
-            .blob_at(a.repo.id, head.as_str(), slath_core::path_classes::FILE)
+            .blob_at(a.repo.id, &head, slath_core::path_classes::FILE)
             .await;
         let text = blob.as_deref().map(String::from_utf8_lossy);
         let classes = slath_core::path_classes::PathClasses::parse(text.as_deref());

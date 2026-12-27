@@ -205,14 +205,18 @@ impl Services {
                 "Choose an agent instruction file (such as AGENTS.md or CLAUDE.md).",
             ));
         }
-        let rev = format!("refs/heads/{}", m.target_branch);
-        let blob = self.blob_id_at(a, &rev, path).await?;
-        let text = match &blob {
+        let target = RefName::branch(m.target_branch.as_bytes()).map_err(internal)?;
+        let head = self.branch_head(a.repo.id, &target).await?;
+        let blob = match &head {
+            Some(head) => self.blob_id_at(a, head, path).await?,
+            None => None,
+        };
+        let text = match head.filter(|_| blob.is_some()) {
             None => String::new(),
-            Some(_) => {
+            Some(head) => {
                 let max = usize::try_from(self.config.limits.instructions_max_bytes.get())
                     .unwrap_or(usize::MAX);
-                match self.blob_at(a.repo.id, &rev, path).await {
+                match self.blob_at(a.repo.id, &head, path).await {
                     Some(b) if b.len() <= max => String::from_utf8(b).map_err(|_| {
                         ServiceError::invalid("path", "not_text", "This file isn't text.")
                     })?,
@@ -233,13 +237,18 @@ impl Services {
         })
     }
 
-    /// The blob ID of the regular file `path` at `rev`, if there is one.
-    async fn blob_id_at(&self, a: &RepoAccess, rev: &str, path: &str) -> Result<Option<String>> {
+    /// The ID of the file at `path` in a commit, if there is one.
+    async fn blob_id_at(
+        &self,
+        a: &RepoAccess,
+        commit: &ObjectId,
+        path: &str,
+    ) -> Result<Option<String>> {
         let out = self
             .runner
             .repo(&self.repo_path(a.repo.id))
             .args(["rev-parse", "--verify", "--quiet"])
-            .arg(format!("{rev}:{path}"))
+            .arg(format!("{commit}:{path}"))
             .output()
             .await
             .map_err(internal)?;

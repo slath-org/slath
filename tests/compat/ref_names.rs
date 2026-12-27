@@ -140,6 +140,30 @@ fn conf_sec_04_names_are_never_read_as_revisions() {
     );
 }
 
+/// Earlier versions accepted any name as the default branch.
+#[test]
+fn conf_sec_04_settings_are_never_read_from_a_proposed_commit() {
+    let w = World::start();
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    let own = "[mine]\npaths = [\"mine/**\"]\n";
+    commit(&git, &dir, &[(".slath/paths.toml", own)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:topic"]);
+    let id = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    let has_own = |default: &str| {
+        w.s.db.execute(&format!(
+            "UPDATE repositories SET default_branch = '{default}' WHERE name = 'demo'"
+        ));
+        let r = w.api(&w.alice, "GET", "/path-classes", None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.body.contains("mine/**")
+    };
+    assert!(has_own("topic"));
+    assert!(!has_own(&format!("main-1-g{id}")));
+    assert!(!has_own(&id));
+}
+
 #[test]
 fn the_default_branch_has_to_exist() {
     let w = World::start();

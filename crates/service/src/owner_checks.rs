@@ -266,7 +266,7 @@ impl Services {
         let mut out = Vec::new();
         let mut parsed = Vec::new();
         for p in changed {
-            let Some(blob) = self.blob_at(repo.id, head.as_str(), p).await else {
+            let Some(blob) = self.blob_at(repo.id, head, p).await else {
                 continue;
             };
             let dir = slath_core::owners::dir_of(p).unwrap_or_default();
@@ -370,7 +370,7 @@ impl Services {
         let suggestions = self.owner_suggestions(&a, &rules.rules).await?;
         let mut codeowners = None;
         for f in slath_core::codeowners::FILES {
-            if self.blob_at(a.repo.id, head.as_str(), f).await.is_some() {
+            if self.blob_at(a.repo.id, &head, f).await.is_some() {
                 codeowners = Some(f.to_owned());
                 break;
             }
@@ -467,7 +467,7 @@ impl Services {
             .ok_or(ServiceError::NotFound)?;
         let mut source = None;
         for f in slath_core::codeowners::FILES {
-            if let Some(b) = self.blob_at(a.repo.id, head.as_str(), f).await {
+            if let Some(b) = self.blob_at(a.repo.id, &head, f).await {
                 source = Some((f, String::from_utf8_lossy(&b).into_owned()));
                 break;
             }
@@ -496,7 +496,7 @@ impl Services {
             ));
         }
         let replaced = self
-            .blob_at(a.repo.id, head.as_str(), slath_core::owners::FILE)
+            .blob_at(a.repo.id, &head, slath_core::owners::FILE)
             .await
             .is_some();
         let tree = merge::set_file(

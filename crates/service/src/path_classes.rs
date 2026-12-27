@@ -63,9 +63,7 @@ impl Services {
     /// from a merge request's commits, so a change can't reclassify
     /// itself).
     pub(crate) async fn path_classes(&self, repo: RepoId, default_branch: &str) -> PathClasses {
-        let blob = self
-            .blob_at(repo, &format!("refs/heads/{default_branch}"), FILE)
-            .await;
+        let blob = self.blob_on_branch(repo, default_branch, FILE).await;
         let text = blob.as_deref().map(String::from_utf8_lossy);
         PathClasses::parse(text.as_deref())
     }
@@ -122,7 +120,7 @@ impl Services {
             });
         };
         // The file and the tree from the same commit.
-        let blob = self.blob_at(a.repo.id, head.as_str(), FILE).await;
+        let blob = self.blob_at(a.repo.id, &head, FILE).await;
         let has_file = blob.is_some();
         let text = blob.as_deref().map(String::from_utf8_lossy);
         let classes = PathClasses::parse(text.as_deref());

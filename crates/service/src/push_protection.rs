@@ -12,6 +12,7 @@ use slath_core::config::ScanMode;
 use slath_core::ids::RepoId;
 use slath_core::secret_scan::{Finding, Tier, is_binary};
 use slath_git::ObjectId;
+use slath_git::args::RefName;
 use slath_git::object::{Blob, ObjectReader};
 
 use crate::Services;
@@ -520,11 +521,7 @@ impl Services {
         default_branch: &str,
     ) -> slath_core::secret_scan::Allowlist {
         match self
-            .blob_at(
-                repo,
-                &format!("refs/heads/{default_branch}"),
-                ALLOWLIST_PATH,
-            )
+            .blob_on_branch(repo, default_branch, ALLOWLIST_PATH)
             .await
         {
             Some(b) if b.len() <= 64 * 1024 => parse_allowlist(&String::from_utf8_lossy(&b)),
@@ -532,10 +529,28 @@ impl Services {
         }
     }
 
-    /// The file at `path` in the commit `rev` names (a full ref name or an
-    /// object ID), if it's there and can be read.
-    pub(crate) async fn blob_at(&self, repo: RepoId, rev: &str, path: &str) -> Option<Vec<u8>> {
-        let spec = format!("{rev}:{path}");
+    /// The file at `path` on a branch, if both are there and can be read.
+    /// Git isn't asked for `<branch>:<path>`: it takes names that no branch
+    /// has, such as `main-1-g<id>`, for the commit with that ID.
+    pub(crate) async fn blob_on_branch(
+        &self,
+        repo: RepoId,
+        branch: &str,
+        path: &str,
+    ) -> Option<Vec<u8>> {
+        let name = RefName::branch(branch.as_bytes()).ok()?;
+        let head = self.branch_head(repo, &name).await.ok()??;
+        self.blob_at(repo, &head, path).await
+    }
+
+    /// The file at `path` in a commit, if it's there and can be read.
+    pub(crate) async fn blob_at(
+        &self,
+        repo: RepoId,
+        commit: &ObjectId,
+        path: &str,
+    ) -> Option<Vec<u8>> {
+        let spec = format!("{commit}:{path}");
         let out = self
             .runner
             .repo(&self.repo_path(repo))

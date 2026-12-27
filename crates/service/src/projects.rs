@@ -87,13 +87,10 @@ impl Services {
             return Ok(hit);
         }
         let text = |b: Option<Vec<u8>>| b.map(|b| String::from_utf8_lossy(&b).into_owned());
-        let file = text(self.blob_at(repo, head.as_str(), FILE).await);
+        let file = text(self.blob_at(repo, &head, FILE).await);
         let mut workspaces = Vec::new();
         for kind in Detected::ALL {
-            if let Some(t) = text(
-                self.blob_at(repo, head.as_str(), kind.workspace_file())
-                    .await,
-            ) {
+            if let Some(t) = text(self.blob_at(repo, &head, kind.workspace_file()).await) {
                 workspaces.push((kind, t));
             }
         }
@@ -358,7 +355,7 @@ impl Services {
                 .map_err(ServiceError::internal)?;
             for n in README_NAMES {
                 let p = format!("{}/{n}", view.project.root);
-                if let Some(b) = self.blob_at(a.repo.id, head.as_str(), &p).await {
+                if let Some(b) = self.blob_at(a.repo.id, &head, &p).await {
                     readme = Some((n.to_owned(), b));
                     break;
                 }
