@@ -11,6 +11,7 @@ pub mod bots;
 pub mod browse;
 pub mod change_briefs;
 pub mod ci_artifacts;
+mod ci_changes;
 pub mod ci_dispatch;
 mod ci_graph;
 pub mod ci_jobs;

@@ -58,6 +58,7 @@ mail
 maximize
 menu
 message-square
+minus
 monitor
 moon
 package

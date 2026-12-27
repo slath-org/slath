@@ -64,7 +64,8 @@ Docs (.slath/workflows/docs.yml): doesn't run, since no file it's for changes
   removed jobs and triggers, and for each changed job its runner, what its
   token may do, and the secrets and variables it reads, before and after.
   Comments and layout don't count. `--base REVISION` compares with another
-  branch or commit.
+  branch or commit. The page of a merge request
+  [shows the same](../user/merge-requests.md#changes-in-ci).
 - For other events, use `--event merge-request` (new commits in an open
   one), `--event manual`, or `--tag v1.0`.
 - **The files that change** are those that differ from the branch on the

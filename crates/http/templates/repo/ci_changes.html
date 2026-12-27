@@ -1,0 +1,51 @@
+{#- What a merge request changes in CI: for each workflow what matters for
+    trust in words, and its jobs with those marked that aren't the same.
+    Expects `ci_changes` (Option<ci_changes::CiChanges>) and `ctx`. -#}
+{%- if let Some(cc) = ci_changes %}
+<section class="frame" id="ci-changes" aria-labelledby="ci-changes-title">
+  <h2 id="ci-changes-title" class="frame-title">What changes in CI</h2>
+  {%- for w in cc.workflows %}
+  <article class="ci-change" aria-label="{{ w.name }}">
+    <h3 class="ci-change-title"><span class="change-mark {{ w.mark.class }}">{% call m::icon(ctx, w.mark.icon) %}{% endcall %}<span class="visually-hidden">{{ w.mark.word }}: </span></span><a href="{{ w.href }}"><bdi>{{ w.name }}</bdi></a>{% if w.name != w.path %} <span class="text-secondary"><code>{% call c::path(w.path) %}{% endcall %}</code></span>{% endif %}</h3>
+    {%- for problem in w.problems %}
+    {% call m::status_line(ctx, "blocking", problem) %}{% endcall %}
+    {%- endfor %}
+    {%- if !w.rows.is_empty() %}
+    <dl class="facts">
+    {%- for row in w.rows %}
+      <dt>{{ row.label }}</dt>
+      <dd>
+        <ul class="ci-change-items">
+        {%- for item in row.items %}
+          <li><span class="change-mark {{ item.mark.class }}">{% call m::icon(ctx, item.mark.icon) %}{% endcall %}<span class="visually-hidden">{{ item.mark.word }}: </span></span><span><code>{{ item.what }}</code>{% if !item.how.is_empty() %} <bdi>{{ item.how }}</bdi>{% endif %}{% if !item.jobs.is_empty() %} <span class="text-secondary">in <bdi>{{ item.jobs }}</bdi></span>{% endif %}</span></li>
+        {%- endfor %}
+        </ul>
+      </dd>
+    {%- endfor %}
+    </dl>
+    {%- endif %}
+    {%- if let Some(graph) = w.graph %}
+    <div class="job-graph" role="group" aria-label="Jobs of {{ w.name }}">
+    {%- for column in graph.columns %}
+      {%- if !column.lines.is_empty() %}
+      {% call c::job_lines(column.lines, graph.rows) %}{% endcall %}
+      {%- endif %}
+      <ul class="job-graph-column">
+      {%- for cell in column.cells %}
+        {%- if let Some(j) = cell %}
+        <li{% if !j.mark.class.is_empty() %} class="{{ j.mark.class }}"{% endif %}><a class="job-graph-job" href="{{ j.href }}">{% if !j.mark.icon.is_empty() %}<span class="change-mark">{% call m::icon(ctx, j.mark.icon) %}{% endcall %}</span>{% endif %}<span class="visually-hidden">{{ j.mark.word }}: </span><span class="job-graph-name"><bdi>{{ j.name }}</bdi></span>{% if !j.count.is_empty() %}<span class="job-graph-count">{{ j.count }}</span>{% endif %}<span class="visually-hidden">{% if !j.count.is_empty() %}jobs {% endif %}{{ j.needs }}</span></a></li>
+        {%- else %}
+        <li class="job-graph-pass" aria-hidden="true"></li>
+        {%- endif %}
+      {%- endfor %}
+      </ul>
+    {%- endfor %}
+    </div>
+    {%- endif %}
+  </article>
+  {%- endfor %}
+  {%- if cc.more > 0 %}
+  <p>{{ cc.more }} more workflow{% if cc.more != 1 %}s{% endif %} change{% if cc.more == 1 %}s{% endif %}: see the <a href="{{ here }}/files">files</a>.</p>
+  {%- endif %}
+</section>
+{%- endif %}

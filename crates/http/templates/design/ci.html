@@ -66,7 +66,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>Which job of a run waits for which, with the state of each. Only where a job needs another one; otherwise the run rows say all there is.</dd>
   <dt>Markup</dt><dd><code>.job-graph</code> (a group with a name) with <code>ul.job-graph-column</code> and, between two of them, <code>.job-graph-lines</code> around an <code>svg</code> whose rows are 10 high. A row is an <code>a.job-graph-job</code> in an <code>li</code> with its tone, or an <code>li.job-graph-pass</code> where a line passes.</dd>
-  <dt>Variants</dt><dd>The jobs of one matrix are one box with a <code>.job-graph-count</code> of those that are over; it leads to their rows. <code>.is-skipped</code> has a dashed edge.</dd>
+  <dt>Variants</dt><dd>The jobs of one matrix are one box with a <code>.job-graph-count</code> of those that are over; it leads to their rows. <code>.is-skipped</code> has a dashed edge. For what a merge request changes, an <code>li</code> is <code>.is-new</code>, <code>.is-changed</code>, or <code>.is-gone</code> with a <code>.change-mark</code> icon instead of the state, and the count says how many jobs there were and are.</dd>
   <dt>Accessibility</dt><dd>The state is an icon with a hidden word, and each box says in words what it needs. The lines are hidden. Long names are cut off; the rows below have them whole.</dd>
   <dt>Not for</dt><dd>Changes that build on each other (the change graph).</dd>
 </dl>
@@ -88,6 +88,38 @@
     <li class="tone-unknown is-skipped"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-dashed") %}{% endcall %}<span class="visually-hidden">Skipped: </span></span><span class="job-graph-name">publish</span><span class="visually-hidden">(needs a name that is too long for its box)</span></a></li>
   </ul>
 </div>
+{%- endcall %}
+{%- endcall %}
+
+{%- call cat::entry("ci-changes", "Changes in CI", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>What a merge request changes in a workflow, before anybody trusts it: permissions, secrets, and what starts it in words, then the jobs of both versions in one job graph.</dd>
+  <dt>Markup</dt><dd><code>.ci-change</code> with a <code>.ci-change-title</code>, a <code>dl.facts</code> whose values are lists of <code>.ci-change-items</code>, and a <code>.job-graph</code>. A <code>.change-mark</code> is the icon for new, changed, or removed, with a hidden word.</dd>
+  <dt>Accessibility</dt><dd>New, changed, and removed differ by their icon, their word, and for removed jobs the dashed edge, never only by color. A box leads to the line of its job.</dd>
+  <dt>Not for</dt><dd>Text that changes (the diff).</dd>
+</dl>
+{%- call cat::example("A job that’s new, one that runs in more variants, one that stays, and one that’s gone.") %}
+<article class="ci-change" aria-label="Checks">
+  <h3 class="ci-change-title"><span class="change-mark is-changed">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Changed: </span></span><a href="#ci-changes">Checks</a> <span class="text-secondary"><code>.slath/workflows/checks.yml</code></span></h3>
+  <dl class="facts">
+    <dt>Permissions</dt><dd><ul class="ci-change-items"><li><span class="change-mark is-new">{% call m::icon(ctx, "plus") %}{% endcall %}<span class="visually-hidden">New: </span></span><span><code>contents</code> write <span class="text-secondary">in deploy</span></span></li></ul></dd>
+    <dt>Secrets</dt><dd><ul class="ci-change-items"><li><span class="change-mark is-new">{% call m::icon(ctx, "plus") %}{% endcall %}<span class="visually-hidden">New: </span></span><span><code>DEPLOY_KEY</code> <span class="text-secondary">in deploy</span></span></li><li><span class="change-mark is-gone">{% call m::icon(ctx, "minus") %}{% endcall %}<span class="visually-hidden">Removed: </span></span><span><code>OLD_KEY</code> <span class="text-secondary">in test</span></span></li></ul></dd>
+  </dl>
+  <div class="job-graph" role="group" aria-label="Example of jobs that change">
+    <ul class="job-graph-column">
+      <li><a class="job-graph-job" href="#ci-changes"><span class="visually-hidden">Unchanged: </span><span class="job-graph-name">build</span></a></li>
+      <li class="is-gone"><a class="job-graph-job" href="#ci-changes"><span class="change-mark">{% call m::icon(ctx, "minus") %}{% endcall %}</span><span class="visually-hidden">Removed: </span><span class="job-graph-name">docs</span></a></li>
+    </ul>
+    {% call c::job_lines("M0 5C5 5 5 5 10 5", 2) %}{% endcall %}
+    <ul class="job-graph-column">
+      <li class="is-changed"><a class="job-graph-job" href="#ci-changes"><span class="change-mark">{% call m::icon(ctx, "pencil") %}{% endcall %}</span><span class="visually-hidden">Changed: </span><span class="job-graph-name">test</span><span class="job-graph-count">2 → 3</span><span class="visually-hidden">jobs (needs build)</span></a></li>
+    </ul>
+    {% call c::job_lines("M0 5C5 5 5 5 10 5", 2) %}{% endcall %}
+    <ul class="job-graph-column">
+      <li class="is-new"><a class="job-graph-job" href="#ci-changes"><span class="change-mark">{% call m::icon(ctx, "plus") %}{% endcall %}</span><span class="visually-hidden">New: </span><span class="job-graph-name">deploy</span><span class="visually-hidden">(needs test)</span></a></li>
+    </ul>
+  </div>
+</article>
 {%- endcall %}
 {%- endcall %}
 

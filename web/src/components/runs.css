@@ -227,6 +227,32 @@
   border-style: dashed;
   color: var(--text-secondary);
 }
+/* In the diagram of what changes in CI. A job that's gone has a dashed edge,
+   and each kind has an icon of its own, so none is told by its color only. */
+.job-graph-column > .is-new > .job-graph-job {
+  border-color: var(--success);
+  background: var(--diff-add-bg);
+}
+.job-graph-column > .is-changed > .job-graph-job {
+  border-color: var(--info);
+}
+.job-graph-column > .is-gone > .job-graph-job {
+  border-color: var(--error);
+  border-style: dashed;
+  background: var(--diff-del-bg);
+}
+.is-new > .job-graph-job > .change-mark,
+.change-mark.is-new {
+  color: var(--success);
+}
+.is-changed > .job-graph-job > .change-mark,
+.change-mark.is-changed {
+  color: var(--info);
+}
+.is-gone > .job-graph-job > .change-mark,
+.change-mark.is-gone {
+  color: var(--error);
+}
 /* The whole name is in the list below. */
 .job-graph-name {
   flex: 1;
@@ -246,6 +272,53 @@
   .job-graph-took {
     display: none;
   }
+}
+
+/* What a merge request changes in CI: a part for each workflow, with what
+   matters for trust in words above the diagram of its jobs. */
+.ci-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-items);
+}
+.ci-change + .ci-change {
+  padding-block-start: var(--gap-items);
+  border-block-start: var(--border-width) solid var(--border);
+}
+.ci-change > .job-graph {
+  margin-block-end: 0;
+}
+/* A title belongs to what's below it. */
+.frame-title + .ci-change {
+  margin-block-start: calc(var(--gap-items) - var(--gap-below-h3));
+}
+.ci-change-title {
+  margin: 0 0 calc(var(--gap-below-h3) - var(--gap-items));
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+.ci-change-title > .change-mark {
+  margin-inline-end: var(--space-1);
+}
+.ci-change-title code {
+  font-weight: var(--weight-normal);
+}
+.ci-change-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ci-change-items > li {
+  display: flex;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.change-mark {
+  flex: none;
 }
 
 /* A job: its steps, and beside them the log where there's room. */

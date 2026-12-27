@@ -1092,6 +1092,24 @@ error names it (`annotations[3].line_start`). Annotations are returned
 with their status and sent in the `status` webhook. The limits are
 `limits.status_annotations` and `limits.status_annotation_max_bytes`.
 
+### Changes in CI
+
+If a merge request changes the [workflows](../ci/features.md) of Slath's
+own CI, its page says what, before anyone reads the files:
+
+- **In words, what matters for trust:** what the jobs' tokens may do, the
+  names of the secrets and variables they read, what starts the workflow,
+  the labels of the runners, and conditions. The names come from the file;
+  nobody learns here whether a secret exists.
+- **As a diagram, the jobs of both versions:** new, changed, and removed
+  ones are marked, and each box leads to its job in the file.
+
+Slath compares what the files say, whatever event comes. Comments, layout,
+and the order of keys don't count, and nothing runs for it. If the new
+version has an error, or there's too much to compare (about 1 MiB of
+workflows), the page says that instead. Before you push,
+[`slath ci plan`](../ci/features.md#seeing-what-would-run) says the same.
+
 ### Findings in the review
 
 Every open merge request of the same repository whose revision head is

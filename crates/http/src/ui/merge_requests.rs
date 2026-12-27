@@ -2269,6 +2269,8 @@ async fn heading(
 struct MrPage {
     /// The merge request's own brief.
     brief: super::change_briefs::BriefParts,
+    /// What it changes in CI, if it does.
+    ci_changes: Option<super::ci_changes::CiChanges>,
     /// Its work order, or the link to delegate a follow-up.
     work_order: Option<super::work_orders::Side>,
     /// The approved plan of the work order this merge request belongs to.
@@ -2952,6 +2954,9 @@ async fn mr_page_showing(
             });
     let statuses = state.services.mr_statuses(&m).await?;
     let statuses = super::StatusRow::all(&a.repo, statuses);
+    let ci_changes = state.services.ci_changes(&m).await?;
+    let repo_path = format!("/{}/{}", a.repo.namespace, a.repo.name);
+    let ci_changes = super::ci_changes::shown(&repo_path, &ci_changes);
     h.card.passed_later = statuses
         .iter()
         .filter(|s| s.passed_later())
@@ -2974,6 +2979,7 @@ async fn mr_page_showing(
     let (accountable, _) = accountable_side(state, subject, &a, &m).await?;
     let mut res = render(&MrPage {
         brief,
+        ci_changes,
         work_order,
         plan,
         accountable,
