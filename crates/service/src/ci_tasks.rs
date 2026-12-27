@@ -72,6 +72,10 @@ impl Services {
                 return Ok(Offer { task: None });
             }
             let start = Instant::now();
+            // Somebody is looking at the page for it.
+            if let Some(test) = self.take_test(runner).await? {
+                return Ok(Offer { task: Some(test) });
+            }
             if let Some(task) = self.assign(runner).await? {
                 return Ok(Offer { task: Some(task) });
             }

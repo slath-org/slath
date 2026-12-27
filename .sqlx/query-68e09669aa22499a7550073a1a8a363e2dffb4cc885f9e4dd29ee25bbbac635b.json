@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runner_tests SET state = 'error', finished_at = now(), task_id = NULL,\n             message = 'The runner stopped reporting.'\n         WHERE state = 'running' AND last_report_at < now() - make_interval(secs => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68e09669aa22499a7550073a1a8a363e2dffb4cc885f9e4dd29ee25bbbac635b"
+}

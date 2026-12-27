@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT finished_at IS NOT NULL AS \"is_finished!\", steps, log_rows,\n             octet_length(log) AS \"log_size!\"\n         FROM runner_tests WHERE task_id = $1 AND runner_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_finished!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "steps",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "runner_tests",
+            "name": "steps"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "log_rows",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "runner_tests",
+            "name": "log_rows"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "log_size!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "670b01a8ddbb0181b4e68e3a8659bb89e471018f30b3c063b055c6de9cd61273"
+}

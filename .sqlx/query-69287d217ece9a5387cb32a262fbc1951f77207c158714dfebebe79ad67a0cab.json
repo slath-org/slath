@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runner_tests t SET state = 'running', task_id = $2, started_at = now(),\n             last_report_at = now()\n         FROM runners r\n         WHERE t.runner_id = $1 AND t.state = 'queued' AND r.id = t.runner_id\n           AND NOT r.is_disabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69287d217ece9a5387cb32a262fbc1951f77207c158714dfebebe79ad67a0cab"
+}

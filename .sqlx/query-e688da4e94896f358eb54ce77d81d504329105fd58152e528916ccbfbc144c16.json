@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runner_tests SET steps = $2, log_rows = $3, log = log || $4,\n             last_report_at = now(), state = COALESCE($5, state), message = $6,\n             finished_at = CASE WHEN $5::text IS NOT NULL THEN now() END\n         WHERE task_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e688da4e94896f358eb54ce77d81d504329105fd58152e528916ccbfbc144c16"
+}

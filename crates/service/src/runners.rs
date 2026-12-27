@@ -251,7 +251,7 @@ impl Services {
 }
 
 /// What the audit log shows as changed.
-fn target(scope: Scope) -> Target {
+pub(crate) fn target(scope: Scope) -> Target {
     match scope {
         Scope::Instance => Target::new("instance", None),
         Scope::Org(id) => Target::org(*id.as_uuid()),

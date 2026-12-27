@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO runner_tests AS t (runner_id) VALUES ($1)\n         ON CONFLICT (runner_id) DO UPDATE SET state = 'queued', created_at = now(),\n             task_id = NULL, started_at = NULL, last_report_at = NULL, finished_at = NULL,\n             message = NULL, steps = '[]', log_rows = 0, log = ''\n         WHERE t.state NOT IN ('queued', 'running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "01f97ce50b4579785acc7ddb4568a42fb0e058d52a65c9cc2ea93b0da1da3ba3"
+}

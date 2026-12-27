@@ -27,7 +27,8 @@ impl Services {
         };
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let Some(job) = db::lock(&mut tx, task, runner.id).await? else {
-            return Ok(gone);
+            drop(tx);
+            return self.report_test(runner, task, report).await;
         };
         let mut progress = progress(&job)?;
         let answer = |rows| Answer {
@@ -79,7 +80,7 @@ impl Services {
         if is_waiting {
             self.ci_news.spread();
         }
-        Ok(())
+        Ok(slath_db::runner_tests::lose(&self.pool, idle).await?)
     }
 }
 
@@ -103,6 +104,25 @@ fn progress(job: &Reported) -> Result<Progress> {
     Ok(progress)
 }
 
+/// The name of a result in the database, and its message as one line that
+/// isn't too long.
+pub(crate) fn state_and_message(
+    result: JobResult,
+    message: Option<String>,
+) -> (&'static str, Option<String>) {
+    let state = match result {
+        JobResult::Success => "success",
+        JobResult::Failure => "failure",
+        JobResult::Cancelled => "cancelled",
+        JobResult::Error => "error",
+    };
+    let message = message.map(|text| {
+        let line = text.replace(char::is_control, " ");
+        line.chars().take(1000).collect()
+    });
+    (state, message)
+}
+
 /// The state, message, and outputs of a job that has ended.
 fn result(end: End, most: u64) -> Result<(&'static str, Option<String>, serde_json::Value)> {
     let size: usize = end.outputs.iter().map(|(k, v)| k.len() + v.len()).sum();
@@ -110,16 +130,7 @@ fn result(end: End, most: u64) -> Result<(&'static str, Option<String>, serde_js
         let message = format!("Its outputs have more than {most} bytes together.");
         return Ok(("error", Some(message), serde_json::json!({})));
     }
-    let state = match end.result {
-        JobResult::Success => "success",
-        JobResult::Failure => "failure",
-        JobResult::Cancelled => "cancelled",
-        JobResult::Error => "error",
-    };
-    let message = end.message.map(|text| {
-        let line = text.replace(char::is_control, " ");
-        line.chars().take(1000).collect()
-    });
+    let (state, message) = state_and_message(end.result, end.message);
     // The database can't store null characters.
     let clean = |text: String| text.replace('\0', "\u{fffd}");
     let outputs = end.outputs.into_iter();
