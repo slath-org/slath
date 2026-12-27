@@ -8115,6 +8115,89 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/landings": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "What landed in a repository with less than the full review, the oldest first.",
+        "operationId": "list_landings",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reviewed",
+            "in": "query",
+            "description": "Only those that a person has (`true`) or hasn't (`false`) reviewed.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MrLandingPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-queue": {
       "get": {
         "tags": [
@@ -23505,6 +23588,130 @@
         "properties": {
           "body": {
             "type": "string"
+          }
+        }
+      },
+      "MrLanding": {
+        "type": "object",
+        "description": "A merge request, or a part of its stack, that landed with less than the\nfull review.",
+        "required": [
+          "merge_request",
+          "number",
+          "revision",
+          "target_branch",
+          "before_oid",
+          "after_oid",
+          "reasons",
+          "review",
+          "landed_at"
+        ],
+        "properties": {
+          "accountable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who answered for it then."
+          },
+          "after_oid": {
+            "type": "string"
+          },
+          "before_oid": {
+            "type": "string",
+            "description": "What the target pointed to before and after."
+          },
+          "files_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many files landed, and how many of them the reviewer had marked\nas viewed."
+          },
+          "files_viewed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "landed_at": {
+            "type": "string"
+          },
+          "landed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who merged it; `null` once that account is gone."
+          },
+          "merge_request": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts up in the merge request, since a stack can land in parts."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it's here: `tier` (its review tier asks for fewer approvals than\nthe branch does), `accountable` (only the accountable person has\nreviewed it), and `one_maintainer` (the one-maintainer policy met a\nrequirement)."
+          },
+          "review": {
+            "type": "string",
+            "description": "The review it had: `independent`, `accountable`, or `none`."
+          },
+          "reviewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a person looked at it since."
+          },
+          "reviewed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who did; `null` also once that account is gone."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its review tier, if the branch has any."
+          }
+        }
+      },
+      "MrLandingPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MrLanding"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

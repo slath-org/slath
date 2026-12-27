@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! `/repos/{ns}/{repo}/landings`: what landed with less than the full
+//! review, until a person has looked at it.
+
+use axum::Router;
+use axum::extract::{OriginalUri, Path, Query, State};
+use axum::response::Response;
+use serde::{Deserialize, Serialize};
+use slath_db::mr_landings::Landing;
+use utoipa::{IntoParams, ToSchema};
+
+use super::ApiSubject;
+use super::support::{PageParams, page_of};
+use crate::AppState;
+use crate::error::AppError;
+use crate::routes::{Access, RouteExt};
+use crate::ui::Time;
+
+/// A merge request, or a part of its stack, that landed with less than the
+/// full review.
+#[derive(Serialize, ToSchema)]
+pub struct MrLanding {
+    pub merge_request: i32,
+    /// Counts up in the merge request, since a stack can land in parts.
+    pub number: i32,
+    pub revision: i32,
+    pub target_branch: String,
+    /// What the target pointed to before and after.
+    pub before_oid: String,
+    pub after_oid: String,
+    /// Why it's here: `tier` (its review tier asks for fewer approvals than
+    /// the branch does), `accountable` (only the accountable person has
+    /// reviewed it), and `one_maintainer` (the one-maintainer policy met a
+    /// requirement).
+    pub reasons: Vec<String>,
+    /// Its review tier, if the branch has any.
+    pub tier: Option<String>,
+    /// The review it had: `independent`, `accountable`, or `none`.
+    pub review: String,
+    pub landed_at: String,
+    /// Who merged it; `null` once that account is gone.
+    pub landed_by: Option<String>,
+    /// Who answered for it then.
+    pub accountable: Option<String>,
+    /// When a person looked at it since.
+    pub reviewed_at: Option<String>,
+    /// Who did; `null` also once that account is gone.
+    pub reviewed_by: Option<String>,
+    /// How many files landed, and how many of them the reviewer had marked
+    /// as viewed.
+    pub files_total: Option<i32>,
+    pub files_viewed: Option<i32>,
+}
+
+impl From<Landing> for MrLanding {
+    fn from(landing: Landing) -> Self {
+        let reviewed = landing.reviewed.as_ref();
+        Self {
+            merge_request: landing.mr,
+            number: landing.number,
+            revision: landing.revision,
+            reviewed_at: reviewed.map(|review| Time::from(review.at).iso),
+            files_total: reviewed.map(|review| review.files_total),
+            files_viewed: reviewed.map(|review| review.files_viewed),
+            reviewed_by: landing.reviewed.and_then(|review| review.by),
+            target_branch: landing.target_branch,
+            before_oid: landing.before,
+            after_oid: landing.after,
+            reasons: landing.reasons,
+            tier: landing.tier,
+            review: landing.review,
+            landed_at: Time::from(landing.landed_at).iso,
+            landed_by: landing.landed_by,
+            accountable: landing.accountable,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MrLandingPage {
+    pub items: Vec<MrLanding>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LandingFilter {
+    /// Only those that a person has (`true`) or hasn't (`false`) reviewed.
+    pub reviewed: Option<bool>,
+}
+
+/// What landed in a repository with less than the full review, the oldest first.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/landings", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), LandingFilter, PageParams),
+    responses((status = 200, body = MrLandingPage), (status = 404, body = super::Problem)))]
+pub async fn list_landings(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo)): Path<(String, String)>,
+    OriginalUri(uri): OriginalUri,
+    Query(filter): Query<LandingFilter>,
+    Query(p): Query<PageParams>,
+) -> Result<Response, AppError> {
+    let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
+    let services = &state.services;
+    let found = services.repo_landings(&s, (&ns, &repo), filter.reviewed, (offset, limit));
+    let (landings, more) = found.await?;
+    let landings: Vec<MrLanding> = landings.into_iter().map(Into::into).collect();
+    Ok(page_of(&state, &uri, landings, offset, limit, more))
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new().route_as(
+        "/api/v1/repos/{ns}/{repo}/landings",
+        Access::Resource,
+        axum::routing::get(list_landings),
+    )
+}

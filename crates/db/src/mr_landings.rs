@@ -5,6 +5,7 @@
 
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use sqlx::PgExecutor;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::DbError;
@@ -52,4 +53,102 @@ pub async fn insert(exec: impl PgExecutor<'_>, new: &NewLanding<'_>) -> Result<(
     .execute(exec)
     .await?;
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct Landing {
+    /// The number of its merge request.
+    pub mr: i32,
+    /// Counts up in the merge request.
+    pub number: i32,
+    pub revision: i32,
+    pub target_branch: String,
+    pub before: String,
+    pub after: String,
+    pub tier: Option<String>,
+    pub review: String,
+    pub reasons: Vec<String>,
+    pub landed_by: Option<String>,
+    pub landed_at: OffsetDateTime,
+    /// Their ID too, since they can't review it.
+    pub accountable_id: Option<UserId>,
+    pub accountable: Option<String>,
+    pub reviewed: Option<Reviewed>,
+}
+
+/// That a person has looked at it since.
+#[derive(Debug, Clone)]
+pub struct Reviewed {
+    pub at: OffsetDateTime,
+    /// Missing once that account is gone.
+    pub by: Option<String>,
+    pub files_total: i32,
+    /// How many of them they had marked as viewed.
+    pub files_viewed: i32,
+}
+
+/// Which ones to list: those of a repository, or only of these merge
+/// requests, and only those that somebody has or hasn't reviewed.
+#[derive(Debug, Clone, Copy)]
+pub struct Filter<'a> {
+    pub repo: RepoId,
+    pub mrs: Option<&'a [MergeRequestId]>,
+    pub is_reviewed: Option<bool>,
+}
+
+/// The ones that landed first come first.
+pub async fn list(
+    exec: impl PgExecutor<'_>,
+    which: Filter<'_>,
+    (offset, limit): (i64, i64),
+) -> Result<Vec<Landing>, DbError> {
+    let mrs: Option<Vec<Uuid>> = which
+        .mrs
+        .map(|mrs| mrs.iter().map(|mr| *mr.as_uuid()).collect());
+    let rows = sqlx::query!(
+        r#"SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,
+             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,
+             l.files_total, l.files_viewed, bn.name::text AS landed_by,
+             an.name::text AS accountable, rn.name::text AS reviewed_by
+         FROM mr_landings l
+         JOIN merge_requests m ON m.id = l.mr_id
+         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'
+         LEFT JOIN namespaces bn ON bn.id = b.namespace_id
+         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'
+         LEFT JOIN namespaces an ON an.id = a.namespace_id
+         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'
+         LEFT JOIN namespaces rn ON rn.id = r.namespace_id
+         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))
+             AND ($3::bool IS NULL OR (l.reviewed_at IS NOT NULL) = $3)
+         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5"#,
+        which.repo.as_uuid(),
+        mrs.as_deref(),
+        which.is_reviewed,
+        offset,
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    let landing = rows.into_iter().map(|r| Landing {
+        mr: r.mr,
+        number: r.number,
+        revision: r.revision_seq,
+        target_branch: r.target_branch,
+        before: r.before_oid,
+        after: r.after_oid,
+        tier: r.tier,
+        review: r.review,
+        reasons: r.reasons,
+        landed_by: r.landed_by,
+        landed_at: r.landed_at,
+        accountable_id: r.accountable_id.map(UserId::from_uuid),
+        accountable: r.accountable,
+        reviewed: r.reviewed_at.map(|at| Reviewed {
+            at,
+            by: r.reviewed_by,
+            files_total: r.files_total.unwrap_or(0),
+            files_viewed: r.files_viewed.unwrap_or(0),
+        }),
+    });
+    Ok(landing.collect())
 }

@@ -1,0 +1,209 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,\n             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,\n             l.files_total, l.files_viewed, bn.name::text AS landed_by,\n             an.name::text AS accountable, rn.name::text AS reviewed_by\n         FROM mr_landings l\n         JOIN merge_requests m ON m.id = l.mr_id\n         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'\n         LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))\n             AND ($3::bool IS NULL OR (l.reviewed_at IS NOT NULL) = $3)\n         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mr",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision_seq",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "revision_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "target_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "target_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "before_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "before_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "after_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "after_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "tier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "review",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "review"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reasons",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "reasons"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "landed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "landed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "accountable_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "accountable_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "reviewed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "reviewed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "files_total",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "files_total"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "files_viewed",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "files_viewed"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "landed_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "accountable",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "reviewed_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "11c453b9139c0137a8a0c3a361116c8868608b3cb070ec475d8c832d8634e427"
+}

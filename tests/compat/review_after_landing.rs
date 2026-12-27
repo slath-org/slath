@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Review after landing (REVIEW-23): what landed with less than the full
+//! review is listed until a person other than those who answer for it has
+//! looked at it, and never holds anything up.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use slath_tests::server::{DEMO, GitClient, TestServer};
+
+use crate::facts::write;
+use crate::fork_merge_requests::{api, token};
+use crate::tiers::{open, stack, writer};
+
+const LANDINGS: &str = "/alice/demo/landings";
+
+/// main asks for one approval, and for none where only the docs change.
+/// alice opens the merge requests; bob can write too.
+struct Demo {
+    s: TestServer,
+    git: GitClient,
+    w: PathBuf,
+    url: String,
+    alice: String,
+    bob: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Demo {
+    fn start() -> Self {
+        let s = TestServer::start();
+        let alice = token(&s, "alice");
+        let bob = writer(&s, &alice, "bob");
+        let git = GitClient::new();
+        let dir = tempfile::tempdir().unwrap();
+        let w = dir.path().join("w");
+        std::fs::create_dir_all(&w).unwrap();
+        let url = s.url(&DEMO);
+        git.ok(&w, &["init", "-q", "-b", "main"]);
+        write(&w, "README", b"demo\n");
+        write(&w, ".slath/paths.toml", b"[docs]\npaths = [\"docs/**\"]\n");
+        git.ok(&w, &["add", "-A"]);
+        git.ok(&w, &["commit", "-q", "-m", "init"]);
+        git.ok(&w, &["push", "-q", &url, "main"]);
+        let rule = json!({"pattern": "main", "required_approvals": 1, "tiers": [
+            {"name": "standard"},
+            {"name": "docs", "only": ["docs"], "approvals": 0},
+        ]});
+        let r = api(&s, &alice, "POST", "/alice/demo/protections", Some(rule));
+        assert_eq!(r.status, 200, "{}", r.body);
+        Self {
+            s,
+            git,
+            w,
+            url,
+            alice,
+            bob,
+            _dir: dir,
+        }
+    }
+
+    fn get(&self, token: &str, path: &str) -> Value {
+        let r = api(&self.s, token, "GET", path, None);
+        assert_eq!(r.status, 200, "{path}: {}", r.body);
+        r.json()
+    }
+
+    /// The path of a merge request with a commit per file.
+    fn open(&self, branch: &str, files: &[(&str, &[u8])]) -> String {
+        self.git.ok(&self.w, &["fetch", "-q", &self.url, "main"]);
+        self.git
+            .ok(&self.w, &["switch", "-q", "-C", "main", "FETCH_HEAD"]);
+        stack(&self.git, Path::new(&self.w), &self.url, branch, files);
+        open(&self.s, &self.alice, branch)
+    }
+
+    fn approve(&self, path: &str) {
+        let verdict = Some(json!({"verdict": "approve"}));
+        let r = api(
+            &self.s,
+            &self.bob,
+            "POST",
+            &format!("{path}/reviews"),
+            verdict,
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+
+    fn merge(&self, path: &str, up_to: Option<&str>) {
+        let head = &self.get(&self.alice, path)["head_oid"];
+        let mut body = json!({"strategy": "merge-commit", "expected_head_oid": head});
+        if let Some(change) = up_to {
+            body["upto_change"] = json!(change);
+        }
+        let r = api(
+            &self.s,
+            &self.alice,
+            "POST",
+            &format!("{path}/merge"),
+            Some(body),
+        );
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+
+    fn landings(&self, query: &str) -> Vec<Value> {
+        let list = self.get(&self.alice, &format!("{LANDINGS}{query}"));
+        list["items"].as_array().unwrap().clone()
+    }
+}
+
+#[test]
+fn conf_review_23_what_landed_with_less_than_the_full_review_is_listed() {
+    let d = Demo::start();
+    // What somebody approved had the full review, in whichever tier.
+    let code = d.open("code", &[("src/main.rs", b"fn main() {}\n")]);
+    d.approve(&code);
+    d.merge(&code, None);
+    let read = d.open("read", &[("docs/read.md", b"Read\n")]);
+    d.approve(&read);
+    d.merge(&read, None);
+    assert_eq!(d.landings(""), Vec::<Value>::new());
+
+    // What nobody but its author has read hadn't.
+    let docs = d.open("docs", &[("docs/guide.md", b"How to\n")]);
+    d.merge(&docs, None);
+    let listed = d.landings("?reviewed=false");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    let landing = &listed[0];
+    assert!(docs.ends_with(&format!("/{}", landing["merge_request"])));
+    assert_eq!(landing["number"], 1);
+    assert_eq!(landing["reasons"], json!(["tier"]));
+    assert_eq!(landing["tier"], "docs");
+    assert_eq!(landing["review"], "none");
+    assert_eq!(landing["landed_by"], "alice");
+    assert_eq!(landing["target_branch"], "main");
+    assert_eq!(landing["reviewed_at"], Value::Null);
+    let repo = d.s.repo_path(&DEMO);
+    let main = d.git.ok(&repo, &["rev-parse", "main", "main~1"]);
+    let main: Vec<&str> = main.lines().collect();
+    assert_eq!(landing["after_oid"], main[0]);
+    assert_eq!(landing["before_oid"], main[1]);
+    // It holds nothing up.
+    let next = d.open("next", &[("docs/next.md", b"Next\n")]);
+    d.merge(&next, None);
+    assert_eq!(d.landings("?reviewed=false").len(), 2);
+}
+
+#[test]
+fn conf_review_23_each_part_of_a_stack_is_listed() {
+    let d = Demo::start();
+    let files: [(&str, &[u8]); 2] = [("docs/one.md", b"One\n"), ("docs/two.md", b"Two\n")];
+    let path = d.open("stack", &files);
+    let changes = d.get(&d.alice, &format!("{path}/stack"));
+    let first = &crate::change_identity::ids(&changes)[0];
+    d.merge(&path, Some(first));
+    crate::fork_merge_requests::eventually(&d.s, "the rest has no revision", || {
+        d.get(&d.alice, &path)["revisions"] == 2
+    });
+    d.merge(&path, None);
+    let listed = d.landings("");
+    let of: Vec<_> = listed
+        .iter()
+        .map(|landing| (landing["number"].as_i64(), landing["revision"].as_i64()))
+        .collect();
+    assert_eq!(of, [(Some(1), Some(1)), (Some(2), Some(2))]);
+    assert_eq!(listed[0]["after_oid"], listed[1]["before_oid"]);
+}
