@@ -281,6 +281,10 @@ also find `RUNNER_DEBUG=1` in their environment.
 - **A merge request runs its own newest commit**, not a test merge with
   the target. `github.sha` is a commit you can check out, and
   `github.ref` is `refs/merge-requests/<number>/head`.
+- **`merge_group` tests what lands.** With a merge queue, `github.sha` is
+  the very commit that the branch then points to, and `github.ref` is
+  `refs/merge-requests/<number>/queued`. A workflow that has a required
+  check needs this event, too: `on: [pull_request, merge_group]`.
 - **A click doesn't vouch for code.** After "Update branch" and the like,
   a run is trusted only if whoever last pushed the branch may write to
   the repository. Runs for anyone else get no secrets and need approval.
@@ -317,6 +321,7 @@ also find `RUNNER_DEBUG=1` in their environment.
 | `push` | A branch or tag was pushed |
 | `pull_request` | A merge request was opened or changed |
 | `merge_request` | The same as `pull_request` |
+| `merge_group` | A change in the merge queue is tested, as the commit that lands |
 | `workflow_dispatch` | Someone starts it by hand |
 | `schedule` | At fixed times |
 
@@ -345,6 +350,14 @@ Not supported:
 | `branches-ignore` | Into all but these branches |
 | `paths` | Only if one of these files changed |
 | `paths-ignore` | Unless only these files changed |
+
+### `on.merge_group`
+
+| Key | Meaning |
+| --- | --- |
+| `types` | Only `checks_requested`, which is also the default |
+| `branches` | Only into these branches |
+| `branches-ignore` | Into all but these branches |
 
 ### `on.workflow_dispatch`
 

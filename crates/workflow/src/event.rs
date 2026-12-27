@@ -28,6 +28,11 @@ pub enum Event<'a> {
         target: &'a str,
         files: Files<'a>,
     },
+    /// The merge queue has built a commit that is to land.
+    MergeGroup {
+        /// The branch it goes into.
+        target: &'a str,
+    },
     /// Somebody starts a run by hand.
     Dispatch,
     /// It's time for what a workflow has in `on.schedule`.
@@ -104,6 +109,11 @@ impl Triggers {
                 let is_for = on.activities.contains(&activity)
                     && passes(target, on.branches.as_ref(), work)?;
                 (is_for, files, on.paths.as_ref())
+            }
+            (Event::MergeGroup { target }, _, _) => {
+                let on = self.merge_group.as_ref();
+                let is_for = on.map(|on| passes(target, on.branches.as_ref(), work));
+                (is_for.transpose()?.unwrap_or(false), Files::Unknown, None)
             }
             (Event::Dispatch, _, _) => (self.dispatch.is_some(), Files::Unknown, None),
             (Event::Schedule { cron }, _, _) => {
@@ -234,6 +244,17 @@ mod tests {
     #[test]
     fn only_a_workflow_that_says_so_is_started_by_hand() {
         assert!(starts("workflow_dispatch", Event::Dispatch));
+        let into = |target| Event::MergeGroup { target };
+        assert!(starts("merge_group", into("main")));
+        for (branches, target, expected) in [
+            ("branches: main", "main", true),
+            ("branches: main", "dev", false),
+            ("branches-ignore: 'release/**'", "release/1", false),
+        ] {
+            let on = format!("{{merge_group: {{types: [checks_requested], {branches}}}}}");
+            assert_eq!(starts(&on, into(target)), expected, "{on} {target}");
+        }
+        assert!(!starts("[push, pull_request]", into("main")));
         let on = "{push: , schedule: [{cron: '0  4 * * *'}, {cron: '0 5 * * *'}]}";
         for (cron, expected) in [
             ("0 4 * * *", true),

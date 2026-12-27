@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use slath_workflow::event::Event;
 use slath_workflow::expr::{Object, Value};
 
-use crate::github::{Dispatch, Head, MergeRequest, Place, Push, Scheduled, Side, of_run};
+use crate::github::{
+    Dispatch, Head, MergeGroup, MergeRequest, Place, Push, Scheduled, Side, of_run,
+};
 
 /// What there is to know about an event beside the event itself.
 #[derive(Debug, Clone, Copy)]
@@ -164,6 +166,15 @@ fn github(event: &Event<'_>, branch: Option<&str>, facts: &Facts<'_>, inputs: &O
                 commit: merge_request.base,
                 repository: merge_request.repository,
             },
+        }
+        .context(),
+        Event::MergeGroup { target } => MergeGroup {
+            place,
+            commit,
+            number: merge_request.number,
+            target,
+            base: merge_request.base,
+            head: Some(head),
         }
         .context(),
         Event::Dispatch => Dispatch {

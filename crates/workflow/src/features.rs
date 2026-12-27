@@ -9,16 +9,17 @@ use std::fmt::Write;
 use crate::expr::{Function, Scope};
 use crate::schema::{
     ACTION_RUNS, ACTIONS, CONCURRENCY, CONTAINER, DEFAULTS, DEFAULTS_RUN, DISPATCH, EVENTS, INPUT,
-    JOB, MERGE_REQUEST, PERMISSIONS, PUSH, Place, SCHEDULE, SERVICE, STEP, STRATEGY, Support,
-    WORKFLOW,
+    JOB, MERGE_GROUP, MERGE_REQUEST, PERMISSIONS, PUSH, Place, SCHEDULE, SERVICE, STEP, STRATEGY,
+    Support, WORKFLOW,
 };
 use crate::scopes;
 
-const PLACES: [&Place; 16] = [
+const PLACES: [&Place; 17] = [
     &WORKFLOW,
     &EVENTS,
     &PUSH,
     &MERGE_REQUEST,
+    &MERGE_GROUP,
     &DISPATCH,
     &INPUT,
     &SCHEDULE,

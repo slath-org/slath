@@ -76,6 +76,10 @@ pub static EVENTS: Place = Place {
         yes("push", "A branch or tag was pushed"),
         yes("pull_request", "A merge request was opened or changed"),
         yes("merge_request", "The same as `pull_request`"),
+        yes(
+            "merge_group",
+            "A change in the merge queue is tested, as the commit that lands",
+        ),
         yes("workflow_dispatch", "Someone starts it by hand"),
         yes("schedule", "At fixed times"),
         no(
@@ -114,6 +118,18 @@ pub static MERGE_REQUEST: Place = Place {
         yes("branches-ignore", "Into all but these branches"),
         yes("paths", "Only if one of these files changed"),
         yes("paths-ignore", "Unless only these files changed"),
+    ],
+};
+
+pub static MERGE_GROUP: Place = Place {
+    name: "on.merge_group",
+    keys: &[
+        yes(
+            "types",
+            "Only `checks_requested`, which is also the default",
+        ),
+        yes("branches", "Only into these branches"),
+        yes("branches-ignore", "Into all but these branches"),
     ],
 };
 

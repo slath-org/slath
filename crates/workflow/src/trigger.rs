@@ -6,13 +6,14 @@ use crate::cron::Cron;
 use crate::expr::Value;
 use crate::pattern::{Filter, Pattern};
 use crate::reader::{Fields, Reader};
-use crate::schema::{DISPATCH, EVENTS, INPUT, MERGE_REQUEST, PUSH, SCHEDULE};
+use crate::schema::{DISPATCH, EVENTS, INPUT, MERGE_GROUP, MERGE_REQUEST, PUSH, SCHEDULE};
 use crate::yaml::{Content, Node};
 
 #[derive(Debug, Clone, Default)]
 pub struct Triggers {
     pub push: Option<Push>,
     pub merge_request: Option<MergeRequest>,
+    pub merge_group: Option<MergeGroup>,
     /// The inputs of a run started by hand.
     pub dispatch: Option<Vec<Input>>,
     pub schedule: Vec<Cron>,
@@ -33,6 +34,13 @@ pub struct MergeRequest {
     /// Filters the branch it goes into.
     pub branches: Option<Filter>,
     pub paths: Option<Filter>,
+}
+
+/// A change in the merge queue is to be tested as the commit that lands.
+#[derive(Debug, Clone, Default)]
+pub struct MergeGroup {
+    /// Filters the branch it goes into.
+    pub branches: Option<Filter>,
 }
 
 /// What happened to a merge request.
@@ -153,6 +161,25 @@ impl Triggers {
                     reader.error(node.at, message);
                 }
                 self.merge_request = Some(MergeRequest::read(settings, reader));
+            }
+            "merge_group" => {
+                let fields = settings.map(|node| reader.fields(node, &MERGE_GROUP));
+                let types = fields.and_then(|f| f.get("types"));
+                for node in types
+                    .map(|node| reader.one_or_more(node))
+                    .unwrap_or_default()
+                {
+                    let name = reader.text(node, "a type");
+                    if let Some(name) = name.filter(|name| *name != "checks_requested") {
+                        let message =
+                            format!("`{name}` isn't supported; `types` knows checks_requested");
+                        reader.error(node.at, message);
+                    }
+                }
+                let names = ["branches", "branches-ignore"];
+                self.merge_group = Some(MergeGroup {
+                    branches: fields.and_then(|f| read_filter(f, names, reader)),
+                });
             }
             "workflow_dispatch" => {
                 let inputs = settings

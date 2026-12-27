@@ -31,6 +31,33 @@ impl Place<'_> {
         ])
     }
 
+    /// A commit as an event tells about it.
+    fn commit(&self, commit: &str, head: Option<Head<'_>>) -> Value {
+        let Some(head) = head else {
+            return Value::Null;
+        };
+        let Place {
+            server,
+            owner,
+            repository,
+            ..
+        } = self;
+        let author = [
+            ("name", head.author_name.into()),
+            ("email", head.author_email.into()),
+        ];
+        object([
+            ("id", commit.into()),
+            ("message", head.message.into()),
+            ("timestamp", head.time.into()),
+            (
+                "url",
+                format!("{server}/{owner}/{repository}/commit/{commit}").into(),
+            ),
+            ("author", object(author)),
+        ])
+    }
+
     /// What every event has.
     fn context(&self, event_name: &str, event: Value) -> Object {
         let full_name = format!("{}/{}", self.owner, self.repository);
@@ -65,7 +92,7 @@ pub struct Push<'a> {
     pub head: Option<Head<'a>>,
 }
 
-/// The newest commit of a push. Whoever wrote it chose all of this, so
+/// The newest commit of an event. Whoever wrote it chose all of this, so
 /// scripts can't contain it, like anything else of an event.
 #[derive(Debug, Clone, Copy)]
 pub struct Head<'a> {
@@ -85,7 +112,7 @@ impl Push<'_> {
             ("after", self.after.into()),
             ("created", self.before.bytes().all(|b| b == b'0').into()),
             ("deleted", false.into()),
-            ("head_commit", self.head_commit()),
+            ("head_commit", self.place.commit(self.commit, self.head)),
             ("repository", self.place.repository()),
             ("pusher", object([("name", self.place.actor.into())])),
             ("sender", login(self.place.actor)),
@@ -94,32 +121,43 @@ impl Push<'_> {
         set_ref(&mut context, self.full_ref, self.commit);
         context
     }
+}
 
-    fn head_commit(&self) -> Value {
-        let Some(head) = self.head else {
-            return Value::Null;
-        };
-        let Place {
-            server,
-            owner,
-            repository,
-            ..
-        } = self.place;
-        let commit = self.commit;
-        let author = [
-            ("name", head.author_name.into()),
-            ("email", head.author_email.into()),
-        ];
-        object([
-            ("id", commit.into()),
-            ("message", head.message.into()),
-            ("timestamp", head.time.into()),
-            (
-                "url",
-                format!("{server}/{owner}/{repository}/commit/{commit}").into(),
-            ),
-            ("author", object(author)),
-        ])
+/// A commit that the merge queue has built, and that lands if its checks
+/// pass.
+#[derive(Debug, Clone, Copy)]
+pub struct MergeGroup<'a> {
+    pub place: Place<'a>,
+    pub commit: &'a str,
+    /// The merge request whose changes are the newest in it.
+    pub number: i32,
+    /// The branch that it goes into, without `refs/heads/`.
+    pub target: &'a str,
+    /// The commit that it builds on: the branch's, or that of the change
+    /// ahead in the queue.
+    pub base: &'a str,
+    pub head: Option<Head<'a>>,
+}
+
+impl MergeGroup<'_> {
+    pub fn context(&self) -> Object {
+        let full_ref = queued_ref(self.number);
+        let group = object([
+            ("head_sha", self.commit.into()),
+            ("head_ref", full_ref.as_str().into()),
+            ("base_sha", self.base.into()),
+            ("base_ref", format!("refs/heads/{}", self.target).into()),
+            ("head_commit", self.place.commit(self.commit, self.head)),
+        ]);
+        let event = object([
+            ("action", "checks_requested".into()),
+            ("merge_group", group),
+            ("repository", self.place.repository()),
+            ("sender", login(self.place.actor)),
+        ]);
+        let mut context = self.place.context("merge_group", event);
+        set_ref(&mut context, &full_ref, self.commit);
+        context
     }
 }
 
@@ -274,6 +312,12 @@ pub fn head_ref(number: i32) -> String {
     format!("refs/merge-requests/{number}/head")
 }
 
+/// The ref under which what the merge queue tests for a merge request can
+/// be fetched.
+pub fn queued_ref(number: i32) -> String {
+    format!("refs/merge-requests/{number}/queued")
+}
+
 /// Adds what's known once the run exists.
 pub fn of_run(context: &mut Object, workflow: &str, id: &str, (number, attempt): (i32, i32)) {
     context.set("workflow", workflow.into());
@@ -363,6 +407,43 @@ mod tests {
         };
         assert_eq!(read(&tag.context(), "ref_type"), "tag");
         assert_eq!(read(&tag.context(), "event.head_commit.message"), "");
+    }
+
+    #[test]
+    fn conf_ci_10_a_change_in_the_merge_queue_looks_as_on_github() {
+        let group = MergeGroup {
+            place: PLACE,
+            commit: "abcd",
+            number: 42,
+            target: "main",
+            base: "0123",
+            head: Some(Head {
+                message: "Merge !42: Add x",
+                time: "2026-12-27T10:00:00+01:00",
+                author_name: "Alice",
+                author_email: "alice@example.com",
+            }),
+        };
+        let context = group.context();
+        for (path, expected) in [
+            ("event_name", "merge_group"),
+            ("sha", "abcd"),
+            ("ref", "refs/merge-requests/42/queued"),
+            ("ref_type", "branch"),
+            ("base_ref", ""),
+            ("event.action", "checks_requested"),
+            ("event.merge_group.head_sha", "abcd"),
+            (
+                "event.merge_group.head_ref",
+                "refs/merge-requests/42/queued",
+            ),
+            ("event.merge_group.base_sha", "0123"),
+            ("event.merge_group.base_ref", "refs/heads/main"),
+            ("event.merge_group.head_commit.message", "Merge !42: Add x"),
+            ("event.sender.login", "alice"),
+        ] {
+            assert_eq!(read(&context, path), expected, "{path}");
+        }
     }
 
     #[test]
