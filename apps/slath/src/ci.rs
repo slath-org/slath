@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use serde_json::json;
 use slath_workflow::{
-    DIRECTORY, MAX_FILES, Options, Problem, Severity, fix, is_workflow_file, parse,
+    DIRECTORY, GITHUB_DIRECTORY, MAX_FILES, Options, Problem, Severity, fix, is_workflow_file,
+    parse,
 };
 
 use crate::output::{OutputFormat, fail, print_json};
@@ -56,7 +57,13 @@ fn check(path: PathBuf, fixing: bool) -> Result<File, String> {
             (text, fixed) = (result.text, result.count);
         }
     }
-    let problems = parse(&text, &Options::default()).problems;
+    let parsed = parse(&text, &Options::default());
+    let mut problems = parsed.problems;
+    let is_githubs = path.parent().is_some_and(|d| d.ends_with(GITHUB_DIRECTORY));
+    if let Some(workflow) = parsed.workflow.filter(|_| is_githubs) {
+        problems.extend(workflow.unknown_to_github());
+        problems.sort_by_key(|problem| problem.at);
+    }
     Ok(File {
         path,
         text,
@@ -230,6 +237,23 @@ mod tests {
         assert!(report.ends_with(moved), "{report}");
         // Nothing left to do.
         assert_eq!(check(path, true).unwrap().fixed, 0);
+    }
+
+    #[test]
+    fn conf_ci_14_a_file_for_github_has_no_keys_of_slath() {
+        let checkout = tempfile::tempdir().unwrap();
+        let text = "on: pull_request\njobs:\n  a:\n    runs-on: x\n    \
+                    fails-without-change: true\n    steps: [{run: make test}]\n";
+        let problems = |directory: &str| {
+            let directory = checkout.path().join(directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join("ci.yml"), text).unwrap();
+            check(directory.join("ci.yml"), false).unwrap().problems
+        };
+        assert_eq!(problems(DIRECTORY), []);
+        let githubs = problems(GITHUB_DIRECTORY);
+        assert_eq!((githubs.len(), githubs[0].at.line), (1, 5));
+        assert_eq!(githubs[0].severity, Severity::Warning);
     }
 
     #[test]

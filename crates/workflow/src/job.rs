@@ -39,6 +39,9 @@ pub struct Job {
     pub outputs: Values,
     pub timeout_minutes: Option<Setting<u32>>,
     pub continue_on_error: Option<Setting<bool>>,
+    /// Where the file says that it has to fail without the change of a
+    /// merge request.
+    pub fails_without_change: Option<Position>,
     pub steps: Vec<Step>,
 }
 
@@ -110,6 +113,10 @@ impl Job {
             continue_on_error: fields
                 .get("continue-on-error")
                 .and_then(|n| reader.boolean_setting(n, "`continue-on-error`", scopes::JOB)),
+            fails_without_change: fields.get("fails-without-change").and_then(|node| {
+                let is_set = reader.boolean(node, "`fails-without-change`");
+                is_set.filter(|is_set| *is_set).map(|_| node.at)
+            }),
             steps: Step::read_all(
                 fields.get("steps"),
                 ("a job", at),

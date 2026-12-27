@@ -452,6 +452,7 @@ Not supported:
 | `outputs` | Values for the jobs that need this one |
 | `timeout-minutes` | When to stop it |
 | `continue-on-error` | Whether the run may succeed although this job fails |
+| `fails-without-change` | Only in Slath: whether it also runs without the change of a merge request, with only its tests, and has to fail there |
 | `steps` | What it does, in this order |
 
 Not supported:

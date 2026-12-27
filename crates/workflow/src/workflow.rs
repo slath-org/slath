@@ -7,7 +7,7 @@ use crate::reader::{Options, Reader, Values};
 use crate::schema::WORKFLOW;
 use crate::settings::{Concurrency, Defaults, Permissions};
 use crate::trigger::Triggers;
-use crate::{Problem, Template, scopes, yaml};
+use crate::{Position, Problem, Template, scopes, yaml};
 
 #[derive(Debug, Clone)]
 pub struct Workflow {
@@ -87,7 +87,29 @@ impl Workflow {
             inputs.iter().map(|input| input.name.as_str()),
             "`on.workflow_dispatch` has no such input",
         );
+        if workflow.on.merge_request.is_none() {
+            for at in workflow.need_a_change() {
+                let message = "this has no effect: only a merge request has a change to \
+                               leave out, so `on` needs `pull_request`";
+                reader.problems.push(Problem::warning(at, message));
+            }
+        }
         workflow
+    }
+
+    /// Where jobs have to fail without the change.
+    fn need_a_change(&self) -> impl Iterator<Item = Position> {
+        self.jobs.iter().filter_map(|job| job.fails_without_change)
+    }
+
+    /// What GitHub refuses in a file that Slath accepts, for one that both
+    /// read.
+    #[must_use]
+    pub fn unknown_to_github(&self) -> Vec<Problem> {
+        let message = "GitHub refuses a file with `fails-without-change`; \
+                       keep this workflow in `.slath/workflows`";
+        let at = self.need_a_change();
+        at.map(|at| Problem::warning(at, message)).collect()
     }
 }
 
@@ -95,7 +117,7 @@ impl Workflow {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::MAX_PROBLEMS;
+    use crate::{MAX_PROBLEMS, Severity};
 
     fn parsed(text: &str) -> Parsed {
         parse(text, &Options::default())
@@ -121,6 +143,47 @@ mod tests {
         assert_eq!(parsed.problems.len(), MAX_PROBLEMS + 1);
         let last = &parsed.problems[MAX_PROBLEMS].message;
         assert_eq!(last, "only 200 problems are listed; there are more");
+    }
+
+    #[test]
+    fn conf_ci_14_only_a_merge_request_has_a_change_to_leave_out() {
+        let job = "runs-on: x, steps: [{run: a}]";
+        let text = |on: &str, value: &str| {
+            format!(
+                "on: {on}\njobs:\n  a: {{{job}, fails-without-change: {value}}}\n  b: {{{job}}}\n"
+            )
+        };
+        let on = "[push, pull_request]";
+        let good = parsed(&text(on, "true"));
+        assert_eq!(good.problems, []);
+        let workflow = good.workflow.unwrap();
+        let has_to_fail: Vec<_> = workflow
+            .jobs
+            .iter()
+            .map(|job| job.fails_without_change)
+            .collect();
+        assert!(has_to_fail[0].is_some() && has_to_fail[1].is_none());
+        let [problem] = &workflow.unknown_to_github()[..] else {
+            panic!()
+        };
+        assert_eq!((problem.at.line, problem.severity), (3, Severity::Warning));
+        // It isn't set, so there's nothing to say.
+        let off = parsed(&text("push", "false")).workflow.unwrap();
+        assert_eq!(off.unknown_to_github(), []);
+
+        let idle = parsed(&text("push", "true"));
+        assert!(idle.workflow.is_some());
+        assert!(idle.problems[0].message.starts_with("this has no effect"));
+        // Known before anything runs, so not computed.
+        for value in ["1", "'${{ github.actor }}'"] {
+            let bad = parsed(&text(on, value));
+            assert!(bad.workflow.is_none());
+            assert!(
+                bad.problems[0]
+                    .message
+                    .ends_with("must be `true` or `false`")
+            );
+        }
     }
 
     #[test]

@@ -187,6 +187,11 @@ pub static JOB: Place = Place {
             "continue-on-error",
             "Whether the run may succeed although this job fails",
         ),
+        yes(
+            "fails-without-change",
+            "Only in Slath: whether it also runs without the change of a merge request, \
+             with only its tests, and has to fail there",
+        ),
         yes("steps", "What it does, in this order"),
         no(
             "environment",
