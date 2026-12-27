@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT repo_id, vouched_by AS \"vouched_by!\" FROM workflow_runs\n           WHERE id = $1 AND vouched_by IS NOT NULL",
+  "query": "SELECT repo_id, coalesce(vouched_by, isolated_for) AS \"people!\" FROM workflow_runs\n           WHERE id = $1 AND (vouched_by IS NOT NULL OR isolated_for IS NOT NULL)",
   "describe": {
     "columns": [
       {
@@ -16,14 +16,9 @@
       },
       {
         "ordinal": 1,
-        "name": "vouched_by!",
+        "name": "people!",
         "type_info": "UuidArray",
-        "origin": {
-          "Table": {
-            "table": "workflow_runs",
-            "name": "vouched_by"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +28,8 @@
     },
     "nullable": [
       false,
-      true
+      null
     ]
   },
-  "hash": "6c2a1c9a1266ad9ad74205f2d2d4e58890891921bcbedc3826357192314183d2"
+  "hash": "603efd16e7f8edb256eef0acba9f1623b588eac52f9f97a81dd63d53a94bc5c0"
 }

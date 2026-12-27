@@ -15,8 +15,9 @@ pub struct Approval {
     pub by: Option<UserId>,
 }
 
-/// Approves the runs of a commit that wait for it. Returns their IDs and
-/// numbers.
+/// Approves the runs of a commit that wait for it, and those that may only
+/// use runners for one job: from now on, they can use others, too. Returns
+/// their IDs and numbers.
 pub async fn approve(
     exec: impl PgExecutor<'_>,
     repo: RepoId,
@@ -24,9 +25,17 @@ pub async fn approve(
     by: UserId,
 ) -> Result<Vec<(RunId, i32)>, DbError> {
     let approved = sqlx::query!(
-        "UPDATE workflow_runs SET state = 'waiting', approved_by = $3, approved_at = now()
-         WHERE repo_id = $1 AND commit_oid = $2 AND state = 'awaiting_approval'
-         RETURNING id, number",
+        r#"WITH approved AS (
+             UPDATE workflow_runs SET approved_by = $3, approved_at = now(), isolated_for = NULL,
+                 state = CASE state WHEN 'awaiting_approval' THEN 'waiting' ELSE state END
+             WHERE repo_id = $1 AND commit_oid = $2 AND (state = 'awaiting_approval'
+                 OR (isolated_for IS NOT NULL AND state IN ('waiting', 'running')))
+             RETURNING id, number
+         ), freed AS (
+             UPDATE ci_jobs j SET is_isolated = false FROM approved
+             WHERE j.run_id = approved.id AND j.is_isolated AND j.state IN ('waiting', 'queued')
+         )
+         SELECT id AS "id!", number AS "number!" FROM approved"#,
         repo.as_uuid(),
         commit,
         by.as_uuid()

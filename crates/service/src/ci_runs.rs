@@ -34,6 +34,7 @@ use uuid::Uuid;
 
 use crate::Services;
 use crate::ci_job_groups::look_later;
+use crate::ci_trust::Standing;
 use crate::error::{Result, ServiceError};
 use crate::statuses::can_pass;
 
@@ -157,7 +158,7 @@ impl Services {
         db::note_workflows(&self.pool, repo.id).await?;
         let changed = self.changed_files(&repo, update, &commit, &files).await;
         let head = (repo.id, update.name.as_slice());
-        let vouched_by = self.vouchers_of_head(&repo, head, &update.new).await?;
+        let standing = self.standing_of_head(&repo, head, &update.new).await?;
         let actor = self.ci_actor(pusher).await?;
 
         let options = self.workflow_options();
@@ -218,7 +219,7 @@ impl Services {
             at: pushed_at,
             actor: pusher,
             mr: None,
-            vouched_by,
+            standing,
             is_by_known_author: false,
             github,
             inputs: Object::default(),
@@ -342,10 +343,21 @@ impl Services {
         let contexts = self.contexts_of_trigger(trigger).await?;
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
         let approval = self.approval_of(trigger).await?;
-        let state = match (&start.workflow, trigger.is_external()) {
-            (Err(_), _) => "error",
-            (Ok(_), true) if approval.is_none() => "awaiting_approval",
-            (Ok(_), _) => "waiting",
+        // An approval counts for more than the setting for bots.
+        let isolated_for = match approval {
+            None => trigger.standing.isolated_for(),
+            Some(_) => None,
+        };
+        let withheld = match isolated_for {
+            Some(_) => slath_ci::preview::of(&start, &contexts).secrets(),
+            None => Vec::new(),
+        };
+        let isolated_for = isolated_for.filter(|_| withheld.is_empty());
+        let needs_approval = trigger.is_external() && approval.is_none() && isolated_for.is_none();
+        let state = match &start.workflow {
+            Err(_) => "error",
+            Ok(_) if needs_approval => "awaiting_approval",
+            Ok(_) => "waiting",
         };
         let jobs = start.workflow.as_ref().map(|w| w.jobs.as_slice());
         let jobs: Vec<NewFileJob<'_>> = jobs
@@ -368,8 +380,10 @@ impl Services {
             triggered_at: trigger.at,
             actor_id: trigger.actor,
             mr: trigger.mr,
-            vouched_by: trigger.vouched_by.as_deref(),
+            vouched_by: trigger.standing.vouched_by(),
             approval,
+            isolated_for,
+            withheld_secrets: &withheld,
             contexts: &stored,
             state,
             error: start.workflow.as_ref().err().map(String::as_str),
@@ -831,8 +845,7 @@ pub(crate) struct Trigger<'a> {
     pub actor: Option<UserId>,
     /// The merge request and its revision.
     pub mr: Option<(Uuid, i32)>,
-    /// On whose word it's trusted, or `None` if it's external.
-    pub vouched_by: Option<Vec<UserId>>,
+    pub standing: Standing,
     /// Whether the settings approve it, should it be external.
     pub is_by_known_author: bool,
     pub github: Object,
@@ -841,9 +854,9 @@ pub(crate) struct Trigger<'a> {
 }
 
 impl Trigger<'_> {
-    /// It gets no secrets, and someone has to approve it.
+    /// It gets no secrets.
     pub(crate) const fn is_external(&self) -> bool {
-        self.vouched_by.is_none()
+        self.standing.is_external()
     }
 }
 

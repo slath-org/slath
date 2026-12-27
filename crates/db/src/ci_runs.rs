@@ -39,6 +39,12 @@ pub struct NewRun<'a> {
     pub vouched_by: Option<&'a [UserId]>,
     /// Of its commit, if it's external.
     pub approval: Option<Approval>,
+    /// Whose code it has, if it's external and runs without an approval, but
+    /// only on runners for one job.
+    pub isolated_for: Option<&'a [UserId]>,
+    /// The secrets that it names and doesn't get, if that's why it needs an
+    /// approval.
+    pub withheld_secrets: &'a [String],
     /// What expressions can read. Never secrets.
     pub contexts: &'a Value,
     pub state: &'a str,
@@ -125,9 +131,9 @@ pub async fn insert(
     } else {
         "external"
     };
-    let vouched_by: Option<Vec<Uuid>> = run
-        .vouched_by
-        .map(|people| people.iter().map(|id| *id.as_uuid()).collect());
+    let ids = |people: &[UserId]| people.iter().map(|id| *id.as_uuid()).collect();
+    let vouched_by: Option<Vec<Uuid>> = run.vouched_by.map(ids);
+    let isolated_for: Option<Vec<Uuid>> = run.isolated_for.map(ids);
     let created = sqlx::query!(
         r#"WITH next AS (
              UPDATE repositories SET next_run_number = next_run_number + 1
@@ -137,9 +143,11 @@ pub async fn insert(
              RETURNING next_run_number - 1 AS number)
          INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,
-             state, error, triggered_at, approved_by, approved_at, finished_at, vouched_by)
+             state, error, triggered_at, approved_by, approved_at, finished_at, vouched_by,
+             isolated_for, withheld_secrets)
          SELECT $1, $2, number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-             $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END, $20
+             $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END, $20,
+             $21, $22
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
          RETURNING number"#,
@@ -162,7 +170,9 @@ pub async fn insert(
         run.triggered_at,
         approved_by.as_ref().map(UserId::as_uuid),
         run.approval.is_some(),
-        vouched_by.as_deref() as Option<&[Uuid]>
+        vouched_by.as_deref() as Option<&[Uuid]>,
+        isolated_for.as_deref() as Option<&[Uuid]>,
+        run.withheld_secrets
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -300,7 +310,8 @@ pub async fn queue(
     sqlx::query!(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
-             cancel_in_progress, token_scopes, step_names, state, run_attempt)
+             cancel_in_progress, token_scopes, step_names, state, run_attempt,
+             is_isolated)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
@@ -310,7 +321,7 @@ pub async fn queue(
              ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
              ARRAY(SELECT jsonb_array_elements_text(j.value->'step_names')),
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END,
-             r.attempt
+             r.attempt, r.isolated_for IS NOT NULL
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
          WHERE r.id = $1",
@@ -553,17 +564,6 @@ pub async fn finish(
     Ok(has_ended)
 }
 
-/// Whether what the repository's bots push runs like what people push.
-pub async fn trusts_bots(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool, DbError> {
-    let trusts = sqlx::query_scalar!(
-        "SELECT trust_bot_runs FROM repositories WHERE id = $1",
-        repo.as_uuid()
-    )
-    .fetch_optional(exec)
-    .await?;
-    Ok(trusts.unwrap_or(false))
-}
-
 /// A run as lists show it.
 #[derive(Debug, Clone)]
 pub struct RunInfo {
@@ -581,6 +581,11 @@ pub struct RunInfo {
     pub approved_at: Option<OffsetDateTime>,
     /// Missing also if a setting did, or if the account was deleted.
     pub approved_by: Option<String>,
+    /// It runs without an approval, but only on runners for one job.
+    pub is_isolated: bool,
+    /// The secrets that it names and doesn't get, if that's why it needs an
+    /// approval. `*` is one whose name it computes.
+    pub withheld_secrets: Vec<String>,
     pub concurrency_group: Option<String>,
     pub state: String,
     /// The newest one.
@@ -614,7 +619,8 @@ macro_rules! run_infos {
                  r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,
                  bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,
                  r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
-                 r.started_at, r.finished_at
+                 r.started_at, r.finished_at, r.isolated_for IS NOT NULL AS "is_isolated!",
+                 r.withheld_secrets
              FROM workflow_runs r
              LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
              LEFT JOIN namespaces an ON an.id = a.namespace_id
@@ -640,6 +646,8 @@ macro_rules! run_infos {
                 trust: r.trust,
                 approved_at: r.approved_at,
                 approved_by: r.approved_by,
+                is_isolated: r.is_isolated,
+                withheld_secrets: r.withheld_secrets,
                 concurrency_group: r.concurrency_group,
                 state: r.state,
                 attempt: r.attempt,

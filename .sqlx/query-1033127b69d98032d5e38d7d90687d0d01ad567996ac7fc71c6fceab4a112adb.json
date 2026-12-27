@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n             AND ($2::text IS NULL OR r.commit_oid = $2)\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
+  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at, r.isolated_for IS NOT NULL AS \"is_isolated!\",\n                 r.withheld_secrets\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n             AND ($2::text IS NULL OR r.commit_oid = $2)\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -218,6 +218,23 @@
             "name": "finished_at"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "is_isolated!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 22,
+        "name": "withheld_secrets",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "withheld_secrets"
+          }
+        }
       }
     ],
     "parameters": {
@@ -248,8 +265,10 @@
       null,
       false,
       true,
-      true
+      true,
+      null,
+      false
     ]
   },
-  "hash": "afc706c5d975daecb3a67e88bfea6721b7728667642cc1fc440e780e0a75b482"
+  "hash": "1033127b69d98032d5e38d7d90687d0d01ad567996ac7fc71c6fceab4a112adb"
 }

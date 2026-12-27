@@ -46,8 +46,15 @@ pub struct CiRun {
     /// Who started it; `null` if nobody did, and once that account is gone.
     pub actor: Option<String>,
     /// `trusted` or `external`. An external run gets no secrets and needs
-    /// approval.
+    /// approval, unless it's isolated.
     pub trust: String,
+    /// Whether it has code of bots and runs without approval, but only on
+    /// ephemeral runners.
+    pub is_isolated: bool,
+    /// The secrets that its jobs read, if they're the reason why code of
+    /// bots needs approval. It doesn't get them with it either. `*` is one
+    /// whose name is computed.
+    pub withheld_secrets: Vec<String>,
     /// When an external run was approved.
     pub approved_at: Option<String>,
     /// Who approved it; `null` if a setting did, and once that account is
@@ -266,6 +273,8 @@ impl From<RunInfo> for CiRun {
             event: run.event,
             actor: run.actor,
             trust: run.trust,
+            is_isolated: run.is_isolated,
+            withheld_secrets: run.withheld_secrets,
             approved_at: run.approved_at.map(iso),
             approved_by: run.approved_by,
             state: run.state,

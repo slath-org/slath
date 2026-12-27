@@ -189,16 +189,20 @@ fn conf_ci_03_admins_say_what_runs_by_itself_on_a_page() {
     let mut alice = w.s.login("alice", PASSWORD);
     let rules = "SELECT concat_ws(' ', read_github_workflows, trust_bot_runs,
         auto_approve_external_for) FROM repositories WHERE name = 'demo'";
-    let fields = [("auto_approve", "previous_contributors"), ("github", "on")];
+    let fields = [
+        ("auto_approve", "previous_contributors"),
+        ("github", "on"),
+        ("bots", "isolated"),
+    ];
     send(&mut alice, PAGE, "", &fields);
-    assert_eq!(w.s.db.query_one(rules), "t f previous_contributors");
+    assert_eq!(w.s.db.query_one(rules), "t isolated previous_contributors");
     send(
         &mut alice,
         PAGE,
         "",
-        &[("auto_approve", "none"), ("bots", "on")],
+        &[("auto_approve", "none"), ("bots", "always")],
     );
-    assert_eq!(w.s.db.query_one(rules), "f t none");
+    assert_eq!(w.s.db.query_one(rules), "f always none");
     let wrong = [("auto_approve", "everybody")];
     let r = submit(&mut alice, PAGE, PAGE, &wrong);
     assert_eq!(r.status, 422, "{}", r.body);
@@ -333,7 +337,7 @@ fn conf_ci_03_changes_ask_for_the_password_again() {
         ("/runners", &[][..]),
         ("/values/secrets", &value),
         ("/values/variables", &value),
-        ("", &[("auto_approve", "none"), ("bots", "on")]),
+        ("", &[("auto_approve", "none"), ("bots", "always")]),
     ] {
         let r = submit(&mut alice, PAGE, &format!("{PAGE}{rest}"), fields);
         assert_eq!(r.status, 303, "{rest}: {}", r.body);
@@ -343,6 +347,6 @@ fn conf_ci_03_changes_ask_for_the_password_again() {
     }
     let nothing = "SELECT ((SELECT count(*) FROM ci_secrets) + (SELECT count(*) FROM ci_variables)
         + (SELECT count(*) FROM runner_registrations)
-        + (SELECT count(*) FROM repositories WHERE trust_bot_runs))::text";
+        + (SELECT count(*) FROM repositories WHERE trust_bot_runs <> 'never'))::text";
     assert_eq!(w.s.db.query_one(nothing), "0");
 }

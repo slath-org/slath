@@ -460,7 +460,8 @@ pub(super) fn back(place: &Place, status: &str) -> Response {
 #[derive(Deserialize)]
 struct RulesForm {
     github: Option<String>,
-    bots: Option<String>,
+    #[serde(default)]
+    bots: String,
     #[serde(default)]
     auto_approve: String,
 }
@@ -475,7 +476,7 @@ async fn save_rules(
     let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
     let change = Change {
         read_github_workflows: Some(form.github.is_some()),
-        trust_bot_runs: Some(form.bots.is_some()),
+        trust_bot_runs: Some(&form.bots),
         auto_approve_external_for: Some(&form.auto_approve),
     };
     let services = &state.services;

@@ -45,6 +45,8 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
         actor_id: None,
         mr: None,
         vouched_by: None,
+        isolated_for: None,
+        withheld_secrets: &[],
         approval: None,
         contexts,
         state: "running",
@@ -399,6 +401,7 @@ async fn conf_ci_24_a_run_is_kept_from_its_newest_attempt(pool: PgPool) {
             keys: &[],
             contexts: &none,
             vouched_by: None,
+            isolated_for: None,
             state: "awaiting_approval",
         };
         ci_attempts::begin(&mut tx, id, &attempt).await.unwrap();

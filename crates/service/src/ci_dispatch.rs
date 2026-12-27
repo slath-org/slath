@@ -190,9 +190,8 @@ impl Services {
 
         // Who starts it answers for that, not for what others pushed there.
         let source = (repo.id, ref_name.as_bytes());
-        let vouched_by = self
-            .vouchers_of_head(repo, source, named.head.as_str())
-            .await?;
+        let standing = self.standing_of_head(repo, source, named.head.as_str());
+        let standing = standing.await?;
         let actor = self.ci_actor(Some(*by)).await?;
         let server = self.web_base();
         let id = repo.id.to_string();
@@ -220,7 +219,7 @@ impl Services {
             at: OffsetDateTime::now_utc(),
             actor: Some(*by),
             mr: None,
-            vouched_by,
+            standing,
             is_by_known_author: false,
             github,
             inputs,

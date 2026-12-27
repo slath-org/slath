@@ -52,7 +52,7 @@ Slath asks who pushed a commit, not who opened the merge request.
 | people who can write to the repository | at once | yes | what `permissions` says |
 | the same people, from a fork | at once | yes | can't write to the code |
 | anybody else | after an approval | never | can only read |
-| a bot | after an approval, unless the repository trusts its bots | only then | the same |
+| a bot | [as the repository decides](#code-of-bots) | only if its bots are trusted | only then more than read |
 
 - **An approval is for one commit.** The next push needs a new one. Look at
   the changes to workflows and scripts first: a merge request
@@ -62,6 +62,27 @@ Slath asks who pushed a commit, not who opened the merge request.
 - When someone loses access while a job waits, the job doesn't start.
 - `pull_request_target` and `workflow_run` don't exist in Slath. On GitHub,
   they run code from outside with secrets.
+
+### Code of bots
+
+An agent that waits for a person after each push can't work on its own. So
+an admin chooses under **Settings → CI** what happens to code that bots
+with write access push:
+
+| | It runs | Secrets | On |
+| --- | --- | --- | --- |
+| Wait for approval (the usual way) | after an approval | no | runners that accept code from outside |
+| Start without secrets | at once | no | runners for one job that accept code from outside |
+| Start with secrets | at once | yes | any |
+
+The second one lets agents see at once whether their change works, with
+nothing to lose: the machine is gone afterwards, the token only reads, and
+caches stay apart. If a job reads a secret, the run waits for an approval
+instead, and says which one. Even then it doesn't get it. Jobs that this
+push can't start, such as a deployment of `main`, don't count.
+
+You need runners made
+[for one job each](runner-setup.md#a-new-machine-for-each-job).
 
 ## What a job can reach
 

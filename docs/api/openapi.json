@@ -19472,6 +19472,8 @@
           "ref",
           "event",
           "trust",
+          "is_isolated",
+          "withheld_secrets",
           "state",
           "attempt",
           "created_at"
@@ -19546,6 +19548,10 @@
               "null"
             ]
           },
+          "is_isolated": {
+            "type": "boolean",
+            "description": "Whether it has code of bots and runs without approval, but only on\nephemeral runners."
+          },
           "number": {
             "type": "integer",
             "format": "int32",
@@ -19567,11 +19573,18 @@
           },
           "trust": {
             "type": "string",
-            "description": "`trusted` or `external`. An external run gets no secrets and needs\napproval."
+            "description": "`trusted` or `external`. An external run gets no secrets and needs\napproval, unless it's isolated."
           },
           "untrusted_content": {
             "type": "boolean",
             "description": "Always `true`: names and errors come from the workflow file."
+          },
+          "withheld_secrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The secrets that its jobs read, if they're the reason why code of\nbots needs approval. It doesn't get them with it either. `*` is one\nwhose name is computed."
           },
           "workflow_name": {
             "type": "string",
@@ -19898,8 +19911,8 @@
             "description": "Whether workflows are also read from `.github/workflows`. Off by\ndefault, so that a repository that comes from GitHub doesn't\nsuddenly run them."
           },
           "trust_bot_runs": {
-            "type": "boolean",
-            "description": "Whether what bots with write access push is trusted as what people\npush: it runs without approval and gets the secrets."
+            "type": "string",
+            "description": "How what bots with write access push runs: `never` without an\napproval; `isolated` without secrets and only on ephemeral runners\nthat accept external jobs, but by itself, unless a job reads a\nsecret; or `always` like what people push, with the secrets."
           }
         }
       },
@@ -27252,7 +27265,7 @@
           },
           "trust_bot_runs": {
             "type": [
-              "boolean",
+              "string",
               "null"
             ]
           }

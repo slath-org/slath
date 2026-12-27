@@ -21,9 +21,11 @@ pub struct CiSettings {
     /// default, so that a repository that comes from GitHub doesn't
     /// suddenly run them.
     pub read_github_workflows: bool,
-    /// Whether what bots with write access push is trusted as what people
-    /// push: it runs without approval and gets the secrets.
-    pub trust_bot_runs: bool,
+    /// How what bots with write access push runs: `never` without an
+    /// approval; `isolated` without secrets and only on ephemeral runners
+    /// that accept external jobs, but by itself, unless a job reads a
+    /// secret; or `always` like what people push, with the secrets.
+    pub trust_bot_runs: String,
     /// Whose external runs start without approval: `none`, or
     /// `previous_contributors` for people of whom a merge request has been
     /// merged before. They still get no secrets.
@@ -45,7 +47,7 @@ impl From<slath_db::ci_settings::Settings> for CiSettings {
 #[serde(deny_unknown_fields)]
 pub struct UpdateCiSettings {
     pub read_github_workflows: Option<bool>,
-    pub trust_bot_runs: Option<bool>,
+    pub trust_bot_runs: Option<String>,
     pub auto_approve_external_for: Option<String>,
 }
 
@@ -76,7 +78,7 @@ pub async fn update_ci_settings(
     let services = &state.services;
     let change = Change {
         read_github_workflows: update.read_github_workflows,
-        trust_bot_runs: update.trust_bot_runs,
+        trust_bot_runs: update.trust_bot_runs.as_deref(),
         auto_approve_external_for: update.auto_approve_external_for.as_deref(),
     };
     services.set_ci_settings(&s, (&ns, &repo), change).await?;

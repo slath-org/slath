@@ -154,7 +154,7 @@ impl Services {
             return Ok(());
         };
         let source = (repo.id, name.as_bytes());
-        let vouched_by = self.vouchers_of_head(repo, source, commit.as_str()).await?;
+        let standing = self.standing_of_head(repo, source, commit.as_str()).await?;
         let server = self.web_base();
         let id = repo.id.to_string();
         let github = Scheduled {
@@ -181,7 +181,7 @@ impl Services {
             at,
             actor: None,
             mr: None,
-            vouched_by,
+            standing,
             is_by_known_author: false,
             github,
             inputs: Object::default(),

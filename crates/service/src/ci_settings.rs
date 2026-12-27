@@ -3,7 +3,7 @@
 //! What a repository's admins decide about CI.
 
 use slath_core::authz::{Action, Subject};
-use slath_db::ci_settings::{self as db, Change, Settings};
+use slath_db::ci_settings::{self as db, BotRuns, Change, Settings};
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
@@ -38,6 +38,15 @@ impl Services {
             let message = format!("Use one of: {}.", AUTO_APPROVE.join(", "));
             let field = "auto_approve_external_for";
             return Err(ServiceError::invalid(field, "invalid", message));
+        }
+        if let Some(trusts) = change.trust_bot_runs
+            && BotRuns::parse(trusts).is_none()
+        {
+            let message = format!(
+                "Use one of: {}.",
+                BotRuns::ALL.map(BotRuns::as_str).join(", ")
+            );
+            return Err(ServiceError::invalid("trust_bot_runs", "invalid", message));
         }
         let id = a.repo.id;
         if db::set(&self.pool, id, change).await? {

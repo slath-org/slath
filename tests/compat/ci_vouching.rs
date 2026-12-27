@@ -23,8 +23,8 @@ jobs:
   b: {name: b, needs: a, if: always(), runs-on: linux, steps: [{run: x}]}
 ";
 
-const WHY: &str = "error: Someone who pushed this can't write here anymore, so it didn't \
-    start. Run it again to ask for an approval.";
+const WHY: &str = "error: Code of whoever pushed this doesn't run here by itself anymore, so \
+    it didn't start. Run it again to ask for an approval.";
 
 /// Pushes a new commit to `branch` with a token.
 fn push(w: &World, git: &GitClient, dir: &Path, token: &str, branch: &str) {
@@ -122,8 +122,8 @@ fn conf_ci_25_a_bot_that_isnt_trusted_anymore_starts_nothing() {
     let dir = tmp.path().join("work");
     clone(&w, &git, &dir);
     let runner = register(&w, &json!({}));
-    let trust = |bots: bool| {
-        let set = format!("UPDATE repositories SET trust_bot_runs = {bots}");
+    let trust = |bots: &str| {
+        let set = format!("UPDATE repositories SET trust_bot_runs = '{bots}'");
         w.s.db.execute(&set);
     };
     // Bots can't change workflows, so a person adds this one.
@@ -137,13 +137,13 @@ fn conf_ci_25_a_bot_that_isnt_trusted_anymore_starts_nothing() {
         git.ok(&dir, &["push", "-q", &url_with(&w, &w.agent), &to]);
         settled(&w.s);
     };
-    trust(true);
+    trust("always");
     push("agent");
-    trust(false);
+    trust("never");
     assert_eq!(next(&w.s, &runner), Value::Null);
     settled(&w.s);
     assert!(jobs(&w).starts_with(&format!("a: {WHY}")), "{}", jobs(&w));
-    trust(true);
+    trust("always");
     push("agent-2");
     assert_eq!(name(&next(&w.s, &runner)), "a");
 }

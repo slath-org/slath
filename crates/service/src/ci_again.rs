@@ -93,8 +93,8 @@ impl Services {
         }
         let seen = self.visible_run(subject, a.repo.id, number.into()).await?;
         // This takes more connections, so not while the run is held.
-        let vouched_by = self.still_vouched_by(seen.id).await?;
-        let is_external = vouched_by.is_none();
+        let standing = self.standing_now(seen.id).await?;
+        let is_external = standing.is_external();
         let is_approved = seen.approved_at.is_some()
             || slath_db::ci_approvals::of_commit(&self.pool, a.repo.id, &seen.commit_oid)
                 .await?
@@ -139,13 +139,18 @@ impl Services {
                 github.insert("triggering_actor".to_owned(), actor.into());
             }
         }
-        let may_run = !is_external || is_approved;
+        // If it named secrets, they'd have been the reason to wait. That's
+        // only known of a run that was isolated before.
+        let isolated_for = standing.isolated_for();
+        let isolated_for = isolated_for.filter(|_| !is_approved && seen.is_isolated);
+        let may_run = !is_external || is_approved || isolated_for.is_some();
         let new = NewAttempt {
             by: *by,
             jobs: which.name(),
             keys: &keys,
             contexts: &run.contexts,
-            vouched_by: vouched_by.as_deref(),
+            vouched_by: standing.vouched_by(),
+            isolated_for,
             state: if may_run {
                 "waiting"
             } else {

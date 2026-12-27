@@ -7,7 +7,7 @@
       "Left": [
         "Uuid",
         "Bool",
-        "Bool",
+        "Text",
         "Text"
       ]
     },

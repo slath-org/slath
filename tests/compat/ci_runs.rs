@@ -178,7 +178,7 @@ fn conf_ci_08_only_people_who_may_write_are_trusted() {
                 WHERE r.number = 2";
     assert_eq!(w.s.db.query_one(jobs), "0");
     w.s.db
-        .execute("UPDATE repositories SET trust_bot_runs = true");
+        .execute("UPDATE repositories SET trust_bot_runs = 'always'");
     let bot = push(&w.agent, "agent-2");
     assert_eq!(bot, "3 tests.yml heads/agent-2 trusted running");
 }

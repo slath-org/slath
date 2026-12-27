@@ -158,7 +158,8 @@ fn conf_ci_03_settings_approve_known_contributors_and_trust_bots() {
 
     // A bot that may write counts as a person if the repository says so.
     let as_agent = http_url(&w.s, &w.agent, "alice/demo");
-    for (trusts, state) in [(false, "awaiting_approval -"), (true, "running -")] {
+    assert_eq!(set(&w.alice, json!({"trust_bot_runs": true})), 422);
+    for (trusts, state) in [("never", "awaiting_approval -"), ("always", "running -")] {
         assert_eq!(set(&w.alice, json!({"trust_bot_runs": trusts})), 200);
         let branch = format!("agent-{trusts}");
         commit(&git, &dir, &[("d.txt", &branch)]);

@@ -34,6 +34,8 @@ pub struct NextJob {
     pub id: Uuid,
     pub run_id: RunId,
     pub is_trusted: bool,
+    /// It has code of bots, which only gets runners for one job.
+    pub is_isolated: bool,
 }
 
 /// The job that's next for a runner, if there is one. Repositories take
@@ -49,7 +51,8 @@ pub async fn next_job(
 ) -> Result<Option<NextJob>, DbError> {
     let next = sqlx::query!(
         r#"WITH RECURSIVE me AS (
-             SELECT repo_id, org_id, labels, accepts_external AND mode = 'container' AS external
+             SELECT repo_id, org_id, labels, accepts_external AND mode = 'container' AS external,
+                 is_ephemeral
              FROM runners WHERE id = $1 AND NOT is_disabled
                AND NOT (is_ephemeral AND EXISTS (SELECT 1 FROM ci_jobs WHERE runner_id = $1))
          ), waiting AS (
@@ -60,8 +63,10 @@ pub async fn next_job(
                  ORDER BY repo_id LIMIT 1
              ) following
          )
-         SELECT first.id AS "id!", first.run_id AS "run_id!", first.is_trusted AS "is_trusted!" FROM (
-             SELECT q.repo_id, me.labels, me.external FROM me CROSS JOIN waiting q
+         SELECT first.id AS "id!", first.run_id AS "run_id!", first.is_trusted AS "is_trusted!",
+             first.is_isolated AS "is_isolated!"
+         FROM (
+             SELECT q.repo_id, me.labels, me.external, me.is_ephemeral FROM me CROSS JOIN waiting q
              JOIN repositories r ON r.id = q.repo_id AND r.state = 'active'
              LEFT JOIN organizations o ON o.namespace_id = r.namespace_id
              CROSS JOIN LATERAL (
@@ -77,9 +82,11 @@ pub async fn next_job(
              ORDER BY busy.jobs, oldest.queued_at, q.repo_id OFFSET 0
          ) turn
          CROSS JOIN LATERAL (
-             SELECT j.id, j.run_id, j.trust = 'trusted' AS is_trusted FROM ci_jobs j
+             SELECT j.id, j.run_id, j.trust = 'trusted' AS is_trusted, j.is_isolated
+             FROM ci_jobs j
              WHERE j.repo_id = turn.repo_id AND j.state = 'queued'
                AND j.labels <@ turn.labels AND (j.trust = 'trusted' OR turn.external)
+               AND (NOT j.is_isolated OR turn.is_ephemeral)
                AND NOT EXISTS (
                    SELECT 1 FROM workflow_jobs w
                    WHERE w.run_id = j.run_id AND w.key = j.key AND w.run_attempt = j.run_attempt
@@ -99,24 +106,25 @@ pub async fn next_job(
         id: row.id,
         run_id: RunId::from_uuid(row.run_id),
         is_trusted: row.is_trusted,
+        is_isolated: row.is_isolated,
     }))
 }
 
-/// The repository of a run, and on whose word it's trusted. `None` if it
-/// isn't.
-pub async fn vouched_by(
+/// The repository of a run that needed no approval, and those because of
+/// whom: they vouch for it, or it's isolated and has their code.
+pub async fn answerable(
     exec: impl PgExecutor<'_>,
     run: RunId,
 ) -> Result<Option<(RepoId, Vec<UserId>)>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT repo_id, vouched_by AS "vouched_by!" FROM workflow_runs
-           WHERE id = $1 AND vouched_by IS NOT NULL"#,
+        r#"SELECT repo_id, coalesce(vouched_by, isolated_for) AS "people!" FROM workflow_runs
+           WHERE id = $1 AND (vouched_by IS NOT NULL OR isolated_for IS NOT NULL)"#,
         run.as_uuid()
     )
     .fetch_optional(exec)
     .await?;
     Ok(row.map(|r| {
-        let people = r.vouched_by.into_iter().map(UserId::from_uuid).collect();
+        let people = r.people.into_iter().map(UserId::from_uuid).collect();
         (RepoId::from_uuid(r.repo_id), people)
     }))
 }

@@ -16,6 +16,8 @@ impl Services {
     /// Approves the code of a run, and with it every run of the same commit
     /// that waits. Another commit needs an approval of its own. A run that
     /// doesn't wait stays as it is, so it does no harm if two approve it.
+    /// One with code of bots, which only gets runners for one job, can use
+    /// others from then on.
     pub async fn approve_ci_run(
         &self,
         subject: &Subject,
@@ -31,7 +33,8 @@ impl Services {
             return Err(ServiceError::Forbidden);
         }
         let run = self.ci_run(subject, (ns, repo), number.into()).await?.run;
-        if run.state == "awaiting_approval" {
+        let is_isolated = run.is_isolated && run.finished_at.is_none();
+        if run.state == "awaiting_approval" || is_isolated {
             let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
             let approved = db::approve(&mut *tx, a.repo.id, &run.commit_oid, *by).await?;
             for (id, _) in &approved {

@@ -26,6 +26,8 @@ pub struct NewAttempt<'a> {
     pub contexts: &'a Value,
     /// On whose word it's trusted, or `None` if it's external.
     pub vouched_by: Option<&'a [UserId]>,
+    /// Whose code it is, if it only gets runners for one job.
+    pub isolated_for: Option<&'a [UserId]>,
     /// `waiting` or `awaiting_approval`.
     pub state: &'a str,
 }
@@ -54,14 +56,15 @@ pub async fn begin(
     } else {
         "external"
     };
-    let vouched_by: Option<Vec<Uuid>> = new
-        .vouched_by
-        .map(|people| people.iter().map(|id| *id.as_uuid()).collect());
+    let ids = |people: &[UserId]| people.iter().map(|id| *id.as_uuid()).collect();
+    let vouched_by: Option<Vec<Uuid>> = new.vouched_by.map(ids);
+    let isolated_for: Option<Vec<Uuid>> = new.isolated_for.map(ids);
     let attempt = sqlx::query_scalar!(
         "UPDATE workflow_runs SET attempt = attempt + 1, attempt_by = $2, attempt_at = now(),
              attempt_jobs = $3, contexts = $4, trust = $5, vouched_by = $6, state = $7,
              error = NULL, concurrency_group = NULL, cancel_requested_at = NULL,
-             cancel_requested_by = NULL, started_at = NULL, finished_at = NULL
+             cancel_requested_by = NULL, started_at = NULL, finished_at = NULL,
+             isolated_for = $8, withheld_secrets = '{}'
          WHERE id = $1 RETURNING attempt",
         run,
         new.by.as_uuid(),
@@ -69,7 +72,8 @@ pub async fn begin(
         new.contexts,
         trust,
         vouched_by.as_deref() as Option<&[Uuid]>,
-        new.state
+        new.state,
+        isolated_for.as_deref() as Option<&[Uuid]>
     )
     .fetch_one(&mut *tx)
     .await?;

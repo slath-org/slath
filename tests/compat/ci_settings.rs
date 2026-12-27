@@ -43,7 +43,7 @@ fn conf_ci_11_github_workflows_run_only_if_the_repository_wants_it() {
     assert_eq!((runs().as_str(), schedules().as_str()), ("", "0"));
     let settings = w.api(&w.carol, "GET", "/ci/settings", None);
     let defaults = json!({
-        "read_github_workflows": false, "trust_bot_runs": false,
+        "read_github_workflows": false, "trust_bot_runs": "never",
         "auto_approve_external_for": "none",
     });
     assert_eq!(settings.json(), defaults);

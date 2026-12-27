@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::Services;
 use crate::ci_runs::{Trigger, WORKFLOW_TRIGGER, asks_for_paths};
+use crate::ci_trust::Standing;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
 
@@ -128,13 +129,13 @@ impl Services {
         } else {
             None
         };
-        let vouched_by = match m.source_repo_id {
+        let standing = match m.source_repo_id {
             Some(source) => {
                 let source = (source, m.source_ref.as_slice());
-                self.vouchers_of_head(&repo, source, &revision.head_oid)
+                self.standing_of_head(&repo, source, &revision.head_oid)
                     .await?
             }
-            None => None,
+            None => Standing::External,
         };
 
         let options = self.workflow_options();
@@ -195,9 +196,9 @@ impl Services {
             at: happened.at,
             actor: happened.actor,
             mr: Some((*m.id.as_uuid(), revision.seq)),
-            is_by_known_author: vouched_by.is_none()
+            is_by_known_author: standing.is_external()
                 && self.is_by_known_author(&m, revision).await?,
-            vouched_by,
+            standing,
             github,
             inputs: Object::default(),
         };

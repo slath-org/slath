@@ -10,7 +10,7 @@ use std::time::Duration;
 use slath_auth::token::{self, CredentialKind};
 use slath_core::authz::{Scope, Subject};
 use slath_core::ids::RunId;
-use slath_db::ci_tasks::{self as db, Assigned, TokenJob};
+use slath_db::ci_tasks::{self as db, Assigned, NextJob, TokenJob};
 use slath_db::runners::Runner;
 use slath_runner_protocol::{Limits, NextTask, Offer, Secret, Task, Trust};
 use slath_workflow::expr::{Object, Value};
@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::Services;
 use crate::ci_runs::continue_later;
+use crate::ci_trust::Standing;
 use crate::error::{Result, ServiceError};
 
 /// How often it looks although nobody has said that there's news, for
@@ -30,7 +31,7 @@ const LOOK: Duration = Duration::from_secs(10);
 /// The longest it waits after looking in vain before it looks again.
 const LONGEST_REST: Duration = Duration::from_secs(1);
 
-const NOT_TRUSTED: &str = "Someone who pushed this can't write here anymore, so it didn't start. Run it again to ask for an approval.";
+const NOT_TRUSTED: &str = "Code of whoever pushed this doesn't run here by itself anymore, so it didn't start. Run it again to ask for an approval.";
 
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
@@ -110,7 +111,8 @@ impl Services {
     /// getting one.
     async fn pick(&self, runner: &Runner) -> Result<Option<(PgTransaction<'static>, Uuid)>> {
         let most = i64::from(self.config.ci.max_concurrent_per_repo);
-        let mut trusted: Vec<RunId> = Vec::new();
+        // Runs without an approval that may still run, and how.
+        let mut allowed: Vec<(RunId, bool)> = Vec::new();
         loop {
             // Mostly there's nothing, and then no other runner has to wait.
             let Some(next) = db::next_job(&self.pool, runner.id, most).await? else {
@@ -118,20 +120,27 @@ impl Services {
             };
             // This takes more connections, so not while others wait for the
             // lock with theirs.
-            if next.is_trusted && !trusted.contains(&next.run_id) {
-                if self.still_vouched_by(next.run_id).await?.is_none() {
+            let is_allowed = |allowed: &[(RunId, bool)], next: NextJob| {
+                !(next.is_trusted || next.is_isolated)
+                    || allowed.contains(&(next.run_id, next.is_trusted))
+            };
+            if !is_allowed(&allowed, next) {
+                let may_run = match self.standing_now(next.run_id).await? {
+                    Standing::Trusted(_) => true,
+                    Standing::Isolated(_) => next.is_isolated,
+                    Standing::External => false,
+                };
+                if !may_run {
                     self.refuse_jobs(next.run_id).await?;
                     continue;
                 }
-                trusted.push(next.run_id);
+                allowed.push((next.run_id, next.is_trusted));
             }
             let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
             db::lock_assignment(&mut *tx).await?;
             match db::next_job(&mut *tx, runner.id, most).await? {
                 None => return Ok(None),
-                Some(next) if !next.is_trusted || trusted.contains(&next.run_id) => {
-                    return Ok(Some((tx, next.id)));
-                }
+                Some(next) if is_allowed(&allowed, next) => return Ok(Some((tx, next.id))),
                 // Another runner was faster, and this is a job of a run that
                 // hasn't been looked at.
                 Some(_) => tx.rollback().await.map_err(ServiceError::internal)?,
