@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,\n             creator_kind, ci_event, ci_run, ci_job, origin, created_at, after_failure)\n         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event,\n             r.number, s.job, 'bot', clock_timestamp(), s.after_failure\n         FROM workflow_runs r,\n             UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[])\n                 AS s (id, context, state, description, job, after_failure)\n         WHERE r.id = $1 AND r.without_change_of IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e45159f9bd0d3cae562e9e39c0788d4d8ccc2c11c7bba403d82786be0d529061"
+}

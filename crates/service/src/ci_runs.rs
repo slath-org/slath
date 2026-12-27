@@ -393,6 +393,7 @@ impl Services {
             isolated_for,
             withheld_secrets: &withheld,
             contexts: &stored,
+            changed_tests: None,
             state,
             error: start.workflow.as_ref().err().map(String::as_str),
         };

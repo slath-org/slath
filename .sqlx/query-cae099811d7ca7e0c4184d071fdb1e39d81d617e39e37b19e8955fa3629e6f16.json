@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, name, context, state, finished_at IS NOT NULL AS \"is_finished!\",\n             continue_on_error, outputs, position, matrix, run_attempt\n         FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL\n         ORDER BY finished_at, position",
+  "query": "SELECT key, name, context, state, finished_at IS NOT NULL AS \"is_finished!\",\n             continue_on_error, outputs, message, position, matrix, run_attempt\n         FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL\n         ORDER BY finished_at, position",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,17 @@
       },
       {
         "ordinal": 7,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "matrix",
         "type_info": "Jsonb",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "run_attempt",
         "type_info": "Int4",
         "origin": {
@@ -122,10 +133,11 @@
       null,
       false,
       false,
+      true,
       false,
       true,
       false
     ]
   },
-  "hash": "dc0a81feac533d9b27d6fbb44bcbc12197769f340359324c2cccb2d31543ff13"
+  "hash": "cae099811d7ca7e0c4184d071fdb1e39d81d617e39e37b19e8955fa3629e6f16"
 }

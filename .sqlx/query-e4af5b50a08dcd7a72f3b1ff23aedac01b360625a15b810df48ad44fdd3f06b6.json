@@ -1,0 +1,121 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.key, r.number, r.finished_at IS NOT NULL AS \"is_over!\", r.error,\n             j.position AS \"position?\", j.matrix IS NOT NULL AS \"has_matrix!\", j.state AS \"state?\",\n             j.finished_at IS NOT NULL AS \"is_finished!\", j.message, j.steps AS \"steps?\"\n         FROM workflow_runs r\n         JOIN workflow_jobs f ON f.run_id = r.id AND f.replaced_in IS NULL\n         LEFT JOIN ci_jobs j ON j.run_id = r.id AND j.key = f.key AND j.replaced_in IS NULL\n         WHERE r.without_change_of = $1 ORDER BY r.number, j.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_over!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "position?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "has_matrix!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "state?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_finished!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "steps?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "steps"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      true,
+      false,
+      null,
+      false,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "e4af5b50a08dcd7a72f3b1ff23aedac01b360625a15b810df48ad44fdd3f06b6"
+}

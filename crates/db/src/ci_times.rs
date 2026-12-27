@@ -24,12 +24,15 @@ pub struct Earlier {
 
 /// The last 10 of each job before `run`, those on the same branch first. It
 /// looks at 100 runs, so that a workflow with many of them costs no more.
+/// Those without the change of a merge request don't count, since they run
+/// only its tests.
 pub async fn earlier(exec: impl PgExecutor<'_>, run: &RunInfo) -> Result<Vec<Earlier>, DbError> {
     Ok(sqlx::query_as!(
         Earlier,
         r#"WITH recent AS (
              SELECT id, number, ref = $3 AS is_same FROM workflow_runs
              WHERE repo_id = $1 AND workflow_path = $2 AND number < $4 AND finished_at IS NOT NULL
+                 AND without_change_of IS NULL
              ORDER BY number DESC LIMIT 100),
          spans AS (
              SELECT j.key, j.matrix, GROUPING(j.matrix) = 1 AS is_whole, r.number, r.is_same,

@@ -47,6 +47,9 @@ pub struct NewRun<'a> {
     pub withheld_secrets: &'a [String],
     /// What expressions can read. Never secrets.
     pub contexts: &'a Value,
+    /// How many test files the merge request adds or changes, if the
+    /// workflow asks for them.
+    pub changed_tests: Option<i32>,
     pub state: &'a str,
     /// Why it can't run, for the state `error`.
     pub error: Option<&'a str>,
@@ -95,8 +98,14 @@ pub struct Run {
     pub ref_name: Vec<u8>,
     pub event: String,
     pub actor_id: Option<UserId>,
+    /// The merge request and its revision.
+    pub mr: Option<(Uuid, i32)>,
     pub trust: String,
     pub contexts: Value,
+    /// Missing if the workflow doesn't ask for them.
+    pub changed_tests: Option<i32>,
+    /// The run with the change, if this is one without it.
+    pub without_change_of: Option<RunId>,
     /// Missing until the run has arrived in its group.
     pub concurrency_group: Option<String>,
     pub state: String,
@@ -148,10 +157,10 @@ pub async fn insert(
          INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,
              state, error, triggered_at, approved_by, approved_at, finished_at, vouched_by,
-             isolated_for, withheld_secrets)
+             isolated_for, withheld_secrets, changed_tests)
          SELECT $1, $2, number, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
              $17, $18, CASE WHEN $19 THEN now() END, CASE WHEN $15 = 'error' THEN now() END, $20,
-             $21, $22
+             $21, $22, $23
          FROM next
          ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING
          RETURNING number"#,
@@ -176,27 +185,38 @@ pub async fn insert(
         run.approval.is_some(),
         vouched_by.as_deref() as Option<&[Uuid]>,
         isolated_for.as_deref() as Option<&[Uuid]>,
-        run.withheld_secrets
+        run.withheld_secrets,
+        run.changed_tests
     )
     .fetch_optional(&mut *tx)
     .await?;
     let Some(created) = created else {
         return Ok(None);
     };
+    insert_file_jobs(&mut *tx, id, jobs).await?;
+    if let Some(actor) = run.actor_id {
+        note_order(tx, id, actor).await?;
+    }
+    Ok(Some((id, created.number)))
+}
+
+/// Writes down the jobs that the file of a new run has.
+pub(crate) async fn insert_file_jobs(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    jobs: &[NewFileJob<'_>],
+) -> Result<(), DbError> {
     sqlx::query!(
         "INSERT INTO workflow_jobs (run_id, key, position, needs)
          SELECT $1, j.value->>'key', j.position::int - 1,
              ARRAY(SELECT jsonb_array_elements_text(j.value->'needs'))
          FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS j (value, position)",
-        id.as_uuid(),
+        run.as_uuid(),
         json(jobs)?
     )
-    .execute(&mut *tx)
+    .execute(exec)
     .await?;
-    if let Some(actor) = run.actor_id {
-        note_order(tx, id, actor).await?;
-    }
-    Ok(Some((id, created.number)))
+    Ok(())
 }
 
 /// Notes for which work order CI works in this attempt of a run: that of the
@@ -226,14 +246,17 @@ pub struct Open {
     pub repo_id: RepoId,
     pub workflow_blob_oid: String,
     pub concurrency_group: Option<String>,
+    /// Then it has only some of the file's jobs.
+    pub is_without_change: bool,
 }
 
 /// A run that runs or waits for its group. Only its state can change
 /// afterwards.
 pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>, DbError> {
     let row = sqlx::query!(
-        "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs
-         WHERE id = $1 AND state IN ('waiting', 'running')",
+        r#"SELECT repo_id, workflow_blob_oid, concurrency_group,
+             without_change_of IS NOT NULL AS "is_without_change!" FROM workflow_runs
+         WHERE id = $1 AND state IN ('waiting', 'running')"#,
         run.as_uuid()
     )
     .fetch_optional(exec)
@@ -242,6 +265,7 @@ pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>,
         repo_id: RepoId::from_uuid(r.repo_id),
         workflow_blob_oid: r.workflow_blob_oid,
         concurrency_group: r.concurrency_group,
+        is_without_change: r.is_without_change,
     }))
 }
 
@@ -249,8 +273,9 @@ pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>,
 pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>, DbError> {
     let row = sqlx::query!(
         "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,
-             ref, event, actor_id, trust, contexts, concurrency_group, state, error,
-             cancel_requested_at, created_at, attempt
+             ref, event, actor_id, mr_id, revision, trust, contexts, changed_tests,
+             without_change_of, concurrency_group, state, error, cancel_requested_at, created_at,
+             attempt
          FROM workflow_runs WHERE id = $1 FOR UPDATE",
         run.as_uuid()
     )
@@ -267,8 +292,11 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
         ref_name: r.r#ref,
         event: r.event,
         actor_id: r.actor_id.map(UserId::from_uuid),
+        mr: r.mr_id.zip(r.revision),
         trust: r.trust,
         contexts: r.contexts,
+        changed_tests: r.changed_tests,
+        without_change_of: r.without_change_of.map(RunId::from_uuid),
         concurrency_group: r.concurrency_group,
         state: r.state,
         error: r.error,
@@ -300,6 +328,7 @@ pub struct RunnerJob {
     pub is_finished: bool,
     pub continue_on_error: bool,
     pub outputs: Value,
+    pub message: Option<String>,
     pub position: i32,
     pub matrix: Option<Value>,
     /// The attempt that ran it, which can be an earlier one.
@@ -311,7 +340,7 @@ pub async fn runner_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<Ru
     Ok(sqlx::query_as!(
         RunnerJob,
         r#"SELECT key, name, context, state, finished_at IS NOT NULL AS "is_finished!",
-             continue_on_error, outputs, position, matrix, run_attempt
+             continue_on_error, outputs, message, position, matrix, run_attempt
          FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL
          ORDER BY finished_at, position"#,
         run.as_uuid()

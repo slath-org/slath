@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH next AS (\n             UPDATE repositories p SET next_run_number = next_run_number + 1\n             FROM workflow_runs h\n             WHERE h.id = $2 AND p.id = h.repo_id AND NOT EXISTS (\n                 SELECT 1 FROM workflow_runs o WHERE o.repo_id = h.repo_id\n                     AND o.trigger_key = $3 AND o.workflow_path = h.workflow_path)\n             RETURNING next_run_number - 1 AS number)\n         INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,\n             workflow_blob_oid, commit_oid, ref, event, actor_id, mr_id, revision, trust, contexts,\n             state, error, triggered_at, approved_by, approved_at, finished_at, vouched_by,\n             isolated_for, withheld_secrets, work_order_id, without_change_of)\n         SELECT $1, h.repo_id, next.number, $3, h.workflow_path, h.workflow_name,\n             h.workflow_blob_oid, $4, h.ref, h.event, h.actor_id, h.mr_id, h.revision, h.trust, $5,\n             CASE WHEN $6::text IS NULL THEN 'waiting' ELSE 'error' END, $6, now(), h.approved_by,\n             h.approved_at, CASE WHEN $6 IS NOT NULL THEN now() END, h.vouched_by, h.isolated_for,\n             h.withheld_secrets, h.work_order_id, h.id\n         FROM workflow_runs h, next WHERE h.id = $2\n         ON CONFLICT (repo_id, trigger_key, workflow_path) DO NOTHING\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "22bea3835e80d783bf2180992b4df12e7c7759a4ff5dae94274da1ef47ddf2a8"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,\n             ref, event, actor_id, trust, contexts, concurrency_group, state, error,\n             cancel_requested_at, created_at, attempt\n         FROM workflow_runs WHERE id = $1 FOR UPDATE",
+  "query": "SELECT id, repo_id, number, workflow_path, workflow_name, workflow_blob_oid, commit_oid,\n             ref, event, actor_id, mr_id, revision, trust, contexts, changed_tests,\n             without_change_of, concurrency_group, state, error, cancel_requested_at, created_at,\n             attempt\n         FROM workflow_runs WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,28 @@
       },
       {
         "ordinal": 10,
+        "name": "mr_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "trust",
         "type_info": "Text",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "contexts",
         "type_info": "Jsonb",
         "origin": {
@@ -136,7 +158,29 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
+        "name": "changed_tests",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "changed_tests"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "without_change_of",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "without_change_of"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
         "name": "concurrency_group",
         "type_info": "Text",
         "origin": {
@@ -147,7 +191,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 17,
         "name": "state",
         "type_info": "Text",
         "origin": {
@@ -158,7 +202,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 18,
         "name": "error",
         "type_info": "Text",
         "origin": {
@@ -169,7 +213,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 19,
         "name": "cancel_requested_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,7 +224,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 20,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -191,7 +235,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 21,
         "name": "attempt",
         "type_info": "Int4",
         "origin": {
@@ -218,8 +262,12 @@
       false,
       false,
       true,
+      true,
+      true,
       false,
       false,
+      true,
+      true,
       true,
       false,
       true,
@@ -228,5 +276,5 @@
       false
     ]
   },
-  "hash": "7157cc3b50d23b3c8bc26b535cb30927fca4d9d300f79065ce4c1b8db41ca6b3"
+  "hash": "dfe14e54a58bd1e8a5b266d06f75230cd9bfaa57164f51e4af0f53f5c9e91b90"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs\n         WHERE id = $1 AND state IN ('waiting', 'running')",
+  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs\n         WHERE id = $1 AND changed_tests IS NOT NULL AND finished_at IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       true
     ]
   },
-  "hash": "918e918e5e0a14c797b5df1d778c8d174e9f5a4348f6f4a26d1dee90dd05b0b5"
+  "hash": "4c9207bdd1e47f427dd79e80a43704f55d4c19bec55ba3435fbde2234e029c00"
 }

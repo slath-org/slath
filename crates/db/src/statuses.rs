@@ -208,7 +208,8 @@ pub async fn report_ci(
     Ok(statuses)
 }
 
-/// Writes statuses of a CI run on its commit.
+/// Writes statuses of a CI run on its commit, except for one that nobody has
+/// since it's for a run without the change.
 pub async fn insert_ci(
     conn: &mut sqlx::PgConnection,
     run: RunId,
@@ -235,7 +236,7 @@ pub async fn insert_ci(
          FROM workflow_runs r,
              UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[])
                  AS s (id, context, state, description, job, after_failure)
-         WHERE r.id = $1",
+         WHERE r.id = $1 AND r.without_change_of IS NULL",
         run.as_uuid(),
         &ids,
         &contexts,

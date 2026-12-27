@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description,\n             creator_kind, ci_event, ci_run, ci_job, origin, created_at)\n         SELECT s.id, r.repo_id, r.commit_oid, s.context, s.state, s.description, 'ci', r.event,\n             s.number, s.job, 'bot', clock_timestamp()\n         FROM workflow_runs r\n         CROSS JOIN UNNEST($2::uuid[], $3::text[], $4::text[], $5::text[], $6::int[], $7::text[])\n             AS s (id, context, state, description, number, job)\n         LEFT JOIN LATERAL (\n             SELECT o.state, o.description, o.ci_run, o.ci_job FROM commit_statuses o\n             WHERE o.repo_id = r.repo_id AND o.commit_oid = r.commit_oid AND o.context = s.context\n                 AND o.creator_kind = 'ci' AND o.ci_event = r.event\n             ORDER BY o.created_at DESC, o.id DESC LIMIT 1) last ON true\n         WHERE r.id = $1 AND (last.state, last.description, last.ci_run, last.ci_job)\n             IS DISTINCT FROM (s.state, s.description, s.number, s.job)\n         RETURNING context",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "context",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "context"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1dc3f2fb66e30ed2242e1032a0d34fe4a45350403ac7fe1dbd1ceeac38180da4"
+}

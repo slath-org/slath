@@ -48,6 +48,7 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
         isolated_for: None,
         withheld_secrets: &[],
         approval: None,
+        changed_tests: None,
         contexts,
         state: "running",
         error: None,
