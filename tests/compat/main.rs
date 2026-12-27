@@ -101,6 +101,7 @@ mod readiness;
 mod rendered_docs;
 mod reserved_refs;
 mod review_after_landing;
+mod review_outcomes;
 mod reviews;
 mod saved_views;
 mod skipped_checks;

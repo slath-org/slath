@@ -97,6 +97,7 @@ pub mod oidc;
 pub mod one_maintainer;
 pub mod orgs;
 pub mod origins;
+pub mod outcomes;
 pub mod owner_checks;
 pub mod owners;
 pub mod partial_landing;

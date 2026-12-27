@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What landed: with less than the full review, until a person has looked at
-//! it, and the rest to compare them.
+//! it, and how it turned out.
 
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use sqlx::PgExecutor;
@@ -75,6 +75,37 @@ pub struct Landing {
     pub accountable_id: Option<UserId>,
     pub accountable: Option<String>,
     pub reviewed: Option<Reviewed>,
+    pub outcome: Became,
+}
+
+/// What became of it.
+#[derive(Debug, Clone, Default)]
+pub struct Became {
+    /// `reverted` or `changed_again`.
+    pub what: Option<String>,
+    /// The commit on the target that did it, its merge request, if any, and
+    /// when Slath saw it.
+    pub commit: Option<String>,
+    pub mr: Option<i32>,
+    pub at: Option<OffsetDateTime>,
+    /// Something was too large to compare.
+    pub is_incomplete: bool,
+    /// So little time has passed that a change of its lines still counts.
+    pub is_open: bool,
+}
+
+impl Became {
+    /// `reverted`, `changed_again`, `unknown`, `open`, or `held`.
+    #[must_use]
+    pub fn state(&self) -> &'static str {
+        match self.what.as_deref() {
+            Some("reverted") => "reverted",
+            Some(_) => "changed_again",
+            None if self.is_incomplete => "unknown",
+            None if self.is_open => "open",
+            None => "held",
+        }
+    }
 }
 
 /// That a person has looked at it since.
@@ -96,6 +127,8 @@ pub struct Filter<'a> {
     pub repo: RepoId,
     pub mrs: Option<&'a [MergeRequestId]>,
     pub is_reviewed: Option<bool>,
+    /// For how many days a change of its lines counts as an outcome.
+    pub window: i32,
 }
 
 /// The ones that landed first come first.
@@ -111,9 +144,13 @@ pub async fn list(
         r#"SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,
              l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,
              l.files_total, l.files_viewed, bn.name::text AS landed_by,
-             an.name::text AS accountable, rn.name::text AS reviewed_by
+             an.name::text AS accountable, rn.name::text AS reviewed_by,
+             l.outcome, l.outcome_oid, l.outcome_at, l.is_incomplete,
+             o.number AS "outcome_mr?",
+             l.landed_at > now() - make_interval(days => $6) AS "is_open!"
          FROM mr_landings l
          JOIN merge_requests m ON m.id = l.mr_id
+         LEFT JOIN merge_requests o ON o.id = l.outcome_mr_id
          LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'
          LEFT JOIN namespaces bn ON bn.id = b.namespace_id
          LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'
@@ -129,7 +166,8 @@ pub async fn list(
         mrs.as_deref(),
         which.is_reviewed,
         offset,
-        limit
+        limit,
+        which.window
     )
     .fetch_all(exec)
     .await?;
@@ -153,6 +191,14 @@ pub async fn list(
             files_total: r.files_total.unwrap_or(0),
             files_viewed: r.files_viewed.unwrap_or(0),
         }),
+        outcome: Became {
+            what: r.outcome,
+            commit: r.outcome_oid,
+            mr: r.outcome_mr,
+            at: r.outcome_at,
+            is_incomplete: r.is_incomplete,
+            is_open: r.is_open,
+        },
     });
     Ok(landing.collect())
 }

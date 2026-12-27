@@ -1593,8 +1593,23 @@ never holds anything up.
   accountable person, once, when it's as old as the last of the
   [reminder ages](#reviews).
 
+What was reverted leaves the list by itself.
+
 In the API: `GET …/landings?reviewed=false`, and
 `POST …/merge-requests/{n}/landings/{landing}/review` and `/revert`.
+
+### Whether the tiers ask for enough
+
+Slath looks in Git at what becomes of each change that lands on a branch
+with review tiers, whatever review it had:
+
+- **Reverted:** a later change undoes it exactly, by a merge request or a
+  push, at any time. The timeline says so. A message such as "This reverts
+  commit …" isn't enough, and a change that undoes only a part isn't a
+  revert.
+- **Held:** it wasn't.
+
+In the API: `outcome` in `GET …/landings`.
 
 ## AI involvement
 

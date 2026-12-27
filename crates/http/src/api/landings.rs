@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `/repos/{ns}/{repo}/landings`: what landed, and which of it still waits
-//! for a person's review.
+//! `/repos/{ns}/{repo}/landings`: what landed, which of it still waits for
+//! a person's review, and what became of it.
 
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::StatusCode;
@@ -51,6 +51,16 @@ pub struct MrLanding {
     /// as viewed.
     pub files_total: Option<i32>,
     pub files_viewed: Option<i32>,
+    /// What became of it, as Git shows: `reverted` (a later change undoes it
+    /// exactly), `changed_again` (one changed its lines soon after), `held`
+    /// (neither), `open` (it's too early to say), or `unknown` (something
+    /// was too large to compare).
+    pub outcome: &'static str,
+    /// The commit that reverted or changed it, its merge request, if any,
+    /// and when Slath saw it.
+    pub outcome_oid: Option<String>,
+    pub outcome_merge_request: Option<i32>,
+    pub outcome_at: Option<String>,
 }
 
 impl From<Landing> for MrLanding {
@@ -63,6 +73,10 @@ impl From<Landing> for MrLanding {
             reviewed_at: reviewed.map(|review| Time::from(review.at).iso),
             files_total: reviewed.map(|review| review.files_total),
             files_viewed: reviewed.map(|review| review.files_viewed),
+            outcome: landing.outcome.state(),
+            outcome_at: landing.outcome.at.map(|at| Time::from(at).iso),
+            outcome_oid: landing.outcome.commit,
+            outcome_merge_request: landing.outcome.mr,
             reviewed_by: landing.reviewed.and_then(|review| review.by),
             target_branch: landing.target_branch,
             before_oid: landing.before,

@@ -97,6 +97,20 @@ result (`slath_repo_maintenance_last{result}`, where `result` is `ran`,
 measurement across repositories (`slath_repo_health{signal}`), refreshed
 hourly, without repository names.
 
+**What became of landed changes.** After each update of a branch with
+[review tiers](../user/merge-requests.md#whether-the-tiers-ask-for-enough),
+a job compares it with what landed there before. What's larger than these
+limits isn't compared, and the numbers say so:
+
+```toml
+[maintenance]
+outcome_days = 14                  # so long a change of landed lines counts
+
+[limits]
+outcome_patch_bytes = 1048576      # of a patch without context
+outcome_commits = 100              # of one update, looked at one by one
+```
+
 **Folders.** The commit that last changed each entry of a folder is
 computed once per commit and folder and kept in the database (at most
 2,000 folders per repository; `slath fsck --reconcile` drops them, and

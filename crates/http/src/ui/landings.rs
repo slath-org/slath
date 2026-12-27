@@ -134,6 +134,7 @@ mod tests {
             accountable_id: None,
             accountable: Some("alice".to_owned()),
             reviewed: None,
+            outcome: slath_db::mr_landings::Became::default(),
         }
     }
 

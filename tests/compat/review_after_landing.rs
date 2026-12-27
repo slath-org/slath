@@ -18,18 +18,18 @@ const LANDINGS: &str = "/alice/demo/landings";
 
 /// main asks for one approval, and for none where only the docs change.
 /// alice opens the merge requests; bob can write too.
-struct Demo {
-    s: TestServer,
-    git: GitClient,
-    w: PathBuf,
-    url: String,
-    alice: String,
-    bob: String,
+pub(crate) struct Demo {
+    pub(crate) s: TestServer,
+    pub(crate) git: GitClient,
+    pub(crate) w: PathBuf,
+    pub(crate) url: String,
+    pub(crate) alice: String,
+    pub(crate) bob: String,
     _dir: tempfile::TempDir,
 }
 
 impl Demo {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         // Reminders are due every second.
         let often = "[maintenance]\nreview_reminder_interval = \"1s\"\n";
         let s = TestServer::start_full(&[DEMO], often);
@@ -63,14 +63,14 @@ impl Demo {
         }
     }
 
-    fn get(&self, token: &str, path: &str) -> Value {
+    pub(crate) fn get(&self, token: &str, path: &str) -> Value {
         let r = api(&self.s, token, "GET", path, None);
         assert_eq!(r.status, 200, "{path}: {}", r.body);
         r.json()
     }
 
     /// The path of a merge request with a commit per file.
-    fn open(&self, branch: &str, files: &[(&str, &[u8])]) -> String {
+    pub(crate) fn open(&self, branch: &str, files: &[(&str, &[u8])]) -> String {
         self.git.ok(&self.w, &["fetch", "-q", &self.url, "main"]);
         self.git
             .ok(&self.w, &["switch", "-q", "-C", "main", "FETCH_HEAD"]);
@@ -78,7 +78,7 @@ impl Demo {
         open(&self.s, &self.alice, branch)
     }
 
-    fn approve(&self, path: &str) {
+    pub(crate) fn approve(&self, path: &str) {
         let verdict = Some(json!({"verdict": "approve"}));
         let r = api(
             &self.s,
@@ -90,7 +90,7 @@ impl Demo {
         assert_eq!(r.status, 201, "{}", r.body);
     }
 
-    fn merge(&self, path: &str, up_to: Option<&str>) {
+    pub(crate) fn merge(&self, path: &str, up_to: Option<&str>) {
         let head = &self.get(&self.alice, path)["head_oid"];
         let mut body = json!({"strategy": "merge-commit", "expected_head_oid": head});
         if let Some(change) = up_to {
@@ -111,7 +111,7 @@ impl Demo {
         api(&self.s, token, "POST", &path, None)
     }
 
-    fn landings(&self, query: &str) -> Vec<Value> {
+    pub(crate) fn landings(&self, query: &str) -> Vec<Value> {
         let list = self.get(&self.alice, &format!("{LANDINGS}{query}"));
         list["items"].as_array().unwrap().clone()
     }

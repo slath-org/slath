@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_landings SET undo_digest = $2, is_incomplete = $2::bytea IS NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "694ecc793ebd496d9f2a3b1cb64738ed7513a10856cc436cb26013f999df25d0"
+}

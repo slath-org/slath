@@ -25,6 +25,7 @@ impl Services {
             repo: m.repo_id,
             mrs: Some(&[m.id]),
             is_reviewed: None,
+            window: self.outcome_window(),
         };
         Ok(db::list(&self.pool, of, (0, i64::MAX)).await?)
     }
@@ -39,6 +40,7 @@ impl Services {
             repo: a.repo.id,
             mrs: Some(mrs),
             is_reviewed: Some(false),
+            window: self.outcome_window(),
         };
         Ok(db::list(&self.pool, of, (0, i64::MAX)).await?)
     }
@@ -62,6 +64,7 @@ impl Services {
             repo: a.repo.id,
             mrs: None,
             is_reviewed,
+            window: self.outcome_window(),
         };
         let number = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
         let page = (number(offset), number(limit.saturating_add(1)));

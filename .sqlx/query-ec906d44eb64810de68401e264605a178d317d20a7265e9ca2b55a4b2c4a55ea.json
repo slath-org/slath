@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM mr_landings\n               WHERE repo_id = $1 AND target_branch = ANY($2)\n                   AND outcome IS DISTINCT FROM 'reverted') AS \"is_watched!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_watched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ec906d44eb64810de68401e264605a178d317d20a7265e9ca2b55a4b2c4a55ea"
+}

@@ -559,6 +559,11 @@ pub struct Limits {
     /// Merge requests one hourly sweep of review reminders looks at, those
     /// waiting longest first; the rest wait for the next sweep.
     pub review_reminders_per_sweep: usize,
+    /// What a change of a branch is compared with: more commits in one
+    /// update only count together, and a longer patch isn't compared with
+    /// what landed before.
+    pub outcome_commits: usize,
+    pub outcome_patch_bytes: usize,
     /// Most revisions a work order may make, over all its merge requests.
     pub work_order_max_revisions: u32,
     /// Most minutes CI may work for a work order, over all its jobs.
@@ -667,6 +672,8 @@ impl Default for Limits {
             instructions_max_files: 100,
             scope_tree_max_paths: 10_000,
             review_reminders_per_sweep: 1000,
+            outcome_commits: 100,
+            outcome_patch_bytes: 1024 * 1024,
             work_order_max_revisions: 200,
             work_order_max_ci_minutes: 10_000,
             work_order_max_days: 30,
@@ -840,9 +847,17 @@ pub struct Maintenance {
     /// 0: never.
     #[serde(default = "default_deep_repack_days")]
     pub deep_repack_days: u32,
+    /// Days in which a change of lines that have landed says something about
+    /// their review.
+    #[serde(default = "default_outcome_days")]
+    pub outcome_days: u32,
     /// How often review reminders that are due go out.
     #[serde(default = "default_review_reminder_interval")]
     pub review_reminder_interval: Dur,
+}
+
+const fn default_outcome_days() -> u32 {
+    14
 }
 
 const fn default_review_reminder_interval() -> Dur {
@@ -872,6 +887,7 @@ impl Default for Maintenance {
             deleted_repo_days: default_deleted_repo_days(),
             audit_retention_days: default_audit_retention_days(),
             deep_repack_days: default_deep_repack_days(),
+            outcome_days: default_outcome_days(),
             review_reminder_interval: default_review_reminder_interval(),
         }
     }

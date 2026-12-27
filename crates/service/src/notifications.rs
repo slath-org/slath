@@ -651,6 +651,7 @@ impl Services {
                 repo: m.repo_id,
                 mrs: Some(&[m.id]),
                 is_reviewed: Some(false),
+                window: self.outcome_window(),
             };
             let open = slath_db::mr_landings::list(&self.pool, of, (0, 1)).await;
             if !open.map_err(retry)?.is_empty() {

@@ -23802,7 +23802,8 @@
           "after_oid",
           "reasons",
           "review",
-          "landed_at"
+          "landed_at",
+          "outcome"
         ],
         "properties": {
           "accountable": {
@@ -23852,6 +23853,30 @@
             "type": "integer",
             "format": "int32",
             "description": "Counts up in the merge request, since a stack can land in parts."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "What became of it, as Git shows: `reverted` (a later change undoes it\nexactly), `changed_again` (one changed its lines soon after), `held`\n(neither), `open` (it's too early to say), or `unknown` (something\nwas too large to compare)."
+          },
+          "outcome_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome_merge_request": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "outcome_oid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit that reverted or changed it, its merge request, if any,\nand when Slath saw it."
           },
           "reasons": {
             "type": "array",

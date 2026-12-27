@@ -1564,6 +1564,10 @@ impl Services {
         self.trigger_workflows(repo, push, &updates)
             .await
             .map_err(|e| JobError::Retry(e.to_string()))?;
+        // After what has landed by it, so that it's known whose change it is.
+        self.compare_with_landings(repo, push, &updates)
+            .await
+            .map_err(|e| JobError::Retry(e.to_string()))?;
         self.webhook_push(repo, pusher, &updates).await;
         // Which tool the pusher uses only affects commands shown to them.
         if let Err(e) = self.note_push_tool(repo, push, pusher, &updates).await {

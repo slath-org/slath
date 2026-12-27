@@ -39,6 +39,7 @@ pub mod invitations;
 pub mod issues;
 pub mod jobs;
 pub mod labels;
+pub mod landing_outcomes;
 pub mod merge_queue;
 pub mod merge_requests;
 pub mod mfa;
