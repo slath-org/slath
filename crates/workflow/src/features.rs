@@ -127,12 +127,29 @@ fn conf_ci_05_features_the_page_lists_what_the_parser_reads() {
     );
 }
 
-/// The examples on the page are workflows that Slath accepts.
+/// The examples in the guide are workflows that Slath accepts, except those
+/// that show what GitHub does.
 #[test]
-fn the_pages_example_is_a_good_workflow() {
-    let page = include_str!("../../../docs/ci/features.md");
-    let (_, rest) = page.split_once("```yaml\n").unwrap();
-    let (example, _) = rest.split_once("```").unwrap();
-    let parsed = crate::parse(example, &crate::Options::default());
-    assert_eq!(parsed.problems, []);
+fn conf_ci_05_the_guides_examples_are_good_workflows() {
+    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ci");
+    let (mut good, mut of_github) = (0, 0);
+    for page in std::fs::read_dir(guide).unwrap() {
+        let page = page.unwrap().path();
+        let text = std::fs::read_to_string(&page).unwrap();
+        for block in text.split("```yaml\n").skip(1) {
+            let (example, _) = block.split_once("```").unwrap();
+            if !example.lines().any(|line| line == "jobs:") {
+                continue;
+            }
+            let problems = crate::parse(example, &crate::Options::default()).problems;
+            if example.starts_with("# On GitHub") {
+                assert_ne!(problems, [], "{}: {example}", page.display());
+                of_github += 1;
+            } else {
+                assert_eq!(problems, [], "{}: {example}", page.display());
+                good += 1;
+            }
+        }
+    }
+    assert!(good >= 2 && of_github >= 1);
 }
