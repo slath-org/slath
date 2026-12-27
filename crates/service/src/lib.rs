@@ -79,6 +79,7 @@ pub mod logos;
 pub mod maintainer_edits;
 pub mod maintenance;
 pub mod merge;
+pub mod merge_queue;
 pub mod merge_requests;
 pub mod mfa;
 pub mod mr_branches;

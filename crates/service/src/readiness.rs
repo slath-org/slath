@@ -461,7 +461,17 @@ impl Services {
     async fn live_readiness(&self, a: &RepoAccess, m: &MergeRequest) -> Result<Readiness> {
         let mb = self.mr_mergeability(a, m).await?;
         let statuses = self.mr_statuses(m).await?;
-        Ok(list_readiness(m, &mb, &statuses))
+        let mut r = list_readiness(m, &mb, &statuses);
+        // Nobody has to merge it anymore.
+        if mb.mergeable
+            && slath_db::merge_queue::get(&self.pool, m.id)
+                .await?
+                .is_some()
+        {
+            r.tone = "waiting".to_owned();
+            r.headline = "In the merge queue".to_owned();
+        }
+        Ok(r)
     }
 
     /// Compares the current snapshots of a repository's open merge requests

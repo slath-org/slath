@@ -58,6 +58,12 @@ pub fn mr_head(number: u32) -> RefName {
     reserved(format!("refs/merge-requests/{number}/head"))
 }
 
+/// The commit that the merge queue tests for merge request `number`.
+#[must_use]
+pub fn mr_queued(number: u32) -> RefName {
+    reserved(format!("refs/merge-requests/{number}/queued"))
+}
+
 /// The branch that shows fork merge request `number` in its target
 /// (`refs/heads/mr/<n>`): written by the server, hidden from fetches except
 /// for the people involved, and updated by maintainer edits pushed to it.

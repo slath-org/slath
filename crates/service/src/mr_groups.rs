@@ -669,6 +669,7 @@ impl Services {
         self.check_bot_merge(subject, a, &x.target_branch)
             .await
             .map_err(text)?;
+        self.refuse_queued_target(x).await.map_err(text)?;
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id)
             .await
             .map_err(|e| text(e.into()))?;

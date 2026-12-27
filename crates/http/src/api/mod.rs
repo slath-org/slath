@@ -169,7 +169,8 @@ pub struct Problem {
     /// `conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,
     /// `ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,
     /// `not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,
-    /// `budget`, `target`, `plan`, `version`, and `approved` 409; `removed`
+    /// `budget`, `target`, `plan`, `version`, `approved`, and `merge_queue`
+    /// 409; `removed`
     /// 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`
     /// 415; `range_not_satisfiable` 416; `validation_failed` and
     /// `idempotency_key_reused` 422; `rate_limited`, `too_many_waits` 429; `internal` 500;

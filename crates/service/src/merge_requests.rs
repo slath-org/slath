@@ -21,6 +21,7 @@ use slath_git::browse::LogEntry;
 use crate::ConflictCode;
 use crate::Services;
 use crate::error::{Result, ServiceError};
+use crate::merge_queue::Left;
 use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
 use slath_workflow::trigger::Activity;
@@ -1027,6 +1028,8 @@ impl Services {
         if changed && !open {
             self.end_auto_merge(&m, subject_user(subject), "closed", None)
                 .await?;
+            self.leave_queue(&m, subject_user(subject), &Left::closed())
+                .await?;
             self.remove_change_source(&m).await;
         }
         if changed {
@@ -1335,9 +1338,14 @@ impl Services {
         };
         slath_db::merge_requests::touch(&mut *tx, id).await?;
         let auto_merge_of = Self::auto_merge_after_push(&mut tx, &m, pusher, head.as_str()).await?;
+        let left_queue = Self::queue_after_push(&mut tx, &m, pusher, head.as_str()).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         self.tell_setter(&m, auto_merge_of, pusher, "push", None)
             .await;
+        if let Some((entry, why)) = &left_queue {
+            self.tell_queuer(&m, entry, pusher, why).await;
+            self.wake_queue(m.repo_id, &entry.target_branch).await;
+        }
         self.bind_agent_sessions(&m, sessions).await;
         let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
         slath_git::refs::set(&self.runner, &dir, &slath_git::refs::mr_head(number), &head)
@@ -1449,6 +1457,9 @@ impl Services {
                     .strip_prefix(b"refs/heads/")
                     .and_then(|b| std::str::from_utf8(b).ok())
             {
+                if slath_db::merge_queue::has_entries(&self.pool, repo, branch).await? {
+                    self.wake_queue(repo, branch).await;
+                }
                 for mr in slath_db::merge_requests::open_by_target(&self.pool, repo, branch).await?
                 {
                     self.queue_auto_merge(mr).await;
@@ -1488,6 +1499,7 @@ impl Services {
                         && let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await?
                     {
                         self.end_auto_merge(&m, pusher, "closed", None).await?;
+                        self.leave_queue(&m, pusher, &Left::closed()).await?;
                         self.sync_mr_branch(&m).await;
                         self.notify_mr(pusher, &m, MrActivity::Closed).await;
                     }

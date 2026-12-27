@@ -1366,7 +1366,8 @@ impl Services {
         reqs.push(review.approvals);
         reqs.push(review.changes_requested);
         let (up_to_date, up_req) = self.up_to_date(lands).await?;
-        if eff.require_up_to_date {
+        let has_queue = eff.merge_queue.is_some();
+        if eff.require_up_to_date && !has_queue {
             reqs.push(up_req);
         }
         let facts = self.mr_landing_facts(&a.repo, lands).await?;
@@ -1509,7 +1510,10 @@ impl Services {
             }
             reqs.push(r);
         }
-        let checks = self.checks_with_policy(lands, &eff, up_to_date).await?;
+        // The queue tests the commit that lands by itself.
+        let checks = self
+            .checks_with_policy(lands, &eff, up_to_date || has_queue)
+            .await?;
         if checks.by_policy {
             by_policy.push("statuses");
         }

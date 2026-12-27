@@ -252,6 +252,35 @@ impl Services {
         }
     }
 
+    /// Adds a merge request that is ready to the queue of its target, and
+    /// ends merge when ready with it.
+    async fn queue_when_ready(
+        &self,
+        setter: &Subject,
+        (a, m): (&crate::repos::RepoAccess, &MergeRequest),
+        am: AutoMerge,
+    ) -> Result<()> {
+        let input = crate::merge::MergeInput {
+            strategy: Some(am.strategy),
+            expected_head_oid: am.head_oid.unwrap_or_default(),
+            commit_message: None,
+            delete_source: None,
+            upto_change: None,
+        };
+        match self.add_to_queue(setter, (a, m), &input).await {
+            Err(e @ (ServiceError::Conflict(_) | ServiceError::Invalid(_))) => {
+                if slath_db::merge_requests::take_auto_merge(&self.pool, m.id)
+                    .await?
+                    .is_some()
+                {
+                    self.auto_merge_failed(m, subject_user(setter), &e).await?;
+                }
+                Ok(())
+            }
+            added => added,
+        }
+    }
+
     /// Records that merging when ready failed, and why, and tells whoever
     /// had set it.
     async fn auto_merge_failed(
@@ -284,8 +313,10 @@ impl Services {
         Ok(())
     }
 
-    /// Queues a check of a merge request, if it has merge when ready set.
+    /// Queues a check of a merge request, if it has merge when ready set
+    /// or waits in a merge queue.
     pub(crate) async fn queue_auto_merge(&self, id: MergeRequestId) {
+        self.wake_queue_of(id).await;
         match slath_db::merge_requests::get_by_id(&self.pool, id).await {
             Ok(Some(m)) if m.state == "open" => {}
             _ => return,
@@ -375,6 +406,14 @@ impl Services {
             return Ok(false);
         };
         if !self.mr_mergeability(&a, &m).await?.mergeable {
+            return Ok(false);
+        }
+        if self
+            .merge_queue_of(m.repo_id, &m.target_branch)
+            .await?
+            .is_some()
+        {
+            self.queue_when_ready(&setter, (&a, &m), am).await?;
             return Ok(false);
         }
         // Only one check gets to merge.

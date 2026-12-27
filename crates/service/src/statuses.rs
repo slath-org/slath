@@ -396,6 +396,9 @@ impl Services {
             .await?;
         }
         tx.commit().await.map_err(ServiceError::internal)?;
+        if s.state != "pending" {
+            self.wake_queues_of(a.repo.id, oid.as_str()).await;
+        }
         if can_pass(&s.state) {
             self.queue_auto_merges_in(a.repo.id).await;
             self.queue_attention_in(a.repo.id).await;

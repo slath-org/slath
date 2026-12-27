@@ -100,11 +100,13 @@ pub enum ConflictCode {
     Version,
     /// The plan version is approved already.
     Approved,
+    /// Changes to this branch land through its merge queue.
+    MergeQueue,
 }
 
 impl ConflictCode {
     /// Every code, for the inventory that checks the documented list.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Conflict,
         Self::HeadMoved,
         Self::GroupChanged,
@@ -122,6 +124,7 @@ impl ConflictCode {
         Self::Plan,
         Self::Version,
         Self::Approved,
+        Self::MergeQueue,
     ];
 
     /// The problem document's `code`.
@@ -145,6 +148,7 @@ impl ConflictCode {
             Self::Plan => "plan",
             Self::Version => "version",
             Self::Approved => "approved",
+            Self::MergeQueue => "merge_queue",
         }
     }
 }

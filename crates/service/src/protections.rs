@@ -759,6 +759,7 @@ impl Services {
             }),
         )
         .await;
+        self.wake_queues_in(a.repo.id).await;
         Ok(())
     }
 
@@ -1041,6 +1042,7 @@ impl Services {
             serde_json::json!({"id": id}),
         )
         .await;
+        self.wake_queues_in(a.repo.id).await;
         Ok(())
     }
 }

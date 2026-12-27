@@ -574,6 +574,9 @@ impl Services {
         if statuses.is_empty() {
             return Ok(());
         }
+        if statuses.iter().any(|status| status.state != "pending") {
+            self.wake_queues_of(repo, commit).await;
+        }
         if statuses.iter().any(|status| can_pass(&status.state)) {
             self.queue_auto_merges_in(repo).await;
             self.queue_attention_in(repo).await;

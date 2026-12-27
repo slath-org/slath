@@ -673,6 +673,7 @@ is checked. MCP tool errors carry the same document.
 | `plan` | the order asks for no plan | none | Don't submit one. |
 | `version` | approving a plan version that isn't the newest | `newest_version` | Read the plans and approve the newest. |
 | `approved` | the plan version is approved already | none | Nothing: it's done. |
+| `merge_queue` | merging directly into a branch that has a merge queue | none | Add it with `POST …/merge-requests/{n}/queue` and the same body. |
 
 Any other `409` has the code `conflict`, and so does a code you don't
 know yet: treat it as a conflict and read its `detail`.

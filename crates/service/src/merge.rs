@@ -306,6 +306,7 @@ impl Services {
         if self.mr_linked(m.id).await? {
             return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
+        self.refuse_queued_target(&m).await?;
         self.merge_one(subject, (a, m), input).await
     }
 
