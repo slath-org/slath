@@ -84,6 +84,7 @@ mod ledger;
 mod lessons;
 mod maintenance;
 mod merge;
+mod merge_queue;
 mod merge_requests;
 mod mergeability;
 mod mr_groups;

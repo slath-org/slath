@@ -34,8 +34,8 @@ pub struct IterationInterdiff {
 /// What the next round needs.
 #[derive(Serialize, ToSchema)]
 pub struct IterationBody {
-    /// Changes with what's in the answer, but not with how far a run is or
-    /// how long it may still take. Send it with `wait` for the next answer.
+    /// Changes with what's in the answer, but not with how far a run or a
+    /// merge queue is, or how long a run may still take. Send it with `wait` for the next answer.
     pub version: String,
     /// `open`, `merged`, or `closed`, so that whoever waits knows when
     /// there's nothing left to do.
@@ -67,6 +67,9 @@ pub struct IterationBody {
     pub threads: Vec<ThreadBody>,
     /// As `…/mergeability` returns it.
     pub mergeability: MergeabilityBody,
+    /// Its place in the merge queue of its target, as the merge request has
+    /// it. `null` if it isn't in there, so also once it has landed.
+    pub queue: Option<super::merge_queue::QueueEntry>,
     /// The work order the merge request belongs to (its source is a branch
     /// under `wo/<n>/`), as `…/work-orders/{n}` returns it; else `null`.
     pub work_order: Option<super::work_orders::OrderBody>,
@@ -110,7 +113,7 @@ pub struct IterationQuery {
     /// The revision you last worked on; adds the interdiff since then.
     pub since: Option<i32>,
     /// The most bytes the response may have (at least 1024). The
-    /// revision, open runs, mergeability, work order, and instructions are never cut;
+    /// revision, open runs, mergeability, queue, work order, and instructions are never cut;
     /// failing checks, failed jobs, threads, CI changes, then the interdiff fill what's left,
     /// by whole items, and `omitted` lists what was cut.
     #[param(value_type = Option<u64>, minimum = 1024)]
@@ -208,6 +211,7 @@ pub async fn get_iteration(
         open_runs: it.open_runs.into_iter().map(Into::into).collect(),
         threads: it.threads.into_iter().map(Into::into).collect(),
         mergeability: it.mergeability.into(),
+        queue: it.queue.map(Into::into),
         work_order: it.work_order.map(Into::into),
         instructions: it.instructions.into(),
         scope_tree,

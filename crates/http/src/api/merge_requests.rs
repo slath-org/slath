@@ -81,6 +81,8 @@ pub struct MergeRequest {
     pub merged_at: Option<String>,
     /// Merge when ready, if set.
     pub auto_merge: Option<AutoMergeJson>,
+    /// Its place in the merge queue of its target, if it waits there.
+    pub queue: Option<super::merge_queue::QueueEntry>,
     /// The person who answers for it; null while nobody does, which keeps
     /// it from being marked ready or merged.
     pub accountable: Option<AccountableBody>,
@@ -175,7 +177,10 @@ fn mr_json(
     html: String,
     (source_repo, change_source): (Option<String>, bool),
     source_waits: Option<slath_service::source_consent::SourceWaits>,
-    auto_merge: Option<slath_db::merge_requests::AutoMerge>,
+    (auto_merge, queued): (
+        Option<slath_db::merge_requests::AutoMerge>,
+        Option<slath_service::merge_queue::Queued>,
+    ),
     accountable: slath_service::accountable::Accountable,
 ) -> MergeRequest {
     MergeRequest {
@@ -190,6 +195,7 @@ fn mr_json(
             set_at: ts(a.at),
             head_oid: a.head_oid,
         }),
+        queue: queued.map(Into::into),
         held_source: slath_service::push_protection::HeldSource::of(&m).map(held_json),
         source_repo,
         allow_maintainer_edits: m.allow_maintainer_edits,
@@ -232,13 +238,14 @@ pub(crate) async fn render(
     let change_source = state.services.is_change_source(&m).await?;
     let source_waits = state.services.source_waits(&m).await?;
     let auto_merge = state.services.mr_auto_merge(&m).await?;
+    let queued = state.services.mr_queued(&m).await?;
     let accountable = state.services.accountable(&m).await?;
     Ok(mr_json(
         m,
         html,
         (source, change_source),
         source_waits,
-        auto_merge,
+        (auto_merge, queued),
         accountable,
     ))
 }
@@ -1234,9 +1241,21 @@ pub struct MergeBody {
     pub upto_change: Option<String>,
 }
 
+impl From<MergeBody> for slath_service::merge::MergeInput {
+    fn from(b: MergeBody) -> Self {
+        Self {
+            strategy: b.strategy,
+            expected_head_oid: b.expected_head_oid,
+            commit_message: b.commit_message,
+            delete_source: b.delete_source,
+            upto_change: b.upto_change,
+        }
+    }
+}
+
 /// Merges the merge request (`mr.merge`). 409 when its head isn't
-/// `expected_head_oid`, a requirement isn't met, merging conflicts, or the
-/// target kept moving.
+/// `expected_head_oid`, a requirement isn't met, merging conflicts, the
+/// target kept moving, or changes land there through a merge queue.
 #[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/merge", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = MergeBody,
     responses((status = 200, body = MergeRequest), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn merge(
@@ -1247,17 +1266,7 @@ pub async fn merge(
 ) -> Result<Json<MergeRequest>, AppError> {
     let m = state
         .services
-        .merge_mr(
-            &s,
-            (&ns, &repo, number),
-            &slath_service::merge::MergeInput {
-                strategy: b.strategy,
-                expected_head_oid: b.expected_head_oid,
-                commit_message: b.commit_message,
-                delete_source: b.delete_source,
-                upto_change: b.upto_change,
-            },
-        )
+        .merge_mr(&s, (&ns, &repo, number), &b.into())
         .await?;
     Ok(Json(render(&state, &s, &ns, &repo, m).await?))
 }

@@ -10,9 +10,9 @@ use crate::DbError;
 
 /// The counter that triggers raise with everything a merge request's
 /// readiness depends on: revisions, statuses, threads, reviews, its target
-/// branch, protections, and who has access. With it, whether it's open, and
-/// the signals of its work order, whose number is in the name of its source
-/// branch.
+/// branch, protections, and who has access. With it, whether it's open, its
+/// entry in a merge queue, and the signals of its work order, whose number
+/// is in the name of its source branch.
 pub async fn merge_requests(
     exec: impl PgExecutor<'_>,
     ids: &[Uuid],
@@ -21,7 +21,8 @@ pub async fn merge_requests(
         r#"SELECT r.mr_id, concat_ws(' ', r.generation::text, m.state, o.xmin::text,
              (o.expires_at <= now())::text,
              (SELECT count(*) || '/' || count(p.approved_at) FROM work_order_plans p
-              WHERE p.order_id = o.id)
+              WHERE p.order_id = o.id),
+             (SELECT 'queued ' || q.xmin FROM merge_queue_entries q WHERE q.mr_id = r.mr_id)
            ) AS "signal!"
            FROM mr_readiness r JOIN merge_requests m ON m.id = r.mr_id
            LEFT JOIN work_orders o ON o.repo_id = m.repo_id AND m.source_repo_id = m.repo_id

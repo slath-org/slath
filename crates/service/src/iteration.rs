@@ -51,6 +51,8 @@ pub struct Iteration {
     /// The unresolved threads the subject may see.
     pub threads: Vec<ThreadView>,
     pub mergeability: Mergeability,
+    /// Its place in a merge queue.
+    pub queue: Option<crate::merge_queue::Queued>,
     /// The work order the merge request belongs to, if any.
     pub work_order: Option<crate::work_orders::OrderView>,
     /// The agent instruction files on the target branch.
@@ -149,6 +151,7 @@ impl Services {
             open_runs,
             threads,
             mergeability,
+            queue: self.mr_queued(&m).await?,
             work_order,
         })
     }

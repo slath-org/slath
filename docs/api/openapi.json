@@ -8115,6 +8115,70 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-queue": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Who waits to land on a branch.",
+        "operationId": "get_merge_queue",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "description": "Default: the default branch.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeQueue"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests": {
       "get": {
         "tags": [
@@ -10534,7 +10598,7 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, CI changes, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, queue, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, CI changes, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -10683,7 +10747,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "Merges the merge request (`mr.merge`). 409 when its head isn't\n`expected_head_oid`, a requirement isn't met, merging conflicts, or the\ntarget kept moving.",
+        "summary": "Merges the merge request (`mr.merge`). 409 when its head isn't\n`expected_head_oid`, a requirement isn't met, merging conflicts, the\ntarget kept moving, or changes land there through a merge queue.",
         "operationId": "merge",
         "parameters": [
           {
@@ -10928,6 +10992,186 @@
           {
             "token": [
               "repo:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/queue": {
+      "post": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Adds the merge request to the merge queue of its target (`mr.merge`): it\nlands as you once its checks have passed on the commit that the branch\nwould then point to. It has to meet the same requirements as for merging,\nexcept being up to date. 409 when its head isn't `expected_head_oid`, a\nrequirement isn't met, or the target has no queue.",
+        "operationId": "queue_mr",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Takes the merge request out of its merge queue: whoever added it, or\nanyone who may merge it.",
+        "operationId": "unqueue_mr",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
             ]
           }
         ]
@@ -22432,6 +22676,17 @@
             },
             "description": "The runs of Slath's CI on the head that haven't ended, at most 20.\nTheir estimates say about when they end."
           },
+          "queue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueEntry",
+                "description": "Its place in the merge queue of its target, as the merge request has\nit. `null` if it isn't in there, so also once it has landed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "oneOf": [
               {
@@ -22467,7 +22722,7 @@
           },
           "version": {
             "type": "string",
-            "description": "Changes with what's in the answer, but not with how far a run is or\nhow long it may still take. Send it with `wait` for the next answer."
+            "description": "Changes with what's in the answer, but not with how far a run or a\nmerge queue is, or how long a run may still take. Send it with `wait` for the next answer."
           },
           "work_order": {
             "oneOf": [
@@ -22730,6 +22985,40 @@
           }
         }
       },
+      "MergeQueue": {
+        "type": "object",
+        "description": "The merge queue of a branch.",
+        "required": [
+          "branch",
+          "length",
+          "entries"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedMergeRequest"
+            },
+            "description": "The first of them (at most `limits.api_page_max`), next to land first."
+          },
+          "length": {
+            "type": "integer",
+            "description": "How many wait in all.",
+            "minimum": 0
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many minutes an entry may wait for its checks; null if changes\ndon't land on this branch through a queue."
+          }
+        }
+      },
       "MergeRequest": {
         "type": "object",
         "required": [
@@ -22848,6 +23137,17 @@
           "origin": {
             "$ref": "#/components/schemas/TextOrigin",
             "description": "Who wrote it."
+          },
+          "queue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueEntry",
+                "description": "Its place in the merge queue of its target, if it waits there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revisions": {
             "type": "integer",
@@ -25603,6 +25903,64 @@
           }
         }
       },
+      "QueueEntry": {
+        "type": "object",
+        "description": "A merge request's place in the merge queue of its target.",
+        "required": [
+          "position",
+          "length",
+          "state",
+          "head_oid",
+          "strategy",
+          "added_at"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "string"
+          },
+          "candidate_oid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The commit that's tested, once there is one. It's what the branch\npoints to if it lands; `refs/merge-requests/<number>/queued` has it."
+          },
+          "head_oid": {
+            "type": "string",
+            "description": "The only head that lands."
+          },
+          "length": {
+            "type": "integer",
+            "description": "How many wait in all.",
+            "minimum": 0
+          },
+          "position": {
+            "type": "integer",
+            "description": "From 1.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`testing`, `blocked` (it can't be tested before one ahead has landed\nor left; `waits_for` says why), or `waiting`."
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "upto_change": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only the stack's changes up to this one land."
+          },
+          "waits_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Queued": {
         "type": "object",
         "required": [
@@ -25612,6 +25970,48 @@
           "delivery_id": {
             "type": "string",
             "description": "The new delivery's ID."
+          }
+        }
+      },
+      "QueuedMergeRequest": {
+        "type": "object",
+        "required": [
+          "number",
+          "untrusted_content",
+          "origin",
+          "title",
+          "added_by",
+          "queue"
+        ],
+        "properties": {
+          "added_by": {
+            "type": "string",
+            "description": "It lands as this account."
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`None` for deleted accounts."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Who wrote it."
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueEntry"
+          },
+          "title": {
+            "type": "string"
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: the title is user-generated."
           }
         }
       },

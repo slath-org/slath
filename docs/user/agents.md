@@ -565,7 +565,8 @@ bots can't, since what agents are told is for people to decide.
   variables, before and after. It's the same comparison as in
   [`slath ci plan`](../ci/features.md#seeing-what-would-run). `open_runs` has the CI runs on the head that haven't ended,
   how many of their jobs passed, failed, run, or wait, and about how long
-  they may still take, so you know when to ask again.
+  they may still take, so you know when to ask again. `queue` is its place in a
+  [merge queue](merge-requests.md#merge-queue), and what holds it up there.
   An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
   is left out (`too_large`) and listed in `omitted` with the endpoint to
   fetch it from. Check `revision.head_oid`: if someone pushed meanwhile,
@@ -574,7 +575,7 @@ bots can't, since what agents are told is for people to decide.
   iteration or a state read (MCP: the tools' `max_bytes` argument), and
   the response is at most that many bytes as sent. What the agent must
   follow or decide on is never cut: the iteration's revision, open runs,
-  mergeability, work order, and instructions; the state reads' goal,
+  mergeability, queue, work order, and instructions; the state reads' goal,
   accountable person, merge blockers, plan approval, and instructions.
   If those alone don't fit, the answer is `422` (`too_small`) with
   `required_bytes`. The rest fills what's left by whole items, in a fixed

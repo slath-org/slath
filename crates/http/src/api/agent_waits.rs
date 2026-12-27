@@ -158,7 +158,8 @@ impl IntoResponse for Answer {
 }
 
 /// Differs whenever something in the answer has changed that an agent would
-/// act on, but not with how far a run is or how long it may still take.
+/// act on, but not with how far a run or a merge queue is, or how long a run
+/// may still take.
 fn version(kind: Kind, body: &Value) -> String {
     let mut content = body.clone();
     if let Some(fields) = content.as_object_mut() {
@@ -170,6 +171,10 @@ fn version(kind: Kind, body: &Value) -> String {
     if kind == Kind::Iteration {
         let runs = body["open_runs"].as_array().into_iter().flatten();
         content["open_runs"] = runs.map(|run| run["number"].clone()).collect();
+        // Whether it's in a queue, and what stops it there.
+        if let Some(waits_for) = body["queue"].get("waits_for") {
+            content["queue"] = serde_json::json!({"waits_for": waits_for});
+        }
     }
     let hash = Sha256::digest(content.to_string());
     hash.iter().take(16).map(|b| format!("{b:02x}")).collect()
@@ -187,6 +192,7 @@ mod tests {
             "revision": {"seq": 1}, "failing_checks": [], "threads": [], "mergeability": {},
             "open_runs": [{"number": 7, "jobs": {"running": 1}, "estimate": null}],
             "interdiff": null,
+            "queue": {"position": 3, "state": "waiting", "waits_for": null},
         });
         let first = version(Kind::Iteration, &body);
         let with = |pointer: &str, value: Value| {
@@ -200,6 +206,10 @@ mod tests {
         assert_eq!(first, with("/open_runs/0/jobs/running", json!(2)));
         assert_eq!(first, with("/open_runs/0/estimate", json!({})));
         assert_eq!(first, with("/interdiff", json!({"text": "x"})));
+        assert_eq!(first, with("/queue/position", json!(2)));
+        assert_eq!(first, with("/queue/state", json!("testing")));
+        assert_ne!(first, with("/queue/waits_for", json!("It conflicts.")));
+        assert_ne!(first, with("/queue", json!(null)));
         assert_ne!(first, with("/open_runs", json!([])));
         assert_ne!(first, with("/revision/seq", json!(2)));
         assert_ne!(first, with("/threads", json!([{"id": 1}])));
