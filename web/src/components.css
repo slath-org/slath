@@ -1861,19 +1861,17 @@ details.diagram-source {
   cursor: pointer;
 }
 /* A chevron after the words says the row opens; it turns when open. */
-.disclosure {
+span.disclosure {
   display: inline-block;
   margin-inline-start: var(--space-1);
   color: var(--text-secondary);
   vertical-align: middle;
-  /* Never wider than its container: wide content scrolls inside. */
-  max-inline-size: 100%;
 }
-.disclosure svg {
+span.disclosure svg {
   display: block;
   transition: transform var(--motion-fast);
 }
-details[open] > summary .disclosure svg {
+details[open] > summary span.disclosure svg {
   transform: rotate(180deg);
 }
 .requirement-fix {

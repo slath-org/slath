@@ -5,11 +5,18 @@
    browser's own marker isn't used. The reply box is the one exception.
    Contracts: /-/design/disclosure. */
 
+details.disclosure {
+  display: inline-block;
+  vertical-align: middle;
+  /* Never wider than its container: wide content scrolls inside. */
+  max-inline-size: 100%;
+}
 details.disclosure > summary {
   display: inline-flex;
   align-items: center;
   gap: var(--gap-inside);
   min-height: var(--target-min);
+  color: var(--text-secondary);
   list-style: none;
   cursor: pointer;
 }
