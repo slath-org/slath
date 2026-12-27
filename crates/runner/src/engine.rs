@@ -140,6 +140,17 @@ pub struct Engine {
     runner: String,
 }
 
+/// How an engine keeps images and containers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    pub root: PathBuf,
+    /// Whether an image can be put into containers. Podman takes no time
+    /// for that, but half a second to copy files. Each container has
+    /// changes of its own, which only one way of storing them can keep
+    /// apart.
+    pub shares_images: bool,
+}
+
 impl Engine {
     /// `runner` is the ID that the server gave this runner.
     pub fn new(kind: Kind, program: PathBuf, runner: &str) -> Result<Self, Error> {
@@ -177,13 +188,19 @@ impl Engine {
         })
     }
 
-    /// Where the engine keeps images and containers.
-    pub fn storage(&self) -> Result<PathBuf, Error> {
+    /// Where and how the engine keeps images and containers.
+    pub fn layout(&self) -> Result<Layout, Error> {
+        // Podman takes a second to answer, so it's asked only once.
         let format = match self.kind {
-            Kind::Podman => "{{.Store.GraphRoot}}",
-            Kind::Docker => "{{.DockerRootDir}}",
+            Kind::Podman => "{{.Store.GraphDriverName}} {{.Store.GraphRoot}}",
+            Kind::Docker => "{{.Driver}} {{.DockerRootDir}}",
         };
-        self.soon(["info", "--format", format]).map(PathBuf::from)
+        let said = self.soon(["info", "--format", format])?;
+        let (driver, root) = said.split_once(' ').unwrap_or(("", &said));
+        Ok(Layout {
+            root: PathBuf::from(root),
+            shares_images: self.kind == Kind::Podman && driver == "overlay",
+        })
     }
 
     /// Makes an image with nothing in it, without asking any registry.
@@ -229,14 +246,9 @@ impl Engine {
     }
 
     /// Prepares what goes into each job's container, once per start of the
-    /// runner. With `is_for_one`, there's only one job, for which an image
-    /// isn't worth the time.
-    pub fn stage(
-        &self,
-        in_directory: &Path,
-        helper: &Path,
-        is_for_one: bool,
-    ) -> Result<Staged, Error> {
+    /// runner. If `shares`, containers get it as an image, which isn't
+    /// worth the time for only one job.
+    pub fn stage(&self, in_directory: &Path, helper: &Path, shares: bool) -> Result<Staged, Error> {
         let directory = in_directory.join(INSIDE.trim_start_matches('/'));
         let mode = std::fs::Permissions::from_mode;
         std::fs::create_dir_all(&directory)?;
@@ -250,12 +262,6 @@ impl Engine {
         std::fs::copy(helper, &new)?;
         std::fs::set_permissions(&new, mode(0o755))?;
         std::fs::rename(new, to)?;
-        // Podman takes half a second to copy into a container, but none to
-        // put an image there. Each container has changes of its own, which
-        // only this way of storing them can keep apart.
-        let shares = self.kind == Kind::Podman
-            && !is_for_one
-            && self.soon(["info", "--format", "{{.Store.GraphDriverName}}"])? == "overlay";
         Ok(Staged {
             directory,
             image: shares.then(|| Arc::new(Mutex::new(self.own_image()))),

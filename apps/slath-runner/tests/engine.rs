@@ -59,6 +59,7 @@ struct Runner {
     program: &'static str,
     directory: TempDir,
     storage: Storage,
+    shares: bool,
 }
 
 impl Drop for Runner {
@@ -84,12 +85,13 @@ impl Runner {
         };
         let engine = Engine::new(kind, PathBuf::from(program), &id).unwrap();
         assert!(!engine.version().unwrap().is_empty());
-        let storage = Storage::new(engine.storage().unwrap());
+        let layout = engine.layout().unwrap();
         Self {
             engine,
             program,
             directory,
-            storage,
+            storage: Storage::new(layout.root),
+            shares: layout.shares_images,
         }
     }
 
@@ -97,7 +99,9 @@ impl Runner {
     fn start(&self, task: &str) -> Job {
         let helper = std::env::var_os("SLATH_RUNNER_BIN").unwrap();
         let helper = PathBuf::from(helper);
-        let files = self.engine.stage(self.directory.path(), &helper, false);
+        let files = self
+            .engine
+            .stage(self.directory.path(), &helper, self.shares);
         let files = files.unwrap();
         self.engine.create_network(task).unwrap();
         self.engine.pull(SHELL, within(120)).unwrap();
@@ -180,7 +184,7 @@ impl Runner {
             },
             files: self
                 .engine
-                .stage(self.directory.path(), &helper, false)
+                .stage(self.directory.path(), &helper, self.shares)
                 .unwrap(),
             image: SHELL.to_owned(),
             storage: self.storage.clone(),

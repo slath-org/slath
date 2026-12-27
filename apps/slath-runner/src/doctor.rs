@@ -289,7 +289,7 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
             "use the released program",
         );
     }
-    let storage = engine.storage().ok()?;
+    let storage = engine.layout().ok()?.root;
     let (free, most) = (space::free(&storage)?, limits.disk_bytes);
     let detail = format!("each job may write up to {:.1} GiB", most as f64 / GIB);
     if free < most.saturating_mul(config.jobs.into()) {

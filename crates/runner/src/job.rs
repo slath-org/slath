@@ -168,7 +168,8 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
     let directory = tempfile::tempdir().map_err(|e| e.to_string())?;
     let id = format!("doctor-{}", std::process::id());
     let engine = &engine.of(&id).map_err(|e| e.to_string())?;
-    let files = engine.stage(directory.path(), helper, false);
+    let layout = engine.layout().map_err(|e| e.to_string())?;
+    let files = engine.stage(directory.path(), helper, layout.shares_images);
     let files = files.map_err(|e| e.to_string())?;
     engine.make_empty_image(IMAGE).map_err(|e| e.to_string())?;
     let task = Task {

@@ -89,11 +89,12 @@ pub fn run(config: &Path) -> Result<(), String> {
 fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way, String> {
     let (engine, version) = find_engine(config, &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
-    let files = engine.stage(&config.state_dir, helper, identity.ephemeral);
-    let storage = engine.storage().map_err(|e| e.to_string())?;
+    let layout = engine.layout().map_err(|e| e.to_string())?;
+    let shares = layout.shares_images && !identity.ephemeral;
+    let files = engine.stage(&config.state_dir, helper, shares);
     Ok(Way::Containers {
         engine,
-        storage: Storage::new(storage),
+        storage: Storage::new(layout.root),
         limits: config.limits(),
         files: files.map_err(|e| format!("{}: {e}", config.state_dir.display()))?,
         image: config
