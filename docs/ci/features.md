@@ -140,7 +140,8 @@ Didn't pass after 6.2 s
 - **Containers** need rootless Podman or Docker. With several jobs at once,
   each gets its share of the memory; `--jobs` says how many (one for each
   4 GiB by default). `--may-change-users` lets package managers such as
-  `apt` and databases change users.
+  `apt` and databases change users, and `--may-build-images` lets jobs
+  [build images](runner-configuration.md#building-images-in-a-job).
 - **Without containers:** `--host` runs the steps on your machine itself.
   They can then do whatever you can, so use it only for workflows that you
   trust.

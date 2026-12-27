@@ -94,6 +94,8 @@ pub struct CiRunnerContainers {
     pub disk_bytes: u64,
     /// Whether package managers and databases can change users.
     pub may_change_users: bool,
+    /// Whether jobs can build images. That includes changing users.
+    pub may_build_images: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -116,6 +118,7 @@ impl From<Containers> for CiRunnerContainers {
             processes: containers.processes,
             disk_bytes: containers.disk_bytes,
             may_change_users: containers.may_change_users,
+            may_build_images: containers.may_build_images,
         }
     }
 }

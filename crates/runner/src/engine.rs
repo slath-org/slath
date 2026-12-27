@@ -78,6 +78,10 @@ pub struct Limits {
     /// there. Package managers do that, and most images of databases when
     /// they start. Without it, a container has no capabilities at all.
     pub may_change_users: bool,
+    /// Lets root in the container make a user namespace with users of its
+    /// own, and change its root directory there. Buildah needs no more than
+    /// that to build an image. See [`Engine::can_give`].
+    pub may_build_images: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -225,6 +229,16 @@ impl Engine {
         })
     }
 
+    /// Whether containers can have what `limits` lets them do, or why not.
+    pub fn can_give(&self, layout: &Layout, limits: &Limits) -> Result<(), String> {
+        if !limits.may_build_images || self.kind == Kind::Podman && layout.is_rootless {
+            return Ok(());
+        }
+        // Docker lets no container make a user namespace. As root, what a
+        // job may do for its images would be a right on the machine.
+        Err("jobs can only build images with Podman without root's rights".to_owned())
+    }
+
     /// Makes an image with nothing in it, without asking any registry.
     pub(crate) fn make_empty_image(&self, image: &str) -> Result<(), Error> {
         self.import(image, &[0; END_OF_ARCHIVE])
@@ -323,7 +337,12 @@ impl Engine {
         let name = name(task);
         let image = whole(&container.image)?;
         let mut arguments = self.create(task, &name, limits)?;
-        let shared = self.shared(files);
+        // What's mounted there is a layer on top of the image's. Buildah puts
+        // one more on the workspace, and the kernel takes only two.
+        let shared = match limits.may_build_images {
+            true => None,
+            false => self.shared(files),
+        };
         if let Some(shared) = &shared {
             let mount = format!("--mount=type=image,source={shared},destination={INSIDE},rw=true");
             arguments.push(mount.into());
@@ -364,7 +383,12 @@ impl Engine {
     ) -> Result<String, Error> {
         let name = service_name(task, service)?;
         let image = whole(&service.image)?;
-        let mut arguments = self.create(task, &name, limits)?;
+        // Only the job itself builds images.
+        let limits = Limits {
+            may_build_images: false,
+            ..limits.clone()
+        };
+        let mut arguments = self.create(task, &name, &limits)?;
         let options = ["--network-alias", &service.name, "--env-file", "/dev/stdin"];
         arguments.extend(options.map(OsString::from));
         // So that a service that prints a lot doesn't fill the disk.
@@ -539,6 +563,10 @@ impl Engine {
         ]);
         if limits.may_change_users {
             let needed = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"];
+            arguments.extend(needed.map(|name| format!("--cap-add={name}")));
+        }
+        if limits.may_build_images {
+            let needed = ["SETFCAP", "SYS_CHROOT"];
             arguments.extend(needed.map(|name| format!("--cap-add={name}")));
         }
         if self.kind == Kind::Podman {
@@ -782,6 +810,7 @@ mod tests {
         processes: 100,
         disk_bytes: 1 << 30,
         may_change_users: false,
+        may_build_images: false,
     };
 
     fn pairs(of: &[(&str, &str)]) -> Pairs {
@@ -832,6 +861,43 @@ mod tests {
             ..LIMITS
         });
         assert!(has(&loose, "--cap-add=SETUID") && !has(&loose, "--privileged"));
+        assert!(!has(&loose, "--cap-add=SETFCAP") && !has(&loose, "--cap-add=SYS_CHROOT"));
+        let builds = arguments(&Limits {
+            may_build_images: true,
+            ..LIMITS
+        });
+        assert!(has(&builds, "--cap-add=SETFCAP") && has(&builds, "--cap-add=SYS_CHROOT"));
+        for refused in [
+            "--privileged",
+            "--device",
+            "--volume",
+            "--security-opt=seccomp",
+        ] {
+            assert!(!has(&builds, refused), "{refused}: {builds:?}");
+        }
+    }
+
+    #[test]
+    fn conf_ci_04_only_rootless_podman_lets_jobs_build_images() {
+        let builds = Limits {
+            may_build_images: true,
+            ..LIMITS
+        };
+        for (kind, is_rootless, is_fine) in [
+            (Kind::Podman, true, true),
+            (Kind::Podman, false, false),
+            (Kind::Docker, true, false),
+            (Kind::Docker, false, false),
+        ] {
+            let layout = Layout {
+                root: PathBuf::from("/"),
+                is_rootless,
+                shares_images: false,
+            };
+            let engine = echo(kind);
+            assert_eq!(engine.can_give(&layout, &builds).is_ok(), is_fine);
+            assert!(engine.can_give(&layout, &LIMITS).is_ok());
+        }
     }
 
     #[test]

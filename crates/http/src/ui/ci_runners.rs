@@ -305,9 +305,10 @@ fn limits(containers: &Containers) -> [(&'static str, String); 5] {
         }),
         ("Each job", format!("{} of disk space", bytes(c.disk_bytes))),
         ("Changing users", {
-            let may = match c.may_change_users {
-                true => "Allowed, so package managers and databases work",
-                false => "Not allowed, so package managers and most databases don't work",
+            let may = match (c.may_build_images, c.may_change_users) {
+                (true, _) => "Allowed, and so is building images",
+                (false, true) => "Allowed, so package managers and databases work",
+                (false, false) => "Not allowed, so package managers and most databases don't work",
             };
             may.to_owned()
         }),
@@ -342,6 +343,7 @@ impl From<Check> for CheckRow {
             "engine.works" => "It has no container engine that works",
             "engine.rootless" => "Its container engine runs as root",
             "engine.container" => "It can't start containers as it should",
+            "engine.images" => "Its container engine can't let jobs build images",
             "disk.low" => "Little disk space is left",
             // A newer runner has more.
             _ => "Something isn't well",

@@ -35,12 +35,17 @@ const SHELL: &str = "docker.io/library/busybox:1.37\
 const DATABASE: &str = "docker.io/valkey/valkey:9-alpine\
     @sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c";
 
+/// A tag that the Buildah project never moves, as the guide advises.
+const BUILDER: &str = "quay.io/buildah/stable:v1.46.1-immutable\
+    @sha256:12132e724a8a5c7e6970c3fced03f3db6c8077d9afa08803df274df4cf3de846";
+
 const LIMITS: Limits = Limits {
     memory_bytes: 512 << 20,
     cpu_millis: 1000,
     processes: 200,
     disk_bytes: 200 << 20,
     may_change_users: false,
+    may_build_images: false,
 };
 
 static GOES_ON: AtomicBool = AtomicBool::new(false);
@@ -72,6 +77,8 @@ struct Job {
     client: Child,
     orders: Option<ChildStdin>,
     answers: BufReader<ChildStdout>,
+    /// What its image sets.
+    env: Vec<(String, String)>,
 }
 
 impl Runner {
@@ -97,6 +104,10 @@ impl Runner {
 
     /// Makes the network and the job's container, and starts it.
     fn start(&self, task: &str) -> Job {
+        self.start_with(task, SHELL, &LIMITS)
+    }
+
+    fn start_with(&self, task: &str, image: &str, limits: &Limits) -> Job {
         let helper = std::env::var_os("SLATH_RUNNER_BIN").unwrap();
         let helper = PathBuf::from(helper);
         let files = self
@@ -104,19 +115,23 @@ impl Runner {
             .stage(self.directory.path(), &helper, self.shares);
         let files = files.unwrap();
         self.engine.create_network(task).unwrap();
-        self.engine.pull(SHELL, within(120)).unwrap();
+        self.engine.pull(image, within(300)).unwrap();
         let container = Container {
-            image: SHELL.to_owned(),
+            image: image.to_owned(),
             env: Vec::new(),
         };
-        let name = self.engine.create_job(task, &container, &LIMITS, &files);
+        let name = self.engine.create_job(task, &container, limits, &files);
         let mut client = self.engine.start_job(&name.unwrap()).unwrap();
         let mut job = Job {
             orders: client.stdin.take(),
             answers: BufReader::new(client.stdout.take().unwrap()),
             client,
+            env: Vec::new(),
         };
-        assert!(matches!(job.answer(), Said::Ready { .. }));
+        let Said::Ready { env } = job.answer() else {
+            panic!("it isn't ready");
+        };
+        job.env = env;
         let entry = |name: &str| Entry {
             path: Bytes(name.as_bytes().to_vec()),
             kind: EntryKind::Directory,
@@ -245,7 +260,7 @@ impl Job {
             id: 1,
             program: "/bin/sh".to_owned(),
             arguments: vec!["-c".to_owned(), script.to_owned()],
-            env: vec![("PATH".to_owned(), "/bin:/usr/bin".to_owned())],
+            env: self.env.clone(),
             directory: "/slath/work".to_owned(),
         });
         let mut lines = Vec::new();
@@ -539,6 +554,54 @@ fn conf_ci_04_podman_isolates_jobs() {
 #[ignore = "needs Docker; run `just test-runner`"]
 fn conf_ci_04_docker_isolates_jobs() {
     is_isolated(Kind::Docker);
+}
+
+/// With seven rights in a container that's as closed as any other.
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn conf_ci_04_podman_lets_jobs_build_images() {
+    let runner = Runner::new(Kind::Podman);
+    let task = format!("b{}", std::process::id());
+    let limits = Limits {
+        may_change_users: true,
+        may_build_images: true,
+        ..LIMITS
+    };
+    let layout = runner.engine.layout().unwrap();
+    runner.engine.can_give(&layout, &limits).unwrap();
+    let mut job = runner.start_with(&task, BUILDER, &limits);
+    let format =
+        "{{.HostConfig.Privileged}} {{len .HostConfig.Devices}} {{.HostConfig.SecurityOpt}}";
+    let settings = runner.says(&["inspect", "--format", format, &format!("slath-{task}")]);
+    assert_eq!(settings, "false 0 [no-new-privileges]");
+    // CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, SYS_CHROOT, SETFCAP.
+    let (lines, _) = job.run("grep CapBnd /proc/self/status | cut -f 2");
+    assert_eq!(lines, ["00000000800400cb"]);
+
+    // A step of the build is another user than the job, so it can't read
+    // what the job has.
+    let (lines, code) = job.run(&format!(
+        "echo topsecret > /key; (KEY=topsecret sleep 100 > /dev/null 2>&1 &)
+        cat > Containerfile <<'END'
+FROM {SHELL}
+RUN adduser -D app && echo built > /made && chown app /made
+RUN ! grep -s topsecret /key /proc/[0-9]*/environ /proc/[0-9]*/root/key
+USER app
+RUN echo by $(whoami) >> /made
+CMD [\"cat\", \"/made\"]
+END
+        export HOME=/slath/home
+        buildah --storage-driver overlay build -t made . > log 2>&1 || {{ tail -n 20 log; exit 1; }}
+        buildah --storage-driver overlay push -q made oci-archive:made.tar && test -s made.tar
+        at=$(buildah --storage-driver overlay from made)
+        buildah --storage-driver overlay run $at cat /made"
+    ));
+    assert_eq!(
+        (lines, code),
+        (vec!["built".to_owned(), "by app".to_owned()], Some(0))
+    );
+    runner.engine.remove(&task).unwrap();
+    assert_eq!(runner.left(&format!("slath-{task}")), "");
 }
 
 #[test]

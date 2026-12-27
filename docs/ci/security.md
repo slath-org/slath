@@ -107,6 +107,14 @@ of the container engine. Memory, processors, processes, disk space, and
 time are limited. When the job ends, its containers, network, and files are
 removed.
 
+The owner of a runner can let jobs
+[install packages](runner-configuration.md#installing-packages-in-a-job) and
+[build images](runner-configuration.md#building-images-in-a-job). They get
+five and seven capabilities for that, which count only inside of the
+container if the engine runs without root's rights. Building images needs
+such an engine. Neither gives a container the engine's socket, a device, or
+new privileges.
+
 All containers share the kernel of their machine. A gap in it, or in the
 container engine, lets a job out. So:
 

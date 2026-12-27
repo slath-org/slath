@@ -278,6 +278,15 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
             "see that the engine works",
         ),
     }
+    if let (Ok(layout), true) = (&layout, limits.may_build_images) {
+        match engine.can_give(layout, &limits) {
+            Ok(()) => found.ok("engine.images", "jobs can build images".to_owned()),
+            Err(why) => {
+                let fix = "use Podman as a user of its own, or remove `container.may_build_images`";
+                found.fail("engine.images", why, fix);
+            }
+        }
+    }
     // Otherwise it needs the shared libraries of each image.
     if cfg!(target_feature = "crt-static") {
         let helper = std::env::current_exe().map_err(|e| e.to_string());

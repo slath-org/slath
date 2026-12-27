@@ -49,6 +49,7 @@ unnoticed.
 | `processes` | How many processes a container can have | 4096 |
 | `disk_mib` | What all containers of a job can write together, in MiB | 20480 |
 | `may_change_users` | Lets programs in a container become another user there | `false` |
+| `may_build_images` | Lets jobs build container images, which includes `may_change_users`; only with rootless Podman | `false` |
 
 ## Installing packages in a job
 
@@ -64,6 +65,56 @@ That gives containers five of the rights that Podman and Docker usually
 give all of them. The log says so if a service ended for the lack of them.
 An image that already has what the job needs works without, and starts
 faster.
+
+## Building images in a job
+
+A job can build a container image without the engine's socket and without a
+privileged container. Allow it on a runner that uses Podman without root's
+rights:
+
+```toml
+[container]
+may_build_images = true
+```
+
+The job itself runs in the image of [Buildah](https://buildah.io), which
+reads the same `Dockerfile` as Docker:
+
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  image:
+    runs-on: linux
+    container: quay.io/buildah/stable:v1.46.1-immutable
+    env:
+      IMAGE: registry.example.org/team/app
+    steps:
+      - uses: actions/checkout@v6
+      - run: buildah --storage-driver overlay build --tag "$IMAGE:$GITHUB_SHA" .
+      - run: |
+          echo "$PASSWORD" | buildah login --username ci --password-stdin registry.example.org
+          buildah --storage-driver overlay push "$IMAGE:$GITHUB_SHA"
+        env:
+          PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+```
+
+- **What the steps of the `Dockerfile` can reach:** the internet and your
+  network, as every job. They run as users that exist only for the build, so
+  they can read neither the files of the job nor the variables of its
+  programs. They do see the command lines, so give a password as above, and
+  only to the step that needs it.
+- **Faster builds:** with `--layers`, `--cache-from "$IMAGE/cache"`, and
+  `--cache-to "$IMAGE/cache"`, your registry keeps the layers. The job then
+  has to sign in before it builds.
+- **For ARM and x86-64:** build on a runner of each kind, and join the two
+  with `buildah manifest`.
+- **To try it on your own machine:** `slath ci run --may-build-images`.
+
+What containers get in addition is two rights inside of their own world of
+users: one to set up the users of the image, and one to change the root
+folder. Services of a job don't get them.
 
 ## How many jobs?
 

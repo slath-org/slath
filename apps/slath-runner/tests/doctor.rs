@@ -140,6 +140,12 @@ fn doctor_looks_at_the_engine() {
     );
     machine.register("container");
     let (checks, all) = machine.examine();
+    // Only if they should.
+    assert!(
+        !checks
+            .iter()
+            .any(|check| check.starts_with("engine.images"))
+    );
     let expected = [
         "limits.memory warn",
         "engine.works ok",

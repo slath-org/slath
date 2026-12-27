@@ -86,6 +86,7 @@ fn containers(
     let shares = layout.shares_images && !identity.ephemeral;
     let files = engine.stage(&config.state_dir, helper, shares);
     let (limits, image) = (config.limits(), config.container.image.clone());
+    engine.can_give(&layout, &limits)?;
     let image = image.unwrap_or_else(|| IMAGE.to_owned());
     let about = Containers {
         engine: engine.kind.to_string(),
@@ -97,6 +98,7 @@ fn containers(
         processes: limits.processes,
         disk_bytes: limits.disk_bytes,
         may_change_users: limits.may_change_users,
+        may_build_images: limits.may_build_images,
     };
     let way = Way::Containers {
         engine,

@@ -51,6 +51,9 @@ pub struct ContainerConfig {
     pub disk_mib: Option<u64>,
     /// Lets package managers and databases change users in a container.
     pub may_change_users: bool,
+    /// Lets jobs build images, which includes changing users. Only with
+    /// rootless Podman.
+    pub may_build_images: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -168,7 +171,8 @@ impl Config {
             cpu_millis: (cpus * 1000.0) as u64,
             processes: container.processes.unwrap_or(4096),
             disk_bytes: container.disk_mib.unwrap_or(20 * 1024).saturating_mul(MIB),
-            may_change_users: container.may_change_users,
+            may_change_users: container.may_change_users || container.may_build_images,
+            may_build_images: container.may_build_images,
         }
     }
 }
@@ -275,7 +279,7 @@ mod tests {
         let config = Config::read(Path::new("/no/such/file")).unwrap();
         assert_eq!(config, read("").unwrap());
         assert_eq!(config.jobs, 1);
-        assert!(!config.limits().may_change_users);
+        assert!(!config.limits().may_change_users && !config.limits().may_build_images);
         assert!(config.limits().memory_bytes > 64 * MIB);
     }
 
@@ -306,8 +310,11 @@ mod tests {
             processes: 99,
             disk_bytes: 100 * MIB,
             may_change_users: true,
+            may_build_images: false,
         };
         assert_eq!(config.limits(), limits);
+        let builds = read("[container]\nmay_build_images = true").unwrap();
+        assert!(builds.limits().may_build_images && builds.limits().may_change_users);
         for bad in [
             "jobs = 0",
             "job = 1",

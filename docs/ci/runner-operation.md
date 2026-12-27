@@ -92,6 +92,7 @@ the details.
 | `limits.disk` | All jobs together can't write more than is free |
 | `engine.works` | Podman or Docker is there and answers |
 | `engine.rootless` | The engine works without root's rights |
+| `engine.images` | If `may_build_images` is on: the engine is rootless Podman |
 | `engine.container` | A container starts, with the settings of a job |
 | `disk.low` | At least 10 GiB are free; below 2 GiB, the runner takes no jobs |
 

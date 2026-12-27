@@ -1400,6 +1400,7 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
         "engine": "Podman", "version": "6.2.0", "is_rootless": true, "image": "debian:13",
         "memory_bytes": 4_294_967_296_u64, "cpu_millis": 2000, "processes": 4096,
         "disk_bytes": 21_474_836_480_u64, "may_change_users": false,
+        "may_build_images": false,
     }});
     runner.call("about", Some(&runner.credential), &about);
     let checks = json!([

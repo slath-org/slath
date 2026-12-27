@@ -56,7 +56,7 @@ pub struct Asked {
     jobs: Option<NonZeroUsize>,
     /// Run the steps on this machine itself, with your rights. Nothing
     /// keeps them from your files.
-    #[arg(long, conflicts_with_all = ["engine", "image", "may_change_users"])]
+    #[arg(long, conflicts_with_all = ["engine", "image", "may_change_users", "may_build_images"])]
     host: bool,
     /// What runs the containers (default: Podman if it's there).
     #[arg(long, value_enum)]
@@ -67,6 +67,10 @@ pub struct Asked {
     /// Let package managers and databases change users in a container.
     #[arg(long)]
     may_change_users: bool,
+    /// Let jobs build images with Buildah, which includes changing users.
+    /// Only with rootless Podman.
+    #[arg(long)]
+    may_build_images: bool,
     #[arg(long, value_enum, default_value_t)]
     output: OutputFormat,
 }
@@ -196,6 +200,7 @@ fn way(asked: &Asked, space: &Space, jobs: usize, show: &mut Show) -> Result<Way
         ca_file: None,
         container: ContainerConfig {
             may_change_users: asked.may_change_users,
+            may_build_images: asked.may_build_images,
             ..ContainerConfig::default()
         },
     };
@@ -205,6 +210,7 @@ fn way(asked: &Asked, space: &Space, jobs: usize, show: &mut Show) -> Result<Way
     });
     let engine = space.engine(engine)?;
     let layout = engine.layout().map_err(|e| e.to_string())?;
+    engine.can_give(&layout, &config.limits())?;
     let helper = helper(&this).unwrap_or_else(|| {
         show.hint = Some(NO_RUNNER);
         this

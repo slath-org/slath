@@ -96,6 +96,7 @@ which only works on GitHub.
 | --- | --- |
 | `runs-on: ubuntu-latest` | A label of your runner, and `container` with an image |
 | `actions/setup-node`, `-python`, `-go`, `-java` | An image that has the tool, or [the action from your server](actions.md#actions-that-set-up-tools) |
+| `docker build`, `docker/build-push-action` | [Buildah](runner-configuration.md#building-images-in-a-job), with the same `Dockerfile` |
 | `cache` of these actions, `Swatinem/rust-cache` | [`actions/cache`](features.md#actionscache) |
 | `pull_request_target`, for example to label merge requests | A [webhook](../user/webhooks.md) or a [bot](../user/bots.md) |
 | `workflow_run` | `needs` in one workflow |

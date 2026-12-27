@@ -65,6 +65,7 @@ fn a_runner_tells_how_it_is_set_up() {
             "processes": 4096,
             "disk_bytes": 21_474_836_480_u64,
             "may_change_users": false,
+            "may_build_images": false,
         },
     }));
     assert_eq!(about.jobs, 4);

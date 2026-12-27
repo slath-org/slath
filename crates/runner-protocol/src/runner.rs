@@ -80,6 +80,8 @@ pub struct Containers {
     /// For all containers of a job together.
     pub disk_bytes: u64,
     pub may_change_users: bool,
+    /// It includes changing users.
+    pub may_build_images: bool,
 }
 
 /// `POST /checks`: what `slath-runner doctor` has found. Details stay on

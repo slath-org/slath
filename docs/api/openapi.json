@@ -19819,7 +19819,8 @@
           "cpu_millis",
           "processes",
           "disk_bytes",
-          "may_change_users"
+          "may_change_users",
+          "may_build_images"
         ],
         "properties": {
           "cpu_millis": {
@@ -19847,6 +19848,10 @@
           "is_rootless": {
             "type": "boolean",
             "description": "Whether the engine works without root's rights on the machine."
+          },
+          "may_build_images": {
+            "type": "boolean",
+            "description": "Whether jobs can build images. That includes changing users."
           },
           "may_change_users": {
             "type": "boolean",

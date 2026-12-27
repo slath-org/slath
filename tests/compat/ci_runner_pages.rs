@@ -119,6 +119,7 @@ fn conf_ci_22_the_page_of_a_runner_says_what_it_does_and_how_it_is_set_up() {
         "engine": "Podman", "version": "6.2.0", "is_rootless": true,
         "image": "debian:13", "memory_bytes": 4_294_967_296_u64, "cpu_millis": 1500,
         "processes": 4096, "disk_bytes": 21_474_836_480_u64, "may_change_users": false,
+        "may_build_images": false,
     }});
     tell("about", &about);
     let checks = json!([
