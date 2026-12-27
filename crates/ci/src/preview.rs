@@ -93,6 +93,34 @@ impl Preview {
     }
 }
 
+/// Stands for a secret whose name a workflow computes.
+pub const ANY_SECRET: &str = "*";
+
+impl Preview {
+    /// The names of the secrets that its jobs read, without the job's own
+    /// token. Those of jobs that the event can't start don't count.
+    #[must_use]
+    pub fn secrets(&self) -> Vec<String> {
+        let mut names = BTreeSet::new();
+        for job in self.result.iter().flatten() {
+            let can_run = match &job.fate {
+                Fate::Runs(_) | Fate::RunsSomehow { .. } | Fate::MayRun { .. } => true,
+                Fate::Skipped {
+                    runs_after_failure, ..
+                } => *runs_after_failure,
+                Fate::Fails(_) => false,
+            };
+            match &job.secrets {
+                _ if !can_run => {}
+                Some(secrets) => names.extend(secrets.iter().cloned()),
+                None => _ = names.insert(ANY_SECRET.to_owned()),
+            }
+        }
+        names.remove("GITHUB_TOKEN");
+        names.into_iter().collect()
+    }
+}
+
 /// What one of the workflows would run that an event starts.
 pub fn of(start: &Start, contexts: &BTreeMap<String, Value>) -> Preview {
     Preview {
@@ -307,6 +335,30 @@ mod tests {
                 "report: report on linux",
             ]
         );
+    }
+
+    #[test]
+    fn conf_ci_12_only_secrets_of_jobs_that_can_start_count() {
+        let job = |settings: &str, value: &str| {
+            let step = format!("{{run: x, env: {{A: '${{{{ {value} }}}}'}}}}");
+            format!("{{{settings} runs-on: x, steps: [{step}]}}\n")
+        };
+        let secrets = |jobs: String| {
+            let files = vec![file("a.yml", &format!("on: push\njobs:\n{jobs}"))];
+            let found = preview(files, &Options::default(), &PUSH, &contexts("{}"));
+            found[0].secrets().join(" ")
+        };
+        let token = job("", "secrets.GITHUB_TOKEN || github.token");
+        let tag = "if: \"startsWith(github.ref, 'refs/tags/')\",";
+        let never = job(tag, "secrets.TAG");
+        let after = job("needs: a, if: failure(),", "secrets.ALARM");
+        let all = format!("  a: {token}  b: {never}");
+        assert_eq!(secrets(all.clone()), "");
+        assert_eq!(secrets(format!("{all}  c: {after}")), "ALARM");
+        let maybe = job("if: vars.X == 'y',", "secrets.MAYBE");
+        assert_eq!(secrets(format!("{all}  c: {maybe}")), "MAYBE");
+        let computed = job("", "secrets[github.ref]");
+        assert_eq!(secrets(format!("{all}  c: {computed}")), ANY_SECRET);
     }
 
     #[test]
