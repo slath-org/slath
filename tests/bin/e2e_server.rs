@@ -1595,6 +1595,75 @@ fn seed_ci_again(server: &TestServer, git: &GitClient) {
     }
 }
 
+/// alice/pipeline with a merge request that changes its workflows in every
+/// way: one has other jobs, one is new, one is gone, and one has an error.
+fn seed_ci_changes(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "pipeline", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "mrs:write"];
+    let token = slath_tests::http::create_token(&mut alice, "pipeline", &scopes);
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let workflows = w.join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(workflows.join(name), text).unwrap();
+    let push = |about: &str, branch: &str| {
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", about]);
+        let url = format!("http://git:{token}@{}/alice/pipeline.git", server.addr);
+        git.ok(w, &["push", "-q", &url, &format!("HEAD:{branch}")]);
+    };
+    let other = "on: {push: {branches: [never]}}\njobs:\n  \
+        mirror: {runs-on: linux, steps: [{run: ./mirror.sh}]}\n";
+    write("mirror.yml", &format!("name: Mirror\n{other}"));
+    write("spelling.yml", other);
+    write(
+        "checks.yml",
+        "name: Checks\non: {push: {branches: [never]}}\njobs:\n  \
+         build:\n    runs-on: linux\n    steps: [{run: cargo build --locked}]\n  \
+         lint:\n    runs-on: linux\n    steps: [{run: cargo clippy}]\n  \
+         test:\n    needs: build\n    runs-on: linux\n    \
+         strategy: {matrix: {toolchain: [stable, beta]}}\n    steps: [{run: cargo test}]\n  \
+         docs:\n    needs: build\n    runs-on: linux\n    steps: [{run: cargo doc}]\n",
+    );
+    push("Check every change", "main");
+    std::fs::remove_file(workflows.join("mirror.yml")).unwrap();
+    write(
+        "spelling.yml",
+        "on: push\njobs:\n  words: {steps: [{run: ./spelling.sh}]}\n",
+    );
+    write(
+        "nightly.yml",
+        "name: Nightly\non: {schedule: [{cron: '0 4 * * *'}]}\njobs:\n  \
+         fuzz: {runs-on: [linux, large], steps: [{run: cargo fuzz}]}\n",
+    );
+    write(
+        "checks.yml",
+        "name: Checks\non:\n  push: {branches: [never]}\n  workflow_dispatch:\njobs:\n  \
+         build:\n    runs-on: linux\n    steps: [{run: cargo build --locked}]\n  \
+         lint:\n    runs-on: linux\n    steps: [{run: cargo clippy --workspace}]\n  \
+         test:\n    needs: build\n    runs-on: [linux, gpu]\n    \
+         strategy: {matrix: {toolchain: [stable, beta, nightly]}}\n    \
+         steps: [{run: cargo test}]\n  \
+         package-for-every-platform:\n    needs: [test, lint]\n    runs-on: linux\n    \
+         steps: [{run: ./package.sh}]\n  \
+         deploy:\n    needs: package-for-every-platform\n    \
+         if: github.ref_name == 'main'\n    runs-on: linux\n    \
+         permissions: {contents: write}\n    \
+         steps: [{run: ./deploy.sh, env: {KEY: '${{ secrets.DEPLOY_KEY }}', \
+         HOST: '${{ vars.DEPLOY_HOST }}'}}]\n",
+    );
+    push("Deploy from CI", "deploy");
+    let body = json!({
+        "title": "Deploy from CI", "source_branch": "deploy", "target_branch": "main",
+    });
+    let path = "/api/v1/repos/alice/pipeline/merge-requests";
+    let r = server.client().api("POST", path, Some(&token), Some(&body));
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
 /// Runs in two repositories of `e2e-org` that go on forever: in `api`, a job
 /// has passed, one has failed, and one runs; in `website`, all wait.
 fn seed_ci_org(server: &TestServer, git: &GitClient) {
@@ -1777,6 +1846,7 @@ fn main() {
     timed("without password", || seed_without_password(&server));
     timed("CI", || seed_ci(&server, &git));
     timed("CI again", || seed_ci_again(&server, &git));
+    timed("changes of CI", || seed_ci_changes(&server, &git));
     timed("CI of an organization", || seed_ci_org(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
