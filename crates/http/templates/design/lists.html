@@ -134,7 +134,7 @@
 {%- call cat::entry("table", "Table of records", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Records compared by column: tokens, keys, sessions, members, users, deliveries. Below 40 rem of page width each row becomes a block: the first cell as its title, the others as labelled lines, the row's actions at its end, so no value or action is off screen.</dd>
-  <dt>Markup</dt><dd><code>div.table-wrap[role=region][tabindex=0][aria-labelledby]</code> &gt; <code>table.table.table-records</code> with a caption; every <code>td</code> carries <code>data-label</code> with its column's name; the actions cell is <code>td.table-actions</code>.</dd>
+  <dt>Markup</dt><dd><code>div.table-wrap[role=region][tabindex=0][aria-labelledby]</code> &gt; <code>table.table.table-records</code> with a caption; every <code>td</code> carries <code>data-label</code> with its column's name; the actions cell is <code>td.table-actions</code>, with several actions in a <code>div.cluster</code>.</dd>
   <dt>Variants</dt><dd>Wide (a table); narrow (stacked blocks). Empty: an empty state instead of the table.</dd>
   <dt>Accessibility</dt><dd>A real table with column headers and a caption; stacked, the column names show as labels and stay in the header for screen readers.</dd>
   <dt>Not for</dt><dd>Things opened by title (list rows); layout.</dd>
@@ -145,7 +145,7 @@
   <caption id="demo-tokens-caption" class="visually-hidden">Your access tokens</caption>
   <thead><tr><th scope="col">Name</th><th scope="col">Token</th><th scope="col">Scopes</th><th scope="col">Last used</th><th scope="col">Expires</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
-    <tr><td data-label="Name">laptop</td><td data-label="Token"><code>slath_pat_JmqO…</code></td><td data-label="Scopes">repo:write</td><td data-label="Last used">2 hours ago</td><td data-label="Expires">in 28 days</td><td class="table-actions"><button type="button" class="button">Revoke<span class="visually-hidden"> laptop</span></button></td></tr>
+    <tr><td data-label="Name">laptop</td><td data-label="Token"><code>slath_pat_JmqO…</code></td><td data-label="Scopes">repo:write</td><td data-label="Last used">2 hours ago</td><td data-label="Expires">in 28 days <span class="text-secondary">(reminder by <code>email</code>)</span></td><td class="table-actions"><button type="button" class="button">Revoke<span class="visually-hidden"> laptop</span></button></td></tr>
     <tr><td data-label="Name">CI deploy</td><td data-label="Token"><code>slath_pat_qVKy…</code></td><td data-label="Scopes">repo:read</td><td data-label="Last used">Never</td><td data-label="Expires">in 89 days</td><td class="table-actions"><button type="button" class="button">Revoke<span class="visually-hidden"> CI deploy</span></button></td></tr>
   </tbody>
 </table>

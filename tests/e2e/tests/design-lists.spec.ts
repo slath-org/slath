@@ -27,6 +27,15 @@ test("conf_design_03_table_of_records_stacks_when_narrow", async ({ page }) => {
     // Column names show as labels.
     const label = await table.locator("td[data-label=Scopes]").first().evaluate((td) => getComputedStyle(td, "::before").content);
     expect(label).toBe('"Scopes"');
+    // A value of several elements stays together beside its label.
+    const cell = table.locator("td[data-label=Expires]").first();
+    const beside = await cell.evaluate((td) => {
+      const value = document.createRange();
+      value.selectNodeContents(td);
+      const from = td.getBoundingClientRect();
+      return Math.min(...[...value.getClientRects()].map((r) => (r.left - from.left) / from.width));
+    });
+    expect(beside).toBeGreaterThan(0.39);
   }
 });
 

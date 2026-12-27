@@ -31,11 +31,13 @@
       <td data-label="Create">{% call m::role_ladder(ctx, r.create_role, r.teams, r.create_words) %}{% endcall %}</td>
       <td data-label="Move or delete">{% call m::role_ladder(ctx, r.change_role, r.teams, r.change_words) %}{% endcall %}</td>
       <td class="table-actions">
-        <a class="button" href="{{ base }}/tags?edit={{ r.id }}#rule-form-heading">Change<span class="visually-hidden"> rule {{ r.pattern }}</span></a>
-        <form method="post" action="{{ base }}/tags/{{ r.id }}/delete" class="inline-form">
-          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-          <button type="submit" class="button">Remove<span class="visually-hidden"> rule {{ r.pattern }}</span></button>
-        </form>
+        <div class="cluster">
+          <a class="button" href="{{ base }}/tags?edit={{ r.id }}#rule-form-heading">Change<span class="visually-hidden"> rule {{ r.pattern }}</span></a>
+          <form method="post" action="{{ base }}/tags/{{ r.id }}/delete" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+            <button type="submit" class="button">Remove<span class="visually-hidden"> rule {{ r.pattern }}</span></button>
+          </form>
+        </div>
       </td>
     </tr>
   {%- endfor %}

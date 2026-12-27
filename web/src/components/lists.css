@@ -31,20 +31,33 @@
   .table-records td,
   .table-records th[scope="row"] {
     overflow-wrap: anywhere;
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--gap-inline);
+    display: flow-root;
     height: auto;
     padding: var(--space-1) 0;
+    padding-inline-start: 40%;
     border: 0;
   }
+  /* The label floats in the padding, so the value beside it stays running
+     text, whatever elements it has. Its percentages count from the other
+     60%: two thirds of them are the padding. */
   .table-records td::before {
     content: attr(data-label);
+    float: inline-start;
+    inline-size: calc(200% / 3 - var(--gap-inline));
+    margin-inline-start: calc(-200% / 3);
     color: var(--text-secondary);
     font-weight: var(--weight-semibold);
   }
+  /* A list or paragraph as the value starts at the label's line. */
+  .table-records td > :first-child {
+    margin-block-start: 0;
+  }
+  .table-records td > :last-child {
+    margin-block-end: 0;
+  }
   .table-records :is(td, th):first-child {
     display: block;
+    padding-inline-start: 0;
     font-size: var(--text-base);
     font-weight: var(--weight-semibold);
     color: var(--text);
@@ -62,6 +75,7 @@
     flex-wrap: wrap;
     gap: var(--gap-inline);
     padding-block-start: var(--gap-inline);
+    padding-inline-start: 0;
   }
   .table-wrap:has(> .table-records) {
     overflow-x: visible;
