@@ -11,6 +11,7 @@ use slath_core::ids::RepoId;
 use crate::args::RefName;
 use crate::durable;
 use crate::error::GitError;
+use crate::object::{ObjectId, ObjectReader, ObjectType};
 use crate::runner::{REFS_LATER, Runner};
 
 /// Per-repository config written at creation. Ref policy lives in the hooks,
@@ -805,8 +806,12 @@ pub async fn is_ancestor(
     }
 }
 
+/// Of more objects than this with the same beginning, none is looked at.
+const MAX_SAME_BEGINNING: usize = 1000;
+
 /// The full ID of the commit an abbreviated (or full) hex ID names, if
-/// exactly one commit matches.
+/// exactly one commit matches. Git isn't asked for `<prefix>^{commit}`,
+/// since it would prefer a branch or tag of that name.
 pub async fn resolve_commit_prefix(
     runner: &Runner,
     git_dir: &Path,
@@ -817,15 +822,26 @@ pub async fn resolve_commit_prefix(
     }
     let out = runner
         .repo(git_dir)
-        .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
-        .arg(format!("{}^{{commit}}", prefix.to_ascii_lowercase()))
-        .output()
+        .arg("rev-parse")
+        .arg(format!("--disambiguate={}", prefix.to_ascii_lowercase()))
+        .run()
         .await?;
-    if !out.status.success() {
+    let ids: Vec<&[u8]> = out.stdout.split(|&b| b == b'\n').collect();
+    let ids: Vec<&[u8]> = ids.into_iter().filter(|id| !id.is_empty()).collect();
+    if ids.is_empty() || ids.len() > MAX_SAME_BEGINNING {
         return Ok(None);
     }
-    let full = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    Ok((full.len() == 40 && full.bytes().all(|b| b.is_ascii_hexdigit())).then_some(full))
+    let mut reader = ObjectReader::open(runner, git_dir).await?;
+    let mut found = None;
+    for id in ids {
+        let id = ObjectId::parse(id).map_err(GitError::Protocol)?;
+        if let Some((ObjectType::Commit, _)) = reader.info(&id).await?
+            && found.replace(id).is_some()
+        {
+            return Ok(None);
+        }
+    }
+    Ok(found.map(|id| id.as_str().to_owned()))
 }
 
 #[cfg(test)]

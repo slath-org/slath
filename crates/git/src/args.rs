@@ -59,6 +59,22 @@ impl RefName {
     pub fn is_reserved(&self) -> bool {
         self.0.starts_with(b"refs/slath/") || self.0.starts_with(b"refs/merge-requests/")
     }
+
+    /// True for a branch or tag whose name, or its part before the first
+    /// `/`, is a full object ID. In a link or command, such a name can't be
+    /// told from the commit with that ID.
+    #[must_use]
+    pub fn looks_like_an_id(&self) -> bool {
+        let short = self
+            .0
+            .strip_prefix(b"refs/heads/")
+            .or_else(|| self.0.strip_prefix(b"refs/tags/"));
+        short
+            .and_then(|short| short.split(|&b| b == b'/').next())
+            .is_some_and(|first| {
+                matches!(first.len(), 40 | 64) && first.iter().all(u8::is_ascii_hexdigit)
+            })
+    }
 }
 
 impl std::fmt::Debug for RefName {

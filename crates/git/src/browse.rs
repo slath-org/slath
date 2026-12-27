@@ -194,8 +194,8 @@ pub struct RefPath {
     pub path: RepoPath,
 }
 
-/// Resolves `<ref>/<path>` by the longest existing branch, then tag, then a
-/// full commit ID. Short names never reach Git: candidates are matched
+/// Resolves `<ref>/<path>` by a full commit ID, then the longest existing
+/// branch, then tag. Short names never reach Git: candidates are matched
 /// against the listed refs first and then resolved as full ref names.
 pub async fn resolve_ref_path(
     runner: &Runner,
@@ -205,6 +205,19 @@ pub async fn resolve_ref_path(
     let segments: Vec<&[u8]> = ref_and_path.split(|&b| b == b'/').collect();
     if segments.is_empty() || segments[0].is_empty() {
         return Ok(None);
+    }
+    // An ID always means its commit: a link by ID mustn't show something
+    // else because somebody gave a branch that name.
+    if let Ok(oid) = ObjectId::parse(segments[0])
+        && let Some(commit) = resolve_commit(runner, git_dir, oid.as_str().as_bytes()).await?
+    {
+        let path = RepoPath::parse(segments[1..].join(&b'/')).map_err(GitError::InvalidArgument)?;
+        return Ok(Some(RefPath {
+            kind: RefKind::Commit,
+            name: oid.as_str().as_bytes().to_vec(),
+            commit,
+            path,
+        }));
     }
     let out = runner
         .repo(git_dir)
@@ -244,17 +257,6 @@ pub async fn resolve_ref_path(
                 path,
             }));
         }
-    }
-    if let Ok(oid) = ObjectId::parse(segments[0])
-        && let Some(commit) = resolve_commit(runner, git_dir, oid.as_str().as_bytes()).await?
-    {
-        let path = RepoPath::parse(segments[1..].join(&b'/')).map_err(GitError::InvalidArgument)?;
-        return Ok(Some(RefPath {
-            kind: RefKind::Commit,
-            name: oid.as_str().as_bytes().to_vec(),
-            commit,
-            path,
-        }));
     }
     Ok(None)
 }

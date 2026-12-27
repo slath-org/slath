@@ -37,6 +37,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can't push them.
 - The Check out menu of a merge request warns when it changes such files, before you open them in an agent or editor.
 - The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
+- New branches and tags can't be named like a full commit ID; existing ones can still be moved and deleted.
 
 ### Fixed
 
@@ -50,6 +51,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - `slath --help` describes `upgrade` again; its description stood at `docs`.
 - Opening a very large file, its blame, or a large diff no longer delays the answers to other people's requests.
 - A push whose checks take longer than 5 seconds, such as the first push of a large repository, is no longer refused.
+- A link, an API request, or a mention with a commit ID always means that commit, also when a branch or tag has the same name.
 - The `Link` header of the API's lists keeps the filters of the request; the next page used to list everything.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.

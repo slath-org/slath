@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use slath_core::ids::{MergeRequestId, RunId};
 use slath_git::args::RefName;
+use slath_git::browse::{RefKind, resolve_ref_path};
 use slath_git::refs::{self, RefUpdateError};
+use slath_git::storage::resolve_commit_prefix;
 use slath_git::{ObjectId, ObjectReader, Runner, RunnerConfig};
 
 struct Fixture {
@@ -330,4 +332,71 @@ async fn list_all_and_create_all_carry_refs_into_both_ref_formats() {
             "{format:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn an_id_means_its_commit_whatever_refs_are_called_like_it() {
+    let f = fixture().await;
+    let wanted = commit(&f, "wanted", None).await;
+    let other = commit(&f, "other", None).await;
+    let set = async |name: String| {
+        let name = RefName::parse(name).unwrap();
+        refs::set(&f.runner, &f.repo, &name, &other).await.unwrap();
+    };
+    let short = &wanted.as_str()[..10];
+    set(format!("refs/heads/{wanted}/file.txt")).await;
+    set(format!("refs/tags/{wanted}")).await;
+    set(format!("refs/heads/{short}")).await;
+
+    for text in [format!("{wanted}"), format!("{wanted}/file.txt")] {
+        let found = resolve_ref_path(&f.runner, &f.repo, text.as_bytes()).await;
+        let found = found.unwrap().unwrap();
+        assert_eq!(
+            (found.kind, found.commit),
+            (RefKind::Commit, wanted.clone())
+        );
+    }
+    // A short one isn't looked up as an ID there, so it's the branch.
+    let found = resolve_ref_path(&f.runner, &f.repo, short.as_bytes()).await;
+    assert_eq!(found.unwrap().unwrap().commit, other);
+
+    // Where a text mentions a commit, it's never the branch.
+    let mentioned = async |id: &str| {
+        let found = resolve_commit_prefix(&f.runner, &f.repo, id).await;
+        found.unwrap()
+    };
+    let full = Some(wanted.as_str().to_owned());
+    assert_eq!(mentioned(short).await, full);
+    assert_eq!(mentioned(&short.to_uppercase()).await, full);
+    assert_eq!(mentioned(wanted.as_str()).await, full);
+    assert_eq!(mentioned("0000000").await, None);
+    let blob = f.runner.repo(&f.repo).args(["rev-parse"]);
+    let blob = blob.arg(format!("{wanted}:file.txt")).run().await.unwrap();
+    let blob = std::str::from_utf8(blob.stdout.trim_ascii_end()).unwrap();
+    assert_eq!(mentioned(&blob[..12]).await, None, "a file isn't a commit");
+}
+
+#[tokio::test]
+async fn a_short_id_that_two_commits_share_names_neither() {
+    let f = fixture().await;
+    // With these times, the IDs are the same in every run.
+    let mut stream = String::new();
+    for n in 0..1000 {
+        stream.push_str(&format!(
+            "commit refs/heads/main\ncommitter T <t@example.org> {n} +0000\ndata 0\n\n"
+        ));
+    }
+    let import = f.runner.repo(&f.repo).args(["fast-import", "--quiet"]);
+    import.stdin(stream.into_bytes()).run().await.unwrap();
+    let all = f.runner.repo(&f.repo).args(["rev-list", "main"]);
+    let all = String::from_utf8(all.run().await.unwrap().stdout).unwrap();
+    let mut ids: Vec<&str> = all.lines().collect();
+    ids.sort_unstable();
+    let pair = ids.windows(2).find(|w| w[0][..4] == w[1][..4]).unwrap();
+    let mentioned = async |id: &str| {
+        let found = resolve_commit_prefix(&f.runner, &f.repo, id).await;
+        found.unwrap()
+    };
+    assert_eq!(mentioned(&pair[0][..4]).await, None);
+    assert_eq!(mentioned(&pair[0][..16]).await.as_deref(), Some(pair[0]));
 }

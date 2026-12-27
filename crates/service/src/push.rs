@@ -492,6 +492,14 @@ impl Services {
                 );
                 continue;
             }
+            // One that's there already can still be moved and deleted.
+            if is_zero(&u.old) && r.looks_like_an_id() {
+                deny(
+                    DenyReason::InvalidRef,
+                    "a branch or tag can't be named like a commit ID",
+                );
+                continue;
+            }
             if archived {
                 deny(DenyReason::Archived, "the repository is archived");
                 continue;

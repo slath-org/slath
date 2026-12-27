@@ -98,6 +98,7 @@ mod path_classes;
 mod people_leaving;
 mod projects;
 mod readiness;
+mod ref_names;
 mod rendered_docs;
 mod reserved_refs;
 mod review_after_landing;
