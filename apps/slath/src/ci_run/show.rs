@@ -122,7 +122,7 @@ impl Show {
     }
 
     pub fn start(&mut self, number: usize, workflow: &str, job: &Started) {
-        let steps: Vec<String> = job.payload.steps.iter().map(|step| step.title()).collect();
+        let steps = &job.step_names;
         let shown = Shown {
             name: self.full_name(workflow, &job.name),
             steps: (0..).zip(steps.iter().cloned()).collect(),

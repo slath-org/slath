@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::container::not_an_image;
-use crate::expr::{Env, Error, Function, Object, Value};
+use crate::expr::{Env, Error, Expr, Function, Object, Value};
 use crate::image::full_name;
 use crate::job::Job;
 use crate::matrix::label;
@@ -94,6 +94,9 @@ pub struct PlannedJob {
     /// The names and images of the services that run. As on GitHub, a
     /// container whose image is computed to nothing is left out.
     pub services: Vec<(String, String)>,
+    /// What each step is called. There's nothing for one without a name, or
+    /// if only the runner can compute it.
+    pub step_names: Vec<Option<String>>,
     /// The contexts `matrix` and `strategy`.
     pub matrix: Value,
     pub strategy: Value,
@@ -103,9 +106,12 @@ pub struct PlannedJob {
 /// it.
 const MAX_GROUP: usize = 400;
 
-/// The most characters in the name of a job. The rest is cut off: a matrix
-/// can have many long values, and the database has an index on it.
+/// The most characters in the name of a job or step. The rest is cut off: a
+/// matrix can have many long values, and the database has an index on it.
 const MAX_NAME: usize = 200;
+
+/// What the runner makes itself, so nobody knows it before a job starts.
+const OF_THE_RUNNER: [&str; 5] = ["env", "job", "runner", "secrets", "steps"];
 
 /// Of the runs or jobs in a group, one runs at a time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -399,6 +405,11 @@ impl JobEnv<'_> {
                 None => None,
             },
             services,
+            step_names: job
+                .steps
+                .iter()
+                .map(|step| self.step_name(step.name.as_ref()?))
+                .collect(),
             matrix: self.matrix.clone(),
             strategy: self.strategy.clone(),
         })
@@ -412,16 +423,26 @@ impl JobEnv<'_> {
             None => (String::new(), true),
         };
         let name = if name.is_empty() { &job.id } else { &name };
-        let mut name = if is_fixed && !suffix.is_empty() {
+        Ok(short(if is_fixed && !suffix.is_empty() {
             format!("{name} ({suffix})")
         } else {
             name.clone()
-        };
-        if let Some((end, _)) = name.char_indices().nth(MAX_NAME) {
-            name.truncate(end);
-            name.push('\u{2026}');
+        }))
+    }
+
+    /// Nothing if it can't be computed here: a name is no reason not to run
+    /// a job.
+    fn step_name(&self, name: &Template) -> Option<String> {
+        let mut is_known = true;
+        for expr in name.expressions() {
+            expr.walk(&mut |part| match part {
+                Expr::Context(of) => is_known &= !OF_THE_RUNNER.contains(&of.as_str()),
+                Expr::Call(Function::HashFiles, _) => is_known = false,
+                _ => {}
+            });
         }
-        Ok(name)
+        let name = is_known.then(|| self.text(name, "name").ok()).flatten()?;
+        (!name.is_empty()).then(|| short(name))
     }
 
     fn group(&self, concurrency: &Concurrency) -> Result<Group, Error> {
@@ -486,6 +507,14 @@ impl JobEnv<'_> {
             }
         }
     }
+}
+
+fn short(mut name: String) -> String {
+    if let Some((end, _)) = name.char_indices().nth(MAX_NAME) {
+        name.truncate(end);
+        name.push('\u{2026}');
+    }
+    name
 }
 
 /// Each job reports under its name, so with the same name one could hide
@@ -704,6 +733,45 @@ mod tests {
         let computed = format!("name: 'T ${{{{ github.ref }}}}', {matrix}");
         assert_eq!(names(&computed), ["T a b", "T a b #2"]);
         assert_eq!(names("runs-on: x, name: \"${{ '' }}\""), ["a"]);
+    }
+
+    #[test]
+    fn steps_are_called_what_their_names_come_to() {
+        let steps = "
+      - name: 'Test ${{ matrix.v }} on ${{ github.ref }}'
+        run: x
+      - name: Lint
+        run: x
+      - run: x
+      - {name: 'As ${{ env.WHO }}', run: x}
+      - {name: \"${{ format('{0}', secrets.KEY) }}\", run: x}
+      - {name: \"${{ hashFiles('x') }}\", run: x}
+      - {name: '${{ fromJSON(matrix.v) }}', run: x}
+      - {name: \"${{ '' }}\", run: x}";
+        let workflow = workflow(&format!(
+            "  a:\n    runs-on: x\n    strategy: {{matrix: {{v: '${{{{ fromJSON(github.v) }}}}'}}}}\n    steps:{steps}\n"
+        ));
+        let state = RunState {
+            contexts: [(
+                "github".to_owned(),
+                value(r#"{"ref": "a\nb", "v": "[\"stable\", \"${{\"]"}"#),
+            )]
+            .into(),
+            ..RunState::default()
+        };
+        let plan = workflow.plan(&workflow.jobs[0], &state, &mut HashSet::new());
+        let Plan::Run { jobs, .. } = plan.unwrap() else {
+            panic!("it's skipped")
+        };
+        let of = |first: &str| {
+            let names = [first, "Lint"].map(|name| Some(name.to_owned()));
+            let mut all = names.to_vec();
+            all.resize(8, None);
+            all
+        };
+        assert_eq!(jobs[0].step_names, of("Test stable on a b"));
+        // What a value looks like isn't computed again.
+        assert_eq!(jobs[1].step_names, of("Test ${{ on a b"));
     }
 
     #[test]

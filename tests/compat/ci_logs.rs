@@ -21,7 +21,7 @@ jobs:
   a:
     runs-on: linux
     steps:
-      - {name: Build it, run: make}
+      - {name: 'Build ${{ github.ref_name }}', run: make}
       - run: |
 
           make test
@@ -63,7 +63,7 @@ fn conf_ci_04_a_log_is_read_whole_in_part_and_as_it_grows() {
         shown.map(|step| step.replace('"', "")).collect()
     };
     let waiting = [
-        "1 Build it waiting",
+        "1 Build main waiting",
         "2 Run make test waiting",
         "3 Run actions/checkout waiting",
     ];
@@ -96,7 +96,7 @@ fn conf_ci_04_a_log_is_read_whole_in_part_and_as_it_grows() {
     let now = run();
     assert_eq!(
         states(&now)[..2],
-        ["1 Build it success", "2 Run make test running"]
+        ["1 Build main success", "2 Run make test running"]
     );
     let size = now["log_bytes"].as_u64().unwrap();
     assert_eq!(size, text.len() as u64);
@@ -128,7 +128,7 @@ fn conf_ci_04_a_log_is_read_whole_in_part_and_as_it_grows() {
     // The end of the step that failed, as an agent asks for it.
     let ended = run();
     let expected = [
-        "1 Build it success",
+        "1 Build main success",
         "2 Run make test failure",
         "3 Run actions/checkout skipped",
     ];

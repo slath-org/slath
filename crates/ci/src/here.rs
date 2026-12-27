@@ -62,6 +62,7 @@ pub struct Started {
     pub labels: Vec<String>,
     pub timeout_minutes: Option<u32>,
     pub payload: Payload,
+    pub step_names: Vec<String>,
     /// What its steps can read.
     pub contexts: BTreeMap<String, Value>,
 }
@@ -175,6 +176,7 @@ impl Run {
                     labels: queued.planned.labels.clone(),
                     timeout_minutes: queued.planned.timeout_minutes,
                     payload: queued.payload.clone(),
+                    step_names: queued.step_names.clone(),
                     contexts: contexts(&self.progress.state, of_file, queued),
                 };
                 member.state = State::Running;

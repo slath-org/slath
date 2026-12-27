@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use slath_runner_protocol::Job as Payload;
+use slath_runner_protocol::{Job as Payload, Step};
 use slath_workflow::Workflow;
 use slath_workflow::expr::{Error, Object};
 use slath_workflow::job::{Job, MAX_JOBS};
@@ -26,6 +26,9 @@ pub struct Progress {
     /// The names of their statuses.
     pub contexts: HashSet<String>,
 }
+
+/// The most characters of a step's name that the page shows.
+const MAX_STEP_NAME: usize = 200;
 
 /// How long a job may take that doesn't say so itself, as on GitHub.
 pub const TIMEOUT_MINUTES: u32 = 360;
@@ -72,6 +75,8 @@ pub struct QueuedJob {
     /// The name of its status.
     pub context: String,
     pub planned: PlannedJob,
+    /// What the log and the page call its steps, each on one line.
+    pub step_names: Vec<String>,
     /// What its token may do.
     pub permissions: Permissions,
     /// What its runner gets, without the token and secrets.
@@ -150,11 +155,15 @@ impl Progress {
             return Err(Error::evaluation(message));
         }
         self.names = names;
-        let jobs = planned.into_iter().map(|planned| QueuedJob {
-            context: job_context(name, &planned.name, &mut self.contexts),
-            permissions: job.permissions.or(workflow.permissions).unwrap_or_default(),
-            payload: Payload::new(workflow, job, &planned),
-            planned,
+        let jobs = planned.into_iter().map(|planned| {
+            let payload = Payload::new(workflow, job, &planned);
+            QueuedJob {
+                context: job_context(name, &planned.name, &mut self.contexts),
+                permissions: job.permissions.or(workflow.permissions).unwrap_or_default(),
+                step_names: step_names(&planned, &payload),
+                payload,
+                planned,
+            }
         });
         Ok(Next::Queue {
             jobs: jobs.collect(),
@@ -191,8 +200,20 @@ impl Progress {
     }
 }
 
+/// A step without a name that can be told is called what it runs. The first
+/// line of a script can be long.
+fn step_names(planned: &PlannedJob, payload: &Payload) -> Vec<String> {
+    let steps = planned.step_names.iter().zip(&payload.steps);
+    let name = |(name, step): (&Option<String>, &Step)| {
+        name.clone().unwrap_or_else(|| {
+            let title = step.title().replace(char::is_control, " ");
+            title.chars().take(MAX_STEP_NAME).collect()
+        })
+    };
+    steps.map(name).collect()
+}
+
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use slath_workflow::{Options, parse};
 
