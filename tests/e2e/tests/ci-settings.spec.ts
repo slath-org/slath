@@ -129,7 +129,10 @@ test("conf_ci_03_a_secret_is_set_and_never_shown", async ({ page }, info) => {
   const row = page.locator(".item-row", { hasText: name });
   await expect(row).toBeVisible();
   await expect(page.getByText("correct horse")).toHaveCount(0);
-  await tapOrClick(page, page.getByRole("button", { name: `Delete ${name}`, exact: true }));
+  // Nobody can look it up again, so one tap doesn't delete it.
+  await tapOrClick(page, row.locator("summary", { hasText: `Delete ${name}` }));
+  await expectAccessible(page);
+  await tapOrClick(page, row.getByRole("button", { name: "Delete for good" }));
   await expectConfirmed(page);
   await expect(row).toHaveCount(0);
 });
