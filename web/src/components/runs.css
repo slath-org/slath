@@ -192,6 +192,38 @@
   font-size: var(--text-xs);
 }
 
+/* What happens one after the other: a bar in parts, each above its words. */
+.steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--border-width-strong);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps > li {
+  padding-block-start: var(--space-2);
+  padding-inline-end: var(--space-2);
+  border-block-start: 6px solid var(--control-border);
+/* Words that take two lines keep their icon at the first. */
+.steps .status-line {
+  align-items: flex-start;
+}
+.steps .status-line > svg {
+  margin-block-start: var(--space-1);
+}
+}
+.steps > .tone-done {
+  border-color: var(--success);
+}
+.steps > .tone-waiting {
+  border-color: var(--info);
+}
+.steps > .tone-blocking {
+  border-color: var(--error);
+}
+
 /* When a runner worked on its jobs; those at the same time are in lanes. */
 .lanes > svg {
   display: block;

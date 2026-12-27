@@ -36,16 +36,26 @@
 {%- endif %}
 {%- if let Some(new) = v.new_runner.as_ref() %}
 <div class="frame">
-  <h3 class="frame-title">Register the runner</h3>
-  <p>Run this on its machine. The command works once, until {% call c::time(new.expires, true) %}{% endcall %}, and is only shown now.</p>
-  {%- call m::commands(ctx, "register-runner", "Command to register a runner", new.command, "Copy command") %}{% endcall %}
-  <p class="text-secondary">Then start it with <code>slath-runner run</code>. If it doesn't show up here, <code>slath-runner doctor</code> says why.</p>
+  <h3 class="frame-title">Set up the runner</h3>
+  {%- if let Some(command) = new.command.as_ref() %}
+  <p>Run this on its machine, where <code>slath-runner</code> is installed. It registers the runner, checks the machine, and takes jobs as long as it runs.</p>
+  {%- call m::commands(ctx, "register-runner", "Commands that set up the runner", command, "Copy commands") %}{% endcall %}
+  {%- endif %}
+  {%- if let Some(until) = new.expires.as_ref() %}
+  <p class="text-secondary">{% if new.command.is_some() %}The token in it works once, until {% call c::time(until, true) %}{% endcall %}, and is only shown now.{% else %}The commands work until {% call c::time(until, true) %}{% endcall %}. They were only shown once.{% endif %}</p>
+  {%- endif %}
+  {%- let steps = new.steps %}
+  {% include "ci/setup_steps.html" %}
+</div>
+{%- else if v.runners.is_empty() %}
+<div class="frame">
+<h3 class="frame-title">Set up a runner</h3>
+{% include "ci/new_runner.html" %}
 </div>
 {%- else %}
-<form method="post" action="{{ v.base }}/runners">
-  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  <button type="submit" class="button">Add<span class="visually-hidden"> a runner</span></button>
-</form>
+{%- call d::disclosure(ctx, "Add a runner") %}
+{% include "ci/new_runner.html" %}
+{%- endcall %}
 {%- endif %}
 </div>
 </section>

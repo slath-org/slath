@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The settings of CI. The e2e server registers the runner "build-1" for
-// alice/ci. Each project uses names of its own and deletes what it sets.
+// alice/ci and alice/again. Each project uses names of its own and deletes
+// what it sets.
 import { expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test, USERS } from "../fixtures";
 import { openPage } from "./pages";
 
@@ -29,19 +30,65 @@ test("conf_ci_22_the_page_of_a_runner_says_what_it_does", async ({ page }) => {
   await expect(page).toHaveURL(/\/alice\/ci\/runs\/\d+\/jobs\//);
 });
 
-test("conf_ci_03_a_runner_is_set_up_with_one_command", async ({ page }) => {
+test("conf_ci_22_a_runner_is_set_up_and_tested_on_the_page", async ({ page, request }, info) => {
+  /** Says something as the runner that is set up here. */
+  const say = async (path: string, data: object, credential = "") => {
+    const headers = { "slath-runner-protocol": "1", ...(credential && { authorization: `Bearer ${credential}` }) };
+    const answer = await request.post(`/api/runner/v1/${path}`, { data, headers });
+    expect(answer.status(), await answer.text()).toBe(200);
+    return answer.json();
+  };
+  const name = `e2e-${info.project.name}`;
   await signIn(page, USERS.alice);
-  await page.goto("/alice/ci/settings/ci");
-  await tapOrClick(page, page.getByRole("button", { name: "Add a runner" }));
-  const command = page.getByRole("region", { name: "Command to register a runner" });
-  await expect(command).toContainText(/slath-runner register http\S+ --token slath_reg_/);
-  await expect(page.getByRole("button", { name: "Copy command" })).toBeVisible();
+  await page.goto("/alice/again/settings/ci");
+  await tapOrClick(page, page.getByText("Add a runner"));
+  await expect(page.getByRole("radio", { name: "In containers" })).toBeChecked();
+  await tapOrClick(page, page.getByRole("radio", { name: "Directly on the machine" }));
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("button", { name: "Show commands" }));
+  const commands = page.getByRole("region", { name: "Commands that set up the runner" });
+  await expect(commands).toContainText(/slath-runner register http\S+ --token slath_reg_\w+ --host &&/);
+  await expect(page.getByRole("button", { name: "Copy commands" })).toBeVisible();
+  const steps = page.locator(".steps > li");
+  await expect(steps).toHaveClass(["tone-waiting", "tone-unknown", "tone-unknown"]);
   await expectAccessible(page);
 
-  // It's shown only once.
-  await page.goto("/alice/ci/settings/ci");
-  await expect(page.getByRole("button", { name: "Add a runner" })).toBeVisible();
-  await expect(command).toHaveCount(0);
+  // The page follows what happens on the machine.
+  const token = /slath_reg_\w+/.exec(await commands.innerText())?.[0];
+  const machine = { name, version: "0.5.0", os: "linux", arch: "x86_64", labels: ["e2e"], mode: "host" };
+  const { credential } = await say("register", { ...machine, token });
+  await expect(steps).toHaveClass(["tone-done", "tone-waiting", "tone-unknown"]);
+  await say("checks", { checks: [{ code: "git.works", status: "fail" }] }, credential);
+  await expect(page.getByText("Git doesn't work")).toBeVisible();
+  await expect(steps).toHaveClass(["tone-done", "tone-blocking", "tone-unknown"]);
+  await expectAccessible(page);
+  await say("checks", { checks: [{ code: "git.works", status: "ok" }] }, credential);
+  await expect(steps).toHaveClass(["tone-done", "tone-done", "tone-waiting"]);
+  await say("about", { version: "0.5.0", jobs: 1, containers: null }, credential);
+  await expect(steps).toHaveClass(["tone-done", "tone-done", "tone-done"]);
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByRole("button", { name: "Run a test job" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  const test = page.locator("#runner-test");
+  await expect(test).toContainText("Waiting for a runner");
+  const { task } = await say("tasks/next", { version: "0.5.0", free: 1 }, credential);
+  const took = { started_ms: 5, took_ms: 20, outcome: "success" };
+  const rows = [{ at_ms: 9, step: 1, text: "Slath can run jobs here." }];
+  const finished = [0, 1].map((step) => ({ step, state: { finished: took } }));
+  const end = { result: "success", message: null };
+  await say(`tasks/${task.id}/report`, { from: 0, rows, steps: finished, end }, credential);
+  await expect(test).toContainText("Succeeded");
+  await expect(page.getByRole("region", { name: "Output of the test job" })).toHaveText("Slath can run jobs here.");
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByRole("button", { name: `Delete the runner ${name}` }));
+  await expectConfirmed(page);
+  await expect(page.getByRole("link", { name })).toHaveCount(0);
+  // The commands were shown only once.
+  await tapOrClick(page, page.getByText("Add a runner"));
+  await expect(page.getByRole("button", { name: "Show commands" })).toBeVisible();
+  await expect(commands).toHaveCount(0);
 });
 
 test("conf_ci_03_a_secret_is_set_and_never_shown", async ({ page }, info) => {

@@ -1,0 +1,35 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{#- How far the setup of a runner is, as a line of steps. Until the runner is
+    connected, this part asks for itself again. -#}
+<div id="runner-setup" class="stack"
+  {%- if !steps.is_over %} hx-get="{{ steps.page }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+{%- if steps.is_over && steps.runner.is_none() %}
+<p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>The command doesn’t work anymore. Add the runner again to get a new one.</span></p>
+{%- else %}
+<div role="status">
+<ol class="steps">
+{%- for step in steps.steps %}
+  <li class="tone-{{ step.0 }}">{% call m::status_text(ctx, step.0, step.1) %}{% endcall %}</li>
+{%- endfor %}
+</ol>
+</div>
+{%- for problem in steps.problems %}
+<p>{% call m::status_text(ctx, problem.tone, problem.words) %}{% endcall %} <code>{{ problem.code }}</code></p>
+{%- endfor %}
+{%- if !steps.problems.is_empty() %}
+<p class="text-secondary">The output of the command says what to do. After that, continue with <code>slath-runner doctor && slath-runner run</code>.</p>
+{%- endif %}
+{%- if let Some(runner) = steps.runner.as_ref() %}
+<div class="cluster">
+  {%- if runner.2 %}
+  <form method="post" action="{{ runner.0 }}"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" name="do" value="test" class="button button-primary">Run a test job</button></form>
+  {%- endif %}
+  <a href="{{ runner.0 }}"><bdi>{{ runner.1 }}</bdi></a>
+</div>
+{%- endif %}
+{%- if !steps.is_over %}
+<noscript><p class="text-secondary"><a href="{{ steps.page }}">Look again</a></p></noscript>
+{%- endif %}
+{%- endif %}
+</div>

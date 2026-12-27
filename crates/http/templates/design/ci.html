@@ -154,6 +154,23 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("steps", "Steps", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>How far something is that happens in a fixed order, such as the setup of a runner.</dd>
+  <dt>Markup</dt><dd>An <code>ol.steps</code> whose items have the tone of their state and hold <code>m::status_text</code> with two or three words. Three or four steps fit on a phone.</dd>
+  <dt>Variants</dt><dd>Done, waiting (it’s its turn), blocking, unknown (not its turn yet).</dd>
+  <dt>Accessibility</dt><dd>The icon’s name and the words say each state; the bar only adds to them. An element with <code>role="status"</code> around it reads out changes.</dd>
+  <dt>Not for</dt><dd>The jobs of a run (job graph); the pages of a form.</dd>
+</dl>
+{%- call cat::example("The machine is being checked.") %}
+<ol class="steps">
+  <li class="tone-done">{% call m::status_text(ctx, "done", "Registered") %}{% endcall %}</li>
+  <li class="tone-waiting">{% call m::status_text(ctx, "waiting", "Machine checked") %}{% endcall %}</li>
+  <li class="tone-unknown">{% call m::status_text(ctx, "unknown", "Connected") %}{% endcall %}</li>
+</ol>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("lanes", "Lanes", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>When a runner worked on its last jobs, how they ended, and how much it was idle.</dd>

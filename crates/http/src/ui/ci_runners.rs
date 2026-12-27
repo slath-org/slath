@@ -9,8 +9,9 @@ use slath_runner_protocol::report::{Outcome, StepState};
 use slath_runner_protocol::{Check, CheckStatus, Containers};
 use slath_service::runner_about;
 use slath_service::runner_health::{Health, RunnerJob, Stuck, Waits, Why};
-use slath_service::runner_tests;
+use slath_service::runner_tests::{self, Setup};
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use super::Time;
 use super::ci_artifacts::size;
@@ -435,6 +436,76 @@ impl TimeLine {
     }
 }
 
+/// A runner that somebody is setting up.
+pub(super) struct NewRunner {
+    /// What sets it up, shown once.
+    pub command: Option<String>,
+    /// Missing if the token can't be used anymore.
+    pub expires: Option<Time>,
+    pub steps: SetupSteps,
+}
+
+/// How far the setup of a runner is: it's registered, its machine is
+/// checked, and it's connected.
+pub(super) struct SetupSteps {
+    /// Where to ask again.
+    pub page: String,
+    /// Each with its tone.
+    pub steps: [(&'static str, &'static str); 3],
+    pub problems: Vec<CheckRow>,
+    /// Its page, name, and whether it can get a test job.
+    pub runner: Option<(String, String, bool)>,
+    /// Nothing more will happen.
+    pub is_over: bool,
+}
+
+impl SetupSteps {
+    /// `found` is missing for a new token.
+    pub fn new(base: &str, registration: Uuid, found: Option<&Setup>) -> Self {
+        let page = format!("{base}/runners/setup/{registration}");
+        let (next, later) = ("waiting", "unknown");
+        let words = ["Registered", "Machine checked", "Connected"];
+        let steps = |tones: [&'static str; 3]| [0, 1, 2].map(|n| (tones[n], words[n]));
+        let runner = match found {
+            Some(Setup::Registered(runner)) => runner,
+            _ => {
+                return Self {
+                    page,
+                    steps: steps([next, later, later]),
+                    problems: Vec::new(),
+                    runner: None,
+                    is_over: matches!(found, Some(Setup::Gone)),
+                };
+            }
+        };
+        let is_connected = runner.about.is_some();
+        let checks = runner_about::checks(runner).into_iter();
+        let problems = checks.filter(|check| check.status == CheckStatus::Fail);
+        let problems: Vec<CheckRow> = problems.map(Into::into).collect();
+        let checked = match (runner.checked_at.is_some(), is_connected) {
+            _ if !problems.is_empty() => "blocking",
+            (true, _) => "done",
+            // It was started without a check.
+            (false, true) => later,
+            (false, false) => next,
+        };
+        let connected = match (is_connected, checked) {
+            (true, _) => "done",
+            (false, "done") => next,
+            _ => later,
+        };
+        let r = &runner.runner;
+        let own = format!("{base}/runners/{}", r.id);
+        Self {
+            page,
+            steps: steps(["done", checked, connected]),
+            problems,
+            runner: Some((own, r.name.clone(), is_connected && !r.is_ephemeral)),
+            is_over: is_connected,
+        }
+    }
+}
+
 /// The last test job of a runner.
 pub(super) struct TestView {
     /// The runner's page.
@@ -494,7 +565,6 @@ fn step_view(state: StepState) -> StateView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use uuid::Uuid;
 
     #[test]
     fn jobs_side_by_side_get_lanes() {

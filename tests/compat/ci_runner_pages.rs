@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What the pages say about runners: whether there are enough, which jobs
-//! can't get any, what one has worked on, and its test job.
+//! can't get any, what one has worked on, and how one is set up.
 
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use slath_tests::http::{Client, submit};
-use slath_tests::server::{GitClient, PASSWORD};
+use slath_tests::server::{GitClient, PASSWORD, runner_bin};
 
 use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
@@ -233,4 +234,109 @@ fn conf_ci_22_a_test_job_needs_no_repository_and_opens_nothing() {
     let mut bob = w.s.login("bob", PASSWORD);
     let r = submit(&mut bob, "/-/settings/profile", &path, &[("do", "test")]);
     assert_eq!(r.status, 404);
+}
+
+/// Runs what the page shows as a person would, with only the page to see
+/// how far it is, until a test job has finished.
+fn set_up(mode: &str, settings: &str) {
+    let w = World::start_with("[ci]\nenabled = true\n");
+    let machine = tempfile::tempdir().unwrap();
+    let state = machine.path().join("state");
+    let config = machine.path().join("config.toml");
+    std::fs::write(&config, format!("state_dir = {state:?}\n{settings}")).unwrap();
+    let mut alice = w.s.login("alice", PASSWORD);
+    let r = submit(
+        &mut alice,
+        PAGE,
+        &format!("{PAGE}/runners"),
+        &[("mode", mode)],
+    );
+    assert_eq!(r.status, 200, "{}", r.body);
+    let (_, command) = r.body.split_once("<code id=\"register-runner\">").unwrap();
+    let command = words_of(command.split_once("</code>").unwrap().0).replace("&amp;", "&");
+    let (_, steps) = r.body.split_once("id=\"runner-setup\"").unwrap();
+    let (_, steps) = steps.split_once("hx-get=\"").unwrap();
+    let steps = steps.split_once('"').unwrap().0.to_owned();
+
+    // The program that the machine has is this one, with a configuration
+    // that isn't the machine's own.
+    let program = machine.path().join("slath-runner");
+    let script = format!(
+        "#!/bin/sh\nexec '{}' --config '{}' \"$@\"\n",
+        runner_bin().display(),
+        config.display()
+    );
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(
+        &program,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let log = std::fs::File::create(machine.path().join("log")).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let mut shell = Command::new("setsid")
+        .args(["sh", "-c", &command])
+        .env("PATH", format!("{}:{path}", machine.path().display()))
+        .env_remove("GITHUB_ACTIONS")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .unwrap();
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let part = [("HX-Request", "true"), ("HX-Request-Type", "partial")];
+        let mut until = |path: &str, is_there: &dyn Fn(&str) -> bool| {
+            let start = Instant::now();
+            loop {
+                let r = alice.get_with(path, &part);
+                assert_eq!(r.status, 200, "{}", r.body);
+                if is_there(&r.body) {
+                    return r.body;
+                }
+                let said = || std::fs::read_to_string(machine.path().join("log")).unwrap();
+                let waited = start.elapsed();
+                assert!(waited < Duration::from_secs(120), "{}\n{}", r.body, said());
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        };
+        let shown = until(&steps, &|part| part.contains("Run a test job"));
+        assert_eq!(shown.matches("Done: ").count(), 3, "{shown}");
+        let (_, own) = shown.split_once("action=\"").unwrap();
+        let own = own.split_once('"').unwrap().0;
+        let r = submit(
+            &mut w.s.login("alice", PASSWORD),
+            own,
+            own,
+            &[("do", "test")],
+        );
+        assert_eq!(r.status, 303, "{}", r.body);
+        let shown = until(own, &|part| !part.contains("every 2s"));
+        let shown = words_of(&shown);
+        for part in ["Succeeded", "Slath can run jobs here.", "Linux"] {
+            assert!(shown.contains(part), "{part}: {shown}");
+        }
+    }));
+    // The shell has become the leader of a group of its own.
+    let group = format!("-{}", shell.id());
+    let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+    let _ = shell.wait();
+    assert!(state.exists());
+    if let Err(why) = done {
+        std::panic::resume_unwind(why);
+    }
+}
+
+#[test]
+fn conf_ci_22_the_commands_and_the_page_lead_to_a_test_job() {
+    set_up("host", "");
+}
+
+#[test]
+#[ignore = "needs a container engine: just test-runner"]
+fn conf_ci_22_the_commands_and_the_page_lead_to_a_test_job_in_a_container() {
+    let engine = std::env::var("SLATH_ENGINE").unwrap_or_else(|_| "podman".to_owned());
+    set_up(
+        "container",
+        &format!("[container]\nengine = \"{engine}\"\nimage = \"busybox:1.37\"\n"),
+    );
 }

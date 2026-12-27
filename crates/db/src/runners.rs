@@ -106,6 +106,43 @@ pub async fn take_registration(
     Ok(taken.fetch_optional(exec).await?)
 }
 
+/// Until when a registration token of the scope can be used, if nothing has
+/// used it.
+pub async fn registration_until(
+    exec: impl PgExecutor<'_>,
+    scope: Scope,
+    id: Uuid,
+) -> Result<Option<OffsetDateTime>, DbError> {
+    let (repo, org) = scope.ids();
+    let until = sqlx::query_scalar!(
+        "SELECT expires_at FROM runner_registrations
+         WHERE id = $1 AND repo_id IS NOT DISTINCT FROM $2 AND org_id IS NOT DISTINCT FROM $3
+             AND expires_at > now()",
+        id,
+        repo,
+        org
+    );
+    Ok(until.fetch_optional(exec).await?)
+}
+
+/// The runner of the scope that has used this registration token.
+pub async fn registered(
+    exec: impl PgExecutor<'_>,
+    scope: Scope,
+    registration: Uuid,
+) -> Result<Option<RunnerId>, DbError> {
+    let (repo, org) = scope.ids();
+    let id = sqlx::query_scalar!(
+        "SELECT id FROM runners
+         WHERE registration_id = $1 AND repo_id IS NOT DISTINCT FROM $2
+             AND org_id IS NOT DISTINCT FROM $3",
+        registration,
+        repo,
+        org
+    );
+    Ok(id.fetch_optional(exec).await?.map(RunnerId::from_uuid))
+}
+
 #[derive(Debug, Clone)]
 pub struct Runner {
     pub id: RunnerId,

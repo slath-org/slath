@@ -47,8 +47,9 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
     let mut alice = w.s.login("alice", PASSWORD);
     assert!(get(&mut alice, PAGE).contains("No runners of its own."));
     let add = |alice: &mut Client, mode: &str| -> String {
-        let r = submit(alice, PAGE, &format!("{PAGE}/runners"), &[]);
+        let r = submit(alice, PAGE, &format!("{PAGE}/runners"), &[("mode", mode)]);
         assert!(r.body.contains("slath-runner"), "{}", r.body);
+        assert_eq!(r.body.contains(" --host"), mode == "host", "{}", r.body);
         let mut request = runner(&token(&r));
         (request["name"], request["mode"]) = (json!(format!("<{mode}>")), json!(mode));
         let r = call(&w.s, "/api/runner/v1/register", None, &request);
@@ -57,6 +58,19 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
     };
     let credential = add(&mut alice, "container");
     add(&mut alice, "host");
+    // A machine for one job can't wait for somebody to allow it.
+    let r = submit(
+        &mut alice,
+        PAGE,
+        &format!("{PAGE}/runners"),
+        &[("mode", "container"), ("external", "on")],
+    );
+    let mut request = runner(&token(&r));
+    request["name"] = json!("outside");
+    let r = call(&w.s, "/api/runner/v1/register", None, &request);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let accepting = "SELECT string_agg(name, ' ') FROM runners WHERE accepts_external";
+    assert_eq!(w.s.db.query_one(accepting), "outside");
     let page = get(&mut alice, PAGE);
     for part in [
         "&#60;container&#62;",

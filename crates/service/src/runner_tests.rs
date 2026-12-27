@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! A test job for a runner, which needs neither a repository nor a workflow
-//! file.
+//! Setting up a runner on one page: finding the runner that used a token,
+//! and a test job that needs neither a repository nor a workflow file.
 
 use std::collections::BTreeMap;
 
@@ -10,9 +10,10 @@ use slath_core::authz::Subject;
 use slath_core::ids::RunnerId;
 pub use slath_db::runner_tests::Test;
 use slath_db::runner_tests::{self as db, News};
-use slath_db::runners::Runner;
+use slath_db::runners::{Listed, Runner};
 use slath_runner_protocol::report::{Answer, Progress, Refused, Report, Row, StepState, Then};
 use slath_runner_protocol::{Action, Job, Limits, Secret, Shell, Step, Task, Trust};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Services;
@@ -34,7 +35,32 @@ const STEPS: [(&str, &str); 2] = [
     ("Read it in the next step", "cat hello.txt\nuname -srm"),
 ];
 
+/// How far somebody is with setting up a runner.
+#[derive(Debug)]
+pub enum Setup {
+    /// Nothing has used the token yet, and it's valid until then.
+    Waiting(OffsetDateTime),
+    Registered(Box<Listed>),
+    /// The token has expired, or the runner was deleted.
+    Gone,
+}
+
 impl Services {
+    pub async fn runner_setup(
+        &self,
+        by: &Subject,
+        of: RunnerScope<'_>,
+        registration: Uuid,
+    ) -> Result<Setup> {
+        let scope = self.managed_runners(by, of).await?;
+        if let Some(id) = slath_db::runners::registered(&self.pool, scope, registration).await? {
+            let runner = self.one_runner(scope, id).await?;
+            return Ok(Setup::Registered(Box::new(runner)));
+        }
+        let until = slath_db::runners::registration_until(&self.pool, scope, registration).await?;
+        Ok(until.map_or(Setup::Gone, Setup::Waiting))
+    }
+
     /// Queues a test job for exactly this runner. One that still waits or
     /// runs stays as it is.
     pub async fn test_runner(&self, by: &Subject, of: RunnerScope<'_>, id: RunnerId) -> Result<()> {

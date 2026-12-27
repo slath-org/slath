@@ -23,11 +23,11 @@ use slath_db::orgs::NamespaceKind;
 use slath_service::ci_files::Stored;
 use slath_service::ci_values::{SecretChange, ValueOwner};
 use slath_service::repos::RepoAccess;
-use slath_service::runners::{Registration, RunnerScope};
+use slath_service::runners::RunnerScope;
 use slath_service::{FieldError, ServiceError};
 
 use super::ci_artifacts::size;
-use super::ci_runners::{RunnerRow, StuckRow, WaitGraph};
+use super::ci_runners::{NewRunner, RunnerRow, StuckRow, WaitGraph};
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{PageCtx, Time, render};
@@ -107,12 +107,6 @@ pub(super) async fn org_place(state: &AppState, s: &Subject, org: &str) -> Resul
         Err(e) => Err(e.into()),
         Ok(_) => Ok(Place::Org { name, id }),
     }
-}
-
-/// What registers a runner, shown once.
-struct NewRunner {
-    command: String,
-    expires: Time,
 }
 
 struct SecretRow {
@@ -242,15 +236,15 @@ impl StorageRow {
 pub(super) struct Outcome {
     message: Option<&'static str>,
     errors: Vec<FieldError>,
-    registration: Option<Registration>,
+    new_runner: Option<NewRunner>,
     secret: ValueForm,
     variable: ValueForm,
 }
 
 impl Outcome {
-    pub fn of(new: Registration) -> Self {
+    pub fn of(new: NewRunner) -> Self {
         Self {
-            registration: Some(new),
+            new_runner: Some(new),
             ..Self::default()
         }
     }
@@ -347,14 +341,6 @@ async fn view(
         _ => Vec::new(),
     };
     let picker = RepoPicker::load(state, s, place, outcome.secret.repos.as_ref()).await?;
-    let new_runner = outcome.registration.map(|new| NewRunner {
-        command: format!(
-            "slath-runner register {} --token {}",
-            state.config.server.public_url.origin(),
-            new.token.expose()
-        ),
-        expires: new.expires_at.into(),
-    });
     Ok(CiView {
         base: place.base(),
         what: place.word(),
@@ -363,7 +349,7 @@ async fn view(
         runners: runners.map(|r| RunnerRow::new(state, r)).collect(),
         waits: WaitGraph::new(&health),
         stuck: health.stuck.into_iter().map(Into::into).collect(),
-        new_runner,
+        new_runner: outcome.new_runner,
         rules,
         values,
         storage,
@@ -409,7 +395,7 @@ pub(super) async fn page(
     place: Place,
     outcome: Outcome,
 ) -> Result<Response, AppError> {
-    let has_token = outcome.registration.is_some();
+    let has_token = outcome.new_runner.is_some();
     let v = view(state, s, &place, outcome).await?;
     let is_wrong = [&v.errors, &v.secret.errors, &v.variable.errors];
     let is_wrong = is_wrong.iter().any(|errors| !errors.is_empty());

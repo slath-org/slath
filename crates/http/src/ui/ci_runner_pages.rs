@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Adding a runner, and the page of one. The same handlers serve a
+//! Setting up a runner, and the page of one. The same handlers serve a
 //! repository, an organization, and the instance.
 
 use std::collections::HashMap;
@@ -13,11 +13,12 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, get, post};
 use serde::Deserialize;
 use slath_core::authz::Subject;
-use slath_core::ids::RunnerId;
-use slath_service::runners::RunnerChange;
+use slath_service::runner_tests::Setup;
+use slath_service::runners::{Registration, RunnerChange};
 use slath_service::{FieldError, ServiceError};
+use uuid::Uuid;
 
-use super::ci_runners::{RunnerPage, TestView};
+use super::ci_runners::{NewRunner, RunnerPage, SetupSteps, TestView};
 use super::ci_settings::{Outcome, Place, Told, back, message, org_place, page, repo_place};
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, render, render_hx};
@@ -45,9 +46,26 @@ async fn place(
     }
 }
 
-fn id(named: &HashMap<String, String>) -> Result<RunnerId, AppError> {
+fn id<T: std::str::FromStr>(named: &HashMap<String, String>) -> Result<T, AppError> {
     let id = named.get("id").and_then(|id| id.parse().ok());
     id.ok_or_else(AppError::not_found)
+}
+
+/// How the jobs of a new runner are to run.
+#[derive(Deserialize)]
+struct NewForm {
+    #[serde(default)]
+    mode: String,
+    external: Option<String>,
+}
+
+fn command(state: &AppState, new: &Registration, mode: &str) -> String {
+    let server = state.config.server.public_url.origin();
+    let host = if mode == "host" { " --host" } else { "" };
+    format!(
+        "slath-runner register {server} --token {}{host} &&\n  slath-runner doctor &&\n  slath-runner run",
+        new.token.expose()
+    )
 }
 
 async fn add(
@@ -55,13 +73,69 @@ async fn add(
     ctx: PageCtx,
     Sudo(s): Sudo,
     Path(named): Named,
+    Form(form): Form<NewForm>,
 ) -> Result<Response, AppError> {
     let place = place(&state, &s.subject, &named).await?;
+    // The box is hidden for the other mode, but may be checked.
+    let accepts_external = form.external.is_some() && form.mode != "host";
     let services = &state.services;
-    let new = services
-        .create_runner_registration(&s.subject, place.runners(), false)
-        .await?;
-    page(&state, ctx, &s.subject, place, Outcome::of(new)).await
+    let new = services.create_runner_registration(&s.subject, place.runners(), accepts_external);
+    let new = new.await?;
+    let new_runner = NewRunner {
+        command: Some(command(&state, &new, &form.mode)),
+        expires: Some(new.expires_at.into()),
+        steps: SetupSteps::new(&place.base(), new.id, None),
+    };
+    page(&state, ctx, &s.subject, place, Outcome::of(new_runner)).await
+}
+
+/// The part of the page that says how far the setup is.
+#[derive(Template)]
+#[template(path = "ci/setup_steps.html")]
+struct StepsPart<'a> {
+    ctx: &'a PageCtx,
+    steps: &'a SetupSteps,
+}
+
+/// How far the setup is. As a whole page, for browsers without scripts, it
+/// leads to the runner as soon as there is one.
+async fn setup(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    session: MaybeSession,
+    hx: HxRequest,
+    Path(named): Named,
+) -> Result<Response, AppError> {
+    let s = session.subject();
+    let place = place(&state, &s, &named).await?;
+    // What isn't an ID is as unknown as any other.
+    let id = id(&named).unwrap_or_else(|_| Uuid::nil());
+    let found = state.services.runner_setup(&s, place.runners(), id).await?;
+    if hx.partial {
+        let steps = SetupSteps::new(&place.base(), id, Some(&found));
+        let part = StepsPart {
+            ctx: &ctx,
+            steps: &steps,
+        };
+        return Ok(render_hx(hx, &part, &part));
+    }
+    let new_runner = match &found {
+        Setup::Registered(runner) => {
+            let page = format!("{}/runners/{}", place.base(), runner.runner.id);
+            return Ok(Redirect::to(&page).into_response());
+        }
+        Setup::Waiting(until) => NewRunner {
+            command: None,
+            expires: Some((*until).into()),
+            steps: SetupSteps::new(&place.base(), id, Some(&found)),
+        },
+        Setup::Gone => NewRunner {
+            command: None,
+            expires: None,
+            steps: SetupSteps::new(&place.base(), id, Some(&found)),
+        },
+    };
+    page(&state, ctx, &s, place, Outcome::of(new_runner)).await
 }
 
 /// What the page of one runner shows, whoever's it is.
@@ -231,8 +305,15 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route_as("/{ns}/{repo}/settings/ci/runners", resource, post(add))
         .route_as("/{ns}/{repo}/settings/ci/runners/{id}", resource, one())
+        .route_as(
+            "/{ns}/{repo}/settings/ci/runners/setup/{id}",
+            resource,
+            get(setup),
+        )
         .route_as("/{org}/-/ci/runners", resource, post(add))
         .route_as("/{org}/-/ci/runners/{id}", resource, one())
+        .route_as("/{org}/-/ci/runners/setup/{id}", resource, get(setup))
         .route_as("/-/admin/ci/runners", admin, post(add))
         .route_as("/-/admin/ci/runners/{id}", admin, one())
+        .route_as("/-/admin/ci/runners/setup/{id}", admin, get(setup))
 }

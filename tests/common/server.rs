@@ -18,10 +18,11 @@ pub fn slath_bin() -> PathBuf {
     std::env::var_os("SLATH_BIN").map_or_else(|| built("slath"), PathBuf::from)
 }
 
-/// Path of the `slath-runner` binary.
+/// Path of the `slath-runner` binary: `$SLATH_RUNNER_BIN`, or next to the
+/// test's deps dir.
 #[must_use]
 pub fn runner_bin() -> PathBuf {
-    built("slath-runner")
+    std::env::var_os("SLATH_RUNNER_BIN").map_or_else(|| built("slath-runner"), PathBuf::from)
 }
 
 /// A program of this workspace.

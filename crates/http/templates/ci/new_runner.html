@@ -1,0 +1,10 @@
+<form method="post" action="{{ v.base }}/runners" class="form-layout" aria-label="Set up a runner">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::question("runner-mode", "Where do its jobs run?") %}
+  {%- call f::option_follow_up("radio", "runner-mode-container", "mode", "container", "In containers", true, "Each job gets one of its own, which is removed afterwards. The machine needs Podman or Docker.") %}
+  {%- call f::option("checkbox", "runner-external", "external", "on", "Also code from people without write access", false, "Containers aren’t a safe boundary for it, so only on a machine that has nothing else on it.") %}{% endcall %}
+  {%- endcall %}
+  {%- call f::option("radio", "runner-mode-host", "mode", "host", "Directly on the machine", false, "Nothing keeps jobs from the machine, so use one that has no other purpose. It never gets code from people without write access.") %}{% endcall %}
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Show commands</button>{% endcall %}
+</form>
