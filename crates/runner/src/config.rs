@@ -323,6 +323,28 @@ mod tests {
     }
 
     #[test]
+    fn conf_docs_01_every_setting_is_in_the_guide() {
+        let guide = include_str!("../../../docs/ci/runner-configuration.md");
+        for text in ["nothing = 1", "[container]\nnothing = 1"] {
+            let error = read(text).unwrap_err().to_string();
+            let (_, known) = error.split_once("expected one of ").unwrap();
+            let names: Vec<&str> = known.split('`').skip(1).step_by(2).collect();
+            assert!(names.len() >= 4, "{error}");
+            for name in names {
+                let forms = [format!("\n| `{name}` | "), format!("\n### `[{name}]`")];
+                assert!(forms.iter().any(|form| guide.contains(form)), "{name}");
+            }
+        }
+        for example in guide.split("```toml\n").skip(1) {
+            let (example, _) = example.split_once("```").unwrap();
+            // The last one is Podman's.
+            if !example.starts_with("[network]") {
+                read(example).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn conf_sec_06_only_the_runner_reads_its_credential() {
         let directory = tempfile::tempdir().unwrap();
         let state = directory.path().join("state");

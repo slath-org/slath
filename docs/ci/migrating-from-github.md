@@ -35,7 +35,8 @@ that `slath ci` finds, and partly makes, on your own machine.
    `actions/checkout`, `actions/cache`, `actions/upload-artifact`, and
    `actions/download-artifact` are part of the runner.
 
-4. Name labels in `runs-on` that your runners have, and an image. GitHub's machines bring many tools; yours have what the image
+4. Name labels in `runs-on` that your [runners](runner-setup.md) have, and
+   an image. GitHub's machines bring many tools; yours have what the image
    has.
 
 5. Set secrets and variables under **Settings → CI**.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: Apache-2.0
+#
+# The CI runner as a service of one user, so that Podman works without
+# root's rights. Install as ~/.config/systemd/user/slath-runner.service, then:
+#   systemctl --user enable --now slath-runner
+#   sudo loginctl enable-linger "$USER"   # also when nobody is signed in
+[Unit]
+Description=Slath CI runner
+Documentation=https://slath.org/docs/
+
+[Service]
+ExecStart=/usr/local/bin/slath-runner run
+# Jobs that run are ended and reported, then what they left is stopped.
+KillMode=mixed
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

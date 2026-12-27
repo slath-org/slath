@@ -149,3 +149,11 @@ fn doctor_looks_at_the_engine() {
     assert_eq!(all["checks"][5]["detail"], "Docker 29.9");
     assert!(checks[7].starts_with("engine.container "), "{checks:?}");
 }
+
+#[test]
+fn conf_docs_01_the_guide_has_the_service_as_it_is() {
+    let guide = include_str!("../../../docs/ci/runner-setup.md");
+    let service = include_str!("../../../deploy/systemd/slath-runner.service");
+    let (_, settings) = service.split_once("[Unit]").unwrap();
+    assert!(guide.contains(&format!("[Unit]{settings}```")));
+}

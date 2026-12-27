@@ -69,7 +69,7 @@
   <dt>{{ fact.0 }}</dt><dd>{{ fact.1 }}</dd>
   {%- endfor %}
 </dl>
-<p class="text-secondary">{% if v.page.setup.is_empty() %}The rest is known once it has started. {% endif %}Its machine’s configuration file decides this, and nobody can change it from here.</p>
+<p class="text-secondary">{% if v.page.setup.is_empty() %}The rest is known once it has started. {% endif %}Its machine’s <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-configuration.html">configuration file</a> decides this, and nobody can change it from here.</p>
 </div>
 </section>
 <section class="section" aria-labelledby="check-heading">
