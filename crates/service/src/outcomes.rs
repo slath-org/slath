@@ -9,8 +9,10 @@ use std::collections::HashMap;
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::{RepoId, UserId};
+use slath_core::tiers::Tier;
 use slath_db::jobs::{LeasedJob, NewJob};
 use slath_db::landing_outcomes::{self as db, Outcome, Span};
+use slath_db::protections::Protection;
 use slath_db::worker::JobError;
 use slath_git::ipc::RefUpdate;
 use slath_git::{ObjectId, aftermath};
@@ -18,6 +20,8 @@ use uuid::Uuid;
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
+use crate::protections;
+use crate::repos::RepoAccess;
 
 /// At most this many landings with the same digest are compared.
 const MAX_SAME: i64 = 20;
@@ -103,7 +107,7 @@ fn tally(counts: &[db::Count], tier: impl Fn(&db::Count) -> Option<&String>) -> 
 }
 
 /// For how many days outcomes are counted, unless somebody asks for others.
-const DAYS: i32 = 90;
+pub const DAYS: i32 = 90;
 const MOST_DAYS: i32 = 3650;
 
 impl Services {
@@ -130,6 +134,40 @@ impl Services {
         let of = (days, self.outcome_window());
         let counts = db::count(&self.pool, a.repo.id, branch, of).await?;
         Ok(Outcomes::of(&counts))
+    }
+
+    /// The same for what landed under the tiers of each of these branch
+    /// rules, in the order of the rule, without tiers that nothing landed
+    /// under.
+    pub async fn rule_outcomes(
+        &self,
+        a: &RepoAccess,
+        rules: &[Protection],
+    ) -> Result<Vec<Outcomes>> {
+        let ladders: Vec<Vec<Tier>> = rules.iter().map(protections::tiers_of).collect();
+        if ladders.iter().all(Vec::is_empty) {
+            return Ok(vec![Outcomes::default(); rules.len()]);
+        }
+        let of = (DAYS, self.outcome_window());
+        let counts = db::count(&self.pool, a.repo.id, None, of).await?;
+        let of_rule = |(rule, ladder): (&Protection, &Vec<Tier>)| {
+            let is_its = |c: &&db::Count| {
+                protections::glob_match(rule.pattern.as_bytes(), c.branch.as_bytes())
+            };
+            let its: Vec<db::Count> = counts.iter().filter(is_its).cloned().collect();
+            let place = |t: &Tally| ladder.iter().position(|l| Some(&l.name) == t.tier.as_ref());
+            let mut of = Outcomes::of(&its);
+            of.tiers.retain(|t| place(t).is_some());
+            of.tiers.sort_by_key(place);
+            of
+        };
+        Ok(rules.iter().zip(&ladders).map(of_rule).collect())
+    }
+
+    /// For how many days a change of lines that have landed counts.
+    #[must_use]
+    pub fn outcome_days(&self) -> u32 {
+        self.config.maintenance.outcome_days
     }
 
     /// Follow-up of a push or merge: has it compared with what landed

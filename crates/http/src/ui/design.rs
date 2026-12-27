@@ -160,6 +160,7 @@ struct DisclosureFamily {
 struct ListsFamily {
     ctx: PageCtx,
     demo_bar: super::projects::ReadinessBar,
+    outcome_bar: super::projects::ReadinessBar,
 }
 
 /// The CI family: the rows of a run, and logs.
@@ -262,6 +263,12 @@ async fn family(
         "disclosure" => Ok(render(&DisclosureFamily { ctx })),
         "lists" => Ok(render(&ListsFamily {
             ctx,
+            outcome_bar: super::projects::ReadinessBar::of(&[
+                ("done", 14, "held"),
+                ("changed", 3, "changed again"),
+                ("blocking", 1, "reverted"),
+                ("unknown", 2, "too recent to say"),
+            ]),
             demo_bar: super::projects::ReadinessBar::new(
                 slath_service::projects::ReadinessCounts {
                     ready: 2,

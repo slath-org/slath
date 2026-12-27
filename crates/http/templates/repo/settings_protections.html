@@ -56,6 +56,17 @@
 </table>
 </div>
 {%- endif %}
+{%- if !outcomes.is_empty() %}
+<section class="subsection" aria-labelledby="outcomes-heading">
+<h3 id="outcomes-heading">After landing</h3>
+<p>What became of the changes of the last {{ outcome_days.0 }} days, by review tier. Where many are reverted, or changed again within {{ outcome_days.1 }} days, more review may help.</p>
+<dl class="facts">
+  {%- for o in outcomes %}
+  <dt>{{ o.name }}</dt><dd>{% call m::readiness_bar(ctx, o.bar) %}{% endcall %}</dd>
+  {%- endfor %}
+</dl>
+</section>
+{%- endif %}
 <section class="subsection" aria-labelledby="add-rule-heading">
 <h3 id="add-rule-heading">{% if let Some(p) = form.editing %}Change the rule for <code>{{ p }}</code>{% else %}New rule{% endif %}</h3>
 <form method="post" action="{{ base }}/protections" class="form-layout" novalidate>

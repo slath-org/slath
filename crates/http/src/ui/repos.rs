@@ -1598,6 +1598,10 @@ struct ProtectionsSettings<'a> {
     tiers: Vec<String>,
     /// Per rule: the team that may approve for any owner, empty without.
     owners_overrides: Vec<String>,
+    /// What became of what landed lately, per rule and tier.
+    outcomes: Vec<TierOutcome>,
+    /// How many days those are, and in how many a change counts.
+    outcome_days: (i32, u32),
     message: Option<&'a str>,
     errors: Vec<FieldError>,
     /// What the rule form shows.
@@ -1613,6 +1617,45 @@ struct ProtectionsSettings<'a> {
     /// What the rules require that can never be met on that person's
     /// merge requests.
     dead_ends: Vec<String>,
+}
+
+/// How the changes that landed under a tier turned out.
+struct TierOutcome {
+    /// "docs", or "docs (main)" if several rules have tiers.
+    name: String,
+    bar: super::projects::ReadinessBar,
+}
+
+impl TierOutcome {
+    async fn load(
+        state: &AppState,
+        a: &RepoAccess,
+        rules: &[slath_db::protections::Protection],
+    ) -> Result<Vec<Self>, AppError> {
+        let all = state.services.rule_outcomes(a, rules).await?;
+        let is_only = all.iter().filter(|of| !of.tiers.is_empty()).count() == 1;
+        let mut shown = Vec::new();
+        for (rule, of) in rules.iter().zip(all) {
+            for t in of.tiers {
+                let counts = [
+                    ("done", t.held(), "held"),
+                    ("changed", t.changed_again, "changed again"),
+                    ("blocking", t.reverted, "reverted"),
+                    ("unknown", t.open, "too recent to say"),
+                    ("unknown", t.unknown, "too large to compare"),
+                ];
+                let tier = t.tier.unwrap_or_default();
+                shown.push(Self {
+                    name: match is_only {
+                        true => tier,
+                        false => format!("{tier} ({})", rule.pattern),
+                    },
+                    bar: super::projects::ReadinessBar::of(&counts),
+                });
+            }
+        }
+        Ok(shown)
+    }
 }
 
 impl ProtectionsSettings<'_> {
@@ -1898,6 +1941,8 @@ async fn protections_page(
     };
     let (alone, dead_ends) = state.services.protection_dead_ends(a, &rules).await?;
     let mut res = render(&ProtectionsSettings {
+        outcomes: TierOutcome::load(state, a, &rules).await?,
+        outcome_days: (slath_service::outcomes::DAYS, state.services.outcome_days()),
         alone,
         dead_ends,
         ctx,

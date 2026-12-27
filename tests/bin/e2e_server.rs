@@ -1858,7 +1858,9 @@ fn seed_landings(server: &TestServer, git: &GitClient) {
     let classes = "[docs]\npaths = [\"docs/**\"]\n";
     commit(".slath/paths.toml", classes, "Say what documentation is");
     let mut push = vec!["push", "-q", &url, "main"];
-    for p in PROJECTS {
+    // Two more show in the branch's rules how the tiers turned out.
+    let branches = || PROJECTS.into_iter().chain(["office", "interns"]);
+    for p in branches() {
         git.ok(w, &["switch", "-q", "-c", p, "main"]);
         let text = format!("Holidays with {p}\n");
         commit(&format!("docs/{p}.md"), &text, "Explain the holidays");
@@ -1868,7 +1870,7 @@ fn seed_landings(server: &TestServer, git: &GitClient) {
     let rule = json!({"pattern": "main", "required_approvals": 1, "tiers": [
         {"name": "standard"}, {"name": "docs", "only": ["docs"], "approvals": 0}]});
     call(&alice, "POST", "/protections", Some(rule));
-    for (n, p) in (1..).zip(PROJECTS) {
+    for (n, p) in (1..).zip(branches()) {
         let title = format!("Explain the holidays for {p}");
         let body = json!({"source_branch": p, "title": title});
         call(&author, "POST", "/merge-requests", Some(body));
@@ -1880,6 +1882,20 @@ fn seed_landings(server: &TestServer, git: &GitClient) {
         let body = json!({"strategy": "merge-commit", "expected_head_oid": mr["head_oid"]});
         let path = format!("/merge-requests/{n}/merge");
         call(&author, "POST", &path, Some(body));
+    }
+
+    // One of them landed some weeks ago, and the other is undone.
+    server.db.execute(
+        "UPDATE mr_landings l SET landed_at = l.landed_at - interval '20 days'
+         FROM merge_requests m WHERE m.id = l.mr_id AND m.title LIKE '%for office'",
+    );
+    git.ok(w, &["fetch", "-q", &url, "main"]);
+    git.ok(w, &["switch", "-q", "--detach", "FETCH_HEAD"]);
+    git.ok(w, &["rm", "-q", "docs/interns.md"]);
+    git.ok(w, &["commit", "-q", "-m", "Interns have the same holidays"]);
+    git.ok(w, &["push", "-q", &url, "HEAD:main"]);
+    while call(&alice, "GET", "/landings/outcomes", None)["tiers"][0]["reverted"] == 0 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 

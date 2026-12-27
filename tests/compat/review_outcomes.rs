@@ -182,6 +182,17 @@ fn conf_review_34_outcomes_are_counted_per_tier() {
     assert_eq!(counts("?branch=other")["tiers"], json!([]));
     assert_eq!(counts("?days=10")["tiers"][0]["landings"], 1);
 
+    let mut alice = d.s.login("alice", PASSWORD);
+    let page = alice.get("/alice/demo/settings/protections").body;
+    for words in [
+        "After landing",
+        "2 held",
+        "1 reverted",
+        "1 too recent to say",
+    ] {
+        assert!(page.contains(words), "{words}: {page}");
+    }
+
     // Only for those who can see the merge requests.
     d.s.create_user("mallory", PASSWORD, false);
     let mut mallory = d.s.login("mallory", PASSWORD);

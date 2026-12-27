@@ -4,7 +4,7 @@
 // Review after landing: from the view of the list to the merge request, a
 // revert, and the review, by taps or clicks, in every browser cell. The e2e
 // server seeds alice/handbook, where a merge request for each project has
-// landed without a review.
+// landed without a review, one more some weeks ago, and one that was undone.
 import { USERS, expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test } from "../../fixtures";
 
 const OPEN_MENU = "details.menu[open]";
@@ -37,5 +37,22 @@ test("conf_review_23_what_landed_without_a_review_is_found_reverted_and_reviewed
   await expectConfirmed(page);
   await expect(notice).toHaveCount(0);
   await expect(page.getByText("reviewed this after it landed (0 of 1 files viewed)")).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("conf_review_34_the_rules_of_a_branch_show_how_its_tiers_turned_out", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/handbook/settings/protections");
+  const bars = page.getByRole("region", { name: "After landing" });
+  await expect(bars.getByRole("term")).toHaveText(["docs"]);
+  for (const words of ["1 held", "1 reverted", /^\d+ too recent to say$/]) {
+    await expect(bars.getByText(words)).toBeVisible();
+  }
+  await expectAccessible(page);
+
+  await page.goto("/alice/handbook/merge-requests?state=all");
+  await tapOrClick(page, page.getByRole("link", { name: "Explain the holidays for interns" }));
+  await expect(page.getByText(/reverted this in [0-9a-f]{10}/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark as reviewed" })).toHaveCount(0);
   await expectAccessible(page);
 });

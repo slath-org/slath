@@ -1611,8 +1611,11 @@ with review tiers, whatever review it had:
   brought, within 14 days unless your server is set up otherwise.
 - **Held:** neither.
 
-There are no numbers about people, and none of this changes what a merge
-request needs.
+**Settings → Branch protection** shows how the changes of the last 90 days
+turned out, a bar for each tier. If much of what lands under a tier is
+reverted or changed again, it may need more review; if everything holds,
+maybe less. There are no numbers about people, and none of this changes
+what a merge request needs.
 
 In the API: `outcome` in `GET …/landings`, and
 `GET …/landings/outcomes?branch=main&days=30` for the numbers.
