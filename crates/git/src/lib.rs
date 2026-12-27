@@ -8,6 +8,7 @@
 //! in [`args`].
 #![forbid(unsafe_code)]
 
+pub mod aftermath;
 pub mod args;
 pub mod browse;
 pub mod changes;
