@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Files that make an agent or editor run something are guarded like CI
-//! workflows: `conf_agent_30_*`.
+//! workflows, and a merge request says so before anybody opens them:
+//! `conf_agent_30_*`.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
-use slath_tests::server::{DEMO, GitClient};
+use slath_tests::server::{DEMO, GitClient, PASSWORD};
 
 use crate::facts::{with_jj_and_mixed, write};
 use crate::fork_merge_requests::eventually;
@@ -91,6 +92,24 @@ fn conf_agent_30_a_merge_request_names_agent_configuration() {
         assert_eq!(rule(), "unmet", "{branch}");
         approve(&w.carol);
         assert_eq!(rule(), "met", "{branch}");
+
+        // The menu with the commands for a checkout says it first.
+        let page =
+            w.s.login("bob", PASSWORD)
+                .get(&format!("/alice/demo{path}"));
+        assert_eq!(page.status, 200, "{}", page.body);
+        let (_, menu) = page
+            .body
+            .split_once("Changes agent configuration: ")
+            .unwrap();
+        let (named, commands) = menu.split_once("</p>").unwrap();
+        for path in &CONFIG[..3] {
+            assert!(named.contains(&format!("<code>{path}</code>")), "{named}");
+        }
+        assert!(named.contains(", and 2 more."), "{named}");
+        assert!(commands.contains("git fetch origin refs/merge-requests/"));
+        let line = "Agent configuration, can run code when opened";
+        assert!(page.body.contains(line), "{branch}");
     }
 }
 
@@ -118,6 +137,11 @@ fn conf_agent_30_instructions_alone_are_no_configuration() {
     eventually(&w.s, "no first revision", || get(&path)["revisions"] == 1);
     let classes: Value = json!([{"class": "instructions", "paths": [RULES]}]);
     assert_eq!(get(&format!("{path}/facts"))["classes"], classes);
+    let page =
+        w.s.login("bob", PASSWORD)
+            .get(&format!("/alice/demo{path}"));
+    assert!(page.body.contains("Check out"), "{}", page.body);
+    assert!(!page.body.contains("Changes agent configuration"));
 }
 
 #[test]

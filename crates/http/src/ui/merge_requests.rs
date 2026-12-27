@@ -3,6 +3,8 @@
 //! Merge request pages: list, compare and create, the conversation with its
 //! timeline, commits, changes, and the actions on them.
 
+use std::collections::BTreeSet;
+
 use askama::Template;
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::StatusCode;
@@ -10,9 +12,12 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, Subject};
+use slath_core::path_classes::AGENT_CONFIG;
+use slath_core::sensitive_paths::is_agent_config;
 use slath_core::work_scope::shell_quote;
 use slath_db::merge_requests::MergeRequest;
 use slath_markup::refs::RefContext;
+use slath_service::facts::Facts;
 use slath_service::issues::TimelineItem;
 use slath_service::merge_requests::{Compare, MrPerms, MrTimelineItem, NewMr};
 use slath_service::mr_changes::{
@@ -1565,6 +1570,31 @@ fn whole_reason(r: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// Files that make an agent or editor run something: the first ones, and
+/// how many more there are.
+struct AgentConfig {
+    paths: Vec<String>,
+    more: usize,
+}
+
+impl AgentConfig {
+    const SHOWN: usize = 3;
+
+    fn new(changed: &[Vec<u8>], facts: Option<&Facts>) -> Option<Self> {
+        // The facts leave files out of a diff that's too large, but also
+        // have what the repository adds to the class.
+        let known = changed.iter().filter(|path| is_agent_config(path));
+        let known = known.map(|path| String::from_utf8_lossy(path).into_owned());
+        let classes = facts.into_iter().flat_map(|facts| &facts.classes);
+        let class = classes.filter(|class| class.class == AGENT_CONFIG);
+        let own = class.flat_map(|class| class.paths.iter().cloned());
+        let paths: BTreeSet<String> = known.chain(own).collect();
+        let more = paths.len().saturating_sub(Self::SHOWN);
+        let paths: Vec<_> = paths.into_iter().take(Self::SHOWN).collect();
+        (!paths.is_empty()).then_some(Self { paths, more })
+    }
+}
+
 /// What every merge request page shows above its tabs.
 struct MrHeading {
     mr: MergeRequest,
@@ -1596,6 +1626,8 @@ struct MrHeading {
     can_set_edits: bool,
     /// The viewer is accountable and may hand it over.
     can_hand_over: bool,
+    /// What it changes that an agent or editor may run in a checkout.
+    agent_config: Option<AgentConfig>,
     /// Copy-paste commands that check the merge request out.
     git_checkout: String,
     jj_checkout: String,
@@ -2113,6 +2145,8 @@ async fn heading(
         .filter(|n| *n > 0);
     let base = mr_url(&a.repo.namespace, &a.repo.name, m.number, "");
     let facts = mb.facts.as_ref().map(super::facts::panel);
+    let changed = state.services.mr_changed_paths(&m).await?;
+    let agent_config = AgentConfig::new(&changed, mb.facts.as_ref());
     let waiting = wait_chips(
         &mb.waiting_on,
         &a.repo.review_reminder_days,
@@ -2223,10 +2257,7 @@ async fn heading(
     };
     // The tabs count what the current revision has.
     let (commits, files) = match state.services.mr_revisions(&m).await?.last() {
-        Some(r) => (
-            r.commit_count.to_string(),
-            state.services.mr_changed_paths(&m).await?.len().to_string(),
-        ),
+        Some(r) => (r.commit_count.to_string(), changed.len().to_string()),
         None => (String::new(), String::new()),
     };
     let watching = if matches!(subject, Subject::Anonymous) {
@@ -2243,6 +2274,7 @@ async fn heading(
         files,
         checkout_form,
         tool: super::repos::tool_choice(state, subject).await?,
+        agent_config,
         git_checkout,
         jj_checkout,
         source_repo,

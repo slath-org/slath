@@ -15,18 +15,20 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.getByRole("link", { name: "Facts fixture" }));
   const p = panel(page);
-  await expect(p).toContainText("3 files, +36 −0");
+  await expect(p).toContainText("4 files, +37 −0");
   await expect(p).toContainText("Observed");
   await expect(p.getByRole("term")).toHaveText([
     "Agent instructions, used after merge",
+    "Agent configuration, can run code when opened",
     "Path classes",
     "Dependencies",
     "Mode changes",
     "Hidden characters",
   ]);
-  // The instruction file has its own line, not also a sensitive path or
-  // a class.
+  // Files of agents have lines of their own, not also as a sensitive path
+  // or a class.
   await expect(p.getByRole("definition").first()).toHaveText("AGENTS.md");
+  await expect(p.getByRole("definition").nth(1)).toHaveText(".mcp.json");
   await expect(p).toContainText("AGENTS.md: line 1: U+202E, in agent instructions");
   // Cargo.lock is in the built-in class of manifests and lockfiles, with
   // the description the repository gave it, labeled as its text.
@@ -59,6 +61,21 @@ test("conf_agent_14_the_facts_panel_lists_what_applies", async ({ page }) => {
   await tapOrClick(page, page.getByRole("navigation", { name: "Merge request" }).getByRole("link", { name: "Changes" }));
   await tapOrClick(page, page.locator("section[aria-labelledby=changes-heading] li.graph-node a.graph-title").first());
   await expect(panel(page)).toContainText("Cargo.lock: added alpha 1.0.0");
+  await expectAccessible(page);
+});
+
+test("conf_agent_30_the_checkout_menu_names_agent_configuration", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/demo/merge-requests");
+  await tapOrClick(page, page.getByRole("link", { name: "Facts fixture" }));
+  const line = page.getByText("Changes agent configuration: .mcp.json. An agent or editor may run it");
+  await expect(line).toBeHidden();
+  await tapOrClick(page, page.locator("summary", { hasText: "Check out" }));
+  await expect(line).toBeVisible();
+  // It stands above the commands.
+  const commands = page.getByRole("region", { name: "Git commands to check out this merge request" });
+  const top = async (l: Locator) => (await l.boundingBox())!.y;
+  expect(await top(line)).toBeLessThan(await top(commands));
   await expectAccessible(page);
 });
 

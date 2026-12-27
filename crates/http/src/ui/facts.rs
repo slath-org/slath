@@ -4,6 +4,7 @@
 //! the diff, then one entry for each fact that applies, and nothing for
 //! those that don't.
 
+use slath_core::path_classes::AGENT_CONFIG;
 use slath_service::facts::Facts;
 
 /// Items shown before the rest folds ("and N more"), as everywhere a
@@ -126,15 +127,18 @@ pub fn panel(f: &Facts) -> Panel {
         paths(f.outside_scope.as_deref().unwrap_or_default()),
     );
     // Agents get instruction files from the target branch, so changes to
-    // them apply once merged. They're sensitive paths too; their own line
-    // says so once, and the sensitive and class lines leave them out.
-    let instructions = f.classes.iter().find(|c| c.class == "instructions");
-    let is_instructions = |p: &String| instructions.is_some_and(|c| c.paths.contains(p));
+    // them apply once merged. Configuration counts as soon as somebody
+    // opens the checkout. Both are sensitive paths too; their own lines
+    // say so once, and the sensitive and class lines leave them out.
+    let class = |name| f.classes.iter().find(move |c| c.class == name);
+    let (instructions, config) = (class("instructions"), class(AGENT_CONFIG));
+    let own = instructions.into_iter().chain(config);
+    let has_own_line = |p: &String| own.clone().any(|c| c.paths.contains(p));
     row(
         "Sensitive paths",
         f.sensitive_paths
             .iter()
-            .filter(|p| !is_instructions(p))
+            .filter(|p| !has_own_line(p))
             .map(|p| path(p))
             .collect(),
     );
@@ -143,10 +147,14 @@ pub fn panel(f: &Facts) -> Panel {
         instructions.map(|c| paths(&c.paths)).unwrap_or_default(),
     );
     row(
+        "Agent configuration, can run code when opened",
+        config.map(|c| paths(&c.paths)).unwrap_or_default(),
+    );
+    row(
         "Path classes",
         f.classes
             .iter()
-            .filter(|c| c.class != "instructions")
+            .filter(|c| c.class != "instructions" && c.class != AGENT_CONFIG)
             .map(|c| Item {
                 path: None,
                 note: Some(match c.paths.as_slice() {
@@ -385,10 +393,19 @@ mod tests {
     }
 
     #[test]
-    fn agent_instructions_have_their_own_line() {
+    fn files_of_agents_have_lines_of_their_own() {
         let f = Facts {
-            sensitive_paths: vec!["AGENTS.md".into(), ".slath/paths.toml".into()],
+            sensitive_paths: vec![
+                "AGENTS.md".into(),
+                ".mcp.json".into(),
+                ".slath/paths.toml".into(),
+            ],
             classes: vec![
+                slath_service::facts::ClassFact {
+                    class: "agent-config".into(),
+                    paths: vec![".mcp.json".into()],
+                    description: None,
+                },
                 slath_service::facts::ClassFact {
                     class: "instructions".into(),
                     paths: vec!["AGENTS.md".into()],
@@ -427,6 +444,10 @@ mod tests {
                 (
                     "Agent instructions, used after merge",
                     vec!["AGENTS.md".to_owned()]
+                ),
+                (
+                    "Agent configuration, can run code when opened",
+                    vec![".mcp.json".to_owned()]
                 ),
                 (
                     "Path classes",

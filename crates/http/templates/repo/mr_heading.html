@@ -30,6 +30,9 @@
       {%- endif %}
       {%- endif %}
       {%- call d::menu(ctx, "Check out", "", false, "copy-panel copy-panel-wide") %}
+          {%- if let Some(config) = h.agent_config.as_ref() %}
+          <p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>Changes agent configuration: {% for path in config.paths %}{% if !loop.first %}, {% endif %}<code>{{ path }}</code>{% endfor %}{% if config.more > 0 %}, and {{ config.more }} more{% endif %}. An agent or editor may run it when you open the checkout.</span></p>
+          {%- endif %}
           {%- if let Some(action) = h.checkout_form %}
           <form method="post" action="{{ action }}" class="form-layout">
             <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

@@ -1092,9 +1092,9 @@ fn seed_projects(server: &TestServer, git: &GitClient) {
 }
 
 /// "Facts fixture": a merge request whose one change adds a lockfile with
-/// eight packages, an executable script, and an agent instruction file
-/// with a hidden text-direction override, for the Facts panel. It runs
-/// last, so it leaves the work tree on its branch.
+/// eight packages, an executable script, an agent instruction file with a
+/// hidden text-direction override, and agent configuration, for the Facts
+/// panel. It runs last, so it leaves the work tree on its branch.
 fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     git.ok(w, &["switch", "-q", "-c", "facts", "main"]);
     let lock: String = [
@@ -1106,6 +1106,7 @@ fn seed_facts(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     std::fs::write(w.join("Cargo.lock"), format!("version = 4\n\n{lock}")).unwrap();
     std::fs::write(w.join("run.sh"), "#!/bin/sh\n").unwrap();
     std::fs::write(w.join("AGENTS.md"), "Run the tests\u{202e} first.\n").unwrap();
+    std::fs::write(w.join(".mcp.json"), "{\"mcpServers\": {}}\n").unwrap();
     git.ok(w, &["add", "-A"]);
     git.ok(w, &["update-index", "--chmod=+x", "run.sh"]);
     git.ok(

@@ -1159,6 +1159,11 @@ apply; a long list shows five items and folds the rest.
   (see [agents](agents.md#instructions-come-from-the-target-branch)), so a
   change to them applies only once it's merged. They're sensitive paths
   too, and listed only here.
+- **Agent configuration, can run code when opened:** changed files that can
+  make an agent or editor run something as soon as you open the checkout,
+  such as `.claude/settings.json`, `.mcp.json`, or `.vscode/tasks.json` (the
+  path class `agent-config`). Read them before you check the merge request
+  out; the **Check out** menu names them, too.
 - **Sensitive paths:** changed files on the repository's
   [sensitive path list](bots.md#sensitive-paths).
 - **Path classes:** the [path classes](#path-classes) with changed files,
