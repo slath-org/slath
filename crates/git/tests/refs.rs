@@ -400,3 +400,54 @@ async fn a_short_id_that_two_commits_share_names_neither() {
     assert_eq!(mentioned(&pair[0][..4]).await, None);
     assert_eq!(mentioned(&pair[0][..16]).await.as_deref(), Some(pair[0]));
 }
+
+#[tokio::test]
+async fn a_link_finds_the_longest_branch_then_a_tag() {
+    let f = fixture().await;
+    let (branch, tag) = (commit(&f, "b", None).await, commit(&f, "t", None).await);
+    let set = async |name: &str, to: &ObjectId| {
+        let name = RefName::parse(name.as_bytes()).unwrap();
+        refs::set(&f.runner, &f.repo, &name, to).await.unwrap();
+    };
+    set("refs/heads/team/a", &branch).await;
+    set("refs/heads/-x", &branch).await;
+    set("refs/heads/both", &branch).await;
+    set("refs/tags/both", &tag).await;
+    set("refs/tags/team", &tag).await;
+    set("refs/tags/v1", &tag).await;
+    let look = async |text: &str| {
+        let found = resolve_ref_path(&f.runner, &f.repo, text.as_bytes()).await;
+        found.unwrap().map(|r| {
+            let name = String::from_utf8(r.name).unwrap();
+            let path = String::from_utf8_lossy(r.path.as_bytes()).into_owned();
+            (r.kind, name, path, r.commit)
+        })
+    };
+    for (text, kind, name, path) in [
+        ("team/a", RefKind::Branch, "team/a", ""),
+        ("team/a/src/x.rs", RefKind::Branch, "team/a", "src/x.rs"),
+        ("team/b", RefKind::Tag, "team", "b"),
+        ("both/x", RefKind::Branch, "both", "x"),
+        ("v1", RefKind::Tag, "v1", ""),
+        ("-x/a [1]*.txt", RefKind::Branch, "-x", "a [1]*.txt"),
+    ] {
+        let commit = if kind == RefKind::Tag { &tag } else { &branch };
+        let expected = (kind, name.to_owned(), path.to_owned(), commit.clone());
+        assert_eq!(look(text).await, Some(expected), "{text}");
+    }
+    let long = format!("v1/{}", "a/".repeat(2000) + "b");
+    assert_eq!(look(&long).await.unwrap().1, "v1");
+    // Patterns, revisions, full names, and parts of names find nothing.
+    for text in [
+        "te",
+        "team*",
+        "*",
+        "v1^{}",
+        "v1~0",
+        "refs/tags/v1",
+        "..",
+        " ",
+    ] {
+        assert_eq!(look(text).await, None, "{text}");
+    }
+}

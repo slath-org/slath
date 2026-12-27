@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::args::{RefName, RepoPath};
+use crate::args::{MAX_REF_LEN, RefName, RepoPath};
 use crate::error::GitError;
 use crate::object::{Blob, EntryKind, ObjectId, ObjectReader, TreeEntry};
 use crate::runner::{Runner, Texts};
@@ -219,46 +219,65 @@ pub async fn resolve_ref_path(
             path,
         }));
     }
+    // Only these are asked for: a repository can have very many refs.
+    let candidates = ref_candidates(&segments);
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let mut patterns = Vec::new();
+    for (_, _, name) in &candidates {
+        patterns.extend_from_slice(name.as_bytes());
+        patterns.push(b'\n');
+    }
     let out = runner
         .repo(git_dir)
-        .args([
-            "for-each-ref",
-            "--format=%(refname)",
-            "refs/heads/",
-            "refs/tags/",
-        ])
+        .args(["for-each-ref", "--format=%(refname)", "--stdin"])
+        .stdin(patterns)
         .run()
         .await?;
-    let names: HashSet<&[u8]> = out
-        .stdout
-        .split(|&b| b == b'\n')
-        .filter(|l| !l.is_empty())
-        .collect();
-    for (prefix, kind) in [
-        (&b"refs/heads/"[..], RefKind::Branch),
-        (&b"refs/tags/"[..], RefKind::Tag),
-    ] {
-        for i in (1..=segments.len()).rev() {
-            let short = segments[..i].join(&b'/');
-            let mut full = prefix.to_vec();
-            full.extend_from_slice(&short);
-            if !names.contains(full.as_slice()) || RefName::parse(full.clone()).is_err() {
-                continue;
-            }
-            let Some(commit) = resolve_commit(runner, git_dir, &full).await? else {
-                return Ok(None);
-            };
-            let path =
-                RepoPath::parse(segments[i..].join(&b'/')).map_err(GitError::InvalidArgument)?;
-            return Ok(Some(RefPath {
-                kind,
-                name: short,
-                commit,
-                path,
-            }));
+    // A pattern also matches what's below it, as in a directory.
+    let names: HashSet<&[u8]> = out.stdout.split(|&b| b == b'\n').collect();
+    for (kind, len, full) in candidates {
+        if !names.contains(full.as_bytes()) {
+            continue;
         }
+        let Some(commit) = resolve_commit(runner, git_dir, full.as_bytes()).await? else {
+            return Ok(None);
+        };
+        let path =
+            RepoPath::parse(segments[len..].join(&b'/')).map_err(GitError::InvalidArgument)?;
+        return Ok(Some(RefPath {
+            kind,
+            name: segments[..len].join(&b'/'),
+            commit,
+            path,
+        }));
     }
     Ok(None)
+}
+
+/// The refs that the first parts of `<ref>/<path>` can name, in the order
+/// in which they count, with how many parts each takes.
+fn ref_candidates(segments: &[&[u8]]) -> Vec<(RefKind, usize, RefName)> {
+    let mut found = Vec::new();
+    for (kind, prefix) in [
+        (RefKind::Branch, &b"refs/heads/"[..]),
+        (RefKind::Tag, &b"refs/tags/"[..]),
+    ] {
+        // Longer than any ref's name, no more parts are of use.
+        let mut length = 0;
+        let short_enough = segments.iter().take_while(|s| {
+            length += s.len() + 1;
+            length <= MAX_REF_LEN
+        });
+        for len in (1..=short_enough.count()).rev() {
+            let short = segments[..len].join(&b'/');
+            if let Ok(name) = RefName::parse([prefix, &short].concat()) {
+                found.push((kind, len, name));
+            }
+        }
+    }
+    found
 }
 
 /// What a path in a commit's tree is.
