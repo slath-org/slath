@@ -2,21 +2,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `slath ci plan`: which jobs an event would run, before it happens.
 
+mod changes;
 mod files;
 mod report;
 
 use std::process::ExitCode;
 
+use slath_ci::difference::{WorkflowDifference, difference};
 use slath_ci::foreseen::contexts;
 use slath_ci::preview::{Fate, JobPreview, Preview, preview};
 use slath_ci::start::File;
 use slath_git::GitError;
 use slath_git::checkout::{Checkout, Known};
-use slath_workflow::Options;
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::settings::{Access, Permissions};
 use slath_workflow::trigger::Activity;
+use slath_workflow::yaml::MAX_BYTES;
+use slath_workflow::{DIRECTORY, GITHUB_DIRECTORY, Options};
 
 use crate::ci_pin::{git, reason};
 use crate::output::{OutputFormat, fail, runtime};
@@ -44,6 +47,10 @@ pub struct Asked {
     /// A variable of the repository; may be repeated.
     #[arg(long = "var", value_name = "NAME=VALUE")]
     variables: Vec<String>,
+    /// Show what changes in the workflows since the checkout left this
+    /// branch or commit (default: what the changed files count from).
+    #[arg(long, value_name = "REVISION")]
+    base: Option<String>,
     /// Read .github/workflows, too, for a repository that's set to do so.
     #[arg(long)]
     with_github: bool,
@@ -75,6 +82,14 @@ struct Situation {
 struct Plan {
     situation: Situation,
     workflows: Vec<Preview>,
+    changes: Option<Changes>,
+}
+
+/// What changes in the workflows themselves.
+struct Changes {
+    /// Since when, in words of the person or the checkout.
+    since: String,
+    workflows: Vec<WorkflowDifference>,
 }
 
 /// Prints what would run; fails if something can't.
@@ -84,6 +99,13 @@ pub fn run(asked: &Asked) -> ExitCode {
         Err(message) => return fail(OutputFormat::Text, &message),
     };
     print!("{}", report::report(&plan.situation, &plan.workflows));
+    print!(
+        "{}",
+        plan.changes
+            .as_ref()
+            .map(changes::report)
+            .unwrap_or_default()
+    );
     if plan.workflows.iter().all(is_fine) {
         ExitCode::SUCCESS
     } else {
@@ -108,17 +130,50 @@ fn plan(asked: &Asked) -> Result<Plan, String> {
         let root = checkout.as_ref().map_or(&here, |checkout| &checkout.root);
         let files = files::read(root, asked.with_github)?;
         let situation = look(asked, checkout.as_ref()).await?;
-        Ok::<_, String>((files, situation))
+        let changes = match &checkout {
+            Some(checkout) => changes_since(asked, checkout, &situation, &files).await?,
+            None if asked.base.is_some() => return Err("--base needs a checkout".into()),
+            None => None,
+        };
+        Ok::<_, String>((files, situation, changes))
     };
-    let (files, situation) = runtime()?.block_on(ask)?;
+    let (files, situation, changes) = runtime()?.block_on(ask)?;
     Ok(Plan {
         workflows: situation.preview(files, variables),
         situation,
+        changes,
     })
 }
 
 fn failed(error: &GitError) -> String {
     format!("can't read the checkout: {}", reason(error))
+}
+
+/// Compares the workflows with those of the revision that was asked for,
+/// or else of the one that the changed files count from.
+async fn changes_since(
+    asked: &Asked,
+    checkout: &Checkout<'_>,
+    situation: &Situation,
+    files: &[File],
+) -> Result<Option<Changes>, String> {
+    let (since, commit) = match (&asked.base, &situation.since) {
+        (Some(base), _) => {
+            let commit = checkout.commit(base).await.map_err(|e| failed(&e))?;
+            let commit = commit.ok_or_else(|| format!("--base {base}: there's no such commit"))?;
+            let left = checkout.left(&commit).await.map_err(|e| failed(&e))?;
+            (base.clone(), left.unwrap_or(commit))
+        }
+        (None, Some(since)) => (since.name.clone(), since.commit.clone()),
+        (None, None) => return Ok(None),
+    };
+    let directories = [DIRECTORY, GITHUB_DIRECTORY];
+    let before = checkout.files_at(&commit, &directories, MAX_BYTES).await;
+    let before = files::choose(&before.map_err(|e| failed(&e))?, asked.with_github);
+    Ok(Some(Changes {
+        since,
+        workflows: difference(&before, files, &Options::default()),
+    }))
 }
 
 /// Completes what the options say with what the checkout knows.
@@ -256,6 +311,7 @@ mod tests {
             tag: None,
             changed: Vec::new(),
             variables: vec![variable.to_owned()],
+            base: None,
             with_github: false,
         };
         for wrong in ["NAME", "=value"] {

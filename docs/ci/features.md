@@ -60,6 +60,11 @@ Docs (.slath/workflows/docs.yml): doesn't run, since no file it's for changes
   variables. Give a variable's value with `--var NAME=VALUE`.
 - Below a job you see what else it gets: permissions to write, and the
   names of the secrets and variables it reads.
+- **If the workflows themselves change**, a second part says what: new and
+  removed jobs and triggers, and for each changed job its runner, what its
+  token may do, and the secrets and variables it reads, before and after.
+  Comments and layout don't count. `--base REVISION` compares with another
+  branch or commit.
 - For other events, use `--event merge-request` (new commits in an open
   one), `--event manual`, or `--tag v1.0`.
 - **The files that change** are those that differ from the branch on the
@@ -71,6 +76,18 @@ Docs (.slath/workflows/docs.yml): doesn't run, since no file it's for changes
   directory, name the changed files too.
 - If the repository is set to read `.github/workflows` as well, add
   `--with-github`.
+
+```text
+What changes in CI since origin/main
+
+~ Tests (.slath/workflows/ci.yml)
+  + on schedule: {cron: "0 4 * * *"}
+  ~ deploy
+      runner: linux → linux, big
+      token: contents read → write
+      secrets: +DEPLOY_KEY
+      changed: steps
+```
 
 The command fails if a workflow has an error.
 
