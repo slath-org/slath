@@ -230,6 +230,7 @@ fn event_words(event: &str) -> &'static str {
     match event {
         "push" => "Push",
         "pull_request" => "Merge request",
+        "merge_group" => "Merge queue",
         "workflow_dispatch" => "Started by hand",
         "schedule" => "Schedule",
         _ => "Event",

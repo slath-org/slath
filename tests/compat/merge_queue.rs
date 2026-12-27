@@ -363,6 +363,9 @@ fn conf_review_18_slaths_ci_tests_the_queue() {
         format!("{}\n{}", line(0), line(1))
     };
     assert_eq!(runs(), expected(["running", "running"]));
+    let mut alice = q.w.s.login("alice", slath_tests::server::PASSWORD);
+    let page = alice.get("/alice/demo/runs").body;
+    assert_eq!(page.matches("· Merge queue by ").count(), 2, "{page}");
 
     // The first fails: the second is no longer of interest as it is.
     let first = next(&q.w.s, &runner);
