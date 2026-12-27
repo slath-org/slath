@@ -246,6 +246,8 @@ pub(crate) struct Checks {
     /// named as the context's reporter, which neither wrote the merge
     /// request nor pushed a revision of it.
     pub by_policy: bool,
+    /// One has a result that counts, and it isn't good enough.
+    pub has_failed: bool,
 }
 
 impl Services {
@@ -577,6 +579,7 @@ impl Services {
     ) -> Result<Checks> {
         let mut out = Vec::new();
         let mut by_policy = false;
+        let mut has_failed = false;
         if eff.required_checks.is_empty() {
             return Ok(Checks::default());
         }
@@ -714,6 +717,7 @@ impl Services {
                     }),
                 },
             });
+            has_failed |= counted.is_some() && out.last().is_some_and(|r| r.state == "unmet");
         }
         // A check its entry would leave out, required as a name it lists
         // isn't in effect, says so.
@@ -725,6 +729,7 @@ impl Services {
         Ok(Checks {
             requirements: out,
             by_policy,
+            has_failed,
         })
     }
 

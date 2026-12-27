@@ -78,6 +78,13 @@ impl Services {
                 async move { s.run_auto_merge(&job).await }
             }
         })
+        .handle(crate::merge_queue::MERGE_QUEUE, {
+            let s = self.clone();
+            move |job: LeasedJob| {
+                let s = s.clone();
+                async move { s.run_merge_queue(&job).await }
+            }
+        })
         .handle(crate::attention::MR_ATTENTION, {
             let s = self.clone();
             move |job: LeasedJob| {

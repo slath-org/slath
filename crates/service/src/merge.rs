@@ -19,6 +19,7 @@ use crate::ConflictCode;
 use crate::Services;
 use crate::conflicts;
 use crate::error::{Result, ServiceError};
+use crate::merge_queue_steps::Built;
 use crate::repos::RepoAccess;
 
 /// How often a merge is rebuilt when the target moved meanwhile.
@@ -307,7 +308,7 @@ impl Services {
             return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
         self.refuse_queued_target(&m).await?;
-        self.merge_one(subject, (a, m), input).await
+        self.merge_one(subject, (a, m), input, None).await
     }
 
     /// Whether a merge may happen as asked for: the head that was seen, a
@@ -378,12 +379,14 @@ impl Services {
         })
     }
 
-    /// Merges one merge request (also a group's member).
+    /// Merges one merge request (also a group's member, or what the merge
+    /// queue has `built` for it).
     pub(crate) async fn merge_one(
         &self,
         subject: &Subject,
         (a, m): (RepoAccess, MergeRequest),
         input: &MergeInput,
+        built: Option<&Built>,
     ) -> Result<MergeRequest> {
         let Checked {
             user,
@@ -393,7 +396,7 @@ impl Services {
         } = self.check_merge(subject, (&a, &m), input).await?;
         if let Some(p) = &prefix {
             return self
-                .land_prefix(subject, (&a, &m), p, (&strategy, &mb), input, user)
+                .land_prefix(subject, (&a, &m), p, (&strategy, &mb), (input, built), user)
                 .await;
         }
         let committer = self.identity(subject).await?;
@@ -420,17 +423,24 @@ impl Services {
                     "The target branch doesn't exist.".into(),
                 ))?;
             signatures.clear();
-            let result = self
-                .build(
-                    &a,
-                    &m,
-                    (&strategy, &t, &head),
-                    &committer,
-                    &ids,
-                    input.commit_message.as_deref(),
-                    &mut signatures,
-                )
-                .await?;
+            let result = match built {
+                Some(built) => {
+                    signatures.clone_from(&built.signatures);
+                    built.on(&t, &m)?.clone()
+                }
+                None => {
+                    self.build(
+                        &a,
+                        &m,
+                        (&strategy, &t, &head),
+                        &committer,
+                        &ids,
+                        input.commit_message.as_deref(),
+                        &mut signatures,
+                    )
+                    .await?
+                }
+            };
             match slath_git::refs::update_cas(&self.runner, &dir, &target, Some(&result), Some(&t))
                 .await
             {
@@ -480,6 +490,9 @@ impl Services {
         );
         record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
         record_review(&mut tx, &m, Some(user), &mb, &mut detail).await?;
+        if let Some(built) = built {
+            built.landed(&mut tx, m.id, &mut detail).await?;
+        }
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,

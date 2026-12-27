@@ -642,7 +642,10 @@ impl Services {
         let mut merged = Vec::new();
         for (p, i) in open.iter().zip(inputs) {
             let (a, x) = p;
-            match self.merge_one(subject, (a.clone(), x.clone()), &i).await {
+            match self
+                .merge_one(subject, (a.clone(), x.clone()), &i, None)
+                .await
+            {
                 Ok(_) => merged.push(name(p)),
                 Err(e) => {
                     let why = failure_text(&e);

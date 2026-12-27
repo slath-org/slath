@@ -448,6 +448,8 @@ pub struct Limits {
     pub ci_artifacts_per_run: usize,
     /// How often a run can be started, the first time included.
     pub ci_attempts_per_run: usize,
+    /// The changes at the front of a merge queue that are tested at once.
+    pub merge_queue_candidates: usize,
     /// One entry of a cache of CI jobs.
     pub ci_cache_bytes: Bytes,
     pub ci_caches_per_repo: usize,
@@ -614,6 +616,7 @@ impl Default for Limits {
             ci_artifact_bytes: Bytes(1024 * MIB),
             ci_artifacts_per_run: 500,
             ci_attempts_per_run: 20,
+            merge_queue_candidates: 5,
             ci_cache_bytes: Bytes(2048 * MIB),
             ci_caches_per_repo: 5000,
             ci_report_bytes: Bytes(1024 * 1024),

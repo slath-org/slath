@@ -23,6 +23,7 @@ use crate::Services;
 use crate::conflicts;
 use crate::error::{Result, ServiceError};
 use crate::merge::MergeInput;
+use crate::merge_queue_steps::Built;
 use crate::repos::RepoAccess;
 use crate::update_branch::SourceWrite;
 
@@ -98,7 +99,7 @@ impl Services {
         (a, m): (&RepoAccess, &MergeRequest),
         p: &Prefix,
         (strategy, mb): (&str, &crate::mr_reviews::Mergeability),
-        input: &MergeInput,
+        (input, built): (&MergeInput, Option<&Built>),
         user: UserId,
     ) -> Result<MergeRequest> {
         let head = oid(&input.expected_head_oid)?;
@@ -131,17 +132,24 @@ impl Services {
                     "The target branch doesn't exist.".into(),
                 ))?;
             signatures.clear();
-            let (result, rest) = self
-                .build_prefix(
-                    (a, m),
-                    p,
-                    (strategy, &t, &top, &head),
-                    &committer,
-                    &ids,
-                    input.commit_message.as_deref(),
-                    &mut signatures,
-                )
-                .await?;
+            let (result, rest) = match built {
+                Some(built) => {
+                    signatures.clone_from(&built.signatures);
+                    (built.on(&t, m)?.clone(), built.rest.clone())
+                }
+                None => {
+                    self.build_prefix(
+                        (a, m),
+                        p,
+                        (strategy, &t, &top, &head),
+                        &committer,
+                        &ids,
+                        input.commit_message.as_deref(),
+                        &mut signatures,
+                    )
+                    .await?
+                }
+            };
             match slath_git::refs::update_cas(&self.runner, &dir, &target, Some(&result), Some(&t))
                 .await
             {
@@ -193,6 +201,9 @@ impl Services {
         );
         crate::merge::record_accountable(&mut tx, m, Some(user), &accountable, &mut detail).await?;
         crate::merge::record_review(&mut tx, m, Some(user), mb, &mut detail).await?;
+        if let Some(built) = built {
+            built.landed(&mut tx, m.id, &mut detail).await?;
+        }
         slath_db::issues::insert_event(
             &mut *tx,
             a.repo.id,
@@ -290,7 +301,7 @@ impl Services {
     /// What the target moves to for the prefix, and the rest of the stack
     /// rebased onto it when the strategy rewrites the prefix.
     #[allow(clippy::too_many_arguments)]
-    async fn build_prefix(
+    pub(crate) async fn build_prefix(
         &self,
         (a, m): (&RepoAccess, &MergeRequest),
         p: &Prefix,

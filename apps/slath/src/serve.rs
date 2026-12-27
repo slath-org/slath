@@ -364,6 +364,22 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
         });
     }
     {
+        // Merge queues: entries whose time is up, and events that got lost.
+        let svc = state.services.clone();
+        let mut stop = stop_tx.subscribe();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+            loop {
+                tokio::select! {
+                    _ = tick.tick() => if let Err(e) = svc.sweep_merge_queues().await {
+                        tracing::warn!(error = %e, "looking after the merge queues failed");
+                    },
+                    _ = stop.changed() => return,
+                }
+            }
+        });
+    }
+    {
         // Work orders: end those past their time, or whose bot is no longer
         // active or lost write access, every minute.
         let svc = state.services.clone();

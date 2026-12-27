@@ -179,6 +179,13 @@ impl Conflict {
         self.members.insert(name.to_owned(), value.into());
         self
     }
+
+    /// The files that conflict, if it's about files.
+    pub(crate) fn paths(&self) -> Vec<String> {
+        let paths = self.members.get("paths").and_then(|p| p.as_array());
+        let paths = paths.into_iter().flatten().filter_map(|p| p.as_str());
+        paths.map(str::to_owned).collect()
+    }
 }
 
 impl std::fmt::Display for Conflict {

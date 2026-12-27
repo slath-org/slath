@@ -1298,6 +1298,29 @@ impl Services {
         self.mr_mergeability_upto(a, m, None).await
     }
 
+    /// What the required checks say about `commit`, which the branch would
+    /// point to if `prefix`, or the whole merge request, landed.
+    pub(crate) async fn checks_of_landing(
+        &self,
+        a: &RepoAccess,
+        m: &MergeRequest,
+        prefix: Option<&crate::partial_landing::Prefix>,
+        commit: &str,
+    ) -> Result<crate::statuses::Checks> {
+        let mut lands = m.clone();
+        if let Some(p) = prefix {
+            lands.head_oid = Some(p.head.clone());
+        }
+        let upto = prefix.map(|p| p.len);
+        let eff = self.effective_for(m).await?;
+        let applied = self.apply_tiers(&a.repo, m, &lands, &eff, upto).await?;
+        let mut eff = applied.eff;
+        self.scope_checks(&a.repo, (m, &lands, upto), &mut eff)
+            .await?;
+        lands.head_oid = Some(commit.to_owned());
+        self.checks_with_policy(&lands, &eff, true).await
+    }
+
     /// The requirements for landing `prefix` (the bottom changes of the
     /// stack), or the whole merge request (`None`). Approvals, requests
     /// for changes, and sensitive paths count the prefix's changes; checks,
