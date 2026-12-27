@@ -21660,6 +21660,7 @@
           "classes",
           "projects",
           "dependencies",
+          "changed_tests",
           "deleted_tests",
           "added_binaries",
           "mode_changes",
@@ -21683,6 +21684,13 @@
               "$ref": "#/components/schemas/FactSignOff"
             },
             "description": "Commits whose `Signed-off-by:` names a bot, by its confirmed or\nno-reply address: agents can't certify the Developer Certificate of\nOrigin."
+          },
+          "changed_tests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Added or changed files that look like tests, or of the repository's\npath class `tests` if it defines one. What they show without the\nchange is a check of each job with `fails-without-change`."
           },
           "classes": {
             "type": "array",

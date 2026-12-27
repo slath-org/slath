@@ -142,6 +142,7 @@ fn whole() -> Value {
              "added": [{"name": "django", "version": "4.2.1"}],
              "removed": [], "updated": []},
         ],
+        "changed_tests": [],
         "deleted_tests": ["src/a_test.go", "tests/old_test.rs"],
         "added_binaries": ["logo.bin"],
         "bot_sign_offs": [],

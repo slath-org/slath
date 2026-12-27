@@ -148,6 +148,9 @@ pub struct Facts {
     /// The projects with a changed path, by name.
     pub projects: Vec<ProjectFact>,
     pub dependencies: Vec<DependencyFact>,
+    /// Test files that it adds or changes. The page shows them only as a part
+    /// of the diff.
+    pub changed_tests: Vec<String>,
     pub deleted_tests: Vec<String>,
     pub added_binaries: Vec<String>,
     pub mode_changes: Vec<ModeChange>,
@@ -351,9 +354,17 @@ impl Services {
                     }
                 }
             }
-            facts
-                .deleted_tests
-                .extend(f.deleted.clone().filter(|p| is_test(p)));
+            match &f.deleted {
+                Some(path) if is_test(path) => facts.deleted_tests.push(path.clone()),
+                Some(_) => {}
+                // Nobody knows which files a diff deletes that's too large.
+                None if git.unchecked.contains(&"deleted_tests") => {}
+                // A renamed one by its new path.
+                None => {
+                    let path = f.touched.last().filter(|p| is_test(p));
+                    facts.changed_tests.extend(path.cloned());
+                }
+            }
             facts.added_binaries.extend(f.added_binary.clone());
             facts.mode_changes.extend(f.mode_change.clone());
             facts.dependencies.extend(f.dependency.clone());

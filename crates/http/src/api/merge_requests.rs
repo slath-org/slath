@@ -1449,6 +1449,10 @@ pub struct FactsBody {
     /// The projects the diff touches, by name.
     pub projects: Vec<FactProject>,
     pub dependencies: Vec<FactDependency>,
+    /// Added or changed files that look like tests, or of the repository's
+    /// path class `tests` if it defines one. What they show without the
+    /// change is a check of each job with `fails-without-change`.
+    pub changed_tests: Vec<String>,
     /// Deleted files that look like tests, or of the repository's path
     /// class `tests` if it defines one.
     pub deleted_tests: Vec<String>,
@@ -1540,6 +1544,7 @@ impl From<slath_service::facts::Facts> for FactsBody {
                         .collect(),
                 })
                 .collect(),
+            changed_tests: f.changed_tests,
             deleted_tests: f.deleted_tests,
             added_binaries: f.added_binaries,
             mode_changes: f

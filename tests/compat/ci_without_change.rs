@@ -174,6 +174,9 @@ fn conf_ci_14_a_fix_shows_that_its_tests_need_it() {
         ("tests/old", "more"),
     ]);
     r.open();
+    let facts = r.w.api(&r.w.bob, "GET", &format!("{MR}/facts"), None);
+    let facts = facts.json();
+    assert_eq!(facts["changed_tests"], json!(["tests/new", "tests/old"]));
     // It has no status before its turn, as any job.
     r.work("build", How::Passes);
     r.is(&head, ("pending", WAITS, 1));
