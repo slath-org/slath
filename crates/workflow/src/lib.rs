@@ -21,6 +21,7 @@ pub mod pattern;
 pub mod plan;
 mod problem;
 mod reader;
+mod reads;
 pub mod schema;
 pub mod scopes;
 pub mod secrets;
@@ -36,5 +37,6 @@ pub use directory::{DIRECTORY, Found, GITHUB_DIRECTORY, MAX_FILES, is_workflow_f
 pub use fix::{Fixed, Movable, fix, movable, pin};
 pub use problem::{MAX_PROBLEMS, Position, Problem, Severity};
 pub use reader::{Options, Setting, Values};
+pub use reads::Named;
 pub use template::{Condition, Template};
 pub use workflow::{Parsed, Workflow, parse};

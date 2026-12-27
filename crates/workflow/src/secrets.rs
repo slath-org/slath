@@ -4,46 +4,32 @@
 
 use std::collections::BTreeSet;
 
-use crate::expr::{Expr, Index};
+use crate::Named;
 use crate::scopes::STEP;
 use crate::template::Template;
 
 /// The secrets that texts with `${{ }}` name.
-#[derive(Debug, Clone, Default)]
-pub struct NamedSecrets {
-    names: BTreeSet<String>,
-    has_computed: bool,
+#[derive(Debug, Clone)]
+pub struct NamedSecrets(Named);
+
+impl Default for NamedSecrets {
+    fn default() -> Self {
+        Self(Named::of("secrets"))
+    }
 }
 
 impl NamedSecrets {
     /// Adds those of a text. One that isn't valid names none.
     pub fn read(&mut self, text: &str) {
-        let Ok(template) = Template::parse(text, STEP) else {
-            return;
-        };
-        for expr in template.expressions() {
-            let (mut uses, mut names) = (0, Vec::new());
-            expr.walk(&mut |part| match part {
-                Expr::Context(name) if name == "secrets" => uses += 1,
-                Expr::Index(of, Index::At(key)) => {
-                    if let (Expr::Context(of), Expr::Literal(key)) = (&**of, &**key)
-                        && of == "secrets"
-                    {
-                        names.push(key.to_text().to_uppercase());
-                    }
-                }
-                _ => {}
-            });
-            self.has_computed |= uses > names.len();
-            self.names.extend(names);
+        if let Ok(template) = Template::parse(text, STEP) {
+            template.expressions().for_each(|expr| self.0.read(expr));
         }
     }
 
-    /// Their names in capital letters. There are none to tell if a name is
-    /// computed, as in `secrets[matrix.key]`: that can be any secret.
+    /// Their names, as [`Named::names`] has them.
     #[must_use]
     pub fn names(&self) -> Option<&BTreeSet<String>> {
-        (!self.has_computed).then_some(&self.names)
+        self.0.names()
     }
 }
 
