@@ -56,6 +56,8 @@ read them in this order, or follow **Next** at the end of each page.
   change, and which commands do it for you.
 - [Actions on your own server](ci/actions.md): how jobs get them without
   access to the internet.
+- [Security of CI](ci/security.md): whose code runs where, and what a
+  container doesn't protect you from.
 - [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other
   systems, and why Slath has its own runner.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and

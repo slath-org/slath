@@ -1,0 +1,141 @@
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
+# Security of CI
+
+CI runs code that people push. This page says whose code runs where, what
+it can reach, and what a container doesn't protect you from.
+
+> Running workflows comes with the next release, which this page
+> describes.
+
+## What isolates what
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
+flowchart LR
+    accTitle: What isolates what in Slath's CI
+    accDescr: The server runs nothing from a repository. Jobs run on another machine. There, each job has a container of its own, which is the only thing between the job and that machine.
+    classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
+    classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
+
+    Server("Slath<br/>reads workflows as data,<br/>runs nothing of them"):::server
+    subgraph Machine ["Another machine"]
+        Runner("Runner<br/>holds its own credential"):::client
+        A("Job<br/>in its container"):::client
+        B("Job<br/>in its container"):::client
+    end
+    Runner -->|asks for jobs| Server
+    Runner --> A
+    Runner --> B
+
+    linkStyle default stroke:#6F8F7F,stroke-width:1.5px
+    style Machine fill:none,stroke:#6F8F7F,stroke-dasharray:4 4
+```
+
+- **Never run a runner on the machine of your Slath server.** A job that
+  breaks out of its container would reach every repository.
+- The runner connects to the server, not the other way round. Its machine
+  needs no open port.
+- The server can't change a runner's limits, its container engine, or
+  whether it uses containers. Only the configuration file on its machine
+  can.
+
+## Whose code runs
+
+Slath asks who pushed a commit, not who opened the merge request.
+
+| The code was pushed by | It runs | Secrets | The job's token |
+| --- | --- | --- | --- |
+| people who can write to the repository | at once | yes | what `permissions` says |
+| the same people, from a fork | at once | yes | can't write to the code |
+| anybody else | after an approval | never | can only read |
+| a bot | after an approval, unless the repository trusts its bots | only then | the same |
+
+- **An approval is for one commit.** The next push needs a new one. Look at
+  the changes to workflows and scripts first: a merge request
+  [shows what they change](features.md#seeing-what-would-run).
+- An approval doesn't make code trusted. The job still gets no secrets and
+  can't write anything.
+- When someone loses access while a job waits, the job doesn't start.
+- `pull_request_target` and `workflow_run` don't exist in Slath. On GitHub,
+  they run code from outside with secrets.
+
+## What a job can reach
+
+| | Code of people who can write | Code from outside |
+| --- | --- | --- |
+| Runner | any with its labels | only in containers, and only where an admin allows it |
+| Secrets | in the steps that name them | none |
+| Variables | all | those marked for code from outside |
+| Caches | those of its branch and of the default branch | those, too; what it saves, only runs of the same merge request get |
+| Other private repositories | no | no |
+| Internet and your network | yes | yes |
+
+**A job can reach your network.** Slath doesn't filter what a container
+connects to. If a runner's machine can open your database, so can every
+job on it. Put runners in a network of their own.
+
+## What a container protects, and what not
+
+Each job gets a new container without extra rights: no capabilities, no
+new privileges, no devices, no folder of the machine, and never the socket
+of the container engine. Memory, processors, processes, disk space, and
+time are limited. When the job ends, its containers, network, and files are
+removed.
+
+All containers share the kernel of their machine. A gap in it, or in the
+container engine, lets a job out. So:
+
+- **For code of people who can write,** a container keeps mistakes and
+  leftovers from other jobs and from the machine.
+- **For code from outside, a container isn't enough** if the machine
+  matters to you. That's why runners don't take such jobs until an admin
+  switches it on for one of them.
+
+## A runner for code from outside
+
+1. Take a machine that does nothing else, best a virtual machine that you
+   can throw away.
+2. Use Podman without root's rights. `slath-runner doctor` warns if the
+   engine runs as root.
+3. Give the machine a network that reaches your Slath server and the
+   internet, and nothing else of yours.
+4. Register the runner for one job with `--ephemeral`, and make a new
+   machine for the next. What a job leaves behind is then gone with it.
+5. Allow code from outside when you make the token for its registration:
+   with the box on the page, or, in the script that makes the machines,
+   with `{"accept_external_jobs": true}` in the body of
+   `POST /api/v1/repos/{ns}/{repo}/ci/runners/registration-token`. The
+   script needs an API token, the machines only what it gets for it. A
+   runner that exists has a button for it on its page.
+6. Keep the kernel and the container engine up to date.
+
+## Runners without containers
+
+With `--host`, jobs run directly on the machine, for example to test with
+its hardware. They can do all that the runner's user can, and what they
+leave behind stays. Such a runner never gets code from outside: the server
+doesn't offer it, and the runner refuses it.
+
+Use a machine and a user that have no other purpose.
+
+## Scripts and actions
+
+- **Values from outside never become part of a script.** `${{ }}` in `run`
+  is an error, so the title of a merge request can't run as a command.
+  [`slath ci lint --fix`](features.md#checking-a-workflow) moves such values
+  into variables.
+- **Actions are pinned** to a commit and come only from
+  [your own server](actions.md). Nobody can change what your builds run by
+  moving a tag.
+- **Secrets are hidden in the log** wherever their value appears. A job can
+  still change a secret's form and print it, so give secrets only to
+  repositories whose writers you trust.
+
+## Reporting a gap
+
+Tell us [in private](https://github.com/slath-org/slath/security/policy),
+please, not in an issue.

@@ -53,8 +53,9 @@ with its line.
 | Where actions come from | github.com | Repositories on your instance |
 | Checkout, cache, artifacts | Actions that run on Node.js | Part of the runner |
 | `pull_request_target`, `workflow_run` | Available, with warnings | Not available |
-| Changes from forks | No secrets, read-only token | The same, and someone with write access approves each version first |
+| Changes from forks | No secrets, read-only token | The same, and someone with write access approves each version first, unless the repository lets known contributors start them |
 | Token without `permissions` | Depends on the repository's or organization's setting | Reads the code, writes statuses |
+| Trying a workflow before you push | With tools of others | [`slath ci plan`](features.md#seeing-what-would-run) and [`slath ci run`](features.md#running-jobs-on-your-own-machine), with the server's own code |
 | Machines | Hosted by GitHub, or your own | Your own |
 | Default image | Large, with many tools | The one you choose |
 | Windows, Kubernetes | Yes | Not yet |
@@ -94,7 +95,9 @@ These systems differ in their idea more than in single features.
   from repositories and plugins. Slath's server reads workflows as data.
 - **Dagger and other build tools** describe a build as a program that runs
   the same everywhere. They aren't an alternative to CI but fit inside: a
-  step can start them.
+  step can start them. Those that start containers themselves need a runner
+  [without containers](security.md#runners-without-containers), since a job
+  never gets the socket of the container engine.
 
 ## Why Slath has a runner of its own
 
