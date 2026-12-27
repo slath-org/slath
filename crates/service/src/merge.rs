@@ -41,6 +41,15 @@ pub struct MergeInput {
     pub upto_change: Option<String>,
 }
 
+/// A merge that may happen.
+pub(crate) struct Checked {
+    pub user: slath_core::ids::UserId,
+    pub strategy: String,
+    /// Only the stack's changes up to there.
+    pub prefix: Option<crate::partial_landing::Prefix>,
+    pub mb: crate::mr_reviews::Mergeability,
+}
+
 fn internal(e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(e.to_string())
 }
@@ -300,26 +309,27 @@ impl Services {
         self.merge_one(subject, (a, m), input).await
     }
 
-    /// Merges one merge request (also a group's member).
-    pub(crate) async fn merge_one(
+    /// Whether a merge may happen as asked for: the head that was seen, a
+    /// strategy that's allowed, and every requirement met.
+    pub(crate) async fn check_merge(
         &self,
         subject: &Subject,
-        (a, m): (RepoAccess, MergeRequest),
+        (a, m): (&RepoAccess, &MergeRequest),
         input: &MergeInput,
-    ) -> Result<MergeRequest> {
+    ) -> Result<Checked> {
         if !a.can(subject, Action::MrMerge) {
             return Err(ServiceError::Forbidden);
         }
-        self.check_bot_merge(subject, &a, &m.target_branch).await?;
+        self.check_bot_merge(subject, a, &m.target_branch).await?;
         let user = match subject {
             Subject::User { id, .. } => *id,
             _ => return Err(ServiceError::Unauthenticated),
         };
         if m.state != "open" {
-            return Err(conflicts::not_open(&m));
+            return Err(conflicts::not_open(m));
         }
         if m.head_oid.as_deref() != Some(input.expected_head_oid.as_str()) {
-            return Err(conflicts::head_moved(&m, &input.expected_head_oid));
+            return Err(conflicts::head_moved(m, &input.expected_head_oid));
         }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id).await?;
         let strategy = input.strategy.clone().unwrap_or(default);
@@ -336,14 +346,14 @@ impl Services {
         // Push protection scans what a merge writes that wasn't pushed: the
         // message of merge commits and squashes.
         if strategy == "merge-commit" || strategy == "squash" {
-            self.scan_message(&a, &m, &strategy, input.commit_message.as_deref())
+            self.scan_message(a, m, &strategy, input.commit_message.as_deref())
                 .await?;
         }
         let prefix = match input.upto_change.as_deref() {
-            Some(change) => self.mr_prefix(&m, change).await?,
+            Some(change) => self.mr_prefix(m, change).await?,
             None => None,
         };
-        let mb = self.mr_mergeability_upto(&a, &m, prefix.as_ref()).await?;
+        let mb = self.mr_mergeability_upto(a, m, prefix.as_ref()).await?;
         if !mb.mergeable {
             let unmet: Vec<_> = mb
                 .requirements
@@ -359,6 +369,27 @@ impl Services {
             .with("requirements", keys)
             .into());
         }
+        Ok(Checked {
+            user,
+            strategy,
+            prefix,
+            mb,
+        })
+    }
+
+    /// Merges one merge request (also a group's member).
+    pub(crate) async fn merge_one(
+        &self,
+        subject: &Subject,
+        (a, m): (RepoAccess, MergeRequest),
+        input: &MergeInput,
+    ) -> Result<MergeRequest> {
+        let Checked {
+            user,
+            strategy,
+            prefix,
+            mb,
+        } = self.check_merge(subject, (&a, &m), input).await?;
         if let Some(p) = &prefix {
             return self
                 .land_prefix(subject, (&a, &m), p, (&strategy, &mb), input, user)

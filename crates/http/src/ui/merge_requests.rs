@@ -3225,7 +3225,7 @@ async fn stack_page(
     let stack = state.services.mr_stack(&m).await?;
     let can = m.state == "open" && slath_service::Services::can_rebind(subject, &a, &m);
     let oids: Vec<String> = commits.iter().map(|c| c.oid.clone()).collect();
-    let statuses = state.services.statuses_of_commits(&m, &oids).await?;
+    let statuses = state.services.statuses_of_commits(m.repo_id, &oids).await?;
     let verdicts = state.services.mr_change_verdicts(&a, &m).await?;
     let rows = commits
         .into_iter()
@@ -3939,7 +3939,7 @@ async fn change(
         .collect();
     let statuses = state
         .services
-        .statuses_of_commits(&m, std::slice::from_ref(&shown.commit_oid))
+        .statuses_of_commits(m.repo_id, std::slice::from_ref(&shown.commit_oid))
         .await?
         .remove(&shown.commit_oid)
         .unwrap_or_default();
@@ -4153,7 +4153,7 @@ async fn stack_rows(
         .collect();
     let verdicts = state.services.mr_change_verdicts(a, m).await?;
     let oids: Vec<String> = stack.entries.iter().map(|e| e.commit_oid.clone()).collect();
-    let statuses = state.services.statuses_of_commits(m, &oids).await?;
+    let statuses = state.services.statuses_of_commits(m.repo_id, &oids).await?;
     let base = mr_url(&a.repo.namespace, &a.repo.name, m.number, "");
     let rows = stack
         .entries
@@ -4261,7 +4261,7 @@ async fn version_rows(
         .iter()
         .map(|v| v.commit_oid.clone())
         .collect();
-    let statuses = state.services.statuses_of_commits(m, &oids).await?;
+    let statuses = state.services.statuses_of_commits(m.repo_id, &oids).await?;
     Ok(change
         .versions
         .iter()

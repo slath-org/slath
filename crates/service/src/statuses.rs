@@ -8,6 +8,7 @@
 use std::fmt::Write as _;
 
 use slath_core::authz::{Action, Subject};
+use slath_core::ids::RepoId;
 use slath_db::merge_requests::MergeRequest;
 use slath_db::statuses::{Annotation, NewStatus, Reporter, Status};
 use slath_git::ObjectId;
@@ -236,6 +237,17 @@ const OWN_BOTS: &str = "bots of the author can't report its checks";
 const BY_JOB: &str =
     "the merge request's code decides what a job reports; require the job itself instead";
 
+/// What the required checks say about a commit.
+#[derive(Debug, Default)]
+pub(crate) struct Checks {
+    /// One for each.
+    pub requirements: Vec<Requirement>,
+    /// The one-maintainer policy met one: a status of the maintainer's bot
+    /// named as the context's reporter, which neither wrote the merge
+    /// request nor pushed a revision of it.
+    pub by_policy: bool,
+}
+
 impl Services {
     /// Reports a status on a commit of the repository (`status.write`). A
     /// CI job reports only on the commit that it runs for, and the lines it
@@ -422,7 +434,7 @@ impl Services {
     /// Fails unless every annotation's lines exist at the commit.
     async fn check_annotated_lines(
         &self,
-        repo: slath_core::ids::RepoId,
+        repo: RepoId,
         oid: &ObjectId,
         annotations: &[Annotation],
     ) -> Result<()> {
@@ -486,12 +498,12 @@ impl Services {
     /// commits.
     pub async fn statuses_of_commits(
         &self,
-        m: &MergeRequest,
+        repo: RepoId,
         oids: &[String],
     ) -> Result<std::collections::HashMap<String, Vec<Status>>> {
         let mut out = std::collections::HashMap::new();
         for oid in oids {
-            let all = slath_db::statuses::for_commit(&self.pool, m.repo_id, oid).await?;
+            let all = slath_db::statuses::for_commit(&self.pool, repo, oid).await?;
             if !all.is_empty() {
                 out.insert(oid.clone(), latest_per_context(&all));
             }
@@ -548,26 +560,25 @@ impl Services {
         eff: &Effective,
         up_to_date: bool,
     ) -> Result<Vec<Requirement>> {
-        Ok(self.checks_with_policy(m, eff, up_to_date).await?.0)
+        let checks = self.checks_with_policy(m, eff, up_to_date).await?;
+        Ok(checks.requirements)
     }
 
-    /// The required checks' requirements, and whether the one-maintainer
-    /// policy met one: a status of the maintainer's bot named as the
-    /// context's reporter, which neither wrote the merge request nor
-    /// pushed a revision of it.
+    /// The required checks' requirements, and what else there is to know
+    /// about them.
     pub(crate) async fn checks_with_policy(
         &self,
         m: &MergeRequest,
         eff: &Effective,
         up_to_date: bool,
-    ) -> Result<(Vec<Requirement>, bool)> {
+    ) -> Result<Checks> {
         let mut out = Vec::new();
         let mut by_policy = false;
         if eff.required_checks.is_empty() {
-            return Ok((out, by_policy));
+            return Ok(Checks::default());
         }
         let Some(head) = m.head_oid.as_deref() else {
-            return Ok((out, by_policy));
+            return Ok(Checks::default());
         };
         // Computed once, when a status of the author's bot asks for it.
         let mut policy: Option<bool> = None;
@@ -708,7 +719,10 @@ impl Services {
                 let _ = write!(r.reason, " Required, as {why}.");
             }
         }
-        Ok((out, by_policy))
+        Ok(Checks {
+            requirements: out,
+            by_policy,
+        })
     }
 
     /// Whether the merge request's author is the only person with write

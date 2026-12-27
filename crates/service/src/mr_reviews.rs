@@ -1509,11 +1509,11 @@ impl Services {
             }
             reqs.push(r);
         }
-        let (checks, checks_by_policy) = self.checks_with_policy(lands, &eff, up_to_date).await?;
-        if checks_by_policy {
+        let checks = self.checks_with_policy(lands, &eff, up_to_date).await?;
+        if checks.by_policy {
             by_policy.push("statuses");
         }
-        reqs.extend(checks);
+        reqs.extend(checks.requirements);
         reqs.extend(not_required);
         if eff.require_resolved_threads {
             let (open, later) = self
