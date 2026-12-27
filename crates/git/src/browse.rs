@@ -1318,7 +1318,7 @@ pub async fn subjects(
 }
 
 /// A commit as CI workflows see it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeadCommit {
     /// The whole message, but at most 64 KiB.
     pub message: String,

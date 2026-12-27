@@ -4,6 +4,7 @@
 //! `$SLATH_TEST_GIT`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -17,6 +18,8 @@ fn git_bin() -> PathBuf {
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new(git_bin())
         .current_dir(dir)
+        // Not those of whoever runs the tests.
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .args(["-c", "user.name=T", "-c", "user.email=t@example.org"])
         .args(args)
         .output()
@@ -217,4 +220,95 @@ async fn conf_ci_20_what_a_person_ignores_everywhere_does_not_count() {
     // The checkout's own setting goes before that.
     git(&clone, &["config", "core.excludesFile", "/dev/null"]);
     assert_eq!(changed().await, [".env", "new.txt", "usual.tmp"]);
+}
+
+/// Every file of a directory with its content, for comparing.
+fn files(directory: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut directories = vec![directory.to_owned()];
+    while let Some(next) = directories.pop() {
+        for entry in std::fs::read_dir(next).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                found.insert(path.clone(), std::fs::read(path).unwrap());
+            }
+        }
+    }
+    found
+}
+
+fn says(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new(git_bin()).current_dir(dir).args(args).output();
+    let out = out.unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+#[tokio::test]
+async fn conf_ci_21_jobs_get_the_working_tree_and_leave_the_repository_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (runner, clone) = clone(dir.path());
+    git(&clone, &["tag", "v1"]);
+    git(&clone, &["switch", "-q", "-c", "topic/a"]);
+    git(&clone, &["branch", "-q", "only-here"]);
+    let checkout = Checkout::find(&runner, &clone).await.unwrap().unwrap();
+    let head = says(&clone, &["rev-parse", "HEAD"]);
+
+    // Everything is committed, so it's the commit that a push would bring.
+    let clean = dir.path().join("clean.git");
+    let snapshot = checkout.snapshot(&clean, "refs/heads/topic/a", None);
+    let snapshot = snapshot.await.unwrap();
+    assert_eq!(snapshot.commit.as_str(), head);
+
+    write(&clone, "a.txt", "changed\n");
+    write(&clone, "new.txt", "new\n");
+    write(&clone, "ignored.log", "x\n");
+    write(&clone, "staged.txt", "staged\n");
+    git(&clone, &["add", "staged.txt"]);
+    write(&clone, "staged.txt", "staged, then changed\n");
+    std::fs::remove_file(clone.join("docs/b.md")).unwrap();
+    let before = files(&clone);
+    let copy = dir.path().join("copy.git");
+    let snapshot = checkout.snapshot(&copy, "refs/heads/topic/a", Some("origin"));
+    let snapshot = snapshot.await.unwrap();
+    assert_eq!(files(&clone), before, "nothing in the checkout has changed");
+    assert_ne!(snapshot.commit.as_str(), head);
+    assert_eq!(snapshot.head.unwrap().as_str(), head);
+    let refs = says(&copy, &["for-each-ref", "--format=%(refname)"]);
+    let expected = ["refs/heads/main", "refs/heads/topic/a", "refs/tags/v1"];
+    assert_eq!(refs.lines().collect::<Vec<_>>(), expected);
+
+    // As the checkout of a job fetches it: only this commit.
+    let job = dir.path().join("job");
+    std::fs::create_dir(&job).unwrap();
+    git(&job, &["init", "-q"]);
+    let url = format!("file://{}", copy.display());
+    let commit = snapshot.commit.as_str();
+    git(&job, &["fetch", "-q", "--depth=1", &url, commit]);
+    git(&job, &["checkout", "-q", "--detach", commit]);
+    let tracked = says(&job, &["ls-files"]);
+    let expected = [".gitignore", "a.txt", "new.txt", "staged.txt"];
+    assert_eq!(tracked.lines().collect::<Vec<_>>(), expected);
+    let read = |name: &str| std::fs::read_to_string(job.join(name)).unwrap();
+    assert_eq!(read("a.txt"), "changed\n");
+    assert_eq!(read("staged.txt"), "staged, then changed\n");
+}
+
+#[tokio::test]
+async fn conf_ci_21_a_repository_without_commits_can_run_jobs_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let new = dir.path().join("new");
+    std::fs::create_dir(&new).unwrap();
+    git(&new, &["init", "-q", "-b", "main"]);
+    write(&new, "a.txt", "a\n");
+    let runner = Runner::new(RunnerConfig::new(git_bin(), dir.path().to_owned())).unwrap();
+    let checkout = Checkout::find(&runner, &new).await.unwrap().unwrap();
+    let copy = dir.path().join("copy.git");
+    let snapshot = checkout.snapshot(&copy, "refs/heads/main", None).await;
+    let snapshot = snapshot.unwrap();
+    assert_eq!(snapshot.head, None);
+    let commit = format!("{}:a.txt", snapshot.commit);
+    assert_eq!(says(&copy, &["show", &commit]), "a");
 }

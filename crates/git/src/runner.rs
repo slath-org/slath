@@ -457,6 +457,15 @@ impl Invocation {
         self
     }
 
+    /// Uses this index, and writes new objects to this directory, instead of
+    /// those of the repository.
+    pub(crate) fn writing_to(mut self, index: &Path, objects: &Path) -> Self {
+        for (name, path) in [("GIT_INDEX_FILE", index), ("GIT_OBJECT_DIRECTORY", objects)] {
+            self.env.push((name, path.as_os_str().to_owned()));
+        }
+        self
+    }
+
     /// Sets the variables `slath hook` needs to reach the server.
     pub fn hook_env(mut self, token: &str, ipc_socket: &Path) -> Self {
         self.env.push(("SLATH_HOOK_TOKEN", token.into()));

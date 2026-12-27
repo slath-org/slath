@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! A person's checkout, for commands that run in it: which branch it's on,
-//! and which files a push would change. Nothing in it is written.
+//! which files a push would change, and a copy of its files as a commit.
+//! Nothing in it is written.
+
+mod snapshot;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use crate::browse::{files_in, merge_base, resolve_commit};
+use crate::browse::{HeadCommit, files_in, head_commit, merge_base, resolve_commit};
 use crate::error::GitError;
 use crate::object::{Blob, ObjectId, ObjectReader};
 use crate::runner::{Invocation, Output, Runner};
+
+pub use snapshot::Snapshot;
 
 /// What the default branch is called where the server hasn't said it.
 const USUAL: [&str; 3] = ["main", "master", "trunk"];
@@ -168,6 +173,22 @@ impl<'a> Checkout<'a> {
         Ok(None)
     }
 
+    /// Where a branch is pushed to: the name of the remote, and its address
+    /// as the checkout's settings have it.
+    pub async fn origin(&self, branch: &str) -> Result<Option<(String, String)>, GitError> {
+        let Some(remote) = self.remote(branch).await? else {
+            return Ok(None);
+        };
+        let url = self.git(&["remote", "get-url", "--push", &remote]);
+        let url = lines(&url.output().await?).into_iter().next();
+        Ok(Some((remote, url.unwrap_or_default())))
+    }
+
+    /// What a commit says about itself.
+    pub async fn about(&self, commit: &ObjectId) -> Result<Option<HeadCommit>, GitError> {
+        head_commit(self.runner, &self.git_dir, commit).await
+    }
+
     /// The commit that a person names; none if there's no such commit.
     pub async fn commit(&self, name: &str) -> Result<Option<ObjectId>, GitError> {
         resolve_commit(self.runner, &self.git_dir, name.as_bytes()).await
@@ -278,11 +299,16 @@ impl<'a> Checkout<'a> {
     /// A command in the top directory that takes no locks, so it's never
     /// in the way of what the person does at the same time.
     fn git(&self, args: &[&str]) -> Invocation {
+        self.command().args(args)
+    }
+
+    /// The same without its arguments, for more settings before them.
+    fn command(&self) -> Invocation {
         let mut command = self.runner.global().arg("-C").arg(&self.root);
         if let Some(path) = &self.ignored {
             command = command.config("core.excludesFile", path);
         }
-        command.arg("--no-optional-locks").args(args)
+        command.arg("--no-optional-locks")
     }
 }
 
