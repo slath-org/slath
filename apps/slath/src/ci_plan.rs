@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `slath ci plan`: which jobs an event would run, before it happens.
+//! `slath ci plan`: which jobs an event would run, before it happens
+//! (schema: `docs/cli/ci-plan.schema.json`).
 
 mod changes;
 mod files;
+mod json;
 mod report;
 
 use std::process::ExitCode;
@@ -22,7 +24,7 @@ use slath_workflow::yaml::MAX_BYTES;
 use slath_workflow::{DIRECTORY, GITHUB_DIRECTORY, Options};
 
 use crate::ci_pin::{git, reason};
-use crate::output::{OutputFormat, fail, runtime};
+use crate::output::{OutputFormat, fail, print_json, runtime};
 
 #[derive(Debug, clap::Args)]
 pub struct Asked {
@@ -54,6 +56,8 @@ pub struct Asked {
     /// Read .github/workflows, too, for a repository that's set to do so.
     #[arg(long)]
     with_github: bool,
+    #[arg(long, value_enum, default_value_t)]
+    output: OutputFormat,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
@@ -96,17 +100,23 @@ struct Changes {
 pub fn run(asked: &Asked) -> ExitCode {
     let plan = match plan(asked) {
         Ok(plan) => plan,
-        Err(message) => return fail(OutputFormat::Text, &message),
+        Err(message) => return fail(asked.output, &message),
     };
-    print!("{}", report::report(&plan.situation, &plan.workflows));
-    print!(
-        "{}",
-        plan.changes
-            .as_ref()
-            .map(changes::report)
-            .unwrap_or_default()
-    );
-    if plan.workflows.iter().all(is_fine) {
+    let ok = plan.workflows.iter().all(is_fine);
+    match asked.output {
+        OutputFormat::Text => {
+            print!("{}", report::report(&plan.situation, &plan.workflows));
+            print!(
+                "{}",
+                plan.changes
+                    .as_ref()
+                    .map(changes::report)
+                    .unwrap_or_default()
+            );
+        }
+        OutputFormat::Json => print_json(&json::as_json(ok, &plan)),
+    }
+    if ok {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -313,6 +323,7 @@ mod tests {
             variables: vec![variable.to_owned()],
             base: None,
             with_github: false,
+            output: OutputFormat::Text,
         };
         for wrong in ["NAME", "=value"] {
             let problem = plan(&asked(wrong)).err().unwrap();

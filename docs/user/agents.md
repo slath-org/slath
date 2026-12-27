@@ -529,6 +529,8 @@ bots can't, since what agents are told is for people to decide.
 - **Checking CI workflows** before you commit them: `slath ci lint`, or
   `POST …/repos/<ns>/<repo>/ci/lint` with the files' text
   ([CI workflows](../ci/features.md#checking-a-workflow)).
+  `slath ci plan --output json` lists the jobs that a push of your working
+  tree would run ([what would run](../ci/features.md#seeing-what-would-run)).
 - **What blocks a merge:** `GET …/merge-requests/<n>/mergeability` lists
   every requirement with its state and reason.
 - **One call per round:** `GET …/merge-requests/<n>/iteration?since=<revision>`

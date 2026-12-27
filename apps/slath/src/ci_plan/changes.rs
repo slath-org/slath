@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What changes in the workflows themselves, for people.
+//! What changes in the workflows themselves, for people and for tools.
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use serde_json::{Value as Json, json};
 use slath_ci::difference::{Change, JobDifference, Side, Trigger, WorkflowDifference};
 
 use super::{Changes, permissions};
@@ -174,6 +175,60 @@ fn names(before: Option<&Names>, after: &Names) -> Vec<String> {
             vec![format!("any \u{2192} {only}")]
         }
     }
+}
+
+pub fn as_json(changes: &Changes) -> Json {
+    let name = |change: Change| match change {
+        Change::New => "new",
+        Change::Gone => "gone",
+        Change::Changed => "changed",
+        Change::Same => "same",
+    };
+    let side = |side: &Side| {
+        json!({
+            "line": side.line,
+            "needs": side.needs,
+            "condition": side.condition,
+            "names": side.names,
+            "labels": side.labels,
+            "permissions": super::json::by_name(side.permissions),
+            "secrets": side.secrets,
+            "variables": side.variables,
+        })
+    };
+    let job = |job: &JobDifference| {
+        json!({
+            "id": job.id,
+            "change": name(job.change),
+            "keys": job.keys,
+            "before": job.before.as_ref().map(side),
+            "after": job.after.as_ref().map(side),
+        })
+    };
+    let workflow = |workflow: &WorkflowDifference| {
+        let triggers = workflow.triggers.iter();
+        let trigger = |t: &Trigger| {
+            json!({
+                "event": t.event,
+                "change": name(t.change),
+                "before": t.before,
+                "after": t.after,
+            })
+        };
+        json!({
+            "path": workflow.path,
+            "name": workflow.name,
+            "change": name(workflow.change),
+            "error": workflow.problem,
+            "triggers": triggers.map(trigger).collect::<Vec<_>>(),
+            "settings": workflow.settings,
+            "jobs": workflow.jobs.iter().map(job).collect::<Vec<_>>(),
+        })
+    };
+    json!({
+        "since": changes.since,
+        "workflows": changes.workflows.iter().map(workflow).collect::<Vec<_>>(),
+    })
 }
 
 #[cfg(test)]

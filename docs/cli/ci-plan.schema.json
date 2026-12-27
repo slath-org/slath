@@ -1,0 +1,514 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/ci-plan.schema.json",
+  "title": "slath ci plan --output json",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "ok",
+        "event",
+        "branch",
+        "target",
+        "tag",
+        "compared_with",
+        "changed_files",
+        "workflows",
+        "changes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Whether no workflow has an error and no job fails for one."
+        },
+        "event": {
+          "enum": [
+            "push",
+            "tag",
+            "merge_request",
+            "manual"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The branch it happens on, or that a merge request comes from; `null` if it isn't known or for a tag."
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The branch a merge request goes into."
+        },
+        "tag": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The tag that's pushed."
+        },
+        "compared_with": {
+          "description": "What the changed files count from; `null` if they were named or there's nothing to compare with.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "branch",
+                "commit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "branch": {
+                  "type": "string",
+                  "description": "As the checkout calls it, such as `origin/main`."
+                },
+                "commit": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed_files": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "`null` if they aren't known. Then `paths` keep no workflow from running.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "workflows": {
+          "type": "array",
+          "description": "The workflows that the event is for.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "name",
+              "left_out",
+              "error",
+              "jobs"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "description": "What the names of statuses call it."
+              },
+              "left_out": {
+                "type": "boolean",
+                "description": "Whether it doesn't run because no file that it's for changes."
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What's wrong with the file, for people."
+              },
+              "jobs": {
+                "type": "array",
+                "description": "In the order of the file; empty if the workflow doesn't run.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "needs",
+                    "state",
+                    "reason",
+                    "unknown",
+                    "runs_after_failure",
+                    "runs",
+                    "permissions",
+                    "secrets",
+                    "variables"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Its key in the workflow."
+                    },
+                    "needs": {
+                      "type": "array",
+                      "description": "The jobs that come before it.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "state": {
+                      "enum": [
+                        "runs",
+                        "may_run",
+                        "skipped",
+                        "fails"
+                      ],
+                      "description": "What becomes of it if every job succeeds."
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why it's skipped: `condition` or `needs`, for a job before it. For one that fails, the problem, for people."
+                    },
+                    "unknown": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The value that decides, which nobody can know yet: whether it runs or, if `state` is `runs`, its names and labels."
+                    },
+                    "runs_after_failure": {
+                      "type": "boolean",
+                      "description": "Whether a skipped job runs if a job that it needs fails."
+                    },
+                    "runs": {
+                      "type": "array",
+                      "description": "How it runs; more than once only with a matrix.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "status",
+                          "labels",
+                          "image"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "What pages call it."
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "The name of its status, which a branch rule can require."
+                          },
+                          "labels": {
+                            "type": "array",
+                            "description": "What a runner must have, all of them.",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "image": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The container that its steps run in, if the workflow names one."
+                          }
+                        }
+                      }
+                    },
+                    "permissions": {
+                      "$ref": "#/$defs/permissions"
+                    },
+                    "secrets": {
+                      "$ref": "#/$defs/names"
+                    },
+                    "variables": {
+                      "$ref": "#/$defs/names"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "changes": {
+          "description": "What changes in the workflows themselves, for every event; `null` if there's nothing to compare with.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "since",
+                "workflows"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "since": {
+                  "type": "string",
+                  "description": "The branch or commit that the checkout is compared with, from where it left it."
+                },
+                "workflows": {
+                  "type": "array",
+                  "description": "Those that aren't the same.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "name",
+                      "change",
+                      "error",
+                      "triggers",
+                      "settings",
+                      "jobs"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "What the workflow calls itself."
+                      },
+                      "change": {
+                        "$ref": "#/$defs/change"
+                      },
+                      "error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "What's wrong with the new version, or that there's too much in the file to compare it. The lists are empty then."
+                      },
+                      "triggers": {
+                        "type": "array",
+                        "description": "What starts it.",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "event",
+                            "change",
+                            "before",
+                            "after"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "event": {
+                              "type": "string",
+                              "description": "Such as `push`."
+                            },
+                            "change": {
+                              "$ref": "#/$defs/change"
+                            },
+                            "before": {
+                              "type": "string",
+                              "description": "Its settings; empty if it has none or isn't there."
+                            },
+                            "after": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "settings": {
+                        "type": "array",
+                        "description": "The keys that changed outside of `on` and `jobs`.",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "jobs": {
+                        "type": "array",
+                        "description": "All jobs of both versions.",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "change",
+                            "keys",
+                            "before",
+                            "after"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "change": {
+                              "$ref": "#/$defs/change"
+                            },
+                            "keys": {
+                              "type": "array",
+                              "description": "The keys that changed; empty for a new job and one that's gone.",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "before": {
+                              "$ref": "#/$defs/side"
+                            },
+                            "after": {
+                              "$ref": "#/$defs/side"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "error": {
+      "type": "object",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "description": "What went wrong, for people."
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "description": "What its token may do.",
+      "required": [
+        "contents",
+        "statuses",
+        "issues",
+        "merge_requests"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "contents": {
+          "enum": [
+            "none",
+            "read",
+            "write"
+          ]
+        },
+        "statuses": {
+          "enum": [
+            "none",
+            "read",
+            "write"
+          ]
+        },
+        "issues": {
+          "enum": [
+            "none",
+            "read",
+            "write"
+          ]
+        },
+        "merge_requests": {
+          "enum": [
+            "none",
+            "read",
+            "write"
+          ]
+        }
+      }
+    },
+    "names": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "The names that it reads; `null` if it computes a name, which can be any.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "side": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "line",
+            "needs",
+            "condition",
+            "names",
+            "labels",
+            "permissions",
+            "secrets",
+            "variables"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Where it begins in this version of the file."
+            },
+            "needs": {
+              "type": "array",
+              "description": "The jobs that come before it.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "condition": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its `if`, as the file has it."
+            },
+            "names": {
+              "type": "array",
+              "description": "The jobs it becomes; empty if only a run can tell.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "labels": {
+              "type": "array",
+              "description": "What a runner must have, as the file has it.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "permissions": {
+              "$ref": "#/$defs/permissions"
+            },
+            "secrets": {
+              "$ref": "#/$defs/names"
+            },
+            "variables": {
+              "$ref": "#/$defs/names"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "change": {
+      "enum": [
+        "new",
+        "gone",
+        "changed",
+        "same"
+      ]
+    }
+  }
+}

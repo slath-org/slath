@@ -89,7 +89,8 @@ What changes in CI since origin/main
       changed: steps
 ```
 
-The command fails if a workflow has an error.
+The command fails if a workflow has an error. `--output json` prints the
+same for tools ([schema](../cli/ci-plan.schema.json)).
 
 ## Checking a workflow
 

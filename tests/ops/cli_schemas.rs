@@ -277,6 +277,121 @@ fn conf_ci_05_lint_prints_schema_valid_json_and_fails_on_errors() {
     assert_eq!(v["files"][1]["fixed"], 0);
 }
 
+/// `slath ci plan` needs no server, and no checkout if it's told the rest.
+#[test]
+fn conf_ci_20_plan_prints_schema_valid_json_and_fails_on_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = |args: &[&str]| {
+        let out = std::process::Command::new(slath_tests::server::slath_bin())
+            .args(["ci", "plan", "--output", "json"])
+            .args(args)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let v = validate("ci-plan", &String::from_utf8(out.stdout).unwrap());
+        assert_eq!(v["ok"] == true, out.status.success(), "{v}");
+        v
+    };
+    let nothing = plan(&["--branch", "x"]);
+    let problem = nothing["error"].as_str().unwrap();
+    assert!(
+        problem.contains("has no workflows in .slath/workflows"),
+        "{problem}"
+    );
+
+    let workflows = dir.path().join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    let text = "on: [push, pull_request, workflow_dispatch]
+jobs:
+  a: {runs-on: x, container: debian, steps: [{run: x, env: {A: '${{ secrets.KEY }}'}}]}
+  b: {needs: a, if: failure(), runs-on: x, steps: [{run: x}]}
+  c: {needs: b, runs-on: x, steps: [{run: x}]}
+  d: {if: vars.D == 'yes', runs-on: x, steps: [{run: x, env: {A: '${{ secrets[github.job] }}'}}]}
+";
+    std::fs::write(workflows.join("ci.yml"), text).unwrap();
+    let states = |v: &Value| {
+        let jobs = v["workflows"][0]["jobs"].as_array().unwrap().iter();
+        let states = jobs.map(|job| job["state"].as_str().unwrap());
+        states.collect::<Vec<_>>().join(" ")
+    };
+    let unclear = plan(&[]);
+    let problem = unclear["error"].as_str().unwrap();
+    assert!(problem.contains("--branch"), "{problem}");
+    let push = plan(&["--branch", "x", "--changed", "src/a.rs"]);
+    assert_eq!(states(&push), "runs skipped skipped may_run");
+    assert_eq!(push["changed_files"], serde_json::json!(["src/a.rs"]));
+    let jobs = &push["workflows"][0]["jobs"];
+    assert_eq!(jobs[0]["runs"][0]["status"], "ci/ci.yml/a");
+    assert_eq!(jobs[0]["secrets"], serde_json::json!(["KEY"]));
+    assert_eq!(jobs[1]["runs_after_failure"], true);
+    assert_eq!(jobs[3]["unknown"], "vars.D");
+    assert!(jobs[3]["secrets"].is_null());
+    for (args, event) in [
+        (&["--tag", "v1", "--var", "D=yes"][..], "tag"),
+        (&["--event", "manual", "--var", "D=yes"], "manual"),
+        (
+            &[
+                "--event",
+                "merge-request",
+                "--target",
+                "main",
+                "--var",
+                "D=yes",
+            ],
+            "merge_request",
+        ),
+    ] {
+        let v = plan(args);
+        assert_eq!(
+            (&v["event"], states(&v).as_str()),
+            (&event.into(), "runs skipped skipped runs")
+        );
+    }
+
+    // In a checkout, also what changes in the workflows.
+    assert!(push["changes"].is_null());
+    let git = GitClient::new();
+    git.ok(dir.path(), &["init", "-q", "-b", "main"]);
+    git.ok(dir.path(), &["add", "."]);
+    git.ok(dir.path(), &["commit", "-qm", "one"]);
+    let new = text.replace("runs-on: x, container", "runs-on: y, container");
+    let new = new.replace("  c: ", "  e: ");
+    std::fs::write(workflows.join("ci.yml"), new).unwrap();
+    let v = plan(&["--base", "HEAD"]);
+    assert_eq!(
+        (&v["branch"], &v["changes"]["since"]),
+        (&"main".into(), &"HEAD".into())
+    );
+    let changed = &v["changes"]["workflows"][0];
+    let jobs = changed["jobs"].as_array().unwrap().iter();
+    let jobs: Vec<_> = jobs
+        .map(|job| format!("{} {}", job["id"], job["change"]))
+        .collect();
+    let expected = [
+        ("a", "changed"),
+        ("b", "same"),
+        ("e", "new"),
+        ("d", "same"),
+        ("c", "gone"),
+    ];
+    assert_eq!(
+        jobs,
+        expected.map(|(id, change)| format!("\"{id}\" \"{change}\""))
+    );
+    assert_eq!(
+        changed["jobs"][0]["before"]["labels"],
+        serde_json::json!(["x"])
+    );
+    assert_eq!(
+        changed["jobs"][0]["after"]["labels"],
+        serde_json::json!(["y"])
+    );
+
+    std::fs::write(workflows.join("ci.yml"), "on: push\njobs: 1\n").unwrap();
+    let v = plan(&["--branch", "x"]);
+    assert!(v["workflows"][0]["error"].is_string(), "{v}");
+}
+
 /// `slath ci pin` asks the server it's told to, here one with a tag, an
 /// annotated tag, a branch, and a private repository.
 #[test]
