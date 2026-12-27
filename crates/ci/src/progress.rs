@@ -27,6 +27,9 @@ pub struct Progress {
     pub contexts: HashSet<String>,
 }
 
+/// How long a job may take that doesn't say so itself, as on GitHub.
+pub const TIMEOUT_MINUTES: u32 = 360;
+
 /// Why a job of the file doesn't run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skipped {

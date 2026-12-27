@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
-use slath_ci::progress::{Next, Progress, Skipped};
+use slath_ci::progress::{Next, Progress, Skipped, TIMEOUT_MINUTES};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
 use slath_core::authz::RepoState;
@@ -42,9 +42,6 @@ pub const WORKFLOW_TRIGGER: &str = "workflow.trigger";
 
 /// Takes a run further after something it waited for has happened.
 pub const WORKFLOW_CONTINUE: &str = "workflow.continue";
-
-/// How long a job may take that doesn't say so itself, as on GitHub.
-const TIMEOUT_MINUTES: i32 = 360;
 
 /// Why a job doesn't run: the event leaves out its workflow,
 const LEFT_OUT: &str = "Nothing that it's for has changed";
@@ -886,7 +883,7 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
                     matrix: Some(serde_json::to_value(&planned.matrix)?),
                     strategy: serde_json::to_value(&planned.strategy)?,
                     continue_on_error: planned.continue_on_error,
-                    timeout_minutes: planned.timeout_minutes.map_or(TIMEOUT_MINUTES, count),
+                    timeout_minutes: count(planned.timeout_minutes.unwrap_or(TIMEOUT_MINUTES)),
                     cancel_in_progress: planned
                         .concurrency
                         .as_ref()

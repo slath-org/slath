@@ -78,21 +78,33 @@ pub fn preview(
     event: &Event<'_>,
     contexts: &BTreeMap<String, Value>,
 ) -> Vec<Preview> {
-    let workflow = |start: Start| Preview {
-        result: start.workflow.and_then(|workflow| {
-            if start.is_left_out {
-                return Ok(Vec::new());
-            }
-            jobs(&workflow, &start.name, contexts.clone())
-        }),
-        path: start.path,
-        name: start.name,
+    let starts = starts(files, options, event);
+    starts.iter().map(|start| of(start, contexts)).collect()
+}
+
+impl Preview {
+    /// The names of the jobs that run, as far as they're known.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        let jobs = self.result.iter().flatten();
+        jobs.flat_map(|job| match &job.fate {
+            Fate::Runs(all) => all.iter().map(|job| job.name.as_str()).collect(),
+            _ => vec![job.id.as_str()],
+        })
+    }
+}
+
+/// What one of the workflows would run that an event starts.
+pub fn of(start: &Start, contexts: &BTreeMap<String, Value>) -> Preview {
+    Preview {
+        path: start.path.clone(),
+        name: start.name.clone(),
         is_left_out: start.is_left_out,
-    };
-    starts(files, options, event)
-        .into_iter()
-        .map(workflow)
-        .collect()
+        result: match &start.workflow {
+            Ok(_) if start.is_left_out => Ok(Vec::new()),
+            Ok(workflow) => jobs(workflow, &start.name, contexts.clone()),
+            Err(problem) => Err(problem.clone()),
+        },
+    }
 }
 
 fn jobs(

@@ -239,7 +239,7 @@ impl Workflow {
 }
 
 /// The `needs` of a job. Asking for one that hasn't finished is an error.
-fn needs(job: &Job, state: &RunState) -> Value {
+pub fn needs(job: &Job, state: &RunState) -> Value {
     let needed = job.needs.iter().filter_map(|id| {
         let job = state.finished.get(id)?;
         let entries = [

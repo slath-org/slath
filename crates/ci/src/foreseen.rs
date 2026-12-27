@@ -9,27 +9,64 @@ use slath_workflow::expr::{Object, Value};
 
 use crate::github::{Dispatch, Head, MergeRequest, Place, Push, Scheduled, Side, of_run};
 
-/// Stands for everything that nobody can know yet.
-struct Guess {
-    text: &'static str,
-    number: i32,
-    is_so: bool,
+/// What there is to know about an event beside the event itself.
+#[derive(Debug, Clone, Copy)]
+pub struct Facts<'a> {
+    pub place: Place<'a>,
+    /// The commit before a push; all zeros for a new branch.
+    pub before: &'a str,
+    /// The commit that the jobs get.
+    pub commit: &'a str,
+    pub head: Head<'a>,
+    pub merge_request: Proposed<'a>,
+    /// The path of the workflow's file, and what the server calls it.
+    pub workflow: (&'a str, &'a str),
+    /// The ID of the run and its number.
+    pub run: (&'a str, i32),
 }
 
-/// Whatever comes out differently with them depends on the unknown. So
-/// what a real event contains and what isn't known of it can't drift apart.
-const GUESSES: [Guess; 2] = [
-    Guess {
-        text: "0",
-        number: 1,
-        is_so: false,
-    },
-    Guess {
-        text: "1",
-        number: 2,
-        is_so: true,
-    },
-];
+/// The merge request, if it's about one.
+#[derive(Debug, Clone, Copy)]
+pub struct Proposed<'a> {
+    pub number: i32,
+    pub title: &'a str,
+    pub is_draft: bool,
+    /// The commit at its target.
+    pub base: &'a str,
+    /// The repository of both branches, as `owner/name`.
+    pub repository: &'a str,
+}
+
+/// Stands for everything that nobody can know yet.
+fn guess(text: &str, number: i32, is_so: bool) -> Facts<'_> {
+    Facts {
+        place: Place {
+            server: text,
+            owner: text,
+            repository: text,
+            id: text,
+            default_branch: text,
+            actor: text,
+        },
+        before: text,
+        commit: text,
+        head: Head {
+            message: text,
+            time: text,
+            author_name: text,
+            author_email: text,
+        },
+        merge_request: Proposed {
+            number,
+            title: text,
+            is_draft: is_so,
+            base: text,
+            repository: text,
+        },
+        workflow: (text, text),
+        run: (text, number),
+    }
+}
 
 /// The contexts of a run that the event would start, for
 /// [`preview`](crate::preview::preview). `branch` is the one that a merge
@@ -40,34 +77,58 @@ pub fn contexts(
     branch: Option<&str>,
     variables: Object,
 ) -> BTreeMap<String, Value> {
-    let [one, two] = GUESSES.map(|guess| github(event, branch, &guess));
+    // Whatever comes out differently with these two depends on the unknown.
+    // So what a real event contains and what isn't known of it can't drift
+    // apart.
+    let nothing = Object::default();
+    let github = |facts| github(event, branch, &facts, &nothing);
+    let (one, two) = (github(guess("0", 1, false)), github(guess("1", 2, true)));
     let inputs = match event {
         Event::Dispatch => Object::default().partly_known("inputs"),
         _ => Object::default(),
     };
-    let contexts = [
+    named([
         ("github", one.in_common(&two, "github")),
         ("slath", one.in_common(&two, "slath")),
         ("inputs", inputs),
         ("vars", variables.partly_known("vars")),
-    ];
+    ])
+}
+
+/// The contexts of a run without a server, of which everything is known.
+pub fn contexts_here(
+    event: &Event<'_>,
+    branch: Option<&str>,
+    facts: &Facts<'_>,
+    (variables, inputs): (Object, Object),
+) -> BTreeMap<String, Value> {
+    let github = github(event, branch, facts, &inputs);
+    named([
+        ("slath", github.clone()),
+        ("github", github),
+        ("inputs", inputs),
+        ("vars", variables),
+    ])
+}
+
+fn named<const N: usize>(contexts: [(&str, Object); N]) -> BTreeMap<String, Value> {
     let contexts = contexts.into_iter();
     contexts
         .map(|(name, of)| (name.to_owned(), of.into()))
         .collect()
 }
 
-fn github(event: &Event<'_>, branch: Option<&str>, guess: &Guess) -> Object {
-    let text = guess.text;
-    let place = Place {
-        server: text,
-        owner: text,
-        repository: text,
-        id: text,
-        default_branch: text,
-        actor: text,
-    };
-    let branch = branch.unwrap_or(text);
+fn github(event: &Event<'_>, branch: Option<&str>, facts: &Facts<'_>, inputs: &Object) -> Object {
+    let Facts {
+        place,
+        before,
+        commit,
+        head,
+        merge_request,
+        workflow: (path, name),
+        run: (id, number),
+    } = *facts;
+    let branch = branch.unwrap_or(commit);
     let full_ref = match event {
         Event::PushedBranch { name, .. } => format!("refs/heads/{name}"),
         Event::PushedTag { name } => format!("refs/tags/{name}"),
@@ -77,56 +138,52 @@ fn github(event: &Event<'_>, branch: Option<&str>, guess: &Guess) -> Object {
         Event::PushedBranch { .. } | Event::PushedTag { .. } => Push {
             place,
             full_ref: &full_ref,
-            before: text,
-            after: text,
-            commit: text,
-            head: Some(Head {
-                message: text,
-                time: text,
-                author_name: text,
-                author_email: text,
-            }),
+            before,
+            after: commit,
+            commit,
+            head: Some(head),
         }
         .context(),
         Event::MergeRequest {
             activity, target, ..
-        } => {
-            let side = |branch| Side {
+        } => MergeRequest {
+            place,
+            activity,
+            number: merge_request.number,
+            title: merge_request.title,
+            author: place.actor,
+            is_draft: merge_request.is_draft,
+            is_merged: false,
+            head: Side {
                 branch,
-                commit: text,
-                repository: text,
-            };
-            MergeRequest {
-                place,
-                activity,
-                number: guess.number,
-                title: text,
-                author: text,
-                is_draft: guess.is_so,
-                is_merged: false,
-                head: side(branch),
-                base: side(target),
-            }
-            .context()
+                commit,
+                repository: merge_request.repository,
+            },
+            base: Side {
+                branch: target,
+                commit: merge_request.base,
+                repository: merge_request.repository,
+            },
         }
+        .context(),
         Event::Dispatch => Dispatch {
             place,
             full_ref: &full_ref,
-            commit: text,
-            workflow: text,
-            inputs: &Object::default(),
+            commit,
+            workflow: path,
+            inputs,
         }
         .context(),
         Event::Schedule { cron } => Scheduled {
             place,
             full_ref: &full_ref,
-            commit: text,
-            workflow: text,
+            commit,
+            workflow: path,
             cron,
         }
         .context(),
     };
-    of_run(&mut context, text, text, (guess.number, 1));
+    of_run(&mut context, name, id, (number, 1));
     context
 }
 
@@ -160,6 +217,43 @@ mod tests {
             Fate::Skipped { .. } => "no".into(),
             Fate::MayRun { unknown } => unknown.clone(),
             other => panic!("{expr}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn conf_ci_21_of_a_local_run_everything_is_known() {
+        let mut facts = guess("a fact", 7, false);
+        facts.workflow = (".slath/workflows/ci.yml", "Checks");
+        facts.place.owner = "acme";
+        let mail = Event::MergeRequest {
+            activity: Activity::Synchronize,
+            target: "main",
+            files: Files::Unknown,
+        };
+        let inputs = [("level", Value::from("high"))].into_iter().collect();
+        for (event, expected) in [
+            (mail, ["pull_request", "7", "a fact", ""]),
+            (Event::Dispatch, ["workflow_dispatch", "", "", "high"]),
+        ] {
+            let given = (Object::default(), Object::clone(&inputs));
+            let contexts = contexts_here(&event, Some("feature"), &facts, given);
+            let json = serde_json::to_value(&contexts).unwrap();
+            let github = &json["github"];
+            assert_eq!(json["slath"], *github);
+            let request = &github["event"]["pull_request"];
+            let number = request["number"].as_f64().map(|n| n.to_string());
+            let found = [
+                github["event_name"].as_str().unwrap(),
+                number.as_deref().unwrap_or_default(),
+                request["title"].as_str().unwrap_or_default(),
+                github["event"]["inputs"]["level"]
+                    .as_str()
+                    .unwrap_or_default(),
+            ];
+            assert_eq!(found, expected);
+            assert_eq!(github["workflow"], "Checks");
+            assert_eq!(github["repository"], "acme/a fact");
+            assert_eq!(github["run_id"], "a fact");
         }
     }
 

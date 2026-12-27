@@ -10,6 +10,7 @@ pub mod estimate;
 pub mod foreseen;
 pub mod github;
 pub mod group;
+pub mod here;
 pub mod preview;
 pub mod progress;
 pub mod schedule;
