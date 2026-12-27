@@ -11,7 +11,7 @@ use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
 use slath_ci::progress::{Next, Progress, Skipped};
 use slath_ci::settle::{Ended, settle};
-use slath_ci::start::{File, Start, starts, text, workflow};
+use slath_ci::start::{File, Start, starts, workflow};
 use slath_core::authz::RepoState;
 use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
@@ -28,7 +28,7 @@ use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::job::MAX_JOBS;
 use slath_workflow::plan::{Finished, Outcome, RunState};
-use slath_workflow::{DIRECTORY, GITHUB_DIRECTORY, Workflow, select, yaml};
+use slath_workflow::{Workflow, yaml};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -286,45 +286,6 @@ impl Services {
         let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
         contexts.insert("vars".to_owned(), vars.collect::<Object>().into());
         Ok(contexts)
-    }
-
-    /// The workflow files of a commit. Links aren't followed: they could
-    /// name a file outside the directory.
-    pub(crate) async fn workflow_files(&self, repo: &Repo, commit: &ObjectId) -> Result<Vec<File>> {
-        let internal = |e: slath_git::GitError| ServiceError::internal(e);
-        let mut reader = ObjectReader::open(&self.runner, &self.repo_path(repo.id))
-            .await
-            .map_err(internal)?;
-        let mut blobs = HashMap::new();
-        for directory in [DIRECTORY, GITHUB_DIRECTORY] {
-            let found = browse::files_in(&mut reader, commit, directory).await;
-            blobs.extend(found.map_err(internal)?);
-        }
-        let is_githubs = |path: &String| path.starts_with(GITHUB_DIRECTORY);
-        let with_github = blobs.keys().any(is_githubs)
-            && slath_db::ci_settings::reads_github_workflows(&self.pool, repo.id).await?;
-        let mut files = Vec::new();
-        for found in select(blobs.keys().map(String::as_str), with_github) {
-            let Some(oid) = blobs.get(found.path) else {
-                continue;
-            };
-            let text = match found.problem {
-                Some(problem) => Err(problem),
-                None => {
-                    let blob = reader.read_blob(oid, yaml::MAX_BYTES).await;
-                    text(match blob.map_err(internal)? {
-                        Blob::Data(data) => Some(data),
-                        Blob::TooLarge { .. } => None,
-                    })
-                }
-            };
-            files.push(File {
-                path: found.path.to_owned(),
-                blob: oid.as_str().to_owned(),
-                text,
-            });
-        }
-        Ok(files)
     }
 
     /// The files that a push changed, if a workflow asks for them and they

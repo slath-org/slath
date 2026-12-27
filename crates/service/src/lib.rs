@@ -33,6 +33,7 @@ pub mod ci_again;
 mod ci_approvals;
 pub mod ci_artifacts;
 pub mod ci_caches;
+pub mod ci_changes;
 pub mod ci_dispatch;
 pub mod ci_failures;
 pub mod ci_files;
@@ -132,6 +133,7 @@ pub mod updates;
 pub mod waiting;
 pub mod webhooks;
 pub mod work_orders;
+pub(crate) mod workflow_files;
 pub mod workflows;
 pub mod your_work;
 
@@ -196,6 +198,7 @@ pub struct Services {
     pub projects_cache: Arc<projects::ProjectsCache>,
     /// How long the jobs of runs that go on usually take.
     pub times_cache: Arc<ci_times::TimesCache>,
+    pub changes_cache: Arc<ci_changes::ChangesCache>,
     /// The subjects of the commits in lists of runs.
     pub run_subjects: Arc<ci_open_runs::Subjects>,
 }
@@ -328,6 +331,7 @@ impl Services {
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
             times_cache: Arc::default(),
+            changes_cache: Arc::default(),
             run_subjects: Arc::default(),
             scan_rules,
             pool,
