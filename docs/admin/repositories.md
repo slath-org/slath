@@ -108,7 +108,9 @@ outcome_days = 14                  # so long a change of landed lines counts
 
 [limits]
 outcome_patch_bytes = 1048576      # of a patch without context
+outcome_files = 200                # in which a change removes lines
 outcome_commits = 100              # of one update, looked at one by one
+outcome_history = 20000            # commits of a branch in those days
 ```
 
 **Folders.** The commit that last changed each entry of a folder is

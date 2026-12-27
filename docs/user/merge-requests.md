@@ -1607,7 +1607,9 @@ with review tiers, whatever review it had:
   push, at any time. The timeline says so. A message such as "This reverts
   commit …" isn't enough, and a change that undoes only a part isn't a
   revert.
-- **Held:** it wasn't.
+- **Changed again:** a later change removes or replaces a line that it
+  brought, within 14 days unless your server is set up otherwise.
+- **Held:** neither.
 
 In the API: `outcome` in `GET …/landings`.
 

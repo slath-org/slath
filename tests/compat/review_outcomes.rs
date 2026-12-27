@@ -4,7 +4,7 @@
 //! after it has landed, and counts it per review tier. Nothing that it finds
 //! changes what a merge request needs.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::ci_runs::settled;
 use crate::facts::write;
@@ -110,4 +110,29 @@ fn conf_review_34_an_exact_revert_is_noticed() {
         d.git.ok(&d.w, &["commit", "-q", "-m", "Tidy up"]);
     });
     assert_eq!(d.outcome(&late), is("reverted"));
+}
+
+#[test]
+fn conf_review_34_lines_that_change_again_soon_are_noticed() {
+    let d = Demo::start();
+    d.push(|| d.commit("docs/a.md", "one\ntwo\nthree\n", "Begin"));
+    let path = d.open("a", &[("docs/a.md", b"one\n2\nthree\nfour\n")]);
+    d.merge(&path, None);
+    // Lines from before it, and new ones, say nothing about it.
+    d.push(|| d.commit("docs/a.md", "ONE\n2\nthree\nfour\nfive\n", "Go on"));
+    assert_eq!(d.outcome(&path), is("open"));
+    let next = d.open("b", &[("docs/a.md", b"ONE\nII\nthree\nfour\nfive\n")]);
+    d.merge(&next, None);
+    let number: i64 = next.rsplit('/').next().unwrap().parse().unwrap();
+    assert_eq!(
+        d.outcome(&path),
+        ("changed_again".to_owned(), json!(number))
+    );
+    assert_eq!(d.outcome(&next), is("open"));
+
+    // Later, it's an ordinary change.
+    d.age(15);
+    assert_eq!(d.outcome(&next), is("held"));
+    d.push(|| d.commit("docs/a.md", "ONE\nzwei\nthree\nfour\nfive\n", "Much later"));
+    assert_eq!(d.outcome(&next), is("held"));
 }

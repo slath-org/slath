@@ -95,10 +95,42 @@ pub async fn maybe_undone(
     .await?)
 }
 
+/// Those of the last days that have no outcome yet, the oldest first.
+pub async fn recent(
+    exec: impl PgExecutor<'_>,
+    (repo, branch): (RepoId, &str),
+    days: i32,
+) -> Result<Vec<Span>, DbError> {
+    Ok(sqlx::query_as!(
+        Span,
+        "SELECT id, before_oid AS before, after_oid AS after FROM mr_landings
+         WHERE repo_id = $1 AND target_branch = $2 AND outcome IS NULL
+             AND landed_at > now() - make_interval(days => $3)
+         ORDER BY landed_at, id",
+        repo.as_uuid(),
+        branch,
+        days
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
+/// Notes that a change since these landed was too large to compare.
+pub async fn set_incomplete(exec: impl PgExecutor<'_>, ids: &[Uuid]) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE mr_landings SET is_incomplete = true WHERE id = ANY($1)",
+        ids
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// What happened to a landing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Reverted,
+    ChangedAgain,
 }
 
 impl Outcome {
@@ -106,6 +138,7 @@ impl Outcome {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Reverted => "reverted",
+            Self::ChangedAgain => "changed_again",
         }
     }
 }

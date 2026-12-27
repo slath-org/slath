@@ -560,10 +560,13 @@ pub struct Limits {
     /// waiting longest first; the rest wait for the next sweep.
     pub review_reminders_per_sweep: usize,
     /// What a change of a branch is compared with: more commits in one
-    /// update only count together, and a longer patch isn't compared with
-    /// what landed before.
+    /// update only count together, and a longer patch, or one that changes
+    /// lines of more files, isn't compared with what landed before.
     pub outcome_commits: usize,
     pub outcome_patch_bytes: usize,
+    pub outcome_files: usize,
+    /// Most commits of a branch in `maintenance.outcome_days`.
+    pub outcome_history: usize,
     /// Most revisions a work order may make, over all its merge requests.
     pub work_order_max_revisions: u32,
     /// Most minutes CI may work for a work order, over all its jobs.
@@ -674,6 +677,8 @@ impl Default for Limits {
             review_reminders_per_sweep: 1000,
             outcome_commits: 100,
             outcome_patch_bytes: 1024 * 1024,
+            outcome_files: 200,
+            outcome_history: 20_000,
             work_order_max_revisions: 200,
             work_order_max_ci_minutes: 10_000,
             work_order_max_days: 30,

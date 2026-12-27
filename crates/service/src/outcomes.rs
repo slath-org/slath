@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What became of what landed: after each update of a branch, Slath looks
-//! whether it undoes something that landed there. Only Git's history counts,
-//! and nobody's word. It shows whether a review tier asks for enough, and
-//! never holds anything up.
+//! whether it undoes something that landed there, or changes its lines again
+//! soon. Only Git's history counts, and nobody's word. It shows whether a
+//! review tier asks for enough, and never holds anything up.
+
+use std::collections::HashMap;
 
 use slath_core::ids::{RepoId, UserId};
 use slath_db::jobs::{LeasedJob, NewJob};
-use slath_db::landing_outcomes::{self as db, Outcome};
+use slath_db::landing_outcomes::{self as db, Outcome, Span};
 use slath_db::worker::JobError;
 use slath_git::ipc::RefUpdate;
 use slath_git::{ObjectId, aftermath};
@@ -78,6 +80,7 @@ impl Services {
             for (branch, u) in moved(&updates) {
                 let step = (oid(&u.old)?, oid(&u.new)?);
                 self.note_undone((repo, branch), pusher, &step).await?;
+                self.note_changed_again((repo, branch), &step).await?;
             }
             Ok(())
         };
@@ -129,6 +132,41 @@ impl Services {
         Ok(())
     }
 
+    /// Marks what landed in the last days and has lines that `step` removes
+    /// or replaces.
+    async fn note_changed_again(
+        &self,
+        on: (RepoId, &str),
+        step: &(ObjectId, ObjectId),
+    ) -> Result<()> {
+        let mut recent = db::recent(&self.pool, on, self.outcome_window()).await?;
+        recent.retain(|l| l.after != step.1.as_str());
+        let Some(oldest) = recent.first() else {
+            return Ok(());
+        };
+        let (dir, since) = (self.repo_path(on.0), oid(&oldest.before)?);
+        let limits = &self.config.limits;
+        let commits = aftermath::steps(&self.runner, &dir, &since, &step.0, limits.outcome_history);
+        let commits = commits.await.map_err(ServiceError::internal)?;
+        let max = (limits.outcome_patch_bytes, limits.outcome_files);
+        let changed =
+            aftermath::changes_lines_of(&self.runner, &dir, (&step.0, &step.1), &since, max);
+        let changed = changed.await.map_err(ServiceError::internal)?;
+        let (Some(commits), Some(changed)) = (commits, changed) else {
+            let ids: Vec<Uuid> = recent.iter().map(|l| l.id).collect();
+            return Ok(db::set_incomplete(&self.pool, &ids).await?);
+        };
+        let brought = landings_of(&recent, &commits);
+        let mut again: Vec<Uuid> = changed
+            .iter()
+            .filter_map(|commit| brought.get(commit.as_str()).copied())
+            .collect();
+        again.sort_unstable();
+        again.dedup();
+        self.set_outcome((on.0, None), &again, Outcome::ChangedAgain, &step.1)
+            .await
+    }
+
     async fn set_outcome(
         &self,
         (repo, by): (RepoId, Option<UserId>),
@@ -154,5 +192,60 @@ impl Services {
                 .await?;
         }
         tx.commit().await.map_err(ServiceError::internal)
+    }
+}
+
+/// Which landing brought each commit of a branch's own line; `commits` are
+/// the newest first, each with the one before it.
+fn landings_of<'a>(
+    landings: &[Span],
+    commits: &'a [(ObjectId, ObjectId)],
+) -> HashMap<&'a str, Uuid> {
+    let at: HashMap<&str, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(i, (_, commit))| (commit.as_str(), i))
+        .collect();
+    let mut brought = HashMap::new();
+    for l in landings {
+        let Some(&newest) = at.get(l.after.as_str()) else {
+            continue;
+        };
+        for (parent, commit) in &commits[newest..] {
+            brought.insert(commit.as_str(), l.id);
+            if parent.as_str() == l.before {
+                break;
+            }
+        }
+    }
+    brought
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn commit(n: u8) -> ObjectId {
+        ObjectId::parse(format!("{n:040x}").as_bytes()).expect("an object ID")
+    }
+
+    #[test]
+    fn a_landing_brought_all_commits_since_the_one_before_it() {
+        // 0 – 1 – 2 – 3 – 4, where 1 and 2 landed together, 3 was pushed, and
+        // 4 landed alone.
+        let commits: Vec<_> = (0..4).rev().map(|n| (commit(n), commit(n + 1))).collect();
+        let span = |id, before, after| Span {
+            id: Uuid::from_u128(id),
+            before: commit(before).as_str().to_owned(),
+            after: commit(after).as_str().to_owned(),
+        };
+        // The last one was forced away.
+        let landings = [span(1, 0, 2), span(2, 3, 4), span(3, 4, 9)];
+        let brought = landings_of(&landings, &commits);
+        let of = |n| brought.get(commit(n).as_str()).map(Uuid::as_u128);
+        assert_eq!(
+            [of(1), of(2), of(3), of(4)],
+            [Some(1), Some(1), None, Some(2)]
+        );
     }
 }
