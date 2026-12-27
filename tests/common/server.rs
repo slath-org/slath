@@ -352,7 +352,15 @@ impl TestServer {
     pub fn login(&self, name: &str, password: &str) -> crate::http::Client {
         let mut c = self.client();
         let r = crate::http::login(&mut c, name, password);
-        assert_eq!(r.status, 303, "login as {name} failed: {}", r.body);
+        if r.status != 303 {
+            // Says whether the stored password is wrong or only this check
+            // of it was, as with a flipped bit in memory.
+            let second = crate::http::login(&mut self.client(), name, password).status;
+            panic!(
+                "login as {name}: {}, and a second try: {second}\n{}",
+                r.status, r.body
+            );
+        }
         c
     }
 
