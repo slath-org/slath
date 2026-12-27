@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET replaced_in = $3\n         WHERE run_id = $1 AND replaced_in IS NULL AND key = ANY($2)\n             AND NOT (key = ANY($4) AND matrix IS NOT NULL AND state = 'success')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int4",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d9e19c8694b622972b3b2c03612160eddfd1563ac4606d2e9f244fc75768ed5"
+}

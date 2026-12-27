@@ -35,6 +35,14 @@ pub fn after_failure<'a>(jobs: &[Job<'a>]) -> Vec<&'a str> {
     keys.filter(|key| again.contains(key)).collect()
 }
 
+/// Those of `again` that have failed themselves: what they need stays as it
+/// is. So whatever passed of their matrix still counts.
+pub fn failed_themselves<'a>(jobs: &[Job<'a>], again: &[&str]) -> Vec<&'a str> {
+    let runs_again = |key: &str| again.contains(&key);
+    let failed = |job: &&Job<'_>| runs_again(job.key) && !job.needs.iter().any(|n| runs_again(n));
+    jobs.iter().filter(failed).map(|job| job.key).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,10 +61,13 @@ mod tests {
                 outcome: Some(outcome),
             })
             .collect();
-        after_failure(&jobs)
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
+        let again = after_failure(&jobs);
+        let themselves = failed_themselves(&jobs, &again);
+        let told = again.iter().map(|key| {
+            let mark = if themselves.contains(key) { "!" } else { "" };
+            format!("{key}{mark}")
+        });
+        told.collect()
     }
 
     #[test]
@@ -69,7 +80,7 @@ mod tests {
             ("deploy", &["test", "lint"], "skipped"),
             ("docs", &[], "cancelled"),
         ];
-        assert_eq!(again(&jobs), ["report", "test", "deploy", "docs"]);
+        assert_eq!(again(&jobs), ["report", "test!", "deploy", "docs!"]);
     }
 
     #[test]

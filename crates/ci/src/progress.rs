@@ -3,7 +3,7 @@
 //! How a run goes on: which of its jobs are for runners now, which are
 //! skipped, and which can't run.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use slath_runner_protocol::{Job as Payload, Step};
 use slath_workflow::Workflow;
@@ -25,6 +25,28 @@ pub struct Progress {
     pub names: HashSet<String>,
     /// The names of their statuses.
     pub contexts: HashSet<String>,
+    /// What passed in earlier attempts of the run, for jobs of the file of
+    /// which others run again. Their names are among those above.
+    pub passed: HashMap<String, Vec<Passed>>,
+}
+
+/// A job of a matrix that passed in an earlier attempt of the run.
+#[derive(Debug, Clone)]
+pub struct Passed {
+    /// Which combination it is.
+    pub position: usize,
+    pub name: String,
+    pub context: String,
+    pub matrix: serde_json::Value,
+}
+
+impl Passed {
+    /// The matrix can have changed since, for example with a variable.
+    fn is(&self, job: &QueuedJob) -> bool {
+        (self.position, &self.name, &self.context)
+            == (job.position, &job.planned.name, &job.context)
+            && serde_json::to_value(&job.planned.matrix).is_ok_and(|now| now == self.matrix)
+    }
 }
 
 /// The most characters of a step's name that the page shows.
@@ -50,6 +72,8 @@ pub enum Next {
     Queue {
         /// More than one only with a matrix.
         jobs: Vec<QueuedJob>,
+        /// The positions of those that passed before and don't run again.
+        passed: Vec<usize>,
         fail_fast: bool,
         max_parallel: Option<u32>,
     },
@@ -69,9 +93,25 @@ pub enum Next {
     },
 }
 
+impl Next {
+    /// Doesn't queue what has passed before, unless nothing would be left.
+    fn leave_out(&mut self, earlier: &[Passed]) {
+        let Self::Queue { jobs, passed, .. } = self else {
+            return;
+        };
+        let has_passed = |job: &QueuedJob| earlier.iter().any(|e| e.is(job));
+        if !jobs.iter().all(has_passed) {
+            let done = jobs.extract_if(.., |job| has_passed(job));
+            *passed = done.map(|job| job.position).collect();
+        }
+    }
+}
+
 /// A job for a runner.
 #[derive(Debug, Clone)]
 pub struct QueuedJob {
+    /// Which combination of the matrix it is, from 0.
+    pub position: usize,
     /// The name of its status.
     pub context: String,
     pub planned: PlannedJob,
@@ -98,12 +138,18 @@ impl Progress {
             }
             // Each of them is queued or finished afterwards, so this ends.
             for job in ready {
+                let earlier = self.passed.remove(&job.id).unwrap_or_default();
+                for passed in &earlier {
+                    self.names.remove(&passed.name);
+                    self.contexts.remove(&passed.context);
+                }
                 let next = self.decide(workflow, job, name);
                 // Its ID is what branch rules know if it has no name.
-                let next = next.unwrap_or_else(|error| Next::Fail {
+                let mut next = next.unwrap_or_else(|error| Next::Fail {
                     context: job_context(name, &job.id, &mut self.contexts),
                     why: error.message,
                 });
+                next.leave_out(&earlier);
                 let outcome = match &next {
                     Next::Queue { .. } => None,
                     Next::Skip { .. } => Some(Outcome::Skipped),
@@ -155,9 +201,10 @@ impl Progress {
             return Err(Error::evaluation(message));
         }
         self.names = names;
-        let jobs = planned.into_iter().map(|planned| {
+        let jobs = planned.into_iter().enumerate().map(|(position, planned)| {
             let payload = Payload::new(workflow, job, &planned);
             QueuedJob {
+                position,
                 context: job_context(name, &planned.name, &mut self.contexts),
                 permissions: job.permissions.or(workflow.permissions).unwrap_or_default(),
                 step_names: step_names(&planned, &payload),
@@ -167,6 +214,7 @@ impl Progress {
         });
         Ok(Next::Queue {
             jobs: jobs.collect(),
+            passed: Vec::new(),
             fail_fast,
             max_parallel,
         })
@@ -349,6 +397,53 @@ mod tests {
         assert_eq!((c.as_str(), b.as_str()), ("ci/CI/c", "-b"));
         finish(&mut run, "c", Outcome::Success);
         assert_eq!(run.outcome(&workflow), Some(Outcome::Failure));
+    }
+
+    #[test]
+    fn conf_ci_24_what_passed_of_a_matrix_does_not_run_again() {
+        let workflow = workflow(
+            "
+  other: {name: 'test (a)', needs: test, runs-on: x, steps: [{run: x}]}
+  test: {strategy: {matrix: {os: [a, b, c]}}, runs-on: x, steps: [{run: x}]}",
+        );
+        let passed = |position: usize, name: &str, os: &str| Passed {
+            position,
+            name: format!("test ({name})"),
+            context: format!("ci/CI/test {name}"),
+            matrix: serde_json::json!({"os": os}),
+        };
+        // What runs again, which of them count, and all names afterwards.
+        let after = |earlier: Vec<Passed>| {
+            let mut run = Progress {
+                names: earlier.iter().map(|job| job.name.clone()).collect(),
+                contexts: earlier.iter().map(|job| job.context.clone()).collect(),
+                passed: HashMap::from([("test".to_owned(), earlier)]),
+                ..Progress::default()
+            };
+            let decided = run.advance(&workflow, "CI");
+            let [(_, Next::Queue { jobs, passed, .. })] = &decided[..] else {
+                panic!("{decided:?}")
+            };
+            assert_eq!((run.names.len(), run.contexts.len()), (3, 3));
+            let jobs = jobs.iter().map(|job| {
+                let QueuedJob { position, .. } = job;
+                format!("{position} {}", job.context)
+            });
+            (jobs.collect::<Vec<_>>().join(", "), passed.clone())
+        };
+        let (a, b, c) = ("0 ci/CI/test a", "1 ci/CI/test b", "2 ci/CI/test c");
+        let all = format!("{a}, {b}, {c}");
+        assert_eq!(
+            after(vec![passed(0, "a", "a"), passed(2, "c", "c")]),
+            (b.to_owned(), vec![0, 2])
+        );
+        // The matrix isn't what it was.
+        let changed = vec![passed(1, "c", "c"), passed(2, "c", "d")];
+        assert_eq!(after(changed), (all.clone(), vec![]));
+        // Something has to run, or the job would never end.
+        let every = ["a", "b", "c"].iter().enumerate();
+        let every = every.map(|(at, os)| passed(at, os, os)).collect();
+        assert_eq!(after(every), (all, vec![]));
     }
 
     /// Each matrix alone is within the limit.

@@ -112,6 +112,7 @@ impl Run {
                     jobs,
                     fail_fast,
                     max_parallel,
+                    ..
                 } => {
                     let member = |queued: QueuedJob| {
                         self.count += 1;

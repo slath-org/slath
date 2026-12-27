@@ -26357,7 +26357,7 @@
         "properties": {
           "jobs": {
             "$ref": "#/components/schemas/JobsAgain",
-            "description": "`failed`: the jobs that didn't pass, and all that need one of them.\nThe others keep their results, outputs, and artifacts. `all`: every\njob."
+            "description": "`failed`: the jobs that didn't pass, and all that need one of them. Of\na matrix, only the combinations that didn't pass. The others keep\ntheir results, outputs, and artifacts. `all`: every job."
           }
         },
         "additionalProperties": false

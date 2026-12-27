@@ -351,6 +351,134 @@ fn conf_ci_24_a_failure_of_an_earlier_attempt_stops_no_matrix() {
     assert_eq!(jobs(&w, "")[0], "2 success");
 }
 
+const MATRIX: &str = "\
+name: CI
+on: push
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {n: \"${{ fromJSON(vars.N) }}\"}}
+    outputs: {version: \"${{ steps.v.outputs.version }}\"}
+    runs-on: linux
+    steps: [{id: v, run: x}]
+";
+
+/// Which jobs [`MATRIX`] has.
+fn set_numbers(w: &World, numbers: &str) {
+    let value = Some(json!({"value": numbers}));
+    let r = w.api(&w.alice, "PUT", "/ci/variables/N", value);
+    assert_eq!(r.status, 204, "{}", r.body);
+}
+
+#[test]
+fn conf_ci_24_of_a_matrix_only_what_failed_runs_again() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({}));
+    set_numbers(&w, "[1, 2, 3]");
+    push(&w, &git, &tmp.path().join("work"), MATRIX);
+    // Takes the next job, which keeps a file and ends like this.
+    let work = |result: &str| -> String {
+        let task = next(&w.s, &runner);
+        let work = Work {
+            w: &w,
+            runner: &runner,
+            task: task.clone(),
+        };
+        let name = name(&task).to_owned();
+        let kept = work.keep(&name, result.as_bytes(), &[]);
+        assert_eq!(kept.status, 200, "{}", kept.body);
+        let ended = json!({"from": 0, "end": {"result": result, "message": null,
+            "outputs": {"version": name}}});
+        report(&w.s, &runner, &task, &ended);
+        settled(&w.s);
+        name
+    };
+    let states = |query: &str| -> String {
+        let run = w.api(&w.alice, "GET", &format!("/runs/1{query}"), None);
+        let run = run.json();
+        let tasks = run["jobs"][0]["tasks"].as_array().unwrap().iter();
+        let tasks = tasks.map(|t| format!("{} {} {}", t["name"], t["state"], t["attempt"]));
+        let files = run["artifacts"].as_array().unwrap().len();
+        let all: Vec<String> = tasks.collect();
+        format!("{}; {files} files", all.join(", ")).replace('"', "")
+    };
+    for result in ["success", "failure", "success"] {
+        work(result);
+    }
+    let first = "test (1) success 1, test (2) failure 1, test (3) success 1; 3 files";
+    assert_eq!(states(""), first);
+
+    // The one job of the file, but not all of it.
+    let mut alice = w.s.login("alice", slath_tests::server::PASSWORD);
+    let page = alice.get("/alice/demo/runs/1").body;
+    assert!(page.contains("Run failed jobs again"), "{page}");
+    assert_eq!(again(&w, &w.alice, 1, "failed").status, 200);
+    assert_eq!(work("failure"), "test (2)");
+    assert_eq!(next(&w.s, &runner), Value::Null);
+    let second = "test (1) success 1, test (2) failure 2, test (3) success 1; 3 files";
+    assert_eq!(
+        (states(""), states("?attempt=1")),
+        (second.to_owned(), first.to_owned())
+    );
+
+    assert_eq!(again(&w, &w.alice, 1, "failed").status, 200);
+    assert_eq!(work("success"), "test (2)");
+    let third = "test (1) success 1, test (2) success 3, test (3) success 1; 3 files";
+    assert_eq!(states(""), third);
+    assert_eq!(states("?attempt=2"), second);
+    assert_eq!(told(&w, "ci/CI/test 1"), "pending, success");
+    let expected = "pending, failure, pending, failure, pending, success: Passed on attempt 3";
+    assert_eq!(told(&w, "ci/CI/test 2"), expected);
+    let outputs = "SELECT outputs->>'version' FROM workflow_jobs WHERE replaced_in IS NULL";
+    assert_eq!(w.s.db.query_one(outputs), "test (2)");
+}
+
+/// What a combination was may have changed with a variable.
+#[test]
+fn conf_ci_24_what_passed_counts_only_if_it_is_the_same() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({}));
+    set_numbers(&w, "[1, 2, 3]");
+    push(&w, &git, &tmp.path().join("work"), MATRIX);
+    for result in ["success", "failure", "success"] {
+        work(&w, &runner, result);
+    }
+    // The first is what it was, the third is another one, and one is new.
+    set_numbers(&w, "[1, 2, 4, 3]");
+    assert_eq!(again(&w, &w.alice, 1, "failed").status, 200);
+    let ran = [(); 3].map(|()| name(&work(&w, &runner, "success")).to_owned());
+    assert_eq!(ran, ["test (2)", "test (4)", "test (3)"]);
+    let newest = || {
+        w.s.db.query_one(
+            "SELECT string_agg(concat_ws(' ', position, name, run_attempt), ', ' ORDER BY position)
+             FROM ci_jobs WHERE replaced_in IS NULL",
+        )
+    };
+    let all = "0 test (1) 1, 1 test (2) 2, 2 test (4) 2, 3 test (3) 2";
+    assert_eq!((newest(), &*jobs(&w, "")[0]), (all.to_owned(), "2 success"));
+
+    // Nothing but what has passed before would be left.
+    push(
+        &w,
+        &git,
+        &tmp.path().join("work"),
+        &format!("{MATRIX}# Two\n"),
+    );
+    work(&w, &runner, "success");
+    for _ in 0..3 {
+        work(&w, &runner, "failure");
+    }
+    set_numbers(&w, "[1]");
+    assert_eq!(again(&w, &w.alice, 2, "failed").status, 200);
+    assert_eq!(name(&work(&w, &runner, "success")), "test (1)");
+    let run = w.api(&w.alice, "GET", "/runs/2", None).json();
+    assert_eq!(
+        (&run["state"], &run["attempt"]),
+        (&json!("success"), &json!(2))
+    );
+}
+
 #[test]
 fn conf_ci_24_an_attempt_doesnt_overtake_a_newer_run() {
     let w = World::start_with(CONFIG);

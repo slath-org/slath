@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_artifacts a SET replaced_in = r.attempt\n         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n         WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = $2\n             AND j.replaced_in IS NULL AND j.position <> ALL($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0735e1cdf29fbafe389be904326d489890cb0dadd6c6c557bf19f5e3df43428e"
+}

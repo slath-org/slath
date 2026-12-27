@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT key, outcome, outputs, context FROM workflow_jobs\n         WHERE run_id = $1 AND replaced_in IS NULL ORDER BY position",
+  "query": "SELECT key, outcome, outputs, context, run_attempt FROM workflow_jobs\n         WHERE run_id = $1 AND replaced_in IS NULL ORDER BY position",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "context"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "run_attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_jobs",
+            "name": "run_attempt"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       false,
       true,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "cc4cb34592f15cfbfdb625a4013b952faf3f30697846dbbecec2daa404c1be82"
+  "hash": "aedad54a4e78608ce9608a342ad30c89c81b9c0be25aeb144c510ff686ef5a89"
 }

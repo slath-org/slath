@@ -63,6 +63,8 @@ pub struct NewFileJob<'a> {
 #[derive(Debug, Clone, Serialize)]
 pub struct NewJob {
     pub id: Uuid,
+    /// Which combination of the matrix, from 0.
+    pub position: i32,
     pub name: String,
     /// The name of its status.
     pub context: String,
@@ -114,6 +116,8 @@ pub struct FileJob {
     pub outputs: Value,
     /// The name under which it reported that it couldn't be planned.
     pub context: Option<String>,
+    /// The attempt that decides about it.
+    pub run_attempt: i32,
 }
 
 /// Creates a run with the repository's next number and the jobs of its
@@ -278,7 +282,7 @@ pub async fn lock(tx: &mut sqlx::PgConnection, run: RunId) -> Result<Option<Run>
 pub async fn file_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<FileJob>, DbError> {
     Ok(sqlx::query_as!(
         FileJob,
-        "SELECT key, outcome, outputs, context FROM workflow_jobs
+        "SELECT key, outcome, outputs, context, run_attempt FROM workflow_jobs
          WHERE run_id = $1 AND replaced_in IS NULL ORDER BY position",
         run.as_uuid()
     )
@@ -296,6 +300,10 @@ pub struct RunnerJob {
     pub is_finished: bool,
     pub continue_on_error: bool,
     pub outputs: Value,
+    pub position: i32,
+    pub matrix: Option<Value>,
+    /// The attempt that ran it, which can be an earlier one.
+    pub run_attempt: i32,
 }
 
 /// The run's jobs for runners, in the order in which they ended.
@@ -303,7 +311,7 @@ pub async fn runner_jobs(exec: impl PgExecutor<'_>, run: RunId) -> Result<Vec<Ru
     Ok(sqlx::query_as!(
         RunnerJob,
         r#"SELECT key, name, context, state, finished_at IS NOT NULL AS "is_finished!",
-             continue_on_error, outputs
+             continue_on_error, outputs, position, matrix, run_attempt
          FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL
          ORDER BY finished_at, position"#,
         run.as_uuid()
@@ -336,7 +344,7 @@ pub async fn queue(
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
              cancel_in_progress, token_scopes, step_names, state, run_attempt,
              is_isolated, work_order_id)
-         SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
+         SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, (j.value->>'position')::int,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
              j.value->'payload', nullif(j.value->'matrix', 'null'), j.value->'strategy',
@@ -347,7 +355,7 @@ pub async fn queue(
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END,
              r.attempt, r.isolated_for IS NOT NULL, r.work_order_id
          FROM workflow_runs r,
-             jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
+             jsonb_array_elements($3::jsonb) AS j (value)
          WHERE r.id = $1",
         run.as_uuid(),
         key,

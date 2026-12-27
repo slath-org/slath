@@ -5,7 +5,7 @@
 //! earlier ones stay to be read, so that nobody hides a failure by trying
 //! until it's gone.
 
-use slath_ci::again::{Job, after_failure};
+use slath_ci::again::{Job, after_failure, failed_themselves};
 use slath_core::authz::{Action, Subject};
 use slath_db::ci_attempts::{self as attempts, NEWEST, NewAttempt};
 use slath_db::ci_runs::{self as db, JobInfo};
@@ -19,7 +19,8 @@ use crate::repos::RepoAccess;
 /// Which jobs run again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Again {
-    /// Those that didn't pass, and all that need one of them.
+    /// Those that didn't pass, and all that need one of them. If only some
+    /// combinations of a matrix failed, the others count.
     Failed,
     All,
 }
@@ -34,13 +35,27 @@ impl Again {
     }
 }
 
-fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Vec<&'a str> {
+/// What runs again if only failed jobs do.
+struct Failed<'a> {
+    keys: Vec<&'a str>,
+    /// Those of them of which what passed of their matrix counts.
+    keeping: Vec<&'a str>,
+}
+
+fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Failed<'a> {
     let jobs = jobs.map(|job| Job {
         key: &job.key,
         needs: &job.needs,
         outcome: job.outcome.as_deref(),
     });
-    after_failure(&jobs.collect::<Vec<Job<'a>>>())
+    let jobs: Vec<Job<'a>> = jobs.collect();
+    let keys = after_failure(&jobs);
+    let keeping = failed_themselves(&jobs, &keys);
+    Failed { keys, keeping }
+}
+
+fn owned(keys: Vec<&str>) -> Vec<String> {
+    keys.into_iter().map(str::to_owned).collect()
 }
 
 impl Services {
@@ -66,8 +81,14 @@ impl Services {
         if !is_possible || !is_newest || !has_left || !a.can(subject, Action::CiRerun) {
             return &[];
         }
-        let failed = failed(jobs.iter().map(|(job, _)| job)).len();
-        if failed == 0 || failed == jobs.len() {
+        let failed = failed(jobs.iter().map(|(job, _)| job));
+        let counts = jobs.iter().any(|(job, tasks)| {
+            let of_matrix = failed.keeping.contains(&job.key.as_str());
+            let mut tasks = tasks.iter();
+            of_matrix && tasks.any(|task| task.has_matrix && task.state == "success")
+        });
+        let is_all = failed.keys.len() == jobs.len() && !counts;
+        if failed.keys.is_empty() || is_all {
             &[Again::All]
         } else {
             &[Again::Failed, Again::All]
@@ -124,9 +145,12 @@ impl Services {
                 "The workflow file has errors, and it's the same file again.".to_owned(),
             );
         }
-        let keys: Vec<String> = match which {
-            Again::Failed => failed(jobs.iter()).into_iter().map(str::to_owned).collect(),
-            Again::All => jobs.into_iter().map(|job| job.key).collect(),
+        let (keys, keeping) = match which {
+            Again::Failed => {
+                let Failed { keys, keeping } = failed(jobs.iter());
+                (owned(keys), owned(keeping))
+            }
+            Again::All => (jobs.into_iter().map(|job| job.key).collect(), Vec::new()),
         };
         if keys.is_empty() {
             return refused("No job of the run failed.".to_owned());
@@ -148,6 +172,7 @@ impl Services {
             by: *by,
             jobs: which.name(),
             keys: &keys,
+            keeping: &keeping,
             contexts: &run.contexts,
             vouched_by: standing.vouched_by(),
             isolated_for,

@@ -461,9 +461,9 @@ impl From<JobsAgain> for Again {
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RerunBody {
-    /// `failed`: the jobs that didn't pass, and all that need one of them.
-    /// The others keep their results, outputs, and artifacts. `all`: every
-    /// job.
+    /// `failed`: the jobs that didn't pass, and all that need one of them. Of
+    /// a matrix, only the combinations that didn't pass. The others keep
+    /// their results, outputs, and artifacts. `all`: every job.
     pub jobs: JobsAgain,
 }
 

@@ -4,12 +4,12 @@
 //! job of its own, so that a problem with a workflow never holds up merge
 //! requests. Nothing of a repository runs here: its files are only read.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
-use slath_ci::progress::{Next, Progress, Skipped, TIMEOUT_MINUTES};
+use slath_ci::progress::{Next, Passed, Progress, Skipped, TIMEOUT_MINUTES};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
 use slath_core::authz::RepoState;
@@ -654,7 +654,18 @@ impl Services {
         }
         for job in db::file_jobs(&mut *tx, run.id).await? {
             progress.contexts.extend(job.context);
-            let jobs = handed_out.remove(&job.key);
+            let mut jobs = handed_out.remove(&job.key);
+            let of_this = |jobs: &mut Vec<RunnerJob>| {
+                let mut jobs = jobs.iter();
+                jobs.any(|one| one.run_attempt == job.run_attempt)
+            };
+            // The rest of its matrix isn't planned yet.
+            if job.outcome.is_none()
+                && let Some(earlier) = jobs.take_if(|jobs| !of_this(jobs))
+            {
+                let passed = earlier.into_iter().map(passed_before).collect();
+                progress.passed.insert(job.key.clone(), passed);
+            }
             if jobs.is_some() {
                 progress.queued.insert(job.key.clone());
             }
@@ -684,6 +695,7 @@ impl Services {
             progress.state.finished.insert(job.key, finished);
         }
 
+        let with_passed: HashSet<String> = progress.passed.keys().cloned().collect();
         let decide = || progress.advance(workflow, &run.workflow_name);
         let decided = self.render_in_place(decide).await?;
         let mut statuses = Vec::new();
@@ -700,6 +712,16 @@ impl Services {
                     statuses.extend(contexts.map(|c| skipped_status(c, why)));
                 }
                 Next::Queue { .. } | Next::Cancel => {}
+            }
+            if with_passed.contains(&key) {
+                let still = match &next {
+                    Next::Queue { passed, .. } => Some(positions(passed)),
+                    Next::Cancel => None,
+                    Next::Skip { .. } | Next::Fail { .. } => Some(Vec::new()),
+                };
+                if let Some(still) = still {
+                    slath_db::ci_attempts::replace(tx, run.id, &key, &still).await?;
+                }
             }
             store(tx, run.id, &key, next).await?;
         }
@@ -889,11 +911,13 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
             jobs,
             fail_fast,
             max_parallel,
+            ..
         } => {
             let jobs = jobs.into_iter().map(|job| {
                 let planned = job.planned;
                 Ok(NewJob {
                     id: Uuid::now_v7(),
+                    position: position(job.position),
                     name: planned.name,
                     context: job.context,
                     labels: planned.labels,
@@ -940,6 +964,24 @@ fn run_state(outcome: Outcome) -> &'static str {
         Outcome::Failure => "failure",
         Outcome::Cancelled => "cancelled",
     }
+}
+
+/// A job that passed in an earlier attempt.
+fn passed_before(job: RunnerJob) -> Passed {
+    Passed {
+        position: usize::try_from(job.position).unwrap_or_default(),
+        name: job.name,
+        context: job.context,
+        matrix: job.matrix.unwrap_or_default(),
+    }
+}
+
+fn position(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+fn positions(all: &[usize]) -> Vec<i32> {
+    all.iter().map(|&n| position(n)).collect()
 }
 
 fn count(n: u32) -> i32 {

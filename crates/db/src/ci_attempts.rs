@@ -23,6 +23,9 @@ pub struct NewAttempt<'a> {
     pub jobs: &'a str,
     /// The jobs of the file that run again.
     pub keys: &'a [String],
+    /// Those of them of which only the combinations of the matrix that
+    /// didn't pass run again.
+    pub keeping: &'a [String],
     pub contexts: &'a Value,
     /// On whose word it's trusted, or `None` if it's external.
     pub vouched_by: Option<&'a [UserId]>,
@@ -80,19 +83,23 @@ pub async fn begin(
     crate::ci_runs::note_order(&mut *tx, id, new.by).await?;
     sqlx::query!(
         "UPDATE ci_artifacts a SET replaced_in = $3 FROM ci_jobs j
-         WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = ANY($2)",
+         WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = ANY($2)
+             AND NOT (j.key = ANY($4) AND j.matrix IS NOT NULL AND j.state = 'success')",
         run,
         new.keys,
-        attempt
+        attempt,
+        new.keeping
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
         "UPDATE ci_jobs SET replaced_in = $3
-         WHERE run_id = $1 AND replaced_in IS NULL AND key = ANY($2)",
+         WHERE run_id = $1 AND replaced_in IS NULL AND key = ANY($2)
+             AND NOT (key = ANY($4) AND matrix IS NOT NULL AND state = 'success')",
         run,
         new.keys,
-        attempt
+        attempt,
+        new.keeping
     )
     .execute(&mut *tx)
     .await?;
@@ -115,6 +122,38 @@ pub async fn begin(
     .execute(&mut *tx)
     .await?;
     Ok(attempt)
+}
+
+/// Takes back what counted of a job of the file from earlier attempts,
+/// except for these positions of its matrix.
+pub async fn replace(
+    tx: &mut sqlx::PgConnection,
+    run: RunId,
+    key: &str,
+    except: &[i32],
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_artifacts a SET replaced_in = r.attempt
+         FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id
+         WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = $2
+             AND j.replaced_in IS NULL AND j.position <> ALL($3)",
+        run.as_uuid(),
+        key,
+        except
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE ci_jobs j SET replaced_in = r.attempt FROM workflow_runs r
+         WHERE j.run_id = $1 AND r.id = j.run_id AND j.key = $2
+             AND j.replaced_in IS NULL AND j.position <> ALL($3)",
+        run.as_uuid(),
+        key,
+        except
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// An attempt of a run, as its page and the API tell it.

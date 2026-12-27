@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs j SET replaced_in = r.attempt FROM workflow_runs r\n         WHERE j.run_id = $1 AND r.id = j.run_id AND j.key = $2\n             AND j.replaced_in IS NULL AND j.position <> ALL($3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18fb7d87bace5bdc2a60056a1cf06a586b5f15e6c23e1fdb2138d050d4a60696"
+}

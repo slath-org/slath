@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_artifacts a SET replaced_in = $3 FROM ci_jobs j\n         WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = ANY($2)\n             AND NOT (j.key = ANY($4) AND j.matrix IS NOT NULL AND j.state = 'success')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int4",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8fd7ecb631bd6de31cc700548b793cc65e15ef6ab79484688c3fbb25483a0cb8"
+}

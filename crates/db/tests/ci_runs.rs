@@ -54,9 +54,10 @@ fn run<'a>(repo: RepoId, trigger: &'a str, path: &'a str, contexts: &'a Value) -
     }
 }
 
-fn job(name: &str, context: &str) -> NewJob {
+fn job(position: i32, name: &str, context: &str) -> NewJob {
     NewJob {
         id: Uuid::now_v7(),
+        position,
         name: name.to_owned(),
         context: context.to_owned(),
         labels: vec!["linux".to_owned(), "x86-64".to_owned()],
@@ -127,8 +128,8 @@ async fn jobs_keep_their_order_and_what_their_runner_gets(pool: PgPool) {
     assert_eq!((locked.contexts, locked.repo_id), (contexts.clone(), repo));
 
     let mut jobs = [
-        job("test (b)", "ci/CI/test b"),
-        job("test (a)", "ci/CI/test a"),
+        job(0, "test (b)", "ci/CI/test b"),
+        job(1, "test (a)", "ci/CI/test a"),
     ];
     jobs[1].matrix = Some(json!({"os": "a"}));
     ci_runs::queue(&mut tx, id, "test", (false, Some(1)), &jobs)
@@ -194,7 +195,10 @@ async fn two_jobs_of_a_run_never_share_a_status(pool: PgPool) {
         .await
         .unwrap()
         .unwrap();
-    let jobs = [job("test (a)", "ci/CI/test"), job("test (b)", "ci/CI/test")];
+    let jobs = [
+        job(0, "test (a)", "ci/CI/test"),
+        job(1, "test (b)", "ci/CI/test"),
+    ];
     let refused = ci_runs::queue(&mut tx, id, "test", (true, None), &jobs).await;
     let error = format!("{:?}", refused.unwrap_err());
     assert!(error.contains("ci_jobs_newest_context"), "{error}");
@@ -282,7 +286,7 @@ async fn a_run_that_should_stop_hands_out_no_more_jobs(pool: PgPool) {
         .await
         .unwrap()
         .unwrap();
-    let jobs = [job("test (a)", "ci/CI/a"), job("test (b)", "ci/CI/b")];
+    let jobs = [job(0, "test (a)", "ci/CI/a"), job(1, "test (b)", "ci/CI/b")];
     ci_runs::queue(&mut tx, id, "test", (true, None), &jobs)
         .await
         .unwrap();
@@ -340,7 +344,7 @@ async fn runs_that_nothing_takes_further_are_found(pool: PgPool) {
         holds,
         "build",
         (true, None),
-        &[job("build", "ci/a")],
+        &[job(0, "build", "ci/a")],
     )
     .await
     .unwrap();
@@ -399,6 +403,7 @@ async fn conf_ci_24_a_run_is_kept_from_its_newest_attempt(pool: PgPool) {
             by: person,
             jobs: "all",
             keys: &[],
+            keeping: &[],
             contexts: &none,
             vouched_by: None,
             isolated_for: None,
