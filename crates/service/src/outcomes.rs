@@ -71,12 +71,17 @@ impl Tally {
 pub struct Outcomes {
     /// By the tier that applied.
     pub tiers: Vec<Tally>,
+    /// By the tier that a check proposed, where one did.
+    pub proposed: Vec<Tally>,
 }
 
 impl Outcomes {
     fn of(counts: &[db::Count]) -> Self {
+        let mut proposed = tally(counts, |c| c.proposed.as_ref());
+        proposed.retain(|t| t.tier.is_some());
         Self {
             tiers: tally(counts, |c| c.tier.as_ref()),
+            proposed,
         }
     }
 }
@@ -157,8 +162,10 @@ impl Services {
             let its: Vec<db::Count> = counts.iter().filter(is_its).cloned().collect();
             let place = |t: &Tally| ladder.iter().position(|l| Some(&l.name) == t.tier.as_ref());
             let mut of = Outcomes::of(&its);
-            of.tiers.retain(|t| place(t).is_some());
-            of.tiers.sort_by_key(place);
+            for tallies in [&mut of.tiers, &mut of.proposed] {
+                tallies.retain(|t| place(t).is_some());
+                tallies.sort_by_key(place);
+            }
             of
         };
         Ok(rules.iter().zip(&ladders).map(of_rule).collect())

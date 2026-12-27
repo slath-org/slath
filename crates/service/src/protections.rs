@@ -114,6 +114,19 @@ pub fn tiers_of(p: &Protection) -> Vec<slath_core::tiers::Tier> {
     serde_json::from_value(p.tiers.clone()).unwrap_or_default()
 }
 
+/// The context of the status that proposes one of a rule's tiers, and its
+/// reporters as the rule stores them.
+#[must_use]
+pub fn proposer_of(p: &Protection) -> Option<(String, Vec<String>)> {
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        context: String,
+        reporters: Vec<String>,
+    }
+    let stored: Stored = serde_json::from_value(p.proposed_tier.clone()?).ok()?;
+    Some((stored.context, stored.reporters))
+}
+
 /// The settings that apply to one branch (all matching rules combined).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {
@@ -158,6 +171,8 @@ pub struct Effective {
     /// The patterns of the matching rules that define tiers; more than one
     /// blocks merging, as tiers aren't combined.
     pub tier_rules: Vec<String>,
+    /// The status that proposes one of them, with who may report it.
+    pub proposed_tier: Option<RequiredCheck>,
     /// Any rule's: the owners of every touched area approve.
     pub require_owners: bool,
     /// The team whose members may approve for any owner: only one every
@@ -338,6 +353,13 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
             e.tier_rules.push(r.pattern.clone());
             if e.tiers.is_empty() {
                 e.tiers = tiers;
+                e.proposed_tier = proposer_of(r).map(|(context, reporters)| RequiredCheck {
+                    context,
+                    reporters: Reporters::from_stored(reporters.iter().map(String::as_str)),
+                    applies_to: None,
+                    skipped_ok: false,
+                    why: None,
+                });
             }
         }
         for c in class_rules_of(r) {
@@ -452,6 +474,9 @@ pub struct RuleInput {
     pub class_rules: Vec<(String, Vec<String>)>,
     /// Review tiers, most demanding first, with reporters by name.
     pub tiers: Vec<slath_core::tiers::Tier>,
+    /// The check whose description names the tier that it proposes. Only
+    /// its context and reporters matter.
+    pub proposed_tier: Option<CheckInput>,
     /// The owners of every touched area approve.
     pub require_owners: bool,
     /// `org/team` whose members may approve for any owner; empty for none.
@@ -674,6 +699,10 @@ impl Services {
             .check_tiers(&r.tiers, u8::try_from(r.required_approvals).unwrap_or(0))
             .await?;
         let tiers_json = serde_json::to_value(&tiers).map_err(ServiceError::internal)?;
+        let proposed_tier = match &r.proposed_tier {
+            Some(check) => Some(self.check_proposer(check, !tiers.is_empty()).await?),
+            None => None,
+        };
         let owners_override = match r.owners_override.trim().trim_start_matches('@') {
             "" => None,
             team => Some(self.repo_team(&a, "owners_override", team).await?),
@@ -719,6 +748,7 @@ impl Services {
                 require_viewed_files: r.require_viewed_files,
                 class_rules: &class_rules_json,
                 tiers: &tiers_json,
+                proposed_tier: proposed_tier.as_ref(),
                 require_owners: r.require_owners,
                 owners_override,
                 merge_queue_minutes: r.merge_queue_minutes,
@@ -753,6 +783,7 @@ impl Services {
                 "require_viewed_files": r.require_viewed_files,
                 "class_rules": class_rules_json,
                 "tiers": tiers_json,
+                "proposed_tier": proposed_tier,
                 "require_owners": r.require_owners,
                 "owners_override": owners_override,
                 "merge_queue_minutes": r.merge_queue_minutes,
@@ -847,6 +878,43 @@ impl Services {
             }
         }
         Ok(out)
+    }
+
+    /// Checks what proposes a tier, and gives it as the rule stores it.
+    async fn check_proposer(
+        &self,
+        input: &CheckInput,
+        has_tiers: bool,
+    ) -> Result<serde_json::Value> {
+        let invalid = |code, m: String| ServiceError::invalid("proposed_tier", code, m);
+        let context = input.context.trim();
+        if !valid_context(context) {
+            let why =
+                "isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -";
+            return Err(invalid("invalid", format!("“{context}” {why}")));
+        }
+        if !has_tiers {
+            let why = "Add review tiers first: the check proposes one of them.";
+            return Err(invalid("needs_tiers", why.to_owned()));
+        }
+        let mut reporters = Vec::new();
+        for name in &input.reporters {
+            let name = name.trim().trim_start_matches('@');
+            match self.reporter_named(name).await? {
+                Some(entry) => reporters.push(entry),
+                None => return Err(invalid("unknown", format!("{name} isn't a user or bot."))),
+            }
+        }
+        Ok(serde_json::json!({"context": context, "reporters": reporters}))
+    }
+
+    /// What proposes one of a rule's tiers, with reporters by name.
+    pub async fn proposer_names(&self, p: &Protection) -> Result<Option<(String, Vec<String>)>> {
+        let Some((context, stored)) = proposer_of(p) else {
+            return Ok(None);
+        };
+        let names = self.names_of_reporters(stored.iter().map(String::as_str));
+        Ok(Some((context, names.await?)))
     }
 
     /// A rule's override team as `org/team`, if it names one that exists.
@@ -1098,6 +1166,7 @@ mod tests {
             require_viewed_files: false,
             class_rules: serde_json::json!([]),
             tiers: serde_json::json!([]),
+            proposed_tier: None,
             require_owners: false,
             owners_override: None,
             created_at: time::OffsetDateTime::UNIX_EPOCH,

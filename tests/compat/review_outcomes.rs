@@ -201,3 +201,134 @@ fn conf_review_34_outcomes_are_counted_per_tier() {
     let r = api(&d.s, &mallory, "GET", "/alice/demo/landings/outcomes", None);
     assert_eq!(r.status, seen);
 }
+
+#[test]
+fn conf_review_34_a_proposed_tier_is_compared_and_never_applied() {
+    let d = Demo::start();
+    let bot = |name: &str, owner: &str| {
+        let scopes = "statuses:write";
+        let command = ["admin", "create-bot", "--owner", owner, "--name", name];
+        let rest = [
+            "--token-scopes",
+            scopes,
+            "--repo",
+            "alice/demo",
+            "--output",
+            "json",
+        ];
+        let (ok, out, err) = d.s.slath(&[&command[..], &rest].concat(), None);
+        assert!(ok, "{out}{err}");
+        let role = Some(json!({"role": "write"}));
+        let path = format!("/alice/demo/collaborators/{name}");
+        let r = api(&d.s, &d.alice, "PUT", &path, role);
+        assert!(r.status < 300, "{}", r.body);
+        let made: Value = serde_json::from_str(&out).unwrap();
+        made["token"].as_str().unwrap().to_owned()
+    };
+    let (eval, other) = (bot("eval-bot", "bob"), bot("other-bot", "bob"));
+    let rule = |tiers: Value, proposed: Value| {
+        let rule = json!({"pattern": "main", "required_approvals": 1, "tiers": tiers,
+            "proposed_tier": proposed});
+        api(
+            &d.s,
+            &d.alice,
+            "POST",
+            "/alice/demo/protections",
+            Some(rule),
+        )
+    };
+    let tiers = json!([{"name": "standard"}, {"name": "docs", "only": ["docs"], "approvals": 0}]);
+    let check = json!({"context": "risk", "reporters": ["eval-bot"]});
+    for (tiers, check) in [
+        (json!([]), check.clone()),
+        (
+            tiers.clone(),
+            json!({"context": "risk", "reporters": ["nobody"]}),
+        ),
+        (tiers.clone(), json!({"context": "", "reporters": []})),
+    ] {
+        let r = rule(tiers, check);
+        assert_eq!(r.status, 422, "{}", r.body);
+        assert!(r.body.contains("proposed_tier"), "{}", r.body);
+    }
+    let r = rule(tiers, check.clone());
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.json()["proposed_tier"], check);
+
+    let propose = |token: &str, path: &str, state: &str, tier: &str| {
+        let head = d.get(&d.alice, path)["head_oid"].clone();
+        let path = format!("/alice/demo/statuses/{}", head.as_str().unwrap());
+        let body = json!({"context": "risk", "state": state, "description": tier});
+        let r = api(&d.s, token, "POST", &path, Some(body));
+        assert_eq!(r.status, 201, "{}", r.body);
+    };
+    let needs = |path: &str| d.get(&d.alice, &format!("{path}/mergeability"));
+    // It proposes less review, and the change needs as much as before.
+    let code = d.open("code", &[("src/main.rs", b"fn main() {}\n")]);
+    let before = needs(&code);
+    propose(&eval, &code, "success", "docs");
+    let after = needs(&code);
+    assert_eq!(after["requirements"], before["requirements"]);
+    assert_eq!(after["tier"], before["tier"]);
+    assert_eq!(after["mergeable"], false);
+    d.approve(&code);
+    d.merge(&code, None);
+    // Neither does more review.
+    let docs = d.open("docs", &[("docs/a.md", b"one\n")]);
+    propose(&eval, &docs, "success", "standard");
+    assert_eq!(needs(&docs)["mergeable"], true);
+    d.merge(&docs, None);
+    // What others report, what isn't a tier, and what isn't a success
+    // proposes nothing.
+    for (branch, token, state, tier) in [
+        ("other", &other, "success", "docs"),
+        ("name", &eval, "success", "Docs, I think"),
+        ("failed", &eval, "failure", "docs"),
+    ] {
+        let path = d.open(branch, &[(&format!("docs/{branch}.md"), b"one\n")]);
+        propose(token, &path, state, tier);
+        d.merge(&path, None);
+    }
+    settled(&d.s);
+    let of: Vec<(Value, Value)> = d
+        .landings("")
+        .iter()
+        .map(|l| (l["tier"].clone(), l["proposed_tier"].clone()))
+        .collect();
+    let docs = || json!("docs");
+    let expected = [
+        (json!("standard"), docs()),
+        (docs(), json!("standard")),
+        (docs(), Value::Null),
+        (docs(), Value::Null),
+        (docs(), Value::Null),
+    ];
+    assert_eq!(of, expected);
+
+    // How its proposals turned out.
+    d.push(|| {
+        d.git.ok(&d.w, &["rm", "-q", "src/main.rs"]);
+        d.git.ok(&d.w, &["commit", "-q", "-m", "Without it"]);
+    });
+    settled(&d.s);
+    let counts = d.get(&d.alice, "/alice/demo/landings/outcomes");
+    let proposed = counts["proposed"].as_array().unwrap();
+    let of: Vec<_> = proposed
+        .iter()
+        .map(|t| {
+            (
+                t["tier"].clone(),
+                t["landings"].clone(),
+                t["reverted"].clone(),
+            )
+        })
+        .collect();
+    let expected = [
+        (docs(), json!(1), json!(1)),
+        (json!("standard"), json!(1), json!(0)),
+    ];
+    assert_eq!(of, expected);
+    let mut alice = d.s.login("alice", PASSWORD);
+    let page = alice.get("/alice/demo/settings/protections").body;
+    assert!(page.contains("(proposed)"), "{page}");
+}

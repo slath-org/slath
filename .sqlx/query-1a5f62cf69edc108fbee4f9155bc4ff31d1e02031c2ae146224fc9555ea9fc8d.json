@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT target_branch AS branch, tier,\n               count(*) AS \"landings!\",\n               count(*) FILTER (WHERE outcome = 'reverted') AS \"reverted!\",\n               count(*) FILTER (WHERE outcome = 'changed_again') AS \"changed_again!\",\n               count(*) FILTER (WHERE outcome IS NULL AND is_incomplete) AS \"unknown!\",\n               count(*) FILTER (WHERE outcome IS NULL AND NOT is_incomplete\n                   AND landed_at > now() - make_interval(days => $4)) AS \"open!\"\n           FROM mr_landings\n           WHERE repo_id = $1 AND ($2::text IS NULL OR target_branch = $2)\n               AND landed_at > now() - make_interval(days => $3)\n           GROUP BY target_branch, tier\n           ORDER BY target_branch, tier NULLS LAST",
+  "query": "SELECT target_branch AS branch, tier, proposed_tier AS proposed,\n               count(*) AS \"landings!\",\n               count(*) FILTER (WHERE outcome = 'reverted') AS \"reverted!\",\n               count(*) FILTER (WHERE outcome = 'changed_again') AS \"changed_again!\",\n               count(*) FILTER (WHERE outcome IS NULL AND is_incomplete) AS \"unknown!\",\n               count(*) FILTER (WHERE outcome IS NULL AND NOT is_incomplete\n                   AND landed_at > now() - make_interval(days => $4)) AS \"open!\"\n           FROM mr_landings\n           WHERE repo_id = $1 AND ($2::text IS NULL OR target_branch = $2)\n               AND landed_at > now() - make_interval(days => $3)\n           GROUP BY target_branch, tier, proposed_tier\n           ORDER BY target_branch, tier NULLS LAST, proposed_tier NULLS LAST",
   "describe": {
     "columns": [
       {
@@ -27,30 +27,41 @@
       },
       {
         "ordinal": 2,
+        "name": "proposed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "proposed_tier"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "landings!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "reverted!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "changed_again!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "unknown!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "open!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -67,6 +78,7 @@
     "nullable": [
       false,
       true,
+      true,
       null,
       null,
       null,
@@ -74,5 +86,5 @@
       null
     ]
   },
-  "hash": "5884f08cc0c7455be7a6df662e1f976e9268b3967e35b7ccccbbd6e6c73f17e8"
+  "hash": "1a5f62cf69edc108fbee4f9155bc4ff31d1e02031c2ae146224fc9555ea9fc8d"
 }

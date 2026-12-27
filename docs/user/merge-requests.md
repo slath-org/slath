@@ -1617,6 +1617,16 @@ reverted or changed again, it may need more review; if everything holds,
 maybe less. There are no numbers about people, and none of this changes
 what a merge request needs.
 
+**Trying out a check that rates changes.** An agent or script that judges
+how risky a change is can propose a tier: it reports a status on the head
+of the merge request with `state` `success` and the tier's name as its
+`description`. Name its status in the rule's **Check that proposes a tier**,
+best with who may report it, such as `risk by eval-bot`. When the merge
+request lands, Slath records the proposal, and the page shows how those
+changes turned out. The proposal is never applied: the merge request needs
+what its own tier says. So you see on real changes how well the check
+judges, before anything depends on it.
+
 In the API: `outcome` in `GET …/landings`, and
 `GET …/landings/outcomes?branch=main&days=30` for the numbers.
 

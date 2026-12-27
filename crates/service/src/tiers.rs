@@ -12,6 +12,7 @@ use slath_core::authz::UserKind;
 use slath_core::origin::Origin;
 use slath_core::tiers::{self, Reason, Selected, Signals, Tier};
 use slath_db::merge_requests::MergeRequest;
+use slath_db::statuses::Status;
 use slath_git::ObjectId;
 
 use crate::Services;
@@ -46,6 +47,8 @@ pub struct Outcome {
 /// What the tiers make of a merge request's requirements.
 pub(crate) struct Applied {
     pub outcome: Option<Outcome>,
+    /// The tier that a check proposes. It's only recorded.
+    pub proposed: Option<String>,
     /// The protection with the tiers' checks and viewed files added, and
     /// the most approvals any change needs.
     pub eff: Effective,
@@ -292,16 +295,47 @@ impl Services {
                     skipped_ok: false,
                     why: None,
                 });
-            for s in crate::statuses::candidates(&all, &check) {
-                if self.not_counting(m, &check, s).await?.is_none() {
-                    if matches!(s.state.as_str(), "failure" | "error") {
-                        out.insert((*ctx).to_owned());
-                    }
-                    break;
-                }
+            let latest = self.latest_counting(m, &check, &all).await?;
+            if latest.is_some_and(|s| matches!(s.state.as_str(), "failure" | "error")) {
+                out.insert((*ctx).to_owned());
             }
         }
         Ok(out)
+    }
+
+    /// The latest status that counts as a report of `check`.
+    async fn latest_counting<'a>(
+        &self,
+        m: &MergeRequest,
+        check: &RequiredCheck,
+        all: &'a [Status],
+    ) -> Result<Option<&'a Status>> {
+        for s in crate::statuses::candidates(all, check) {
+            if self.not_counting(m, check, s).await?.is_none() {
+                return Ok(Some(s));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The tier that the protection's proposing check names in its
+    /// description for the head of `lands`, if there's one with that name.
+    async fn proposed_tier(
+        &self,
+        m: &MergeRequest,
+        eff: &Effective,
+        lands: &MergeRequest,
+        list: &[Tier],
+    ) -> Result<Option<String>> {
+        let (Some(check), Some(head)) = (&eff.proposed_tier, &lands.head_oid) else {
+            return Ok(None);
+        };
+        let all = slath_db::statuses::for_commit(&self.pool, m.repo_id, head).await?;
+        let latest = self.latest_counting(m, check, &all).await?;
+        let latest = latest.filter(|s| s.state == "success");
+        let named = latest.and_then(|s| s.description.as_deref()).map(str::trim);
+        let tier = list.iter().find(|t| Some(t.name.as_str()) == named);
+        Ok(tier.map(|t| t.name.clone()))
     }
 
     /// What gets a tier or owners when `lands` (`m`, or a prefix's top)
@@ -373,6 +407,7 @@ impl Services {
     ) -> Result<Applied> {
         let mut applied = Applied {
             outcome: None,
+            proposed: None,
             eff: eff.clone(),
             needed: HashMap::new(),
             below_full: None,
@@ -417,6 +452,7 @@ impl Services {
                 }
             }
         }
+        applied.proposed = self.proposed_tier(m, eff, lands, &list).await?;
         let reported: BTreeSet<&str> = list
             .iter()
             .flat_map(|t| t.reported.iter().map(String::as_str))

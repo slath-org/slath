@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, require_owners, owners_override, status_applies_to,\n                status_skipped_ok, merge_queue_minutes, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
+  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, require_owners, owners_override, status_applies_to,\n                status_skipped_ok, merge_queue_minutes, proposed_tier, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
   "describe": {
     "columns": [
       {
@@ -302,6 +302,17 @@
       },
       {
         "ordinal": 27,
+        "name": "proposed_tier",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "proposed_tier"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -345,8 +356,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "217877b86d00aa815ac60e857fb24c1066b62288c71635bf0a2aa2878ffaaa80"
+  "hash": "036957df7c35a7a7db7ca2b8e7227c01a90e9b3802ef471c7fb427b2788228d6"
 }

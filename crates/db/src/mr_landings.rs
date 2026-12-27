@@ -20,6 +20,8 @@ pub struct NewLanding<'a> {
     pub before: &'a str,
     pub after: &'a str,
     pub tier: Option<&'a str>,
+    /// The tier that a check proposed instead.
+    pub proposed_tier: Option<&'a str>,
     /// `independent`, `accountable`, or `none`.
     pub review: &'a str,
     /// Why it's still to review: any of `tier`, `accountable`, and
@@ -35,9 +37,10 @@ pub async fn insert(exec: impl PgExecutor<'_>, new: &NewLanding<'_>) -> Result<(
     let reasons: Vec<String> = new.reasons.iter().map(|&why| why.to_owned()).collect();
     sqlx::query!(
         "INSERT INTO mr_landings (id, repo_id, mr_id, number, revision_seq, target_branch,
-             before_oid, after_oid, tier, review, reasons, landed_by, accountable_id)
+             before_oid, after_oid, tier, review, reasons, landed_by, accountable_id,
+             proposed_tier)
          SELECT $1, $2, $3, 1 + (SELECT count(*)::int FROM mr_landings WHERE mr_id = $3), $4, $5,
-             $6, $7, $8, $9, $10, $11, $12",
+             $6, $7, $8, $9, $10, $11, $12, $13",
         Uuid::now_v7(),
         new.repo.as_uuid(),
         new.mr.as_uuid(),
@@ -49,7 +52,8 @@ pub async fn insert(exec: impl PgExecutor<'_>, new: &NewLanding<'_>) -> Result<(
         new.review,
         &reasons,
         new.landed_by.as_uuid(),
-        new.accountable.map(|user| *user.as_uuid())
+        new.accountable.map(|user| *user.as_uuid()),
+        new.proposed_tier
     )
     .execute(exec)
     .await?;
@@ -67,6 +71,8 @@ pub struct Landing {
     pub before: String,
     pub after: String,
     pub tier: Option<String>,
+    /// The tier that a check proposed. It was never applied.
+    pub proposed_tier: Option<String>,
     pub review: String,
     pub reasons: Vec<String>,
     pub landed_by: Option<String>,
@@ -142,7 +148,7 @@ pub async fn list(
         .map(|mrs| mrs.iter().map(|mr| *mr.as_uuid()).collect());
     let rows = sqlx::query!(
         r#"SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,
-             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,
+             l.tier, l.proposed_tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,
              l.files_total, l.files_viewed, bn.name::text AS landed_by,
              an.name::text AS accountable, rn.name::text AS reviewed_by,
              l.outcome, l.outcome_oid, l.outcome_at, l.is_incomplete,
@@ -179,6 +185,7 @@ pub async fn list(
         before: r.before_oid,
         after: r.after_oid,
         tier: r.tier,
+        proposed_tier: r.proposed_tier,
         review: r.review,
         reasons: r.reasons,
         landed_by: r.landed_by,

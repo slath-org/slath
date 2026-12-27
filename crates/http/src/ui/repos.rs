@@ -1596,6 +1596,9 @@ struct ProtectionsSettings<'a> {
     class_rules: Vec<String>,
     /// Per rule: its tiers' names ("high, standard, docs"), empty without.
     tiers: Vec<String>,
+    /// Per rule: the status that proposes a tier ("risk by eval-bot"), empty
+    /// without.
+    proposers: Vec<String>,
     /// Per rule: the team that may approve for any owner, empty without.
     owners_overrides: Vec<String>,
     /// What became of what landed lately, per rule and tier.
@@ -1623,6 +1626,8 @@ struct ProtectionsSettings<'a> {
 struct TierOutcome {
     /// "docs", or "docs (main)" if several rules have tiers.
     name: String,
+    /// Whether a check proposed it.
+    is_proposed: bool,
     bar: super::projects::ReadinessBar,
 }
 
@@ -1636,7 +1641,8 @@ impl TierOutcome {
         let is_only = all.iter().filter(|of| !of.tiers.is_empty()).count() == 1;
         let mut shown = Vec::new();
         for (rule, of) in rules.iter().zip(all) {
-            for t in of.tiers {
+            let tiers = of.tiers.into_iter().map(|t| (false, t));
+            for (is_proposed, t) in tiers.chain(of.proposed.into_iter().map(|t| (true, t))) {
                 let counts = [
                     ("done", t.held(), "held"),
                     ("changed", t.changed_again, "changed again"),
@@ -1650,6 +1656,7 @@ impl TierOutcome {
                         true => tier,
                         false => format!("{tier} ({})", rule.pattern),
                     },
+                    is_proposed,
                     bar: super::projects::ReadinessBar::of(&counts),
                 });
             }
@@ -1687,6 +1694,8 @@ struct RuleValues {
     class_rules: String,
     /// One tier per line, as typed.
     tiers: String,
+    /// `risk by eval-bot`, as typed.
+    proposed_tier: String,
     require_owners: bool,
     /// `org/team`, as typed.
     owners_override: String,
@@ -1723,6 +1732,7 @@ impl Default for RuleValues {
             require_viewed_files: false,
             class_rules: String::new(),
             tiers: String::new(),
+            proposed_tier: String::new(),
             require_owners: false,
             owners_override: String::new(),
             single_maintainer: false,
@@ -1744,7 +1754,7 @@ impl RuleValues {
         checks: &[String],
         bots: &str,
         classes: &[String],
-        (tiers, owners_override): (&str, &str),
+        (tiers, proposed_tier, owners_override): (&str, &str, &str),
     ) -> Self {
         Self {
             editing: Some(r.pattern.clone()),
@@ -1763,6 +1773,7 @@ impl RuleValues {
             require_viewed_files: r.require_viewed_files,
             class_rules: classes.join("\n"),
             tiers: tiers.to_owned(),
+            proposed_tier: proposed_tier.to_owned(),
             require_owners: r.require_owners,
             owners_override: owners_override.to_owned(),
             single_maintainer: r.single_maintainer,
@@ -1796,6 +1807,7 @@ impl RuleValues {
             require_viewed_files: f.require_viewed_files.is_some(),
             class_rules: f.class_rules.clone(),
             tiers: f.tiers.clone(),
+            proposed_tier: f.proposed_tier.clone(),
             require_owners: f.require_owners.is_some(),
             owners_override: f.owners_override.clone(),
             single_maintainer: f.single_maintainer.is_some(),
@@ -1868,6 +1880,7 @@ async fn protections_page(
     let mut class_lines: Vec<Vec<String>> = Vec::new();
     let mut tier_lines: Vec<String> = Vec::new();
     let mut tier_names: Vec<String> = Vec::new();
+    let mut proposers: Vec<String> = Vec::new();
     let mut override_names: Vec<String> = Vec::new();
     for r in &rules {
         override_names.push(
@@ -1892,6 +1905,12 @@ async fn protections_page(
                 .join(", "),
         );
         tier_lines.push(slath_core::tiers::format(&tiers));
+        let proposer = state.services.proposer_names(r).await?;
+        proposers.push(match proposer {
+            Some((context, by)) if by.is_empty() => context,
+            Some((context, by)) => format!("{context} by {}", by.join(", ")),
+            None => String::new(),
+        });
         class_lines.push(
             state
                 .services
@@ -1934,7 +1953,7 @@ async fn protections_page(
                     &check_lines[i],
                     &bot_mergers[i],
                     &class_lines[i],
-                    (&tier_lines[i], &override_names[i]),
+                    (&tier_lines[i], &proposers[i], &override_names[i]),
                 )
             })
             .unwrap_or_default(),
@@ -1952,6 +1971,7 @@ async fn protections_page(
         fact_rules,
         class_rules: class_lines.iter().map(|l| l.join("; ")).collect(),
         tiers: tier_names,
+        proposers,
         owners_overrides: override_names,
         rules,
         message,
@@ -2033,6 +2053,9 @@ struct RuleForm {
     /// One tier per line (`slath_core::tiers::parse`).
     #[serde(default)]
     tiers: String,
+    /// `risk by eval-bot`: the check that proposes a tier.
+    #[serde(default)]
+    proposed_tier: String,
     require_owners: Option<String>,
     /// `org/team`, or empty.
     #[serde(default)]
@@ -2156,6 +2179,7 @@ async fn save_protection(
                 require_viewed_files: f.require_viewed_files.is_some(),
                 class_rules: parse_checks(&f.class_rules),
                 tiers,
+                proposed_tier: parse_required_checks(&f.proposed_tier).pop(),
                 require_owners: f.require_owners.is_some(),
                 owners_override: f.owners_override.clone(),
                 // Something that isn't a number is reported by the service.

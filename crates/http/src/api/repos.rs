@@ -13,6 +13,7 @@ use slath_git::ObjectReader;
 use slath_git::args::RepoPath;
 use slath_git::browse::{self, PathObject, RefKind};
 use slath_git::object::{Blob, EntryKind, ObjectId};
+use slath_service::protections::CheckInput;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use utoipa::{IntoParams, ToSchema};
 
@@ -1029,6 +1030,8 @@ pub struct ProtectionRule {
     /// Review tiers, most demanding first; `standard` stands for this
     /// rule's own requirements (last when it isn't listed). Empty: no tiers.
     pub tiers: Vec<TierBody>,
+    /// The status that proposes one of the tiers; null for none.
+    pub proposed_tier: Option<ProposedTierBody>,
     /// The owners of every area a merge request touches approve
     /// (`OWNERS.toml` files on the default branch).
     pub require_owners: bool,
@@ -1187,6 +1190,20 @@ pub struct ClassRuleBody {
     pub approvers: Vec<String>,
 }
 
+/// A status that proposes a review tier: its latest report on the commit
+/// that lands has to be `success`, and its description a tier's name. Slath
+/// records the proposal when the merge request lands, to compare it with
+/// what becomes of the change (`GET …/landings/outcomes`). It never applies
+/// it.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct ProposedTierBody {
+    pub context: String,
+    /// Names of the users or bots whose reports count; empty: anyone's who
+    /// may report statuses, but never the author's or their bots'.
+    #[serde(default)]
+    pub reporters: Vec<String>,
+}
+
 impl ProtectionRule {
     async fn load(
         state: &AppState,
@@ -1208,6 +1225,9 @@ impl ProtectionRule {
             .into_iter()
             .map(TierBody::from)
             .collect();
+        let proposed_tier = state.services.proposer_names(&p).await?;
+        let proposed_tier =
+            proposed_tier.map(|(context, reporters)| ProposedTierBody { context, reporters });
         let owners_override = state.services.owners_override_name(&p).await?;
         let status_applies_to = slath_service::protections::applies_to_of(&p)
             .into_iter()
@@ -1219,6 +1239,7 @@ impl ProtectionRule {
             bot_merge_allowlist,
             class_rules,
             tiers,
+            proposed_tier,
             owners_override,
             ..p.into()
         })
@@ -1241,6 +1262,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             require_viewed_files: p.require_viewed_files,
             class_rules: Vec::new(),
             tiers: Vec::new(),
+            proposed_tier: None,
             require_owners: p.require_owners,
             owners_override: None,
             merge_queue_minutes: p.merge_queue_minutes,
@@ -1769,6 +1791,10 @@ pub struct PostProtection {
     /// bots can't save one. Problems are 422 `tiers`.
     #[serde(default)]
     pub tiers: Vec<TierBody>,
+    /// The status that proposes one of the tiers, which Slath records and
+    /// never applies. Problems are 422 `proposed_tier`.
+    #[serde(default)]
+    pub proposed_tier: Option<ProposedTierBody>,
     /// The owners of every area a merge request touches approve.
     #[serde(default)]
     pub require_owners: bool,
@@ -1842,7 +1868,7 @@ pub async fn post_protection(
                 required_checks: p
                     .required_status_contexts
                     .iter()
-                    .map(|c| slath_service::protections::CheckInput {
+                    .map(|c| CheckInput {
                         context: c.clone(),
                         reporters: p.status_reporters.get(c).cloned().unwrap_or_default(),
                         applies_to: p
@@ -1867,6 +1893,11 @@ pub async fn post_protection(
                     .map(|c| (c.class, c.approvers))
                     .collect(),
                 tiers: p.tiers.into_iter().map(Into::into).collect(),
+                proposed_tier: p.proposed_tier.map(|check| CheckInput {
+                    context: check.context,
+                    reporters: check.reporters,
+                    ..CheckInput::default()
+                }),
                 require_owners: p.require_owners,
                 owners_override: p.owners_override.unwrap_or_default(),
                 merge_queue_minutes: p.merge_queue_minutes,

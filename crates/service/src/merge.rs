@@ -164,6 +164,7 @@ pub(crate) async fn record_review(
         before: before.as_str(),
         after: after.as_str(),
         tier: tier.as_deref(),
+        proposed_tier: mb.proposed_tier.as_deref(),
         review: mb.review,
         reasons: &mb.to_review_later,
         landed_by: actor,

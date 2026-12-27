@@ -29,6 +29,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Webhooks can send `merge_queue`, so that other CI systems test what the queue would land.
 - What landed with less than the full review stays on a list until a second person has looked at it, who can also revert it from there.
 - Branch protection shows for each review tier how much of what landed was later reverted or soon changed again; also in the API.
+- A check can propose a review tier: Slath records it, never applies it, and shows how the changes with that proposal turned out.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 
 ### Changed

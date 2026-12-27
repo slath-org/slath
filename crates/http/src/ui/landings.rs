@@ -141,6 +141,7 @@ mod tests {
             before: "a".repeat(40),
             after: "b".repeat(40),
             tier: tier.map(str::to_owned),
+            proposed_tier: None,
             review: review.to_owned(),
             reasons: reasons.iter().map(|&why| why.to_owned()).collect(),
             landed_by: Some("alice".to_owned()),

@@ -199,6 +199,8 @@ pub struct Count {
     pub branch: String,
     /// `None` where the branch had no tiers.
     pub tier: Option<String>,
+    /// What a check proposed.
+    pub proposed: Option<String>,
     pub landings: i64,
     pub reverted: i64,
     pub changed_again: i64,
@@ -208,8 +210,8 @@ pub struct Count {
     pub open: i64,
 }
 
-/// Counts what has landed in the last `days`, for each branch and tier. A
-/// landing is open for `window` days.
+/// Counts what has landed in the last `days`, for each branch, tier, and
+/// proposed tier. A landing is open for `window` days.
 pub async fn count(
     exec: impl PgExecutor<'_>,
     repo: RepoId,
@@ -218,7 +220,7 @@ pub async fn count(
 ) -> Result<Vec<Count>, DbError> {
     Ok(sqlx::query_as!(
         Count,
-        r#"SELECT target_branch AS branch, tier,
+        r#"SELECT target_branch AS branch, tier, proposed_tier AS proposed,
                count(*) AS "landings!",
                count(*) FILTER (WHERE outcome = 'reverted') AS "reverted!",
                count(*) FILTER (WHERE outcome = 'changed_again') AS "changed_again!",
@@ -228,8 +230,8 @@ pub async fn count(
            FROM mr_landings
            WHERE repo_id = $1 AND ($2::text IS NULL OR target_branch = $2)
                AND landed_at > now() - make_interval(days => $3)
-           GROUP BY target_branch, tier
-           ORDER BY target_branch, tier NULLS LAST"#,
+           GROUP BY target_branch, tier, proposed_tier
+           ORDER BY target_branch, tier NULLS LAST, proposed_tier NULLS LAST"#,
         repo.as_uuid(),
         branch,
         days,

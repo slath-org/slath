@@ -37,6 +37,9 @@ pub struct MrLanding {
     pub reasons: Vec<String>,
     /// Its review tier, if the branch has any.
     pub tier: Option<String>,
+    /// The tier that a check proposed when it landed, if the branch has such
+    /// a check. It was only recorded.
+    pub proposed_tier: Option<String>,
     /// The review it had: `independent`, `accountable`, or `none`.
     pub review: String,
     pub landed_at: String,
@@ -84,6 +87,7 @@ impl From<Landing> for MrLanding {
             after_oid: landing.after,
             reasons: landing.reasons,
             tier: landing.tier,
+            proposed_tier: landing.proposed_tier,
             review: landing.review,
             landed_at: Time::from(landing.landed_at).iso,
             landed_by: landing.landed_by,
@@ -159,6 +163,9 @@ impl From<Tally> for TierOutcomes {
 pub struct LandingOutcomes {
     /// By the tier that applied.
     pub tiers: Vec<TierOutcomes>,
+    /// By the tier that a check proposed, where one did. How much of that
+    /// held says how well the check judges, not that its tier was applied.
+    pub proposed: Vec<TierOutcomes>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -185,6 +192,7 @@ pub async fn landing_outcomes(
     let found = found.await?;
     Ok(Json(LandingOutcomes {
         tiers: found.tiers.into_iter().map(Into::into).collect(),
+        proposed: found.proposed.into_iter().map(Into::into).collect(),
     }))
 }
 

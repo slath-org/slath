@@ -148,6 +148,8 @@ pub struct Mergeability {
     /// the accountable person reviewed it), and `one_maintainer` (the
     /// policy met a requirement).
     pub to_review_later: Vec<&'static str>,
+    /// The tier that a check proposes, for comparison only.
+    pub proposed_tier: Option<String>,
     /// The owners of the areas it touches; `None` where no change needs
     /// them.
     pub owners: Option<crate::owners::Owners>,
@@ -1639,6 +1641,7 @@ impl Services {
             facts,
             accountable,
             tier: applied.outcome,
+            proposed_tier: applied.proposed,
             review: review_kind,
             to_review_later: to_review_later.map(|(why, _)| why).collect(),
             owners,

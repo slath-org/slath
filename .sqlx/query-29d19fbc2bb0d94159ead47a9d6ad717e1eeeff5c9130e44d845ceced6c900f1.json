@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,\n             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,\n             l.files_total, l.files_viewed, bn.name::text AS landed_by,\n             an.name::text AS accountable, rn.name::text AS reviewed_by,\n             l.outcome, l.outcome_oid, l.outcome_at, l.is_incomplete,\n             o.number AS \"outcome_mr?\",\n             l.landed_at > now() - make_interval(days => $6) AS \"is_open!\"\n         FROM mr_landings l\n         JOIN merge_requests m ON m.id = l.mr_id\n         LEFT JOIN merge_requests o ON o.id = l.outcome_mr_id\n         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'\n         LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))\n             AND ($3::bool IS NULL\n                 OR ((l.reviewed_at IS NOT NULL) = $3 AND cardinality(l.reasons) > 0\n                     AND ($3 OR l.outcome IS DISTINCT FROM 'reverted')))\n         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5",
+  "query": "SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,\n             l.tier, l.proposed_tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,\n             l.files_total, l.files_viewed, bn.name::text AS landed_by,\n             an.name::text AS accountable, rn.name::text AS reviewed_by,\n             l.outcome, l.outcome_oid, l.outcome_at, l.is_incomplete,\n             o.number AS \"outcome_mr?\",\n             l.landed_at > now() - make_interval(days => $6) AS \"is_open!\"\n         FROM mr_landings l\n         JOIN merge_requests m ON m.id = l.mr_id\n         LEFT JOIN merge_requests o ON o.id = l.outcome_mr_id\n         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'\n         LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))\n             AND ($3::bool IS NULL\n                 OR ((l.reviewed_at IS NOT NULL) = $3 AND cardinality(l.reasons) > 0\n                     AND ($3 OR l.outcome IS DISTINCT FROM 'reverted')))\n         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "proposed_tier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "proposed_tier"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "review",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "reasons",
         "type_info": "TextArray",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "landed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "accountable_id",
         "type_info": "Uuid",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "reviewed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "files_total",
         "type_info": "Int4",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "files_viewed",
         "type_info": "Int4",
         "origin": {
@@ -158,25 +169,25 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "landed_by",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "accountable",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "reviewed_by",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "outcome",
         "type_info": "Text",
         "origin": {
@@ -187,7 +198,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "outcome_oid",
         "type_info": "Text",
         "origin": {
@@ -198,7 +209,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "outcome_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -209,7 +220,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "is_incomplete",
         "type_info": "Bool",
         "origin": {
@@ -220,7 +231,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "outcome_mr?",
         "type_info": "Int4",
         "origin": {
@@ -231,7 +242,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "is_open!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -255,6 +266,7 @@
       false,
       false,
       true,
+      true,
       false,
       false,
       false,
@@ -273,5 +285,5 @@
       null
     ]
   },
-  "hash": "9a5bfe86914ed319fd816410dbdc54f602b8169803584bcdf65152b4d265240c"
+  "hash": "29d19fbc2bb0d94159ead47a9d6ad717e1eeeff5c9130e44d845ceced6c900f1"
 }

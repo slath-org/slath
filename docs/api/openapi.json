@@ -23234,9 +23234,17 @@
       "LandingOutcomes": {
         "type": "object",
         "required": [
-          "tiers"
+          "tiers",
+          "proposed"
         ],
         "properties": {
+          "proposed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierOutcomes"
+            },
+            "description": "By the tier that a check proposed, where one did. How much of that\nheld says how well the check judges, not that its tier was applied."
+          },
           "tiers": {
             "type": "array",
             "items": {
@@ -23977,6 +23985,13 @@
               "null"
             ],
             "description": "The commit that reverted or changed it, its merge request, if any,\nand when Slath saw it."
+          },
+          "proposed_tier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tier that a check proposed when it landed, if the branch has such\na check. It was only recorded."
           },
           "reasons": {
             "type": "array",
@@ -25785,6 +25800,17 @@
           "pattern": {
             "type": "string"
           },
+          "proposed_tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedTierBody",
+                "description": "The status that proposes one of the tiers, which Slath records and\nnever applies. Problems are 422 `proposed_tier`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "push_role": {
             "type": "string",
             "description": "`write` (default), `maintain`, `admin`, or `nobody`."
@@ -26238,6 +26264,25 @@
           }
         }
       },
+      "ProposedTierBody": {
+        "type": "object",
+        "description": "A status that proposes a review tier: its latest report on the commit\nthat lands has to be `success`, and its description a tier's name. Slath\nrecords the proposal when the merge request lands, to compare it with\nwhat becomes of the change (`GET …/landings/outcomes`). It never applies\nit.",
+        "required": [
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "reporters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the users or bots whose reports count; empty: anyone's who\nmay report statuses, but never the author's or their bots'."
+          }
+        }
+      },
       "ProtectionRule": {
         "type": "object",
         "required": [
@@ -26327,6 +26372,17 @@
           "pattern": {
             "type": "string",
             "description": "Glob on the short branch name (`*` doesn't cross `/`)."
+          },
+          "proposed_tier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposedTierBody",
+                "description": "The status that proposes one of the tiers; null for none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "push_role": {
             "type": "string",

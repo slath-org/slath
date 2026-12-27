@@ -5,7 +5,7 @@
 // revert, and the review, by taps or clicks, in every browser cell. The e2e
 // server seeds alice/handbook, where a merge request for each project has
 // landed without a review, one more some weeks ago, and one that was undone.
-import { USERS, expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test } from "../../fixtures";
+import { USERS, expect, expectAccessible, expectConfirmed, expectProblem, signIn, tapOrClick, test } from "../../fixtures";
 
 const OPEN_MENU = "details.menu[open]";
 
@@ -54,5 +54,19 @@ test("conf_review_34_the_rules_of_a_branch_show_how_its_tiers_turned_out", async
   await tapOrClick(page, page.getByRole("link", { name: "Explain the holidays for interns" }));
   await expect(page.getByText(/reverted this in [0-9a-f]{10}/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark as reviewed" })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("conf_review_34_what_proposes_a_tier_needs_tiers", async ({ page }, info) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/handbook/settings/protections");
+  await page.getByLabel("Branch name or pattern").fill(`proposed/${info.project.name}`);
+  await tapOrClick(page, page.locator("summary", { hasText: "Review tiers" }));
+  const check = page.getByLabel(/^Check that proposes a tier/);
+  await check.fill("risk by alice");
+  await tapOrClick(page, page.getByRole("button", { name: "Save rule" }));
+  await expectProblem(page);
+  await expect(page.locator("#proposed_tier-error")).toHaveText("Add review tiers first: the check proposes one of them.");
+  await expect(check).toHaveValue("risk by alice");
   await expectAccessible(page);
 });
