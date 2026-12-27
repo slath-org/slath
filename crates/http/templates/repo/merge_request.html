@@ -14,6 +14,26 @@
 {%- if let Some(k) = since_review %}
 {%- call msg::notice() %}<p>You last reviewed revision {{ k }}. Changes since your last review: <a href="{{ here }}/interdiff?from={{ k }}">compare the revisions</a> or <a href="{{ here }}/files?since={{ k }}">see the tree diff</a>.</p>{% endcall %}
 {%- endif %}
+{%- for r in to_review %}
+{%- call msg::notice() %}
+  <p id="landing-{{ r.number }}">{{ r.how }}. Look at <a href="{{ here }}/files">what it changes</a> and say when you're done.</p>
+  <div class="cluster">
+    <form method="post" action="{{ here }}/landings/{{ r.number }}/review" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <button type="submit" class="button">{% call m::icon(ctx, "check") %}{% endcall %}Mark as reviewed</button>
+    </form>
+    {%- if r.can_open_issue %}
+    <a class="button button-quiet" href="/{{ header.namespace }}/{{ header.name }}/issues/new?merge_request={{ h.mr.number }}">Open an issue</a>
+    {%- endif %}
+    {%- if r.can_revert %}
+    <form method="post" action="{{ here }}/landings/{{ r.number }}/revert" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <button type="submit" class="button button-quiet">Revert</button>
+    </form>
+    {%- endif %}
+  </div>
+{%- endcall %}
+{%- endfor %}
 {%- if h.mr.state == "closed" && !h.source_exists %}
 {%- if h.can_push %}
 {%- call msg::notice_action() %}

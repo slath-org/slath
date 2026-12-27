@@ -296,3 +296,43 @@ fn conf_review_23_a_landing_can_be_reverted() {
     assert_eq!(r.json()["code"], "merge_conflicts");
     assert_eq!(r.json()["paths"], json!(["docs/more.md"]));
 }
+
+#[test]
+fn conf_review_23_the_pages_lead_to_what_is_left_to_review() {
+    let d = Demo::start();
+    let path = d.open("docs", &[("docs/guide.md", b"How to\n")]);
+    let list = "/alice/demo/merge-requests";
+    let view = format!("{list}?view=after-landing");
+    let mut bob = d.s.login("bob", PASSWORD);
+    // Without anything to review, nothing offers it.
+    assert!(!bob.get(list).body.contains("Review after landing"));
+    d.merge(&path, None);
+
+    assert!(bob.get(list).body.contains("Review after landing"));
+    let how = "Landed without another person&#39;s review (tier docs)";
+    let shown = bob.get(&view).body;
+    assert!(shown.contains(how), "{shown}");
+    // Whoever answers for it isn't asked.
+    let mut alice = d.s.login("alice", PASSWORD);
+    assert!(!alice.get(&path).body.contains("Mark as reviewed"));
+    let shown = bob.get(&path).body;
+    assert!(shown.contains(how), "{shown}");
+    assert!(shown.contains("Mark as reviewed"), "{shown}");
+    let number = path.rsplit('/').next().unwrap();
+    let issue = format!("/alice/demo/issues/new?merge_request={number}");
+    assert!(shown.contains(&issue), "{shown}");
+    assert!(bob.get(&issue).body.contains(&format!("About !{number}:")));
+
+    let action = |what: &str| format!("{path}/landings/1/{what}");
+    let r = submit(&mut bob, &path, &action("revert"), &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let r = submit(&mut bob, &path, &action("review"), &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let shown = bob.get(&path).body;
+    assert!(!shown.contains("Mark as reviewed"), "{shown}");
+    let done = "reviewed this after it landed (0 of 1 files viewed)";
+    assert!(shown.contains(done), "{shown}");
+    let shown = bob.get(&view).body;
+    let nothing = "Nothing that landed waits for a review.";
+    assert!(shown.contains(nothing), "{shown}");
+}

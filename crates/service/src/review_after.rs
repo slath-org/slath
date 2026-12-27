@@ -5,6 +5,7 @@
 //! somebody else has looked at it. It never holds anything up.
 
 use slath_core::authz::{Action, Subject};
+use slath_core::ids::MergeRequestId;
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_landings::{self as db, Landing};
 use slath_git::ObjectId;
@@ -24,6 +25,25 @@ impl Services {
             is_reviewed: None,
         };
         Ok(db::list(&self.pool, of, (0, i64::MAX)).await?)
+    }
+
+    /// What of these merge requests of a repository nobody has reviewed yet.
+    pub async fn open_landings(
+        &self,
+        a: &RepoAccess,
+        mrs: &[MergeRequestId],
+    ) -> Result<Vec<Landing>> {
+        let of = db::Filter {
+            repo: a.repo.id,
+            mrs: Some(mrs),
+            is_reviewed: Some(false),
+        };
+        Ok(db::list(&self.pool, of, (0, i64::MAX)).await?)
+    }
+
+    /// How many merge requests of a repository have such landings.
+    pub async fn open_landings_count(&self, a: &RepoAccess) -> Result<i64> {
+        Ok(db::count_open(&self.pool, a.repo.id).await?)
     }
 
     /// A page of a repository's, those that landed first first, and whether

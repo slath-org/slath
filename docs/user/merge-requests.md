@@ -665,6 +665,9 @@ filters:
 - **AI observed** and **AI claimed**: merge requests with
   [AI involvement](#ai-involvement) that Slath saw, or that someone
   claims. The two are separate on purpose.
+- **Review after landing**: what landed with less than the full review,
+  until somebody has [looked at it](#review-after-landing). The menu
+  offers it while there is some, and says how many.
 
 Review requests and Mine need you to be signed in. A view only ever shows
 merge requests you can read.
@@ -1564,6 +1567,31 @@ merge request would land with: `independent` (every change approved by
 someone other than its author and the accountable person), `accountable`
 (the maintainer's own review under the one-maintainer policy), or `none`.
 Every merge records both in the merge request's ledger.
+
+### Review after landing
+
+A tier that asks for fewer approvals, or the
+[one-maintainer policy](#working-alone), lets a change land that no
+second person has read. Slath keeps it on a list until somebody has. It
+never holds anything up.
+
+- **What's on it:** what landed with fewer approvals than the branch asks
+  for without its tiers, after a review only by the
+  [accountable person](#who-answers-for-a-merge-request), or under the
+  one-maintainer policy. Where the branch asks for no approval, nothing is.
+- **Where:** the view **Review after landing** in the list of merge
+  requests. The merge request says at its top how it landed.
+- **Mark as reviewed** is for people who can approve merge requests, but not
+  for the author or whoever was accountable. The timeline keeps who it was,
+  and how many of the files they had marked as viewed. It's no approval, and
+  bots can't do it.
+- **Open an issue** starts one about the merge request.
+- **Revert** opens a merge request that undoes what landed. It needs the
+  same reviews and checks as any other. If later changes touch the same
+  lines, Slath names the files, and you undo it in a clone.
+
+In the API: `GET …/landings?reviewed=false`, and
+`POST …/merge-requests/{n}/landings/{landing}/review` and `/revert`.
 
 ## AI involvement
 

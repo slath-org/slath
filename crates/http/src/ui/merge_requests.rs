@@ -143,6 +143,7 @@ pub(super) async fn mr_rows(
             author: m.author,
             created: m.created_at.into(),
             comments: m.comments,
+            landed: Vec::new(),
         });
     }
     Ok(rows)
@@ -169,22 +170,28 @@ pub(super) struct MrRow {
     pub(super) readiness: Option<slath_service::readiness::Readiness>,
     /// Who is asked to review it, or reviewed it.
     pub(super) reviewers: Vec<String>,
+    /// In the view of what to review after landing: how it landed.
+    pub(super) landed: Vec<String>,
 }
 
 impl MrRow {
     /// Its checks and approvals that aren't done yet, each a line under
     /// the row; a ready one shows only its readiness icon. In a list
     /// grouped by readiness, a line that says what the group's heading
-    /// already says is left out.
+    /// already says is left out. What landed says how, if that's still to
+    /// be reviewed.
     pub(super) fn missing(&self, grouped: bool) -> Vec<(String, String)> {
+        let landed = self.landed.iter();
+        let landed = landed.map(|how| ("waiting".to_owned(), format!("Landed {how}")));
         let Some(r) = &self.readiness else {
-            return Vec::new();
+            return landed.collect();
         };
         [&r.checks, &r.approvals]
             .into_iter()
             .flatten()
             .filter(|(tone, text)| tone != "done" && !(grouped && *text == r.headline))
             .cloned()
+            .chain(landed)
             .collect()
     }
 }
@@ -323,6 +330,8 @@ struct ListPage {
     base_query: String,
     /// The branches with a merge queue, and how many wait in each.
     queued: Vec<(String, i64)>,
+    /// How many have something to review after landing.
+    to_review: i64,
 }
 
 impl ListPage {
@@ -354,15 +363,30 @@ impl ListPage {
         }
     }
 
-    /// The list in view `v`, with the same state, filters, and order.
+    /// How many merge requests a view has, where that says whether to open
+    /// it.
+    fn view_count(&self, v: &View) -> String {
+        match v {
+            View::AfterLanding => self.to_review.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// The list in view `v`, with the same state, filters, and order. What
+    /// landed is merged, or open if the rest of its stack is.
     fn view_href(&self, v: &View) -> String {
+        let state = match (v, self.view) {
+            (View::AfterLanding, _) => "all",
+            (_, View::AfterLanding) => "open",
+            _ => &self.state,
+        };
         let key = v.key();
         let view = if key.is_empty() {
             String::new()
         } else {
             format!("&view={key}")
         };
-        format!("?state={}{}{view}", self.state, self.base_query)
+        format!("?state={state}{}{view}", self.base_query)
     }
 
     fn mr_label_href(&self, name: &str) -> String {
@@ -413,6 +437,7 @@ async fn list_page(
         Some("merged") => "merged",
         Some("closed") => "closed",
         Some("all") => "all",
+        None if view == View::AfterLanding => "all",
         _ => "open",
     };
     let page = q.page.unwrap_or(1).clamp(1, 10_000);
@@ -439,7 +464,19 @@ async fn list_page(
     if groups.is_some() {
         slath_service::readiness::group_order(&mut items);
     }
-    let rows = mr_rows(state, &a, items).await?;
+    let to_review = state.services.open_landings_count(&a).await?;
+    let landed = if view == View::AfterLanding {
+        let ids: Vec<_> = items.iter().map(|(m, _)| m.id).collect();
+        state.services.open_landings(&a, &ids).await?
+    } else {
+        Vec::new()
+    };
+    let mut rows = mr_rows(state, &a, items).await?;
+    for row in &mut rows {
+        let of = landed.iter().filter(|landing| landing.mr == row.number);
+        row.landed = of.map(super::landings::how).collect();
+        row.landed.dedup();
+    }
     let base_query = q.query();
     let filtered = !q.filters().is_empty();
     let in_view = if q.view.is_empty() {
@@ -480,7 +517,9 @@ async fn list_page(
         views: View::ALL
             .into_iter()
             .filter(|v| signed_in || !v.personal())
+            .filter(|v| *v != View::AfterLanding || to_review > 0 || view == *v)
             .collect(),
+        to_review,
         header: RepoHeader::load(state, &a, subject, TAB)
             .await
             .with_recent_pushes(state, &a, subject)
@@ -2368,6 +2407,7 @@ struct MrPage {
     brief: super::change_briefs::BriefParts,
     /// What it changes in CI, if it does.
     ci_changes: Option<super::ci_changes::CiChanges>,
+    to_review: Vec<super::landings::ToReview>,
     /// Its work order, or the link to delegate a follow-up.
     work_order: Option<super::work_orders::Side>,
     /// The approved plan of the work order this merge request belongs to.
@@ -3058,6 +3098,7 @@ async fn mr_page_showing(
     let ci_changes = state.services.ci_changes(&m).await?;
     let repo_path = format!("/{}/{}", a.repo.namespace, a.repo.name);
     let ci_changes = super::ci_changes::shown(&repo_path, &ci_changes);
+    let to_review = super::landings::ToReview::load(state, subject, (&a, &m)).await?;
     h.card.passed_later = statuses
         .iter()
         .filter(|s| s.passed_later())
@@ -3080,6 +3121,7 @@ async fn mr_page_showing(
     let (accountable, _) = accountable_side(state, subject, &a, &m).await?;
     let mut res = render(&MrPage {
         brief,
+        to_review,
         ci_changes,
         work_order,
         plan,
@@ -3156,6 +3198,7 @@ async fn view(
         Some("declined") => Some("Declined."),
         Some("withdrawn") => Some("Offer withdrawn."),
         Some("restored") => Some("Branch restored."),
+        Some("reviewed_after") => Some("Marked as reviewed."),
         Some("reviewers") => Some("Reviewers saved."),
         Some("merged") => Some("Merged."),
         Some("updated") => Some("Branch updated."),
@@ -5670,6 +5713,16 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/merge-requests/{n}/maintainer-edits",
             Access::Resource,
             post(set_maintainer_edits),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/landings/{landing}/review",
+            Access::Resource,
+            post(super::landings::review),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/landings/{landing}/revert",
+            Access::Resource,
+            post(super::landings::revert),
         )
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/restore",

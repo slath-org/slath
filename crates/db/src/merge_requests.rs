@@ -297,6 +297,9 @@ pub struct ListOptions {
     /// The current revision changes a file below this folder (a project's
     /// root, lowercase).
     pub touches: Option<String>,
+    /// Something of it landed with less than the full review, and nobody has
+    /// reviewed it since ([`crate::mr_landings`]).
+    pub to_review: bool,
 }
 
 /// Merge requests of a repository matching an issue-style filter (state
@@ -341,6 +344,7 @@ pub async fn list(
              AND ($17::bool IS NULL OR slath_mr_ai_observed(m.id, $19) = $17)
              AND ($18::bool IS NULL OR slath_mr_ai_claimed(m.id) = $18)
              AND ($20::text IS NULL OR slath_mr_touches(m.id, $20))
+             AND (NOT $21 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
            ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2
                          WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,
                     CASE WHEN $16 THEN r.headline END,
@@ -365,7 +369,8 @@ pub async fn list(
         o.observed,
         o.claimed,
         o.with_context,
-        o.touches.as_deref()
+        o.touches.as_deref(),
+        o.to_review
     )
     .fetch_all(exec)
     .await?;
@@ -404,6 +409,7 @@ pub async fn outdated_readiness(
              AND ($13::bool IS NULL OR slath_mr_ai_observed(m.id, $15) = $13)
              AND ($14::bool IS NULL OR slath_mr_ai_claimed(m.id) = $14)
              AND ($16::text IS NULL OR slath_mr_touches(m.id, $16))
+             AND (NOT $17 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
            ORDER BY m.number DESC
            LIMIT $12"#,
         repo.as_uuid(),
@@ -421,7 +427,8 @@ pub async fn outdated_readiness(
         o.observed,
         o.claimed,
         o.with_context,
-        o.touches.as_deref()
+        o.touches.as_deref(),
+        o.to_review
     )
     .fetch_all(exec)
     .await?;
@@ -464,6 +471,7 @@ pub async fn readiness_groups(
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
              AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
+             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
            GROUP BY r.tone, r.headline"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
@@ -479,7 +487,8 @@ pub async fn readiness_groups(
         o.observed,
         o.claimed,
         o.with_context,
-        o.touches.as_deref()
+        o.touches.as_deref(),
+        o.to_review
     )
     .fetch_all(exec)
     .await?;
@@ -518,7 +527,8 @@ pub async fn counts(
                   AND rr.tone = 'done' AND rr.headline = $10)))
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
-             AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))"#,
+             AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
+             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),
@@ -533,7 +543,8 @@ pub async fn counts(
         o.observed,
         o.claimed,
         o.with_context,
-        o.touches.as_deref()
+        o.touches.as_deref(),
+        o.to_review
     )
     .fetch_one(exec)
     .await?;

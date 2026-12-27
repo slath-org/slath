@@ -124,13 +124,16 @@ pub enum View {
     AiObserved,
     /// Someone claims AI involvement: a disclosure or commit trailers.
     AiClaimed,
+    /// Landed with less than the full review, and nobody has reviewed it
+    /// since.
+    AfterLanding,
 }
 
 /// The longest stalled time a repository can set, in days.
 pub const STALLED_AFTER_MAX: i16 = 365;
 
 impl View {
-    pub const ALL: [View; 7] = [
+    pub const ALL: [View; 8] = [
         View::All,
         View::ReviewRequests,
         View::Mine,
@@ -138,6 +141,7 @@ impl View {
         View::Ready,
         View::AiObserved,
         View::AiClaimed,
+        View::AfterLanding,
     ];
 
     /// The view a `view` query parameter names; `All` for anything else.
@@ -160,6 +164,7 @@ impl View {
             View::Ready => "ready",
             View::AiObserved => "ai-observed",
             View::AiClaimed => "ai-claimed",
+            View::AfterLanding => "after-landing",
         }
     }
 
@@ -173,6 +178,7 @@ impl View {
             View::Ready => "Ready to merge",
             View::AiObserved => "AI observed",
             View::AiClaimed => "AI claimed",
+            View::AfterLanding => "Review after landing",
         }
     }
 
@@ -206,6 +212,7 @@ impl View {
             View::Ready => o.ready = Some(crate::mr_reviews::READY),
             View::AiObserved => o.observed = Some(true),
             View::AiClaimed => o.claimed = Some(true),
+            View::AfterLanding => o.to_review = true,
         }
         Ok(o)
     }

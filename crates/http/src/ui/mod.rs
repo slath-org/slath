@@ -34,6 +34,7 @@ pub mod involvement;
 pub mod issues;
 mod job_graph;
 pub mod labels;
+mod landings;
 pub mod lessons;
 pub mod merge_queue;
 pub mod merge_requests;

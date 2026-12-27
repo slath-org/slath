@@ -281,6 +281,8 @@ struct NewQuery {
     /// The project the issue starts with, as the project's page links.
     #[serde(default)]
     project: String,
+    /// The merge request that it's about, as the merge request's page links.
+    merge_request: Option<i32>,
 }
 
 async fn new_page(
@@ -301,7 +303,10 @@ async fn new_page(
         header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
         ctx,
         title: String::new(),
-        body: String::new(),
+        body: q
+            .merge_request
+            .map(|number| format!("About !{number}:\n\n"))
+            .unwrap_or_default(),
         projects: state.services.project_names(&a).await,
         project: q.project,
         errors: Vec::new(),

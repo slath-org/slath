@@ -1821,6 +1821,68 @@ fn seed_queue(server: &TestServer, git: &GitClient) {
     of(3, "ci/test", "failure");
 }
 
+/// `alice/handbook`, where changes of the documentation land without a
+/// review: a merge request of `e2e-author` that has landed so for each
+/// project.
+fn seed_landings(server: &TestServer, git: &GitClient) {
+    server.create_user("e2e-author", PASSWORD, false);
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "handbook", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "mrs:write"];
+    let alice = slath_tests::http::create_token(&mut alice, "handbook", &scopes);
+    let mut author = server.login("e2e-author", PASSWORD);
+    let author = slath_tests::http::create_token(&mut author, "handbook", &scopes);
+    let call = |token: &str, method: &str, path: &str, body: Option<serde_json::Value>| {
+        let path = format!("/api/v1/repos/alice/handbook{path}");
+        let r = server
+            .client()
+            .api(method, &path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{method} {path}: {}", r.body);
+        r.json()
+    };
+    let write = json!({"role": "write"});
+    call(&alice, "PUT", "/collaborators/e2e-author", Some(write));
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    let url = format!("http://git:{alice}@{}/alice/handbook.git", server.addr);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let commit = |file: &str, text: &str, title: &str| {
+        let file = w.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", title]);
+    };
+    let classes = "[docs]\npaths = [\"docs/**\"]\n";
+    commit(".slath/paths.toml", classes, "Say what documentation is");
+    let mut push = vec!["push", "-q", &url, "main"];
+    for p in PROJECTS {
+        git.ok(w, &["switch", "-q", "-c", p, "main"]);
+        let text = format!("Holidays with {p}\n");
+        commit(&format!("docs/{p}.md"), &text, "Explain the holidays");
+        push.push(p);
+    }
+    git.ok(w, &push);
+    let rule = json!({"pattern": "main", "required_approvals": 1, "tiers": [
+        {"name": "standard"}, {"name": "docs", "only": ["docs"], "approvals": 0}]});
+    call(&alice, "POST", "/protections", Some(rule));
+    for (n, p) in (1..).zip(PROJECTS) {
+        let title = format!("Explain the holidays for {p}");
+        let body = json!({"source_branch": p, "title": title});
+        call(&author, "POST", "/merge-requests", Some(body));
+        let mut mr = json!({"revisions": 0});
+        while mr["revisions"] == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            mr = call(&author, "GET", &format!("/merge-requests/{n}"), None);
+        }
+        let body = json!({"strategy": "merge-commit", "expected_head_oid": mr["head_oid"]});
+        let path = format!("/merge-requests/{n}/merge");
+        call(&author, "POST", &path, Some(body));
+    }
+}
+
 /// Two accounts without a password, as sign-in providers make them:
 /// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
 /// with only the link. The provider isn't configured. Their sessions have
@@ -1957,6 +2019,7 @@ fn main() {
     timed("CI of bots", || seed_ci_bots(&server, &git));
     timed("CI of an organization", || seed_ci_org(&server, &git));
     timed("merge queues", || seed_queue(&server, &git));
+    timed("landings", || seed_landings(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

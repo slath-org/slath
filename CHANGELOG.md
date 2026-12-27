@@ -27,6 +27,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Agents can wait for a change instead of polling: `wait` on the iteration endpoint and on a work order's state, through the API and MCP.
 - A merge queue lands changes one after the other, each tested as the commit the branch will point to; nobody has to update branches anymore.
 - Webhooks can send `merge_queue`, so that other CI systems test what the queue would land.
+- What landed with less than the full review stays on a list until a second person has looked at it, who can also revert it from there.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 
 ### Changed

@@ -174,3 +174,16 @@ pub async fn mark_reviewed(
     .await?;
     Ok(done.rows_affected() == 1)
 }
+
+/// How many merge requests of a repository have some that nobody has
+/// reviewed.
+pub async fn count_open(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<i64, DbError> {
+    let count = sqlx::query_scalar!(
+        r#"SELECT count(DISTINCT mr_id) AS "count!" FROM mr_landings
+         WHERE repo_id = $1 AND reviewed_at IS NULL"#,
+        repo.as_uuid()
+    )
+    .fetch_one(exec)
+    .await?;
+    Ok(count)
+}
