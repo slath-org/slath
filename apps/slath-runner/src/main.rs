@@ -10,13 +10,15 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use slath_runner_lib::config::usual_path;
 
 #[derive(Parser)]
 #[command(version, about = "Runs the jobs of Slath's CI")]
 struct Cli {
-    /// The configuration; without the file, everything is as usual
-    #[arg(long, global = true, default_value = "/etc/slath-runner/config.toml")]
-    config: PathBuf,
+    /// The configuration; without the file, everything is as usual. It's in
+    /// /etc/slath-runner if that's there, or else in ~/.config/slath-runner
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -40,10 +42,11 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    let config = cli.config.unwrap_or_else(usual_path);
     let result = match cli.command {
-        Command::Register(arguments) => register::register(&cli.config, arguments),
-        Command::Run => run::run(&cli.config),
-        Command::Doctor(arguments) => return doctor::doctor(&cli.config, &arguments),
+        Command::Register(arguments) => register::register(&config, arguments),
+        Command::Run => run::run(&config),
+        Command::Doctor(arguments) => return doctor::doctor(&config, &arguments),
         Command::Inside => slath_runner_lib::inside::work(std::io::stdin(), std::io::stdout())
             .map_err(|e| e.to_string()),
         Command::Files { order } => slath_runner_lib::pack::work(&order),

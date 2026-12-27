@@ -23,7 +23,9 @@ pub struct Config {
     /// How many jobs run at once.
     #[serde(default = "one")]
     pub jobs: u32,
-    /// Where the runner keeps its credential and works.
+    /// Where the runner keeps its credential and works:
+    /// `/var/lib/slath-runner` if that's there or this is root, or else
+    /// `~/.local/state/slath-runner`.
     #[serde(default = "state_dir")]
     pub state_dir: PathBuf,
     /// Certificates in PEM to trust instead of the usual ones.
@@ -91,7 +93,33 @@ fn one() -> u32 {
 }
 
 fn state_dir() -> PathBuf {
-    PathBuf::from("/var/lib/slath-runner")
+    usual("/var/lib/slath-runner", "XDG_STATE_HOME", ".local/state")
+}
+
+/// Where the configuration is if nobody says it.
+pub fn usual_path() -> PathBuf {
+    usual("/etc/slath-runner", "XDG_CONFIG_HOME", ".config").join("config.toml")
+}
+
+/// The directory of the whole machine if it's there. Otherwise a user has
+/// one of their own, so that a runner needs nobody's preparation.
+fn usual(of_machine: &str, variable: &str, below_home: &str) -> PathBuf {
+    let is_root = rustix::process::getuid().is_root();
+    let named = std::env::var_os(variable).map(PathBuf::from);
+    let home = std::env::home_dir().map(|home| home.join(below_home));
+    choose(Path::new(of_machine), is_root, [named, home])
+}
+
+fn choose(of_machine: &Path, is_root: bool, of_user: [Option<PathBuf>; 2]) -> PathBuf {
+    if is_root || of_machine.exists() {
+        return of_machine.to_owned();
+    }
+    let mut of_user = of_user.into_iter().flatten();
+    let directory = of_user.find(|path| path.is_absolute());
+    directory.map_or_else(
+        || of_machine.to_owned(),
+        |directory| directory.join("slath-runner"),
+    )
 }
 
 impl Config {
@@ -249,6 +277,21 @@ mod tests {
         assert_eq!(config.jobs, 1);
         assert!(!config.limits().may_change_users);
         assert!(config.limits().memory_bytes > 64 * MIB);
+    }
+
+    #[test]
+    fn a_user_needs_no_directory_of_the_machine() {
+        let there = tempfile::tempdir().unwrap();
+        let missing = there.path().join("no");
+        let path = |path: &str| Some(PathBuf::from(path));
+        let both = [path("/x"), path("/home/a/.config")];
+        assert_eq!(choose(there.path(), false, both.clone()), there.path());
+        assert_eq!(choose(&missing, true, both.clone()), missing);
+        assert_eq!(choose(&missing, false, both), Path::new("/x/slath-runner"));
+        let relative = [path("x"), path("/home/a/.config")];
+        let home = Path::new("/home/a/.config/slath-runner");
+        assert_eq!(choose(&missing, false, relative), home);
+        assert_eq!(choose(&missing, false, [None, None]), missing);
     }
 
     #[test]
