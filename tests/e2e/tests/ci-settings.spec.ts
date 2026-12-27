@@ -4,7 +4,7 @@
 // The settings of CI. The e2e server registers the runner "build-1" for
 // alice/ci and alice/again. Each project uses names of its own and deletes
 // what it sets.
-import { expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test, USERS } from "../fixtures";
+import { expect, expectAccessible, expectConfirmed, expectFitsNarrow, signIn, tapOrClick, test, USERS } from "../fixtures";
 import { openPage } from "./pages";
 
 test("conf_ci_22_the_page_of_a_runner_says_what_it_does", async ({ page }) => {
@@ -26,6 +26,7 @@ test("conf_ci_22_the_page_of_a_runner_says_what_it_does", async ({ page }) => {
   await expect(page.getByText("Podman 6.2.0, without root's rights")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop giving it jobs" })).toBeVisible();
   await expectAccessible(page);
+  await expectFitsNarrow(page);
   await tapOrClick(page, page.locator(".item-list").getByRole("link").first());
   await expect(page).toHaveURL(/\/alice\/ci\/runs\/\d+\/jobs\//);
 });
@@ -52,6 +53,7 @@ test("conf_ci_22_a_runner_is_set_up_and_tested_on_the_page", async ({ page, requ
   const steps = page.locator(".steps > li");
   await expect(steps).toHaveClass(["tone-waiting", "tone-unknown", "tone-unknown"]);
   await expectAccessible(page);
+  await expectFitsNarrow(page);
 
   // The page follows what happens on the machine.
   const token = /slath_reg_\w+/.exec(await commands.innerText())?.[0];
