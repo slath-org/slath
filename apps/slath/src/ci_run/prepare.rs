@@ -12,6 +12,7 @@ use slath_ci::github::{Head, Place};
 use slath_ci::here::{Run, keep};
 use slath_ci::preview::{self, Preview};
 use slath_ci::start::{Start, starts};
+use slath_core::path_classes::{self, PathClasses};
 use slath_git::checkout::Checkout;
 use slath_runner_lib::env_file;
 use slath_runner_protocol::Secret;
@@ -67,6 +68,7 @@ pub async fn prepare(asked: &Asked, space: &Path) -> Result<Prepared, String> {
     let started = choose(started, asked)?;
 
     let known = Known::of(&checkout, &situation, space).await?;
+    let tests: Vec<&str> = known.changed_tests.iter().map(String::as_str).collect();
     let mut workflows = Vec::new();
     let mut notes = BTreeSet::new();
     for start in started {
@@ -83,7 +85,7 @@ pub async fn prepare(asked: &Asked, space: &Path) -> Result<Prepared, String> {
             })?,
             _ => Object::default(),
         };
-        let facts = known.facts((&start.path, &start.name));
+        let facts = known.facts((&start.path, &start.name), &tests);
         let values = (variables.clone(), inputs);
         let contexts =
             situation.happens(|event, branch| contexts_here(event, branch, &facts, values));
@@ -223,6 +225,17 @@ fn read_secrets(path: &Path) -> Result<Secrets, String> {
     Ok(values.into_iter().map(secret).collect())
 }
 
+/// The changed files that are there and that the server takes for tests.
+fn changed_tests(root: &Path, situation: &Situation) -> Vec<String> {
+    let classes = std::fs::read_to_string(root.join(path_classes::FILE)).ok();
+    let classes = PathClasses::parse(classes.as_deref());
+    let is_test = |path: &&String| {
+        classes.is_test(path.as_bytes()) && root.join(path).symlink_metadata().is_ok()
+    };
+    let changed = situation.changed.iter().flatten();
+    changed.filter(is_test).cloned().collect()
+}
+
 /// What the checkout says about itself.
 struct Known {
     /// Where the snapshot is.
@@ -233,6 +246,7 @@ struct Known {
     commit: String,
     base: String,
     head: slath_git::browse::HeadCommit,
+    changed_tests: Vec<String>,
 }
 
 impl Known {
@@ -280,10 +294,15 @@ impl Known {
             commit,
             base: base.unwrap_or(nothing),
             head: head.unwrap_or_default(),
+            changed_tests: changed_tests(&checkout.root, situation),
         })
     }
 
-    fn facts<'a>(&'a self, workflow: (&'a str, &'a str)) -> Facts<'a> {
+    fn facts<'a>(
+        &'a self,
+        workflow: (&'a str, &'a str),
+        changed_tests: &'a [&'a str],
+    ) -> Facts<'a> {
         let head = &self.head;
         Facts {
             place: Place {
@@ -309,6 +328,7 @@ impl Known {
                 base: &self.base,
                 repository: &self.place.full_name,
             },
+            changed_tests,
             workflow,
             run: ("0", 1),
         }
@@ -411,6 +431,25 @@ mod tests {
         assert_eq!(read("../app.git"), None);
         let unknown = Origin::unknown(Path::new("/home/me/my app"));
         assert_eq!(unknown.full_name, "local/my-app");
+    }
+
+    #[test]
+    fn conf_ci_21_the_changed_tests_are_those_that_the_server_finds() {
+        let root = tempfile::tempdir().unwrap();
+        for directory in ["tests", "checks", ".slath"] {
+            std::fs::create_dir(root.path().join(directory)).unwrap();
+        }
+        for file in ["tests/a.rs", "checks/b.rs", "main.rs"] {
+            std::fs::write(root.path().join(file), "").unwrap();
+        }
+        let changed = ["main.rs", "tests/a.rs", "tests/gone.rs", "checks/b.rs"];
+        let mut situation = Situation::default();
+        assert!(changed_tests(root.path(), &situation).is_empty());
+        situation.changed = Some(changed.map(str::to_owned).to_vec());
+        assert_eq!(changed_tests(root.path(), &situation), ["tests/a.rs"]);
+        let own = "[tests]\npaths = [\"checks/**\"]\n";
+        std::fs::write(root.path().join(path_classes::FILE), own).unwrap();
+        assert_eq!(changed_tests(root.path(), &situation), ["checks/b.rs"]);
     }
 
     #[test]

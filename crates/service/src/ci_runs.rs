@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
+use slath_ci::own::{own, slath};
 use slath_ci::progress::{Next, Passed, Progress, Skipped, TIMEOUT_MINUTES};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
@@ -226,6 +227,7 @@ impl Services {
             is_by_known_author: false,
             github,
             inputs: Object::default(),
+            changed_tests: Vec::new(),
         };
         self.start_all(&trigger, started).await
     }
@@ -255,8 +257,7 @@ impl Services {
         if all.is_empty() {
             return Ok(());
         }
-        let mut contexts = self.contexts_of_trigger(trigger).await?;
-        contexts.insert("slath".to_owned(), trigger.github.clone().into());
+        let contexts = with_slath(self.contexts_of_trigger(trigger).await?);
         let names = move || {
             let mut names = BTreeSet::new();
             for (name, workflow) in &all {
@@ -277,11 +278,14 @@ impl Services {
         self.announce(repo, (None, commit), &skipped).await
     }
 
-    /// What expressions can read before a run has a number.
+    /// What expressions can read before a run has a number, as it's stored:
+    /// `slath` has only what `github` doesn't.
     async fn contexts_of_trigger(&self, trigger: &Trigger<'_>) -> Result<BTreeMap<String, Value>> {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
+        let own = own(false, &trigger.changed_tests);
+        contexts.insert("slath".to_owned(), own.into());
         let (repo, is_external) = (trigger.repo.id, trigger.is_external());
         let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
         let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
@@ -345,6 +349,7 @@ impl Services {
     ) -> Result<Option<i32>> {
         let contexts = self.contexts_of_trigger(trigger).await?;
         let stored = serde_json::to_value(&contexts).map_err(ServiceError::internal)?;
+        let contexts = with_slath(contexts);
         let approval = self.approval_of(trigger).await?;
         // An approval counts for more than the setting for bots.
         let isolated_for = match approval {
@@ -822,11 +827,23 @@ pub(crate) fn contexts_of(
             &run.to_string(),
             (number, attempt),
         );
-        // `slath` is another name for the same.
-        contexts.insert("slath".to_owned(), github.clone().into());
         contexts.insert("github".to_owned(), github.into());
     }
-    Ok(contexts)
+    Ok(with_slath(contexts))
+}
+
+/// Contexts as they're stored, with all that expressions find in `slath`.
+fn with_slath(mut contexts: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    let (nothing, github) = (Object::default(), contexts.get("github"));
+    if let Some(Value::Object(github)) = github {
+        let own = match contexts.get("slath") {
+            Some(Value::Object(own)) => own,
+            _ => &nothing,
+        };
+        let slath = slath(github, own);
+        contexts.insert("slath".to_owned(), slath.into());
+    }
+    contexts
 }
 
 fn object(json: serde_json::Value) -> Result<Object> {
@@ -879,6 +896,9 @@ pub(crate) struct Trigger<'a> {
     pub github: Object,
     /// Given by whoever started it by hand, typed.
     pub inputs: Object,
+    /// The test files that the merge request adds or changes, if a workflow
+    /// asks for them.
+    pub changed_tests: Vec<String>,
 }
 
 impl Trigger<'_> {

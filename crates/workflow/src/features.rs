@@ -91,7 +91,12 @@ fn generated() -> String {
     place(&mut out, &ACTION_RUNS);
     out.push_str(
         "## Expressions\n\nWhat `${{ }}` can use depends on its place. `slath` holds the \
-         same as `github`.\n\n| Place | Contexts |\n| --- | --- |\n",
+         same as `github`, and two values of its own:\n\n\
+         - `slath.changed_tests`: the paths of the test files that a merge request adds or \
+         changes, as a list. Tests are the files of the path class `tests` if the repository \
+         has one, or else those that look like tests.\n\
+         - `slath.without_change`: `true` while a job runs without the change of its merge \
+         request, otherwise `false`.\n\n| Place | Contexts |\n| --- | --- |\n",
     );
     for (name, scope) in SCOPES {
         writeln!(out, "| {name} | {} |", list(scope.contexts.iter().copied())).unwrap();

@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::facts::is_test_path;
 use crate::secret_scan::glob_match;
 use crate::sensitive_paths;
 
@@ -386,6 +387,16 @@ impl PathClasses {
     #[must_use]
     pub fn is_broken(&self, name: &str) -> bool {
         self.broken.iter().any(|b| b == name)
+    }
+
+    /// Whether `path` is a test: a class `tests` of the file replaces the
+    /// built-in guess.
+    #[must_use]
+    pub fn is_test(&self, path: &[u8]) -> bool {
+        match self.get("tests") {
+            Some(class) => class.matches(path),
+            None => is_test_path(path),
+        }
     }
 
     /// The names of the classes `path` is in.

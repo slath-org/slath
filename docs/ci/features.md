@@ -616,7 +616,10 @@ Not supported:
 
 ## Expressions
 
-What `${{ }}` can use depends on its place. `slath` holds the same as `github`.
+What `${{ }}` can use depends on its place. `slath` holds the same as `github`, and two values of its own:
+
+- `slath.changed_tests`: the paths of the test files that a merge request adds or changes, as a list. Tests are the files of the path class `tests` if the repository has one, or else those that look like tests.
+- `slath.without_change`: `true` while a job runs without the change of its merge request, otherwise `false`.
 
 | Place | Contexts |
 | --- | --- |

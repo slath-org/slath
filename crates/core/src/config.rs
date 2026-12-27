@@ -436,6 +436,9 @@ pub struct Limits {
     /// The inputs of a workflow that is started by hand, names and values
     /// together, in characters.
     pub ci_input_chars: usize,
+    /// The changed test files that a workflow can read. If a merge request
+    /// changes more, it reads none.
+    pub ci_changed_tests: usize,
     /// The log of one CI job.
     pub ci_log_bytes: Bytes,
     /// The end of a failed job's log in answers for agents.
@@ -609,6 +612,7 @@ impl Default for Limits {
             emails_per_account: 10,
             ci_refs_per_push: 20,
             ci_input_chars: 65_535,
+            ci_changed_tests: 1000,
             ci_log_bytes: Bytes(64 * 1024 * 1024),
             failure_log_lines: 100,
             failure_log_bytes: Bytes(8 * 1024),

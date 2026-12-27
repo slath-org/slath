@@ -185,6 +185,7 @@ impl Services {
             is_by_known_author: false,
             github,
             inputs: Object::default(),
+            changed_tests: Vec::new(),
         };
         self.start_run(&trigger, start).await?;
         Ok(())

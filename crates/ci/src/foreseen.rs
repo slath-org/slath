@@ -10,6 +10,7 @@ use slath_workflow::expr::{Object, Value};
 use crate::github::{
     Dispatch, Head, MergeGroup, MergeRequest, Place, Push, Scheduled, Side, of_run,
 };
+use crate::own::{own, slath};
 
 /// What there is to know about an event beside the event itself.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +22,8 @@ pub struct Facts<'a> {
     pub commit: &'a str,
     pub head: Head<'a>,
     pub merge_request: Proposed<'a>,
+    /// The test files that the merge request adds or changes.
+    pub changed_tests: &'a [&'a str],
     /// The path of the workflow's file, and what the server calls it.
     pub workflow: (&'a str, &'a str),
     /// The ID of the run and its number.
@@ -65,6 +68,7 @@ fn guess(text: &str, number: i32, is_so: bool) -> Facts<'_> {
             base: text,
             repository: text,
         },
+        changed_tests: if is_so { &["a test"] } else { &[] },
         workflow: (text, text),
         run: (text, number),
     }
@@ -83,15 +87,19 @@ pub fn contexts(
     // So what a real event contains and what isn't known of it can't drift
     // apart.
     let nothing = Object::default();
-    let github = |facts| github(event, branch, &facts, &nothing);
-    let (one, two) = (github(guess("0", 1, false)), github(guess("1", 2, true)));
+    let guess = |text, number, is_so| {
+        let facts = guess(text, number, is_so);
+        let github = github(event, branch, &facts, &nothing);
+        (slath(&github, &own_of(event, &facts)), github)
+    };
+    let (one, two) = (guess("0", 1, false), guess("1", 2, true));
     let inputs = match event {
         Event::Dispatch => Object::default().partly_known("inputs"),
         _ => Object::default(),
     };
     named([
-        ("github", one.in_common(&two, "github")),
-        ("slath", one.in_common(&two, "slath")),
+        ("github", one.1.in_common(&two.1, "github")),
+        ("slath", one.0.in_common(&two.0, "slath")),
         ("inputs", inputs),
         ("vars", variables.partly_known("vars")),
     ])
@@ -106,11 +114,21 @@ pub fn contexts_here(
 ) -> BTreeMap<String, Value> {
     let github = github(event, branch, facts, &inputs);
     named([
-        ("slath", github.clone()),
+        ("slath", slath(&github, &own_of(event, facts))),
         ("github", github),
         ("inputs", inputs),
         ("vars", variables),
     ])
+}
+
+/// Only a merge request has a change to leave out, and jobs that do so come
+/// later than those of the event.
+fn own_of(event: &Event<'_>, facts: &Facts<'_>) -> Object {
+    let tests = match event {
+        Event::MergeRequest { .. } => facts.changed_tests,
+        _ => &[],
+    };
+    own(false, tests)
 }
 
 fn named<const N: usize>(contexts: [(&str, Object); N]) -> BTreeMap<String, Value> {
@@ -129,6 +147,7 @@ fn github(event: &Event<'_>, branch: Option<&str>, facts: &Facts<'_>, inputs: &O
         merge_request,
         workflow: (path, name),
         run: (id, number),
+        changed_tests: _,
     } = *facts;
     let branch = branch.unwrap_or(commit);
     let full_ref = match event {
@@ -236,6 +255,7 @@ mod tests {
         let mut facts = guess("a fact", 7, false);
         facts.workflow = (".slath/workflows/ci.yml", "Checks");
         facts.place.owner = "acme";
+        facts.changed_tests = &["tests/a.rs"];
         let mail = Event::MergeRequest {
             activity: Activity::Synchronize,
             target: "main",
@@ -250,7 +270,17 @@ mod tests {
             let contexts = contexts_here(&event, Some("feature"), &facts, given);
             let json = serde_json::to_value(&contexts).unwrap();
             let github = &json["github"];
-            assert_eq!(json["slath"], *github);
+            let mut slath = json["slath"].clone();
+            let own = slath.as_object_mut().unwrap();
+            assert_eq!(own.remove("without_change").unwrap(), false);
+            let is_change = matches!(event, Event::MergeRequest { .. });
+            let tests = serde_json::json!(if is_change {
+                vec!["tests/a.rs"]
+            } else {
+                vec![]
+            });
+            assert_eq!(own.remove("changed_tests").unwrap(), tests);
+            assert_eq!(slath, *github);
             let request = &github["event"]["pull_request"];
             let number = request["number"].as_f64().map(|n| n.to_string());
             let found = [
@@ -286,6 +316,8 @@ mod tests {
             ("vars.GIVEN == 'yes'", "yes"),
             ("vars.OTHER == 'yes'", "vars.OTHER"),
             ("slath.sha == 'a'", "slath.sha"),
+            ("slath.without_change", "no"),
+            ("join(slath.changed_tests) == ''", "yes"),
             ("github.actor != 'bot'", "github.actor"),
             ("github.event.created", "github.event.created"),
             ("github.repository == 'a/b'", "github.repository"),

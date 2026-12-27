@@ -190,7 +190,10 @@ jobs:
     let github = &contexts["github"];
     assert_eq!(github["job"], "test");
     assert_eq!(github["run_number"], "1");
-    assert_eq!(contexts["slath"], *github);
+    // Only `slath` has what other systems don't know.
+    let mut slath = contexts["slath"].clone();
+    let changed = slath.as_object_mut().unwrap().remove("changed_tests");
+    assert_eq!((changed, &slath), (Some(json!([])), github));
     assert_eq!(test["limits"]["seconds"], 420);
     assert_eq!(test["secrets"], json!({}));
     let env = &test["job"]["steps"][0]["env"][0];

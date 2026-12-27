@@ -21,6 +21,7 @@ use uuid::Uuid;
 use crate::Services;
 use crate::ci_runs::{Trigger, WORKFLOW_TRIGGER, asks_for_paths};
 use crate::ci_trust::Standing;
+use crate::ci_without::asks_for_tests;
 use crate::error::{Result, ServiceError};
 use crate::notifications::MrActivity;
 
@@ -129,6 +130,12 @@ impl Services {
         } else {
             None
         };
+        let changed_tests = if asks_for_tests(&files) {
+            self.changed_tests(&repo, revision).await?
+        } else {
+            None
+        };
+        let changed_tests = self.names_of_tests(&changed_tests.unwrap_or_default());
         let standing = match m.source_repo_id {
             Some(source) => {
                 let source = (source, m.source_ref.as_slice());
@@ -201,6 +208,7 @@ impl Services {
             standing,
             github,
             inputs: Object::default(),
+            changed_tests,
         };
         self.start_all(&trigger, started).await
     }

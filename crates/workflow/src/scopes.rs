@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: Apache-2.0
 //! Which contexts and functions an expression may use in which place.
-//! `slath` holds the same as `github`.
+//! `slath` holds the same as `github`, and a little more.
 
 use crate::expr::{Function, Scope};
 

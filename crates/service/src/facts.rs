@@ -11,7 +11,7 @@
 //! `incomplete` says so; a fact is never guessed.
 
 use slath_core::authz::Subject;
-use slath_core::facts::{Format, PackageChanges, dependency_file, is_test_path};
+use slath_core::facts::{Format, PackageChanges, dependency_file};
 use slath_core::ids::RepoId;
 use slath_core::secret_scan::glob_match;
 use slath_git::ObjectId;
@@ -302,10 +302,7 @@ impl Services {
         let sensitive = self.sensitive_paths(repo).await?;
         let classes = self.path_classes(repo, default_branch).await;
         let projects = self.projects_at(repo, default_branch).await?;
-        // A repository's own `tests` class replaces the built-in guess.
-        let tests = classes.get("tests");
-        let is_test =
-            |p: &str| tests.map_or_else(|| is_test_path(p.as_bytes()), |c| c.matches(p.as_bytes()));
+        let is_test = |p: &str| classes.is_test(p.as_bytes());
         let allowlist = self.allowlist(repo, default_branch).await;
         let in_scope = |p: &str| {
             scope.is_none_or(|globs| globs.iter().any(|g| glob_match(g.as_bytes(), p.as_bytes())))

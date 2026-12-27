@@ -223,6 +223,7 @@ impl Services {
             is_by_known_author: false,
             github,
             inputs,
+            changed_tests: Vec::new(),
         };
         let number = self.start_run(&trigger, start).await?;
         let number = number.ok_or_else(|| ServiceError::internal("the run exists already"))?;
