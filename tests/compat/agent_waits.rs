@@ -115,6 +115,11 @@ fn conf_api_10_an_iteration_waits_for_whatever_an_agent_acts_on() {
         done(&w.alice, "POST", "/work-orders/1/stop", json!({}));
     });
     assert_eq!(it["work_order"]["state"], "ended");
+    assert_eq!(it["state"], "open");
+    let it = ends(&w, &w.bob, &path, "it's closed", || {
+        done(&w.alice, "PATCH", &mr, json!({"state": "closed"}));
+    });
+    assert_eq!(it["state"], "closed");
 }
 
 /// What the agent can't see, or wouldn't act on, neither ends the wait nor

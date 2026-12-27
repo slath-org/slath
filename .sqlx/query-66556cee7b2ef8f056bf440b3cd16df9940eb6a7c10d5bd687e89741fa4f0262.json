@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.mr_id, concat_ws(' ', r.generation::text, m.state, o.xmin::text,\n             (o.expires_at <= now())::text,\n             (SELECT count(*) || '/' || count(p.approved_at) FROM work_order_plans p\n              WHERE p.order_id = o.id)\n           ) AS \"signal!\"\n           FROM mr_readiness r JOIN merge_requests m ON m.id = r.mr_id\n           LEFT JOIN work_orders o ON o.repo_id = m.repo_id AND m.source_repo_id = m.repo_id\n             AND o.number = substring(encode(m.source_ref, 'escape')\n                                      FROM '^refs/heads/wo/([0-9]{1,9})/')::int\n           WHERE r.mr_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mr_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_readiness",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "signal!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "66556cee7b2ef8f056bf440b3cd16df9940eb6a7c10d5bd687e89741fa4f0262"
+}

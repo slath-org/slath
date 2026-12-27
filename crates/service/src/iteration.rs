@@ -32,6 +32,8 @@ pub struct IterationInterdiff {
 
 /// What an iteration needs, for one merge request.
 pub struct Iteration {
+    /// `open`, `merged`, or `closed`.
+    pub state: String,
     /// `None` before the first revision.
     pub revision: Option<Revision>,
     /// `None` without `since`, when `since` is the current revision, or
@@ -136,6 +138,7 @@ impl Services {
             _ => None,
         };
         Ok(Iteration {
+            state: m.state.clone(),
             scope_tree,
             instructions,
             revision,

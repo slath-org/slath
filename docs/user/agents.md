@@ -544,7 +544,8 @@ bots can't, since what agents are told is for people to decide.
 - **What blocks a merge:** `GET …/merge-requests/<n>/mergeability` lists
   every requirement with its state and reason.
 - **One call per round:** `GET …/merge-requests/<n>/iteration?since=<revision>`
-  returns the current revision, what changed since the revision you last
+  returns whether the merge request is `open`, `merged`, or `closed` (`state`),
+  the current revision, what changed since the revision you last
   worked on (the same text as `…/interdiff?from=<revision>`), the required
   checks that failed on the head with their descriptions and annotations,
   why CI jobs failed there, what the merge request changes in CI, the
@@ -625,7 +626,8 @@ bots can't, since what agents are told is for people to decide.
   lets its request wait. The iteration endpoint and a work order's state
   read have a `version`, which changes when something changes that an
   agent would act on: the revision, a required check, a thread, what blocks
-  the merge, the work order, or the instructions. Send it back with `wait`:
+  the merge, whether it was merged or closed, the work order, or the
+  instructions. Send it back with `wait`:
 
   ```sh
   curl -H "Authorization: Bearer $TOKEN" \

@@ -37,6 +37,9 @@ pub struct IterationBody {
     /// Changes with what's in the answer, but not with how far a run is or
     /// how long it may still take. Send it with `wait` for the next answer.
     pub version: String,
+    /// `open`, `merged`, or `closed`, so that whoever waits knows when
+    /// there's nothing left to do.
+    pub state: String,
     /// The current revision, as the last item of `…/revisions`; `null`
     /// before the first one. Everything else refers to its head.
     pub revision: Option<RevisionBody>,
@@ -191,6 +194,7 @@ pub async fn get_iteration(
     Ok(Json(IterationBody {
         // The layer for waits fills it in, once the answer is complete.
         version: String::new(),
+        state: it.state,
         revision: it.revision.map(Into::into),
         interdiff: it.interdiff.map(|d| IterationInterdiff {
             from: d.from,

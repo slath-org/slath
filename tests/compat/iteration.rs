@@ -256,7 +256,9 @@ fn parts(s: &TestServer, token: Option<&str>, n: i64, since: Option<i64>) -> Val
             .collect(),
         None => Vec::new(),
     };
+    let mr = get("").json();
     json!({
+        "state": mr["state"],
         "revision": revision,
         "interdiff": interdiff,
         "failing_checks": failing,

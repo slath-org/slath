@@ -22367,6 +22367,7 @@
         "description": "What the next round needs.",
         "required": [
           "version",
+          "state",
           "failing_checks",
           "failed_jobs",
           "open_runs",
@@ -22452,6 +22453,10 @@
                 "type": "null"
               }
             ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`open`, `merged`, or `closed`, so that whoever waits knows when\nthere's nothing left to do."
           },
           "threads": {
             "type": "array",
