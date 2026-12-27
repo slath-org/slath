@@ -9245,6 +9245,98 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/ci-changes": {
+      "get": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "What a merge request changes in the workflows of Slath's own CI: jobs and\ntriggers that are new or gone, and for each job its runner, permissions,\nsecrets, and variables before and after. It compares what the files say,\nwhatever event comes.",
+        "operationId": "list_ci_changes",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiWorkflowChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/comments": {
       "get": {
         "tags": [
@@ -10326,7 +10418,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, why CI jobs failed, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.",
+        "summary": "The current revision, the interdiff since `since`, failing required\nchecks, why CI jobs failed, what changes in CI, unresolved threads, mergeability, and the target branch's agent\ninstructions, in one call. 422 when\n`since` isn't a revision of the merge request.",
         "operationId": "get_iteration",
         "parameters": [
           {
@@ -10367,7 +10459,7 @@
           {
             "name": "max_bytes",
             "in": "query",
-            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
+            "description": "The most bytes the response may have (at least 1024). The\nrevision, open runs, mergeability, work order, and instructions are never cut;\nfailing checks, failed jobs, threads, CI changes, then the interdiff fill what's left,\nby whole items, and `omitted` lists what was cut.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -19056,6 +19148,52 @@
           }
         }
       },
+      "CiJobChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "change",
+          "keys"
+        ],
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiJobSide",
+                "description": "`null` for a job that's gone."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiJobSide",
+                "description": "`null` for a new job."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change": {
+            "type": "string",
+            "description": "`new`, `gone`, `changed`, or `same`. What a workflow sets for all of\nits jobs counts for each."
+          },
+          "id": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that changed. Empty for a new job and one that's gone."
+          }
+        }
+      },
       "CiJobCounts": {
         "type": "object",
         "description": "How many of a run's jobs are how far. Each combination of a matrix is\none, and skipped jobs aren't counted.",
@@ -19081,6 +19219,102 @@
           "waiting": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CiJobPermissions": {
+        "type": "object",
+        "description": "Each is `none`, `read`, or `write`.",
+        "required": [
+          "contents",
+          "statuses",
+          "issues",
+          "merge_requests"
+        ],
+        "properties": {
+          "contents": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "string"
+          },
+          "merge_requests": {
+            "type": "string"
+          },
+          "statuses": {
+            "type": "string"
+          }
+        }
+      },
+      "CiJobSide": {
+        "type": "object",
+        "description": "What a job is in one version.",
+        "required": [
+          "line",
+          "needs",
+          "names",
+          "labels",
+          "permissions"
+        ],
+        "properties": {
+          "condition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its `if`, as the file has it."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What a runner must have, as the file has it."
+          },
+          "line": {
+            "type": "integer",
+            "description": "Where it begins in this version of the file, from 1.",
+            "minimum": 0
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The jobs it becomes. Empty if only a run can tell."
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The jobs that come before it."
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/CiJobPermissions",
+            "description": "What the job's token may do."
+          },
+          "secrets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the secrets it reads, whether they exist or not; `null`\nif it computes a name, which can be any.",
+            "uniqueItems": true
+          },
+          "variables": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The same for variables.",
+            "uniqueItems": true
           }
         }
       },
@@ -19617,6 +19851,32 @@
           }
         }
       },
+      "CiTriggerChange": {
+        "type": "object",
+        "required": [
+          "event",
+          "change",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string",
+            "description": "Its settings in each version, such as `{branches: \"main\"}`. Empty if\nit has none or isn't there."
+          },
+          "change": {
+            "type": "string",
+            "description": "`new`, `gone`, `changed`, or `same`."
+          },
+          "event": {
+            "type": "string",
+            "description": "Such as `push`."
+          }
+        }
+      },
       "CiVariable": {
         "type": "object",
         "required": [
@@ -19638,6 +19898,86 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "CiWorkflowChange": {
+        "type": "object",
+        "description": "A workflow file that isn't the same after the merge request.",
+        "required": [
+          "untrusted_content",
+          "path",
+          "change",
+          "triggers",
+          "settings",
+          "jobs"
+        ],
+        "properties": {
+          "change": {
+            "type": "string",
+            "description": "`new`, `gone`, or `changed`."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What's wrong with the new version, or that there's too much in the\nfile to compare it. The lists are empty then."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiJobChange"
+            },
+            "description": "The jobs of both versions, those that are gone last."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the workflow calls itself."
+          },
+          "path": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that changed outside of `on` and `jobs`, such as `env`."
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiTriggerChange"
+            },
+            "description": "The events that start it, by name."
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always `true`: all of it comes from the files of the merge request."
+          }
+        }
+      },
+      "CiWorkflowChangePage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiWorkflowChange"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -21830,12 +22170,20 @@
           "failing_checks",
           "failed_jobs",
           "open_runs",
+          "ci_changes",
           "threads",
           "mergeability",
           "instructions",
           "omitted"
         ],
         "properties": {
+          "ci_changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiWorkflowChange"
+            },
+            "description": "What the merge request changes in the workflows of Slath's CI, as\n`…/ci-changes` returns it, without the jobs and triggers that stay\nthe same."
+          },
           "failed_jobs": {
             "type": "array",
             "items": {
@@ -23516,7 +23864,7 @@
           },
           "section": {
             "type": "string",
-            "description": "`failing_checks`, `failed_jobs`, `threads`, `interdiff`, or\n`scope_tree` in the iteration; an item kind in the state reads."
+            "description": "`failing_checks`, `failed_jobs`, `threads`, `ci_changes`,\n`interdiff`, or `scope_tree` in the iteration; an item kind in the state reads."
           },
           "total": {
             "type": [

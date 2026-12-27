@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiSubject;
+use super::ci_changes::CiWorkflowChange;
 use super::ci_failures::CiFailedJob;
 use super::ci_runs::CiOpenRun;
 use super::merge_requests::MergeabilityBody;
@@ -55,6 +56,10 @@ pub struct IterationBody {
     /// The runs of Slath's CI on the head that haven't ended, at most 20.
     /// Their estimates say about when they end.
     pub open_runs: Vec<CiOpenRun>,
+    /// What the merge request changes in the workflows of Slath's CI, as
+    /// `…/ci-changes` returns it, without the jobs and triggers that stay
+    /// the same.
+    pub ci_changes: Vec<CiWorkflowChange>,
     /// The unresolved threads, as `…/threads?resolved=false` returns them.
     pub threads: Vec<ThreadBody>,
     /// As `…/mergeability` returns it.
@@ -80,8 +85,8 @@ pub struct IterationBody {
 /// A part of an agent read that was left out.
 #[derive(Serialize, ToSchema)]
 pub struct Omitted {
-    /// `failing_checks`, `failed_jobs`, `threads`, `interdiff`, or
-    /// `scope_tree` in the iteration; an item kind in the state reads.
+    /// `failing_checks`, `failed_jobs`, `threads`, `ci_changes`,
+    /// `interdiff`, or `scope_tree` in the iteration; an item kind in the state reads.
     pub section: String,
     /// How many items were returned (lists only).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -103,7 +108,7 @@ pub struct IterationQuery {
     pub since: Option<i32>,
     /// The most bytes the response may have (at least 1024). The
     /// revision, open runs, mergeability, work order, and instructions are never cut;
-    /// failing checks, failed jobs, threads, then the interdiff fill what's left,
+    /// failing checks, failed jobs, threads, CI changes, then the interdiff fill what's left,
     /// by whole items, and `omitted` lists what was cut.
     #[param(value_type = Option<u64>, minimum = 1024)]
     pub max_bytes: Option<String>,
@@ -121,7 +126,7 @@ pub struct IterationQuery {
 }
 
 /// The current revision, the interdiff since `since`, failing required
-/// checks, why CI jobs failed, unresolved threads, mergeability, and the target branch's agent
+/// checks, why CI jobs failed, what changes in CI, unresolved threads, mergeability, and the target branch's agent
 /// instructions, in one call. 422 when
 /// `since` isn't a revision of the merge request.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/iteration", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), IterationQuery),
@@ -163,6 +168,8 @@ pub async fn get_iteration(
         });
     }
     let failed_jobs = failed_jobs.into_iter();
+    let ci_changes = it.ci_changes.workflows.iter();
+    let ci_changes = ci_changes.map(CiWorkflowChange::only_changes);
     if let (Some(t), Some(o)) = (&it.scope_tree, &it.work_order)
         && t.cut
     {
@@ -193,6 +200,7 @@ pub async fn get_iteration(
         }),
         failing_checks: linked(&state, (&ns, &repo), it.failing_checks),
         failed_jobs: failed_jobs.map(|job| CiFailedJob::new(&api, job)).collect(),
+        ci_changes: ci_changes.collect(),
         open_runs: it.open_runs.into_iter().map(Into::into).collect(),
         threads: it.threads.into_iter().map(Into::into).collect(),
         mergeability: it.mergeability.into(),

@@ -148,15 +148,22 @@ fn conf_ci_18_a_failed_job_says_which_step_and_why() {
         (&test, &json!(record))
     );
 
-    // Under a budget they're left out whole, and the answer says so.
-    let whole = get(&w, &format!("{mr}/iteration"));
-    let left_out = json!({"section": "failed_jobs", "returned": 1, "total": 2,
-        "reason": "budget", "next": record});
-    let size = |value: &Value| serde_json::to_string(value).unwrap().len();
-    let most = size(&whole) - size(&test) + size(&left_out);
-    let cut = get(&w, &format!("{mr}/iteration?max_bytes={most}"));
-    assert_eq!(cut["failed_jobs"], json!([lint]));
-    assert_eq!(cut["omitted"], json!([left_out]));
+    // Under a budget they're left out whole, and the answer says so. What
+    // changes in CI matters less, so it goes first.
+    let mut cut = get(&w, &format!("{mr}/iteration"));
+    assert_eq!(cut["ci_changes"].as_array().unwrap().len(), 1);
+    cut["failed_jobs"] = json!([lint]);
+    cut["ci_changes"] = json!([]);
+    cut["omitted"] = json!([
+        {"section": "failed_jobs", "returned": 1, "total": 2, "reason": "budget", "next": record},
+        {"section": "ci_changes", "returned": 0, "total": 1, "reason": "budget",
+            "next": format!("{api}{mr}/ci-changes")},
+    ]);
+    let most = serde_json::to_string(&cut).unwrap().len();
+    let answer = get(&w, &format!("{mr}/iteration?max_bytes={most}"));
+    for part in ["failed_jobs", "ci_changes", "omitted"] {
+        assert_eq!(answer[part], cut[part], "{part}");
+    }
 
     // Whoever can't read the log learns nothing, not even that there is one.
     let dave = crate::work_orders::token(&w.s, "dave", &["repo:read"]);

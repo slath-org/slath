@@ -153,6 +153,7 @@ impl Model {
             ("/failing_checks", format!("{repo}/commits/{head}/statuses")),
             ("/failed_jobs", format!("{repo}/commits/{head}/failed-jobs")),
             ("/threads", format!("{base}/threads?resolved=false")),
+            ("/ci_changes", format!("{base}/ci-changes")),
         ] {
             let items = take_array(&mut body, field);
             parts.push(Part {
@@ -428,6 +429,7 @@ mod tests {
             "work_order": null,
             "instructions": {"files": []},
             "failed_jobs": (0..checks).map(|i| json!({"run": i, "log": "line ".repeat(i)})).collect::<Vec<_>>(),
+            "ci_changes": (0..checks).map(|i| json!({"path": format!("{i}.yml")})).collect::<Vec<_>>(),
             "failing_checks": (0..checks).map(|i| json!({"context": format!("ci/{i}"), "state": "failure"})).collect::<Vec<_>>(),
             "threads": (0..threads).map(|i| thread(i, 20 + i)).collect::<Vec<_>>(),
             "interdiff": {"from": 1, "to": 3, "text": "x".repeat(interdiff), "too_large": false},

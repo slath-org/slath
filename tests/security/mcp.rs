@@ -396,6 +396,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             format!("{r}/commits/{h}/failed-jobs"),
         ),
         (
+            "list_merge_request_ci_changes",
+            mr(json!({})),
+            format!("{r}/merge-requests/1/ci-changes"),
+        ),
+        (
             "get_ci_job_log",
             repo(json!({"number": 1, "job": "build"})),
             format!("{r}/runs/1/jobs/build/log.txt"),

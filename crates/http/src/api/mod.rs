@@ -12,6 +12,7 @@ pub mod budget;
 pub mod change_briefs;
 pub mod ci_artifacts;
 pub mod ci_caches;
+pub mod ci_changes;
 pub mod ci_failures;
 pub mod ci_logs;
 pub mod ci_runs;
@@ -257,7 +258,7 @@ impl utoipa::Modify for SecurityAddon {
         context_records::create_record, context_records::import_entire, context_records::list_records, context_records::get_record, context_records::delete_record,
         mr_groups::get_group, mr_groups::put_group, mr_groups::delete_group, mr_groups::merge_group,
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
-        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_logs::get_job_log, ci_failures::list_failed_jobs, ci_artifacts::get_artifact, ci_artifacts::delete_artifact, ci_caches::list_caches, ci_caches::delete_caches, ci_caches::delete_cache, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::rerun_run, ci_runs::dispatch_run,
+        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_logs::get_job_log, ci_failures::list_failed_jobs, ci_changes::list_ci_changes, ci_artifacts::get_artifact, ci_artifacts::delete_artifact, ci_caches::list_caches, ci_caches::delete_caches, ci_caches::delete_cache, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::rerun_run, ci_runs::dispatch_run,
         ci_settings::get_ci_settings, ci_settings::update_ci_settings,
         ci_values::list_repo_ci_secrets, ci_values::set_repo_ci_secret, ci_values::delete_repo_ci_secret,
         ci_values::list_repo_ci_variables, ci_values::set_repo_ci_variable, ci_values::delete_repo_ci_variable,
@@ -325,6 +326,7 @@ pub fn router() -> Router<AppState> {
         .merge(workflows::router())
         .merge(ci_runs::router())
         .merge(ci_failures::router())
+        .merge(ci_changes::router())
         .merge(ci_logs::router())
         .merge(ci_artifacts::router())
         .merge(ci_caches::router())

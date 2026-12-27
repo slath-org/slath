@@ -263,6 +263,7 @@ fn parts(s: &TestServer, token: Option<&str>, n: i64, since: Option<i64>) -> Val
         "threads": get("/threads?resolved=false").json(),
         // This server has no CI.
         "failed_jobs": [],
+        "ci_changes": [],
         "open_runs": [],
         "mergeability": get("/mergeability").json(),
         // These merge requests belong to no work order.

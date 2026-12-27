@@ -537,17 +537,22 @@ bots can't, since what agents are told is for people to decide.
   returns the current revision, what changed since the revision you last
   worked on (the same text as `…/interdiff?from=<revision>`), the required
   checks that failed on the head with their descriptions and annotations,
-  why CI jobs failed there, the unresolved threads, the mergeability, and the target branch's
+  why CI jobs failed there, what the merge request changes in CI, the
+  unresolved threads, the mergeability, and the target branch's
   [agent instructions](#instructions-come-from-the-target-branch). Each
   part is exactly what its own endpoint (`…/revisions`,
   `…/commits/<oid>/statuses`, `…/commits/<oid>/failed-jobs`,
-  `…/threads?resolved=false`,
+  `…/threads?resolved=false`, `…/ci-changes`,
   `…/mergeability`, `…/instructions`) returns, with the same
   permissions. `failed_jobs` has, for each failed job of Slath's own CI
   (required or not), the step that failed, its exit code, and the last lines
   it printed: up to 100 lines or 8 KiB (`limits.failure_log_lines`,
   `limits.failure_log_bytes`), with `lines_left_out` and where to read the
-  rest. After ten jobs, `omitted` says how many there are. `open_runs` has the CI runs on the head that haven't ended,
+  rest. After ten jobs, `omitted` says how many there are. `ci_changes`
+  has the workflows that the merge request changes: for each new, removed,
+  or changed job its runner labels, permissions, and names of secrets and
+  variables, before and after. It's the same comparison as in
+  [`slath ci plan`](../ci/features.md#seeing-what-would-run). `open_runs` has the CI runs on the head that haven't ended,
   how many of their jobs passed, failed, run, or wait, and about how long
   they may still take, so you know when to ask again.
   An interdiff over 1 MiB (`limits.iteration_interdiff_max_bytes`)
@@ -562,7 +567,7 @@ bots can't, since what agents are told is for people to decide.
   accountable person, merge blockers, plan approval, and instructions.
   If those alone don't fit, the answer is `422` (`too_small`) with
   `required_bytes`. The rest fills what's left by whole items, in a fixed
-  order (failing checks, failed jobs, threads, then the interdiff; for
+  order (failing checks, failed jobs, threads, CI changes, then the interdiff; for
   state reads plans, statuses, failed jobs, approvals, verdicts, open
   threads, then change versions), and text is never shortened. Every cut is in `omitted`, with
   what was returned, the total, and `next`, the endpoint that returns all

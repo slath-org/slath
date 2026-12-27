@@ -6,11 +6,14 @@
 //! branch. Composed from the calls behind the
 //! individual endpoints, so it never says more than they do.
 
+use std::sync::Arc;
+
 use slath_core::authz::Subject;
 use slath_db::merge_requests::Revision;
 use slath_db::statuses::Status;
 
 use crate::Services;
+use crate::ci_changes::Changes;
 use crate::ci_failures::{Failure, IN_AN_ANSWER};
 use crate::ci_open_runs::OpenRun;
 use crate::error::{Result, ServiceError};
@@ -39,6 +42,8 @@ pub struct Iteration {
     pub failing_checks: Vec<Status>,
     /// The first of the CI jobs that failed on the head, and how many did.
     pub failed_jobs: (Vec<Failure>, usize),
+    /// The workflows that the merge request changes.
+    pub ci_changes: Arc<Changes>,
     /// The CI runs on the head that haven't ended.
     pub open_runs: Vec<OpenRun>,
     /// The unresolved threads the subject may see.
@@ -99,6 +104,7 @@ impl Services {
         let statuses = self.mr_statuses(&m).await?;
         let shown = (0, IN_AN_ANSWER);
         let failed_jobs = self.failures(a.repo.id, &statuses, shown).await?;
+        let ci_changes = self.ci_changes(&m).await?;
         let failing_checks = statuses
             .into_iter()
             .filter(|s| {
@@ -136,6 +142,7 @@ impl Services {
             interdiff,
             failing_checks,
             failed_jobs,
+            ci_changes,
             open_runs,
             threads,
             mergeability,

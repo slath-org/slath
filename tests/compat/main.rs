@@ -25,6 +25,7 @@ mod ci_approvals;
 mod ci_artifacts;
 mod ci_attacks;
 mod ci_caches;
+mod ci_changes;
 mod ci_dispatch;
 mod ci_failures;
 mod ci_job_groups;
