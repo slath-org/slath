@@ -41,8 +41,17 @@ pub struct CiRun {
     /// Full name of the branch or tag.
     #[serde(rename = "ref")]
     pub ref_name: String,
-    /// `push`, `pull_request`, `workflow_dispatch`, or `schedule`.
+    /// `push`, `pull_request`, `merge_group`, `workflow_dispatch`, or
+    /// `schedule`.
     pub event: String,
+    /// Whether it runs jobs with `fails-without-change` on the code before
+    /// the change of a merge request, with only its tests. What it shows is
+    /// a check on the commit of the run with the change.
+    pub without_change: bool,
+    /// The number of the run with the change, for one without it.
+    pub with_change_run: Option<i32>,
+    /// The number of the newest run without the change, for one with it.
+    pub without_change_run: Option<i32>,
     /// Who started it; `null` if nobody did, and once that account is gone.
     pub actor: Option<String>,
     /// `trusted` or `external`. An external run gets no secrets and needs
@@ -271,6 +280,9 @@ impl From<RunInfo> for CiRun {
             commit_oid: run.commit_oid,
             ref_name: String::from_utf8_lossy(&run.ref_name).into_owned(),
             event: run.event,
+            without_change: run.is_without_change,
+            with_change_run: run.with_change,
+            without_change_run: run.without_change,
             actor: run.actor,
             trust: run.trust,
             is_isolated: run.is_isolated,

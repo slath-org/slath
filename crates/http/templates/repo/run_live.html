@@ -48,6 +48,9 @@
 {%- if let Some((by, at)) = run.approved %}
 <p class="text-secondary">Approved {% if let Some(w) = by %}by {% call p::who(ctx, w, false) %}{% endcall %}{% else %}by the repository's settings{% endif %}, {% call c::time(at) %}{% endcall %}</p>
 {%- endif %}
+{%- if let Some((which, n, href)) = run.counterpart %}
+<p class="text-secondary">{{ which }} the change: <a href="{{ href }}">run #{{ n }}</a></p>
+{%- endif %}
 {%- if let Some(e) = run.error %}
 {%- call msg::notice("warning") %}<p>{{ e }}</p>{% endcall %}
 {%- endif %}

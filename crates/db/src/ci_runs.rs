@@ -670,6 +670,13 @@ pub struct RunInfo {
     /// The secrets that it names and doesn't get, if that's why it needs an
     /// approval. `*` is one whose name it computes.
     pub withheld_secrets: Vec<String>,
+    /// It runs the tests of a merge request on the code before its change,
+    pub is_without_change: bool,
+    /// and this is the number of the run with it.
+    pub with_change: Option<i32>,
+    /// The number of the newest run without the change, if this is one with
+    /// it.
+    pub without_change: Option<i32>,
     pub concurrency_group: Option<String>,
     pub state: String,
     /// The newest one.
@@ -704,7 +711,11 @@ macro_rules! run_infos {
                  bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,
                  r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,
                  r.started_at, r.finished_at, r.isolated_for IS NOT NULL AS "is_isolated!",
-                 r.withheld_secrets
+                 r.withheld_secrets, r.without_change_of IS NOT NULL AS "is_without_change!",
+                 (SELECT o.number FROM workflow_runs o WHERE o.id = r.without_change_of)
+                     AS with_change,
+                 (SELECT max(o.number) FROM workflow_runs o WHERE o.without_change_of = r.id)
+                     AS without_change
              FROM workflow_runs r
              LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'
              LEFT JOIN namespaces an ON an.id = a.namespace_id
@@ -732,6 +743,9 @@ macro_rules! run_infos {
                 approved_by: r.approved_by,
                 is_isolated: r.is_isolated,
                 withheld_secrets: r.withheld_secrets,
+                is_without_change: r.is_without_change,
+                with_change: r.with_change,
+                without_change: r.without_change,
                 concurrency_group: r.concurrency_group,
                 state: r.state,
                 attempt: r.attempt,

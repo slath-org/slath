@@ -216,6 +216,16 @@ fn conf_ci_14_a_fix_shows_that_its_tests_need_it() {
     r.finish(&without, How::Fails);
     r.has_no_job();
     r.is(&head, ("success", GOOD, 2));
+    // Each of the two runs leads to the other one.
+    let run = |number: i32| {
+        let path = format!("/runs/{number}");
+        r.w.api(&r.w.bob, "GET", &path, None).json()
+    };
+    let of = |run: &Value| {
+        ["without_change", "with_change_run", "without_change_run"].map(|key| run[key].clone())
+    };
+    assert_eq!(of(&run(1)), [json!(false), Value::Null, json!(2)]);
+    assert_eq!(of(&run(2)), [json!(true), json!(1), Value::Null]);
 
     // Its own commit has no checks, and nobody hears of any.
     let count = |commit: &str| {

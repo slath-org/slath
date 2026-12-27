@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at, r.isolated_for IS NOT NULL AS \"is_isolated!\",\n                 r.withheld_secrets\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n             AND ($2::text IS NULL OR r.commit_oid = $2)\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
+  "query": "SELECT r.id, r.repo_id, r.number, r.workflow_path, r.workflow_name, r.commit_oid,\n                 r.ref, r.event, an.name::text AS actor, r.trust, r.approved_at,\n                 bn.name::text AS approved_by, r.concurrency_group, r.state, r.attempt, r.error,\n                 r.cancel_requested_at, cn.name::text AS cancel_requested_by, r.created_at,\n                 r.started_at, r.finished_at, r.isolated_for IS NOT NULL AS \"is_isolated!\",\n                 r.withheld_secrets, r.without_change_of IS NOT NULL AS \"is_without_change!\",\n                 (SELECT o.number FROM workflow_runs o WHERE o.id = r.without_change_of)\n                     AS with_change,\n                 (SELECT max(o.number) FROM workflow_runs o WHERE o.without_change_of = r.id)\n                     AS without_change\n             FROM workflow_runs r\n             LEFT JOIN users a ON a.id = r.actor_id AND a.state <> 'deleted'\n             LEFT JOIN namespaces an ON an.id = a.namespace_id\n             LEFT JOIN users b ON b.id = r.approved_by AND b.state <> 'deleted'\n             LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n             LEFT JOIN users c ON c.id = r.cancel_requested_by AND c.state <> 'deleted'\n             LEFT JOIN namespaces cn ON cn.id = c.namespace_id WHERE r.repo_id = ANY($1) AND r.finished_at IS NULL\n             AND ($2::text IS NULL OR r.commit_oid = $2)\n         ORDER BY r.state = 'awaiting_approval',\n             COALESCE(r.started_at, r.attempt_at, r.created_at), r.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -235,6 +235,24 @@
             "name": "withheld_secrets"
           }
         }
+      },
+      {
+        "ordinal": 23,
+        "name": "is_without_change!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
+        "name": "with_change",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "without_change",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -267,8 +285,11 @@
       true,
       true,
       null,
-      false
+      false,
+      null,
+      null,
+      null
     ]
   },
-  "hash": "1033127b69d98032d5e38d7d90687d0d01ad567996ac7fc71c6fceab4a112adb"
+  "hash": "e2fd997fed645cba5336ad90fe9a1bbad64d0ffe8e68723db77f124835bcedd8"
 }

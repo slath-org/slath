@@ -477,6 +477,9 @@ struct RunView {
     /// and some of its jobs wait for one, so someone may let it use others.
     can_free: bool,
     approved: Option<(Option<Who>, Time)>,
+    /// The run with the change, if this is one without it, or the other way
+    /// round: which one it is, its number, and its page.
+    counterpart: Option<(&'static str, i32, String)>,
 }
 
 #[derive(Template)]
@@ -632,6 +635,11 @@ fn run_view(
             && a.can(subject, Action::CiCancel),
         can_approve: run.state == "awaiting_approval" && may_approve,
         withheld: run.withheld_secrets.clone(),
+        counterpart: match (run.with_change, run.without_change) {
+            (Some(number), _) => Some(("With", number)),
+            (None, number) => number.map(|number| ("Without", number)),
+        }
+        .map(|(which, number)| (which, number, RunLinks::new(a, number.into()).run)),
         is_isolated: run.is_isolated,
         can_free: run.is_isolated && has_waiting && may_approve,
         // Another attempt may have been trusted.

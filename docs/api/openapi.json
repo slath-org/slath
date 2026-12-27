@@ -19715,6 +19715,7 @@
           "commit_oid",
           "ref",
           "event",
+          "without_change",
           "trust",
           "is_isolated",
           "withheld_secrets",
@@ -19784,7 +19785,7 @@
           },
           "event": {
             "type": "string",
-            "description": "`push`, `pull_request`, `workflow_dispatch`, or `schedule`."
+            "description": "`push`, `pull_request`, `merge_group`, `workflow_dispatch`, or\n`schedule`."
           },
           "finished_at": {
             "type": [
@@ -19823,12 +19824,32 @@
             "type": "boolean",
             "description": "Always `true`: names and errors come from the workflow file."
           },
+          "with_change_run": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of the run with the change, for one without it."
+          },
           "withheld_secrets": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The secrets that its jobs read, if they're the reason why code of\nbots needs approval. It doesn't get them with it either. `*` is one\nwhose name is computed."
+          },
+          "without_change": {
+            "type": "boolean",
+            "description": "Whether it runs jobs with `fails-without-change` on the code before\nthe change of a merge request, with only its tests. What it shows is\na check on the commit of the run with the change."
+          },
+          "without_change_run": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of the newest run without the change, for one with it."
           },
           "workflow_name": {
             "type": "string",
