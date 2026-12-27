@@ -140,10 +140,12 @@ pub struct Engine {
     runner: String,
 }
 
-/// How an engine keeps images and containers.
+/// How an engine is set up, and keeps images and containers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
     pub root: PathBuf,
+    /// Whether containers run without root's rights on this machine.
+    pub is_rootless: bool,
     /// Whether an image can be put into containers. Podman takes no time
     /// for that, but half a second to copy files. Each container has
     /// changes of its own, which only one way of storing them can keep
@@ -200,30 +202,25 @@ impl Engine {
         self.soon(["version", "--format", format])
     }
 
-    /// Whether containers run without root's rights on this machine.
-    pub fn is_rootless(&self) -> Result<bool, Error> {
-        Ok(match self.kind {
-            Kind::Podman => {
-                self.soon(["info", "--format", "{{.Host.Security.Rootless}}"])? == "true"
-            }
-            Kind::Docker => {
-                let options = self.soon(["info", "--format", "{{json .SecurityOptions}}"])?;
-                options.contains("name=rootless")
-            }
-        })
-    }
-
-    /// Where and how the engine keeps images and containers.
+    /// How the engine is set up.
     pub fn layout(&self) -> Result<Layout, Error> {
         // Podman takes a second to answer, so it's asked only once.
         let format = match self.kind {
-            Kind::Podman => "{{.Store.GraphDriverName}} {{.Store.GraphRoot}}",
-            Kind::Docker => "{{.Driver}} {{.DockerRootDir}}",
+            Kind::Podman => {
+                "{{.Host.Security.Rootless}}\n{{.Store.GraphDriverName}}\n{{.Store.GraphRoot}}"
+            }
+            Kind::Docker => "{{json .SecurityOptions}}\n{{.Driver}}\n{{.DockerRootDir}}",
         };
         let said = self.soon(["info", "--format", format])?;
-        let (driver, root) = said.split_once(' ').unwrap_or(("", &said));
+        let mut lines = said.lines();
+        let mut next = || lines.next().unwrap_or_default();
+        let (security, driver, root) = (next(), next(), next());
         Ok(Layout {
             root: PathBuf::from(root),
+            is_rootless: match self.kind {
+                Kind::Podman => security == "true",
+                Kind::Docker => security.contains("name=rootless"),
+            },
             shares_images: self.kind == Kind::Podman && driver == "overlay",
         })
     }

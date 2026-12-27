@@ -10,11 +10,11 @@ use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
 use serde_json::{Value, json};
-use slath_runner_lib::client;
+use slath_runner_lib::client::{self, Server};
 use slath_runner_lib::config::{Config, Identity, machine_memory};
 use slath_runner_lib::space::{self, GIB};
 use slath_runner_lib::{engine, git, job};
-use slath_runner_protocol::Mode;
+use slath_runner_protocol::{Check, CheckStatus, Checks, Mode};
 
 use crate::register::connect;
 
@@ -32,16 +32,9 @@ enum Output {
     Json,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Status {
-    Ok,
-    Warn,
-    Fail,
-}
-
 struct Finding {
     code: &'static str,
-    status: Status,
+    status: CheckStatus,
     detail: String,
     /// What to do; empty if all is well.
     fix: &'static str,
@@ -51,7 +44,7 @@ struct Finding {
 struct Findings(Vec<Finding>);
 
 impl Findings {
-    fn add(&mut self, code: &'static str, status: Status, detail: String, fix: &'static str) {
+    fn add(&mut self, code: &'static str, status: CheckStatus, detail: String, fix: &'static str) {
         self.0.push(Finding {
             code,
             status,
@@ -61,18 +54,29 @@ impl Findings {
     }
 
     fn ok(&mut self, code: &'static str, detail: String) {
-        self.add(code, Status::Ok, detail, "");
+        self.add(code, CheckStatus::Ok, detail, "");
     }
 
     fn warn(&mut self, code: &'static str, detail: String, fix: &'static str) {
-        self.add(code, Status::Warn, detail, fix);
+        self.add(code, CheckStatus::Warn, detail, fix);
     }
 
     fn fail(&mut self, code: &'static str, detail: String, fix: &'static str) {
-        self.add(code, Status::Fail, detail, fix);
+        self.add(code, CheckStatus::Fail, detail, fix);
     }
 
-    fn count(&self, status: Status) -> usize {
+    /// What the server may know: no paths and names of this machine.
+    fn told(&self) -> Checks {
+        let checks = self.0.iter().map(|finding| Check {
+            code: finding.code.to_owned(),
+            status: finding.status,
+        });
+        Checks {
+            checks: checks.collect(),
+        }
+    }
+
+    fn count(&self, status: CheckStatus) -> usize {
         self.0.iter().filter(|f| f.status == status).count()
     }
 }
@@ -80,17 +84,17 @@ impl Findings {
 /// Fails if something is wrong; warnings don't count.
 pub fn doctor(config: &Path, arguments: &Arguments) -> ExitCode {
     let mut found = Findings::default();
-    examine(config, &mut found);
-    let failed = found.count(Status::Fail);
+    let server = examine(config, &mut found);
+    if let Some(server) = server {
+        // For the runner's page there. It knows the runner, so this works,
+        // and an older one has no such page.
+        let _ = server.tell_checks(&found.told());
+    }
+    let failed = found.count(CheckStatus::Fail);
     if arguments.output == Output::Json {
         let checks = found.0.iter().map(|finding| {
-            let status = match finding.status {
-                Status::Ok => "ok",
-                Status::Warn => "warn",
-                Status::Fail => "fail",
-            };
             json!({
-                "code": finding.code, "status": status,
+                "code": finding.code, "status": finding.status,
                 "detail": finding.detail, "fix": finding.fix,
             })
         });
@@ -99,16 +103,16 @@ pub fn doctor(config: &Path, arguments: &Arguments) -> ExitCode {
     } else {
         for finding in &found.0 {
             let mark = match finding.status {
-                Status::Ok => "ok  ",
-                Status::Warn => "WARN",
-                Status::Fail => "FAIL",
+                CheckStatus::Ok => "ok  ",
+                CheckStatus::Warn => "WARN",
+                CheckStatus::Fail => "FAIL",
             };
             println!("{mark} {:<18} {}", finding.code, finding.detail);
             if !finding.fix.is_empty() {
                 println!("     {:<18} fix: {}", "", finding.fix);
             }
         }
-        let warnings = found.count(Status::Warn);
+        let warnings = found.count(CheckStatus::Warn);
         println!("{failed} problem(s), {warnings} warning(s)");
     }
     if failed == 0 {
@@ -118,12 +122,14 @@ pub fn doctor(config: &Path, arguments: &Arguments) -> ExitCode {
     }
 }
 
-fn examine(path: &Path, found: &mut Findings) {
+/// Returns the server if it knows this runner.
+fn examine(path: &Path, found: &mut Findings) -> Option<Server> {
     let config = match Config::read(path) {
         Ok(config) => config,
         Err(e) => {
             // Nothing else can be said without it.
-            return found.fail("config.valid", e.to_string(), "correct the file");
+            found.fail("config.valid", e.to_string(), "correct the file");
+            return None;
         }
     };
     let detail = if path.exists() {
@@ -134,9 +140,8 @@ fn examine(path: &Path, found: &mut Findings) {
     found.ok("config.valid", detail);
 
     let identity = registration(&config, found);
-    if let Some(identity) = &identity {
-        server(&config, identity, found);
-    }
+    let server = identity.as_ref();
+    let server = server.and_then(|identity| server_of(&config, identity, found));
     match git::version() {
         Ok(version) => found.ok("git.works", version),
         Err(why) => found.fail(
@@ -159,6 +164,7 @@ fn examine(path: &Path, found: &mut Findings) {
         storage.extend(containers(&config, runner, found));
     }
     disks(&storage, found);
+    server
 }
 
 fn registration(config: &Config, found: &mut Findings) -> Option<Identity> {
@@ -195,16 +201,22 @@ fn registration(config: &Config, found: &mut Findings) -> Option<Identity> {
     Some(identity)
 }
 
-fn server(config: &Config, identity: &Identity, found: &mut Findings) {
+fn server_of(config: &Config, identity: &Identity, found: &mut Findings) -> Option<Server> {
     const REACHABLE: &str = "server.reachable";
     let network = "check the address, the network, and this machine's clock, which certificates \
         depend on; for a certificate of your own, set `ca_file`";
     let server = match connect(config, &identity.server) {
         Ok(server) => server.with_credential(identity.credential.clone()),
-        Err(why) => return found.fail(REACHABLE, why, network),
+        Err(why) => {
+            found.fail(REACHABLE, why, network);
+            return None;
+        }
     };
     match server.check() {
-        Ok(()) => found.ok(REACHABLE, "it knows this runner".to_owned()),
+        Ok(()) => {
+            found.ok(REACHABLE, "it knows this runner".to_owned());
+            return Some(server);
+        }
         Err(e @ client::Error::Version(_)) => found.fail(
             "server.version",
             e.to_string(),
@@ -218,6 +230,7 @@ fn server(config: &Config, identity: &Identity, found: &mut Findings) {
         ),
         Err(e) => found.fail(REACHABLE, e.to_string(), network),
     }
+    None
 }
 
 /// Looks at the engine and starts a container. Returns where the engine
@@ -249,9 +262,12 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
         }
     };
     found.ok("engine.works", format!("{} {version}", engine.kind));
-    match engine.is_rootless() {
-        Ok(true) => found.ok("engine.rootless", "containers run without root".to_owned()),
-        Ok(false) => found.warn(
+    let layout = engine.layout();
+    match &layout {
+        Ok(layout) if layout.is_rootless => {
+            found.ok("engine.rootless", "containers run without root".to_owned());
+        }
+        Ok(_) => found.warn(
             "engine.rootless",
             "the engine runs as root, so a mistake in it would give a job this machine".to_owned(),
             "use Podman as a user of its own, or Docker's rootless mode",
@@ -288,7 +304,7 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
             "use the released program",
         );
     }
-    let storage = engine.layout().ok()?.root;
+    let storage = layout.ok()?.root;
     let (free, most) = (space::free(&storage)?, limits.disk_bytes);
     let detail = format!("each job may write up to {:.1} GiB", most as f64 / GIB);
     if free < most.saturating_mul(config.jobs.into()) {

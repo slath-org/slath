@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use slath_runner_protocol::version::{CURRENT, Mismatch, Side, check};
 use slath_runner_protocol::{
-    Answer, Mode, NextTask, Offer, Register, Registered, Report, Task, Trust,
+    About, Answer, Checks, Mode, NextTask, Offer, Register, Registered, Report, Task, Trust,
 };
 
 /// Reads and writes the message, also with fields it doesn't know.
@@ -48,6 +48,34 @@ fn add_unknown_fields(message: &mut Value) -> usize {
         }
         _ => 0,
     }
+}
+
+#[test]
+fn a_runner_tells_how_it_is_set_up() {
+    let about: About = round_trip(&json!({
+        "version": "0.5.0",
+        "jobs": 4,
+        "containers": {
+            "engine": "Podman",
+            "version": "6.2.0",
+            "is_rootless": true,
+            "image": "docker.io/library/debian:13",
+            "memory_bytes": 4_294_967_296_u64,
+            "cpu_millis": 2000,
+            "processes": 4096,
+            "disk_bytes": 21_474_836_480_u64,
+            "may_change_users": false,
+        },
+    }));
+    assert_eq!(about.jobs, 4);
+    let checks: Checks = round_trip(&json!({
+        "checks": [
+            {"code": "engine.works", "status": "ok"},
+            {"code": "disk.low", "status": "warn"},
+            {"code": "git.works", "status": "fail"},
+        ],
+    }));
+    assert_eq!(checks.checks.len(), 3);
 }
 
 #[test]

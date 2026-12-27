@@ -7,12 +7,12 @@ use std::io::Read;
 use std::time::Duration;
 
 use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use slath_runner_protocol::report::{Answer, Report};
 use slath_runner_protocol::version::{CURRENT, HEADER, Mismatch, Side, check};
 use slath_runner_protocol::{
-    Artifact, Artifacts, Cache, Find, FindActions, Found, FoundAction, FoundActions, NextTask,
-    Offer, Register, Registered, Save, Saved, Secret, Task, Upload,
+    About, Artifact, Artifacts, Cache, Checks, Find, FindActions, Found, FoundAction, FoundActions,
+    NextTask, Offer, Register, Registered, Save, Saved, Secret, Task, Upload,
 };
 use ureq::http::Response;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
@@ -105,6 +105,16 @@ impl Server {
 
     pub fn register(&self, request: &Register) -> Result<Registered, Error> {
         self.call("register", request)
+    }
+
+    /// Tells how this machine is set up.
+    pub fn introduce(&self, about: &About) -> Result<(), Error> {
+        self.call("about", about).map(|_: IgnoredAny| ())
+    }
+
+    /// Tells what `slath-runner doctor` has found.
+    pub fn tell_checks(&self, checks: &Checks) -> Result<(), Error> {
+        self.call("checks", checks).map(|_: IgnoredAny| ())
     }
 
     /// Asks for a job, and waits a while if there's none.

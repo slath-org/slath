@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use slath_runner_protocol::report::{End, JobResult, Then};
-use slath_runner_protocol::{Mode, Task};
+use slath_runner_protocol::{About, Mode, Task};
 
 use crate::client::{self, Server};
 use crate::git::Git;
@@ -39,9 +39,10 @@ pub struct Runner {
     pub way: Way,
     pub machine: Machine,
     pub git: Git,
-    pub jobs: u32,
     /// It takes one job and is gone.
     pub is_ephemeral: bool,
+    /// What it tells the server about this machine.
+    pub about: About,
 }
 
 pub enum Event {
@@ -64,7 +65,13 @@ impl Runner {
             // Asking takes a while if there's nothing to do.
             let (runner, sender) = (runner.clone(), sender.clone());
             thread::spawn(move || {
+                let mut is_known = false;
                 for free in asked {
+                    if !is_known {
+                        // Nothing depends on it. An older server refuses it.
+                        let told = runner.server.introduce(&runner.about);
+                        is_known = !told.is_err_and(|e| e.may_pass());
+                    }
                     let offer = runner.server.next_task(free);
                     if sender.send(Event::Offer(Box::new(offer))).is_err() {
                         break;
@@ -84,7 +91,7 @@ impl Runner {
                 return end;
             }
             let count = u32::try_from(running.len()).unwrap_or(u32::MAX);
-            let free = runner.jobs.saturating_sub(count);
+            let free = runner.about.jobs.saturating_sub(count);
             if end.is_none() && !is_asking && free > 0 && pause.is_over() {
                 if runner.way.is_full() {
                     // It would fail one job after the other.

@@ -134,7 +134,7 @@ fn doctor_looks_at_the_engine() {
         "docker",
         "case \"$*\" in\n\
          version*) echo 29.9 ;;\n\
-         *SecurityOptions*) echo '[\"name=seccomp\"]' ;;\n\
+         *SecurityOptions*) printf '[\"name=seccomp\"]\\noverlay2\\n/nowhere\\n' ;;\n\
          *) echo no such thing >&2; exit 1 ;;\n\
          esac",
     );

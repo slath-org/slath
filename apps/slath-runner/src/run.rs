@@ -13,7 +13,7 @@ use slath_runner_lib::job::Way;
 use slath_runner_lib::space::Storage;
 use slath_runner_lib::steps::Machine;
 use slath_runner_lib::work::{Event, Runner};
-use slath_runner_protocol::Mode;
+use slath_runner_protocol::{About, Containers, Mode};
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
@@ -31,12 +31,15 @@ pub fn run(config: &Path) -> Result<(), String> {
         identity.ok_or("this machine isn't a runner yet; run `slath-runner register`")?;
     let server = connect(&config, &identity.server)?.with_credential(identity.credential.clone());
     let helper = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
-    let way = match identity.mode {
-        Mode::Host => Way::Host {
-            directory: config.state_dir.join("jobs"),
-            helper,
-        },
-        Mode::Container => containers(&config, &identity, &helper)?,
+    let (way, containers) = match identity.mode {
+        Mode::Host => {
+            let directory = config.state_dir.join("jobs");
+            (Way::Host { directory, helper }, None)
+        }
+        Mode::Container => {
+            let (way, about) = containers(&config, &identity, &helper)?;
+            (way, Some(about))
+        }
     };
     let runner = Runner {
         server,
@@ -49,8 +52,12 @@ pub fn run(config: &Path) -> Result<(), String> {
             ca_file: config.ca_file.clone(),
             keeps_copies: !identity.ephemeral,
         },
-        jobs: if identity.ephemeral { 1 } else { config.jobs },
         is_ephemeral: identity.ephemeral,
+        about: About {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            jobs: if identity.ephemeral { 1 } else { config.jobs },
+            containers,
+        },
     };
     let (sender, events) = channel();
     stop_on_signal(sender.clone())?;
@@ -67,24 +74,38 @@ pub fn run(config: &Path) -> Result<(), String> {
     result
 }
 
-fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way, String> {
+fn containers(
+    config: &Config,
+    identity: &Identity,
+    helper: &Path,
+) -> Result<(Way, Containers), String> {
     let (engine, version) =
         engine::find(config.container.engine.map(Into::into), &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
     let layout = engine.layout().map_err(|e| e.to_string())?;
     let shares = layout.shares_images && !identity.ephemeral;
     let files = engine.stage(&config.state_dir, helper, shares);
-    Ok(Way::Containers {
+    let (limits, image) = (config.limits(), config.container.image.clone());
+    let image = image.unwrap_or_else(|| IMAGE.to_owned());
+    let about = Containers {
+        engine: engine.kind.to_string(),
+        version,
+        is_rootless: layout.is_rootless,
+        image: image.clone(),
+        memory_bytes: limits.memory_bytes,
+        cpu_millis: limits.cpu_millis,
+        processes: limits.processes,
+        disk_bytes: limits.disk_bytes,
+        may_change_users: limits.may_change_users,
+    };
+    let way = Way::Containers {
         engine,
         storage: Storage::new(layout.root),
-        limits: config.limits(),
+        limits,
         files: files.map_err(|e| format!("{}: {e}", config.state_dir.display()))?,
-        image: config
-            .container
-            .image
-            .clone()
-            .unwrap_or_else(|| IMAGE.to_owned()),
-    })
+        image,
+    };
+    Ok((way, about))
 }
 
 /// Stops the jobs and the runner on Ctrl+C or when the system asks for it.

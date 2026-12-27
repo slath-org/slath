@@ -52,6 +52,58 @@ pub struct Registered {
     pub credential: Secret,
 }
 
+/// `POST /about`, each time the runner starts: how its machine is set up.
+/// The server shows it to those who manage the runner. It never changes any
+/// of it, so that nobody who takes over the server can weaken what keeps
+/// jobs from the machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct About {
+    pub version: String,
+    /// How many jobs it runs at once.
+    pub jobs: u32,
+    /// Missing if jobs run on the machine itself.
+    pub containers: Option<Containers>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Containers {
+    /// Such as `Podman`.
+    pub engine: String,
+    pub version: String,
+    pub is_rootless: bool,
+    /// For jobs that name none.
+    pub image: String,
+    /// What one container may use.
+    pub memory_bytes: u64,
+    pub cpu_millis: u64,
+    pub processes: u32,
+    /// For all containers of a job together.
+    pub disk_bytes: u64,
+    pub may_change_users: bool,
+}
+
+/// `POST /checks`: what `slath-runner doctor` has found. Details stay on
+/// the machine, since they can name its directories.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checks {
+    pub checks: Vec<Check>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Check {
+    /// Such as `engine.works`; it stays the same.
+    pub code: String,
+    pub status: CheckStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckStatus {
+    Ok,
+    Warn,
+    Fail,
+}
+
 /// `POST /tasks/next`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NextTask {
