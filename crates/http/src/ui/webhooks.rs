@@ -47,6 +47,10 @@ const EVENT_CHOICES: &[(&str, &str)] = &[
         "repo",
         "The repository created, renamed, deleted, or its visibility changed",
     ),
+    (
+        "work_order",
+        "Work orders created, claimed, planned, approved, or ended",
+    ),
 ];
 
 /// Whose webhooks a page is about.
@@ -860,4 +864,18 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             post(org_redeliver),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    /// Saving the form sends what's checked in it, so an event that it
+    /// doesn't offer would be lost.
+    #[test]
+    fn the_form_offers_every_event() {
+        let mut offered: Vec<_> = super::EVENT_CHOICES.iter().map(|(name, _)| *name).collect();
+        let mut events = slath_service::webhooks::EVENTS.to_vec();
+        offered.sort_unstable();
+        events.sort_unstable();
+        assert_eq!(offered, events);
+    }
 }

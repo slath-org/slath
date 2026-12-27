@@ -944,7 +944,13 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
     let token = slath_tests::http::create_token(
         &mut alice,
         "all",
-        &["repo:write", "issues:write", "mrs:write", "statuses:write"],
+        &[
+            "repo:write",
+            "issues:write",
+            "mrs:write",
+            "statuses:write",
+            "user:write",
+        ],
     );
     let (port, got) = receiver(vec![200]);
     let secret = "a shared secret of some length";
@@ -958,6 +964,7 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
         "issue_comment",
         "status",
         "repo",
+        "work_order",
     ];
     let r = api(
         &s,
@@ -1087,6 +1094,27 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
     );
     assert_eq!(r.status, 202, "{}", r.body);
 
+    let r = api(
+        &s,
+        &token,
+        "POST",
+        "/api/v1/user/bots",
+        Some(json!({"username": "helper", "display_name": "Helper"})),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let r = api(
+        &s,
+        &token,
+        "PUT",
+        "/api/v1/repos/alice/demo/collaborators/helper",
+        Some(json!({"role": "write"})),
+    );
+    assert!(r.status < 300, "{}", r.body);
+    post(
+        "/work-orders",
+        json!({"target": {"issue": 1}, "bot": "helper", "goal": format!("Goal {MARK}")}),
+    );
+
     // Every event arrived, signed, with no marker in it.
     let want = [
         "push",
@@ -1096,6 +1124,7 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
         "merge_request_comment",
         "merge_request_review",
         "status",
+        "work_order",
         "fork",
     ];
     wait_for("not every event arrived", &s, || {
@@ -1131,6 +1160,7 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
             "comment",
             "review",
             "status",
+            "work_order",
             "fork",
         ] {
             if let Some(o) = p.get(key) {
@@ -1141,7 +1171,7 @@ fn conf_api_07_ids_only_deliveries_carry_no_text_for_any_event() {
     wait_for("not every full delivery arrived", &s, || {
         full.lock().unwrap().len() >= got.lock().unwrap().len()
     });
-    for e in &want[..7] {
+    for e in &want[..8] {
         let f = full.lock().unwrap();
         let marked = f
             .iter()

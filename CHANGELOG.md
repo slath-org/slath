@@ -33,6 +33,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Saving a webhook's form keeps its work order events, and payloads without text say which work order they are about.
 - A fork that's locked because its owner can't read the original anymore no longer shows up in lists and searches; its pages were hidden already.
 - When the server can't check a password, for example for lack of memory, it says so instead of calling the password wrong.
 - Checkboxes and radio buttons in forms line up with their labels.
