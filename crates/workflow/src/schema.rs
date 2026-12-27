@@ -151,7 +151,10 @@ pub static SCHEDULE: Place = Place {
 pub static JOB: Place = Place {
     name: "jobs.<job>",
     keys: &[
-        yes("name", "The name shown for it; its ID if missing"),
+        yes(
+            "name",
+            "The name shown for it, up to 200 characters; its ID if missing",
+        ),
         yes("runs-on", "The labels a runner must have"),
         yes("needs", "The jobs to wait for"),
         yes("if", "Whether it runs"),

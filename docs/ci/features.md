@@ -302,7 +302,7 @@ Not supported:
 
 | Key | Meaning |
 | --- | --- |
-| `name` | The name shown for it; its ID if missing |
+| `name` | The name shown for it, up to 200 characters; its ID if missing |
 | `runs-on` | The labels a runner must have |
 | `needs` | The jobs to wait for |
 | `if` | Whether it runs |

@@ -101,6 +101,10 @@ pub struct PlannedJob {
 /// it.
 const MAX_GROUP: usize = 400;
 
+/// The most characters in the name of a job. The rest is cut off: a matrix
+/// can have many long values, and the database has an index on it.
+const MAX_NAME: usize = 200;
+
 /// Of the runs or jobs in a group, one runs at a time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
@@ -386,11 +390,16 @@ impl JobEnv<'_> {
             None => (String::new(), true),
         };
         let name = if name.is_empty() { &job.id } else { &name };
-        Ok(if is_fixed && !suffix.is_empty() {
+        let mut name = if is_fixed && !suffix.is_empty() {
             format!("{name} ({suffix})")
         } else {
             name.clone()
-        })
+        };
+        if let Some((end, _)) = name.char_indices().nth(MAX_NAME) {
+            name.truncate(end);
+            name.push('\u{2026}');
+        }
+        Ok(name)
     }
 
     fn group(&self, concurrency: &Concurrency) -> Result<Group, Error> {
@@ -655,6 +664,18 @@ mod tests {
         let computed = format!("name: 'T ${{{{ github.ref }}}}', {matrix}");
         assert_eq!(names(&computed), ["T a b", "T a b #2"]);
         assert_eq!(names("runs-on: x, name: \"${{ '' }}\""), ["a"]);
+    }
+
+    #[test]
+    fn very_long_names_are_cut_off_and_stay_different() {
+        let job = format!(
+            "runs-on: x, name: {}, strategy: {{matrix: {{v: [1, 2]}}}}",
+            "\u{e4}".repeat(5000)
+        );
+        let names = planned(&job, &[]).unwrap().into_iter().map(|job| job.name);
+        let start = format!("{}\u{2026}", "\u{e4}".repeat(200));
+        let expected = [start.clone(), format!("{start} #2")];
+        assert_eq!(names.collect::<Vec<_>>(), expected);
     }
 
     #[test]
