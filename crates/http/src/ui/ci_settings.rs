@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What admins set up for CI: runners, when runs start, secrets, and
-//! variables. A repository and an organization have one page for it; the
-//! instance only has runners.
+//! What admins set up for CI: when runs start, secrets, variables, and
+//! runners, each of which has a page of its own. A repository and an
+//! organization have one page for it; the instance only has runners.
 //!
 //! Every change asks for the password again if that was too long ago: jobs
 //! hand secrets to runners, so whoever adds one can read them.
@@ -23,7 +23,7 @@ use slath_db::orgs::NamespaceKind;
 use slath_service::ci_files::Stored;
 use slath_service::ci_values::{SecretChange, ValueOwner};
 use slath_service::repos::RepoAccess;
-use slath_service::runners::{Registration, RunnerChange, RunnerScope};
+use slath_service::runners::{Registration, RunnerScope};
 use slath_service::{FieldError, ServiceError};
 
 use super::ci_artifacts::size;
@@ -37,14 +37,14 @@ use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
 /// Whose CI a page is about.
-enum Place {
+pub(super) enum Place {
     Repo(Box<RepoAccess>),
     Org { name: String, id: OrgId },
     Instance,
 }
 
 impl Place {
-    fn runners(&self) -> RunnerScope<'_> {
+    pub fn runners(&self) -> RunnerScope<'_> {
         match self {
             Self::Repo(a) => RunnerScope::Repo(&a.repo.namespace, &a.repo.name),
             Self::Org { id, .. } => RunnerScope::Org(*id),
@@ -68,7 +68,7 @@ impl Place {
         }
     }
 
-    fn base(&self) -> String {
+    pub fn base(&self) -> String {
         match self {
             Self::Repo(a) => format!("/{}/{}/settings/ci", a.repo.namespace, a.repo.name),
             Self::Org { name, .. } => format!("/{name}/-/ci"),
@@ -86,7 +86,7 @@ impl Place {
 }
 
 /// These pages exist only for those who can change something there.
-async fn repo_place(
+pub(super) async fn repo_place(
     state: &AppState,
     s: &Subject,
     (ns, repo): (&str, &str),
@@ -98,7 +98,7 @@ async fn repo_place(
     }
 }
 
-async fn org_place(state: &AppState, s: &Subject, org: &str) -> Result<Place, AppError> {
+pub(super) async fn org_place(state: &AppState, s: &Subject, org: &str) -> Result<Place, AppError> {
     let Some((name, NamespaceKind::Org(id))) = state.services.resolve_namespace(org).await? else {
         return Err(AppError::not_found());
     };
@@ -239,12 +239,21 @@ impl StorageRow {
 
 /// What came of a form.
 #[derive(Default)]
-struct Outcome {
+pub(super) struct Outcome {
     message: Option<&'static str>,
     errors: Vec<FieldError>,
     registration: Option<Registration>,
     secret: ValueForm,
     variable: ValueForm,
+}
+
+impl Outcome {
+    pub fn of(new: Registration) -> Self {
+        Self {
+            registration: Some(new),
+            ..Self::default()
+        }
+    }
 }
 
 struct CiView {
@@ -393,7 +402,7 @@ fn variable_rows(variables: Vec<Variable>) -> Vec<VariableRow> {
     rows.collect()
 }
 
-async fn page(
+pub(super) async fn page(
     state: &AppState,
     ctx: PageCtx,
     s: &Subject,
@@ -426,11 +435,11 @@ async fn page(
 }
 
 #[derive(Deserialize)]
-struct Told {
-    status: Option<String>,
+pub(super) struct Told {
+    pub status: Option<String>,
 }
 
-fn message(status: Option<&str>) -> Option<&'static str> {
+pub(super) fn message(status: Option<&str>) -> Option<&'static str> {
     Some(match status? {
         "runner" => "Runner changed.",
         "runner-deleted" => "Runner deleted. It's locked out.",
@@ -458,66 +467,8 @@ async fn show(
     page(state, ctx, s, place, outcome).await
 }
 
-fn back(place: &Place, status: &str) -> Response {
+pub(super) fn back(place: &Place, status: &str) -> Response {
     Redirect::to(&format!("{}?status={status}", place.base())).into_response()
-}
-
-async fn add_runner(
-    state: &AppState,
-    ctx: PageCtx,
-    s: &Subject,
-    place: Place,
-) -> Result<Response, AppError> {
-    let new = state
-        .services
-        .create_runner_registration(s, place.runners());
-    let outcome = Outcome {
-        registration: Some(new.await?),
-        ..Outcome::default()
-    };
-    page(state, ctx, s, place, outcome).await
-}
-
-/// One button of a runner's menu.
-#[derive(Deserialize)]
-struct RunnerForm {
-    #[serde(rename = "do", default)]
-    what: String,
-}
-
-async fn change_runner(
-    state: &AppState,
-    ctx: PageCtx,
-    s: &Subject,
-    (place, id): (Place, &str),
-    form: &RunnerForm,
-) -> Result<Response, AppError> {
-    let id = id.parse().map_err(|_| AppError::not_found())?;
-    let services = &state.services;
-    let mut change = RunnerChange::default();
-    match form.what.as_str() {
-        "disable" => change.is_disabled = Some(true),
-        "enable" => change.is_disabled = Some(false),
-        "accept" => change.accepts_external = Some(true),
-        "refuse" => change.accepts_external = Some(false),
-        "delete" => {
-            services.delete_ci_runner(s, place.runners(), id).await?;
-            return Ok(back(&place, "runner-deleted"));
-        }
-        _ => return Err(AppError::bad_request("There's nothing like that to do.")),
-    }
-    let changed = services.update_ci_runner(s, place.runners(), id, change);
-    match changed.await {
-        Ok(_) => Ok(back(&place, "runner")),
-        Err(ServiceError::Invalid(errors)) => {
-            let outcome = Outcome {
-                errors,
-                ..Outcome::default()
-            };
-            page(state, ctx, s, place, outcome).await
-        }
-        Err(e) => Err(e.into()),
-    }
 }
 
 #[derive(Deserialize)]
@@ -723,27 +674,6 @@ async fn repo_page(
     show(&state, ctx, &s, place, &told).await
 }
 
-async fn repo_add_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-    Path((ns, repo)): RepoAt,
-) -> Result<Response, AppError> {
-    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
-    add_runner(&state, ctx, &s.subject, place).await
-}
-
-async fn repo_change_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-    Path((ns, repo, id)): Path<(String, String, String)>,
-    Form(form): Form<RunnerForm>,
-) -> Result<Response, AppError> {
-    let place = repo_place(&state, &s.subject, (&ns, &repo)).await?;
-    change_runner(&state, ctx, &s.subject, (place, &id), &form).await
-}
-
 async fn repo_save_value(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -801,27 +731,6 @@ async fn org_page(
     let s = session.subject();
     let place = org_place(&state, &s, &org).await?;
     show(&state, ctx, &s, place, &told).await
-}
-
-async fn org_add_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-    Path(org): Path<String>,
-) -> Result<Response, AppError> {
-    let place = org_place(&state, &s.subject, &org).await?;
-    add_runner(&state, ctx, &s.subject, place).await
-}
-
-async fn org_change_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-    Path((org, id)): Path<(String, String)>,
-    Form(form): Form<RunnerForm>,
-) -> Result<Response, AppError> {
-    let place = org_place(&state, &s.subject, &org).await?;
-    change_runner(&state, ctx, &s.subject, (place, &id), &form).await
 }
 
 async fn org_save_value(
@@ -900,26 +809,6 @@ async fn instance_page(
     show(&state, ctx, &s, Place::Instance, &told).await
 }
 
-async fn instance_add_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-) -> Result<Response, AppError> {
-    state.services.require_site_admin(&s.subject)?;
-    add_runner(&state, ctx, &s.subject, Place::Instance).await
-}
-
-async fn instance_change_runner(
-    State(state): State<AppState>,
-    ctx: PageCtx,
-    Sudo(s): Sudo,
-    Path(id): Path<String>,
-    Form(form): Form<RunnerForm>,
-) -> Result<Response, AppError> {
-    state.services.require_site_admin(&s.subject)?;
-    change_runner(&state, ctx, &s.subject, (Place::Instance, &id), &form).await
-}
-
 pub fn router() -> Router<AppState> {
     let resource = Access::Resource;
     let admin = Access::SiteAdmin;
@@ -928,16 +817,6 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/ci",
             resource,
             get(repo_page).post(save_rules),
-        )
-        .route_as(
-            "/{ns}/{repo}/settings/ci/runners",
-            resource,
-            post(repo_add_runner),
-        )
-        .route_as(
-            "/{ns}/{repo}/settings/ci/runners/{id}",
-            resource,
-            post(repo_change_runner),
         )
         .route_as(
             "/{ns}/{repo}/settings/ci/values/{kind}",
@@ -955,12 +834,6 @@ pub fn router() -> Router<AppState> {
             post(repo_delete_caches),
         )
         .route_as("/{org}/-/ci", resource, get(org_page))
-        .route_as("/{org}/-/ci/runners", resource, post(org_add_runner))
-        .route_as(
-            "/{org}/-/ci/runners/{id}",
-            resource,
-            post(org_change_runner),
-        )
         .route_as("/{org}/-/ci/values/{kind}", resource, post(org_save_value))
         .route_as(
             "/{org}/-/ci/values/secrets/{name}",
@@ -973,10 +846,4 @@ pub fn router() -> Router<AppState> {
             post(org_delete_value),
         )
         .route_as("/-/admin/ci", admin, get(instance_page))
-        .route_as("/-/admin/ci/runners", admin, post(instance_add_runner))
-        .route_as(
-            "/-/admin/ci/runners/{id}",
-            admin,
-            post(instance_change_runner),
-        )
 }

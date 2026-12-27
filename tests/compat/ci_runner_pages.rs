@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What the pages say about runners: whether there are enough, and which
-//! jobs can't get any.
+//! What the pages say about runners: whether there are enough, which jobs
+//! can't get any, and what one has worked on.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
+use crate::ci_runners::call;
 use crate::ci_runs::settled;
 use crate::ci_tasks::{next, push, register};
 use crate::work_orders::World;
@@ -85,4 +86,66 @@ fn conf_ci_22_runners_that_refuse_code_from_outside_are_named() {
     assert!(words(&w, "alice", PAGE).contains(why));
     w.s.db.execute("UPDATE runners SET accepts_external = true");
     assert!(!words(&w, "alice", PAGE).contains(why));
+}
+
+#[test]
+fn conf_ci_22_the_page_of_a_runner_says_what_it_does_and_how_it_is_set_up() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let runner = register(&w, &json!({"name": "one", "labels": ["linux"]}));
+    let id = w.api(&w.alice, "GET", "/ci/runners", None).json()[0]["id"].clone();
+    let path = format!("{PAGE}/runners/{}", id.as_str().unwrap());
+    let shown = words(&w, "alice", &path);
+    for part in [
+        "No jobs in the last 24 hours.",
+        "The rest is known once it has started.",
+        "Not checked yet.",
+        "It gets no code from people without write access",
+    ] {
+        assert!(shown.contains(part), "{part}: {shown}");
+    }
+
+    push(&w, &git, &tmp.path().join("work"), TWO);
+    let build = next(&w.s, &runner);
+    let tell = |path: &str, body: &Value| {
+        let path = format!("/api/runner/v1/{path}");
+        assert_eq!(call(&w.s, &path, Some(&runner), body).status, 200);
+    };
+    let about = json!({"version": "0.5.0", "jobs": 4, "containers": {
+        "engine": "Podman", "version": "6.2.0", "is_rootless": true,
+        "image": "debian:13", "memory_bytes": 4_294_967_296_u64, "cpu_millis": 1500,
+        "processes": 4096, "disk_bytes": 21_474_836_480_u64, "may_change_users": false,
+    }});
+    tell("about", &about);
+    let checks = json!([
+        {"code": "engine.works", "status": "ok"},
+        {"code": "disk.low", "status": "warn"},
+    ]);
+    tell("checks", &json!({"checks": checks}));
+    let shown = words(&w, "alice", &path);
+    for part in [
+        "Running 1 job",
+        "1 of 4 places in use",
+        "Running: build alice/demo",
+        "Podman 6.2.0, without root's rights",
+        "4.0 GiB of memory, 1.5 processors, 4096 processes",
+        "Little disk space is left ( disk.low )",
+        "1 other check passed",
+    ] {
+        assert!(shown.contains(part), "{part}: {shown}");
+    }
+    report(&w.s, &runner, &build, &end("failure"));
+    settled(&w.s);
+    assert!(words(&w, "alice", &path).contains("Failed: build alice/demo"));
+
+    // Only who manages it, and only where it belongs.
+    for (user, at) in [
+        ("bob", &*path),
+        ("alice", "/bob/other/settings/ci/runners/x"),
+    ] {
+        assert_eq!(w.s.login(user, PASSWORD).get(at).status, 404, "{user} {at}");
+    }
+    w.s.create_user("boss", PASSWORD, true);
+    let elsewhere = format!("/-/admin/ci/runners/{}", id.as_str().unwrap());
+    assert_eq!(w.s.login("boss", PASSWORD).get(&elsewhere).status, 404);
 }

@@ -1,0 +1,5 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ v.page.row.name }} · CI · Administration{% endblock %}
+{% block admin %}
+{% include "ci/runner.html" %}
+{% endblock %}

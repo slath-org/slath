@@ -62,7 +62,6 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
         "&#60;container&#62;",
         "Ready",
         "Jobs run directly on the machine",
-        "disabled>Accept code from outside",
     ] {
         assert!(page.contains(part), "{part}: {page}");
     }
@@ -91,6 +90,9 @@ fn conf_ci_03_admins_add_and_change_runners_on_a_page() {
         assert_eq!(press(&mut alice, &apart, what).status, 303);
         assert_eq!(state(), expected);
     }
+    let page = get(&mut alice, &format!("{PAGE}/runners/{host}"));
+    assert!(page.contains("It never gets code from people without write access"));
+    assert!(!page.contains("value=\"accept\""));
     let r = press(&mut alice, &host, "accept");
     assert_eq!(r.status, 422);
     assert!(

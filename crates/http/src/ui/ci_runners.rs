@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Runners in the settings of CI: what each is doing, how long jobs wait
-//! for one, and which jobs can't get any.
+//! for one, which jobs can't get any, and the page of one runner.
 
 use slath_db::runners::Listed;
+use slath_runner_protocol::{Check, CheckStatus, Containers};
 use slath_service::runner_about;
-use slath_service::runner_health::{Health, Stuck, Waits, Why};
-use time::Duration;
+use slath_service::runner_health::{Health, RunnerJob, Stuck, Waits, Why};
+use time::{Duration, OffsetDateTime};
 
 use super::Time;
-use super::ci_runs::in_words;
+use super::ci_artifacts::size;
+use super::ci_runs::{StateView, duration, in_words, part_of, state_view};
 use crate::AppState;
 
 pub(super) struct RunnerRow {
@@ -219,9 +221,264 @@ fn wait(seconds: f64) -> String {
     }
 }
 
+/// What the page of a runner shows below its state.
+pub(super) struct RunnerPage {
+    pub row: RunnerRow,
+    pub line: Option<TimeLine>,
+    /// The last ones.
+    pub jobs: Vec<JobRow>,
+    /// The names and values that its configuration has.
+    pub setup: Vec<(&'static str, String)>,
+    pub checks: Vec<CheckRow>,
+    pub passed: usize,
+    pub checked: Option<Time>,
+}
+
+const JOBS_IN_WORDS: usize = 10;
+
+impl RunnerPage {
+    pub fn new(state: &AppState, listed: Listed, jobs: &[RunnerJob]) -> Self {
+        let now = OffsetDateTime::now_utc();
+        let about = runner_about::about(&listed);
+        let mut setup = Vec::new();
+        if let Some(about) = &about {
+            let jobs = match about.jobs {
+                1 => "1 job".to_owned(),
+                n => format!("{n} jobs"),
+            };
+            setup.push(("At once", jobs));
+            if let Some(containers) = &about.containers {
+                setup.extend(limits(containers));
+            }
+        }
+        let checks = runner_about::checks(&listed);
+        let all = checks.len();
+        let checks = checks.into_iter().filter(|c| c.status != CheckStatus::Ok);
+        let checks: Vec<CheckRow> = checks.map(Into::into).collect();
+        Self {
+            line: TimeLine::new(jobs, now),
+            jobs: jobs
+                .iter()
+                .take(JOBS_IN_WORDS)
+                .map(|job| JobRow::new(job, now))
+                .collect(),
+            setup,
+            passed: all - checks.len(),
+            checks,
+            checked: listed.checked_at.map(Into::into),
+            row: RunnerRow::new(state, listed),
+        }
+    }
+}
+
+impl RunnerPage {
+    pub fn passed_words(&self) -> String {
+        match (self.checks.is_empty(), self.passed) {
+            (true, n) => format!("All {n} checks passed"),
+            (false, 1) => "1 other check passed".to_owned(),
+            (false, n) => format!("{n} other checks passed"),
+        }
+    }
+}
+
+fn limits(containers: &Containers) -> [(&'static str, String); 5] {
+    let bytes = |bytes: u64| size(i64::try_from(bytes).unwrap_or(i64::MAX));
+    let c = containers;
+    let root = match c.is_rootless {
+        true => "without root's rights",
+        false => "with root's rights",
+    };
+    [
+        ("Engine", format!("{} {}, {root}", c.engine, c.version)),
+        ("Usual image", c.image.clone()),
+        ("Each container", {
+            let memory = bytes(c.memory_bytes);
+            let cpus = processors(c.cpu_millis);
+            format!("{memory} of memory, {cpus}, {} processes", c.processes)
+        }),
+        ("Each job", format!("{} of disk space", bytes(c.disk_bytes))),
+        ("Changing users", {
+            let may = match c.may_change_users {
+                true => "Allowed, so package managers and databases work",
+                false => "Not allowed, so package managers and most databases don't work",
+            };
+            may.to_owned()
+        }),
+    ]
+}
+
+fn processors(millis: u64) -> String {
+    let (whole, tenths) = (millis / 1000, millis % 1000 / 100);
+    match (whole, tenths) {
+        (1, 0) => "1 processor".to_owned(),
+        (n, 0) => format!("{n} processors"),
+        (n, tenths) => format!("{n}.{tenths} processors"),
+    }
+}
+
+/// Something that `slath-runner doctor` wasn't happy with.
+pub(super) struct CheckRow {
+    pub tone: &'static str,
+    pub words: String,
+    pub code: String,
+}
+
+impl From<Check> for CheckRow {
+    fn from(check: Check) -> Self {
+        let words = match check.code.as_str() {
+            "config.valid" => "Its configuration can't be read",
+            "runner.private" => "Other users of the machine can read its credential",
+            "git.works" => "Git doesn't work",
+            "host.user" => "Its jobs run as root",
+            "limits.memory" => "Its jobs may use more memory than the machine has",
+            "limits.disk" => "Its jobs may write more than is free",
+            "engine.works" => "It has no container engine that works",
+            "engine.rootless" => "Its container engine runs as root",
+            "engine.container" => "It can't start containers as it should",
+            "disk.low" => "Little disk space is left",
+            // A newer runner has more.
+            _ => "Something isn't well",
+        };
+        Self {
+            tone: match check.status {
+                CheckStatus::Fail => "blocking",
+                _ => "waiting",
+            },
+            words: words.to_owned(),
+            code: check.code,
+        }
+    }
+}
+
+pub(super) struct JobRow {
+    pub state: StateView,
+    /// Its address, name, and repository, for whoever can see that.
+    pub known: Option<(String, String, String)>,
+    pub started: Time,
+    pub took: String,
+}
+
+impl JobRow {
+    fn new(job: &RunnerJob, now: OffsetDateTime) -> Self {
+        let known = job.known.as_ref().map(|known| {
+            let repo = format!("{}/{}", known.namespace, known.repo);
+            let page = format!("/{repo}/runs/{}/jobs/{}", known.run, job.id);
+            (page, known.name.clone(), repo)
+        });
+        Self {
+            state: state_view(&job.state),
+            known,
+            started: job.started_at.into(),
+            took: duration(Some(job.started_at), job.finished_at.unwrap_or(now)),
+        }
+    }
+}
+
+/// When a runner worked on its jobs: those side by side are in lanes above
+/// each other.
+#[derive(Debug, PartialEq)]
+pub(super) struct TimeLine {
+    pub from: String,
+    pub lanes: usize,
+    pub bars: Vec<LaneBar>,
+}
+
+/// In percent of the time, and which lane.
+#[derive(Debug, PartialEq)]
+pub(super) struct LaneBar {
+    pub tone: &'static str,
+    pub lane: usize,
+    pub x: f64,
+    pub width: f64,
+}
+
+impl TimeLine {
+    /// `jobs` are the last ones, the newest first. The time is long enough
+    /// for all of them, but at least an hour and at most a day.
+    fn new(jobs: &[RunnerJob], now: OffsetDateTime) -> Option<Self> {
+        let first = jobs.last()?.started_at;
+        let hours = (now - first).whole_minutes().max(0) / 60 + 1;
+        let hours = hours.min(24);
+        let whole = (now - Duration::hours(hours), now);
+        // When each lane is free again.
+        let mut lanes: Vec<OffsetDateTime> = Vec::new();
+        let mut bars = Vec::with_capacity(jobs.len());
+        for job in jobs.iter().rev() {
+            let end = job.finished_at.unwrap_or(now).max(job.started_at);
+            let lane = lanes.iter().position(|free| *free <= job.started_at);
+            let lane = lane.unwrap_or_else(|| {
+                lanes.push(end);
+                lanes.len() - 1
+            });
+            lanes[lane] = end;
+            let (x, to) = (part_of(whole, job.started_at), part_of(whole, end));
+            // What was short is still seen.
+            let width = (to - x).max(0.3);
+            bars.push(LaneBar {
+                tone: state_view(&job.state).tone,
+                lane,
+                x: x.min(100.0 - width),
+                width,
+            });
+        }
+        Some(Self {
+            from: match hours {
+                1 => "1 hour ago".to_owned(),
+                n => format!("{n} hours ago"),
+            },
+            lanes: lanes.len(),
+            bars,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn jobs_side_by_side_get_lanes() {
+        let now = OffsetDateTime::UNIX_EPOCH + Duration::days(100);
+        let ago = |minutes| now - Duration::minutes(minutes);
+        let job = |from, to: Option<i64>, state: &str| RunnerJob {
+            id: Uuid::nil(),
+            state: state.to_owned(),
+            started_at: ago(from),
+            finished_at: to.map(ago),
+            known: None,
+        };
+        assert_eq!(TimeLine::new(&[], now), None);
+        let jobs = [
+            job(12, None, "running"),
+            job(30, Some(30), "failure"),
+            job(48, Some(12), "success"),
+            job(60, Some(42), "success"),
+        ];
+        let line = TimeLine::new(&jobs, now).unwrap_or_else(|| panic!());
+        assert_eq!((&*line.from, line.lanes), ("2 hours ago", 2));
+        let bars: Vec<_> = line.bars.iter().map(|b| (b.lane, b.x, b.width)).collect();
+        let expected = [
+            (0, 50.0, 15.0),
+            (1, 60.0, 30.0),
+            (0, 75.0, 0.3),
+            (0, 90.0, 10.0),
+        ];
+        assert_eq!(bars, expected);
+        assert_eq!(line.bars[3].tone, "waiting");
+    }
+
+    #[test]
+    fn halves_of_processors_are_shown() {
+        for (millis, words) in [
+            (1000, "1 processor"),
+            (8000, "8 processors"),
+            (1500, "1.5 processors"),
+            (250, "0.2 processors"),
+        ] {
+            assert_eq!(processors(millis), words);
+        }
+    }
 
     fn drawn(used: i64, all: i64) -> (String, Vec<(i64, i64, bool)>) {
         let places = Places::new(used, all);

@@ -21,7 +21,7 @@
 <li class="item-row" id="runner-{{ r.id }}">
   <span class="item-state tone-{{ r.state.0 }}">{% call m::icon(ctx, r.state.1) %}{% endcall %}</span>
   <div class="item-main">
-    <span class="item-title"><bdi>{{ r.name }}</bdi></span>{% if let Some(p) = r.places.as_ref() %} {% call runs::places(p) %}{% endcall %}{% endif %}
+    <a class="item-title" href="{{ v.base }}/runners/{{ r.id }}"><bdi>{{ r.name }}</bdi></a>{% if let Some(p) = r.places.as_ref() %} {% call runs::places(p) %}{% endcall %}{% endif %}
     <p class="item-meta text-secondary">{{ r.state.2 }}{% if let Some(t) = r.seen %}, last seen {% call c::time(t) %}{% endcall %}{% endif %} · {{ r.system }} · {{ r.version }}{% if r.is_outdated %} <span class="badge">Outdated</span>{% endif %}{% if r.is_ephemeral %} · for one job{% endif %}</p>
     <p class="item-labels">{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span>{% endfor %}</p>
     {%- if !r.is_apart %}
@@ -30,19 +30,6 @@
     <p class="item-meta text-secondary">Also runs code from people without write access.</p>
     {%- endif %}
   </div>
-  {%- let label %}Actions for {{ r.name }}{% endlet %}
-  {%- call d::menu(ctx, label, "settings") %}
-  <form method="post" action="{{ v.base }}/runners/{{ r.id }}">
-    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    <button type="submit" name="do" value="{% if r.is_disabled %}enable{% else %}disable{% endif %}" class="button button-quiet menu-item">{% if r.is_disabled %}Give it jobs again{% else %}Stop giving it jobs{% endif %}</button>
-    {%- if r.is_apart %}
-    <button type="submit" name="do" value="{% if r.accepts_external %}refuse{% else %}accept{% endif %}" class="button button-quiet menu-item">{% if r.accepts_external %}Refuse code from outside{% else %}Accept code from outside{% endif %}</button>
-    {%- else %}
-    <button type="button" class="button button-quiet menu-item" disabled>Accept code from outside</button>
-    {%- endif %}
-    <button type="submit" name="do" value="delete" class="button button-quiet menu-item">Delete for good</button>
-  </form>
-  {%- endcall %}
 </li>
 {%- endfor %}
 </ul>

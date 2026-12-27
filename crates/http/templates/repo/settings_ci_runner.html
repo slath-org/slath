@@ -1,0 +1,12 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ v.page.row.name }} · CI · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+<div class="stack">
+{% include "repo/header.html" %}
+{% let section = "ci" %}
+{% include "repo/settings_nav.html" %}
+</div>
+{% include "ci/runner.html" %}
+</div>
+{% endblock %}

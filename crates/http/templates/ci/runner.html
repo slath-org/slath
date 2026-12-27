@@ -1,0 +1,102 @@
+{#- One runner, inside the page of a repository, an organization, or the
+    instance: its state, when it worked on what, and how it's set up. -#}
+{%- let r = v.page.row %}
+<div class="stack">
+{%- call m::path_line() %}{% call m::path_level(ctx, v.base, v.up) %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1><bdi>{{ r.name }}</bdi></h1>
+    <form method="post" class="page-head-actions">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <button type="submit" name="do" value="{% if r.is_disabled %}enable{% else %}disable{% endif %}" class="button">{% if r.is_disabled %}Give it jobs again{% else %}Stop giving it jobs{% endif %}</button>
+    </form>
+  </div>
+  <p class="page-head-meta"><span class="status-line status-inline tone-{{ r.state.0 }}">{% call m::icon(ctx, r.state.1) %}{% endcall %}<span>{{ r.state.2 }}</span></span>{% if let Some(p) = r.places.as_ref() %} {% call runs::places(p) %}{% endcall %}{% endif %}{% if let Some(t) = r.seen %} · last seen {% call c::time(t) %}{% endcall %}{% endif %} · {{ r.system }} · {{ r.version }}{% if r.is_outdated %} <span class="badge">Outdated</span>{% endif %}{% if r.is_ephemeral %} · for one job{% endif %}</p>
+</header>
+</div>
+{%- if let Some(m) = v.message %}
+{%- call msg::saved(m) %}{% endcall %}
+{%- endif %}
+{%- let errors = v.errors.clone() %}
+{% include "settings/errors.html" %}
+<section class="section" aria-labelledby="jobs-heading">
+<h2 id="jobs-heading">Last jobs</h2>
+{%- if let Some(line) = v.page.line.as_ref() %}
+<div class="stack-groups">
+<div class="lanes" aria-hidden="true">
+  <svg viewBox="0 0 100 {{ line.lanes }}" height="{{ line.lanes * 10 }}" preserveAspectRatio="none" focusable="false">{% for b in line.bars %}<rect class="tone-{{ b.tone }}" x="{{ b.x }}" y="{{ b.lane }}.1" width="{{ b.width }}" height="0.8"></rect>{% endfor %}</svg>
+  <p><span>{{ line.from }}</span><span>Now</span></p>
+</div>
+<ul class="item-list">
+{%- for j in v.page.jobs %}
+<li class="item-row">
+  <span class="item-state tone-{{ j.state.tone }}">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span>
+  <div class="item-main">
+    {%- if let Some(known) = j.known.as_ref() %}
+    <a class="item-title" href="{{ known.0 }}"><bdi>{{ known.1 }}</bdi></a>
+    <p class="item-meta text-secondary"><bdi>{{ known.2 }}</bdi> · {% call c::time(j.started) %}{% endcall %}</p>
+    {%- else %}
+    <span class="item-title">A job of a repository you can’t see</span>
+    <p class="item-meta text-secondary">{% call c::time(j.started) %}{% endcall %}</p>
+    {%- endif %}
+  </div>
+  <span class="item-count text-secondary">{{ j.took }}</span>
+</li>
+{%- endfor %}
+</ul>
+</div>
+{%- else %}
+{% call msg::empty("No jobs in the last 24 hours.") %}{% endcall %}
+{%- endif %}
+</section>
+<section class="section" aria-labelledby="setup-heading">
+<h2 id="setup-heading">Setup</h2>
+<div class="stack-groups">
+<dl class="facts">
+  <dt>Labels</dt><dd>{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span> {% endfor %}</dd>
+  <dt>Jobs run</dt><dd>{% if r.is_apart %}In containers{% else %}Directly on the machine, without isolation{% endif %}</dd>
+  {%- for fact in v.page.setup %}
+  <dt>{{ fact.0 }}</dt><dd>{{ fact.1 }}</dd>
+  {%- endfor %}
+</dl>
+<p class="text-secondary">{% if v.page.setup.is_empty() %}The rest is known once it has started. {% endif %}Its machine’s configuration file decides this, and nobody can change it from here.</p>
+</div>
+</section>
+<section class="section" aria-labelledby="check-heading">
+<h2 id="check-heading">Last check</h2>
+{%- if let Some(t) = v.page.checked.as_ref() %}
+<div class="stack">
+{%- for check in v.page.checks %}
+{%- if check.tone == "blocking" %}
+<p>{% call m::status_text(ctx, check.tone, check.words) %}{% endcall %} (<code>{{ check.code }}</code>)</p>
+{%- else %}
+<p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>{{ check.words }} (<code>{{ check.code }}</code>)</span></p>
+{%- endif %}
+{%- endfor %}
+{%- if v.page.passed > 0 %}
+{% call m::status_line(ctx, "done", v.page.passed_words()) %}{% endcall %}
+{%- endif %}
+<p class="text-secondary">Checked {% call c::time(t) %}{% endcall %}. {% if v.page.checks.is_empty() %}<code>slath-runner doctor</code> checks it again.{% else %}<code>slath-runner doctor</code> on its machine says more, and what to do.{% endif %}</p>
+</div>
+{%- else %}
+<p>Not checked yet. <code>slath-runner doctor</code> on its machine finds out what doesn’t work and what to do.</p>
+{%- endif %}
+</section>
+<section class="section" aria-labelledby="outside-heading">
+<h2 id="outside-heading">Code from outside</h2>
+{%- if !r.is_apart %}
+<p>It never gets code from people without write access, since nothing would keep that from the machine.</p>
+{%- else %}
+<form method="post" class="stack">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <p>{% if r.accepts_external %}It also runs code from people without write access. A container keeps that from the machine as long as the container engine has no gap, so the machine shouldn’t have anything else on it.{% else %}It gets no code from people without write access, such as merge requests from forks.{% endif %}</p>
+  <p><button type="submit" name="do" value="{% if r.accepts_external %}refuse{% else %}accept{% endif %}" class="button">{% if r.accepts_external %}Refuse{% else %}Accept{% endif %}<span class="visually-hidden"> code from outside</span></button></p>
+</form>
+{%- endif %}
+</section>
+{%- call f::danger("delete-heading", "Delete the runner", "It’s locked out at once. Its jobs that have started fail; the others go to another runner.") %}
+<form method="post">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <button type="submit" name="do" value="delete" class="button button-danger">Delete<span class="visually-hidden"> the runner {{ r.name }}</span></button>
+</form>
+{%- endcall %}

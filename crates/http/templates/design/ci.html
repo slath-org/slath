@@ -154,6 +154,21 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("lanes", "Lanes", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>When a runner worked on its last jobs, how they ended, and how much it was idle.</dd>
+  <dt>Markup</dt><dd>A <code>div.lanes</code> with an <code>svg</code> as wide as the page. Its <code>viewBox</code> is 100 wide and as high as the number of lanes; each <code>rect</code> has the tone of its job. Jobs at the same time are in lanes above each other.</dd>
+  <dt>Accessibility</dt><dd>Hidden from screen readers, since the list below has the same jobs with their states in words.</dd>
+  <dt>Not for</dt><dd>The jobs of one run (run rows).</dd>
+</dl>
+{%- call cat::example("Two jobs at once, one of which failed, and one that still runs.") %}
+<div class="lanes" aria-hidden="true">
+  <svg viewBox="0 0 100 2" height="20" preserveAspectRatio="none" focusable="false"><rect class="tone-done" x="5" y="0.1" width="30" height="0.8"></rect><rect class="tone-blocking" x="20" y="1.1" width="25" height="0.8"></rect><rect class="tone-waiting" x="70" y="0.1" width="30" height="0.8"></rect></svg>
+  <p><span>3 hours ago</span><span>Now</span></p>
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("log", "Log", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>What a job or one of its steps printed.</dd>

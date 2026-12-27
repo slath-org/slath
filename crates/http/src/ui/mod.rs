@@ -17,6 +17,7 @@ mod ci_graph;
 pub mod ci_jobs;
 mod ci_left;
 mod ci_open_runs;
+mod ci_runner_pages;
 mod ci_runners;
 pub mod ci_runs;
 pub mod ci_settings;
@@ -959,6 +960,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(ci_open_runs::router())
         .merge(ci_runs::router())
         .merge(ci_settings::router())
+        .merge(ci_runner_pages::router())
         .merge(involvement::router())
         .merge(mr_groups::router())
         .merge(diff::router())

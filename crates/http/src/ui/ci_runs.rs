@@ -85,7 +85,7 @@ impl Took {
 }
 
 /// In words; `web/src/elapsed.ts` has the same.
-fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
+pub(super) fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
     let Some(from) = from else {
         return String::new();
     };
@@ -129,7 +129,7 @@ impl Bar {
 }
 
 /// Where a moment is in the whole, in percent.
-fn part_of((start, end): (OffsetDateTime, OffsetDateTime), at: OffsetDateTime) -> f64 {
+pub(super) fn part_of((start, end): (OffsetDateTime, OffsetDateTime), at: OffsetDateTime) -> f64 {
     let whole = (end - start).as_seconds_f64().max(0.001);
     let part = (at - start).as_seconds_f64() / whole * 100.0;
     (part.clamp(0.0, 100.0) * 100.0).round() / 100.0

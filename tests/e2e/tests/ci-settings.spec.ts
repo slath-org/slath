@@ -6,17 +6,32 @@
 import { expect, expectAccessible, expectConfirmed, signIn, tapOrClick, test, USERS } from "../fixtures";
 import { openPage } from "./pages";
 
-test("conf_ci_03_a_runner_is_set_up_with_one_command", async ({ page }) => {
+test("conf_ci_22_the_page_of_a_runner_says_what_it_does", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/settings/ci");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("CI");
   await expect(page.getByRole("progressbar", { name: "Caches: 2.4 GiB of 5.0 GiB" })).toBeVisible();
+  await expect(page.getByText(/^The \d+ jobs of the last 24 hours waited/)).toBeVisible();
+  await expect(page.locator(".wait-graph-wait").first()).toBeVisible();
   const row = page.locator(".item-row", { hasText: "build-1" });
-  await tapOrClick(page, row.locator("summary"));
-  await expect(row.getByRole("button", { name: "Stop giving it jobs" })).toBeVisible();
+  await expect(row.getByRole("img", { name: /^\d of 4 places in use$/ })).toBeVisible();
   await expectAccessible(page);
-  await page.keyboard.press("Escape");
 
+  await tapOrClick(page, row.getByRole("link", { name: "build-1" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("build-1");
+  await expect(page.locator(".lanes rect").first()).toBeVisible();
+  await expect(page.getByText("Little disk space is left")).toBeVisible();
+  await expect(page.getByText("2 other checks passed")).toBeVisible();
+  await expect(page.getByText("Podman 6.2.0, without root's rights")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop giving it jobs" })).toBeVisible();
+  await expectAccessible(page);
+  await tapOrClick(page, page.locator(".item-list").getByRole("link").first());
+  await expect(page).toHaveURL(/\/alice\/ci\/runs\/\d+\/jobs\//);
+});
+
+test("conf_ci_03_a_runner_is_set_up_with_one_command", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/ci/settings/ci");
   await tapOrClick(page, page.getByRole("button", { name: "Add a runner" }));
   const command = page.getByRole("region", { name: "Command to register a runner" });
   await expect(command).toContainText(/slath-runner register http\S+ --token slath_reg_/);

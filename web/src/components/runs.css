@@ -183,12 +183,32 @@
 .wait-graph g:hover > .wait-graph-hour {
   fill: var(--surface-subtle);
 }
+.lanes > p,
 .wait-graph-plot > p {
   display: flex;
   justify-content: space-between;
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-xs);
+}
+
+/* When a runner worked on its jobs; those at the same time are in lanes. */
+.lanes > svg {
+  display: block;
+  inline-size: 100%;
+  background: var(--surface-subtle);
+}
+.lanes .tone-done {
+  fill: var(--success);
+}
+.lanes .tone-blocking {
+  fill: var(--error);
+}
+.lanes .tone-waiting {
+  fill: var(--info);
+}
+.lanes .tone-unknown {
+  fill: var(--control-border);
 }
 
 /* The order of a run's jobs: columns from left to right and lines between

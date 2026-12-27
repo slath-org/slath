@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ v.page.row.name }} · CI settings · {{ org }}{% endblock %}
+{% block sidebar %}{% let org_name = org.as_str() %}{% let org_area = "ci" %}{% let org_member = true %}{% let org_manage = true %}{% include "org_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "ci/runner.html" %}
+</div>
+{% endblock %}
