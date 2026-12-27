@@ -86,7 +86,7 @@
 {%- if v.page.passed > 0 %}
 {% call m::status_line(ctx, "done", v.page.passed_words()) %}{% endcall %}
 {%- endif %}
-<p class="text-secondary">Checked {% call c::time(t) %}{% endcall %}. {% if v.page.checks.is_empty() %}<code>slath-runner doctor</code> checks it again.{% else %}<code>slath-runner doctor</code> on its machine says more, and what to do.{% endif %}</p>
+<p class="text-secondary">Checked {% call c::time(t) %}{% endcall %}. {% if v.page.checks.is_empty() %}<code>slath-runner doctor</code> checks it again.{% else %}<code>slath-runner doctor</code> on its machine says more, and <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-operation.html#what-slath-runner-doctor-checks">what to do</a>.{% endif %}</p>
 </div>
 {%- else %}
 <p>Not checked yet. <code>slath-runner doctor</code> on its machine finds out what doesn’t work and what to do.</p>

@@ -76,6 +76,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 - [Diagnosing an installation](admin/doctor.md): what `slath doctor`
   checks.
+- [Operating runners](ci/runner-operation.md): whether jobs wait, and what
+  to do if one doesn't start.
 - [Backup and restore](admin/backup.md)
 - [Upgrading Slath](admin/upgrading.md)
 

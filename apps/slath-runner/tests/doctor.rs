@@ -150,6 +150,27 @@ fn doctor_looks_at_the_engine() {
     assert!(checks[7].starts_with("engine.container "), "{checks:?}");
 }
 
+/// The codes in the program, so that none is forgotten.
+#[test]
+fn conf_docs_01_every_code_is_in_the_guide() {
+    let guide = include_str!("../../../docs/ci/runner-operation.md");
+    let program = include_str!("../src/doctor.rs");
+    let is_code = |text: &&str| {
+        let mut parts = text.split('.');
+        let is_word = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase());
+        parts.clone().count() == 2 && parts.all(is_word)
+    };
+    let mut codes: Vec<&str> = program.split('"').filter(is_code).collect();
+    codes.sort_unstable();
+    codes.dedup();
+    assert!(codes.len() >= 14, "{codes:?}");
+    for code in &codes {
+        assert!(guide.contains(&format!("\n| `{code}` | ")), "{code}");
+    }
+    let listed = guide.lines().filter(|line| line.starts_with("| `"));
+    assert_eq!(listed.count(), codes.len(), "the guide has one that's gone");
+}
+
 #[test]
 fn conf_docs_01_the_guide_has_the_service_as_it_is() {
     let guide = include_str!("../../../docs/ci/runner-setup.md");
