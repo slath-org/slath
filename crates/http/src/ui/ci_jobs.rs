@@ -17,7 +17,7 @@ use slath_service::ci_times::Expected;
 use time::OffsetDateTime;
 
 use super::ci_left;
-use super::ci_runs::{Bar, RunLinks, StateView, TAB, Took, bar, state_view};
+use super::ci_runs::{Bar, RunLinks, StateView, TAB, Took, bar, in_words, state_view};
 use super::repos::RepoHeader;
 use super::{HxRequest, MarkupHtml, PageCtx, render, render_hx};
 use crate::AppState;
@@ -258,7 +258,15 @@ fn job_view(
             name: step.name.clone(),
             state,
             took: Took::new((started, step.finished_at), now),
-            bar: started.map(|start| bar(whole, (start, Some(start), end), state.tone)),
+            bar: started.map(|start| {
+                let after = in_words(start - whole.0);
+                let ran = match step.finished_at {
+                    Some(_) => "ran",
+                    None => "running for",
+                };
+                let words = format!("Started after {after}, {ran} {}", in_words(end - start));
+                bar(whole, (start, Some(start), end), (state.tone, words))
+            }),
             is_shown: shown == Some(index),
         }
     };

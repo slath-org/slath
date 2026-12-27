@@ -64,8 +64,10 @@ You need write access.
 2. Select the job that failed. It opens with the step that failed.
 3. Select a line number to link to the line.
 
-Bars show when each job and step waited and ran. While a run goes on, the
-page follows by itself, and it estimates the time left from earlier runs.
+Each job has a bar: thin while it waited for a runner, full while it ran,
+and pale for how long it may still run, estimated from earlier runs. Point
+at a bar or tap it to see the times. While a run goes on, the page follows
+by itself.
 
 **Plain text** gives you the log as a file. Agents and scripts ask
 `GET …/commits/<commit>/failed-jobs`: it answers with the failed jobs of a

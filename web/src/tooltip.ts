@@ -103,5 +103,11 @@ export function installTooltips(): void {
     },
     { passive: true, capture: true },
   );
-  document.addEventListener("htmx:before:swap", hide);
+  // A part of the page that updates itself keeps the tooltip, with the
+  // newest words. What it belonged to can also be gone.
+  document.addEventListener("htmx:after:swap", () => {
+    if (!owner) return;
+    if (owner.isConnected && owner.dataset.tip) show(owner);
+    else hide();
+  });
 }

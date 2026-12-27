@@ -399,6 +399,8 @@ pub(super) struct LaneBar {
     pub lane: usize,
     pub x: f64,
     pub width: f64,
+    /// Which job it is, how it ended, and how long it took.
+    pub words: String,
 }
 
 impl TimeLine {
@@ -423,8 +425,15 @@ impl TimeLine {
             let (x, to) = (part_of(whole, job.started_at), part_of(whole, end));
             // What was short is still seen.
             let width = (to - x).max(0.3);
+            let state = state_view(&job.state);
+            let took = in_words(end - job.started_at);
+            let words = format!("{}, {took}", state.word);
             bars.push(LaneBar {
-                tone: state_view(&job.state).tone,
+                words: match &job.known {
+                    Some(known) => format!("{}: {words}", known.name),
+                    None => words,
+                },
+                tone: state.tone,
                 lane,
                 x: x.min(100.0 - width),
                 width,
@@ -600,6 +609,7 @@ mod tests {
         ];
         assert_eq!(bars, expected);
         assert_eq!(line.bars[3].tone, "waiting");
+        assert_eq!(line.bars[2].words, "Failed, 0 s");
     }
 
     #[test]

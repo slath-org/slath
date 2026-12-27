@@ -102,7 +102,7 @@ pub(super) fn in_words(time: time::Duration) -> String {
 }
 
 /// When something ran, as a bar on the time of the whole; in percent.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Bar {
     pub tone: &'static str,
     /// Where it began to wait, if it did.
@@ -111,6 +111,8 @@ pub(super) struct Bar {
     pub width: f64,
     /// How far it may still go on from there; 0 if that isn't known.
     pub left: f64,
+    /// What it shows, in words.
+    pub words: String,
 }
 
 impl Bar {
@@ -135,11 +137,55 @@ pub(super) fn part_of((start, end): (OffsetDateTime, OffsetDateTime), at: Offset
     (part.clamp(0.0, 100.0) * 100.0).round() / 100.0
 }
 
+/// Which parts the bars of a run have, for the key above them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BarKey {
+    has_waited: bool,
+    has_run: bool,
+    has_left: bool,
+}
+
+impl BarKey {
+    /// `None` without bars.
+    fn of(jobs: &[JobRow]) -> Option<Self> {
+        let bars = || jobs.iter().filter_map(|job| job.bar.as_ref());
+        bars().next()?;
+        Some(Self {
+            has_waited: bars().any(|bar| bar.wait < bar.start),
+            has_run: bars().any(|bar| bar.width > 0.0),
+            has_left: bars().any(|bar| bar.left > 0.0),
+        })
+    }
+}
+
+/// How long a job waited for a runner and ran, with what may be left.
+fn job_words(
+    (queued, started, ended): (
+        OffsetDateTime,
+        Option<OffsetDateTime>,
+        Option<OffsetDateTime>,
+    ),
+    left: &str,
+    now: OffsetDateTime,
+) -> String {
+    let waited = in_words(started.or(ended).unwrap_or(now) - queued);
+    let ran = duration(started, ended.unwrap_or(now));
+    match (started, ended) {
+        (None, None) => format!("Has waited {waited} for a runner"),
+        (None, Some(_)) => format!("Waited {waited} for a runner, never ran"),
+        (Some(_), Some(_)) => format!("Waited {waited} for a runner, ran {ran}"),
+        (Some(_), None) if left.is_empty() => {
+            format!("Waited {waited} for a runner, running for {ran}")
+        }
+        (Some(_), None) => format!("Waited {waited} for a runner, running for {ran}, {left}"),
+    }
+}
+
 /// A bar for what waited from the first time on and ran between the others.
 pub(super) fn bar(
     whole: (OffsetDateTime, OffsetDateTime),
     (queued, started, ended): (OffsetDateTime, Option<OffsetDateTime>, OffsetDateTime),
-    tone: &'static str,
+    (tone, words): (&'static str, String),
 ) -> Bar {
     let at = |time| part_of(whole, time);
     let end = at(ended);
@@ -156,6 +202,7 @@ pub(super) fn bar(
         start: start.min(100.0 - width),
         width,
         left: 0.0,
+        words,
     }
 }
 
@@ -415,6 +462,7 @@ struct RunView {
     can_delete: bool,
     graph: Option<Graph>,
     jobs: Vec<JobRow>,
+    key: Option<BarKey>,
     is_over: bool,
     error: Option<String>,
     /// Someone asked it to stop, and it hasn't yet.
@@ -480,14 +528,17 @@ fn job_rows(
             let state = state_view(&task.state);
             let end = task.finished_at.unwrap_or(now);
             let expected = times.of_job(&task, now);
+            let left = expected.map(ci_left::of_job).unwrap_or_default();
             let is_new = task.run_attempt == run.attempt;
-            let bar = bar(whole, (task.queued_at, task.started_at, end), state.tone);
+            let moments = (task.queued_at, task.started_at, task.finished_at);
+            let seen = (state.tone, job_words(moments, &left, now));
+            let bar = bar(whole, (task.queued_at, task.started_at, end), seen);
             rows.push(JobRow {
                 id: (number == 0).then(|| format!("job-{}", job.key)),
                 href: Some(links.job(&task_id(&task))),
                 state,
                 took: Took::new((task.started_at, task.finished_at), now),
-                left: expected.map(ci_left::of_job).unwrap_or_default(),
+                left,
                 bar: is_new.then(|| match expected {
                     Some(job) => bar.until(whole, until(job.left)),
                     None => bar,
@@ -561,13 +612,16 @@ fn run_view(
     let mut tasks = jobs.iter().flat_map(|(_, tasks)| tasks);
     let has_waiting = tasks.any(|task| task.state == "queued");
     let artifacts = artifacts.into_iter();
+    let graph = graph(&jobs, &links);
+    let jobs = job_rows(jobs, (&run, &times, left), (&links, begun, now));
     RunView {
         artifacts: artifacts
             .map(|kept| ArtifactRow::new(kept, &links))
             .collect(),
         can_delete: a.can(subject, Action::CiCancel),
-        graph: graph(&jobs, &links),
-        jobs: job_rows(jobs, (&run, &times, left), (&links, begun, now)),
+        graph,
+        key: BarKey::of(&jobs),
+        jobs,
         left: left.map(ci_left::of_run).unwrap_or_default(),
         is_over,
         error: run.error.clone(),
@@ -731,7 +785,8 @@ mod tests {
         let at = |second: i64| datetime!(2026-12-26 10:00 UTC) + time::Duration::seconds(second);
         let whole = (at(0), at(100));
         let seen = |queued, started: Option<i64>, ended| {
-            let bar = bar(whole, (at(queued), started.map(at), at(ended)), "done");
+            let seen = ("done", String::new());
+            let bar = bar(whole, (at(queued), started.map(at), at(ended)), seen);
             (bar.wait, bar.start, bar.width)
         };
         assert_eq!(seen(10, Some(20), 50), (10.0, 20.0, 30.0));
@@ -742,7 +797,8 @@ mod tests {
         assert_eq!(seen(0, Some(100), 100), (0.0, 99.5, 0.5));
         // What's left goes on where it is now, and not past the whole.
         let left = |to| {
-            let now = bar(whole, (at(0), Some(at(10)), at(40)), "waiting");
+            let seen = ("waiting", String::new());
+            let now = bar(whole, (at(0), Some(at(10)), at(40)), seen);
             now.until(whole, at(to)).left
         };
         assert_eq!(
@@ -750,8 +806,32 @@ mod tests {
             [35.0, 0.0, 0.0, 60.0]
         );
         // A whole without a length doesn't divide by zero.
-        let none = bar((at(0), at(0)), (at(0), Some(at(0)), at(0)), "done");
+        let seen = ("done", String::new());
+        let none = bar((at(0), at(0)), (at(0), Some(at(0)), at(0)), seen);
         assert!(none.start.is_finite() && none.width.is_finite());
+    }
+
+    #[test]
+    fn a_bar_says_what_it_shows() {
+        let at = |second: i64| datetime!(2026-12-26 10:00 UTC) + time::Duration::seconds(second);
+        let seen = |started: Option<i64>, ended: Option<i64>, left| {
+            job_words((at(0), started.map(at), ended.map(at)), left, at(100))
+        };
+        assert_eq!(seen(None, None, ""), "Has waited 1 min 40 s for a runner");
+        assert_eq!(
+            seen(None, Some(9), ""),
+            "Waited 9 s for a runner, never ran"
+        );
+        assert_eq!(
+            seen(Some(5), Some(20), ""),
+            "Waited 5 s for a runner, ran 15 s"
+        );
+        let running = "Waited 1 min 0 s for a runner, running for 40 s";
+        assert_eq!(seen(Some(60), None, ""), running);
+        assert_eq!(
+            seen(Some(60), None, "about 20 s left"),
+            format!("{running}, about 20 s left")
+        );
     }
 
     #[test]

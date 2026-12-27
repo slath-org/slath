@@ -24,7 +24,7 @@
 {%- if let Some(line) = v.page.line.as_ref() %}
 <div class="stack-groups">
 <div class="lanes" aria-hidden="true">
-  <svg viewBox="0 0 100 {{ line.lanes }}" height="{{ line.lanes * 10 }}" preserveAspectRatio="none" focusable="false">{% for b in line.bars %}<rect class="tone-{{ b.tone }}" x="{{ b.x }}" y="{{ b.lane }}.1" width="{{ b.width }}" height="0.8"></rect>{% endfor %}</svg>
+  <svg viewBox="0 0 100 {{ line.lanes }}" height="{{ line.lanes * 10 }}" preserveAspectRatio="none" focusable="false">{% for b in line.bars %}<rect class="tone-{{ b.tone }}" x="{{ b.x }}" y="{{ b.lane }}.1" width="{{ b.width }}" height="0.8" data-tip="{{ b.words }}"></rect>{% endfor %}</svg>
   <p><span>{{ line.from }}</span><span>Now</span></p>
 </div>
 <ul class="item-list">

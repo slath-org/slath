@@ -92,13 +92,45 @@
   display: block;
   font-size: var(--text-xs);
 }
+/* As high as its row, so that its words are easy to reach. */
 .run-bar {
   grid-column: 3;
+  align-self: stretch;
+  display: grid;
+  align-content: center;
+  cursor: help;
+}
+.run-bar > svg {
   display: block;
   inline-size: 100%;
   block-size: var(--space-2);
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
+}
+/* Above the bars, at the same edge. */
+.run-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.run-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.run-key svg {
+  flex: none;
+  fill: var(--text-secondary);
+}
+.run-key .is-waited {
+  fill: var(--control-border);
+}
+.run-key .is-left {
+  fill-opacity: 0.3;
 }
 /* Runs instead of jobs: rows as those of an item list, which can follow. */
 .run-list {
@@ -233,6 +265,9 @@
   display: block;
   inline-size: 100%;
   background: var(--surface-subtle);
+}
+.lanes rect {
+  cursor: help;
 }
 .lanes .tone-done {
   fill: var(--success);
@@ -446,8 +481,10 @@
   .run-steps .run-bar {
     grid-column: 2 / -1;
     grid-row: 2;
+    padding-block-end: var(--space-2);
+  }
+  .run-steps .run-bar > svg {
     block-size: var(--space-1);
-    margin-block-end: var(--space-2);
   }
 }
 @container page (max-width: 40rem) {
@@ -464,7 +501,10 @@
     grid-row: 2;
   }
   .run-bar {
-    margin-block-end: var(--space-2);
+    padding-block-end: var(--space-2);
+  }
+  .run-key {
+    justify-content: start;
   }
 }
 

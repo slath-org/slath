@@ -220,6 +220,28 @@ test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {
   await expect(page.locator(".run-left")).toHaveCount(0);
 });
 
+test("conf_ci_23_a_bar_says_what_it_shows", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto(RUNNING);
+  await expect(page.locator(".run-key")).toHaveText("Waited for a runnerRanMay still run");
+  const bar = page.locator(".run-row").filter({ hasText: "test (stable)" }).locator(".run-bar");
+  const words = /^Waited .+ for a runner, running for .+, about \d min left$/;
+  await tapOrClick(page, bar);
+  const tip = page.locator("#slath-tooltip");
+  await expect(tip).toHaveText(words);
+  await expect(tip).toBeInViewport();
+  // It stays when the page brings itself up to date, with the newest times.
+  const first = await tip.textContent();
+  await updates(page, RUNNING);
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(words);
+  await expect(tip).not.toHaveText(first!);
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await updates(page, RUNNING);
+  await expect(tip).toBeHidden();
+});
+
 test("conf_ci_23_a_line_of_the_diagram_looks_the_same_all_along", async ({ page }) => {
   await page.goto("/-/design/ci");
   const graph = page.getByRole("group", { name: "Example of the order of jobs" });

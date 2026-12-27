@@ -3,6 +3,7 @@
 {%- import "components/disclosure.html" as d -%}
 {%- import "components/messages.html" as msg -%}
 {%- import "components/people.html" as p -%}
+{%- import "components/runs.html" as r -%}
 {#- A run's state, the order of its jobs as a diagram, and the jobs, each
     with a bar for when it waited and ran. While the run goes on, this part
     asks for itself again. -#}
@@ -55,6 +56,9 @@
 <h2 id="jobs-title">{{ run.jobs.len() }} job{% if run.jobs.len() != 1 %}s{% endif %}</h2>
 {%- if let Some(graph) = run.graph %}
 {% include "repo/run_graph.html" %}
+{%- endif %}
+{%- if let Some(k) = run.key %}
+{% call r::bar_key(k.has_waited, k.has_run, k.has_left) %}{% endcall %}
 {%- endif %}
 <ul class="run-rows">
 {%- for j in run.jobs %}
