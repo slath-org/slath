@@ -17,6 +17,7 @@ mod fix;
 pub mod image;
 pub mod job;
 pub mod matrix;
+pub mod outline;
 pub mod pattern;
 pub mod plan;
 mod problem;
