@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hours_ago, count(*) AS \"jobs!\",\n             percentile_disc(0.5) WITHIN GROUP (ORDER BY waited) AS typical,\n             max(waited) AS longest\n         FROM (\n             SELECT floor(extract(epoch FROM now() - started_at) / 3600)::int4 AS hours_ago,\n                 greatest(extract(epoch FROM started_at - queued_at), 0)::float8 AS waited\n             FROM ci_jobs\n             WHERE started_at > now() - interval '24 hours' AND started_at <= now()\n               AND ($1::uuid IS NULL OR repo_id = $1)\n               AND ($2::uuid IS NULL OR repo_id IN (\n                   SELECT r.id FROM repositories r\n                   JOIN organizations o ON o.namespace_id = r.namespace_id WHERE o.id = $2))\n         ) started\n         GROUP BY GROUPING SETS ((), (hours_ago)) ORDER BY hours_ago NULLS FIRST",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hours_ago",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "jobs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "typical",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "longest",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4794f0abc45fbf0c2493958d8a7508f216846500c5fb8704879c27309b074bde"
+}

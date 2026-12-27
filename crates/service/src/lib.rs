@@ -110,6 +110,7 @@ pub mod registration;
 pub mod repos;
 mod review_requirements;
 pub mod runner_about;
+pub mod runner_health;
 pub mod runners;
 pub mod saved_views;
 pub mod scope_tree;

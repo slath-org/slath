@@ -68,7 +68,11 @@ impl Services {
         Ok(Registration { token, expires_at })
     }
 
-    async fn managed_runners(&self, subject: &Subject, of: RunnerScope<'_>) -> Result<Scope> {
+    pub(crate) async fn managed_runners(
+        &self,
+        subject: &Subject,
+        of: RunnerScope<'_>,
+    ) -> Result<Scope> {
         let scope = match of {
             RunnerScope::Repo(ns, repo) => {
                 let action = Action::RepoSettings;

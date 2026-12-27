@@ -19,7 +19,7 @@ pub enum Scope {
 
 impl Scope {
     /// Its columns: repository and organization.
-    fn ids(self) -> (Option<Uuid>, Option<Uuid>) {
+    pub(crate) fn ids(self) -> (Option<Uuid>, Option<Uuid>) {
         match self {
             Self::Instance => (None, None),
             Self::Org(id) => (None, Some(*id.as_uuid())),
