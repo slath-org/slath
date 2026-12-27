@@ -7,6 +7,8 @@
 #[expect(dead_code, reason = "the command comes in a later commit")]
 mod prepare;
 #[expect(dead_code, reason = "the command comes in a later commit")]
+mod show;
+#[expect(dead_code, reason = "the command comes in a later commit")]
 mod space;
 
 use std::path::PathBuf;
