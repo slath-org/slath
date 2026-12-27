@@ -132,6 +132,8 @@ fn conf_agent_13_writers_delegate_issues_to_bots_with_write_access() {
     assert_eq!(o["scope"], json!(["src/parser/**"]));
     assert_eq!(o["max_revisions"], 20);
     assert_eq!(o["max_open_mrs"], 1);
+    assert_eq!(o["max_ci_minutes"], 500);
+    assert_eq!(o["used_ci_minutes"], 0);
     assert_eq!(o["required_checks"], json!(["ci/test"]));
     assert_eq!(o["reviewers"], json!(["carol"]));
     assert_eq!(o["state"], "open");
@@ -200,6 +202,8 @@ fn conf_agent_13_orders_are_checked_before_they_are_stored() {
         (json!({"max_revisions": 0}), "/max_revisions"),
         (json!({"max_revisions": 201}), "/max_revisions"),
         (json!({"max_open_mrs": 11}), "/max_open_mrs"),
+        (json!({"max_ci_minutes": 0}), "/max_ci_minutes"),
+        (json!({"max_ci_minutes": 10_001}), "/max_ci_minutes"),
         (json!({"expires_in_days": 31}), "/expires_in_days"),
         (json!({"scope": ["/abs"]}), "/scope"),
         (json!({"reviewers": ["dave"]}), "/reviewers"),

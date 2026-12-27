@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             SELECT id FROM workflow_runs\n             WHERE finished_at < now() - make_interval(days => $1)\n                OR (finished_at IS NULL AND state = 'awaiting_approval'\n                    AND COALESCE(attempt_at, created_at) < now() - make_interval(days => $1))\n             LIMIT $2 FOR UPDATE SKIP LOCKED\n         ), kept AS (\n             UPDATE work_orders o SET past_ci_seconds = past_ci_seconds + used.seconds\n             FROM (\n                 SELECT work_order_id,\n                     ceil(extract(epoch FROM sum(finished_at - started_at)))::bigint AS seconds\n                 FROM ci_jobs WHERE run_id IN (SELECT id FROM old) AND work_order_id IS NOT NULL\n                     AND started_at IS NOT NULL AND finished_at IS NOT NULL\n                 GROUP BY work_order_id\n             ) used WHERE o.id = used.work_order_id\n         )\n         DELETE FROM workflow_runs WHERE id IN (SELECT id FROM old) RETURNING repo_id, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ad4734f4fe7e2fdc18e2c8b58490feabf8fff962a44a7d7425c1229955161662"
+}

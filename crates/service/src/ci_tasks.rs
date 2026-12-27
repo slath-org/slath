@@ -118,11 +118,16 @@ impl Services {
             let Some(next) = db::next_job(&self.pool, runner.id, most).await? else {
                 return Ok(None);
             };
+            if next.is_over_budget {
+                self.stop_over_budget().await?;
+                continue;
+            }
             // This takes more connections, so not while others wait for the
             // lock with theirs.
             let is_allowed = |allowed: &[(RunId, bool)], next: NextJob| {
-                !(next.is_trusted || next.is_isolated)
-                    || allowed.contains(&(next.run_id, next.is_trusted))
+                let needs_no_look = !(next.is_trusted || next.is_isolated);
+                let is_known = needs_no_look || allowed.contains(&(next.run_id, next.is_trusted));
+                is_known && !next.is_over_budget
             };
             if !is_allowed(&allowed, next) {
                 let may_run = match self.standing_now(next.run_id).await? {
@@ -146,6 +151,28 @@ impl Services {
                 Some(_) => tx.rollback().await.map_err(ServiceError::internal)?,
             }
         }
+    }
+
+    /// Stops the jobs of work orders that have used up their time for CI, and
+    /// says so on each run. The order goes on, and whoever wants to know what
+    /// its checks say starts a run again: that doesn't count. Run
+    /// periodically, since nothing else ends what runners already have.
+    pub async fn stop_over_budget(&self) -> Result<()> {
+        for over in db::over_budget(&self.pool).await? {
+            let why = format!(
+                "Work order {} has used its {} minutes of CI.",
+                crate::work_orders::branch_prefix(over.order_number).trim_end_matches('/'),
+                over.max_minutes
+            );
+            let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+            slath_db::ci_runs::lock(&mut tx, over.run).await?;
+            db::stop_for_budget(&mut *tx, over.run, over.order, &why).await?;
+            let run = format!("/runs/{}", over.run_number);
+            slath_db::work_orders::note_stopped_run(&mut *tx, over.order, &run).await?;
+            continue_later(&mut tx, over.run).await?;
+            tx.commit().await.map_err(ServiceError::internal)?;
+        }
+        Ok(())
     }
 
     /// Ends the jobs of a run that wait for a runner, since it isn't trusted

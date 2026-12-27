@@ -556,6 +556,8 @@ pub struct Limits {
     pub review_reminders_per_sweep: usize,
     /// Most revisions a work order may make, over all its merge requests.
     pub work_order_max_revisions: u32,
+    /// Most minutes CI may work for a work order, over all its jobs.
+    pub work_order_max_ci_minutes: u32,
     /// Longest a work order may run, in days.
     pub work_order_max_days: u32,
     /// How long a work order's task token lasts before it's claimed again.
@@ -659,6 +661,7 @@ impl Default for Limits {
             scope_tree_max_paths: 10_000,
             review_reminders_per_sweep: 1000,
             work_order_max_revisions: 200,
+            work_order_max_ci_minutes: 10_000,
             work_order_max_days: 30,
             task_token_minutes: 60,
             secret_scan_file_max_bytes: Bytes(8 * MIB),

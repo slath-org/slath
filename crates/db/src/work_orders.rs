@@ -27,6 +27,7 @@ pub struct WorkOrder {
     pub scope: Vec<String>,
     pub max_revisions: i32,
     pub max_open_mrs: i32,
+    pub max_ci_minutes: i32,
     pub expires_at: OffsetDateTime,
     pub required_checks: Vec<String>,
     pub reviewer_ids: Vec<uuid::Uuid>,
@@ -61,6 +62,7 @@ pub struct NewWorkOrder<'a> {
     pub scope: &'a [String],
     pub max_revisions: i32,
     pub max_open_mrs: i32,
+    pub max_ci_minutes: i32,
     pub expires_at: OffsetDateTime,
     pub required_checks: &'a [String],
     pub reviewer_ids: &'a [uuid::Uuid],
@@ -101,6 +103,7 @@ macro_rules! order {
             scope: r.scope,
             max_revisions: r.max_revisions,
             max_open_mrs: r.max_open_mrs,
+            max_ci_minutes: r.max_ci_minutes,
             expires_at: r.expires_at,
             required_checks: r.required_checks,
             reviewer_ids: r.reviewer_ids,
@@ -134,9 +137,9 @@ pub async fn insert(
     let r = sqlx::query!(
         "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,
              creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,
-             required_checks, reviewer_ids, content_trust, plan)
+             required_checks, reviewer_ids, content_trust, plan, max_ci_minutes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-             $19)
+             $19, $20)
          RETURNING *",
         uuid::Uuid::now_v7(),
         o.repo_id.as_uuid(),
@@ -156,7 +159,8 @@ pub async fn insert(
         o.required_checks,
         o.reviewer_ids,
         o.content_trust,
-        o.plan
+        o.plan,
+        o.max_ci_minutes
     )
     .fetch_one(&mut *tx)
     .await;
@@ -338,6 +342,35 @@ pub async fn insert_event(
     .execute(exec)
     .await?;
     Ok(())
+}
+
+/// Records that the time for CI is used up, once for each run it stops.
+pub async fn note_stopped_run(
+    exec: impl PgExecutor<'_>,
+    order: uuid::Uuid,
+    run: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO work_order_events (id, order_id, action, decision, policy, target)
+         SELECT $1, $2, 'ci.run', 'denied', 'order.budget.ci_minutes', $3
+         WHERE NOT EXISTS (SELECT 1 FROM work_order_events
+             WHERE order_id = $2 AND action = 'ci.run' AND target = $3)",
+        uuid::Uuid::now_v7(),
+        order,
+        run
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// How many seconds CI has worked for an order.
+pub async fn ci_seconds(exec: impl PgExecutor<'_>, order: uuid::Uuid) -> Result<i64, DbError> {
+    let seconds = sqlx::query_scalar!(
+        r#"SELECT seconds AS "seconds!" FROM work_order_ci WHERE id = $1"#,
+        order
+    );
+    Ok(seconds.fetch_optional(exec).await?.unwrap_or(0))
 }
 
 /// An order's events, oldest first.

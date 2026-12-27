@@ -288,6 +288,28 @@
             "name": "end_cause"
           }
         }
+      },
+      {
+        "ordinal": 26,
+        "name": "max_ci_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "max_ci_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "past_ci_seconds",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "past_ci_seconds"
+          }
+        }
       }
     ],
     "parameters": {
@@ -324,7 +346,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false,
+      false
     ]
   },
   "hash": "b411d1e1388d6ca5c33815906349ecab3b1655f2638971005ac2e7a0d6282ab3"

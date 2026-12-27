@@ -62,6 +62,11 @@ pub struct OrderBody {
     pub sparse_checkout: Option<SparseCheckoutBody>,
     pub max_revisions: i32,
     pub max_open_mrs: i32,
+    /// How long CI may work for it, over all jobs that its bot started on
+    /// its branches. What people start doesn't count.
+    pub max_ci_minutes: i32,
+    /// How long it has, rounded up.
+    pub used_ci_minutes: i64,
     pub expires_at: String,
     /// Status contexts added to its merge requests' required checks.
     pub required_checks: Vec<String>,
@@ -137,6 +142,8 @@ impl From<OrderView> for OrderBody {
             }),
             max_revisions: o.max_revisions,
             max_open_mrs: o.max_open_mrs,
+            max_ci_minutes: o.max_ci_minutes,
+            used_ci_minutes: v.used_ci_minutes,
             expires_at: ts(o.expires_at),
             required_checks: o.required_checks,
             reviewers: v.reviewers,
@@ -172,6 +179,8 @@ pub struct NewOrderBody {
     pub max_revisions: Option<i32>,
     /// Default 1.
     pub max_open_mrs: Option<i32>,
+    /// Default 500.
+    pub max_ci_minutes: Option<i32>,
     /// Default 7.
     pub expires_in_days: Option<i64>,
     #[serde(default)]

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,\n             creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,\n             required_checks, reviewer_ids, content_trust, plan)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,\n             $19)\n         RETURNING *",
+  "query": "INSERT INTO work_orders (id, repo_id, number, target_kind, issue_id, mr_id, bot_id,\n             creator_id, origin, goal, instructions, scope, max_revisions, max_open_mrs, expires_at,\n             required_checks, reviewer_ids, content_trust, plan, max_ci_minutes)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,\n             $19, $20)\n         RETURNING *",
   "describe": {
     "columns": [
       {
@@ -288,6 +288,28 @@
             "name": "end_cause"
           }
         }
+      },
+      {
+        "ordinal": 26,
+        "name": "max_ci_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "max_ci_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "past_ci_seconds",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "work_orders",
+            "name": "past_ci_seconds"
+          }
+        }
       }
     ],
     "parameters": {
@@ -310,7 +332,8 @@
         "TextArray",
         "UuidArray",
         "Text",
-        "Text"
+        "Text",
+        "Int4"
       ]
     },
     "nullable": [
@@ -339,8 +362,10 @@
       false,
       false,
       false,
-      true
+      true,
+      false,
+      false
     ]
   },
-  "hash": "af81b90f0e6b6791fb6d487d9dcdc383e68b81505e55e0b0e71632a7b57dc3b9"
+  "hash": "62bf0cd21c4cd42c273ca833ec7c44e11e092f5a6bdd527581ac2109012fd920"
 }

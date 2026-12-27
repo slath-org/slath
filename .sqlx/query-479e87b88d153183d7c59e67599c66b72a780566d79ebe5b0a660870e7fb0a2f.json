@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH open AS (\n             SELECT DISTINCT work_order_id, run_id FROM ci_jobs\n             WHERE work_order_id IS NOT NULL AND finished_at IS NULL\n               AND cancel_requested_at IS NULL\n         ), used_up AS (\n             SELECT c.id, c.number, c.max_ci_minutes FROM work_order_ci c\n             WHERE c.id IN (SELECT work_order_id FROM open) AND c.is_used_up\n         )\n         SELECT r.id AS \"run!\", r.number AS \"run_number!\", o.id AS \"order!\",\n             o.number AS \"order_number!\", o.max_ci_minutes AS \"max_minutes!\"\n         FROM open JOIN used_up o ON o.id = open.work_order_id\n         JOIN workflow_runs r ON r.id = open.run_id LIMIT 200",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "run_number!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "order!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "work_order_ci",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "order_number!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_order_ci",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "max_minutes!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "work_order_ci",
+            "name": "max_ci_minutes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "479e87b88d153183d7c59e67599c66b72a780566d79ebe5b0a660870e7fb0a2f"
+}

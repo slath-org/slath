@@ -339,8 +339,9 @@ struct OrderPage {
     reviewers: Vec<String>,
     /// Whose text the task token reads, as the form says it.
     reads: &'static str,
-    /// Used and allowed: revisions, open merge requests.
+    /// Used and allowed: revisions, minutes of CI, open merge requests.
     revisions: (i64, i32),
+    ci_minutes: (i64, i32),
     open_mrs: (usize, i32),
     ends: Time,
     /// When it ended, by whom, and why when no person stopped it.
@@ -474,6 +475,7 @@ async fn order_page(
             .find(|c| c.0 == o.content_trust)
             .map_or("Writers", |c| c.1),
         revisions: (revisions, o.max_revisions),
+        ci_minutes: (v.used_ci_minutes, o.max_ci_minutes),
         open_mrs: (
             mrs.iter().filter(|m| m.state == "open").count(),
             o.max_open_mrs,
@@ -670,6 +672,8 @@ struct DelegateForm {
     #[serde(default)]
     max_open_mrs: String,
     #[serde(default)]
+    max_ci_minutes: String,
+    #[serde(default)]
     expires_in_days: String,
     /// One status context per line.
     #[serde(default)]
@@ -724,6 +728,7 @@ const LIMIT_FIELDS: &[&str] = &[
     "plan",
     "scope",
     "max_revisions",
+    "max_ci_minutes",
     "max_open_mrs",
     "expires_in_days",
     "required_checks",
@@ -932,6 +937,7 @@ async fn delegate(
         instructions: Some(f.instructions.clone()),
         scope: lines(&f.scope),
         max_revisions: number("max_revisions", &f.max_revisions, &mut errors),
+        max_ci_minutes: number("max_ci_minutes", &f.max_ci_minutes, &mut errors),
         max_open_mrs: number("max_open_mrs", &f.max_open_mrs, &mut errors),
         expires_in_days: number("expires_in_days", &f.expires_in_days, &mut errors),
         required_checks: lines(&f.required_checks),

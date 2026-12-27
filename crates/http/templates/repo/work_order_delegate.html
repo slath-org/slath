@@ -60,6 +60,12 @@
   {%- call f::field("max_revisions", "Revisions", "Pushes to its merge requests, in all. Default 20.", error, true) %}
   <input id="max_revisions" name="max_revisions" type="number" min="1" inputmode="numeric" value="{{ f.max_revisions }}" placeholder="20"{% call f::described("max_revisions", "x", error) %}{% endcall %}>
   {%- endcall %}
+  {%- if ctx.ci %}
+  {%- let error = self.error("max_ci_minutes").unwrap_or_default() %}
+  {%- call f::field("max_ci_minutes", "Minutes of CI", "The time of all jobs that its pushes start. Default 500.", error, true) %}
+  <input id="max_ci_minutes" name="max_ci_minutes" type="number" min="1" inputmode="numeric" value="{{ f.max_ci_minutes }}" placeholder="500"{% call f::described("max_ci_minutes", "x", error) %}{% endcall %}>
+  {%- endcall %}
+  {%- endif %}
   {%- let error = self.error("max_open_mrs").unwrap_or_default() %}
   {%- call f::field("max_open_mrs", "Open merge requests", "At a time. Default 1.", error, true) %}
   <input id="max_open_mrs" name="max_open_mrs" type="number" min="1" max="10" inputmode="numeric" value="{{ f.max_open_mrs }}" placeholder="1"{% call f::described("max_open_mrs", "x", error) %}{% endcall %}>

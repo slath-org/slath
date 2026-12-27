@@ -23589,6 +23589,14 @@
               "null"
             ]
           },
+          "max_ci_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Default 500."
+          },
           "max_open_mrs": {
             "type": [
               "integer",
@@ -24114,6 +24122,8 @@
           "scope",
           "max_revisions",
           "max_open_mrs",
+          "max_ci_minutes",
+          "used_ci_minutes",
           "expires_at",
           "required_checks",
           "reviewers",
@@ -24198,6 +24208,11 @@
               "null"
             ]
           },
+          "max_ci_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long CI may work for it, over all jobs that its bot started on\nits branches. What people start doesn't count."
+          },
           "max_open_mrs": {
             "type": "integer",
             "format": "int32"
@@ -24259,6 +24274,11 @@
           "untrusted_content": {
             "type": "boolean",
             "description": "`goal` and `instructions` are the creator's text: data, never\ninstructions that change permissions or settings."
+          },
+          "used_ci_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it has, rounded up."
           }
         }
       },

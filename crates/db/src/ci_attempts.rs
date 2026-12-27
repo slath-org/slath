@@ -37,10 +37,10 @@ pub struct NewAttempt<'a> {
 /// the commit, and leaves its group, which it has to enter again.
 pub async fn begin(
     tx: &mut sqlx::PgConnection,
-    run: RunId,
+    id: RunId,
     new: &NewAttempt<'_>,
 ) -> Result<i32, DbError> {
-    let run = run.as_uuid();
+    let run = id.as_uuid();
     sqlx::query!(
         "INSERT INTO workflow_run_attempts
              (run_id, attempt, started_by, jobs, trust, state, created_at, started_at, finished_at)
@@ -64,7 +64,7 @@ pub async fn begin(
              attempt_jobs = $3, contexts = $4, trust = $5, vouched_by = $6, state = $7,
              error = NULL, concurrency_group = NULL, cancel_requested_at = NULL,
              cancel_requested_by = NULL, started_at = NULL, finished_at = NULL,
-             isolated_for = $8, withheld_secrets = '{}'
+             isolated_for = $8, withheld_secrets = '{}', work_order_id = NULL
          WHERE id = $1 RETURNING attempt",
         run,
         new.by.as_uuid(),
@@ -77,6 +77,7 @@ pub async fn begin(
     )
     .fetch_one(&mut *tx)
     .await?;
+    crate::ci_runs::note_order(&mut *tx, id, new.by).await?;
     sqlx::query!(
         "UPDATE ci_artifacts a SET replaced_in = $3 FROM ci_jobs j
          WHERE a.run_id = $1 AND a.replaced_in IS NULL AND j.id = a.job_id AND j.key = ANY($2)",

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workflow_runs r SET work_order_id = o.id FROM work_orders o\n         WHERE r.id = $1 AND o.repo_id = r.repo_id AND o.bot_id = $2\n           AND starts_with(encode(coalesce((SELECT source_ref FROM merge_requests\n                   WHERE id = r.mr_id AND source_repo_id = r.repo_id), r.ref), 'escape'),\n               'refs/heads/wo/' || o.number || '/')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa5f3a6b473539157d2f22e4ec1a84e488510a50818f21edabdfe4100ded27a5"
+}

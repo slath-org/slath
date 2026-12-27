@@ -30,6 +30,7 @@ test("conf_agent_13_an_issue_is_delegated_to_a_bot_from_its_page", async ({ page
   await expect(page.getByLabel(/^Revisions/)).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel(/^Revisions/).fill("5");
+  await page.getByLabel(/^Minutes of CI/).fill("30");
   await page.getByLabel(/^Required checks/).fill("ci/test");
   await tapOrClick(page, page.getByRole("button", { name: "Delegate" }));
 
@@ -38,7 +39,8 @@ test("conf_agent_13_an_issue_is_delegated_to_a_bot_from_its_page", async ({ page
   await expect(page.locator(".page-head-meta .state-label")).toHaveText("Open");
   // The sentence after the state is one item, so no gap opens before its comma.
   await expect(page.locator(".page-head-meta > *")).toHaveCount(2);
-  await expect(page.getByText("0 of 5")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Revisions: 0 of 5" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Time for CI: 0 of 30 minutes" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Goal" })).toContainText(title);
   await expect(page.getByRole("region", { name: "Events" })).toContainText("work_order.create");
   await expectAccessible(page);

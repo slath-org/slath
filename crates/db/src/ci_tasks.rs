@@ -36,6 +36,8 @@ pub struct NextJob {
     pub is_trusted: bool,
     /// It has code of bots, which only gets runners for one job.
     pub is_isolated: bool,
+    /// The time that its work order has for CI is used up.
+    pub is_over_budget: bool,
 }
 
 /// The job that's next for a runner, if there is one. Repositories take
@@ -64,7 +66,9 @@ pub async fn next_job(
              ) following
          )
          SELECT first.id AS "id!", first.run_id AS "run_id!", first.is_trusted AS "is_trusted!",
-             first.is_isolated AS "is_isolated!"
+             first.is_isolated AS "is_isolated!",
+             coalesce((SELECT is_used_up FROM work_order_ci WHERE id = first.work_order_id), false)
+                 AS "is_over_budget!"
          FROM (
              SELECT q.repo_id, me.labels, me.external, me.is_ephemeral FROM me CROSS JOIN waiting q
              JOIN repositories r ON r.id = q.repo_id AND r.state = 'active'
@@ -82,7 +86,8 @@ pub async fn next_job(
              ORDER BY busy.jobs, oldest.queued_at, q.repo_id OFFSET 0
          ) turn
          CROSS JOIN LATERAL (
-             SELECT j.id, j.run_id, j.trust = 'trusted' AS is_trusted, j.is_isolated
+             SELECT j.id, j.run_id, j.trust = 'trusted' AS is_trusted, j.is_isolated,
+                 j.work_order_id
              FROM ci_jobs j
              WHERE j.repo_id = turn.repo_id AND j.state = 'queued'
                AND j.labels <@ turn.labels AND (j.trust = 'trusted' OR turn.external)
@@ -107,7 +112,70 @@ pub async fn next_job(
         run_id: RunId::from_uuid(row.run_id),
         is_trusted: row.is_trusted,
         is_isolated: row.is_isolated,
+        is_over_budget: row.is_over_budget,
     }))
+}
+
+/// A run with jobs that have to stop, since the time that a work order has
+/// for CI is used up.
+#[derive(Debug, Clone, Copy)]
+pub struct OverBudget {
+    pub run: RunId,
+    pub run_number: i32,
+    pub order: Uuid,
+    pub order_number: i32,
+    pub max_minutes: i32,
+}
+
+pub async fn over_budget(exec: impl PgExecutor<'_>) -> Result<Vec<OverBudget>, DbError> {
+    let runs = sqlx::query!(
+        r#"WITH open AS (
+             SELECT DISTINCT work_order_id, run_id FROM ci_jobs
+             WHERE work_order_id IS NOT NULL AND finished_at IS NULL
+               AND cancel_requested_at IS NULL
+         ), used_up AS (
+             SELECT c.id, c.number, c.max_ci_minutes FROM work_order_ci c
+             WHERE c.id IN (SELECT work_order_id FROM open) AND c.is_used_up
+         )
+         SELECT r.id AS "run!", r.number AS "run_number!", o.id AS "order!",
+             o.number AS "order_number!", o.max_ci_minutes AS "max_minutes!"
+         FROM open JOIN used_up o ON o.id = open.work_order_id
+         JOIN workflow_runs r ON r.id = open.run_id LIMIT 200"#
+    );
+    let runs = runs.fetch_all(exec).await?.into_iter();
+    Ok(runs
+        .map(|row| OverBudget {
+            run: RunId::from_uuid(row.run),
+            run_number: row.run_number,
+            order: row.order,
+            order_number: row.order_number,
+            max_minutes: row.max_minutes,
+        })
+        .collect())
+}
+
+/// Stops the jobs of a run that an order pays for, and says why: at once if
+/// no runner has them yet.
+pub async fn stop_for_budget(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    order: Uuid,
+    why: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE ci_jobs SET message = $3,
+             cancel_requested_at = CASE state WHEN 'running' THEN now() END,
+             finished_at = CASE state WHEN 'running' THEN NULL ELSE now() END,
+             state = CASE state WHEN 'running' THEN state ELSE 'error' END
+         WHERE run_id = $1 AND work_order_id = $2 AND finished_at IS NULL
+           AND cancel_requested_at IS NULL",
+        run.as_uuid(),
+        order,
+        why
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
 }
 
 /// The repository of a run that needed no approval, and those because of
@@ -327,7 +395,7 @@ pub async fn log_size(
 }
 
 /// Ends a job, and with it its token. A runner for a single job is gone
-/// then.
+/// then. Without a message, it keeps the one that says why it was stopped.
 pub async fn finish(
     tx: &mut sqlx::PgConnection,
     job: Uuid,
@@ -336,7 +404,8 @@ pub async fn finish(
     outputs: &Value,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE ci_jobs SET state = $2, message = $3, outputs = $4, token_hash = NULL,
+        "UPDATE ci_jobs SET state = $2, message = coalesce($3, message), outputs = $4,
+             token_hash = NULL,
              finished_at = now()
          WHERE id = $1",
         job,

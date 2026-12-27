@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs SET state = $2, message = coalesce($3, message), outputs = $4,\n             token_hash = NULL,\n             finished_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5da87cb76caf6506ac59148382ca699f3b472b89c22ef03afb276830e53ed32b"
+}

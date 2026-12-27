@@ -403,7 +403,12 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                     _ = silent.tick() => {
                         if svc.maintenance().is_on() {
                             reachable_since = tokio::time::Instant::now();
-                        } else if reachable_since.elapsed() > svc.config.ci.task_idle_timeout.get()
+                            continue;
+                        }
+                        if let Err(e) = svc.stop_over_budget().await {
+                            tracing::warn!(error = %e, "stopping CI of work orders failed");
+                        }
+                        if reachable_since.elapsed() > svc.config.ci.task_idle_timeout.get()
                             && let Err(e) = svc.lose_silent_runners().await
                         {
                             tracing::warn!(error = %e, "looking for silent CI runners failed");

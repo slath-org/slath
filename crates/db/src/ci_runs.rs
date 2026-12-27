@@ -189,7 +189,31 @@ pub async fn insert(
     )
     .execute(&mut *tx)
     .await?;
+    if let Some(actor) = run.actor_id {
+        note_order(tx, id, actor).await?;
+    }
     Ok(Some((id, created.number)))
+}
+
+/// Notes for which work order CI works in this attempt of a run: that of the
+/// bot who started it, if it's on a branch of the order.
+pub(crate) async fn note_order(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+    actor: UserId,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE workflow_runs r SET work_order_id = o.id FROM work_orders o
+         WHERE r.id = $1 AND o.repo_id = r.repo_id AND o.bot_id = $2
+           AND starts_with(encode(coalesce((SELECT source_ref FROM merge_requests
+                   WHERE id = r.mr_id AND source_repo_id = r.repo_id), r.ref), 'escape'),
+               'refs/heads/wo/' || o.number || '/')",
+        run.as_uuid(),
+        actor.as_uuid()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
 }
 
 /// What has to be known about a run before it can be locked.
@@ -311,7 +335,7 @@ pub async fn queue(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
              cancel_in_progress, token_scopes, step_names, state, run_attempt,
-             is_isolated)
+             is_isolated, work_order_id)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, j.position::int - 1,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
@@ -321,7 +345,7 @@ pub async fn queue(
              ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
              ARRAY(SELECT jsonb_array_elements_text(j.value->'step_names')),
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END,
-             r.attempt, r.isolated_for IS NOT NULL
+             r.attempt, r.isolated_for IS NOT NULL, r.work_order_id
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) WITH ORDINALITY AS j (value, position)
          WHERE r.id = $1",
@@ -711,13 +735,23 @@ pub async fn purge(
     limit: usize,
 ) -> Result<Vec<(RepoId, RunId)>, DbError> {
     let gone = sqlx::query!(
-        "DELETE FROM workflow_runs WHERE id IN (
+        "WITH old AS (
              SELECT id FROM workflow_runs
              WHERE finished_at < now() - make_interval(days => $1)
                 OR (finished_at IS NULL AND state = 'awaiting_approval'
                     AND COALESCE(attempt_at, created_at) < now() - make_interval(days => $1))
-             LIMIT $2 FOR UPDATE SKIP LOCKED)
-         RETURNING repo_id, id",
+             LIMIT $2 FOR UPDATE SKIP LOCKED
+         ), kept AS (
+             UPDATE work_orders o SET past_ci_seconds = past_ci_seconds + used.seconds
+             FROM (
+                 SELECT work_order_id,
+                     ceil(extract(epoch FROM sum(finished_at - started_at)))::bigint AS seconds
+                 FROM ci_jobs WHERE run_id IN (SELECT id FROM old) AND work_order_id IS NOT NULL
+                     AND started_at IS NOT NULL AND finished_at IS NOT NULL
+                 GROUP BY work_order_id
+             ) used WHERE o.id = used.work_order_id
+         )
+         DELETE FROM workflow_runs WHERE id IN (SELECT id FROM old) RETURNING repo_id, id",
         days,
         i64::try_from(limit).unwrap_or(i64::MAX)
     )

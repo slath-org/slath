@@ -23,7 +23,10 @@
 </header>
 <dl class="facts">
   <dt>Branches</dt><dd><code>{{ prefix }}…</code></dd>
-  <dt>Revisions</dt><dd>{{ revisions.0 }} of {{ revisions.1 }}</dd>
+  <dt>Revisions</dt><dd>{{ revisions.0 }} of {{ revisions.1 }}<progress class="milestone-progress" max="{{ revisions.1 }}" value="{{ revisions.0 }}" aria-label="Revisions: {{ revisions.0 }} of {{ revisions.1 }}"></progress></dd>
+  {%- if ctx.ci %}
+  <dt>Time for CI</dt><dd>{{ ci_minutes.0 }} of {{ ci_minutes.1 }} minutes<progress class="milestone-progress" max="{{ ci_minutes.1 }}" value="{{ ci_minutes.0 }}" aria-label="Time for CI: {{ ci_minutes.0 }} of {{ ci_minutes.1 }} minutes"></progress></dd>
+  {%- endif %}
   <dt>Open merge requests</dt><dd>{{ open_mrs.0 }} of {{ open_mrs.1 }}</dd>
   <dt>Reads text from</dt><dd>{{ reads }}</dd>
   {%- if let Some((at, by, cause)) = ended %}

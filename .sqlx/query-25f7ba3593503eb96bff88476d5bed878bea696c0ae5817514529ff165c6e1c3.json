@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO work_order_events (id, order_id, action, decision, policy, target)\n         SELECT $1, $2, 'ci.run', 'denied', 'order.budget.ci_minutes', $3\n         WHERE NOT EXISTS (SELECT 1 FROM work_order_events\n             WHERE order_id = $2 AND action = 'ci.run' AND target = $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "25f7ba3593503eb96bff88476d5bed878bea696c0ae5817514529ff165c6e1c3"
+}

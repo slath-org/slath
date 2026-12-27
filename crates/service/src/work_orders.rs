@@ -43,8 +43,9 @@ pub const CHECKS_MAX: usize = 20;
 pub const REVIEWERS_MAX: usize = 10;
 /// Most open merge requests one order may have.
 pub const OPEN_MRS_MAX: i32 = 10;
-/// Defaults: revisions, open merge requests, days to run.
+/// Defaults: revisions, minutes of CI, open merge requests, days to run.
 pub const DEFAULT_REVISIONS: i32 = 20;
+pub const DEFAULT_CI_MINUTES: i32 = 500;
 pub const DEFAULT_OPEN_MRS: i32 = 1;
 pub const DEFAULT_DAYS: i64 = 7;
 
@@ -71,6 +72,9 @@ pub struct NewOrder {
     pub max_revisions: Option<i32>,
     #[serde(default)]
     pub max_open_mrs: Option<i32>,
+    /// How long CI may work for it, over all jobs.
+    #[serde(default)]
+    pub max_ci_minutes: Option<i32>,
     /// Days until the order ends at the latest.
     #[serde(default)]
     pub expires_in_days: Option<i64>,
@@ -108,6 +112,8 @@ pub struct OrderView {
     /// Commands that check out only the order's scope (its approved
     /// plan's paths, else its own), when one narrows the checkout.
     pub sparse_checkout: Option<slath_core::work_scope::SparseCheckout>,
+    /// How long CI has worked for it, in minutes, rounded up.
+    pub used_ci_minutes: i64,
 }
 
 impl OrderView {
@@ -411,6 +417,15 @@ impl Services {
                 format!("Allow between 1 and {OPEN_MRS_MAX} open merge requests."),
             ));
         }
+        let max_ci_minutes = o.max_ci_minutes.unwrap_or(DEFAULT_CI_MINUTES);
+        let ci_max = i32::try_from(limits.work_order_max_ci_minutes).unwrap_or(i32::MAX);
+        if !(1..=ci_max).contains(&max_ci_minutes) {
+            errors.push(FieldError::new(
+                "/max_ci_minutes",
+                "invalid",
+                format!("Allow between 1 and {ci_max} minutes."),
+            ));
+        }
         let days = o.expires_in_days.unwrap_or(DEFAULT_DAYS);
         let max_days = i64::from(limits.work_order_max_days);
         if !(1..=max_days).contains(&days) {
@@ -510,6 +525,7 @@ impl Services {
                 scope: &scope,
                 max_revisions,
                 max_open_mrs,
+                max_ci_minutes,
                 expires_at,
                 required_checks: &checks,
                 reviewer_ids: &reviewer_ids,
@@ -749,8 +765,10 @@ impl Services {
             .order_paths(&order)
             .await?
             .and_then(|(paths, _)| slath_core::work_scope::sparse_checkout(&paths));
+        let ci_seconds = slath_db::work_orders::ci_seconds(&self.pool, order.id).await?;
         Ok(OrderView {
             sparse_checkout,
+            used_ci_minutes: ci_seconds.saturating_add(59) / 60,
             namespace: a.repo.namespace.clone(),
             repo: a.repo.name.clone(),
             target_number,
@@ -1541,6 +1559,7 @@ impl Services {
             "scope": o.scope,
             "max_revisions": o.max_revisions,
             "max_open_mrs": o.max_open_mrs,
+            "max_ci_minutes": o.max_ci_minutes,
             "expires_at": o.expires_at.format(&time::format_description::well_known::Rfc3339).ok(),
             "required_checks": o.required_checks,
             "content_trust": o.content_trust,

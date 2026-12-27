@@ -179,8 +179,15 @@ curl -H "Authorization: Bearer $SLATH_TOKEN" -H 'Content-Type: application/json'
   order. The order's number names the branches the bot works on,
   `wo/<number>/…`.
 - **Limits:** `max_revisions` (default 20), `max_open_mrs` (default 1),
-  and `expires_in_days` (default 7, at most 30). `scope` records which
-  paths the work is meant for; pushes outside it aren't refused.
+  `max_ci_minutes` (default 500), and `expires_in_days` (default 7, at
+  most 30). `scope` records which paths the work is meant for; pushes
+  outside it aren't refused.
+- **Time for CI:** the time of all jobs that the bot's pushes to the
+  order's branches start, added up; `used_ci_minutes` says how much it is.
+  When it's used up, running jobs stop and new ones don't start, with an
+  error that says so. The bot can still push and comment. What people
+  start doesn't count, so run the checks again yourself if you want to see
+  them.
 - **Checks and reviewers:** each merge request the bot opens for the
   order needs the order's `required_checks` on top of what branch
   protection requires, and asks the order's `reviewers`, in the name of
