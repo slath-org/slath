@@ -122,6 +122,10 @@ impl Git {
         until: Until<'_>,
     ) -> Result<(Pairs, String), Error> {
         let start = Instant::now();
+        if self.is_without(&request.repository) {
+            let why = "A local run doesn't contact the server that has other repositories.";
+            return Err(Error::Said(why.to_owned()));
+        }
         // Gone with it, also after an error.
         let tree = self.on_its_way()?;
         let tree = tree.path();

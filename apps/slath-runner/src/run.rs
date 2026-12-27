@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `slath-runner run`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 
 use slath_runner_lib::config::{Config, Identity};
-use slath_runner_lib::engine::{Engine, Kind};
+use slath_runner_lib::engine::{self, IMAGE};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::Way;
 use slath_runner_lib::space::Storage;
@@ -18,21 +18,6 @@ use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
 use crate::register::connect;
-
-/// As GitHub names them, since workflows compare with that.
-pub const OS: &str = if cfg!(target_os = "macos") {
-    "macOS"
-} else {
-    "Linux"
-};
-pub const ARCH: &str = if cfg!(target_arch = "aarch64") {
-    "ARM64"
-} else {
-    "X64"
-};
-
-/// The image for jobs that name none.
-const IMAGE: &str = "docker.io/library/debian:13";
 
 pub fn run(config: &Path) -> Result<(), String> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -57,11 +42,7 @@ pub fn run(config: &Path) -> Result<(), String> {
         server,
         mode: identity.mode,
         way,
-        machine: Machine {
-            name: identity.name.clone(),
-            os: OS,
-            arch: ARCH,
-        },
+        machine: Machine::here(identity.name.clone()),
         git: Git {
             server: identity.server.trim_end_matches('/').to_owned(),
             directory: config.state_dir.join("git"),
@@ -87,7 +68,8 @@ pub fn run(config: &Path) -> Result<(), String> {
 }
 
 fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way, String> {
-    let (engine, version) = find_engine(config, &identity.runner)?;
+    let (engine, version) =
+        engine::find(config.container.engine.map(Into::into), &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
     let layout = engine.layout().map_err(|e| e.to_string())?;
     let shares = layout.shares_images && !identity.ephemeral;
@@ -103,27 +85,6 @@ fn containers(config: &Config, identity: &Identity, helper: &Path) -> Result<Way
             .clone()
             .unwrap_or_else(|| IMAGE.to_owned()),
     })
-}
-
-/// The engine to use, and its version, which shows that it works.
-pub fn find_engine(config: &Config, runner: &str) -> Result<(Engine, String), String> {
-    let engine = |kind: Kind| {
-        let program = match kind {
-            Kind::Podman => "podman",
-            Kind::Docker => "docker",
-        };
-        let engine = Engine::new(kind, PathBuf::from(program), runner)?;
-        let version = engine.version()?;
-        Ok::<_, slath_runner_lib::engine::Error>((engine, version))
-    };
-    match config.container.engine {
-        Some(name) => engine(name.into()).map_err(|e| e.to_string()),
-        None => engine(Kind::Podman)
-            .or_else(|podman| {
-                engine(Kind::Docker).map_err(|docker| format!("Podman: {podman}; Docker: {docker}"))
-            })
-            .map_err(|e| format!("no container engine works here. {e}")),
-    }
 }
 
 /// Stops the jobs and the runner on Ctrl+C or when the system asks for it.

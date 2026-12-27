@@ -48,6 +48,17 @@ impl Git {
         remove(&self.directory.join("on-its-way"))
     }
 
+    /// Whether the repositories are on this machine, for a run without a
+    /// server, and this one isn't there.
+    pub(crate) fn is_without(&self, repository: &str) -> bool {
+        self.server
+            .strip_prefix("file://")
+            .is_some_and(|directory| {
+                let directory = PathBuf::from(directory.replace("%25", "%"));
+                !directory.join(format!("{repository}.git")).is_dir()
+            })
+    }
+
     /// A new directory, gone with what's returned.
     pub(crate) fn on_its_way(&self) -> std::io::Result<tempfile::TempDir> {
         let all = self.directory.join("on-its-way");

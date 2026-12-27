@@ -8,9 +8,8 @@ use std::path::Path;
 use clap::Args;
 use slath_runner_lib::client::Server;
 use slath_runner_lib::config::{Config, Identity};
+use slath_runner_lib::steps::Machine;
 use slath_runner_protocol::{Mode, Register, Secret};
-
-use crate::run::{ARCH, OS};
 
 #[derive(Args)]
 pub struct Arguments {
@@ -52,9 +51,10 @@ pub fn register(config: &Path, arguments: Arguments) -> Result<(), String> {
         let system = rustix::system::uname();
         system.nodename().to_string_lossy().into_owned()
     });
+    let machine = Machine::here(name.clone());
     let mut labels = vec![
-        OS.to_ascii_lowercase(),
-        ARCH.to_ascii_lowercase(),
+        machine.os.to_ascii_lowercase(),
+        machine.arch.to_ascii_lowercase(),
         "self-hosted".to_owned(),
     ];
     for label in arguments.labels {

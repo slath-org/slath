@@ -151,6 +151,31 @@ pub struct Layout {
     pub shares_images: bool,
 }
 
+/// The image for jobs that name none.
+pub const IMAGE: &str = "docker.io/library/debian:13";
+
+/// The engine to use, and its version, which shows that it works: this
+/// one, or else the first that's there.
+pub fn find(kind: Option<Kind>, runner: &str) -> Result<(Engine, String), String> {
+    let engine = |kind: Kind| {
+        let program = match kind {
+            Kind::Podman => "podman",
+            Kind::Docker => "docker",
+        };
+        let engine = Engine::new(kind, PathBuf::from(program), runner)?;
+        let version = engine.version()?;
+        Ok::<_, Error>((engine, version))
+    };
+    match kind {
+        Some(kind) => engine(kind).map_err(|e| e.to_string()),
+        None => engine(Kind::Podman)
+            .or_else(|podman| {
+                engine(Kind::Docker).map_err(|docker| format!("Podman: {podman}; Docker: {docker}"))
+            })
+            .map_err(|e| format!("no container engine works here. {e}")),
+    }
+}
+
 impl Engine {
     /// `runner` is the ID that the server gave this runner.
     pub fn new(kind: Kind, program: PathBuf, runner: &str) -> Result<Self, Error> {

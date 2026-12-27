@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -414,6 +415,9 @@ impl One<'_> {
                 .filter_map(|name| Some((name, std::env::var_os(name)?))),
         );
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        // Ctrl+C in a terminal reaches all of its group at once, but a job
+        // that is cancelled still runs some of its steps.
+        command.process_group(0);
         let mut client = command.spawn()?;
         let result = self
             .place(&mut client)
@@ -472,8 +476,8 @@ fn ended(service: &Service, limits: &Limits) -> Error {
     let hint = if limits.may_change_users {
         ""
     } else {
-        ". If its image changes users at the start, the owner of the runner has to allow that \
-            with `may_change_users`"
+        ". If its image changes users at the start, that has to be allowed: with \
+            `may_change_users` on a runner, with `--may-change-users` for `slath ci run`"
     };
     Error::Said(format!("the service `{}` has ended{hint}", service.name))
 }

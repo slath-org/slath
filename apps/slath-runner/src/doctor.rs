@@ -13,11 +13,10 @@ use serde_json::{Value, json};
 use slath_runner_lib::client;
 use slath_runner_lib::config::{Config, Identity, machine_memory};
 use slath_runner_lib::space::{self, GIB};
-use slath_runner_lib::{git, job};
+use slath_runner_lib::{engine, git, job};
 use slath_runner_protocol::Mode;
 
 use crate::register::connect;
-use crate::run::find_engine;
 
 #[derive(Args)]
 pub struct Arguments {
@@ -241,7 +240,7 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
         found.ok("limits.memory", detail);
     }
 
-    let (engine, version) = match find_engine(config, runner) {
+    let (engine, version) = match engine::find(config.container.engine.map(Into::into), runner) {
         Ok(engine) => engine,
         Err(why) => {
             let fix = "install Podman or Docker, and see that this user can use it";

@@ -258,6 +258,7 @@ fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
         .unwrap();
     assert_eq!(outputs, [first.as_str(), &first]);
 
+    std::fs::create_dir(w.path("server/a/empty.git")).unwrap();
     for (with, why) in [
         (json!({"ref": "none"}), "There's no branch or tag `none`."),
         (
@@ -273,7 +274,11 @@ fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
             json!({"repository": "a/.."}),
             "`repository` must be `namespace/name`, not `a/..`.",
         ),
-        (json!({"repository": "a/none"}), "Git couldn't do it: "),
+        (json!({"repository": "a/empty"}), "Git couldn't do it: "),
+        (
+            json!({"repository": "a/none"}),
+            "A local run doesn't contact the server that has other repositories.",
+        ),
         (json!({"path": "../x"}), "`path` must be in the workspace."),
         (json!({"path": "/x"}), "`path` must be in the workspace."),
         (

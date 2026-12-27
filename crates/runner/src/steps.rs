@@ -79,6 +79,25 @@ pub struct Machine {
     pub arch: &'static str,
 }
 
+impl Machine {
+    /// The one that this program runs on.
+    pub fn here(name: String) -> Self {
+        Self {
+            name,
+            os: if cfg!(target_os = "macos") {
+                "macOS"
+            } else {
+                "Linux"
+            },
+            arch: if cfg!(target_arch = "aarch64") {
+                "ARM64"
+            } else {
+                "X64"
+            },
+        }
+    }
+}
+
 /// A service, and its ports: inside its container and at `localhost`.
 pub type Ports = Vec<(String, Vec<(u16, u16)>)>;
 
