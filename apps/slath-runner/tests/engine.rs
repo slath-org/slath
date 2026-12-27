@@ -357,13 +357,14 @@ fn has_services(kind: Kind) {
     });
     assert_eq!(job.answer(), Said::Listening { port: 6379 });
     assert_eq!(job.run(&ping("localhost")).0, ["+PONG"]);
-    // The same for a name server, over UDP.
+    // The same for a name server, at a port that otherwise only root can
+    // use, and over UDP.
     let (lines, _) = job.run(
-        "echo 'db.test 10.1.2.3' > names; (dnsd -c names -p 5300 > /dev/null 2>&1 &); hostname -i",
+        "echo 'db.test 10.1.2.3' > names; (dnsd -c names -p 53 > /dev/null 2>&1 &); hostname -i",
     );
     job.send(&Order::Forward {
         port: Some(5353),
-        to: format!("{}:5300", lines[0].trim()).parse().unwrap(),
+        to: format!("{}:53", lines[0].trim()).parse().unwrap(),
         is_udp: true,
     });
     assert_eq!(job.answer(), Said::Listening { port: 5353 });
@@ -438,6 +439,8 @@ fn runs_jobs(kind: Kind) {
         message.contains("`cache` has ended. If its image"),
         "{message} {log:?}"
     );
+    // With what it has printed.
+    assert!(log.iter().any(|l| l.starts_with("cache: ")), "{log:?}");
 
     let no_such = json!({"image": "localhost/no/such:1"});
     let (end, _) = runner.run(json!({"id": "a", "name": "a", "steps": [], "container": no_such}));

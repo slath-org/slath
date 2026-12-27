@@ -366,27 +366,38 @@ impl One<'_> {
                 let until = self.stop.until(self.deadline);
                 let ready = engine.wait_for(&self.task.id, service, health, until);
                 if let Err(e) = ready {
-                    // What it printed is the best hint.
-                    let mut log = lock(self.log);
-                    let said = engine.log_of(&self.task.id, service).unwrap_or_default();
-                    for line in said.lines() {
-                        log.say(&format!("{}: {line}", service.name));
-                    }
                     return Err(match e {
-                        engine::Error::Ended(_) => ended(service, limits),
-                        e => e.into(),
+                        engine::Error::Ended(_) => self.ended(engine, service, limits),
+                        e => {
+                            self.show(engine, service);
+                            e.into()
+                        }
                     });
                 }
             }
             let mut ports = Vec::new();
             for port in &service.ports {
                 let to = format!("{address}:{}", port.inside).parse();
-                let to = to.map_err(|_| ended(service, limits))?;
+                let to = to.map_err(|_| self.ended(engine, service, limits))?;
                 ports.push((port.inside, place.forward(*port, to)?));
             }
             all.push((service.name.clone(), ports));
         }
         Ok(all)
+    }
+
+    /// What a service that doesn't work has printed is the best hint.
+    fn show(&self, engine: &Engine, service: &Service) {
+        let said = engine.log_of(&self.task.id, service).unwrap_or_default();
+        let mut log = lock(self.log);
+        for line in said.lines() {
+            log.say(&format!("{}: {line}", service.name));
+        }
+    }
+
+    fn ended(&self, engine: &Engine, service: &Service, limits: &Limits) -> Error {
+        self.show(engine, service);
+        ended(service, limits)
     }
 
     fn on_host(&self, directory: &Path, helper: &Path) -> Result<End, Error> {

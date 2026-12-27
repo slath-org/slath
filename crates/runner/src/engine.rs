@@ -548,6 +548,9 @@ impl Engine {
             // It would pass on the machine's proxy with its password, and
             // mount more into images that contain systemd.
             arguments.extend(["--http-proxy=false", "--systemd=false"].map(str::to_owned));
+            // A web server needs port 80. In the job's own network that takes
+            // nobody else's, and Docker allows it by itself.
+            arguments.push("--sysctl=net.ipv4.ip_unprivileged_port_start=0".to_owned());
         }
         Ok(arguments.into_iter().map(OsString::from).collect())
     }
@@ -811,6 +814,7 @@ mod tests {
             "--memory-swap=1073741824b",
             "--cpus=1.050",
             "--http-proxy=false",
+            "--sysctl=net.ipv4.ip_unprivileged_port_start=0",
         ] {
             assert!(
                 strict.iter().any(|a| a == argument),
