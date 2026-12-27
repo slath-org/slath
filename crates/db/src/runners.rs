@@ -187,6 +187,11 @@ pub struct Listed {
     /// Also seen when it last reported about a job.
     pub runner: Runner,
     pub running_jobs: i64,
+    /// What it told about its machine when it started.
+    pub about: Option<serde_json::Value>,
+    /// What it found when it examined itself.
+    pub checks: Option<serde_json::Value>,
+    pub checked_at: Option<OffsetDateTime>,
 }
 
 /// The runners of a scope by name, at most 500, or only one of them.
@@ -199,7 +204,8 @@ pub async fn list(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,
              r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS "jobs!",
-             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at
+             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at,
+             r.about, r.checks, r.checked_at
          FROM runners r CROSS JOIN LATERAL (
              SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs
              WHERE runner_id = r.id AND state = 'running'
@@ -215,6 +221,9 @@ pub async fn list(
     .await?;
     let listed = rows.into_iter().map(|r| Listed {
         running_jobs: r.jobs,
+        about: r.about,
+        checks: r.checks,
+        checked_at: r.checked_at,
         runner: Runner {
             id: RunnerId::from_uuid(r.id),
             scope,
@@ -254,6 +263,36 @@ pub async fn update(
     .execute(exec)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Keeps what a runner tells about its machine.
+pub async fn set_about(
+    exec: impl PgExecutor<'_>,
+    id: RunnerId,
+    about: &serde_json::Value,
+) -> Result<(), DbError> {
+    let set = sqlx::query!(
+        "UPDATE runners SET about = $2 WHERE id = $1",
+        id.as_uuid(),
+        about
+    );
+    set.execute(exec).await?;
+    Ok(())
+}
+
+/// Keeps what a runner has found when it examined itself.
+pub async fn set_checks(
+    exec: impl PgExecutor<'_>,
+    id: RunnerId,
+    checks: &serde_json::Value,
+) -> Result<(), DbError> {
+    let set = sqlx::query!(
+        "UPDATE runners SET checks = $2, checked_at = now() WHERE id = $1",
+        id.as_uuid(),
+        checks
+    );
+    set.execute(exec).await?;
+    Ok(())
 }
 
 /// Its credential is worth nothing from now on.

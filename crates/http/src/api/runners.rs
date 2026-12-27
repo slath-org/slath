@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use slath_core::authz::Subject;
 use slath_core::ids::RunnerId;
 use slath_db::runners::Listed;
+use slath_runner_protocol::{Check, CheckStatus, Containers};
+use slath_service::runner_about;
 use slath_service::runners::{RunnerChange, RunnerScope};
 use utoipa::ToSchema;
 
@@ -53,8 +55,72 @@ pub struct CiRunner {
     /// Whether anything was heard of it lately.
     pub is_online: bool,
     pub running_jobs: i64,
+    /// How many it runs at once. It tells this and what follows each time it
+    /// starts; only its machine can change it.
+    pub max_jobs: Option<u32>,
+    pub containers: Option<CiRunnerContainers>,
+    /// What the last `slath-runner doctor` found.
+    pub checks: Vec<CiRunnerCheck>,
+    pub checked_at: Option<String>,
     pub created_at: String,
     pub last_seen_at: Option<String>,
+}
+
+/// How a runner keeps jobs apart, and what each may use.
+#[derive(Serialize, ToSchema)]
+pub struct CiRunnerContainers {
+    /// `Podman` or `Docker`.
+    pub engine: String,
+    pub engine_version: String,
+    /// Whether the engine works without root's rights on the machine.
+    pub is_rootless: bool,
+    /// For jobs that name none.
+    pub image: String,
+    pub memory_bytes: u64,
+    /// Thousandths of a processor.
+    pub cpu_millis: u64,
+    pub processes: u32,
+    pub disk_bytes: u64,
+    /// Whether package managers and databases can change users.
+    pub may_change_users: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CiRunnerCheck {
+    /// The guide says what each code means.
+    pub code: String,
+    /// `ok`, `warn`, or `fail`.
+    pub status: String,
+}
+
+impl From<Containers> for CiRunnerContainers {
+    fn from(containers: Containers) -> Self {
+        Self {
+            engine: containers.engine,
+            engine_version: containers.version,
+            is_rootless: containers.is_rootless,
+            image: containers.image,
+            memory_bytes: containers.memory_bytes,
+            cpu_millis: containers.cpu_millis,
+            processes: containers.processes,
+            disk_bytes: containers.disk_bytes,
+            may_change_users: containers.may_change_users,
+        }
+    }
+}
+
+impl From<Check> for CiRunnerCheck {
+    fn from(check: Check) -> Self {
+        let status = match check.status {
+            CheckStatus::Ok => "ok",
+            CheckStatus::Warn => "warn",
+            CheckStatus::Fail => "fail",
+        };
+        Self {
+            code: check.code,
+            status: status.to_owned(),
+        }
+    }
 }
 
 /// What's left out stays as it is.
@@ -68,6 +134,8 @@ pub struct UpdateCiRunner {
 fn shown(state: &AppState, listed: Listed) -> CiRunner {
     let is_online = state.services.is_online(&listed.runner);
     let time = |at| crate::ui::Time::from(at).iso;
+    let about = runner_about::about(&listed);
+    let checks = runner_about::checks(&listed);
     let r = listed.runner;
     CiRunner {
         id: r.id.to_string(),
@@ -83,6 +151,10 @@ fn shown(state: &AppState, listed: Listed) -> CiRunner {
         disabled: r.is_disabled,
         is_online,
         running_jobs: listed.running_jobs,
+        max_jobs: about.as_ref().map(|about| about.jobs),
+        containers: about.and_then(|about| about.containers).map(Into::into),
+        checks: checks.into_iter().map(Into::into).collect(),
+        checked_at: listed.checked_at.map(time),
         created_at: time(r.created_at),
         last_seen_at: r.last_seen_at.map(time),
     }

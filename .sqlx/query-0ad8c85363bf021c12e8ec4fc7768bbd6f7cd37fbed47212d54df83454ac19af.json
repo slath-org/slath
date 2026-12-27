@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,\n             r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS \"jobs!\",\n             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at\n         FROM runners r CROSS JOIN LATERAL (\n             SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs\n             WHERE runner_id = r.id AND state = 'running'\n         ) busy\n         WHERE r.repo_id IS NOT DISTINCT FROM $1 AND r.org_id IS NOT DISTINCT FROM $2\n             AND ($3::uuid IS NULL OR r.id = $3)\n         ORDER BY r.name, r.id LIMIT 500",
+  "query": "SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,\n             r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS \"jobs!\",\n             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at,\n             r.about, r.checks, r.checked_at\n         FROM runners r CROSS JOIN LATERAL (\n             SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs\n             WHERE runner_id = r.id AND state = 'running'\n         ) busy\n         WHERE r.repo_id IS NOT DISTINCT FROM $1 AND r.org_id IS NOT DISTINCT FROM $2\n             AND ($3::uuid IS NULL OR r.id = $3)\n         ORDER BY r.name, r.id LIMIT 500",
   "describe": {
     "columns": [
       {
@@ -135,6 +135,39 @@
         "name": "last_seen_at",
         "type_info": "Timestamptz",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "about",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "about"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "checks",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "checks"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "checked_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -157,8 +190,11 @@
       false,
       false,
       null,
-      null
+      null,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "24c33a3dbac17b5ff1dbcfd4512b54466f40d9c5943b06a25b27156cc22d6a7b"
+  "hash": "0ad8c85363bf021c12e8ec4fc7768bbd6f7cd37fbed47212d54df83454ac19af"
 }

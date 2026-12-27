@@ -16,8 +16,8 @@ use futures_util::StreamExt as _;
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
 use slath_runner_protocol::{
-    Answer, Artifact, Artifacts, Find, FindActions, Found, FoundActions, NextTask, Offer, Register,
-    Registered, Report, Save, Saved, Upload,
+    About, Answer, Artifact, Artifacts, Checks, Find, FindActions, Found, FoundActions, NextTask,
+    Offer, Register, Registered, Report, Save, Saved, Upload,
 };
 use slath_service::blobs::{BlobWriter, Staged};
 use slath_service::ci_artifacts::write_problem;
@@ -51,6 +51,10 @@ async fn register(
     Ok(Json(state.services.register_runner(&request).await?))
 }
 
+/// The answer to a message that only tells something.
+#[derive(serde::Serialize)]
+struct Nothing {}
+
 /// The runner whose credential came with the request.
 struct Known(Runner);
 
@@ -75,6 +79,24 @@ impl FromRequestParts<AppState> for Known {
         let runner = runner.ok_or_else(|| AppError::unauthenticated().detail(detail))?;
         Ok(Self(runner))
     }
+}
+
+async fn introduce(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Json(about): Json<About>,
+) -> Result<Json<Nothing>, AppError> {
+    state.services.introduce_runner(&runner, &about).await?;
+    Ok(Json(Nothing {}))
+}
+
+async fn keep_checks(
+    State(state): State<AppState>,
+    Known(runner): Known,
+    Json(checks): Json<Checks>,
+) -> Result<Json<Nothing>, AppError> {
+    state.services.keep_runner_checks(&runner, &checks).await?;
+    Ok(Json(Nothing {}))
 }
 
 async fn next_task(
@@ -210,6 +232,8 @@ fn report_limit(limits: &slath_core::config::Limits) -> usize {
 pub fn router(limits: &slath_core::config::Limits) -> Router<AppState> {
     Router::new()
         .route_as("/api/runner/v1/register", Access::Runner, post(register))
+        .route_as("/api/runner/v1/about", Access::Runner, post(introduce))
+        .route_as("/api/runner/v1/checks", Access::Runner, post(keep_checks))
         .route_as("/api/runner/v1/tasks/next", Access::Runner, post(next_task))
         .route_as(
             "/api/runner/v1/tasks/{id}/report",

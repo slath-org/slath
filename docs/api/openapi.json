@@ -19606,6 +19606,7 @@
           "disabled",
           "is_online",
           "running_jobs",
+          "checks",
           "created_at"
         ],
         "properties": {
@@ -19615,6 +19616,29 @@
           },
           "arch": {
             "type": "string"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CiRunnerCheck"
+            },
+            "description": "What the last `slath-runner doctor` found."
+          },
+          "containers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CiRunnerContainers"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "type": "string"
@@ -19650,6 +19674,15 @@
               "null"
             ]
           },
+          "max_jobs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many it runs at once. It tells this and what follows each time it\nstarts; only its machine can change it.",
+            "minimum": 0
+          },
           "mode": {
             "type": "string",
             "description": "`container` or `host`, which is directly on its machine. It can't\nchange."
@@ -19666,6 +19699,80 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "CiRunnerCheck": {
+        "type": "object",
+        "required": [
+          "code",
+          "status"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The guide says what each code means."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `warn`, or `fail`."
+          }
+        }
+      },
+      "CiRunnerContainers": {
+        "type": "object",
+        "description": "How a runner keeps jobs apart, and what each may use.",
+        "required": [
+          "engine",
+          "engine_version",
+          "is_rootless",
+          "image",
+          "memory_bytes",
+          "cpu_millis",
+          "processes",
+          "disk_bytes",
+          "may_change_users"
+        ],
+        "properties": {
+          "cpu_millis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Thousandths of a processor.",
+            "minimum": 0
+          },
+          "disk_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "engine": {
+            "type": "string",
+            "description": "`Podman` or `Docker`."
+          },
+          "engine_version": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "description": "For jobs that name none."
+          },
+          "is_rootless": {
+            "type": "boolean",
+            "description": "Whether the engine works without root's rights on the machine."
+          },
+          "may_change_users": {
+            "type": "boolean",
+            "description": "Whether package managers and databases can change users."
+          },
+          "memory_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "processes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

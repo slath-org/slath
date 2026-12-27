@@ -88,6 +88,62 @@ fn conf_ci_02_a_registration_token_makes_one_runner() {
 }
 
 #[test]
+fn conf_ci_22_a_runner_tells_how_it_is_set_up() {
+    let w = World::start();
+    let token = registration(&w.s, &w.alice, DEMO);
+    let r = call(&w.s, REGISTER, None, &runner(&token)).json();
+    let credential = r["credential"].as_str().unwrap();
+    let list = || w.api(&w.alice, "GET", "/ci/runners", None).json()[0].clone();
+    let before = list();
+    assert_eq!(before["max_jobs"], Value::Null);
+    assert_eq!(before["checks"], json!([]));
+
+    let tell = |path: &str, body: &Value| {
+        let path = format!("/api/runner/v1/{path}");
+        assert_eq!(call(&w.s, &path, None, body).status, 401);
+        call(&w.s, &path, Some(credential), body).status
+    };
+    let about = json!({"version": "0.5.0", "jobs": 4, "containers": {
+        "engine": "Podman", "version": "6.2.0", "is_rootless": true,
+        "image": "docker.io/library/debian:13", "memory_bytes": 4_294_967_296_u64,
+        "cpu_millis": 2000, "processes": 4096, "disk_bytes": 21_474_836_480_u64,
+        "may_change_users": false,
+    }});
+    assert_eq!(tell("about", &about), 200);
+    let checks = json!([
+        {"code": "engine.works", "status": "ok"},
+        {"code": "disk.low", "status": "warn"},
+    ]);
+    assert_eq!(tell("checks", &json!({"checks": checks})), 200);
+    let after = list();
+    assert_eq!((&after["max_jobs"], &after["checks"]), (&json!(4), &checks));
+    assert_eq!(after["containers"]["engine_version"], "6.2.0");
+    assert_eq!(after["containers"]["disk_bytes"], 21_474_836_480_u64);
+    assert!(after["checked_at"].is_string());
+
+    // What can't be true changes nothing.
+    for (path, field, value) in [
+        ("about", "/jobs", json!(0)),
+        ("about", "/version", json!("a\nb")),
+        ("about", "/containers/image", json!("x".repeat(301))),
+        ("checks", "/checks/0/code", json!("<b>")),
+        ("checks", "/checks", json!(vec![checks[0].clone(); 51])),
+    ] {
+        let mut body = match path {
+            "about" => about.clone(),
+            _ => json!({"checks": checks}),
+        };
+        *body.pointer_mut(field).unwrap() = value;
+        assert_eq!(tell(path, &body), 422, "{field}");
+    }
+    let same = list();
+    assert_eq!(same["containers"], after["containers"]);
+    assert_eq!(same["checks"], after["checks"]);
+    // A machine isn't everybody's business.
+    assert_eq!(w.api(&w.bob, "GET", "/ci/runners", None).status, 403);
+}
+
+#[test]
 fn conf_ci_02_two_machines_cannot_share_a_registration_token() {
     let w = World::start();
     let token = registration(&w.s, &w.alice, DEMO);
