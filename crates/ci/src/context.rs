@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::without::SUFFIX;
+
 /// The most characters the name of a status has.
 pub const MAX_LENGTH: usize = 100;
 /// What's left for a workflow, so that there's room for its job.
@@ -97,7 +99,9 @@ fn cut(text: &str, max: usize) -> &str {
 fn unique(name: &str, max: usize, taken: &mut HashSet<String>) -> String {
     let mut candidate = name.to_owned();
     let mut number = 1;
-    while !taken.insert(candidate.clone()) {
+    // Names with that end belong to other checks, which say how a job does
+    // without the change.
+    while candidate.ends_with(SUFFIX) || !taken.insert(candidate.clone()) {
         number += 1;
         let end = format!(" {number}");
         candidate = format!("{}{end}", cut(name, max - end.len()));

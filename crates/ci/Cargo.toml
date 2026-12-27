@@ -12,6 +12,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+sha2.workspace = true
 slath-runner-protocol.workspace = true
 slath-workflow.workspace = true
 time.workspace = true
