@@ -478,3 +478,61 @@ fn conf_ci_07_pin_writes_the_commits_of_tags() {
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), private);
 }
+
+/// `slath ci run` prints a line for each thing that happens.
+#[test]
+fn conf_ci_21_run_prints_schema_valid_json_and_fails_with_a_job() {
+    let (dir, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(slath_tests::server::slath_bin())
+            .args(["ci", "run", "--host", "--output", "json"])
+            .args(args)
+            .current_dir(dir.path())
+            .env("XDG_CACHE_HOME", cache.path())
+            .output()
+            .unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        let lines: Vec<Value> = said.lines().map(|line| validate("ci-run", line)).collect();
+        let last = lines.last().unwrap();
+        assert_eq!(last["ok"] == true, out.status.success(), "{said}");
+        lines
+    };
+    let nothing = run(&[]);
+    let problem = nothing[0]["error"].as_str().unwrap();
+    assert!(problem.contains("isn't in a Git repository"), "{problem}");
+
+    GitClient::new().ok(dir.path(), &["init", "-q", "-b", "main"]);
+    let workflows = dir.path().join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    let text = "on: [push, workflow_dispatch]
+jobs:
+  a:
+    runs-on: x
+    outputs: {o: '${{ steps.s.outputs.o }}'}
+    steps: [{id: s, run: 'echo o=1 >> $GITHUB_OUTPUT'}, {if: false, run: x}]
+  b: {needs: a, runs-on: x, steps: [{run: 'exit 3', env: {K: '${{ secrets.K }}'}}]}
+  c: {needs: b, runs-on: x, steps: [{run: x}]}
+";
+    std::fs::write(workflows.join("ci.yml"), text).unwrap();
+    let all = run(&[]);
+    let of = |name: &str| {
+        let all = all.iter().filter(|line| line["type"] == name);
+        all.collect::<Vec<_>>()
+    };
+    assert_eq!(of("note").len(), 1);
+    let states = of("job")
+        .into_iter()
+        .map(|job| job["state"].as_str().unwrap());
+    let states: Vec<&str> = states.collect();
+    assert_eq!(
+        states,
+        ["running", "success", "running", "failure", "skipped"]
+    );
+    assert!(of("step").iter().any(|step| step["exit_code"] == 3));
+    assert!(run(&["--job", "a"]).last().unwrap()["ok"] == true);
+    let problem = run(&["--job", "z"])[0]["error"].clone();
+    assert!(
+        problem.as_str().unwrap().contains("no job `z`"),
+        "{problem}"
+    );
+}

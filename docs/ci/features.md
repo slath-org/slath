@@ -153,6 +153,9 @@ Didn't pass after 6.2 s
   second one ends everything at once. If the command is killed, the next one
   removes what's left of its containers.
 
+For tools and agents, `--output json` prints a line for each job, step, and
+line of a log ([schema](../cli/ci-run.schema.json)).
+
 ## Checking a workflow
 
 `slath ci lint` checks the workflows of the current directory, without a

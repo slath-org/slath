@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slath.org/schemas/cli/ci-run.schema.json",
+  "title": "slath ci run --output json",
+  "description": "One line of the output. The last one has the type `end`.",
+  "oneOf": [
+    {
+      "type": "object",
+      "description": "Something to know before the first job, such as a secret without a value.",
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "note"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A job has started.",
+      "required": [
+        "type",
+        "job",
+        "workflow",
+        "name",
+        "state",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "job"
+        },
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The job's number in this output, from 1."
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "const": "running"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What its steps are called, before expressions in the names are computed."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A job is over.",
+      "required": [
+        "type",
+        "job",
+        "state",
+        "message",
+        "outputs",
+        "took_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "job"
+        },
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The job's number in this output, from 1."
+        },
+        "state": {
+          "enum": [
+            "success",
+            "failure",
+            "cancelled",
+            "error"
+          ],
+          "description": "`error`: it couldn't run, which says nothing about the code."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why, if no step says it."
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "took_ms": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A job that doesn't run.",
+      "required": [
+        "type",
+        "job",
+        "workflow",
+        "name",
+        "state",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "job"
+        },
+        "job": {
+          "const": null
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "Its ID in the workflow."
+        },
+        "state": {
+          "enum": [
+            "skipped",
+            "cancelled",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A step has started.",
+      "required": [
+        "type",
+        "job",
+        "step",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "step"
+        },
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The job's number in this output, from 1."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "const": "running"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A step is over, or was skipped.",
+      "required": [
+        "type",
+        "job",
+        "step",
+        "state",
+        "exit_code",
+        "took_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "step"
+        },
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The job's number in this output, from 1."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "enum": [
+            "success",
+            "failure",
+            "ignored_failure",
+            "cancelled",
+            "skipped"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "With which its program failed."
+        },
+        "took_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "A line of a job's log, as the server would keep it: secrets are hidden, and `##[group]`, `##[error]`, and the like say what a line is.",
+      "required": [
+        "type",
+        "job",
+        "step",
+        "at_ms",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "log"
+        },
+        "job": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The job's number in this output, from 1."
+        },
+        "step": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "`null` before the first step and after the last."
+        },
+        "at_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Since the start of the job."
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "The end of the run.",
+      "required": [
+        "type",
+        "ok",
+        "took_ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "end"
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "Whether the run would pass on the server."
+        },
+        "took_ms": {
+          "type": "number"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "Nothing has run.",
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "string"
+        }
+      }
+    }
+  ]
+}

@@ -11,12 +11,15 @@ output, described by a [JSON Schema](https://json-schema.org/) (draft
 are only added in later releases, never renamed or removed without an
 upgrade note.
 
+`slath ci run` prints a document on each line, as things happen.
+
 | Command | Schema |
 | --- | --- |
 | `slath doctor` | [doctor.schema.json](doctor.schema.json) |
 | `slath ci lint` | [ci-lint.schema.json](ci-lint.schema.json) |
 | `slath ci pin` | [ci-pin.schema.json](ci-pin.schema.json) |
 | `slath ci plan` | [ci-plan.schema.json](ci-plan.schema.json) |
+| `slath ci run` | [ci-run.schema.json](ci-run.schema.json) |
 | `slath admin actions-mirror` | [admin-actions-mirror.schema.json](admin-actions-mirror.schema.json) |
 | `slath admin apply` | [admin-apply.schema.json](admin-apply.schema.json) |
 | `slath admin create-bot` | [admin-create-bot.schema.json](admin-create-bot.schema.json) |
