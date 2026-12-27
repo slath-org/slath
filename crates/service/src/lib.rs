@@ -113,6 +113,7 @@ pub mod recovery;
 pub mod references;
 pub mod registration;
 pub mod repos;
+pub mod revert;
 pub mod review_after;
 mod review_requirements;
 pub mod runner_about;

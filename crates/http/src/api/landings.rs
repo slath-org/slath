@@ -4,6 +4,7 @@
 //! review, until a person has looked at it.
 
 use axum::extract::{OriginalUri, Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -122,6 +123,20 @@ pub async fn review_landing(
     Ok(Json(reviewed.await?.into()))
 }
 
+/// Opens a merge request that undoes what landed, on a branch that Slath makes (`revert-7`). It needs the same reviews and checks as any other. `409` with `merge_conflicts` if later changes touch the same lines.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/revert", tag = "merge requests", security(("token" = ["repo:write", "mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("landing" = i32, Path)),
+    responses((status = 201, body = super::merge_requests::MergeRequest), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
+pub async fn revert_landing(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number, landing)): Path<(String, String, i32, i32)>,
+) -> Result<(StatusCode, Json<super::merge_requests::MergeRequest>), AppError> {
+    let services = &state.services;
+    let made = services.revert_landing(&s, (&ns, &repo, number), landing);
+    let made = super::merge_requests::render(&state, &s, &ns, &repo, made.await?);
+    Ok((StatusCode::CREATED, Json(made.await?)))
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route_as(
@@ -133,5 +148,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/review",
             Access::Resource,
             axum::routing::post(review_landing),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/revert",
+            Access::Resource,
+            axum::routing::post(revert_landing),
         )
 }

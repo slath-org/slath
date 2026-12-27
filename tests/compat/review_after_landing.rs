@@ -241,3 +241,58 @@ fn conf_review_23_another_person_reviews_what_landed() {
     // Once is enough.
     assert_eq!(d.review(&d.bob, &path, 1).status, 409);
 }
+
+#[test]
+fn conf_review_23_a_landing_can_be_reverted() {
+    let d = Demo::start();
+    let revert = |token: &str, path: &str| {
+        let path = format!("{path}/landings/1/revert");
+        api(&d.s, token, "POST", &path, None)
+    };
+    let guide = d.open("guide", &[("docs/guide.md", b"How to\n")]);
+    d.merge(&guide, None);
+    let more = d.open("more", &[("docs/more.md", b"More\n")]);
+    d.merge(&more, None);
+
+    // Only for those who can push a branch.
+    d.s.create_user("mallory", PASSWORD, false);
+    let mut mallory = d.s.login("mallory", PASSWORD);
+    let mallory = create_token(&mut mallory, "mallory", &["repo:write", "mrs:write"]);
+    assert!([403, 404].contains(&revert(&mallory, &guide).status));
+
+    // A merge request like any other: it changes nothing yet.
+    let r = revert(&d.bob, &guide);
+    assert_eq!(r.status, 201, "{}", r.body);
+    let made = r.json();
+    assert_eq!(made["title"], "Revert: guide");
+    assert_eq!(made["author"], "bob");
+    assert_eq!(made["state"], "open");
+    let undo = format!("/alice/demo/merge-requests/{}", made["number"]);
+    crate::fork_merge_requests::eventually(&d.s, "the revert has no revision", || {
+        d.get(&d.bob, &undo)["revisions"] == 1
+    });
+    let diff = api(&d.s, &d.bob, "GET", &format!("{undo}/diff"), None).body;
+    assert!(diff.contains("-How to"), "{diff}");
+    assert_eq!(diff.matches("diff --git").count(), 1, "{diff}");
+    // The next one gets a branch of its own.
+    let branch = |path: &str| d.get(&d.bob, path)["source_branch"].clone();
+    let number = guide.rsplit('/').next().unwrap();
+    assert_eq!(branch(&undo), format!("revert-{number}"));
+    let again = revert(&d.bob, &guide).json()["number"].clone();
+    let again = format!("/alice/demo/merge-requests/{again}");
+    assert_eq!(branch(&again), format!("revert-{number}-2"));
+
+    // Once it's undone, nothing is left to undo.
+    d.merge(&undo, None);
+    let r = revert(&d.bob, &guide);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert!(r.body.contains("Nothing of it is left"), "{}", r.body);
+
+    // Later changes to the same lines aren't undone with it.
+    let edit = d.open("edit", &[("docs/more.md", b"Even more\n")]);
+    d.merge(&edit, None);
+    let r = revert(&d.bob, &more);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert_eq!(r.json()["code"], "merge_conflicts");
+    assert_eq!(r.json()["paths"], json!(["docs/more.md"]));
+}
