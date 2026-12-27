@@ -150,6 +150,7 @@ fn conf_review_15_classes_come_from_the_default_branch_for_every_tool() {
     assert_eq!(
         classes,
         [
+            ("agent-config", true, 0),
             ("ci", true, 0),
             ("containers", true, 1),
             ("dependencies", true, 0),
@@ -159,7 +160,7 @@ fn conf_review_15_classes_come_from_the_default_branch_for_every_tool() {
             ("tests", false, 1),
         ]
     );
-    let ci = &v["classes"][0];
+    let ci = &v["classes"][1];
     assert_eq!(ci["file_globs"], json!(["build/pipeline.yml"]));
     assert_eq!(
         v["errors"],
@@ -187,7 +188,7 @@ fn conf_review_15_an_unreadable_file_leaves_the_built_in_classes() {
     // An empty repository has the built-in classes and nothing else.
     let v = api(&s, &alice, "GET", "/alice/demo/path-classes", None).json();
     assert_eq!(v["has_file"], false);
-    assert_eq!(v["classes"].as_array().unwrap().len(), 5, "{v}");
+    assert_eq!(v["classes"].as_array().unwrap().len(), 6, "{v}");
 
     let git = GitClient::new();
     let d = tempfile::tempdir().unwrap();
@@ -199,7 +200,7 @@ fn conf_review_15_an_unreadable_file_leaves_the_built_in_classes() {
     git.ok(w, &["commit", "-q", "-m", "init"]);
     git.ok(w, &["push", "-q", &s.url(&DEMO), "main"]);
     let v = api(&s, &alice, "GET", "/alice/demo/path-classes", None).json();
-    assert_eq!(v["classes"].as_array().unwrap().len(), 5, "{v}");
+    assert_eq!(v["classes"].as_array().unwrap().len(), 6, "{v}");
     let errors = v["errors"].as_array().unwrap();
     assert_eq!(errors.len(), 1, "{v}");
     assert_eq!(errors[0]["class"], Value::Null);

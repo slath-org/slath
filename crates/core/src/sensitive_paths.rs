@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Sensitive paths: files that steer what runs, who reviews, what the
-//! secret scanner allows, or what agents are told. Bots can't change them,
+//! secret scanner allows, or what agents are told and may do. Bots can't change them,
 //! and on a protected target a merge request that changes them needs a
 //! maintainer's approval. Instances and repositories add to the
 //! built-in list; nothing takes from it.
@@ -35,6 +35,34 @@ pub const DEFAULTS: &[&str] = &[
     ".windsurfrules",
     ".clinerules",
     "REVIEW.md",
+    // Agent configuration.
+    "**/.claude/**",
+    "**/.mcp.json",
+    "**/.codex/**",
+    "**/.gemini/**",
+    "**/.cursor/**",
+    "**/.windsurf/**",
+    "**/.clinerules/**",
+    "**/.opencode/**",
+    "**/opencode.json",
+    "**/opencode.jsonc",
+    "**/.kiro/**",
+    "**/.junie/**",
+    "**/.agents/**",
+    "**/SKILL.md",
+    ".github/agents/**",
+    ".github/copilot/**",
+    ".github/extensions/**",
+    ".github/hooks/**",
+    ".github/prompts/**",
+    ".github/skills/**",
+    ".github/mcp.json",
+    ".github/lsp.json",
+    "**/.vscode/**",
+    "**/*.code-workspace",
+    "**/.zed/**",
+    "**/.devcontainer/**",
+    "**/.devcontainer.json",
 ];
 
 /// The CI workflow globs of [`DEFAULTS`], also the built-in path class `ci`.
@@ -70,6 +98,58 @@ pub const INSTRUCTIONS: &[&str] = &[
     ".clinerules",
     "REVIEW.md",
 ];
+
+/// The agent configuration globs of [`DEFAULTS`], also the built-in path
+/// class `agent-config`: what makes an agent or editor run something, start
+/// a server, or skip a question on the machine of whoever opens the
+/// checkout. The tools' whole folders, since they keep adding kinds of
+/// files, and in any directory, since they read them where they're started.
+pub const AGENT_CONFIG: &[&str] = &[
+    // Tools with a folder of their own.
+    "**/.claude/**",
+    "**/.mcp.json",
+    "**/.codex/**",
+    "**/.gemini/**",
+    "**/.cursor/**",
+    "**/.windsurf/**",
+    "**/.clinerules/**",
+    "**/.opencode/**",
+    "**/opencode.json",
+    "**/opencode.jsonc",
+    "**/.kiro/**",
+    "**/.junie/**",
+    // Skills of any tool.
+    "**/.agents/**",
+    "**/SKILL.md",
+    // GitHub Copilot.
+    ".github/agents/**",
+    ".github/copilot/**",
+    ".github/extensions/**",
+    ".github/hooks/**",
+    ".github/prompts/**",
+    ".github/skills/**",
+    ".github/mcp.json",
+    ".github/lsp.json",
+    // Editors.
+    "**/.vscode/**",
+    "**/*.code-workspace",
+    "**/.zed/**",
+    // Dev containers, whose first command runs on the host.
+    "**/.devcontainer/**",
+    "**/.devcontainer.json",
+];
+
+/// Whether a path is agent configuration by the built-in globs, and not an
+/// instruction file.
+#[must_use]
+pub fn is_agent_config(path: &[u8]) -> bool {
+    let path = path.to_ascii_lowercase();
+    let is_one = |globs: &[&str]| {
+        let mut globs = globs.iter().map(|g| g.to_ascii_lowercase());
+        globs.any(|g| glob_match(g.as_bytes(), &path))
+    };
+    is_one(AGENT_CONFIG) && !is_one(INSTRUCTIONS)
+}
 
 /// Most globs a repository may add.
 pub const MAX_EXTRA: usize = 100;
@@ -130,10 +210,18 @@ pub fn globs_may_meet(a: &str, b: &str) -> bool {
 }
 
 /// The defaults, the instance's globs, and a repository's own.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SensitivePaths {
     instance: Vec<String>,
     extra: Vec<String>,
+    /// All of them in lower case, for the many paths of a large push.
+    lower: Vec<String>,
+}
+
+impl Default for SensitivePaths {
+    fn default() -> Self {
+        Self::new(Vec::new(), Vec::new())
+    }
 }
 
 impl SensitivePaths {
@@ -141,7 +229,13 @@ impl SensitivePaths {
     /// `extra`: the repository's own.
     #[must_use]
     pub fn new(instance: Vec<String>, extra: Vec<String>) -> Self {
-        Self { instance, extra }
+        let own = instance.iter().chain(&extra).map(String::as_str);
+        let all = DEFAULTS.iter().copied().chain(own);
+        Self {
+            lower: all.map(str::to_ascii_lowercase).collect(),
+            instance,
+            extra,
+        }
     }
 
     /// The globs the instance adds for every repository.
@@ -162,12 +256,7 @@ impl SensitivePaths {
     #[must_use]
     pub fn matches(&self, path: &[u8]) -> bool {
         let path = path.to_ascii_lowercase();
-        DEFAULTS
-            .iter()
-            .copied()
-            .chain(self.instance.iter().map(String::as_str))
-            .chain(self.extra.iter().map(String::as_str))
-            .any(|g| glob_match(g.to_ascii_lowercase().as_bytes(), &path))
+        self.lower.iter().any(|g| glob_match(g.as_bytes(), &path))
     }
 }
 
@@ -223,6 +312,21 @@ mod tests {
     }
 
     #[test]
+    fn an_instruction_file_is_no_configuration() {
+        for config in [".cursor/mcp.json", ".Claude/Settings.json", "a/b/.vscode/x"] {
+            assert!(is_agent_config(config.as_bytes()), "{config}");
+        }
+        for other in [
+            ".cursor/rules/style.mdc",
+            ".claude/CLAUDE.md",
+            ".clinerules",
+            "src/main.rs",
+        ] {
+            assert!(!is_agent_config(other.as_bytes()), "{other}");
+        }
+    }
+
+    #[test]
     fn defaults_cover_each_kind() {
         let s = SensitivePaths::default();
         for p in [
@@ -245,6 +349,17 @@ mod tests {
             ".cursor/rules/style.mdc",
             "REVIEW.md",
             "agents.md",
+            ".claude/settings.json",
+            "web/.claude/skills/deploy/scripts/run.sh",
+            ".MCP.json",
+            ".codex/config.toml",
+            ".agents/skills/release/SKILL.md",
+            "tools/lint/SKILL.md",
+            ".github/hooks/pre.json",
+            ".vscode/tasks.json",
+            "app.code-workspace",
+            ".devcontainer/devcontainer.json",
+            "api/.devcontainer.json",
         ] {
             assert!(s.matches(p.as_bytes()), "{p}");
         }
@@ -256,6 +371,11 @@ mod tests {
             "github/workflows/ci.yml",
             "sub/CODEOWNERS",
             "sub/REVIEW.md",
+            "claude/settings.json",
+            "docs/mcp.json",
+            ".github/ISSUE_TEMPLATE/bug.md",
+            ".github/dependabot.yml",
+            "src/devcontainer.json",
         ] {
             assert!(!s.matches(p.as_bytes()), "{p}");
         }
@@ -281,6 +401,7 @@ mod tests {
             .chain([".slath/**"].iter())
             .chain(OWNERS)
             .chain(INSTRUCTIONS)
+            .chain(AGENT_CONFIG)
             .copied()
             .collect();
         assert_eq!(groups, DEFAULTS);

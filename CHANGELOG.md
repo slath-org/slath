@@ -26,6 +26,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can't push them.
 - The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
 
 ### Fixed

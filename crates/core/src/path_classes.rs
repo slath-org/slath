@@ -74,11 +74,15 @@ pub const CONTAINERS: &[&str] = &[
     "**/.dockerignore",
 ];
 
+/// The built-in class of files that make an agent or editor run something.
+pub const AGENT_CONFIG: &str = "agent-config";
+
 /// The built-in classes by name, with their globs.
 #[must_use]
 pub fn built_in() -> Vec<(&'static str, Vec<&'static str>)> {
     let owners = sensitive_paths::OWNERS.to_vec();
     vec![
+        (AGENT_CONFIG, sensitive_paths::AGENT_CONFIG.to_vec()),
         ("ci", sensitive_paths::CI.to_vec()),
         ("containers", CONTAINERS.to_vec()),
         ("dependencies", DEPENDENCIES.to_vec()),
@@ -117,9 +121,14 @@ impl Class {
     /// case-insensitively.
     #[must_use]
     pub fn matches(&self, path: &[u8]) -> bool {
-        let path = path.to_ascii_lowercase();
-        self.globs()
-            .any(|g| glob_match(g.to_ascii_lowercase().as_bytes(), &path))
+        let lower = path.to_ascii_lowercase();
+        let is_in = |glob: &str| glob_match(glob.to_ascii_lowercase().as_bytes(), &lower);
+        if self.name == AGENT_CONFIG {
+            // An instruction file in a tool's folder is only that.
+            return sensitive_paths::is_agent_config(path)
+                || self.file_globs.iter().any(|glob| is_in(glob));
+        }
+        self.globs().any(is_in)
     }
 }
 
@@ -470,6 +479,8 @@ mod tests {
         assert_eq!(of("deploy/Dockerfile"), ["containers"]);
         assert_eq!(of("app.Dockerfile"), ["containers"]);
         assert_eq!(of("sub/AGENTS.md"), ["instructions"]);
+        assert_eq!(of("web/.claude/settings.json"), ["agent-config"]);
+        assert_eq!(of(".cursor/rules/style.mdc"), ["instructions"]);
         assert_eq!(of("web/OWNERS.toml"), ["owners"]);
         assert_eq!(of("CODEOWNERS"), ["owners"]);
         assert!(of("src/main.rs").is_empty());

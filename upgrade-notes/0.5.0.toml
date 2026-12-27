@@ -11,3 +11,8 @@ min_upgrade_from = "0.3.0"
 id = "merge-when-ready-names-commit"
 severity = "recommended"
 text = "Turning on merge when ready through the API now needs expected_head_oid, the commit you looked at, as merging does; PUT .../auto-merge without it answers 422. Add the merge request's head_oid to scripts and bots that use it. Settings that are on stay on, for the commit their merge request has at the upgrade."
+
+[[action]]
+id = "agent-configuration-is-sensitive"
+severity = "recommended"
+text = "Files that can make an agent or editor run something, such as .claude/, .mcp.json, .vscode/, .devcontainer/, and skills, are sensitive paths now. Pushes of bots that change them are rejected, and on protected branches a merge request that changes them needs a maintainer's approval. If a bot of yours maintains such files, have a person push its changes."

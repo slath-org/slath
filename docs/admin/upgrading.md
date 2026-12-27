@@ -202,6 +202,14 @@ same way, but you have to rename those yourself.
   could merge without anyone having seen it. Add it to scripts and bots
   that turn it on. In the browser nothing changes, and settings that are
   on stay on, for the commit their merge request has at the upgrade.
+- **Bots can't push agent configuration anymore.** Files that can make an
+  agent or editor run something on the machine of whoever opens the
+  checkout, such as `.claude/`, `.mcp.json`, `.vscode/`, `.devcontainer/`,
+  and skills, are [sensitive paths](../user/bots.md#sensitive-paths) now,
+  like CI workflows. Pushes of bots that change them are rejected, and on
+  protected branches a merge request that changes them needs a
+  maintainer's approval. If a bot of yours maintains such files, have a
+  person push its changes.
 
 ### 0.4.1
 

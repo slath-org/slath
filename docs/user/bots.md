@@ -138,7 +138,7 @@ Branch protection (repository **Settings → Branch protection**, or
 ## Sensitive paths
 
 Some files steer what runs, who reviews, what the secret scanner allows, or
-what agents are told. Bots can't change them, on any branch:
+what agents are told and may do. Bots can't change them, on any branch:
 
 - CI workflows: `.slath/workflows/`, `.github/workflows/`,
   `.gitea/workflows/`, `.forgejo/workflows/`;
@@ -149,7 +149,19 @@ what agents are told. Bots can't change them, on any branch:
 - agent instructions: `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, and `GEMINI.md`
   in any folder, `.github/copilot-instructions.md`, `.github/instructions/`,
   `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.clinerules`, and
-  `REVIEW.md`.
+  `REVIEW.md`;
+- agent configuration, which can make a tool run something on the machine
+  of whoever opens the checkout, such as hooks, MCP servers, tasks, and
+  skills with scripts. In any folder: `.claude/`, `.codex/`, `.cursor/`,
+  `.gemini/`, `.windsurf/`, `.clinerules/`, `.opencode/`, `.kiro/`,
+  `.junie/`, `.agents/`, `.vscode/`, `.zed/`, `.devcontainer/`, and the
+  files `.mcp.json`, `opencode.json`, `opencode.jsonc`, `SKILL.md`,
+  `.devcontainer.json`, and `*.code-workspace`. In `.github/`: `agents/`,
+  `copilot/`, `extensions/`, `hooks/`, `prompts/`, `skills/`, `mcp.json`,
+  and `lsp.json`.
+
+A hook can call a script that lies elsewhere, which Slath can't know. Add
+the folders of such scripts to the repository's own paths.
 
 A repository adds its own paths under **Settings → Branch protection →
 Sensitive paths**, one glob per line (`deploy/**`, `Makefile`; `**` any

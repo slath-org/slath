@@ -8,6 +8,7 @@ mod accountable;
 mod accountable_ledger;
 mod accountable_review;
 mod action_mirrors;
+mod agent_config;
 mod agent_integrations;
 mod agent_scope;
 mod agent_waits;

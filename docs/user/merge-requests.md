@@ -1241,8 +1241,10 @@ In the API, a rule's `fact_rules` lists the facts (`outside_scope`,
 
 A path class names a group of files, such as the database migrations or
 the CI workflows, so that facts and branch protection can talk about them.
-Five classes are built in and apply everywhere:
+Six classes are built in and apply everywhere:
 
+- `agent-config`: files that can make an agent or editor run something, the
+  same as on the [sensitive path list](bots.md#sensitive-paths);
 - `ci`: CI workflows (`.slath/workflows/**`, `.github/workflows/**`,
   `.gitea/workflows/**`, `.forgejo/workflows/**`);
 - `containers`: `Dockerfile`, `Containerfile`, `*.Dockerfile`,
