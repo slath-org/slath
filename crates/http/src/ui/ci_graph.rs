@@ -78,7 +78,7 @@ fn shown(job: &JobInfo, tasks: &[TaskInfo], links: &RunLinks, now: OffsetDateTim
     let ended = ended.and_then(|all| all.into_iter().max());
     let needs = match job.needs.is_empty() {
         true => String::new(),
-        false => format!(", needs {}", job.needs.join(", ")),
+        false => format!("(needs {})", job.needs.join(", ")),
     };
     let state = state(job, tasks);
     Job {
@@ -227,7 +227,7 @@ mod tests {
             String::new(),
             "M0 5C5 5 5 5 10 5M0 15C5 15 5 5 10 5".to_owned(),
         ];
-        let expected = (2, lines, ", needs build, lint".to_owned());
+        let expected = (2, lines, "(needs build, lint)".to_owned());
         assert_eq!(graph, Some(expected));
         assert!(super::graph(&jobs[..2], &links()).is_none());
     }

@@ -98,11 +98,22 @@ test("conf_ci_04_a_running_job_asks_for_what_is_new", async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("conf_ci_23_only_the_diagram_scrolls_not_the_page", async ({ page }) => {
+  // The narrowest screen that pages have to fit: the third box is outside.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, USERS.alice);
+  await page.goto(RUNNING);
+  const beyond = (selector: string) => page.locator(selector).evaluate((e) => e.scrollWidth - e.clientWidth);
+  expect(await beyond(".job-graph")).toBeGreaterThan(0);
+  expect(await beyond("html")).toBe(0);
+});
+
 test("conf_ci_23_a_diagram_shows_which_job_waits_for_which", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto(RUNNING);
   const graph = page.getByRole("group", { name: "Order of the jobs" });
   await expect(graph.getByRole("link")).toHaveText([/Succeeded: build/, /Running: test.*\/2.*needs build/, /publish.*needs test/]);
+  await expect(graph.getByRole("link").last()).toHaveAccessibleName(/publish \(needs test\)$/);
   // From left to right, and each line meets the middle of its boxes.
   const boxes = graph.locator(".job-graph-job");
   const places = await boxes.evaluateAll((all) => all.map((box) => box.getBoundingClientRect().toJSON() as DOMRect));

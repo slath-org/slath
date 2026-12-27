@@ -194,6 +194,8 @@
   content: "";
 }
 .job-graph-job {
+  /* So that its hidden words scroll with it and don't widen the page. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
