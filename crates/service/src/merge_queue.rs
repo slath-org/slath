@@ -276,6 +276,16 @@ impl Services {
         Ok(all.find(|q| q.entry.mr_id == entry.mr_id))
     }
 
+    /// Where those of these merge requests are that wait in a queue.
+    pub(crate) async fn queued_of(&self, mrs: &[Uuid]) -> Result<HashMap<Uuid, Queued>> {
+        let mut queued = HashMap::new();
+        for (repo, branch) in db::queues_of(&self.pool, mrs).await? {
+            let entries = self.queued(repo, &branch).await?.into_iter();
+            queued.extend(entries.map(|q| (q.entry.mr_id, q)));
+        }
+        Ok(queued)
+    }
+
     async fn queued(&self, repo: RepoId, branch: &str) -> Result<Vec<Queued>> {
         let entries = db::entries(&self.pool, repo, branch).await?;
         let candidates = db::candidates(&self.pool, repo, branch).await?;

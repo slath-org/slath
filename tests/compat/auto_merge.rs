@@ -127,6 +127,7 @@ fn conf_review_09_merge_when_ready_merges_once_and_cancels_on_a_foreign_push() {
     assert_eq!(m["state"], "open");
     assert_eq!(m["auto_merge"]["strategy"], "merge-commit", "{m}");
     assert_eq!(m["auto_merge"]["set_by"], "alice");
+    crate::fork_merge_requests::the_list_agrees(&s, &alice);
     let r = api(
         &s,
         &bob,

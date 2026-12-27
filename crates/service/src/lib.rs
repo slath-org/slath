@@ -84,6 +84,7 @@ pub mod merge_queue;
 pub(crate) mod merge_queue_steps;
 pub mod merge_requests;
 pub mod mfa;
+pub mod mr_answers;
 pub mod mr_branches;
 pub mod mr_changes;
 pub mod mr_groups;

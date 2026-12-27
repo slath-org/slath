@@ -80,6 +80,23 @@ pub async fn get(exec: impl PgExecutor<'_>, mr: MergeRequestId) -> Result<Option
     .await?)
 }
 
+/// The queues that these merge requests wait in.
+pub async fn queues_of(
+    exec: impl PgExecutor<'_>,
+    mrs: &[Uuid],
+) -> Result<Vec<(RepoId, String)>, DbError> {
+    let queues = sqlx::query!(
+        "SELECT DISTINCT repo_id, target_branch FROM merge_queue_entries WHERE mr_id = ANY($1)",
+        mrs
+    )
+    .fetch_all(exec)
+    .await?;
+    let queues = queues.into_iter();
+    Ok(queues
+        .map(|q| (RepoId::from_uuid(q.repo_id), q.target_branch))
+        .collect())
+}
+
 /// The queue of a branch, first to last.
 pub async fn entries(
     exec: impl PgExecutor<'_>,

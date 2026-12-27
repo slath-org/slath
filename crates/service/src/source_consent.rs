@@ -14,6 +14,7 @@ use slath_db::merge_requests::MergeRequest;
 use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::forks::rank;
+use crate::mr_answers::Seen;
 
 /// Why a merge request takes no new commits from its source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,20 +51,29 @@ impl Services {
     /// Why an open merge request takes no new commits from its source;
     /// `None` if it does, or the source is no less visible or gone.
     pub async fn source_waits(&self, m: &MergeRequest) -> Result<Option<SourceWaits>> {
+        self.source_waits_in(&mut Seen::default(), m).await
+    }
+
+    /// [`Self::source_waits`], as part of an answer about several.
+    pub(crate) async fn source_waits_in(
+        &self,
+        seen: &mut Seen,
+        m: &MergeRequest,
+    ) -> Result<Option<SourceWaits>> {
         let Some(source) = m
             .source_repo_id
             .filter(|s| *s != m.repo_id && m.state == "open")
         else {
             return Ok(None);
         };
-        let Some(from) = slath_db::repos::get(&self.pool, source).await? else {
+        let Some(from) = self.seen_repo(seen, source).await? else {
             return Ok(None);
         };
-        let into = slath_db::repos::get(&self.pool, m.repo_id)
-            .await?
-            .ok_or(ServiceError::NotFound)?;
-        let gone = !matches!(from.state, RepoState::Active | RepoState::Archived);
-        if gone || rank(from.visibility) >= rank(into.visibility) {
+        let (state, visibility) = (from.state, from.visibility);
+        let into = self.seen_repo(seen, m.repo_id).await?;
+        let into = into.ok_or(ServiceError::NotFound)?.visibility;
+        let gone = !matches!(state, RepoState::Active | RepoState::Archived);
+        if gone || rank(visibility) >= rank(into) {
             return Ok(None);
         }
         let id = *m.id.as_uuid();
@@ -76,7 +86,7 @@ impl Services {
         let then: Option<Visibility> = data
             .get("visibility")
             .and_then(|v| serde_json::from_value(v.clone()).ok());
-        if then.is_none_or(|v| rank(from.visibility) < rank(v)) {
+        if then.is_none_or(|v| rank(visibility) < rank(v)) {
             return Ok(Some(SourceWaits::LessVisible));
         }
         Ok((!self.user_can_push(by, source).await?).then_some(SourceWaits::AccessEnded))

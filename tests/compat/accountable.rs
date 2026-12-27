@@ -121,6 +121,7 @@ fn conf_review_21_every_merge_request_has_one_accountable_person() {
         (&acc["name"], &acc["how"]),
         (&json!("alice"), &json!("bot_owner"))
     );
+    crate::fork_merge_requests::the_list_agrees(&w.s, &w.alice);
 }
 
 #[test]
@@ -252,6 +253,7 @@ fn conf_review_21_handovers_need_acceptance_and_are_audited() {
         (&acc["name"], &acc["offered_to"]),
         (&json!("alice"), &json!("bob"))
     );
+    crate::fork_merge_requests::the_list_agrees(&w.s, &w.alice);
     // bob hears of it, aimed at him.
     let reader = slath_tests::http::create_token(
         &mut w.s.login("bob", slath_tests::server::PASSWORD),

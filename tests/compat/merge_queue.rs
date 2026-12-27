@@ -196,6 +196,7 @@ fn conf_review_18_what_lands_is_what_was_tested() {
         (&queued["position"], &queued["length"]),
         (&json!(2), &json!(3))
     );
+    crate::fork_merge_requests::the_list_agrees(&q.w.s, &q.w.alice);
     let why = q.mr(c)["queue"]["waits_for"].to_string();
     assert_eq!(why, "\"It conflicts with a change ahead in: one.\"");
     let refs = q.git.ok(

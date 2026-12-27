@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.auto_merge_strategy AS \"strategy!\", m.auto_merge_by, n.name::text AS by_name,\n                  m.auto_merge_set_at AS \"at!\", m.auto_merge_head_oid\n           FROM merge_requests m LEFT JOIN users u ON u.id = m.auto_merge_by AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE m.id = $1 AND m.auto_merge_strategy IS NOT NULL",
+  "query": "SELECT m.id AS \"id!\", m.auto_merge_strategy AS \"strategy!\", m.auto_merge_by, n.name::text AS by_name,\n                  m.auto_merge_set_at AS \"at!\", m.auto_merge_head_oid\n           FROM merge_requests m LEFT JOIN users u ON u.id = m.auto_merge_by AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE m.id = ANY($1) AND m.auto_merge_strategy IS NOT NULL",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "strategy!",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "auto_merge_by",
         "type_info": "Uuid",
         "origin": {
@@ -26,13 +37,13 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "by_name",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -43,7 +54,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "auto_merge_head_oid",
         "type_info": "Text",
         "origin": {
@@ -56,10 +67,11 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
+      true,
       true,
       true,
       null,
@@ -67,5 +79,5 @@
       true
     ]
   },
-  "hash": "548bc2a60f647f7b8e08a314e1f239d64728207b0134cddc04ed932ed001ab94"
+  "hash": "0001b6f35e5364dc75cbfcbf94cb57b4f34aa276ad88e54ac71bb6d356745d47"
 }

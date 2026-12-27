@@ -152,6 +152,7 @@ impl World {
     fn stands_still(&self, why: &str, head: &str, hidden: &str) {
         let m = self.mr(&self.alice);
         assert_eq!(m["source_waits"], why, "{m}");
+        crate::fork_merge_requests::the_list_agrees(&self.s, &self.alice);
         assert_eq!(m["head_oid"], head);
         assert!(!self.target_has(hidden), "the commit was copied");
         let refs = self.git.ok(&self.s.repo_path(&DEMO), &["for-each-ref"]);

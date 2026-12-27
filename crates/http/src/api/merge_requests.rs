@@ -175,29 +175,23 @@ fn held_json(h: slath_service::push_protection::HeldSource) -> HeldSource {
 fn mr_json(
     m: slath_db::merge_requests::MergeRequest,
     html: String,
-    (source_repo, change_source): (Option<String>, bool),
-    source_waits: Option<slath_service::source_consent::SourceWaits>,
-    (auto_merge, queued): (
-        Option<slath_db::merge_requests::AutoMerge>,
-        Option<slath_service::merge_queue::Queued>,
-    ),
-    accountable: slath_service::accountable::Accountable,
+    more: slath_service::mr_answers::Details,
 ) -> MergeRequest {
     MergeRequest {
-        source_waits: source_waits.map(|w| w.as_str().to_owned()),
-        accountable: accountable_json(accountable),
-        change_source,
+        source_waits: more.source_waits.map(|w| w.as_str().to_owned()),
+        accountable: accountable_json(more.accountable),
+        change_source: more.is_change_source,
         untrusted_content: true,
         origin: m.origin.into(),
-        auto_merge: auto_merge.map(|a| AutoMergeJson {
+        auto_merge: more.auto_merge.map(|a| AutoMergeJson {
             strategy: a.strategy,
             set_by: a.by,
             set_at: ts(a.at),
             head_oid: a.head_oid,
         }),
-        queue: queued.map(Into::into),
+        queue: more.queued.map(Into::into),
         held_source: slath_service::push_protection::HeldSource::of(&m).map(held_json),
-        source_repo,
+        source_repo: more.source_name,
         allow_maintainer_edits: m.allow_maintainer_edits,
         source_branch: m.source_branch(),
         number: m.number,
@@ -226,28 +220,32 @@ pub(crate) async fn render(
     repo: &str,
     m: slath_db::merge_requests::MergeRequest,
 ) -> Result<MergeRequest, AppError> {
+    let mut one = render_all(state, s, (ns, repo), vec![m]).await?;
+    one.pop()
+        .ok_or_else(|| slath_service::ServiceError::NotFound.into())
+}
+
+/// The merge requests of one repository as an answer has them.
+async fn render_all(
+    state: &AppState,
+    s: &slath_core::authz::Subject,
+    (ns, repo): (&str, &str),
+    mrs: Vec<slath_db::merge_requests::MergeRequest>,
+) -> Result<Vec<MergeRequest>, AppError> {
     let ctx = RefContext {
         ns: ns.to_owned(),
         repo: repo.to_owned(),
     };
-    let html = state
-        .services
-        .render_markdown(s, Some(&ctx), &m.description)
-        .await?;
-    let source = state.services.mr_source_name(&m).await?;
-    let change_source = state.services.is_change_source(&m).await?;
-    let source_waits = state.services.source_waits(&m).await?;
-    let auto_merge = state.services.mr_auto_merge(&m).await?;
-    let queued = state.services.mr_queued(&m).await?;
-    let accountable = state.services.accountable(&m).await?;
-    Ok(mr_json(
-        m,
-        html,
-        (source, change_source),
-        source_waits,
-        (auto_merge, queued),
-        accountable,
-    ))
+    let details = state.services.mr_answers(&mrs).await?;
+    let mut all = Vec::with_capacity(mrs.len());
+    for (m, more) in mrs.into_iter().zip(details) {
+        let html = state
+            .services
+            .render_markdown(s, Some(&ctx), &m.description);
+        let html = html.await?;
+        all.push(mr_json(m, html, more));
+    }
+    Ok(all)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -341,10 +339,7 @@ pub async fn list_mrs(
             limit as i64 + 1,
         )
         .await?;
-    let mut out = Vec::new();
-    for m in items {
-        out.push(render(&state, &s, &ns, &repo, m).await?);
-    }
+    let out = render_all(&state, &s, (&ns, &repo), items).await?;
     Ok(page(&state, &uri, out, offset, limit))
 }
 

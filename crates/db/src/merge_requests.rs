@@ -927,23 +927,37 @@ pub async fn auto_merge(
     exec: impl PgExecutor<'_>,
     mr: MergeRequestId,
 ) -> Result<Option<AutoMerge>, DbError> {
-    let r = sqlx::query!(
-        r#"SELECT m.auto_merge_strategy AS "strategy!", m.auto_merge_by, n.name::text AS by_name,
+    let mut set = auto_merges_of(exec, &[*mr.as_uuid()]).await?;
+    Ok(set.pop().map(|(_, set)| set))
+}
+
+/// The merge-when-ready settings of those of these merge requests that have
+/// one.
+pub async fn auto_merges_of(
+    exec: impl PgExecutor<'_>,
+    mrs: &[uuid::Uuid],
+) -> Result<Vec<(uuid::Uuid, AutoMerge)>, DbError> {
+    let set = sqlx::query!(
+        r#"SELECT m.id AS "id!", m.auto_merge_strategy AS "strategy!", m.auto_merge_by, n.name::text AS by_name,
                   m.auto_merge_set_at AS "at!", m.auto_merge_head_oid
            FROM merge_requests m LEFT JOIN users u ON u.id = m.auto_merge_by AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
-           WHERE m.id = $1 AND m.auto_merge_strategy IS NOT NULL"#,
-        mr.as_uuid()
+           WHERE m.id = ANY($1) AND m.auto_merge_strategy IS NOT NULL"#,
+        mrs
     )
-    .fetch_optional(exec)
+    .fetch_all(exec)
     .await?;
-    Ok(r.map(|r| AutoMerge {
-        strategy: r.strategy,
-        by_id: r.auto_merge_by.map(slath_core::ids::UserId::from_uuid),
-        by: r.by_name,
-        at: r.at,
-        head_oid: r.auto_merge_head_oid,
-    }))
+    let set = set.into_iter().map(|r| {
+        let set = AutoMerge {
+            strategy: r.strategy,
+            by_id: r.auto_merge_by.map(slath_core::ids::UserId::from_uuid),
+            by: r.by_name,
+            at: r.at,
+            head_oid: r.auto_merge_head_oid,
+        };
+        (r.id, set)
+    });
+    Ok(set.collect())
 }
 
 /// Keeps others from changing the merge request until the transaction

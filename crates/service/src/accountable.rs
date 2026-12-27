@@ -16,6 +16,7 @@ use crate::Services;
 use crate::audit::Target;
 use crate::conflicts;
 use crate::error::{Result, ServiceError};
+use crate::mr_answers::Seen;
 use crate::repos::RepoAccess;
 
 /// Who is accountable, and how they came to be.
@@ -77,45 +78,30 @@ fn person(subject: &Subject) -> Result<UserId> {
 
 impl Services {
     /// A person, not deleted, by ID with their name.
-    async fn living_person(&self, id: UserId) -> Result<Option<String>> {
-        Ok(slath_db::users::get(&self.pool, id)
-            .await?
-            .filter(|u| u.kind == UserKind::Human && u.state != UserState::Deleted)
-            .map(|u| u.name))
-    }
-
-    /// A person's name while they may still do `action` in `repo`, so
-    /// someone who left or lost the access it takes answers for nothing.
-    async fn able_person(
-        &self,
-        id: UserId,
-        repo: slath_core::ids::RepoId,
-        action: Action,
-    ) -> Result<Option<String>> {
-        let Some(u) = slath_db::users::get(&self.pool, id).await? else {
-            return Ok(None);
-        };
-        if u.kind != UserKind::Human || u.state == UserState::Deleted {
-            return Ok(None);
-        }
-        let s = crate::notifications::user_subject(id, &u);
-        let able = match self.repo_access_by_id(&s, repo, action).await {
-            Ok(a) => a.can(&s, action),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => false,
-            Err(e) => return Err(e),
-        };
-        Ok(able.then_some(u.name))
+    async fn living_person(&self, seen: &mut Seen, id: UserId) -> Result<Option<String>> {
+        let user = self.seen_user(seen, id).await?;
+        let user = user.filter(|u| u.kind == UserKind::Human && u.state != UserState::Deleted);
+        Ok(user.map(|u| u.name.clone()))
     }
 
     /// The accountable person of `m`, computed on every read: an author
     /// while they can push to its source repository, everyone else while
     /// they have write access to it.
     pub async fn accountable(&self, m: &MergeRequest) -> Result<Accountable> {
+        self.accountable_in(&mut Seen::default(), m).await
+    }
+
+    /// [`Self::accountable`], as part of an answer about several.
+    pub(crate) async fn accountable_in(
+        &self,
+        seen: &mut Seen,
+        m: &MergeRequest,
+    ) -> Result<Accountable> {
         let offered_to = match m.accountable_offer_id {
-            Some(u) => self.living_person(u).await?.map(|n| (u, n)),
+            Some(u) => self.living_person(seen, u).await?.map(|n| (u, n)),
             None => None,
         };
-        let writer = |id| self.able_person(id, m.repo_id, Action::MrApprove);
+        let writer = Action::MrApprove;
         let person = |id, name, how, order| {
             Some(Person {
                 id,
@@ -132,7 +118,7 @@ impl Services {
                 "taken"
             };
             return Ok(Accountable {
-                person: match writer(u).await? {
+                person: match self.able_person(seen, u, m.repo_id, writer).await? {
                     Some(n) => person(u, n, how, None),
                     None => None,
                 },
@@ -142,7 +128,7 @@ impl Services {
         let Some(author) = m.author_id else {
             return Ok(Accountable::default());
         };
-        let Some(a) = slath_db::users::get(&self.pool, author).await? else {
+        let Some(a) = self.seen_user(seen, author).await? else {
             return Ok(Accountable::default());
         };
         if a.state == UserState::Deleted {
@@ -150,7 +136,10 @@ impl Services {
         }
         let found = if a.kind == UserKind::Human {
             match m.source_repo_id {
-                Some(src) => match self.able_person(author, src, Action::RepoPush).await? {
+                Some(src) => match self
+                    .able_person(seen, author, src, Action::RepoPush)
+                    .await?
+                {
                     Some(n) => person(author, n, "author", None),
                     None => None,
                 },
@@ -158,7 +147,7 @@ impl Services {
             }
         } else if let Some(o) = self.order_of_mr(m).await?.filter(|o| o.bot_id == author) {
             match o.creator_id {
-                Some(c) => match writer(c).await? {
+                Some(c) => match self.able_person(seen, c, m.repo_id, writer).await? {
                     Some(n) => person(c, n, "work_order", Some(o.number)),
                     None => None,
                 },
@@ -166,7 +155,7 @@ impl Services {
             }
         } else {
             match slath_db::users::bot_owner_user(&self.pool, author).await? {
-                Some(c) => match writer(c).await? {
+                Some(c) => match self.able_person(seen, c, m.repo_id, writer).await? {
                     Some(n) => person(c, n, "bot_owner", None),
                     None => None,
                 },

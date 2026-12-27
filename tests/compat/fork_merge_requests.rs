@@ -39,6 +39,18 @@ pub(crate) fn eventually(s: &TestServer, what: &str, mut f: impl FnMut() -> bool
     }
 }
 
+/// The list says of each merge request what its own address says.
+pub(crate) fn the_list_agrees(s: &TestServer, token: &str) {
+    let get = |path: &str| api(s, token, "GET", path, None).json();
+    let list = get("/alice/demo/merge-requests?state=all");
+    let items = list["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "{list}");
+    for item in items {
+        let path = format!("/alice/demo/merge-requests/{}", item["number"]);
+        assert_eq!(*item, get(&path));
+    }
+}
+
 pub(crate) fn fork(s: &TestServer, token: &str, body: Value, path: &str) {
     let r = api(s, token, "POST", "/alice/demo/forks", Some(body));
     assert_eq!(r.status, 202, "{}", r.body);
