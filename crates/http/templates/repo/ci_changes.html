@@ -35,7 +35,7 @@
         {%- if let Some(j) = cell %}
         <li{% if !j.mark.class.is_empty() %} class="{{ j.mark.class }}"{% endif %}><a class="job-graph-job" href="{{ j.href }}">{% if !j.mark.icon.is_empty() %}<span class="change-mark">{% call m::icon(ctx, j.mark.icon) %}{% endcall %}</span>{% endif %}<span class="visually-hidden">{{ j.mark.word }}: </span><span class="job-graph-name"><bdi>{{ j.name }}</bdi></span>{% if !j.count.is_empty() %}<span class="job-graph-count">{{ j.count }}</span>{% endif %}<span class="visually-hidden">{% if !j.count.is_empty() %}jobs {% endif %}{{ j.needs }}</span></a></li>
         {%- else %}
-        <li class="job-graph-pass" aria-hidden="true"></li>
+        {% call c::job_pass() %}{% endcall %}
         {%- endif %}
       {%- endfor %}
       </ul>

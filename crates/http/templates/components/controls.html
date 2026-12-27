@@ -23,6 +23,12 @@
 <div class="job-graph-lines"><svg viewBox="0 0 10 {{ rows * 10 }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="{{ lines }}"></path></svg></div>
 {%- endmacro -%}
 
+{#- A row in a column of a job graph where one of its lines passes. It's
+    drawn in the same way, so the line looks the same all along. -#}
+{%- macro job_pass() -%}
+<li class="job-graph-pass" aria-hidden="true"><svg viewBox="0 0 10 10" preserveAspectRatio="none" focusable="false"><path d="M0 5H10"></path></svg></li>
+{%- endmacro -%}
+
 {#- A commit hash: its first 12 characters, linked; the full hash in its
     tooltip. -#}
 {%- macro hash(oid, href) -%}

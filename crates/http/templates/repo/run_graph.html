@@ -10,7 +10,7 @@
     {%- if let Some(j) = cell %}
     <li class="tone-{{ j.state.tone }}{% if j.is_skipped %} is-skipped{% endif %}"><a class="job-graph-job" href="{{ j.href }}"><span class="run-state">{% call m::icon(ctx, j.state.icon) %}{% endcall %}<span class="visually-hidden">{{ j.state.word }}: </span></span><span class="job-graph-name"><bdi>{{ j.name }}</bdi></span>{% if let Some((over, all)) = j.count %}<span class="job-graph-count">{{ over }}/{{ all }}</span>{% endif %}{% if !j.took.text.is_empty() %}<span class="job-graph-took">{% call c::took(j.took) %}{% endcall %}</span>{% endif %}<span class="visually-hidden">{{ j.needs }}</span></a></li>
     {%- else %}
-    <li class="job-graph-pass" aria-hidden="true"></li>
+    {% call c::job_pass() %}{% endcall %}
     {%- endif %}
   {%- endfor %}
   </ul>

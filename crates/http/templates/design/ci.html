@@ -97,7 +97,7 @@
   <ul class="job-graph-column">
     <li class="tone-waiting"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "activity") %}{% endcall %}<span class="visually-hidden">Running: </span></span><span class="job-graph-name">test</span><span class="job-graph-count">5/8</span><span class="job-graph-took">1 min 8 s</span><span class="visually-hidden">(needs build)</span></a></li>
     <li class="tone-blocking"><a class="job-graph-job" href="#job-graph"><span class="run-state">{% call m::icon(ctx, "circle-x") %}{% endcall %}<span class="visually-hidden">Failed: </span></span><span class="job-graph-name">a name that is too long for its box</span><span class="job-graph-took">9 s</span><span class="visually-hidden">(needs build)</span></a></li>
-    <li class="job-graph-pass" aria-hidden="true"></li>
+    {% call c::job_pass() %}{% endcall %}
   </ul>
   <div class="job-graph-lines"><svg viewBox="0 0 10 30" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5C5 5 5 5 10 5M0 25C5 25 5 5 10 5M0 15C5 15 5 15 10 15"></path></svg></div>
   <ul class="job-graph-column">

@@ -220,6 +220,22 @@ test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {
   await expect(page.locator(".run-left")).toHaveCount(0);
 });
 
+test("conf_ci_23_a_line_of_the_diagram_looks_the_same_all_along", async ({ page }) => {
+  await page.goto("/-/design/ci");
+  const graph = page.getByRole("group", { name: "Example of the order of jobs" });
+  const look = (selector: string) =>
+    graph.locator(selector).first().evaluate((line) => {
+      const { stroke, strokeWidth, vectorEffect } = getComputedStyle(line);
+      return [stroke, strokeWidth, vectorEffect];
+    });
+  expect(await look(".job-graph-pass path")).toEqual(await look(".job-graph-lines path"));
+  // It goes on where the line before it ended.
+  const pass = await graph.locator(".job-graph-pass > svg").boundingBox();
+  const lines = await graph.locator(".job-graph-lines").first().boundingBox();
+  expect(pass!.x).toBeCloseTo(lines!.x + lines!.width, 0);
+  expect(pass!.y + pass!.height / 2).toBeCloseTo(lines!.y + (lines!.height * 25) / 30, 0);
+});
+
 test("conf_ci_23_running_times_count_on_with_a_wrong_clock", async ({ page }) => {
   await page.clock.install({ time: new Date("2001-01-01T00:00:00Z") });
   await signIn(page, USERS.alice);

@@ -281,20 +281,18 @@
   inline-size: 100%;
   block-size: 100%;
 }
-.job-graph-lines path {
+.job-graph-pass > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+/* An even width, so that a level line has sharp edges on any screen. */
+.job-graph-lines path,
+.job-graph-pass path {
   fill: none;
   stroke: var(--control-border);
-  stroke-width: 1.5;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
-}
-.job-graph-pass {
-  display: flex;
-  align-items: center;
-}
-.job-graph-pass::before {
-  flex: 1;
-  border-block-start: 1.5px solid var(--control-border);
-  content: "";
 }
 .job-graph-job {
   /* So that its hidden words scroll with it and don't widen the page. */
