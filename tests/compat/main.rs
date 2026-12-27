@@ -32,6 +32,7 @@ mod ci_logs;
 mod ci_mr_runs;
 mod ci_open_runs;
 mod ci_pages;
+mod ci_plan;
 mod ci_reports;
 mod ci_runner_admin;
 mod ci_runners;
