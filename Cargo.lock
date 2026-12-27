@@ -4249,6 +4249,8 @@ dependencies = [
  "slath-db",
  "slath-git",
  "slath-http",
+ "slath-runner-lib",
+ "slath-runner-protocol",
  "slath-service",
  "slath-workflow",
  "sqlx",

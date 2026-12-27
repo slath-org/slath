@@ -10,6 +10,7 @@ mod ci;
 mod ci_event;
 mod ci_pin;
 mod ci_plan;
+mod ci_run;
 mod config;
 mod doctor;
 mod healthcheck;
