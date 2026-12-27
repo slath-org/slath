@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What an event would run, as text for people.
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -11,11 +12,12 @@ use slath_ci::progress::Skipped;
 use super::{Kind, Situation, permissions};
 use crate::ci::{plural, printable};
 
-pub fn report(situation: &Situation, workflows: &[Preview]) -> String {
+pub fn report<P: Borrow<Preview>>(situation: &Situation, workflows: &[P]) -> String {
+    let workflows = || workflows.iter().map(Borrow::borrow);
     let mut out = String::new();
     let _ = writeln!(out, "{}", printable(&situation.title()));
     let mut counts = [0; 3];
-    for workflow in workflows {
+    for workflow in workflows() {
         let (name, path) = (printable(&workflow.name), printable(&workflow.path));
         let _ = write!(out, "\n{name} ({path})");
         let jobs = match &workflow.result {
@@ -54,7 +56,7 @@ pub fn report(situation: &Situation, workflows: &[Preview]) -> String {
     }
     let [runs, may_run, not] = counts;
     // Nobody knows yet how many a matrix makes.
-    let jobs = workflows.iter().flat_map(|w| w.result.iter().flatten());
+    let jobs = workflows().flat_map(|w| w.result.iter().flatten());
     let is_open = |job: &JobPreview| matches!(job.fate, Fate::RunsSomehow { .. });
     let least = if jobs.into_iter().any(is_open) {
         "at least "

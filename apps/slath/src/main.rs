@@ -7,6 +7,7 @@ mod admin;
 mod backup;
 mod check;
 mod ci;
+mod ci_event;
 mod ci_pin;
 mod ci_plan;
 mod config;
