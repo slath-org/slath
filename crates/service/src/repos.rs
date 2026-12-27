@@ -17,6 +17,9 @@ use slath_core::ids::{RepoId, UserId};
 use slath_core::names::RepoName;
 use slath_db::orgs::NamespaceKind;
 use slath_db::repos::Repo;
+use slath_git::args::RefName;
+use slath_git::browse::{self, RefKind};
+use slath_git::refs::MR_BRANCH_PREFIX;
 
 use crate::Services;
 use crate::error::{FieldError, Result, ServiceError};
@@ -90,16 +93,19 @@ fn clean_description(d: &str) -> Result<Option<String>> {
     Ok((!d.is_empty()).then(|| d.to_owned()))
 }
 
-fn check_branch(b: &str) -> Result<()> {
-    slath_git::args::RefName::branch(b.as_bytes())
-        .map(|_| ())
-        .map_err(|e| {
-            ServiceError::invalid(
-                "default_branch",
-                "invalid",
-                format!("Not a valid branch name: {e}."),
-            )
-        })
+fn check_branch(b: &str) -> Result<RefName> {
+    let invalid = |why: &str| {
+        let message = format!("Not a valid branch name: {why}.");
+        ServiceError::invalid("default_branch", "invalid", message)
+    };
+    let name = RefName::branch(b.as_bytes()).map_err(invalid)?;
+    if name.looks_like_an_id() {
+        return Err(invalid("it's a commit ID"));
+    }
+    if name.as_bytes().starts_with(MR_BRANCH_PREFIX) {
+        return Err(invalid("mr/ is reserved for merge requests"));
+    }
+    Ok(name)
 }
 
 /// Browser sessions need sudo mode for the most sensitive actions; tokens
@@ -476,6 +482,25 @@ impl Services {
         Ok(a)
     }
 
+    /// The default branch has to exist, or everything that reads it finds
+    /// nothing. Only a repository without any branch can name its first.
+    async fn check_new_default(&self, a: &RepoAccess, branch: &str) -> Result<()> {
+        let name = check_branch(branch)?;
+        if self.branch_head(a.repo.id, &name).await?.is_some() {
+            return Ok(());
+        }
+        let dir = self.repo_path(a.repo.id);
+        let any = browse::list_refs(&self.runner, &dir, RefKind::Branch, 1, "").await;
+        if any.map_err(ServiceError::internal)?.is_empty() {
+            return Ok(());
+        }
+        Err(ServiceError::invalid(
+            "default_branch",
+            "missing",
+            "This branch doesn't exist.",
+        ))
+    }
+
     pub async fn update_repo_settings(
         &self,
         subject: &Subject,
@@ -486,7 +511,9 @@ impl Services {
         self.authorize(subject, a, Action::RepoSettings)?;
         let description = clean_description(description)?;
         let branch = default_branch.trim();
-        check_branch(branch)?;
+        if branch != a.repo.default_branch {
+            self.check_new_default(a, branch).await?;
+        }
         let origin = self.origin_of(subject, &a.repo).await?;
         slath_db::repos::update_settings(
             &self.pool,

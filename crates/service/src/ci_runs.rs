@@ -22,11 +22,12 @@ use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
 use slath_db::statuses::{CiStatus, StatusRun};
 use slath_db::worker::JobError;
+use slath_git::args::RefName;
 use slath_git::browse;
 use slath_git::ipc::RefUpdate;
 use slath_git::object::Blob;
-use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, update_cas};
-use slath_git::{ObjectId, ObjectReader};
+use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, read, update_cas};
+use slath_git::{GitError, ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
 use slath_workflow::job::{Job, MAX_JOBS};
@@ -321,8 +322,8 @@ impl Services {
                 if update.name == default.as_bytes() {
                     return Ok(None);
                 }
-                let default = browse::resolve_commit(&self.runner, &dir, default.as_bytes());
-                let Some(default) = default.await? else {
+                let default = RefName::parse(default).map_err(GitError::InvalidArgument)?;
+                let Some(default) = read(&self.runner, &dir, &default).await? else {
                     return Ok(None);
                 };
                 browse::merge_base(&self.runner, &dir, &default, commit).await?
@@ -340,7 +341,7 @@ impl Services {
                 let text = |path: &Vec<u8>| String::from_utf8_lossy(path).into_owned();
                 paths.iter().map(text).collect()
             }),
-            Err::<_, slath_git::GitError>(e) => {
+            Err::<_, GitError>(e) => {
                 tracing::warn!(error = %e, repo = %repo.id, "listing the files of a push failed");
                 None
             }

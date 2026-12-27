@@ -52,6 +52,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Opening a very large file, its blame, or a large diff no longer delays the answers to other people's requests.
 - A push whose checks take longer than 5 seconds, such as the first push of a large repository, is no longer refused.
 - A link, an API request, or a mention with a commit ID always means that commit, also when a branch or tag has the same name.
+- The default branch can only be set to a branch that exists; before, a typo left the repository's pages without files.
 - The `Link` header of the API's lists keeps the filters of the request; the next page used to list everything.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.
