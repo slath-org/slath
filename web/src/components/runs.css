@@ -9,7 +9,11 @@
 /* The time counts, so its text gets longer and shorter. It keeps its room,
    and what follows it stays where it is. */
 .run-summary > .run-clock {
-  flex: 0 1 13rem;
+  flex: 0 1 6rem;
+}
+/* With how long it may still take. */
+.run-summary > .run-clock.has-estimate {
+  flex-basis: 13rem;
 }
 .run-state,
 .run-state > svg {
@@ -202,10 +206,6 @@
   padding: 0;
   list-style: none;
 }
-.steps > li {
-  padding-block-start: var(--space-2);
-  padding-inline-end: var(--space-2);
-  border-block-start: 6px solid var(--control-border);
 /* Words that take two lines keep their icon at the first. */
 .steps .status-line {
   align-items: flex-start;
@@ -213,6 +213,10 @@
 .steps .status-line > svg {
   margin-block-start: var(--space-1);
 }
+.steps > li {
+  padding-block-start: var(--space-2);
+  padding-inline-end: var(--space-2);
+  border-block-start: 6px solid var(--control-border);
 }
 .steps > .tone-done {
   border-color: var(--success);
