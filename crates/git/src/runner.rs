@@ -457,13 +457,19 @@ impl Invocation {
         self
     }
 
+    /// Uses this index instead of the repository's.
+    pub(crate) fn index(mut self, index: &Path) -> Self {
+        let index = index.as_os_str().to_owned();
+        self.env.push(("GIT_INDEX_FILE", index));
+        self
+    }
+
     /// Uses this index, and writes new objects to this directory, instead of
     /// those of the repository.
     pub(crate) fn writing_to(mut self, index: &Path, objects: &Path) -> Self {
-        for (name, path) in [("GIT_INDEX_FILE", index), ("GIT_OBJECT_DIRECTORY", objects)] {
-            self.env.push((name, path.as_os_str().to_owned()));
-        }
-        self
+        let objects = objects.as_os_str().to_owned();
+        self.env.push(("GIT_OBJECT_DIRECTORY", objects));
+        self.index(index)
     }
 
     /// Sets the variables `slath hook` needs to reach the server.

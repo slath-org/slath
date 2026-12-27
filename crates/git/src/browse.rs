@@ -869,15 +869,33 @@ pub async fn changed_paths(
         .collect())
 }
 
-/// The files `base..commit` changes (renames counted once, as in
-/// [`diff`]), each with the object it has at `commit`: its new path, or
-/// for a deleted file its old path and the zero object ID.
-pub async fn changed_blobs(
+/// A file that `base..commit` changes, as `commit` has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    /// Its new path, or for a deleted file its old one.
+    pub path: Vec<u8>,
+    /// Its path before, if it was renamed.
+    pub renamed_from: Option<Vec<u8>>,
+    /// As Git writes it (`100644`), all zeros for a deleted file.
+    pub mode: String,
+    /// The object, all zeros for a deleted file.
+    pub oid: String,
+}
+
+impl ChangedFile {
+    #[must_use]
+    pub fn is_deleted(&self) -> bool {
+        self.mode.bytes().all(|digit| digit == b'0')
+    }
+}
+
+/// The files `base..commit` changes, renames counted once, as in [`diff`].
+pub async fn changed_files(
     runner: &Runner,
     git_dir: &Path,
     base: Option<&ObjectId>,
     commit: &ObjectId,
-) -> Result<Vec<(Vec<u8>, String)>, GitError> {
+) -> Result<Vec<ChangedFile>, GitError> {
     let base = base.map_or(EMPTY_TREE, ObjectId::as_str);
     let out = runner
         .repo(git_dir)
@@ -900,7 +918,7 @@ pub async fn changed_blobs(
 /// Parses `git diff --raw -z --no-abbrev` output: `:<old mode> <new mode>
 /// <old oid> <new oid> <status>` NUL `<path>` NUL, with a second path for
 /// renames and copies.
-fn parse_raw(out: &[u8]) -> Vec<(Vec<u8>, String)> {
+fn parse_raw(out: &[u8]) -> Vec<ChangedFile> {
     let mut fields = out.split(|&b| b == 0);
     let mut files = Vec::new();
     while let Some(meta) = fields.next() {
@@ -909,19 +927,26 @@ fn parse_raw(out: &[u8]) -> Vec<(Vec<u8>, String)> {
         };
         let meta = String::from_utf8_lossy(meta);
         let parts: Vec<&str> = meta.split(' ').collect();
-        let (Some(new_oid), Some(status)) = (parts.get(3), parts.get(4)) else {
+        let [_, mode, _, oid, status] = parts[..] else {
             break;
         };
         let Some(mut path) = fields.next() else {
             break;
         };
+        let mut renamed_from = None;
         if status.starts_with(['R', 'C']) {
-            match fields.next() {
-                Some(p) => path = p,
-                None => break,
-            }
+            let Some(new) = fields.next() else {
+                break;
+            };
+            renamed_from = status.starts_with('R').then(|| path.to_vec());
+            path = new;
         }
-        files.push((path.to_vec(), (*new_oid).to_owned()));
+        files.push(ChangedFile {
+            path: path.to_vec(),
+            renamed_from,
+            mode: mode.to_owned(),
+            oid: oid.to_owned(),
+        });
     }
     files
 }
@@ -1143,7 +1168,7 @@ mod blame_tests {
 
 #[cfg(test)]
 mod raw_tests {
-    use super::parse_raw;
+    use super::{ChangedFile, parse_raw};
 
     #[test]
     fn raw_diff_is_parsed() {
@@ -1152,14 +1177,18 @@ mod raw_tests {
         let out = format!(
             ":100644 100644 {a} {b} M\0x.txt\0:100644 100644 {a} {a} R100\0old.txt\0new.txt\0:100644 000000 {a} {z} D\0gone.txt\0"
         );
-        assert_eq!(
-            parse_raw(out.as_bytes()),
-            vec![
-                (b"x.txt".to_vec(), b.clone()),
-                (b"new.txt".to_vec(), a.clone()),
-                (b"gone.txt".to_vec(), z.clone()),
-            ]
-        );
+        let file = |path: &str, mode: &str, oid: &str| ChangedFile {
+            path: path.into(),
+            renamed_from: None,
+            mode: mode.to_owned(),
+            oid: oid.to_owned(),
+        };
+        let mut renamed = file("new.txt", "100644", &a);
+        renamed.renamed_from = Some(b"old.txt".to_vec());
+        let gone = file("gone.txt", "000000", &z);
+        assert!(gone.is_deleted() && !renamed.is_deleted());
+        let files = [file("x.txt", "100644", &b), renamed, gone];
+        assert_eq!(parse_raw(out.as_bytes()), files);
     }
 }
 

@@ -721,11 +721,11 @@ impl Services {
         let head = parse(&r.head_oid)?;
         let dir = self.repo_path(m.repo_id);
         Ok(
-            slath_git::browse::changed_blobs(&self.runner, &dir, base.as_ref(), &head)
+            slath_git::browse::changed_files(&self.runner, &dir, base.as_ref(), &head)
                 .await
                 .map_err(ServiceError::internal)?
                 .into_iter()
-                .map(|(p, o)| (String::from_utf8_lossy(&p).into_owned(), o))
+                .map(|f| (String::from_utf8_lossy(&f.path).into_owned(), f.oid))
                 .collect(),
         )
     }
@@ -800,11 +800,11 @@ impl Services {
         };
         let dir = self.repo_path(m.repo_id);
         let files: Vec<(String, String)> =
-            slath_git::browse::changed_blobs(&self.runner, &dir, base.as_ref(), &head)
+            slath_git::browse::changed_files(&self.runner, &dir, base.as_ref(), &head)
                 .await
                 .map_err(ServiceError::internal)?
                 .into_iter()
-                .map(|(p, o)| (String::from_utf8_lossy(&p).into_owned(), o))
+                .map(|f| (String::from_utf8_lossy(&f.path).into_owned(), f.oid))
                 .collect();
         let viewed: HashMap<String, String> = slath_db::mr_threads::viewed(&self.pool, m.id, user)
             .await?

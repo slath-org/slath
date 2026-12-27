@@ -23,6 +23,7 @@ pub mod ipc;
 pub mod linemap;
 pub mod merge;
 pub mod object;
+pub mod overlay;
 pub mod refs;
 pub mod remote;
 pub mod runner;

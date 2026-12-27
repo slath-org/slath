@@ -6,6 +6,7 @@ git-spawn apps/slath/src/setup/system.rs  # slath setup runs fixed system tools 
 commit-scan crates/git/src/merge.rs  # the Git library that builds merge commits; its caller (crates/service/src/merge.rs) scans the messages it writes, and rewritten content was scanned when it was pushed
 commit-scan crates/git/src/checkout.rs  # only computes hashes (no -w), in a person's own checkout
 commit-scan crates/git/src/checkout/snapshot.rs  # a copy of a person's own files for jobs on their machine, in a temporary repository; nothing is pushed
+commit-scan crates/git/src/overlay.rs  # writes only trees; the files in them are objects that were scanned when they were pushed
 no-shell crates/markup/src/highlight.rs  # names shells only to pick a highlighter for a file's #! line (sh and dash read as Bash); it runs nothing
 no-shell crates/workflow/src/step.rs  # reads the names a workflow may give as `shell`; it runs nothing
 no-shell crates/workflow/src/fix/shell.rs  # knows which commands in a script are shells, to leave alone what they would run; it runs nothing
