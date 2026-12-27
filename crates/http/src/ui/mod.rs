@@ -505,7 +505,8 @@ pub struct StatusRow {
     pub tone: &'static str,
     pub reporter: Who,
     pub description: Option<String>,
-    /// How its job ended in each attempt of the run, if there were several.
+    /// How its job ended in each attempt of the run, if not all
+    /// succeeded.
     pub tries: Vec<ci_runs::StateView>,
     /// The page of the job of Slath's own CI that reported it.
     pub job: Option<String>,
@@ -544,7 +545,7 @@ impl StatusRow {
 
     /// Whether it passed only when its job ran again.
     pub fn passed_later(&self) -> bool {
-        self.state == "success" && !self.tries.is_empty()
+        self.state == "success" && self.tries.iter().any(|t| t.tone == "blocking")
     }
 
     /// Statuses of a commit of the repository.
@@ -554,11 +555,13 @@ impl StatusRow {
     }
 
     fn new(s: slath_db::statuses::Status, base: &str) -> Self {
-        let now = (!s.tries.is_empty()).then_some(&s.state);
+        let mut tries: Vec<&String> = s.tries.iter().chain([&s.state]).collect();
+        // A job also runs again because of others in the run.
+        if s.tries.is_empty() || tries.iter().all(|state| *state == "success") {
+            tries.clear();
+        }
         Self {
-            tries: (s.tries.iter().chain(now))
-                .map(|state| ci_runs::state_view(state))
-                .collect(),
+            tries: tries.iter().map(|t| ci_runs::state_view(t)).collect(),
             tone: match s.state.as_str() {
                 "success" => "done",
                 "pending" => "waiting",
@@ -998,5 +1001,54 @@ pub fn router() -> axum::Router<AppState> {
         r.merge(design::router())
     } else {
         r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slath_db::statuses::Status;
+
+    use super::*;
+
+    fn status(state: &str, tries: &[&str]) -> Status {
+        Status {
+            id: uuid::Uuid::nil(),
+            commit_oid: String::new(),
+            context: "ci/Checks/test".to_owned(),
+            state: state.to_owned(),
+            description: None,
+            target_url: None,
+            is_ci: true,
+            ci_event: None,
+            run: None,
+            after_failure: false,
+            tries: tries.iter().map(|&t| t.to_owned()).collect(),
+            is_by_job: false,
+            reporter_id: None,
+            reporter: None,
+            origin: slath_core::origin::Origin::Anonymous,
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+            annotations: Vec::new(),
+        }
+    }
+
+    /// A job can run again because of others, such as those of its matrix.
+    #[test]
+    fn conf_ci_24_only_a_check_that_failed_before_passed_later() {
+        let of = |state, tries: &[&str]| {
+            let row = StatusRow::new(status(state, tries), "/a/b");
+            let words: Vec<&str> = row.tries.iter().map(|t| t.word).collect();
+            (words.join(", "), row.passed_later())
+        };
+        let none = String::new;
+        assert_eq!(of("success", &[]), (none(), false));
+        assert_eq!(of("success", &["success"]), (none(), false));
+        let expected = ("Failed, Succeeded".to_owned(), true);
+        assert_eq!(of("success", &["failure"]), expected);
+        // It didn't run then.
+        let expected = ("Skipped, Succeeded".to_owned(), false);
+        assert_eq!(of("success", &["skipped"]), expected);
+        let expected = ("Succeeded, Failed".to_owned(), false);
+        assert_eq!(of("failure", &["success"]), expected);
     }
 }

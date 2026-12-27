@@ -1804,20 +1804,10 @@ fn wait_chips(
 impl Card {
     /// Says that it waits in the merge queue of its target, or offers that
     /// instead of merging.
-    fn queued(
-        &mut self,
-        m: &MergeRequest,
-        has_queue: bool,
-        place: Option<&super::merge_queue::QueuePlace>,
-    ) {
+    fn queued(&mut self, has_queue: bool, place: Option<&super::merge_queue::QueuePlace>) {
         if let Some(place) = place {
             self.headline = format!("{} in the merge queue", place.nth);
-            self.reason = if place.waits {
-                "It's tested once what's ahead has landed or left.".to_owned()
-            } else {
-                let branch = &m.target_branch;
-                format!("It lands on {branch} once its checks have passed there.")
-            };
+            self.reason = place.reason();
             self.tone = "waiting";
             self.action = None;
         } else if let Some(action) = self.action.as_mut().filter(|a| a.icon == "git-merge")
@@ -2219,7 +2209,7 @@ async fn heading(
         has_queue = of.await?.is_some();
         queue = super::merge_queue::place(state, subject, a, &m).await?;
     }
-    card.queued(&m, has_queue, queue.as_ref());
+    card.queued(has_queue, queue.as_ref());
     // A linked merge request merges with its group, in the group's box.
     if let Some(act) = card.action.as_mut()
         && act.href.as_deref() == Some(&format!("{base}#merge-form"))

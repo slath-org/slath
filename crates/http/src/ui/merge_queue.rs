@@ -115,9 +115,26 @@ pub(super) struct QueuePlace {
     pub length: usize,
     /// It can't be tested before one ahead has landed or left.
     pub waits: bool,
+    /// One of its checks has failed, maybe because of one ahead.
+    pub has_failed: bool,
     /// The whole queue.
     pub href: String,
     pub may_leave: bool,
+}
+
+impl QueuePlace {
+    /// What has to happen before it lands.
+    pub fn reason(&self) -> String {
+        if self.waits {
+            "It's tested once what's ahead has landed or left.".to_owned()
+        } else if self.has_failed {
+            "A check failed. A change ahead may be the cause, so that counts only once those have landed or left."
+                .to_owned()
+        } else {
+            let branch = &self.line.branch;
+            format!("It lands on {branch} once its checks have passed there.")
+        }
+    }
 }
 
 /// "1st", "2nd", "11th".
@@ -188,8 +205,11 @@ pub(super) async fn place(
     for row in &mut rows {
         row.current = row.number == m.number;
     }
+    let mut own_row = rows.iter().filter(|row| row.current);
     Ok(Some(QueuePlace {
         nth: nth(own.position),
+        // The first one leaves then.
+        has_failed: own_at > 0 && own_row.any(|row| row.tone == "blocking"),
         waits: own.candidate.is_none() && own.entry.waits_for.is_some(),
         length: own.length,
         href: queue_href(&format!("/{ns}/{repo}"), branch),

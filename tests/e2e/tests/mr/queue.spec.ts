@@ -53,6 +53,9 @@ test("conf_review_18_the_queue_shows_what_lands_next_and_why_others_wait", async
   await expectAccessible(page);
   await tapOrClick(page, box(page).getByRole("link", { name: "All 5 in the merge queue" }));
   await expect(line(page)).toHaveCount(5);
+  // A failure may come from one ahead, so it isn't out yet.
+  await tapOrClick(page, page.getByRole("link", { name: "Find articles by their number" }));
+  await expect(page.locator("#readiness")).toContainText("A check failed. A change ahead may be the cause");
 });
 
 test("conf_review_18_join_and_leave_the_queue", async ({ page }, info) => {
