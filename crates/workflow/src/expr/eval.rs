@@ -104,15 +104,16 @@ impl<E: Env> Evaluation<'_, E> {
         let of = self.value(of)?;
         Ok(match index {
             Index::All => Found::Many(match of {
-                Found::One(value) => members(&value),
+                Found::One(value) => members(value.known()?),
                 Found::Many(values) => values.iter().flat_map(members).collect(),
             }),
             Index::At(index) => {
                 let index = self.one(index)?;
                 match of {
-                    Found::One(value) => Found::One(member(&value, &index).unwrap_or(Value::Null)),
+                    Found::One(value) => Found::One(value.member(&index)?.unwrap_or(Value::Null)),
                     Found::Many(values) => {
-                        Found::Many(values.iter().filter_map(|v| member(v, &index)).collect())
+                        let found = values.iter().filter_map(|v| v.member(&index).transpose());
+                        Found::Many(found.collect::<Result<_, _>>()?)
                     }
                 }
             }
@@ -125,20 +126,6 @@ fn members(value: &Value) -> Vec<Value> {
         Value::Array(items) => items.to_vec(),
         Value::Object(object) => object.iter().map(|(_, value)| value.clone()).collect(),
         _ => Vec::new(),
-    }
-}
-
-fn member(value: &Value, index: &Value) -> Option<Value> {
-    match value {
-        Value::Object(object) if index.is_primitive() => object.get(&index.to_text()).cloned(),
-        Value::Array(items) => {
-            let index = index.to_number();
-            // Fractions are cut; the cast is exact for any index in range.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let index = (index >= 0.0 && index.is_finite()).then_some(index as usize)?;
-            items.get(index).cloned()
-        }
-        _ => None,
     }
 }
 

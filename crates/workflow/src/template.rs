@@ -32,17 +32,12 @@ impl Template {
             let inside = &rest[open + 3..];
             let at = |tail: &str| text[..text.len() - tail.len()].chars().count();
             let Some(length) = expression_end(inside) else {
-                return Err(Error {
-                    message: "`${{` has no closing `}}`".into(),
-                    at: Some(at(&rest[open..])),
-                });
+                let message = "`${{` has no closing `}}`";
+                return Err(Error::at(message, at(&rest[open..])));
             };
             let expr = &inside[..length];
             if expr.trim().is_empty() {
-                return Err(Error {
-                    message: "`${{ }}` is empty".into(),
-                    at: Some(at(&rest[open..])),
-                });
+                return Err(Error::at("`${{ }}` is empty", at(&rest[open..])));
             }
             let expr = parse(expr, scope).map_err(|e| Error {
                 at: Some(at(inside) + e.at.unwrap_or_default()),
@@ -131,11 +126,10 @@ impl Condition {
             let template = Template::parse(text.trim_end(), scope)?;
             // Text around an expression makes the whole a text that isn't
             // empty, and so always true.
-            template.single().cloned().ok_or_else(|| Error {
-                message: "text around `${{ }}` makes this always true; \
-                          write the whole condition without `${{ }}`"
-                    .into(),
-                at: Some(0),
+            template.single().cloned().ok_or_else(|| {
+                let message = "text around `${{ }}` makes this always true; \
+                               write the whole condition without `${{ }}`";
+                Error::at(message, 0)
             })?
         } else {
             parse(text, scope)?

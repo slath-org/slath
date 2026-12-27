@@ -138,10 +138,8 @@ impl Progress {
                 } => (jobs, fail_fast, max_parallel),
             };
         if names.len() > MAX_JOBS {
-            return Err(Error {
-                message: format!("the run would have more than {MAX_JOBS} jobs"),
-                at: None,
-            });
+            let message = format!("the run would have more than {MAX_JOBS} jobs");
+            return Err(Error::evaluation(message));
         }
         self.names = names;
         let jobs = planned.into_iter().map(|planned| QueuedJob {

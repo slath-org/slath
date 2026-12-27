@@ -136,3 +136,62 @@ fn walking_visits_every_part() {
     });
     assert_eq!(contexts, ["github", "env", "env"]);
 }
+
+/// Knows only a part of `github`.
+struct Before;
+
+impl Env for Before {
+    fn context(&self, name: &str) -> Value {
+        let object = |text: &str| match serde_json::from_str(text).unwrap() {
+            Value::Object(object) => Object::clone(&object),
+            other => panic!("{other:?}"),
+        };
+        let one =
+            object(r#"{"ref": "main", "n": [1], "event": {"id": 1, "kind": "x"}, "sha": "a"}"#);
+        let two = object(r#"{"Ref": "main", "n": [2], "event": {"id": 2, "kind": "x"}, "new": 1}"#);
+        match name {
+            "github" => one.in_common(&two, "github").into(),
+            _ => object(r#"{"ONE": "1"}"#).partly_known("env").into(),
+        }
+    }
+
+    fn call(&self, _: Function, _: &[Value]) -> Result<Value, String> {
+        Ok(true.into())
+    }
+}
+
+#[test]
+fn conf_ci_20_what_is_not_known_is_never_guessed() {
+    let result = |expr: &str| {
+        let value = parse(expr, SCOPE).unwrap().evaluate(&Before);
+        match value {
+            Ok(value) => value.to_text().to_string(),
+            Err(error) => format!("? {}", error.unknown.unwrap()),
+        }
+    };
+    for (expr, expected) in [
+        ("github.ref", "main"),
+        ("github.REF", "main"),
+        ("github.event.kind", "x"),
+        // Neither has it, so nothing will.
+        ("github.nothing.at.all", ""),
+        ("github.event.nothing", ""),
+        ("env.one", "1"),
+        ("github.SHA", "? github.SHA"),
+        ("github.new", "? github.new"),
+        ("github.n[0]", "? github.n"),
+        ("github.event.id", "? github.event.id"),
+        ("env[github.ref]", "? env.main"),
+        // Only what an expression gets to counts.
+        ("github.ref == 'main' || github.sha == 'a'", "true"),
+        ("github.ref != 'main' && github.sha == 'a'", "false"),
+        ("github.sha == 'a' || github.ref == 'main'", "? github.sha"),
+        // All of it includes what isn't known.
+        ("toJSON(github.event)", "? github.event"),
+        ("toJSON(github)", "? github"),
+        ("contains(env.*, '1')", "? env"),
+        ("contains(github.event.*, 'x')", "? github.event"),
+    ] {
+        assert_eq!(result(expr), expected, "{expr}");
+    }
+}

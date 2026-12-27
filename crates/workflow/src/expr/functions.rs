@@ -110,7 +110,7 @@ pub(super) fn call(function: Function, arguments: &[Value], room: usize) -> Resu
             self::format(&format.to_text(), values, room).map(Value::from)
         }
         (Function::Join, [items, separator @ ..]) => join(items, separator.first(), room),
-        (Function::ToJson, [value]) => Ok(value.to_json().into()),
+        (Function::ToJson, [value]) => Ok(value.known()?.to_json().into()),
         (Function::FromJson, [text]) => from_json(&text.to_text()),
         _ => Err(Error::evaluation(format!(
             "{} isn't available here",

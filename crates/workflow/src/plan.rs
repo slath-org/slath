@@ -3,8 +3,7 @@
 //! What becomes of a job once the jobs it needs have finished: whether it
 //! runs, how often, and with which settings.
 
-use std::cell::Cell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::container::not_an_image;
 use crate::expr::{Env, Error, Function, Object, Value};
@@ -60,6 +59,9 @@ pub struct RunState {
     pub contexts: BTreeMap<String, Value>,
     /// By the ID of the job.
     pub finished: BTreeMap<String, Finished>,
+    /// The IDs of jobs that may be skipped or not, which nobody can know
+    /// yet. Only a preview has any.
+    pub open: BTreeSet<String>,
     pub is_cancelled: bool,
 }
 
@@ -130,10 +132,10 @@ impl Workflow {
         state: &RunState,
         names: &mut HashSet<String>,
     ) -> Result<Plan, Error> {
-        let mut env = self.env(job, state);
-        if !env.holds(job)? {
+        if !self.runs(job, state)? {
             return Ok(Plan::Skip);
         }
+        let mut env = self.env(job, state, Outcome::Success);
         let strategy = &job.strategy;
         let fail_fast = env.boolean(&strategy.fail_fast, "fail-fast")?;
         let max_parallel = env.count(strategy.max_parallel.as_ref(), "max-parallel")?;
@@ -146,6 +148,22 @@ impl Workflow {
         })
     }
 
+    /// Whether a job runs, now that all it needs has finished. Before that,
+    /// the error names a job that it depends on.
+    pub fn runs(&self, job: &Job, state: &RunState) -> Result<bool, Error> {
+        let runs = self.env(job, state, Outcome::Success).holds(job)?;
+        // A job that's still open either succeeds or is skipped.
+        let is_open = |id: &&String| state.open.contains(*id);
+        let before = self.all_before(job);
+        let Some(open) = before.iter().find(|id| is_open(id)) else {
+            return Ok(runs);
+        };
+        if self.env(job, state, Outcome::Skipped).holds(job)? == runs {
+            return Ok(runs);
+        }
+        Err(Error::unknown(format!("needs.{open}.result")))
+    }
+
     /// What the jobs would be called that a job doesn't become since it's
     /// skipped, as [`plan`](Self::plan) names them. None if nobody can say:
     /// an expression has an error, or asks for a job that hasn't finished.
@@ -155,32 +173,30 @@ impl Workflow {
         state: &RunState,
         names: &mut HashSet<String>,
     ) -> Vec<String> {
-        let mut env = self.env(job, state);
+        let mut env = self.env(job, state, Outcome::Success);
         let mut taken = names.clone();
         let name = |env: &JobEnv<'_>, suffix: &str| Ok(unique(env.name(job, suffix)?, &mut taken));
         // How many run at once isn't part of a sensible name.
-        let found = env.each(job, (true, None), name).unwrap_or_default();
-        let is_open = |id: &String| !state.finished.contains_key(id);
-        if env.asked_needs.get() && job.needs.iter().any(is_open) {
+        let Ok(found) = env.each(job, (true, None), name) else {
             return Vec::new();
-        }
+        };
         *names = taken;
         found
     }
 
     /// Whether everything before a job went well, as far as it ran.
     pub fn is_well_before(&self, job: &Job, state: &RunState) -> bool {
-        let before = self.before(job, state).into_iter();
+        let before = self.before(job, state, Outcome::Success).into_iter();
         let mut bad = before.filter(|o| !matches!(o, Outcome::Success | Outcome::Skipped));
         bad.next().is_none()
     }
 
-    fn env<'a>(&self, job: &Job, state: &'a RunState) -> JobEnv<'a> {
+    /// `open` is how those before it end that nobody knows about yet.
+    fn env<'a>(&self, job: &Job, state: &'a RunState, open: Outcome) -> JobEnv<'a> {
         JobEnv {
             state,
-            before: self.before(job, state),
+            before: self.before(job, state, open),
             needs: needs(job, state),
-            asked_needs: Cell::new(false),
             matrix: Value::Null,
             strategy: Value::Null,
         }
@@ -192,7 +208,6 @@ impl Workflow {
             state,
             before: Vec::new(),
             needs: Value::Null,
-            asked_needs: Cell::new(false),
             matrix: Value::Null,
             strategy: Value::Null,
         };
@@ -200,22 +215,30 @@ impl Workflow {
         concurrency.map(|c| env.group(c)).transpose()
     }
 
-    /// The outcomes of all jobs that a job needs, and that those need.
-    fn before(&self, job: &Job, state: &RunState) -> Vec<Outcome> {
-        let mut known: HashSet<&str> = HashSet::new();
-        let mut open: Vec<&str> = job.needs.iter().map(String::as_str).collect();
-        while let Some(id) = open.pop() {
+    /// All jobs that a job needs, and that those need.
+    fn all_before<'w>(&'w self, job: &'w Job) -> BTreeSet<&'w String> {
+        let mut known = BTreeSet::new();
+        let mut more: Vec<&String> = job.needs.iter().collect();
+        while let Some(id) = more.pop() {
             if known.insert(id) {
-                let job = self.jobs.iter().find(|job| job.id == id);
-                open.extend(job.iter().flat_map(|job| &job.needs).map(String::as_str));
+                let job = self.jobs.iter().find(|job| job.id == *id);
+                more.extend(job.iter().flat_map(|job| &job.needs));
             }
         }
-        let finished = known.iter().filter_map(|id| state.finished.get(*id));
-        finished.map(|job| job.outcome).collect()
+        known
+    }
+
+    /// Their outcomes, as far as they have one.
+    fn before(&self, job: &Job, state: &RunState, open: Outcome) -> Vec<Outcome> {
+        let outcome = |id: &&String| {
+            let finished = state.finished.get(*id).map(|job| job.outcome);
+            finished.or_else(|| state.open.contains(*id).then_some(open))
+        };
+        self.all_before(job).iter().filter_map(outcome).collect()
     }
 }
 
-/// The `needs` of a job.
+/// The `needs` of a job. Asking for one that hasn't finished is an error.
 fn needs(job: &Job, state: &RunState) -> Value {
     let needed = job.needs.iter().filter_map(|id| {
         let job = state.finished.get(id)?;
@@ -225,29 +248,31 @@ fn needs(job: &Job, state: &RunState) -> Value {
         ];
         Some((id.as_str(), entries.into_iter().collect::<Object>().into()))
     });
-    needed.collect::<Object>().into()
+    let known: Object = needed.collect();
+    let is_finished = |id: &String| state.finished.contains_key(id);
+    if job.needs.iter().all(is_finished) {
+        known.into()
+    } else {
+        known.partly_known("needs").into()
+    }
 }
 
 fn within(what: &'static str) -> impl Fn(Error) -> Error {
     move |error| Error {
         message: format!("`{what}`: {}", error.message),
         at: None,
+        ..error
     }
 }
 
 fn problem(what: &'static str, message: &str) -> Error {
-    within(what)(Error {
-        message: message.to_owned(),
-        at: None,
-    })
+    within(what)(Error::evaluation(message))
 }
 
 struct JobEnv<'a> {
     state: &'a RunState,
     before: Vec<Outcome>,
     needs: Value,
-    /// Whether an expression has read `needs`.
-    asked_needs: Cell<bool>,
     matrix: Value,
     strategy: Value,
 }
@@ -255,10 +280,7 @@ struct JobEnv<'a> {
 impl Env for JobEnv<'_> {
     fn context(&self, name: &str) -> Value {
         match name {
-            "needs" => {
-                self.asked_needs.set(true);
-                self.needs.clone()
-            }
+            "needs" => self.needs.clone(),
             "matrix" => self.matrix.clone(),
             "strategy" => self.strategy.clone(),
             _ => self
@@ -557,6 +579,24 @@ mod tests {
         };
         let cancelled = rounds(DIAMOND, &[], cancelled);
         assert_eq!(cancelled, ["-build", skipped, "report | -alarm | -publish"]);
+    }
+
+    #[test]
+    fn a_skipped_job_that_cannot_be_named_takes_no_name() {
+        let workflow = workflow(
+            "  a: {runs-on: x, steps: [{run: x}]}
+  b:
+    needs: a
+    name: \"${{ matrix.v == 1 && 'T' || needs.a.result }}\"
+    strategy: {matrix: {v: [1, 2]}}
+    runs-on: x
+    steps: [{run: x}]
+",
+        );
+        let mut names = HashSet::new();
+        let state = RunState::default();
+        let found = workflow.skipped_names(&workflow.jobs[1], &state, &mut names);
+        assert!(found.is_empty() && names.is_empty(), "{found:?}, {names:?}");
     }
 
     fn planned(job: &str, contexts: &[(&str, &str)]) -> Result<Vec<PlannedJob>, String> {

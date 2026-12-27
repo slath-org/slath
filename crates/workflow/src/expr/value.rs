@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The values of expressions, and how they convert and compare.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, Serializer};
+
+use super::Error;
 
 /// A value. Cloning is cheap: text, arrays, and objects are shared.
 #[derive(Debug, Clone)]
@@ -25,9 +27,72 @@ pub enum Value {
 pub struct Object {
     entries: Vec<(String, Value)>,
     by_key: HashMap<String, usize>,
+    /// Set if more belongs to it that isn't known yet.
+    unknown: Option<Arc<Unknown>>,
+}
+
+/// What isn't known of an object.
+#[derive(Debug)]
+struct Unknown {
+    /// What expressions call the object.
+    of: String,
+    /// The keys in lower case. None if it's everything that isn't there.
+    keys: Option<BTreeSet<String>>,
 }
 
 impl Object {
+    /// Says that more belongs to it than is known. An expression that asks
+    /// for the rest is an error then, instead of `null`. `name` is what
+    /// expressions call the object.
+    #[must_use]
+    pub fn partly_known(mut self, name: &str) -> Self {
+        self.unknown = Some(Arc::new(Unknown {
+            of: name.to_owned(),
+            keys: None,
+        }));
+        self
+    }
+
+    /// What's the same in both objects. The rest isn't known, in objects
+    /// within them too; what neither has is `null`, as always.
+    #[must_use]
+    pub fn in_common(&self, other: &Self, name: &str) -> Self {
+        let mut common = Self::default();
+        let mut keys = BTreeSet::new();
+        for (key, value) in self.iter() {
+            match (value, other.get(key)) {
+                (Value::Object(one), Some(Value::Object(two))) => {
+                    let within = one.in_common(two, &format!("{name}.{key}"));
+                    common.insert(key, within.into());
+                }
+                (_, Some(two)) if value.to_json() == two.to_json() => {
+                    common.insert(key, value.clone());
+                }
+                _ => {
+                    keys.insert(key.to_lowercase());
+                }
+            }
+        }
+        let is_new = |(key, _): &(&str, &Value)| self.get(key).is_none();
+        let new = other.iter().filter(is_new);
+        keys.extend(new.map(|(key, _)| key.to_lowercase()));
+        if !keys.is_empty() {
+            common.unknown = Some(Arc::new(Unknown {
+                of: name.to_owned(),
+                keys: Some(keys),
+            }));
+        }
+        common
+    }
+
+    /// Whether the object has this key, or may have it once all is known.
+    fn is_unknown(&self, key: &str) -> Option<&str> {
+        let unknown = self.unknown.as_deref()?;
+        let keys = unknown.keys.as_ref();
+        let is_unknown = keys.is_none_or(|keys| keys.contains(&key.to_lowercase()));
+        is_unknown.then_some(&unknown.of)
+    }
+
     /// Adds an entry. Of keys that differ only in case, the first stays.
     pub fn insert(&mut self, key: impl Into<String>, value: Value) {
         let key = key.into();
@@ -105,6 +170,48 @@ impl From<Vec<Value>> for Value {
 }
 
 impl Value {
+    /// The member with this key. What isn't there but may come is an error.
+    pub(super) fn member(&self, key: &Value) -> Result<Option<Value>, Error> {
+        match self {
+            Self::Object(object) if key.is_primitive() => {
+                let key = key.to_text();
+                match (object.get(&key), object.is_unknown(&key)) {
+                    (None, Some(name)) => Err(Error::unknown(format!("{name}.{key}"))),
+                    (found, _) => Ok(found.cloned()),
+                }
+            }
+            Self::Array(items) => {
+                let index = key.to_number();
+                // Fractions are cut; the cast is exact for any index in range.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let index = (index >= 0.0 && index.is_finite()).then_some(index as usize);
+                Ok(index.and_then(|index| items.get(index)).cloned())
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Fails if a part of it isn't known yet, at any depth.
+    pub(super) fn known(&self) -> Result<&Self, Error> {
+        match self {
+            Self::Object(object) => {
+                if let Some(unknown) = &object.unknown {
+                    return Err(Error::unknown(unknown.of.clone()));
+                }
+                for (_, value) in object.iter() {
+                    value.known()?;
+                }
+            }
+            Self::Array(items) => {
+                for value in items.iter() {
+                    value.known()?;
+                }
+            }
+            _ => {}
+        }
+        Ok(self)
+    }
+
     /// The name of its type, as messages use it.
     pub fn kind(&self) -> &'static str {
         match self {

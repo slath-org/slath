@@ -16,10 +16,7 @@ const MAX_WORK: usize = 16 * 1024 * 1024;
 const MAX_LABEL: usize = 100;
 
 fn problem(message: impl Into<String>) -> Error {
-    Error {
-        message: message.into(),
-        at: None,
-    }
+    Error::evaluation(message)
 }
 
 impl Strategy {

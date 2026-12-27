@@ -38,20 +38,32 @@ pub struct Error {
     /// Where, in characters from the start; none for an error that shows
     /// only while evaluating.
     pub at: Option<usize>,
+    /// The value that nobody can know yet, such as `needs.build.outputs.name`,
+    /// if that's what is wrong.
+    pub unknown: Option<String>,
 }
 
 impl Error {
-    fn at(message: impl Into<String>, at: usize) -> Self {
+    pub(crate) fn at(message: impl Into<String>, at: usize) -> Self {
         Self {
             message: message.into(),
             at: Some(at),
+            unknown: None,
         }
     }
 
-    fn evaluation(message: impl Into<String>) -> Self {
+    pub fn evaluation(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             at: None,
+            unknown: None,
+        }
+    }
+
+    pub fn unknown(value: String) -> Self {
+        Self {
+            unknown: Some(value.clone()),
+            ..Self::evaluation(format!("`{value}` isn't known yet"))
         }
     }
 }
