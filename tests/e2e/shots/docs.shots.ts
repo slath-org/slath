@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 interface Shot {
   /** The file name, and the documentation folder it goes to. */
   name: string;
-  section: "user" | "admin";
+  section: "user" | "admin" | "ci";
   /** Who looks at the page (sample people of tests/docs-shots/seed.toml). */
   user: "sam" | "ada";
   path: string;
@@ -23,6 +23,7 @@ interface Shot {
 }
 
 const MR = "/acme/storefront/merge-requests";
+const RUNNERS = "/acme/-/ci";
 
 const shots: Shot[] = [
   {
@@ -153,6 +154,60 @@ const shots: Shot[] = [
     user: "ada",
     path: "/acme/storefront/settings/protections",
     edges: { left: "header.page-head", top: "header.page-head", right: "header.page-head", bottom: "section.section div.table-wrap" },
+  },
+  {
+    // An organization's runners, and how long jobs waited for one.
+    name: "runners",
+    section: "ci",
+    user: "ada",
+    path: RUNNERS,
+    edges: { left: "#runners-heading", top: "#runners-heading", right: "ul.item-list", bottom: "ul.item-list" },
+  },
+  {
+    // The commands that set up a runner, and how far it is.
+    name: "runner-setup",
+    section: "ci",
+    user: "ada",
+    path: RUNNERS,
+    open: async (page) => {
+      await page.getByText("Add a runner").click();
+      await page.getByRole("button", { name: "Show commands" }).click();
+      // As on a server of one's own, and the same in every run.
+      await page.locator("#register-runner").evaluate((commands) => {
+        const walk = document.createTreeWalker(commands, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const text = walk.currentNode as Text;
+          text.data = text.data.replace(/http:\/\/[\w.:]+/, "https://git.example.org").replace(/slath_reg_\w+/, "slath_reg_…");
+        }
+      });
+    },
+    edges: { left: ".frame:has(#register-runner)", top: ".frame:has(#register-runner)", right: ".frame:has(#register-runner)", bottom: ".frame:has(#register-runner)" },
+  },
+  {
+    // What one runner did in the last day.
+    name: "runner",
+    section: "ci",
+    user: "ada",
+    path: RUNNERS,
+    open: (page) => page.getByRole("link", { name: "build-1" }).click(),
+    edges: { left: "header.page-head", top: "header.page-head", right: ".lanes", bottom: ".item-list > li:nth-child(4)", bottomEdge: "top" },
+  },
+  {
+    // A run in which one test failed: its jobs in order, and their times.
+    name: "run",
+    section: "ci",
+    user: "ada",
+    path: "/acme/payments/runs/13",
+    edges: { left: "header.page-head", top: "header.page-head", right: "ul.run-rows", bottom: "ul.run-rows" },
+  },
+  {
+    // The step that failed, with what it printed.
+    name: "failed-job",
+    section: "ci",
+    user: "ada",
+    path: "/acme/payments/runs/13",
+    open: (page) => page.getByRole("link", { name: "test (beta)" }).click(),
+    edges: { left: ".run-job", top: ".run-job", right: ".run-job", bottom: ".run-job" },
   },
 ];
 

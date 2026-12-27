@@ -64,10 +64,14 @@ You need write access.
 2. Select the job that failed. It opens with the step that failed.
 3. Select a line number to link to the line.
 
+![The page of a failed run: build and docs passed, one of the two test jobs failed, and publish was skipped. A diagram shows which job needs which, and bars when each one waited and ran.](images/run-light.webp "A run with a job that failed")
+
 Each job has a bar: thin while it waited for a runner, full while it ran,
 and pale for how long it may still run, estimated from earlier runs. Point
 at a bar or tap it to see the times. While a run goes on, the page follows
 by itself.
+
+![A failed job: its two steps with the times on the left, and on the right the log of the step that failed, with the errors marked.](images/failed-job-light.webp "The step that failed")
 
 **Plain text** gives you the log as a file. Agents and scripts ask
 `GET …/commits/<commit>/failed-jobs`: it answers with the failed jobs of a

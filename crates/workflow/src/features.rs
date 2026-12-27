@@ -136,6 +136,9 @@ fn conf_ci_05_the_guides_examples_are_good_workflows() {
     let (mut good, mut of_github) = (0, 0);
     for page in std::fs::read_dir(guide).unwrap() {
         let page = page.unwrap().path();
+        if page.extension().is_none_or(|kind| kind != "md") {
+            continue;
+        }
         let text = std::fs::read_to_string(&page).unwrap();
         for block in text.split("```yaml\n").skip(1) {
             let (example, _) = block.split_once("```").unwrap();

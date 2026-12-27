@@ -99,7 +99,7 @@
 {%- else %}
 <form method="post" class="stack">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  <p>{% if r.accepts_external %}It also runs code from people without write access. A container keeps that from the machine as long as the container engine has no gap, so the machine shouldn't have anything else on it.{% else %}It gets no code from people without write access, such as merge requests from forks.{% endif %}</p>
+  <p>{% if r.accepts_external %}It also runs code from people without write access. A container keeps that from the machine as long as the container engine has no gap, so the machine shouldn't have anything else on it.{% else %}It gets no code from people without write access, such as merge requests from forks.{% endif %} See <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/security.html#a-runner-for-code-from-outside">what to consider</a>.</p>
   <p><button type="submit" name="do" value="{% if r.accepts_external %}refuse{% else %}accept{% endif %}" class="button">{% if r.accepts_external %}Refuse{% else %}Accept{% endif %}<span class="visually-hidden"> code from outside</span></button></p>
 </form>
 {%- endif %}

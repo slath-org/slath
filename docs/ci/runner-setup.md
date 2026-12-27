@@ -51,6 +51,8 @@ so it needs no open port, and it can stand behind a firewall.
    the output says what to do. After that, continue with
    `slath-runner doctor && slath-runner run`.
 
+   ![The setup of a runner: the three commands with a button that copies them, how long the token in them works, and a bar with the steps Registered, Machine checked, and Connected.](images/runner-setup-light.webp "The commands and how far they are")
+
 4. Select **Run a test job**. It writes a file and reads it again, needs no
    repository, and gets no secrets.
 

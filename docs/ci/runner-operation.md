@@ -20,8 +20,13 @@ The CI settings of a repository, an organization, or the server show:
 - **Each runner** with its state and its places for jobs. The filled ones
   are in use.
 
+![The runners of an organization: 64 jobs waited 5 seconds, the longest 54, with a bar for each hour, and below that the runners build-1 with four free places and build-2 with two.](images/runners-light.webp "An organization's runners")
+
 Select a runner to see when it worked on what, how it's set up, and what
-its last check found.
+its last check found. Jobs that ran at the same time are above each other;
+point at one or tap it to see its name.
+
+![The runner build-1, which is ready: its jobs of the last day on a line of time, one of them red, and the newest ones as a list with how long they took.](images/runner-light.webp "What a runner did")
 
 ## The way of a job
 

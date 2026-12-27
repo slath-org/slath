@@ -6,18 +6,21 @@
 //! `SLATH_E2E_URL=<base url>` and `SLATH_DOCS_SECRETS=<dir>` (the tokens the
 //! seed scripts use), and runs until stdin closes. scripts/docs-screenshots.sh
 //! pushes the history and opens the merge requests, then captures the pages.
+//! The runs of CI are made here, since their times have to be known.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::io::{Read, Write};
 
 use slath_tests::server::Instance;
 
+mod docs_ci;
+
 /// The password of every sample person. Nothing here is secret: the
 /// instance lives as long as the run.
 const PASSWORD: &str = "docs screenshots password";
 
 fn main() {
-    let inst = Instance::new("");
+    let inst = Instance::new("[ci]\nenabled = true\n");
     let seed = inst.dir.path().join("seed");
     let secrets = seed.join("secrets");
     std::fs::create_dir_all(&secrets).unwrap();
@@ -33,6 +36,7 @@ fn main() {
     let file = seed.join("seed.toml");
     let (ok, out, err) = server.slath(&["admin", "apply", file.to_str().unwrap()], None);
     assert!(ok, "slath admin apply: {out}{err}");
+    docs_ci::seed(&server, PASSWORD);
     println!("SLATH_E2E_URL={}", server.base());
     println!("SLATH_DOCS_SECRETS={}", secrets.display());
     std::io::stdout().flush().unwrap();

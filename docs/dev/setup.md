@@ -138,7 +138,8 @@ version, or an image no page shows, fails the build.
 Don't edit the images by hand: `just docs-screenshots` takes all of them
 again from this checkout's build. It starts a fresh instance, adds the
 made-up people, repository, stack, and merge requests of
-`tests/docs-shots/` with Git, jj, and the API, captures every shot of
+`tests/docs-shots/` with Git, jj, and the API, and the CI runs of
+`tests/bin/docs_ci.rs`, captures every shot of
 `tests/e2e/shots/docs.shots.ts` in Chromium at twice the pixel density,
 and replaces `docs/*/images/*.webp`. It needs Git, jj (from `just tools`),
 Python 3, `cwebp` (libwebp), and Docker or Podman for the Playwright
