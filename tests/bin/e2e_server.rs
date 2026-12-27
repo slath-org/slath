@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use slath_tests::ci_runner::{CiRunner, step};
 use slath_tests::server::{DEMO, GitClient, Instance, PASSWORD, TestServer};
 
 /// The Playwright projects (tests/e2e/playwright.config.ts): each gets its
@@ -1277,102 +1278,6 @@ fn seed_waiting(server: &TestServer, git: &GitClient, w: &Path, url: &str) {
     );
 }
 
-/// A runner that the browser tests play themselves.
-struct CiRunner<'a> {
-    server: &'a TestServer,
-    credential: String,
-}
-
-/// An artifact: its name, that of its file if it's just one, and the content.
-type Kept<'a> = (&'a str, Option<&'a str>, &'a [u8]);
-
-impl<'a> CiRunner<'a> {
-    /// One for a repository of alice's.
-    fn register(server: &'a TestServer, token: &str, repo: &str) -> Self {
-        let path = format!("/api/v1/repos/alice/{repo}/ci/runners/registration-token");
-        let r = server.client().api("POST", &path, Some(token), None);
-        assert_eq!(r.status, 201, "{}", r.body);
-        let mut runner = Self {
-            server,
-            credential: String::new(),
-        };
-        let register = json!({
-            "token": r.json()["token"], "name": "build-1", "version": "0.5.0", "os": "linux",
-            "arch": "x86_64", "labels": ["linux"], "mode": "container",
-        });
-        let answer = runner.call("register", None, &register);
-        runner.credential = answer["credential"].as_str().unwrap().to_owned();
-        runner
-    }
-
-    fn call(&self, path: &str, credential: Option<&str>, body: &Value) -> Value {
-        let version = [("slath-runner-protocol", "1")];
-        let path = format!("/api/runner/v1/{path}");
-        let mut c = self.server.client();
-        let r = c.api_with("POST", &path, credential, Some(body), &version);
-        assert_eq!(r.status, 200, "{path}: {}", r.body);
-        r.json()
-    }
-
-    /// Uploads an artifact: a file with a name, or an archive.
-    fn keep(&self, task: &Value, (name, file, content): Kept<'_>) {
-        use sha2::Digest as _;
-        let hash = sha2::Sha256::digest(content);
-        let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-        let mut query = vec![("name", name), ("sha256", &hash)];
-        query.extend(file.map(|file| ("file", file)));
-        let path = format!(
-            "/api/runner/v1/tasks/{}/artifacts?{}",
-            task["id"].as_str().unwrap(),
-            slath_tests::http::form_encode(&query)
-        );
-        let credential = format!("Bearer {}", self.credential);
-        let headers = [
-            ("slath-runner-protocol", "1"),
-            ("authorization", &credential),
-        ];
-        let body = Some(("application/octet-stream", content.to_vec()));
-        let r = self.server.client().request("POST", &path, &headers, body);
-        assert_eq!(r.status, 200, "{path}: {}", r.body);
-    }
-
-    /// Takes the next job and reports lines (step and text), steps, and
-    /// whether it succeeded, if it has ended.
-    fn work(
-        &self,
-        name: &str,
-        (lines, kept): (&[(u32, &str)], &[Kept<'_>]),
-        steps: &Value,
-        succeeded: Option<bool>,
-    ) {
-        let credential = Some(self.credential.as_str());
-        let start = std::time::Instant::now();
-        let task = loop {
-            let next = json!({"version": "0.5.0", "free": 1});
-            let task = self.call("tasks/next", credential, &next)["task"].clone();
-            if !task.is_null() {
-                break task;
-            }
-            assert!(start.elapsed().as_secs() < 30, "no job for {name}");
-        };
-        assert_eq!(task["job"]["name"], name);
-        for artifact in kept {
-            self.keep(&task, *artifact);
-        }
-        let rows: Vec<Value> = (1..)
-            .zip(lines)
-            .map(|(n, (step, text))| json!({"at_ms": n * 100, "step": step, "text": text}))
-            .collect();
-        let end = succeeded.map(|succeeded| {
-            let result = if succeeded { "success" } else { "failure" };
-            json!({"result": result, "message": null})
-        });
-        let report = json!({"from": 0, "rows": rows, "steps": steps, "end": end});
-        let path = format!("tasks/{}/report", task["id"].as_str().unwrap());
-        self.call(&path, credential, &report);
-    }
-}
-
 /// A picture like that of a page: a bar at the top, and lines of text.
 fn screenshot() -> Vec<u8> {
     let image = image::RgbImage::from_fn(640, 360, |x, y| {
@@ -1395,21 +1300,19 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
     let made = slath_tests::http::create_repo(&mut alice, "alice", "ci", "private");
     assert_eq!(made.status, 303);
     let token = slath_tests::http::create_token(&mut alice, "ci", &["repo:write"]);
-    let runner = CiRunner::register(server, &token, "ci");
+    let runner = CiRunner::register(server, &token, "repos/alice/ci", "build-1");
     let about = json!({"version": "0.5.0", "jobs": 4, "containers": {
         "engine": "Podman", "version": "6.2.0", "is_rootless": true, "image": "debian:13",
         "memory_bytes": 4_294_967_296_u64, "cpu_millis": 2000, "processes": 4096,
         "disk_bytes": 21_474_836_480_u64, "may_change_users": false,
         "may_build_images": false,
     }});
-    runner.call("about", Some(&runner.credential), &about);
     let checks = json!([
         {"code": "engine.works", "status": "ok"},
         {"code": "git.works", "status": "ok"},
         {"code": "disk.low", "status": "warn"},
     ]);
-    let checks = json!({"checks": checks});
-    runner.call("checks", Some(&runner.credential), &checks);
+    runner.tell(&about, &checks);
 
     let work = tempfile::tempdir().unwrap();
     let w = work.path();
@@ -1442,10 +1345,6 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
          release:\n    runs-on: linux\n    steps: [{run: ./release.sh}]\n",
     )
     .unwrap();
-    let done = |step: u32, started: u32, took: u32, outcome: &str| {
-        json!({"step": step, "state": {"finished":
-            {"started_ms": started, "took_ms": took, "outcome": outcome}}})
-    };
     let build = [
         (0, "Fetched 1 commit of alice/ci"),
         (1, "##[group]cargo build --locked"),
@@ -1458,8 +1357,8 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
         (1, "##[endgroup]"),
     ];
     let built = json!([
-        done(0, 0, 4_000, "success"),
-        done(1, 4_000, 44_000, "success")
+        step(0, 0, 4_000, "success"),
+        step(1, 4_000, 44_000, "success")
     ]);
     let tests = [
         (0, "running 3 tests"),
@@ -1471,13 +1370,13 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
     let archive: &[u8] = &[0; 34_567];
     let kept = [("demo-linux-x86_64", None, archive)];
     runner.work("build", (&build, &kept), &built, Some(true));
-    let failed = json!([done(0, 0, 70_000, "failure"), done(1, 70_000, 0, "skipped")]);
+    let failed = json!([step(0, 0, 70_000, "failure"), step(1, 70_000, 0, "skipped")]);
     let image = screenshot();
     let kept = [("screenshot", Some("parses-text.png"), &image[..])];
     runner.work("test (stable)", (&tests, &kept), &failed, Some(false));
     let passed = json!([
-        done(0, 0, 50_000, "success"),
-        done(1, 50_000, 6_000, "success")
+        step(0, 0, 50_000, "success"),
+        step(1, 50_000, 6_000, "success")
     ]);
     runner.work("test (beta)", (&tests[..2], &[]), &passed, Some(true));
     server.db.execute(
@@ -1548,7 +1447,7 @@ fn seed_ci_again(server: &TestServer, git: &GitClient) {
     let made = slath_tests::http::create_repo(&mut alice, "alice", "again", "private");
     assert_eq!(made.status, 303);
     let token = slath_tests::http::create_token(&mut alice, "again", &["repo:write", "mrs:write"]);
-    let runner = CiRunner::register(server, &token, "again");
+    let runner = CiRunner::register(server, &token, "repos/alice/again", "build-1");
     let work = tempfile::tempdir().unwrap();
     let w = work.path();
     git.ok(w, &["init", "-q", "-b", "main"]);
@@ -1635,7 +1534,7 @@ fn seed_ci_bots(server: &TestServer, git: &GitClient) {
     let isolated = json!({"trust_bot_runs": "isolated"});
     call("PATCH", "/ci/settings", isolated);
     // It isn't for one job, so none of the bot's go to it.
-    CiRunner::register(server, &token, "robots");
+    CiRunner::register(server, &token, "repos/alice/robots", "build-1");
 
     let work = tempfile::tempdir().unwrap();
     let w = work.path();
