@@ -35,6 +35,7 @@ mod ci_open_runs;
 mod ci_pages;
 mod ci_plan;
 mod ci_reports;
+mod ci_run;
 mod ci_runner_admin;
 mod ci_runners;
 mod ci_runs;

@@ -22,7 +22,7 @@ use crate::work_orders::World;
 const CONFIG: &str = "[ci]\nenabled = true\n";
 
 /// A machine with a runner. Killed at the end.
-struct Machine {
+pub(crate) struct Machine {
     directory: TempDir,
     process: Option<Child>,
 }
@@ -38,7 +38,7 @@ impl Drop for Machine {
 
 impl Machine {
     /// Registers it for alice/demo.
-    fn new(w: &World, jobs: u32, options: &[&str]) -> Self {
+    pub(crate) fn new(w: &World, jobs: u32, options: &[&str]) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let state = directory.path().join("state");
         let config = format!("jobs = {jobs}\nstate_dir = {state:?}\n");
@@ -65,7 +65,7 @@ impl Machine {
         command
     }
 
-    fn start(&mut self) {
+    pub(crate) fn start(&mut self) {
         let log = std::fs::File::create(self.directory.path().join("log")).unwrap();
         let mut run = self.command(&["run"]);
         self.process = Some(run.stderr(log).stdin(Stdio::null()).spawn().unwrap());
@@ -101,7 +101,7 @@ impl Machine {
     }
 
     /// Waits until something is as it should be.
-    fn until(&self, what: &str, is_so: impl Fn() -> bool) {
+    pub(crate) fn until(&self, what: &str, is_so: impl Fn() -> bool) {
         let start = Instant::now();
         while !is_so() {
             assert!(
@@ -115,12 +115,12 @@ impl Machine {
 }
 
 /// The states of all jobs, in order.
-fn states(s: &TestServer) -> String {
+pub(crate) fn states(s: &TestServer) -> String {
     s.db.query_one("SELECT string_agg(name || ' ' || state, ', ' ORDER BY id) FROM ci_jobs")
 }
 
 /// Everything in the logs of all jobs.
-fn logs(s: &TestServer) -> String {
+pub(crate) fn logs(s: &TestServer) -> String {
     let mut all = String::new();
     for run in std::fs::read_dir(s.data_dir().join("ci/logs"))
         .into_iter()
