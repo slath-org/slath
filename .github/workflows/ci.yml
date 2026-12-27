@@ -269,9 +269,14 @@ jobs:
       # namespaces. The published actions are tested in one without a network.
       - name: Allow namespaces for everybody
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build slath-runner as a release does
+        run: |
+          docker buildx create --use
+          docker buildx build --target runner --output type=local,dest=target/runner .
       - run: scripts/test-runner.sh "$ENGINE"
         env:
           ENGINE: ${{ matrix.engine }}
+          SLATH_RUNNER_BIN: ${{ github.workspace }}/target/runner/slath-runner
 
   guards:
     name: guards

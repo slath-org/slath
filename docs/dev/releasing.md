@@ -17,15 +17,18 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
 2. **Build:** one image per architecture (x86-64 and aarch64, on native
    runners), pushed to `ghcr.io/slath-org/slath` by digest only, and the
    `slath` binary copied out of it with its SHA-256. The binary is built
-   on Debian trixie and needs glibc 2.41 or newer.
+   on Debian trixie and needs glibc 2.41 or newer. `slath-runner` is built
+   from the same Dockerfile (stage `runner`) as one static program with
+   musl, so it needs nothing from the machine or a job's image.
 3. **Qualify** on those artifacts: the test suite (with the pinned jj
    versions, plus the helper scripts' tests, among them the checks of
    this workflow, as `junit-scripts`) and the browser tests in three shards, with `SLATH_BIN` set
    to the downloaded binary; `scripts/test-compose.sh` and
    `scripts/test-setup.sh` with the image by digest, which these jobs pull
    with their own token (`packages: read`), since the package is private
-   until someone makes it public; and the upgrade
-   matrix from the published binary of every earlier release since 0.3.0
+   until someone makes it public; `scripts/test-runner.sh` with the
+   downloaded runner, in Podman and Docker on both architectures; and the
+   upgrade matrix from the published binary of every earlier release since 0.3.0
    and of the coming release's candidates (`SLATH_MATRIX_FROM=releases`,
    sources chosen by `scripts/upgrade_sources.py`).
 4. **Gate:** fails unless every job above succeeded; a skipped or

@@ -17,8 +17,16 @@ so it needs no open port, and it can stand behind a firewall.
 - **Linux** on x86-64 or ARM64.
 - **Git,** and **Podman or Docker** if jobs run in containers. Podman
   without root's rights is the safest choice.
-- **`slath-runner`,** one program without other files. Put it into
-  `/usr/local/bin`.
+- **`slath-runner`,** one program without other files:
+
+  ```sh
+  v=0.5.0
+  name="slath-runner-$v-$(uname -m)-linux"
+  curl -fLO "https://github.com/slath-org/slath/releases/download/v$v/$name"
+  sudo install -m 0755 "$name" /usr/local/bin/slath-runner
+  ```
+
+  It's signed like the server, so [verify it](../admin/verify.md) first.
 
 ## Set it up
 

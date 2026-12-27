@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/release.yml"
-QUALIFY = ["tests", "e2e", "compose", "setup", "upgrade-matrix"]
+QUALIFY = ["tests", "e2e", "compose", "setup", "runner", "upgrade-matrix"]
 
 
 def load():
@@ -46,9 +46,9 @@ class ReleaseWorkflow(unittest.TestCase):
             uses = [s.get("uses", "") for s in job["steps"]]
             self.assertTrue(any(u.startswith("actions/download-artifact@") for u in uses), name)
             run = scripts(job)
-            self.assertNotRegex(run, r"cargo build[^\n]*-p slath(\s|$)", name)
+            self.assertNotRegex(run, r"cargo build[^\n]*-p slath(-runner)?(\s|$)", name)
             self.assertNotIn("docker build", run, name)
-            self.assertTrue("SLATH_BIN=" in run or "SLATH_IMAGE=" in run, name)
+            self.assertRegex(run, r"SLATH_(BIN|IMAGE|RUNNER_BIN)=", name)
 
     def test_conf_ops_09_images_are_pushed_by_digest_and_tagged_after_the_gate(self):
         jobs = load()
@@ -61,6 +61,15 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertIn("image-aarch64.digest", publish)
         # Published files are checked against the build job's hashes.
         self.assertRegex(publish, r"sha256sum -c \.\./artifacts/build-x86_64/slath-x86_64\.sha256")
+
+    def test_conf_ops_09_a_release_has_the_runner_that_was_tested(self):
+        jobs = load()
+        self.assertIn("--target runner", scripts(jobs["build"]))
+        arches = {m["arch"] for m in jobs["build"]["strategy"]["matrix"]["include"]}
+        self.assertEqual(set(jobs["runner"]["strategy"]["matrix"]["arch"]), arches)
+        publish = scripts(jobs["publish"])
+        for arch in arches:
+            self.assertIn(f"../artifacts/runner-{arch}/slath-runner-{arch}.sha256", publish)
 
     def test_conf_supply_03_signing_is_verified_before_anything_is_published(self):
         publish = load()["publish"]

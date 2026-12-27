@@ -6,8 +6,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Verifying a release
 
 Every release from 0.3.0 on is signed. The release workflow signs the
-binaries, `SHA256SUMS`, the Compose bundle, and the container image with
-Sigstore, using its own GitHub identity; there's no long-lived key. The
+binaries (from 0.5.0 on also `slath-runner`), `SHA256SUMS`, the Compose
+bundle, and the container image with Sigstore, using its own GitHub
+identity; there's no long-lived key. The
 signature comes with build provenance: which workflow built the file, from
 which tag and commit. Verify before you install, and again before you
 update.
@@ -32,6 +33,9 @@ gh attestation verify "oci://ghcr.io/slath-org/slath:$v" --repo slath-org/slath 
     --signer-workflow slath-org/slath/.github/workflows/release.yml \
     --source-ref "refs/tags/v$v"
 ```
+
+For a machine that runs CI jobs, take `slath-runner-$v-x86_64-linux`
+instead, or `aarch64` for ARM64.
 
 Check `--source-ref` against the version you meant to install: a signature
 of an older release is valid too.

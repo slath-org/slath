@@ -7,6 +7,10 @@
 # (`/usr/local/lib/slath/sshd-entrypoint`, see deploy/compose/compose.yml).
 #
 #   docker build -t slath .
+#
+# The stage `runner` has only slath-runner, for machines that run CI jobs:
+#
+#   docker buildx build --target runner --output type=local,dest=target/runner .
 
 ARG DEBIAN=trixie
 # Before 1.0, Slath requires the newest stable Git (tests/compat/versions.toml).
@@ -46,6 +50,27 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p slath --bin slath \
     && install -D -m 0755 target/release/slath /out/slath
+
+# --- slath-runner ---------------------------------------------------------------
+# One program without other files, for any distribution. It also runs inside of
+# the jobs' containers, whatever their image has. With musl, it needs no module
+# of the machine's own C library to look up a name.
+FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS runner-build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends musl-tools \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+ENV CARGO_TERM_COLOR=never
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    target="$(uname -m)-unknown-linux-musl" \
+    && rustup target add "$target" \
+    && cargo build --release --locked --target "$target" -p slath-runner \
+    && install -D -m 0755 "target/$target/release/slath-runner" /out/slath-runner
+
+FROM scratch AS runner
+COPY --from=runner-build /out/slath-runner /
 
 # --- runtime --------------------------------------------------------------------
 FROM docker.io/library/debian:${DEBIAN}-slim

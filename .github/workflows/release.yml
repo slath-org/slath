@@ -5,9 +5,9 @@
 # publish them only if every required job succeeded.
 #
 #   preconditions  upgrade notes; the required nightly workflows are green
-#   build          image per architecture (pushed by digest only) and the
-#                  binary copied out of it, with SHA-256
-#   tests, e2e, compose, setup, upgrade-matrix
+#   build          image per architecture (pushed by digest only), the
+#                  binary copied out of it, and slath-runner, with SHA-256
+#   tests, e2e, compose, setup, runner, upgrade-matrix
 #                  run on the downloaded artifacts; nothing builds slath again
 #   gate           fails unless every job above succeeded; writes the report
 #   publish        Sigstore signatures and provenance for the files and the
@@ -112,10 +112,26 @@ jobs:
           docker rm "$id"
           cp digest "out/image-$ARCH.digest"
           (cd out && sha256sum "slath-${TAG#v}-$ARCH-linux" > "slath-$ARCH.sha256")
+      - name: Build slath-runner as one program without other files
+        env:
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          docker buildx build --platform "$PLATFORM" --target runner \
+            --output type=local,dest=runner .
+          cd runner
+          mv slath-runner "slath-runner-${TAG#v}-$ARCH-linux"
+          sha256sum "slath-runner-${TAG#v}-$ARCH-linux" > "slath-runner-$ARCH.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.arch }}
           path: out/
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-${{ matrix.arch }}
+          path: runner/
           retention-days: 30
 
   tests:
@@ -335,6 +351,48 @@ jobs:
           name: junit-setup
           path: target/setup/junit.xml
 
+  runner:
+    name: jobs in ${{ matrix.engine }} with the built runner (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runner-${{ matrix.arch }}
+          path: artifacts
+      - name: Install newest stable Git
+        run: scripts/install-git-ppa.sh
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          # No dependency cache in a release: a poisoned cache entry would
+          # end up in the published artifacts.
+          package-manager-cache: false
+      # Ubuntu keeps programs without a profile of their own from making
+      # namespaces. The published actions are tested in one without a network.
+      - name: Allow namespaces for everybody
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run scripts/test-runner.sh with the built runner
+        env:
+          ARCH: ${{ matrix.arch }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          (cd artifacts && sha256sum -c "slath-runner-$ARCH.sha256")
+          chmod 0755 artifacts/slath-runner-*-linux
+          export SLATH_RUNNER_BIN="$PWD/$(ls artifacts/slath-runner-*-linux)"
+          scripts/test-runner.sh "$ENGINE"
+
   upgrade-matrix:
     name: upgrade from every published release to the built binary
     needs: build
@@ -391,7 +449,7 @@ jobs:
 
   gate:
     name: gate and report
-    needs: [preconditions, build, tests, e2e, compose, setup, upgrade-matrix]
+    needs: [preconditions, build, tests, e2e, compose, setup, runner, upgrade-matrix]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -416,7 +474,7 @@ jobs:
         run: |
           v="${TAG#v}"
           args=()
-          for f in artifacts/build-*/slath-*-linux; do args+=(--artifact "$f"); done
+          for f in artifacts/{build,runner}-*/slath-*-linux; do args+=(--artifact "$f"); done
           for a in x86_64 aarch64; do args+=(--image "$IMAGE@$(cat artifacts/build-$a/image-$a.digest) ($a)"); done
           for j in tests scripts e2e-1 e2e-2 e2e-3 compose setup upgrade-matrix; do
             args+=(--junit "$j=artifacts/junit-$j/junit.xml")
@@ -463,12 +521,14 @@ jobs:
         run: |
           v="${TAG#v}"
           mkdir dist
-          cp artifacts/build-*/slath-*-linux dist/
+          cp artifacts/{build,runner}-*/slath-*-linux dist/
           tar -czf "dist/slath-docs-$v.tar.gz" -C docs-site .
           tar -czf "dist/slath-compose-$v.tar.gz" -C deploy compose/compose.yml compose/Caddyfile compose/postgres-init.sh compose/.env.example compose/agent-sandbox/compose.yml compose/agent-sandbox/seed.toml compose/agent-sandbox/seed.sh compose/agent-sandbox/secrets/.gitignore
           # The binaries to publish are the ones the build job hashed.
           (cd dist && sha256sum -c ../artifacts/build-x86_64/slath-x86_64.sha256 \
                                    ../artifacts/build-aarch64/slath-aarch64.sha256 \
+                                   ../artifacts/runner-x86_64/slath-runner-x86_64.sha256 \
+                                   ../artifacts/runner-aarch64/slath-runner-aarch64.sha256 \
              && sha256sum slath-* > SHA256SUMS)
       - name: Sign the files (Sigstore, build provenance)
         id: attest-files
