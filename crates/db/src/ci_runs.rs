@@ -464,6 +464,29 @@ pub async fn start(exec: impl PgExecutor<'_>, run: RunId) -> Result<bool, DbErro
     Ok(done.rows_affected() > 0)
 }
 
+/// The runs of an event on a commit that haven't ended, with their groups.
+pub async fn unfinished_of(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    commit: &str,
+    event: &str,
+) -> Result<Vec<(RunId, Option<String>)>, DbError> {
+    let runs = sqlx::query!(
+        "SELECT id, concurrency_group FROM workflow_runs
+         WHERE repo_id = $1 AND commit_oid = $2 AND event = $3 AND finished_at IS NULL
+         ORDER BY id",
+        repo.as_uuid(),
+        commit,
+        event
+    )
+    .fetch_all(exec)
+    .await?;
+    let runs = runs.into_iter();
+    Ok(runs
+        .map(|run| (RunId::from_uuid(run.id), run.concurrency_group))
+        .collect())
+}
+
 /// Asks a run to stop: what no runner has yet is cancelled at once. The
 /// run itself ends when the jobs that run have ended.
 pub async fn request_cancel(

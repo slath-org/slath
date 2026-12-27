@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_queue_entries SET waits_for = $2, refused_on = $3 WHERE mr_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0434fa270430e5b26cb5c5d718e16fd616c865c9492b0d9704c8ce5fc5dbd9a"
+}

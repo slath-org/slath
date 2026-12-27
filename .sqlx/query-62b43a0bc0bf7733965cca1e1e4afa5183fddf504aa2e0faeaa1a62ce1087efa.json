@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, mr_ids, head_oids, places, base_oid, commit_oid, built, created_at\n         FROM merge_queue_candidates\n         WHERE repo_id = $1 AND target_branch = $2 AND ended_at IS NULL ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mr_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "mr_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "head_oids",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "head_oids"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "places",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "places"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "base_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "base_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "built",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "built"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "62b43a0bc0bf7733965cca1e1e4afa5183fddf504aa2e0faeaa1a62ce1087efa"
+}
