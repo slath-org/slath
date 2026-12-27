@@ -56,6 +56,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 ## Automate
 
+- [CI runs](ci/runs.md): starting workflows, seeing why one failed, and
+  running it again.
 - [Workflow syntax](ci/features.md): what CI workflows can use, and how to
   check them.
 - [Bringing workflows from GitHub](ci/migrating-from-github.md): what to
