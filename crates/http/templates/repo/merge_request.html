@@ -16,7 +16,7 @@
 {%- endif %}
 {%- for r in to_review %}
 {%- call msg::notice() %}
-  <p id="landing-{{ r.number }}">{{ r.how }}. Look at <a href="{{ here }}/files">what it changes</a> and say when you're done.</p>
+  <p id="landing-{{ r.number }}">{{ r.how }}{% if let Some((what, url)) = r.changed_by %}, and <a href="{{ url }}">{{ what }}</a> has changed it since{% endif %}. Look at <a href="{{ here }}/files">what it changes</a> and say when you're done.</p>
   <div class="cluster">
     <form method="post" action="{{ here }}/landings/{{ r.number }}/review" class="inline-form">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

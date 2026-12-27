@@ -35,19 +35,25 @@ pub(super) fn how(landing: &Landing) -> String {
     }
 }
 
-/// That its lines aren't as they landed anymore.
-fn since(landing: &Landing) -> String {
-    match (landing.outcome.what.as_deref(), landing.outcome.mr) {
-        (Some("changed_again"), Some(mr)) => format!(", and !{mr} has changed it since"),
-        (Some("changed_again"), None) => ", and a push has changed it since".to_owned(),
-        _ => String::new(),
+/// The words and the address of what has changed its lines since they landed.
+fn changed_by(landing: &Landing, (ns, repo): (&str, &str)) -> Option<(String, String)> {
+    let became = &landing.outcome;
+    if became.what.as_deref() != Some("changed_again") {
+        return None;
     }
+    if let Some(mr) = became.mr {
+        return Some((format!("!{mr}"), mr_url(ns, repo, mr, "")));
+    }
+    let commit = became.commit.as_ref()?;
+    let url = format!("/{ns}/{repo}/commit/{commit}");
+    Some(("a later commit".to_owned(), url))
 }
 
 /// A landing that the viewer can review, on the page of its merge request.
 pub(super) struct ToReview {
     pub number: i32,
     pub how: String,
+    pub changed_by: Option<(String, String)>,
     pub can_revert: bool,
     pub can_open_issue: bool,
 }
@@ -64,14 +70,10 @@ impl ToReview {
         let shown = mine.iter().map(|landing| Self {
             number: landing.number,
             how: match mine.len() {
-                1 => format!("Landed {}{}", how(landing), since(landing)),
-                _ => format!(
-                    "Part {} landed {}{}",
-                    landing.number,
-                    how(landing),
-                    since(landing)
-                ),
+                1 => format!("Landed {}", how(landing)),
+                _ => format!("Part {} landed {}", landing.number, how(landing)),
             },
+            changed_by: changed_by(landing, (&a.repo.namespace, &a.repo.name)),
             can_revert: a.can(subject, Action::RepoPush) && a.can(subject, Action::MrCreate),
             can_open_issue: a.repo.issues_enabled && a.can(subject, Action::IssueCreate),
         });

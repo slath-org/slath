@@ -141,6 +141,25 @@ fn conf_review_34_lines_that_change_again_soon_are_noticed() {
         ("changed_again".to_owned(), json!(number))
     );
     assert_eq!(d.outcome(&next), is("open"));
+    // Whoever reviews it can go there.
+    let last = d.open("c", &[("docs/a.md", b"ONE\nII\nthree\nfour\nV\n")]);
+    d.merge(&last, None);
+    let commit = d.push(|| d.commit("docs/a.md", "ONE\nII\nthree\nfour\n5\n", "Correct it"));
+    assert_eq!(d.outcome(&last), is("changed_again"));
+    let mut bob = d.s.login("bob", PASSWORD);
+    let behind = [
+        (&path, next.clone(), format!("!{number}")),
+        (
+            &last,
+            format!("/alice/demo/commit/{commit}"),
+            "a later commit".to_owned(),
+        ),
+    ];
+    for (landed, url, what) in behind {
+        let page = bob.get(landed).body;
+        let says = format!(", and <a href=\"{url}\">{what}</a> has changed it since. Look");
+        assert!(page.contains(&says), "{page}");
+    }
 
     // Later, it's an ordinary change.
     d.age(15);
