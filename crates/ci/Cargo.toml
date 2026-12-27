@@ -16,6 +16,7 @@ slath-workflow.workspace = true
 time.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 time = { workspace = true, features = ["macros"] }
 
 [lints]

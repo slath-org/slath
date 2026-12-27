@@ -4288,6 +4288,7 @@ dependencies = [
 name = "slath-ci"
 version = "0.4.1"
 dependencies = [
+ "serde_json",
  "slath-runner-protocol",
  "slath-workflow",
  "time",

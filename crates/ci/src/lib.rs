@@ -8,6 +8,7 @@ pub mod context;
 pub mod estimate;
 pub mod github;
 pub mod group;
+pub mod preview;
 pub mod progress;
 pub mod schedule;
 pub mod settle;

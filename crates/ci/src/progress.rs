@@ -114,7 +114,12 @@ impl Progress {
         }
     }
 
-    fn decide(&mut self, workflow: &Workflow, job: &Job, name: &str) -> Result<Next, Error> {
+    pub(crate) fn decide(
+        &mut self,
+        workflow: &Workflow,
+        job: &Job,
+        name: &str,
+    ) -> Result<Next, Error> {
         // Names of a job that fails in the end stay free for others.
         let mut names = self.names.clone();
         let (planned, fail_fast, max_parallel) =
