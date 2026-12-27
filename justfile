@@ -80,7 +80,24 @@ bench-push:
     cargo build --locked --release -p slath --bins
     SLATH_BIN={{justfile_directory()}}/target/release/slath SLATH_BENCH_PUSH_CLIENTS=${SLATH_BENCH_PUSH_CLIENTS:-8} \
         SLATH_BENCH_PUSH_SECONDS=${SLATH_BENCH_PUSH_SECONDS:-60} \
-        cargo nextest run --locked -p slath-tests --test perf --no-capture
+        cargo nextest run --locked -p slath-tests --test perf --no-capture -E 'test(/push_throughput/)'
+
+# How fast CI starts and checks out, against a release build with the real
+# runner; the report is in target/perf-report/. Defaults: 20 runs of each
+# kind, 20,000 files, a cache of 500 MiB, and Podman (SLATH_BENCH_CI_RUNS,
+# SLATH_BENCH_CI_FILES, SLATH_BENCH_CI_CACHE_MIB, SLATH_BENCH_CI_ENGINE).
+bench-ci:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build --locked --release -p slath --bins
+    # Without shared libraries, as in scripts/test-runner.sh.
+    host="$(rustc -vV | sed -n 's/^host: //p')"
+    RUSTFLAGS="-C target-feature=+crt-static" CARGO_TARGET_DIR="$PWD/target/static" \
+        cargo build --locked --release --target "$host" -p slath-runner
+    export SLATH_BIN="$PWD/target/release/slath" SLATH_RUNNER_BIN="$PWD/target/static/$host/release/slath-runner"
+    export SLATH_BENCH_CI_RUNS="${SLATH_BENCH_CI_RUNS:-20}" SLATH_BENCH_CI_FILES="${SLATH_BENCH_CI_FILES:-20000}"
+    export SLATH_BENCH_CI_CACHE_MIB="${SLATH_BENCH_CI_CACHE_MIB:-500}" SLATH_BENCH_CI_ENGINE="${SLATH_BENCH_CI_ENGINE-podman}"
+    cargo nextest run --locked -p slath-tests --test perf --no-capture -E 'test(/ci_speed/)'
 
 # Upgrade every release (built from its tag, cached in target/upgrade-matrix)
 # to this checkout and check the data. Pass tags to limit it.

@@ -24,6 +24,11 @@ filter = 'binary(security) & test(/^costs::conf_sec_10_(markdown_files|markdown_
 threads-required = "num-test-threads"
 priority = 100
 
+# Benchmarks are short here, but `just bench-ci` runs the same for longer.
+[[profile.default.overrides]]
+filter = 'binary(perf)'
+slow-timeout = { period = "60s", terminate-after = 60 }
+
 # Backup, restore, and upgrade tests copy whole instances; running many at
 # once starves the machine and makes unrelated timing-based tests flaky.
 [test-groups]

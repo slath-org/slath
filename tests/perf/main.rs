@@ -6,6 +6,7 @@
 //! in `target/perf-report/` say what was measured, and on what hardware.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod ci;
 mod push;
 
 use std::path::{Path, PathBuf};

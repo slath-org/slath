@@ -85,6 +85,21 @@ the Markdown report in the run's summary, and keeps both files as an
 artifact for 90 days. There is no pass threshold: compare the numbers
 between commits on the same kind of hardware.
 
+### CI benchmark
+
+`just bench-ci` measures CI with a release build and the real
+`slath-runner` on the same machine: from a push to the first step of its
+job, and where that time goes; the checkout of a small and a large
+repository, by a runner that has never seen it (cold) and one that has
+(warm); and restoring a cache. Each happens 20 times
+(`SLATH_BENCH_CI_RUNS`), the large repository has 20,000 files
+(`SLATH_BENCH_CI_FILES`), and the cache 500 MiB
+(`SLATH_BENCH_CI_CACHE_MIB`). Jobs run in containers of Podman;
+`SLATH_BENCH_CI_ENGINE=docker` takes Docker, and an empty value none. The
+report with p50, p95, and the hardware goes to
+`target/perf-report/ci-speed.json` and `.md`. The test suite runs it with
+small numbers and without containers. Here, too, point `TMPDIR` at a disk.
+
 ## Documentation
 
 `docs/user`, `docs/admin`, `docs/cli`, `docs/dev`, and the OpenAPI
@@ -164,6 +179,7 @@ To use Podman instead of Docker when both are installed, set
 | `just hooks` | Use the optional pre-commit hook: audits the workflows with zizmor when a commit changes `.github/` |
 | `just test-backup-restore` | Run the backup and restore drill |
 | `just bench-push` | Measure push throughput against a release build; see [Push benchmark](#push-benchmark) |
+| `just bench-ci` | Measure how fast CI starts, checks out, and restores caches; see [CI benchmark](#ci-benchmark) |
 | `docker build -t slath:test . && just test-compose` | Install with Docker Compose as the guide says, then render every page offline |
 | `just test-runner` | The CI runner with real containers of Podman and Docker; `just test-runner podman` for one of them |
 | `just schema-fixture` | Write the release schema and data fixture |
