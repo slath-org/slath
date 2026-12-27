@@ -187,3 +187,32 @@ pub async fn count_open(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<i64, 
     .await?;
     Ok(count)
 }
+
+/// One to remind people of.
+#[derive(Debug, Clone, Copy)]
+pub struct Due {
+    pub mr: MergeRequestId,
+    pub accountable: Option<UserId>,
+}
+
+/// Those that nobody has reviewed by the last age at which their repository
+/// sends reminders, the oldest first. Each is returned once.
+pub async fn take_due(exec: impl PgExecutor<'_>, limit: i64) -> Result<Vec<Due>, DbError> {
+    let rows = sqlx::query!(
+        "UPDATE mr_landings SET reminded_at = now() WHERE id IN (
+             SELECT l.id FROM mr_landings l JOIN repositories r ON r.id = l.repo_id
+             WHERE l.reviewed_at IS NULL AND l.reminded_at IS NULL AND r.deleted_at IS NULL
+                 AND l.landed_at <= now() - make_interval(
+                     days => r.review_reminder_days[cardinality(r.review_reminder_days)])
+             ORDER BY l.landed_at LIMIT $1 FOR UPDATE OF l SKIP LOCKED)
+         RETURNING mr_id, accountable_id",
+        limit
+    )
+    .fetch_all(exec)
+    .await?;
+    let due = rows.into_iter().map(|r| Due {
+        mr: MergeRequestId::from_uuid(r.mr_id),
+        accountable: r.accountable_id.map(UserId::from_uuid),
+    });
+    Ok(due.collect())
+}

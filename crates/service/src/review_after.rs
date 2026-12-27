@@ -14,6 +14,7 @@ use crate::Services;
 use crate::accountable::person;
 use crate::audit::Target;
 use crate::error::{Result, ServiceError};
+use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
 
 impl Services {
@@ -134,5 +135,40 @@ impl Services {
         let target = target.in_repo(*a.repo.id.as_uuid());
         self.audit(subject, "mr.review_landing", target, what).await;
         found(self.landings(&m).await?)
+    }
+    /// Reminds of at most `limit` landings that nobody has reviewed, each
+    /// once: whoever was asked for a review and hasn't given one, and the
+    /// accountable person, who can ask somebody. Where only one person has
+    /// write access, nobody else could review it, so nobody hears of it.
+    pub(crate) async fn remind_of_landings(&self, limit: i64) -> Result<usize> {
+        let mut sent = 0;
+        for due in db::take_due(&self.pool, limit).await? {
+            match self.remind_of_landing(&due).await {
+                Ok(true) => sent += 1,
+                Ok(false) => {}
+                Err(e) => tracing::warn!(error = %e, mr = %due.mr, "a review reminder failed"),
+            }
+        }
+        Ok(sent)
+    }
+
+    async fn remind_of_landing(&self, due: &db::Due) -> Result<bool> {
+        let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, due.mr).await? else {
+            return Ok(false);
+        };
+        let a = self
+            .repo_access_by_id(&Subject::System, m.repo_id, Action::RepoRead)
+            .await?;
+        if self.sole_maintainer(&a.repo).await?.is_some() {
+            return Ok(false);
+        }
+        let mut users = slath_db::notifications::requested_reviewers(&self.pool, m.id).await?;
+        users.extend(due.accountable.filter(|who| !users.contains(who)));
+        let sent = !users.is_empty();
+        if sent {
+            self.notify_mr(None, &m, MrActivity::NotReviewedSince(users))
+                .await;
+        }
+        Ok(sent)
     }
 }

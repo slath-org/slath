@@ -93,6 +93,9 @@ pub enum MrActivity {
         users: Vec<UserId>,
         summary: String,
     },
+    /// Nobody has reviewed what landed with less than the full review: a
+    /// reminder to these people.
+    NotReviewedSince(Vec<UserId>),
 }
 
 impl MrActivity {
@@ -111,6 +114,7 @@ impl MrActivity {
             Self::AutoMerge { .. } => "auto_merge",
             Self::Handover(_) => "handover",
             Self::Reminder { .. } => "review_reminder",
+            Self::NotReviewedSince(_) => "not_reviewed_since",
         }
     }
 }
@@ -288,7 +292,7 @@ impl Services {
             MrActivity::Commented(c) | MrActivity::ThreadComment(c) | MrActivity::Reviewed(c) => {
                 (Some(c.to_string()), Vec::new(), None)
             }
-            MrActivity::ReviewRequested(u) => {
+            MrActivity::ReviewRequested(u) | MrActivity::NotReviewedSince(u) => {
                 (None, u.iter().map(ToString::to_string).collect(), None)
             }
             MrActivity::Revision(seq) => (None, Vec::new(), Some(*seq)),
@@ -550,6 +554,11 @@ impl Services {
                     .to_owned(),
                 String::new(),
             ),
+            "not_reviewed_since" => (
+                "It landed with less than the full review, and nobody has reviewed it since."
+                    .to_owned(),
+                String::new(),
+            ),
             "auto_merge" => (
                 job.payload
                     .get("outcome")
@@ -633,6 +642,18 @@ impl Services {
         } else if activity == "review_reminder" {
             // Only the people reminded, while it still waits.
             if m.state == "open" && !m.draft {
+                for u in payload_users(&job.payload, "users") {
+                    who.add(u, "review_reminder");
+                }
+            }
+        } else if activity == "not_reviewed_since" {
+            let of = slath_db::mr_landings::Filter {
+                repo: m.repo_id,
+                mrs: Some(&[m.id]),
+                is_reviewed: Some(false),
+            };
+            let open = slath_db::mr_landings::list(&self.pool, of, (0, 1)).await;
+            if !open.map_err(retry)?.is_empty() {
                 for u in payload_users(&job.payload, "users") {
                     who.add(u, "review_reminder");
                 }

@@ -148,8 +148,8 @@ impl Services {
         Ok(out)
     }
 
-    /// Sends the review reminders that are due; returns how many parties
-    /// were reminded.
+    /// Sends the review reminders that are due, before and after landing;
+    /// returns how many parties were reminded.
     pub async fn sweep_review_reminders(&self) -> Result<usize> {
         let limit =
             i64::try_from(self.config.limits.review_reminders_per_sweep).unwrap_or(i64::MAX);
@@ -161,7 +161,7 @@ impl Services {
                 Err(e) => tracing::warn!(error = %e, mr = %id, "a review reminder failed"),
             }
         }
-        Ok(sent)
+        Ok(sent + self.remind_of_landings(limit).await?)
     }
 
     /// The reminders due on one merge request.

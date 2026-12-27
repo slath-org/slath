@@ -43,7 +43,10 @@ sent, because they can contain single-use links.
 
 Once an hour, Slath reminds reviewers who haven't answered, and the
 authors of the merge requests they hold up, once at each age a
-repository sets (2 and 7 days unless its admins change it). Reminders
+repository sets (2 and 7 days unless its admins change it). At the last
+age, it also reminds once of what
+[landed without a full review](../user/merge-requests.md#review-after-landing)
+and that nobody has looked at since. Reminders
 are notifications like any other: in the inbox, and by email where it's
 on. Change how often the check runs, or look at more merge requests per
 run, with:

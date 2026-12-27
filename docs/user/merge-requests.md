@@ -1589,6 +1589,9 @@ never holds anything up.
 - **Revert** opens a merge request that undoes what landed. It needs the
   same reviews and checks as any other. If later changes touch the same
   lines, Slath names the files, and you undo it in a clone.
+- **A reminder** goes to whoever was asked for a review and to the
+  accountable person, once, when it's as old as the last of the
+  [reminder ages](#reviews).
 
 In the API: `GET …/landings?reviewed=false`, and
 `POST …/merge-requests/{n}/landings/{landing}/review` and `/revert`.

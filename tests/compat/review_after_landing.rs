@@ -30,7 +30,9 @@ struct Demo {
 
 impl Demo {
     fn start() -> Self {
-        let s = TestServer::start();
+        // Reminders are due every second.
+        let often = "[maintenance]\nreview_reminder_interval = \"1s\"\n";
+        let s = TestServer::start_full(&[DEMO], often);
         let alice = token(&s, "alice");
         let bob = writer(&s, &alice, "bob");
         let git = GitClient::new();
@@ -335,4 +337,37 @@ fn conf_review_23_the_pages_lead_to_what_is_left_to_review() {
     let shown = bob.get(&view).body;
     let nothing = "Nothing that landed waits for a review.";
     assert!(shown.contains(nothing), "{shown}");
+}
+
+#[test]
+fn conf_review_23_a_reminder_comes_once() {
+    let d = Demo::start();
+    let heard = |who: &str| {
+        d.s.db.query_one(&format!(
+            "SELECT count(*)::text FROM notifications n JOIN users u ON u.id = n.user_id
+             JOIN namespaces s ON s.id = u.namespace_id
+             WHERE s.name = '{who}' AND n.reason = 'review_reminder' AND n.unread"
+        ))
+    };
+    let path = d.open("docs", &[("docs/guide.md", b"How to\n")]);
+    let ask = Some(json!({"reviewers": ["bob"]}));
+    let r = api(&d.s, &d.alice, "PUT", &format!("{path}/reviewers"), ask);
+    assert_eq!(r.status, 200, "{}", r.body);
+    d.merge(&path, None);
+    let age = |days: i32| {
+        d.s.db.execute(&format!(
+            "UPDATE mr_landings SET landed_at = now() - interval '{days} days'"
+        ));
+    };
+    // Not before the last of the ages, which are 2 and 7 days.
+    age(6);
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!((heard("alice"), heard("bob")), ("0".into(), "0".into()));
+    age(8);
+    crate::fork_merge_requests::eventually(&d.s, "no reminder", || {
+        heard("alice") == "1" && heard("bob") == "1"
+    });
+    d.s.db.execute("UPDATE notifications SET unread = false");
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!((heard("alice"), heard("bob")), ("0".into(), "0".into()));
 }
