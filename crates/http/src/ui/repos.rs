@@ -1653,7 +1653,13 @@ struct RuleValues {
     required_checks: String,
     statuses_on_head_ok: bool,
     ready_waits_for_checks: bool,
+    merge_queue: bool,
+    merge_queue_minutes: String,
 }
+
+/// How long an entry of the merge queue waits for its checks at most,
+/// unless the form says otherwise.
+const MERGE_QUEUE_MINUTES: &str = "120";
 
 impl Default for RuleValues {
     fn default() -> Self {
@@ -1681,6 +1687,8 @@ impl Default for RuleValues {
             required_checks: String::new(),
             statuses_on_head_ok: true,
             ready_waits_for_checks: true,
+            merge_queue: false,
+            merge_queue_minutes: MERGE_QUEUE_MINUTES.to_owned(),
         }
     }
 }
@@ -1719,6 +1727,10 @@ impl RuleValues {
             required_checks: checks.join("\n"),
             statuses_on_head_ok: r.statuses_on_head_ok,
             ready_waits_for_checks: r.ready_waits_for_checks,
+            merge_queue: r.merge_queue_minutes.is_some(),
+            merge_queue_minutes: r
+                .merge_queue_minutes
+                .map_or(MERGE_QUEUE_MINUTES.to_owned(), |m| m.to_string()),
         }
     }
 
@@ -1748,6 +1760,8 @@ impl RuleValues {
             required_checks: f.required_checks.clone(),
             statuses_on_head_ok: f.statuses_on_head_ok.is_some(),
             ready_waits_for_checks: f.ready_waits_for_checks.is_some(),
+            merge_queue: f.merge_queue.is_some(),
+            merge_queue_minutes: f.merge_queue_minutes.clone(),
         }
     }
 
@@ -1981,6 +1995,9 @@ struct RuleForm {
     /// Bot names, separated by commas or spaces.
     #[serde(default)]
     bot_merge_allowlist: String,
+    merge_queue: Option<String>,
+    #[serde(default)]
+    merge_queue_minutes: String,
 }
 
 /// Parses the required checks field: one per line, `context`, optionally
@@ -2096,6 +2113,16 @@ async fn save_protection(
                 tiers,
                 require_owners: f.require_owners.is_some(),
                 owners_override: f.owners_override.clone(),
+                // Something that isn't a number is reported by the service.
+                merge_queue_minutes: f.merge_queue.is_some().then(|| {
+                    let given = f.merge_queue_minutes.trim();
+                    let given = if given.is_empty() {
+                        MERGE_QUEUE_MINUTES
+                    } else {
+                        given
+                    };
+                    given.parse().unwrap_or(-1)
+                }),
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())

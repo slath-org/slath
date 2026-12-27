@@ -163,6 +163,9 @@ pub struct Effective {
     /// The team whose members may approve for any owner: only one every
     /// matching rule names.
     pub owners_override: Option<uuid::Uuid>,
+    /// Any rule's: changes land through the merge queue, where an entry
+    /// may wait this long (in minutes) for its checks.
+    pub merge_queue: Option<i32>,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -322,6 +325,10 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         e.single_maintainer &= r.single_maintainer;
         e.require_viewed_files |= r.require_viewed_files;
         e.require_owners |= r.require_owners;
+        e.merge_queue = match (e.merge_queue, r.merge_queue_minutes) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         overrides = Some(match overrides {
             None => r.owners_override,
             Some(o) => o.filter(|t| r.owners_override == Some(*t)),
@@ -449,7 +456,13 @@ pub struct RuleInput {
     pub require_owners: bool,
     /// `org/team` whose members may approve for any owner; empty for none.
     pub owners_override: String,
+    /// Changes land through the merge queue, where an entry may wait this
+    /// many minutes for its checks.
+    pub merge_queue_minutes: Option<i32>,
 }
+
+/// How long an entry of a merge queue may wait for its checks.
+pub const MERGE_QUEUE_MINUTES: std::ops::RangeInclusive<i32> = 5..=1440;
 
 /// A required context as the form or the API sends it.
 #[derive(Debug, Clone, Default)]
@@ -665,6 +678,20 @@ impl Services {
             "" => None,
             team => Some(self.repo_team(&a, "owners_override", team).await?),
         };
+        if let Some(minutes) = r.merge_queue_minutes {
+            let invalid = |code, message: &str| {
+                Err(ServiceError::invalid("merge_queue_minutes", code, message))
+            };
+            if !MERGE_QUEUE_MINUTES.contains(&minutes) {
+                return invalid("invalid", "Use between 5 and 1440 minutes.");
+            }
+            if contexts.is_empty() {
+                return invalid(
+                    "needs_check",
+                    "A merge queue tests changes with the required checks: name at least one.",
+                );
+            }
+        }
         slath_db::protections::upsert(
             &self.pool,
             a.repo.id,
@@ -694,6 +721,7 @@ impl Services {
                 tiers: &tiers_json,
                 require_owners: r.require_owners,
                 owners_override,
+                merge_queue_minutes: r.merge_queue_minutes,
             },
         )
         .await?;
@@ -727,6 +755,7 @@ impl Services {
                 "tiers": tiers_json,
                 "require_owners": r.require_owners,
                 "owners_override": owners_override,
+                "merge_queue_minutes": r.merge_queue_minutes,
             }),
         )
         .await;
@@ -1061,6 +1090,7 @@ mod tests {
             dismiss_approvals_on_new_revision: false,
             bot_merge_allowlist: Vec::new(),
             ready_waits_for_checks: true,
+            merge_queue_minutes: None,
             single_maintainer: false,
             fact_rules: Vec::new(),
             require_viewed_files: false,

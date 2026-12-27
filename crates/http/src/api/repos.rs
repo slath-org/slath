@@ -1034,6 +1034,9 @@ pub struct ProtectionRule {
     pub require_owners: bool,
     /// `org/team` whose members may approve for any owner; null for none.
     pub owners_override: Option<String>,
+    /// Changes land one after the other through the merge queue, where an
+    /// entry may wait this many minutes for its checks; null: no queue.
+    pub merge_queue_minutes: Option<i32>,
 }
 
 /// A review tier, or the `standard` marker (a name and nothing else).
@@ -1240,6 +1243,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             tiers: Vec::new(),
             require_owners: p.require_owners,
             owners_override: None,
+            merge_queue_minutes: p.merge_queue_minutes,
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1772,6 +1776,12 @@ pub struct PostProtection {
     /// approve for any owner; unknown teams are 422 `owners_override`.
     #[serde(default)]
     pub owners_override: Option<String>,
+    /// Changes land one after the other through the merge queue, each
+    /// tested as the commit that the branch then points to. An entry may
+    /// wait this long for its checks, 5 to 1440 minutes. It needs at least
+    /// one required check (422 `merge_queue_minutes`).
+    #[serde(default)]
+    pub merge_queue_minutes: Option<i32>,
 }
 
 const fn one() -> i32 {
@@ -1859,6 +1869,7 @@ pub async fn post_protection(
                 tiers: p.tiers.into_iter().map(Into::into).collect(),
                 require_owners: p.require_owners,
                 owners_override: p.owners_override.unwrap_or_default(),
+                merge_queue_minutes: p.merge_queue_minutes,
             },
         )
         .await?;

@@ -24907,6 +24907,14 @@
             },
             "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`, `bot_sign_offs`; others are 422\n`fact_rules`."
           },
+          "merge_queue_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Changes land one after the other through the merge queue, each\ntested as the commit that the branch then points to. An entry may\nwait this long for its checks, 5 to 1440 minutes. It needs at least\none required check (422 `merge_queue_minutes`)."
+          },
           "owners_override": {
             "type": [
               "string",
@@ -25440,6 +25448,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "merge_queue_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Changes land one after the other through the merge queue, where an\nentry may wait this many minutes for its checks; null: no queue."
           },
           "owners_override": {
             "type": [
