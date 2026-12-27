@@ -7,8 +7,16 @@
 <header class="page-head">
   <div class="page-head-row">
     <h1>Merge requests</h1>
-    {%- if can_create %}
-    <div class="page-head-actions"><a class="button button-primary" href="{{ base }}/compare">New merge request</a></div>
+    {%- let in_queues = self.in_queues() %}
+    {%- if can_create || in_queues.is_some() %}
+    <div class="page-head-actions">
+      {%- if let Some(waiting) = in_queues %}
+      <a class="button" href="{{ base }}/{{ self.queue_href() }}">{% call m::icon(ctx, "list-ordered") %}{% endcall %}Queue{% if *waiting > 0 %} <span class="count">{{ waiting }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
+      {%- endif %}
+      {%- if can_create %}
+      <a class="button button-primary" href="{{ base }}/compare">New merge request</a>
+      {%- endif %}
+    </div>
     {%- endif %}
   </div>
 </header>

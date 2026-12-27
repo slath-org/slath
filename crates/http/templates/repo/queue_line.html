@@ -1,0 +1,29 @@
+{#- Who waits to land on a branch, as a line of changes on top of it, next
+    to land first. Needs `line`, and `ctx`. -#}
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{%- import "components/people.html" as p -%}
+<div class="change-graph change-graph-wide">
+<p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Onto </span><code>{% call c::path(line.branch) %}{% endcall %}</code></span></span></p>
+{%- if line.hidden > 0 %}
+<p class="graph-node graph-removed">{% call m::graph_mark(ctx, "change") %}{% endcall %}<span class="graph-body text-secondary">{{ line.hidden }} more ahead</span></p>
+{%- endif %}
+<ol aria-label="In the order they land">
+{%- for r in line.rows %}
+  <li class="graph-node"{% if r.current %} aria-current="true"{% endif %}>
+    {% call m::graph_mark(ctx, "change") %}{% endcall %}
+    <div class="graph-body">
+      <p>{% if r.current %}<strong>This merge request</strong>{% else %}<a class="graph-title" href="{{ r.href }}"><bdi>{{ crate::ui::title_html(r.title.as_str()) }}</bdi></a>{% endif %}</p>
+      {%- if !r.checks.segments.is_empty() %}
+      {%- call m::bar_track(r.checks) %}{% endcall %}
+      {%- endif %}
+      <p class="graph-meta">
+        {%- call m::status_text(ctx, r.tone, r.words) %}{% endcall %}
+        {%- if !r.left.is_empty() %}<span>{{ r.left }}</span>{% endif %}
+        <span>!{{ r.number }} · added by {% call p::account(ctx, r.added_by) %}{% endcall %} {% call c::time(r.added) %}{% endcall %}</span>
+      </p>
+    </div>
+  </li>
+{%- endfor %}
+</ol>
+</div>

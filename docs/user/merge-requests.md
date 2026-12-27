@@ -639,7 +639,7 @@ The list of open merge requests is grouped by their cards' headlines:
 **Ready to merge** first, so what you can merge now is at the top, then
 groups where someone must act (✗: conflicts, failing checks, requested
 changes), then groups that are waiting (clock: drafts, missing
-approvals, running checks). Each group heading counts its merge
+approvals, running checks, those in the merge queue). Each group heading counts its merge
 requests on all pages. Other lists (State: **All**) show each open merge
 request's card as one icon next to its title instead: ✓ ready to merge,
 clock for waiting, ✗ where someone must act. Point at it, or use a
@@ -990,6 +990,71 @@ The API sets it with `PUT …/merge-requests/{n}/auto-merge` and
 (without `strategy`, it's the repository's default), and cancels it with
 `DELETE` on the same path; merge requests show it as `auto_merge`, with
 the commit that it merges.
+
+## Merge queue
+
+Two changes can each pass their checks and still break the branch
+together. The usual cure is to update every branch before merging, which
+starts all checks again whenever something else lands. A merge queue does
+this for you: changes line up, and each is tested as the commit that the
+branch would then point to, on top of those ahead of it. Only a commit
+that passed lands, exactly as it was tested.
+
+An administrator turns it on for the branches of a protection rule, with
+**Land changes one after the other through a merge queue** and the
+minutes to wait for the checks. From then on, the merge box says **Add to
+queue** instead of **Merge**. It needs everything that merging needs,
+except an updated branch: the queue takes care of that. **Merge when
+ready** joins the queue as soon as every requirement is met.
+
+```mermaid
+flowchart TB
+    accTitle: How a merge queue tests changes
+    accDescr: Three merge requests wait to land on main. Slath builds the commit of the first on top of main, that of the second on top of the first, and that of the third on top of the second, and tests all three at the same time. When the first passes, main moves to its commit, and the tests of the others go on. When the first fails, it leaves the queue, and the others are built and tested again without it.
+    main["main"] --> a["!12 on main<br/>tested"]
+    a --> b["!15 on !12<br/>tested"]
+    b --> c["!9 on !15<br/>tested"]
+    a -- "passes" --> land["main moves to !12,<br/>!15 and !9 go on"]
+    a -- "fails" --> out["!12 leaves,<br/>!15 and !9 are built again"]
+```
+
+Several changes are tested at once, five by default
+(`limits.merge_queue_candidates`), so a queue is as fast as the checks
+allow. A change that conflicts with one ahead waits until that one has
+landed or left. The merge request shows its place in the line, and the
+merge request list links to the whole queue.
+
+A merge request leaves the queue without landing when
+
+- a required check fails, or has no result in time,
+- it conflicts with the branch, or a requirement isn't met anymore,
+- someone pushes a new revision. If you had added it and push yourself,
+  it comes back as soon as the new revision is ready,
+- it's closed, or gets another target,
+- someone chooses **Leave**: whoever added it, or anyone who can merge,
+- the person who added it can't merge anymore, or the branch has no queue
+  anymore.
+
+The timeline says why, and whoever added it gets a notification.
+
+**The checks have to run for the queue.** Workflows of Slath's CI do that
+with the event [`merge_group`](../ci/features.md#onmerge_group). Other
+systems get the commit from the [webhook](webhooks.md#events)
+`merge_queue` and report on it like on any other. If the queue says "No
+check has started yet" for long, none of them does. A rule needs at least
+one required check for a queue, or there would be nothing to wait for.
+
+A fast-forward changes nothing: it lands only if the branch is where the
+change starts, so prefer another strategy with a queue. Linked merge
+requests can't use a queue yet, and
+[pushing to the target](#merging-by-pushing-the-target) still works for
+those whom the rule lets push.
+
+In the API, `POST …/merge-requests/{n}/queue` takes the same body as
+`…/merge` and adds it, `DELETE` takes it out, and
+`GET …/merge-queue?branch=main` lists who waits. Merge requests show
+their place as `queue`, with the commit that's tested as `candidate_oid`.
+Merging directly answers `409` with the code `merge_queue`.
 
 ## Updating the branch
 

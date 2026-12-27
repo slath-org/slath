@@ -24,6 +24,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - What bots push can run CI without an approval and without secrets, on runners that are there for one job. An admin of the repository switches it on.
 - The documentation shows how to bring workflows from GitHub: what to change, and which commands do it for you.
 - Agents can wait for a change instead of polling: `wait` on the iteration endpoint and on a work order's state, through the API and MCP.
+- A merge queue lands changes one after the other, each tested as the commit the branch will point to; nobody has to update branches anymore.
 - Webhooks can send `merge_queue`, so that other CI systems test what the queue would land.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 

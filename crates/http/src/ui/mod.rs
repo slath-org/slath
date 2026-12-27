@@ -35,6 +35,7 @@ pub mod issues;
 mod job_graph;
 pub mod labels;
 pub mod lessons;
+pub mod merge_queue;
 pub mod merge_requests;
 pub mod mr_groups;
 pub mod notifications;
@@ -953,6 +954,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(bots::router())
         .merge(issues::router())
         .merge(merge_requests::router())
+        .merge(merge_queue::router())
         .merge(lessons::router())
         .merge(ci_artifacts::router())
         .merge(ci_dispatch::router())

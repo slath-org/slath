@@ -201,13 +201,13 @@ fn source_change(repo: &slath_db::repos::Repo, m: &MergeRequest) -> Option<Strin
 }
 
 /// A head's checks in one tone (`done`, `waiting`, `blocking`) and words.
-struct Checks {
-    tone: &'static str,
-    text: String,
+pub(super) struct Checks {
+    pub(super) tone: &'static str,
+    pub(super) text: String,
 }
 
 /// The checks of a head in one tone and words.
-fn checks_summary(statuses: &[slath_db::statuses::Status]) -> Option<Checks> {
+pub(super) fn checks_summary(statuses: &[slath_db::statuses::Status]) -> Option<Checks> {
     slath_service::readiness::checks_state(statuses).map(|(tone, text)| Checks { tone, text })
 }
 
@@ -321,9 +321,23 @@ struct ListPage {
     stalled_days: i16,
     /// The filter and order without the view.
     base_query: String,
+    /// The branches with a merge queue, and how many wait in each.
+    queued: Vec<(String, i64)>,
 }
 
 impl ListPage {
+    /// How many wait in the merge queues; `None` without any.
+    fn in_queues(&self) -> Option<i64> {
+        let waiting = self.queued.iter().map(|(_, waiting)| waiting);
+        (!self.queued.is_empty()).then(|| waiting.sum())
+    }
+
+    /// The queue to open: that of the default branch, or the first.
+    fn queue_href(&self) -> String {
+        let branch = self.queued.first().map_or("", |(branch, _)| branch);
+        format!("merge-queue?branch={}", super::issues::enc(branch))
+    }
+
     /// A view's name in the menu; Stalled with the repository's time.
     fn view_label(&self, v: &View) -> String {
         match v {
@@ -460,6 +474,7 @@ async fn list_page(
         filtered,
         filters,
         base_query,
+        queued: state.services.merge_queues(&a).await?,
         stalled_days,
         view,
         views: View::ALL
@@ -1350,6 +1365,19 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                 _ => "cancelled merging when ready".to_owned(),
             },
         ),
+        "queued" => (
+            "list-ordered",
+            format!("added this to the merge queue for {}", str_of("target")),
+        ),
+        "dequeued" => (
+            "list-ordered",
+            match str_of("reason").as_str() {
+                "manual" => "took this out of the merge queue".to_owned(),
+                "push" => "took this out of the merge queue by pushing a new revision".to_owned(),
+                "closed" => "took this out of the merge queue by closing it".to_owned(),
+                _ => format!("took this out of the merge queue: {}", str_of("detail")),
+            },
+        ),
         "branch_updated" if str_of("method") == "rebase" => (
             "refresh-cw",
             format!(
@@ -1533,7 +1561,7 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
     };
     let system = matches!(
         e.kind.as_str(),
-        "approvals_carried" | "approvals_stale" | "attention_released"
+        "approvals_carried" | "approvals_stale" | "attention_released" | "dequeued"
     );
     let quiet = matches!(
         e.kind.as_str(),
@@ -1620,6 +1648,10 @@ struct MrHeading {
     held: Option<HeldView>,
     /// New commits in a less visible source aren't taken over.
     waits: Option<WaitsView>,
+    /// Changes land on its target through a merge queue.
+    has_queue: bool,
+    /// Its place in there.
+    queue: Option<super::merge_queue::QueuePlace>,
     /// `ns/name` of a fork source.
     source_repo: Option<String>,
     /// The viewer may turn edits by maintainers on or off.
@@ -1770,6 +1802,32 @@ fn wait_chips(
 }
 
 impl Card {
+    /// Says that it waits in the merge queue of its target, or offers that
+    /// instead of merging.
+    fn queued(
+        &mut self,
+        m: &MergeRequest,
+        has_queue: bool,
+        place: Option<&super::merge_queue::QueuePlace>,
+    ) {
+        if let Some(place) = place {
+            self.headline = format!("{} in the merge queue", place.nth);
+            self.reason = if place.waits {
+                "It's tested once what's ahead has landed or left.".to_owned()
+            } else {
+                let branch = &m.target_branch;
+                format!("It lands on {branch} once its checks have passed there.")
+            };
+            self.tone = "waiting";
+            self.action = None;
+        } else if let Some(action) = self.action.as_mut().filter(|a| a.icon == "git-merge")
+            && has_queue
+        {
+            action.label = "Add to queue";
+            action.icon = "list-ordered";
+        }
+    }
+
     /// A requirement keeps a row of its own while it isn't met, or when it
     /// has evidence to open (unviewed files, owner areas); the other met
     /// ones fold into one row.
@@ -2154,6 +2212,14 @@ async fn heading(
     );
     let mut card = card(&m, mb, &viewer, since, &base);
     card.waiting = waiting;
+    let services = &state.services;
+    let (mut has_queue, mut queue) = (false, None);
+    if m.state == "open" {
+        let of = services.merge_queue_of(m.repo_id, &m.target_branch);
+        has_queue = of.await?.is_some();
+        queue = super::merge_queue::place(state, subject, a, &m).await?;
+    }
+    card.queued(&m, has_queue, queue.as_ref());
     // A linked merge request merges with its group, in the group's box.
     if let Some(act) = card.action.as_mut()
         && act.href.as_deref() == Some(&format!("{base}#merge-form"))
@@ -2282,6 +2348,8 @@ async fn heading(
         can_hand_over,
         held,
         waits,
+        has_queue,
+        queue,
         card,
         perms,
         source_change: source_change(&a.repo, &m),
@@ -2923,25 +2991,27 @@ async fn mr_page_showing(
     let context = super::context_records::panel(state, subject, &a, (m.id, m.number), None).await?;
     let involvement = super::involvement::load(state, subject, &a, &m, None).await?;
     let linked = open && group.is_some();
+    let queued = h.queue.is_some();
     let can_link = open && me.is_some() && state.services.mr_perms(subject, &a, &m).edit;
-    let merge_form = if open && !linked && a.can(subject, Action::MrMerge) && h.card.mergeable {
-        let (allowed, default) = state.services.mr_merge_settings(&a).await?;
-        let mut strategies: Vec<(String, &'static str)> = allowed
-            .iter()
-            .map(|x| (x.clone(), strategy_label(x)))
-            .collect();
-        strategies.sort_by_key(|(x, _)| *x != default);
-        Some(MergeForm {
-            writes_message: strategies
+    let merge_form =
+        if open && !linked && !queued && a.can(subject, Action::MrMerge) && h.card.mergeable {
+            let (allowed, default) = state.services.mr_merge_settings(&a).await?;
+            let mut strategies: Vec<(String, &'static str)> = allowed
                 .iter()
-                .any(|(x, _)| matches!(x.as_str(), "merge-commit" | "squash")),
-            strategies,
-            head: m.head_oid.clone().unwrap_or_default(),
-            delete_source: m.delete_source_on_merge,
-        })
-    } else {
-        None
-    };
+                .map(|x| (x.clone(), strategy_label(x)))
+                .collect();
+            strategies.sort_by_key(|(x, _)| *x != default);
+            Some(MergeForm {
+                writes_message: strategies
+                    .iter()
+                    .any(|(x, _)| matches!(x.as_str(), "merge-commit" | "squash")),
+                strategies,
+                head: m.head_oid.clone().unwrap_or_default(),
+                delete_source: m.delete_source_on_merge,
+            })
+        } else {
+            None
+        };
     let apply_suggestions = timeline
         .iter()
         .any(|t| match t {
@@ -2953,7 +3023,7 @@ async fn mr_page_showing(
         })
         .then(|| m.head_oid.clone().unwrap_or_default());
     let auto_merge = match state.services.mr_auto_merge(&m).await? {
-        _ if linked => None,
+        _ if linked || queued => None,
         Some(am) if open => Some(AutoMergeView {
             may_cancel: state
                 .services
@@ -2979,11 +3049,13 @@ async fn mr_page_showing(
         }
         _ => None,
     };
-    let update_form =
-        (open && !h.card.up_to_date && state.services.may_update_branch(subject, &a, &m).await)
-            .then(|| UpdateForm {
-                head: m.head_oid.clone().unwrap_or_default(),
-            });
+    let update_form = (open
+        && !h.has_queue
+        && !h.card.up_to_date
+        && state.services.may_update_branch(subject, &a, &m).await)
+        .then(|| UpdateForm {
+            head: m.head_oid.clone().unwrap_or_default(),
+        });
     let statuses = state.services.mr_statuses(&m).await?;
     let statuses = super::StatusRow::all(&a.repo, statuses);
     let ci_changes = state.services.ci_changes(&m).await?;
@@ -3096,6 +3168,8 @@ async fn view(
         }
         Some("auto_merge") => Some("It merges when it's ready."),
         Some("auto_merge_cancelled") => Some("Merge when ready cancelled."),
+        Some("queued") => Some("Added to the merge queue."),
+        Some("left_queue") => Some("It left the merge queue."),
         Some("linked") => Some("Linked. The group merges together, in its order."),
         Some("unlinked") => Some("Unlinked: it merges on its own again."),
         Some("group_moved") => Some("Order saved."),
@@ -3902,7 +3976,9 @@ async fn change(
     };
     let (prev_change, next_change) = (neighbour(-1), neighbour(1));
     let change_pos = at.map(|i| (i + 1, stack.len()));
+    let h = heading(&state, &subject, &a, m.clone()).await?;
     let land = if from.is_none()
+        && h.queue.is_none()
         && shown.revision == m.revisions
         && at.is_some_and(|i| i + 1 < stack.len())
     {
@@ -3978,7 +4054,7 @@ async fn change(
         involvement,
         facts,
         header: RepoHeader::load(&state, &a, &subject, TAB).await,
-        h: heading(&state, &subject, &a, m).await?,
+        h,
         rows,
         statuses,
         shown_current,
@@ -5077,7 +5153,7 @@ async fn review(
 }
 
 #[derive(Deserialize)]
-struct MergeFormInput {
+pub(super) struct MergeFormInput {
     #[serde(default)]
     strategy: String,
     #[serde(default)]
@@ -5090,6 +5166,18 @@ struct MergeFormInput {
     upto_change: String,
 }
 
+impl From<MergeFormInput> for slath_service::merge::MergeInput {
+    fn from(f: MergeFormInput) -> Self {
+        Self {
+            strategy: Some(f.strategy).filter(|x| !x.is_empty()),
+            expected_head_oid: f.expected_head_oid,
+            commit_message: Some(f.commit_message).filter(|x| !x.trim().is_empty()),
+            delete_source: Some(f.delete_source.is_some()),
+            upto_change: Some(f.upto_change).filter(|x| !x.is_empty()),
+        }
+    }
+}
+
 async fn merge(
     State(state): State<AppState>,
     ctx: PageCtx,
@@ -5098,16 +5186,9 @@ async fn merge(
     Form(f): Form<MergeFormInput>,
 ) -> Result<Response, AppError> {
     let n = number(&n)?;
-    let input = slath_service::merge::MergeInput {
-        strategy: Some(f.strategy).filter(|x| !x.is_empty()),
-        expected_head_oid: f.expected_head_oid,
-        commit_message: Some(f.commit_message).filter(|x| !x.trim().is_empty()),
-        delete_source: Some(f.delete_source.is_some()),
-        upto_change: Some(f.upto_change).filter(|x| !x.is_empty()),
-    };
     match state
         .services
-        .merge_mr(&s.subject, (&ns, &repo, n), &input)
+        .merge_mr(&s.subject, (&ns, &repo, n), &f.into())
         .await
     {
         Ok(m) if m.state == "open" => {

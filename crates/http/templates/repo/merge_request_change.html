@@ -86,8 +86,8 @@
 {%- if let Some(l) = land %}
 <section class="frame" id="land" aria-labelledby="land-title">
   <h3 id="land-title" class="frame-title">Land up to here</h3>
-  <p>Merges {% if l.changes.len() == 1 %}change 1{% else %}changes 1–{{ l.changes.len() }}{% endif %} of {{ l.of }} into <code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code>: {% for id in l.changes %}<code>{{ id }}</code>{% if !loop.last %}, {% endif %}{% endfor %}. The merge request stays open with the rest, as a new revision on top of them.</p>
-  <form method="post" action="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}/merge" class="form-layout" novalidate>
+  <p>{% if h.has_queue %}Adds{% else %}Merges{% endif %} {% if l.changes.len() == 1 %}change 1{% else %}changes 1–{{ l.changes.len() }}{% endif %} of {{ l.of }} {% if h.has_queue %}to the merge queue of{% else %}into{% endif %} <code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code>: {% for id in l.changes %}<code>{{ id }}</code>{% if !loop.last %}, {% endif %}{% endfor %}. The merge request stays open with the rest, as a new revision on top of them.</p>
+  <form method="post" action="/{{ header.namespace }}/{{ header.name }}/merge-requests/{{ h.mr.number }}/{% if h.has_queue %}queue{% else %}merge{% endif %}" class="form-layout" novalidate>
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
     <input type="hidden" name="expected_head_oid" value="{{ l.head }}">
     <input type="hidden" name="upto_change" value="{{ change.display_id }}">
@@ -98,7 +98,7 @@
       {%- endfor %}
     </select>
     {%- endcall %}
-    {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "plane-landing") %}{% endcall %}Land {{ l.changes.len() }} change{% if l.changes.len() != 1 %}s{% endif %}</button>{% endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "plane-landing") %}{% endcall %}{% if h.has_queue %}Add{% else %}Land{% endif %} {{ l.changes.len() }} change{% if l.changes.len() != 1 %}s{% endif %}</button>{% endcall %}
   </form>
 </section>
 {%- endif %}

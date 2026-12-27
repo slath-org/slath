@@ -107,6 +107,12 @@ fn request(action: &str, f: &Fixture, who: &str, n: usize) -> (&'static str, Str
             format!("{mr}/merge"),
             json!({"expected_head_oid": ZERO}),
         ),
+        // The merge queue asks for the same action.
+        "mr.merge queue" => (
+            "POST",
+            format!("{mr}/queue"),
+            json!({"expected_head_oid": ZERO}),
+        ),
         "mr.auto_merge" => (
             "PUT",
             format!("{mr}/auto-merge"),
@@ -131,6 +137,7 @@ fn request(action: &str, f: &Fixture, who: &str, n: usize) -> (&'static str, Str
     }
 }
 
+/// Actions of the policy, some with a word for another way to do them.
 const ACTIONS: &[&str] = &[
     "mr.create",
     "mr.comment",
@@ -141,6 +148,7 @@ const ACTIONS: &[&str] = &[
     "mr.triage",
     "mr.update_branch",
     "mr.merge",
+    "mr.merge queue",
     "mr.auto_merge",
     "status.write",
     "webhooks.manage",
@@ -296,7 +304,8 @@ fn conf_rbac_01_merge_request_actions_agree_with_the_policy() {
                   WHERE name = 'proj'"
             ));
             for action in ACTIONS {
-                let cell = format!("{action},{vis},{state},anon,none,session");
+                let named = action.split(' ').next().unwrap_or(action);
+                let cell = format!("{named},{vis},{state},anon,none,session");
                 if let Some(want) = expected(&matrix, &cell) {
                     n += 1;
                     let got = call(
@@ -312,7 +321,7 @@ fn conf_rbac_01_merge_request_actions_agree_with_the_policy() {
                     }
                 }
                 for (name, role, token, scoped) in &people {
-                    let cell = format!("{action},{vis},{state},user,{role},session");
+                    let cell = format!("{named},{vis},{state},user,{role},session");
                     let want = expected(&matrix, &cell)
                         .unwrap_or_else(|| panic!("matrix has no cell {cell}"));
                     n += 1;
@@ -335,7 +344,7 @@ fn conf_rbac_01_merge_request_actions_agree_with_the_policy() {
                             ("mrs:write+push", true) => "mrs:write",
                             (s, _) => s,
                         };
-                        let cell = format!("{action},{vis},{state},user,{role},token:{scope}");
+                        let cell = format!("{named},{vis},{state},user,{role},token:{scope}");
                         let Some(want) = expected(&matrix, &cell) else {
                             continue;
                         };

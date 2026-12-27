@@ -82,7 +82,7 @@ impl Services {
     }
 
     /// Those on one commit, for someone who can read the repository.
-    pub(crate) async fn open_ci_runs_on(
+    pub async fn open_ci_runs_on(
         &self,
         subject: &Subject,
         a: &RepoAccess,

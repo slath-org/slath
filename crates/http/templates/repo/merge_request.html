@@ -291,11 +291,25 @@
     </form>
   </section>
   {%- endif %}
+  {%- if let Some(q) = h.queue %}
+  <section class="frame" id="merge-queue" aria-labelledby="merge-queue-title">
+    <h3 id="merge-queue-title" class="frame-title">Merge queue</h3>
+    {%- let line = q.line %}
+    {% include "repo/queue_line.html" %}
+    <form method="post" action="{{ here }}/queue/leave" class="form-layout">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      {%- call f::buttons() %}
+      {%- if q.may_leave %}<button type="submit" class="button">{% call m::icon(ctx, "x") %}{% endcall %}Leave<span class="visually-hidden"> the merge queue</span></button>{% endif %}
+      {%- if q.length > 1 %}<a class="button button-quiet" href="{{ q.href }}">All {{ q.length }}<span class="visually-hidden"> in the merge queue</span></a>{% endif %}
+      {%- endcall %}
+    </form>
+  </section>
+  {%- endif %}
   {%- if let Some(am) = auto_merge %}
   {%- if let Some((strategy, by)) = am.set %}
   <section class="frame frame-notice" id="auto-merge" aria-labelledby="auto-merge-title">
     <h3 id="auto-merge-title" class="frame-title">Merge when ready</h3>
-    <p class="notice-line">{% call m::icon(ctx, "clock") %}{% endcall %}<span>It merges ({{ strategy|lower }}) as soon as every requirement is met. Set by {% call p::who(ctx, by, false) %}{% endcall %}; a new revision pushed by anyone else cancels it.</span></p>
+    <p class="notice-line">{% call m::icon(ctx, "clock") %}{% endcall %}<span>It {% if h.has_queue %}joins the merge queue{% else %}merges{% endif %} ({{ strategy|lower }}) as soon as every requirement is met. Set by {% call p::who(ctx, by, false) %}{% endcall %}; a new revision pushed by anyone else cancels it.</span></p>
     {%- if am.may_cancel %}
     <form method="post" action="{{ here }}/auto-merge/cancel" class="form-layout">
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
@@ -306,7 +320,7 @@
   {%- else %}
   <section class="frame" id="auto-merge" aria-labelledby="auto-merge-title">
     <h3 id="auto-merge-title" class="frame-title">Merge when ready</h3>
-    <p class="text-secondary">It merges as you as soon as every requirement is met.</p>
+    <p class="text-secondary">It {% if h.has_queue %}joins the merge queue{% else %}merges{% endif %} as you as soon as every requirement is met.</p>
     <form method="post" action="{{ here }}/auto-merge" class="form-layout" novalidate>
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
       <input type="hidden" name="expected_head_oid" value="{{ am.head }}">
@@ -354,8 +368,11 @@
   {%- endif %}
   {%- if let Some(mf) = merge_form %}
   <section class="frame" aria-labelledby="merge-form-title">
-    <h3 id="merge-form-title" class="frame-title">Merge</h3>
-    <form method="post" action="{{ here }}/merge" class="form-layout" id="merge-form" novalidate>
+    <h3 id="merge-form-title" class="frame-title">Merge{% if h.has_queue %} queue{% endif %}</h3>
+    {%- if h.has_queue %}
+    <p class="text-secondary">It lands as you once its checks have passed on top of <code>{% call c::path(h.mr.target_branch) %}{% endcall %}</code> and of those ahead of it.</p>
+    {%- endif %}
+    <form method="post" action="{{ here }}/{% if h.has_queue %}queue{% else %}merge{% endif %}" class="form-layout" id="merge-form" novalidate>
       <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
       <input type="hidden" name="expected_head_oid" value="{{ mf.head }}">
       {%- call f::field("strategy", "Merge with", "", self.error("strategy").unwrap_or_default()) %}
@@ -376,7 +393,7 @@
       </div>
       {%- endif %}
       <div class="option"><input id="delete_source" type="checkbox" name="delete_source" value="1"{% if mf.delete_source %} checked{% endif %}><label for="delete_source">Delete <code>{% call c::path(h.source) %}{% endcall %}</code> after merging</label></div>
-      {%- call f::buttons() %}<button type="submit" class="button">{% call m::icon(ctx, "git-merge") %}{% endcall %}Merge</button>{% endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">{% if h.has_queue %}{% call m::icon(ctx, "list-ordered") %}{% endcall %}Add<span class="visually-hidden"> to the merge queue</span>{% else %}{% call m::icon(ctx, "git-merge") %}{% endcall %}Merge{% endif %}</button>{% endcall %}
     </form>
   </section>
   {%- endif %}

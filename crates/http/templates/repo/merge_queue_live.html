@@ -1,0 +1,16 @@
+{%- import "macros.html" as m -%}
+{%- import "components/messages.html" as msg -%}
+{#- The queue asks for itself again: entries land, and others join. -#}
+<div id="queue-live" class="stack" hx-get="{{ live.href }}" hx-trigger="every 5s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}>
+{%- if !live.line.rows.is_empty() %}
+{%- let line = live.line %}
+{% include "repo/queue_line.html" %}
+{%- if live.more > 0 %}
+<p class="text-secondary">{{ live.more }} more behind them.</p>
+{%- endif %}
+{%- else if live.wait.is_empty() %}
+{%- call msg::empty("This branch has no merge queue: merge requests land on it directly.") %}{% endcall %}
+{%- else %}
+{%- call msg::empty("Nothing waits to land.") %}{% endcall %}
+{%- endif %}
+</div>

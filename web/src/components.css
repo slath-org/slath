@@ -2282,6 +2282,10 @@ h1 > bdi code,
 .change-graph > ol:last-child > .graph-node:last-child::before {
   inset-block-end: calc(100% - var(--graph-pad) - 0.5lh);
 }
+/* A branch's symbol is open, so the line starts below it. */
+.change-graph > .graph-node:first-child:has(> .graph-mark-base)::before {
+  inset-block-start: calc(var(--graph-pad) + 1lh);
+}
 /* Removed changes and other loose nodes have no ancestry to draw. */
 .change-graph.graph-loose .graph-node::before {
   content: none;
@@ -2315,7 +2319,6 @@ h1 > bdi code,
 }
 .graph-removed > .graph-mark {
   border-style: dashed;
-  background: transparent;
 }
 .graph-mark-base {
   display: inline-flex;
@@ -2328,7 +2331,6 @@ h1 > bdi code,
 }
 .graph-mark-base > .icon {
   align-self: center;
-  background: var(--surface);
 }
 .graph-body {
   display: flex;
