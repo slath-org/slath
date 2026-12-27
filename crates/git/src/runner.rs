@@ -615,7 +615,7 @@ impl Invocation {
 fn subcommand(args: &[OsString]) -> String {
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        if a == "-c" {
+        if a == "-c" || a == "-C" {
             it.next();
         } else if !a.to_string_lossy().starts_with('-') {
             return a.to_string_lossy().into_owned();
