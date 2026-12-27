@@ -40,23 +40,27 @@ impl Scope {
 /// have expired.
 pub async fn add_registration(
     tx: &mut sqlx::PgConnection,
-    token_hash: &[u8],
+    (id, token_hash): (Uuid, &[u8]),
     scope: Scope,
     by: UserId,
     expires_at: OffsetDateTime,
+    accepts_external: bool,
 ) -> Result<(), DbError> {
     sqlx::query!("DELETE FROM runner_registrations WHERE expires_at <= now()")
         .execute(&mut *tx)
         .await?;
     let (repo, org) = scope.ids();
     sqlx::query!(
-        "INSERT INTO runner_registrations (token_hash, repo_id, org_id, created_by, expires_at)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO runner_registrations
+             (id, token_hash, repo_id, org_id, created_by, expires_at, accepts_external)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        id,
         token_hash,
         repo,
         org,
         by.as_uuid(),
-        expires_at
+        expires_at,
+        accepts_external
     )
     .execute(tx)
     .await?;
@@ -81,18 +85,25 @@ pub async fn registration(
     }))
 }
 
+/// What was decided when a registration token was made.
+#[derive(Debug, Clone, Copy)]
+pub struct Registration {
+    pub id: Uuid,
+    pub accepts_external: bool,
+}
+
 /// Uses up a registration token. Of two that try, one gets it.
 pub async fn take_registration(
     exec: impl PgExecutor<'_>,
     token_hash: &[u8],
-) -> Result<bool, DbError> {
-    let done = sqlx::query!(
-        "DELETE FROM runner_registrations WHERE token_hash = $1 AND expires_at > now()",
+) -> Result<Option<Registration>, DbError> {
+    let taken = sqlx::query_as!(
+        Registration,
+        "DELETE FROM runner_registrations WHERE token_hash = $1 AND expires_at > now()
+         RETURNING id, accepts_external",
         token_hash
-    )
-    .execute(exec)
-    .await?;
-    Ok(done.rows_affected() > 0)
+    );
+    Ok(taken.fetch_optional(exec).await?)
 }
 
 #[derive(Debug, Clone)]
@@ -125,14 +136,18 @@ pub struct NewRunner<'a> {
     pub version: &'a str,
     pub credential_hash: &'a [u8],
     pub created_by: UserId,
+    /// Of the token with which it registered.
+    pub registration: Registration,
 }
 
 pub async fn insert(exec: impl PgExecutor<'_>, runner: &NewRunner<'_>) -> Result<(), DbError> {
     let (repo, org) = runner.scope.ids();
     sqlx::query!(
         "INSERT INTO runners (id, repo_id, org_id, name, labels, mode, is_ephemeral, os, arch,
-             version, credential_hash, created_by, last_seen_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())",
+             version, credential_hash, created_by, registration_id, accepts_external,
+             last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+             $14 AND $6 = 'container', now())",
         runner.id.as_uuid(),
         repo,
         org,
@@ -144,7 +159,9 @@ pub async fn insert(exec: impl PgExecutor<'_>, runner: &NewRunner<'_>) -> Result
         runner.arch,
         runner.version,
         runner.credential_hash,
-        runner.created_by.as_uuid()
+        runner.created_by.as_uuid(),
+        runner.registration.id,
+        runner.registration.accepts_external
     )
     .execute(exec)
     .await?;

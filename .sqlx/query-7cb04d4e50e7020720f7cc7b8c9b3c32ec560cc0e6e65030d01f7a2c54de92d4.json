@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO runners (id, repo_id, org_id, name, labels, mode, is_ephemeral, os, arch,\n             version, credential_hash, created_by, registration_id, accepts_external,\n             last_seen_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,\n             $14 AND $6 = 'container', now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cb04d4e50e7020720f7cc7b8c9b3c32ec560cc0e6e65030d01f7a2c54de92d4"
+}

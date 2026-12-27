@@ -200,6 +200,22 @@
         ],
         "summary": "Makes a token with which one runner can register for every repository of\nthe instance (site administrators).",
         "operationId": "register_instance_runner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NewRunnerRegistration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -220,6 +236,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1819,6 +1844,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NewRunnerRegistration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -1848,6 +1889,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4540,6 +4590,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NewRunnerRegistration"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -4569,6 +4635,15 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -23667,6 +23742,17 @@
             "description": "`approve`, `request_changes`, or `comment` (default); or\n`accountable_review`: the repository's one maintainer's review of\nthe exact head under the one-maintainer policy, also of their own\nmerge request (never an approval; `change` can't be given)."
           }
         }
+      },
+      "NewRunnerRegistration": {
+        "type": "object",
+        "description": "What the new runner may do.",
+        "properties": {
+          "accept_external_jobs": {
+            "type": "boolean",
+            "description": "Gives it code from people without write access, too, if it runs jobs\nin containers. That's for machines that are there for one job, which\nnobody could allow it in time."
+          }
+        },
+        "additionalProperties": false
       },
       "NewSshKey": {
         "type": "object",

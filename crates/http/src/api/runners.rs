@@ -31,6 +31,17 @@ pub struct RunnerRegistration {
     pub expires_at: String,
 }
 
+/// What the new runner may do.
+#[derive(Default, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewRunnerRegistration {
+    /// Gives it code from people without write access, too, if it runs jobs
+    /// in containers. That's for machines that are there for one job, which
+    /// nobody could allow it in time.
+    #[serde(default)]
+    pub accept_external_jobs: bool,
+}
+
 /// A machine that runs CI jobs.
 #[derive(Serialize, ToSchema)]
 pub struct CiRunner {
@@ -212,8 +223,19 @@ async fn create(
     state: &AppState,
     s: &Subject,
     scope: RunnerScope<'_>,
+    body: Option<Json<serde_json::Value>>,
 ) -> Result<Response, AppError> {
-    let new = state.services.create_runner_registration(s, scope).await?;
+    let services = &state.services;
+    let wanted: NewRunnerRegistration = match body {
+        Some(Json(body)) => {
+            // Whoever may not make one learns nothing from a wrong body.
+            services.ci_runners(s, scope).await?;
+            strict_body(body)?
+        }
+        None => NewRunnerRegistration::default(),
+    };
+    let new = services.create_runner_registration(s, scope, wanted.accept_external_jobs);
+    let new = new.await?;
     let body = RunnerRegistration {
         token: new.token.expose().clone(),
         expires_at: crate::ui::Time::from(new.expires_at).iso,
@@ -225,38 +247,41 @@ async fn create(
 
 /// Makes a token with which one runner can register for this repository
 /// (admins). It works for an hour, and only as long as you're an admin.
-#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/ci/runners/registration-token", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path)),
-    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/ci/runners/registration-token", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path)), request_body = Option<NewRunnerRegistration>,
+    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn register_repo_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo)): Path<(String, String)>,
+    body: Option<Json<serde_json::Value>>,
 ) -> Result<Response, AppError> {
-    create(&state, &s, RunnerScope::Repo(&ns, &repo)).await
+    create(&state, &s, RunnerScope::Repo(&ns, &repo), body).await
 }
 
 /// Makes a token with which one runner can register for all repositories of
 /// an organization (owners).
-#[utoipa::path(post, path = "/api/v1/orgs/{org}/ci/runners/registration-token", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path)),
-    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem)))]
+#[utoipa::path(post, path = "/api/v1/orgs/{org}/ci/runners/registration-token", tag = "ci", security(("token" = ["user:write"])), params(("org" = String, Path)), request_body = Option<NewRunnerRegistration>,
+    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn register_org_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path(org): Path<String>,
+    body: Option<Json<serde_json::Value>>,
 ) -> Result<Response, AppError> {
     let org = super::orgs::org_id(&state, &org).await?;
-    create(&state, &s, RunnerScope::Org(org)).await
+    create(&state, &s, RunnerScope::Org(org), body).await
 }
 
 /// Makes a token with which one runner can register for every repository of
 /// the instance (site administrators).
-#[utoipa::path(post, path = "/api/v1/admin/ci/runners/registration-token", tag = "ci", security(("token" = ["admin"])),
-    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 404, body = super::Problem)))]
+#[utoipa::path(post, path = "/api/v1/admin/ci/runners/registration-token", tag = "ci", security(("token" = ["admin"])), request_body = Option<NewRunnerRegistration>,
+    responses((status = 201, body = RunnerRegistration), (status = 401, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn register_instance_runner(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
+    body: Option<Json<serde_json::Value>>,
 ) -> Result<Response, AppError> {
-    create(&state, &s, RunnerScope::Instance).await
+    create(&state, &s, RunnerScope::Instance, body).await
 }
 
 /// The CI runners of a repository (admins). Those of its organization

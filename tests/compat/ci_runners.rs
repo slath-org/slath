@@ -88,6 +88,31 @@ fn conf_ci_02_a_registration_token_makes_one_runner() {
 }
 
 #[test]
+fn conf_ci_03_a_token_can_allow_code_from_outside() {
+    let w = World::start();
+    let make = |who: &str, body: Value| w.s.client().api("POST", DEMO, Some(who), Some(&body));
+    let allow = || json!({"accept_external_jobs": true});
+    for (mode, expected) in [("container", "true"), ("host", "false")] {
+        let r = make(&w.alice, allow());
+        assert_eq!(r.status, 201, "{}", r.body);
+        let mut request = runner(r.json()["token"].as_str().unwrap());
+        (request["name"], request["mode"]) = (json!(mode), json!(mode));
+        assert_eq!(call(&w.s, REGISTER, None, &request).status, 200);
+        let accepts = format!("SELECT accepts_external::text FROM runners WHERE name = '{mode}'");
+        assert_eq!(w.s.db.query_one(&accepts), expected, "{mode}");
+    }
+    assert_eq!(make(&w.alice, json!({"accept_external": true})).status, 422);
+    // Who may not make one learns nothing about the body.
+    for body in [allow(), json!({"accept_external": true})] {
+        assert_eq!(make(&w.bob, body).status, 403);
+    }
+    let made = w.s.db.query_one(
+        "SELECT string_agg(data::text, ' ') FROM audit_events WHERE action = 'runner.token_create'",
+    );
+    assert_eq!(made.matches("accepts_external").count(), 2, "{made}");
+}
+
+#[test]
 fn conf_ci_22_a_runner_tells_how_it_is_set_up() {
     let w = World::start();
     let token = registration(&w.s, &w.alice, DEMO);

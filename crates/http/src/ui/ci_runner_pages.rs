@@ -59,7 +59,7 @@ async fn add(
     let place = place(&state, &s.subject, &named).await?;
     let services = &state.services;
     let new = services
-        .create_runner_registration(&s.subject, place.runners())
+        .create_runner_registration(&s.subject, place.runners(), false)
         .await?;
     page(&state, ctx, &s.subject, place, Outcome::of(new)).await
 }

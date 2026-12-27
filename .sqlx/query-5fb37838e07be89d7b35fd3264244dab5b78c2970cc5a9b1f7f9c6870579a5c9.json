@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM runner_registrations WHERE token_hash = $1 AND expires_at > now()\n         RETURNING id, accepts_external",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "runner_registrations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "accepts_external",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "runner_registrations",
+            "name": "accepts_external"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5fb37838e07be89d7b35fd3264244dab5b78c2970cc5a9b1f7f9c6870579a5c9"
+}

@@ -10,6 +10,7 @@ use slath_db::ci_tasks::Lost;
 use slath_db::runners::{self as db, Listed, NewRunner, Runner, Scope};
 use slath_runner_protocol::{Mode, Register, Registered};
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::Services;
 use crate::audit::Target;
@@ -38,6 +39,8 @@ pub struct RunnerChange {
 /// A token with which one runner can register.
 #[derive(Debug)]
 pub struct Registration {
+    /// Names the token without telling it.
+    pub id: Uuid,
     pub token: Secret<String>,
     pub expires_at: OffsetDateTime,
 }
@@ -46,10 +49,14 @@ impl Services {
     /// Makes a token with which a runner can register: for a repository its
     /// admins, for an organization its owners, for the instance site
     /// administrators. Everyone else is told no more than usual.
+    ///
+    /// With `accepts_external`, the runner gets code from outside right
+    /// away, if it runs jobs in containers.
     pub async fn create_runner_registration(
         &self,
         subject: &Subject,
         scope: RunnerScope<'_>,
+        accepts_external: bool,
     ) -> Result<Registration> {
         let Subject::User { id: by, .. } = subject else {
             return Err(ServiceError::Unauthenticated);
@@ -60,12 +67,28 @@ impl Services {
         let hash = token::storage_hash(token.expose());
         let expires_at = OffsetDateTime::now_utc() + REGISTRATION_VALID;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        db::add_registration(&mut tx, &hash, scope, *by, expires_at).await?;
+        let id = Uuid::now_v7();
+        db::add_registration(
+            &mut tx,
+            (id, &hash),
+            scope,
+            *by,
+            expires_at,
+            accepts_external,
+        )
+        .await?;
         tx.commit().await.map_err(ServiceError::internal)?;
-        let nothing = serde_json::json!({});
-        self.audit(subject, "runner.token_create", target(scope), nothing)
+        let data = match accepts_external {
+            true => serde_json::json!({"accepts_external": true}),
+            false => serde_json::json!({}),
+        };
+        self.audit(subject, "runner.token_create", target(scope), data)
             .await;
-        Ok(Registration { token, expires_at })
+        Ok(Registration {
+            id,
+            token,
+            expires_at,
+        })
     }
 
     pub(crate) async fn managed_runners(
@@ -203,6 +226,11 @@ impl Services {
         }
         let credential =
             token::new_credential(CredentialKind::RunnerToken).map_err(ServiceError::internal)?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        // Another machine may have been faster.
+        let Some(registration) = db::take_registration(&mut *tx, &hash).await? else {
+            return Err(ServiceError::Unauthenticated);
+        };
         let id = RunnerId::new();
         let runner = NewRunner {
             id,
@@ -219,12 +247,8 @@ impl Services {
             version: &request.version,
             credential_hash: &token::storage_hash(credential.expose()),
             created_by,
+            registration,
         };
-        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        // Another machine may have been faster.
-        if !db::take_registration(&mut *tx, &hash).await? {
-            return Err(ServiceError::Unauthenticated);
-        }
         db::insert(&mut *tx, &runner).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         let data = serde_json::json!({
