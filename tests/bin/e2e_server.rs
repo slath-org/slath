@@ -1801,6 +1801,127 @@ fn seed_ci_org(server: &TestServer, git: &GitClient) {
     ));
 }
 
+/// `alice/queue` with merge queues: that of `main` as it is on a busy day,
+/// and for each project an empty one for `land/<project>`, with two merge
+/// requests that are ready to join it.
+fn seed_queue(server: &TestServer, git: &GitClient) {
+    server.create_user("e2e-checks", PASSWORD, false);
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "queue", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "mrs:write"];
+    let token = slath_tests::http::create_token(&mut alice, "queue", &scopes);
+    let mut checks = server.login("e2e-checks", PASSWORD);
+    let checks = slath_tests::http::create_token(&mut checks, "queue", &["statuses:write"]);
+    let call = |token: &str, method: &str, path: &str, body: Option<serde_json::Value>| {
+        let path = format!("/api/v1/repos/alice/queue{path}");
+        let r = server
+            .client()
+            .api(method, &path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{method} {path}: {}", r.body);
+        r.json()
+    };
+    let write = json!({"role": "write"});
+    call(&token, "PUT", "/collaborators/e2e-checks", Some(write));
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    let url = format!("http://git:{token}@{}/alice/queue.git", server.addr);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let commit = |file: &str, text: &str, title: &str| {
+        std::fs::write(w.join(file), text).unwrap();
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", title]);
+    };
+    commit("prices.txt", "1\n", "Start with the prices");
+    let mut branches = vec!["main".to_owned()];
+    let titles = [
+        ("round", "prices.txt", "Round prices to cents"),
+        ("stock", "stock.txt", "Show what is in stock"),
+        (
+            "currency",
+            "prices.txt",
+            "Show prices in the currency of the visitor",
+        ),
+        ("search", "search.txt", "Find articles by their number"),
+        ("print", "print.txt", "Print the bill"),
+        ("export", "export.txt", "Export the orders as a table"),
+    ];
+    let mut wanted = Vec::new();
+    for (name, file, title) in titles {
+        git.ok(w, &["switch", "-q", "-c", name, "main"]);
+        commit(file, name, title);
+        branches.push(name.to_owned());
+        wanted.push((name.to_owned(), "main".to_owned(), title.to_owned()));
+    }
+    for p in PROJECTS {
+        let target = format!("land/{p}");
+        git.ok(w, &["branch", "-q", &target, "main"]);
+        branches.push(target.clone());
+        for part in ["first", "second"] {
+            let name = format!("{part}/{p}");
+            git.ok(w, &["switch", "-q", "-c", &name, "main"]);
+            commit(&format!("{part}.txt"), part, &format!("Add the {part}"));
+            branches.push(name.clone());
+            wanted.push((name, target.clone(), format!("Add the {part} for {p}")));
+        }
+    }
+    let mut push = vec!["push", "-q", &url];
+    push.extend(branches.iter().map(String::as_str));
+    git.ok(w, &push);
+    for pattern in ["main", "land/*"] {
+        let rule = json!({"pattern": pattern, "required_status_contexts": ["ci/test"],
+            "required_approvals": 0, "merge_queue_minutes": 1440});
+        call(&token, "POST", "/protections", Some(rule));
+    }
+    let report = |commit: &serde_json::Value, context: &str, state: &str| {
+        let path = format!("/statuses/{}", commit.as_str().unwrap());
+        let status = json!({"context": context, "state": state});
+        call(&checks, "POST", &path, Some(status));
+    };
+    for (n, (source, target, title)) in (1..).zip(&wanted) {
+        let body = json!({"source_branch": source, "target_branch": target, "title": title});
+        call(&token, "POST", "/merge-requests", Some(body));
+        let mut mr = json!({"revisions": 0});
+        while mr["revisions"] == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            mr = call(&token, "GET", &format!("/merge-requests/{n}"), None);
+        }
+        report(&mr["head_oid"], "ci/test", "success");
+        // The last one of `main` is ready, but nobody has added it.
+        if n < titles.len() {
+            let body = json!({"strategy": "merge-commit", "expected_head_oid": mr["head_oid"]});
+            let path = format!("/merge-requests/{n}/queue");
+            call(&token, "POST", &path, Some(body));
+        }
+    }
+    let queue = || call(&token, "GET", "/merge-queue", None)["entries"].clone();
+    let state = |entry: &serde_json::Value| entry["queue"]["state"].as_str().unwrap().to_owned();
+    let expected = ["testing", "testing", "blocked", "testing", "waiting"];
+    let mut entries = queue();
+    for _ in 0..200 {
+        if entries.as_array().unwrap().iter().map(state).eq(expected) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        entries = queue();
+    }
+    assert!(
+        entries.as_array().unwrap().iter().map(state).eq(expected),
+        "{entries}"
+    );
+    let of = |at: usize, context: &str, state: &str| {
+        report(&entries[at]["queue"]["candidate_oid"], context, state);
+    };
+    of(0, "ci/build", "success");
+    of(0, "ci/lint", "success");
+    of(0, "ci/test", "pending");
+    of(1, "ci/build", "success");
+    of(1, "ci/test", "pending");
+    of(3, "ci/build", "success");
+    of(3, "ci/test", "failure");
+}
+
 /// Two accounts without a password, as sign-in providers make them:
 /// `e2e-linked` with a passkey and a link to a provider, `e2e-provider`
 /// with only the link. The provider isn't configured. Their sessions have
@@ -1856,7 +1977,7 @@ fn main() {
     // A run stays as it was seeded, though no runner reports.
     let inst = Instance::new(
         "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n\
-         [ci]\nenabled = true\ntask_idle_timeout = \"1d\"\n[limits]\nci_task_wait = \"1s\"\n",
+         [ci]\nenabled = true\ntask_idle_timeout = \"1d\"\n[limits]\nci_task_wait = \"1s\"\nmerge_queue_candidates = 3\n",
     );
     let origin = inst.use_localhost();
     let started = std::time::Instant::now();
@@ -1936,6 +2057,7 @@ fn main() {
     timed("changes of CI", || seed_ci_changes(&server, &git));
     timed("CI of bots", || seed_ci_bots(&server, &git));
     timed("CI of an organization", || seed_ci_org(&server, &git));
+    timed("merge queues", || seed_queue(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(
