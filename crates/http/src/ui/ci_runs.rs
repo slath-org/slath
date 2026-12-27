@@ -89,7 +89,11 @@ fn duration(from: Option<OffsetDateTime>, to: OffsetDateTime) -> String {
     let Some(from) = from else {
         return String::new();
     };
-    let seconds = (to - from).whole_seconds().max(0);
+    in_words(to - from)
+}
+
+pub(super) fn in_words(time: time::Duration) -> String {
+    let seconds = time.whole_seconds().max(0);
     match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
         (0, 0, s) => format!("{s} s"),
         (0, m, s) => format!("{m} min {s} s"),

@@ -144,6 +144,53 @@
   fill-opacity: 0.3;
 }
 
+/* The places of a runner, those with a job filled. */
+.places {
+  vertical-align: middle;
+  margin-inline-start: var(--space-2);
+}
+.places > rect {
+  fill: var(--control-border);
+}
+.places > .is-used {
+  fill: var(--info);
+}
+
+/* How long jobs waited, in columns for the last 24 hours. */
+.wait-graph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.wait-graph > figcaption {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.wait-graph-plot > svg {
+  display: block;
+  border-block-end: var(--border-width) solid var(--control-border);
+}
+.wait-graph-hour {
+  fill: transparent;
+}
+.wait-graph-wait {
+  fill: var(--info);
+}
+/* The whole column answers, however short it is. */
+.wait-graph g:hover > .wait-graph-hour {
+  fill: var(--surface-subtle);
+}
+.wait-graph-plot > p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
 /* The order of a run's jobs: columns from left to right and lines between
    them. Every row is as high as the others, and the lines are drawn over
    the whole height, so they meet the middle of each box. */

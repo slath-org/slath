@@ -123,6 +123,37 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("places", "Places", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>How many jobs a runner has, and how many more it could take.</dd>
+  <dt>Markup</dt><dd>The macro <code>places</code>: an <code>svg.places</code> with a <code>rect</code> for each place; those with a job are <code>is-used</code>.</dd>
+  <dt>Variants</dt><dd>With more than 12 places, one bar whose filled part is the share in use.</dd>
+  <dt>Accessibility</dt><dd>An image whose name says both numbers; a pointer shows it, too.</dd>
+  <dt>Not for</dt><dd>Parts with different states (the readiness bar), or one place.</dd>
+</dl>
+{%- call cat::example("Two of four places in use.") %}
+<p>build-1 <svg class="places" role="img" width="38" height="8"><title>2 of 4 places in use</title><rect class="is-used" x="0" width="8" height="8"></rect><rect class="is-used" x="10" width="8" height="8"></rect><rect x="20" width="8" height="8"></rect><rect x="30" width="8" height="8"></rect></svg></p>
+{%- endcall %}
+{%- endcall %}
+
+{%- call cat::entry("wait-graph", "Waiting times", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>Whether there are enough runners: how long jobs waited for one in the last 24 hours.</dd>
+  <dt>Markup</dt><dd>The macro <code>wait_graph</code>: a <code>figure.wait-graph</code> with a sentence and a column for each hour in which jobs started. Its height is the longest wait, on a scale of at least a minute, so that seconds don’t look like much.</dd>
+  <dt>Accessibility</dt><dd>The sentence has the typical and the longest wait, so the drawing is hidden from screen readers. A pointer shows the numbers of an hour.</dd>
+  <dt>Not for</dt><dd>How long jobs run (run rows).</dd>
+</dl>
+{%- call cat::example("Quiet, except for an hour in the morning.") %}
+<figure class="wait-graph">
+  <figcaption>The 42 jobs of the last 24 hours waited <strong>2 s</strong> for a runner, the longest <strong>3 min 10 s</strong>.</figcaption>
+  <div class="wait-graph-plot" aria-hidden="true">
+    <svg width="240" height="40" focusable="false"><g><title>13 to 14 hours ago: 9 jobs, the longest wait 1 min 2 s</title><rect class="wait-graph-hour" x="100" width="10" height="40"></rect><rect class="wait-graph-wait" x="101" y="27" width="8" height="13"></rect></g><g><title>12 to 13 hours ago: 21 jobs, the longest wait 3 min 10 s</title><rect class="wait-graph-hour" x="110" width="10" height="40"></rect><rect class="wait-graph-wait" x="111" y="0" width="8" height="40"></rect></g><g><title>The last hour: 12 jobs, the longest wait 3 s</title><rect class="wait-graph-hour" x="230" width="10" height="40"></rect><rect class="wait-graph-wait" x="231" y="38" width="8" height="2"></rect></g></svg>
+    <p><span>24 hours ago</span><span>Now</span></p>
+  </div>
+</figure>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("log", "Log", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>What a job or one of its steps printed.</dd>

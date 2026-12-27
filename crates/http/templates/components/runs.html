@@ -7,3 +7,21 @@
 {%- macro about(ctx, r) -%}
 {% if let Some(repo) = r.repo %}<bdi>{{ repo }}</bdi> · {% endif %}{% if r.subject.is_some() %}<bdi>{{ r.name }}</bdi> {% endif %}#{{ r.number }}{% if r.attempt > 1 %}, attempt {{ r.attempt }}{% endif %} · {{ r.event }}{% if let Some(w) = r.actor %} by {% call p::who(ctx, w, false) %}{% endcall %}{% endif %} · <code>{% call c::path(r.ref_name) %}{% endcall %}</code> · {% call c::time(r.created) %}{% endcall %}
 {%- endmacro -%}
+
+{#- How many jobs a runner has, and how many more it could take: a square for
+    each place, or one bar for many. -#}
+{%- macro places(p) -%}
+<svg class="places" role="img" width="{{ p.width }}" height="8"><title>{{ p.words }}</title>{% for s in p.squares %}<rect{% if s.is_used %} class="is-used"{% endif %} x="{{ s.x }}" width="{{ s.width }}" height="8"></rect>{% endfor %}</svg>
+{%- endmacro -%}
+
+{#- How long jobs waited for a runner in the last day. The sentence has the
+    numbers that matter, so screen readers skip the drawing. -#}
+{%- macro wait_graph(w) -%}
+<figure class="wait-graph">
+  <figcaption>{% if w.jobs == 1 %}The one job{% else %}The {{ w.jobs }} jobs{% endif %} of the last 24 hours waited <strong>{{ w.typical }}</strong> for a runner{% if !w.longest.is_empty() %}, the longest <strong>{{ w.longest }}</strong>{% endif %}.</figcaption>
+  <div class="wait-graph-plot" aria-hidden="true">
+    <svg width="240" height="40" focusable="false">{% for c in w.columns %}<g><title>{{ c.words }}</title><rect class="wait-graph-hour" x="{{ c.x }}" width="10" height="40"></rect><rect class="wait-graph-wait" x="{{ c.x + 1 }}" y="{{ 40 - c.height }}" width="8" height="{{ c.height }}"></rect></g>{% endfor %}</svg>
+    <p><span>24 hours ago</span><span>Now</span></p>
+  </div>
+</figure>
+{%- endmacro -%}

@@ -7,13 +7,21 @@
 {%- else if v.has_org %}{% call msg::empty("No runners of its own. Jobs go to those of the organization and the instance, if there are any.") %}{% endcall %}
 {%- else %}{% call msg::empty("No runners of its own. Jobs go to those of the instance, if there are any.") %}{% endcall %}{% endif %}
 {%- endif %}
+{%- if !v.stuck.is_empty() || v.waits.is_some() %}
+<div class="stack">
+{%- for jobs in v.stuck %}
+<p class="notice-line">{% call m::icon(ctx, "triangle-alert") %}{% endcall %}<span>{% if jobs.jobs == 1 %}1 job waits{% else %}{{ jobs.jobs }} jobs wait{% endif %} for {% for l in jobs.labels %}<span class="badge"><bdi>{{ l }}</bdi></span> {% endfor %}since {% call c::time(jobs.since) %}{% endcall %}. {{ jobs.why }}</span></p>
+{%- endfor %}
+{%- if let Some(waits) = v.waits.as_ref() %}{% call runs::wait_graph(waits) %}{% endcall %}{% endif %}
+</div>
+{%- endif %}
 {%- if !v.runners.is_empty() %}
 <ul class="item-list">
 {%- for r in v.runners %}
 <li class="item-row" id="runner-{{ r.id }}">
   <span class="item-state tone-{{ r.state.0 }}">{% call m::icon(ctx, r.state.1) %}{% endcall %}</span>
   <div class="item-main">
-    <span class="item-title"><bdi>{{ r.name }}</bdi></span>
+    <span class="item-title"><bdi>{{ r.name }}</bdi></span>{% if let Some(p) = r.places.as_ref() %} {% call runs::places(p) %}{% endcall %}{% endif %}
     <p class="item-meta text-secondary">{{ r.state.2 }}{% if let Some(t) = r.seen %}, last seen {% call c::time(t) %}{% endcall %}{% endif %} · {{ r.system }} · {{ r.version }}{% if r.is_outdated %} <span class="badge">Outdated</span>{% endif %}{% if r.is_ephemeral %} · for one job{% endif %}</p>
     <p class="item-labels">{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span>{% endfor %}</p>
     {%- if !r.is_apart %}

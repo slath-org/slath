@@ -20,7 +20,6 @@ use slath_core::ids::OrgId;
 use slath_db::ci_settings::{Change, Settings};
 use slath_db::ci_values::{SecretInfo, SecretRepos, Variable};
 use slath_db::orgs::NamespaceKind;
-use slath_db::runners::Listed;
 use slath_service::ci_files::Stored;
 use slath_service::ci_values::{SecretChange, ValueOwner};
 use slath_service::repos::RepoAccess;
@@ -28,6 +27,7 @@ use slath_service::runners::{Registration, RunnerChange, RunnerScope};
 use slath_service::{FieldError, ServiceError};
 
 use super::ci_artifacts::size;
+use super::ci_runners::{RunnerRow, StuckRow, WaitGraph};
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{PageCtx, Time, render};
@@ -106,51 +106,6 @@ async fn org_place(state: &AppState, s: &Subject, org: &str) -> Result<Place, Ap
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(e) => Err(e.into()),
         Ok(_) => Ok(Place::Org { name, id }),
-    }
-}
-
-struct RunnerRow {
-    id: String,
-    name: String,
-    labels: Vec<String>,
-    system: String,
-    /// The names of a tone and an icon, and the state in words.
-    state: (&'static str, &'static str, String),
-    seen: Option<Time>,
-    version: String,
-    is_outdated: bool,
-    /// Its jobs run in containers, so it may get code from outside.
-    is_apart: bool,
-    is_ephemeral: bool,
-    accepts_external: bool,
-    is_disabled: bool,
-}
-
-impl RunnerRow {
-    fn new(state: &AppState, listed: Listed) -> Self {
-        let is_online = state.services.is_online(&listed.runner);
-        let r = listed.runner;
-        let shown = match listed.running_jobs {
-            _ if r.is_disabled => ("unknown", "circle-dashed", "Gets no jobs".to_owned()),
-            _ if !is_online => ("blocking", "circle-x", "Offline".to_owned()),
-            0 => ("done", "circle-check", "Ready".to_owned()),
-            1 => ("waiting", "activity", "Running 1 job".to_owned()),
-            n => ("waiting", "activity", format!("Running {n} jobs")),
-        };
-        Self {
-            id: r.id.to_string(),
-            name: r.name,
-            labels: r.labels,
-            system: format!("{} {}", r.os, r.arch),
-            state: shown,
-            seen: r.last_seen_at.filter(|_| !is_online).map(Into::into),
-            is_outdated: slath_service::updates::is_outdated(&r.version),
-            version: r.version,
-            is_apart: r.mode != "host",
-            is_ephemeral: r.is_ephemeral,
-            accepts_external: r.accepts_external,
-            is_disabled: r.is_disabled,
-        }
     }
 }
 
@@ -301,6 +256,8 @@ struct CiView {
     /// The instance runs workflows at all.
     is_enabled: bool,
     runners: Vec<RunnerRow>,
+    stuck: Vec<StuckRow>,
+    waits: Option<WaitGraph>,
     new_runner: Option<NewRunner>,
     rules: Option<Settings>,
     values: Option<Values>,
@@ -357,6 +314,7 @@ async fn view(
     let services = &state.services;
     let runners = services.ci_runners(s, place.runners()).await?;
     let runners = runners.into_iter();
+    let health = services.runner_health(s, place.runners()).await?;
     let values = match place.values() {
         Some(owner) => Some(Values {
             secrets: secret_rows(services.ci_secrets(s, owner).await?),
@@ -394,6 +352,8 @@ async fn view(
         has_org: matches!(place, Place::Repo(a) if a.repo.namespace_kind == "org"),
         is_enabled: state.config.ci.enabled,
         runners: runners.map(|r| RunnerRow::new(state, r)).collect(),
+        waits: WaitGraph::new(&health),
+        stuck: health.stuck.into_iter().map(Into::into).collect(),
         new_runner,
         rules,
         values,
