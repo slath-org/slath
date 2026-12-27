@@ -17,6 +17,12 @@
 <span{% if let Some(s) = t.running %} data-running="{{ s }}"{% endif %}>{{ t.text }}</span>
 {%- endmacro -%}
 
+{#- The lines of a job graph between two columns, for so many rows of equal
+    height. -#}
+{%- macro job_lines(lines, rows) -%}
+<div class="job-graph-lines"><svg viewBox="0 0 10 {{ rows * 10 }}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="{{ lines }}"></path></svg></div>
+{%- endmacro -%}
+
 {#- A commit hash: its first 12 characters, linked; the full hash in its
     tooltip. -#}
 {%- macro hash(oid, href) -%}

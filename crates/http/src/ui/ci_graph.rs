@@ -8,21 +8,9 @@ use slath_service::ci_run_access::task_id;
 use time::OffsetDateTime;
 
 use super::ci_runs::{RunLinks, StateView, Took, state_view};
-use super::job_graph::{Cell, Line, columns};
+use super::job_graph::{Drawing, draw};
 
-pub(super) struct Graph {
-    /// How many rows the highest column has.
-    pub rows: usize,
-    pub columns: Vec<Column>,
-}
-
-pub(super) struct Column {
-    /// What the lines from the column before draw, as an SVG path. A row
-    /// is 10 high, and the way from one column to the next is 10 wide.
-    pub lines: String,
-    /// One for each row; nothing where a line passes.
-    pub cells: Vec<Option<Job>>,
-}
+pub(super) type Graph = Drawing<Job>;
 
 pub(super) struct Job {
     pub name: String,
@@ -43,30 +31,11 @@ pub(super) fn graph(jobs: &[(JobInfo, Vec<TaskInfo>)], links: &RunLinks) -> Opti
         .iter()
         .map(|(job, _)| job.needs.iter().map(of).collect());
     let needs = needs.collect::<Option<Vec<Vec<usize>>>>()?;
-    let columns = columns(&needs)?;
     let now = OffsetDateTime::now_utc();
-    let show = |cell: &Cell| match cell {
-        Cell::Job(at) => jobs
-            .get(*at)
-            .map(|(job, tasks)| shown(job, tasks, links, now)),
-        Cell::Pass(_) => None,
-    };
-    let columns = columns.iter().map(|column| Column {
-        lines: column.lines.iter().map(path).collect(),
-        cells: column.cells.iter().map(show).collect(),
-    });
-    let columns: Vec<Column> = columns.collect();
-    let rows = columns.iter().map(|column| column.cells.len()).max();
-    Some(Graph {
-        rows: rows.unwrap_or(0),
-        columns,
+    draw(&needs, |at| {
+        let (job, tasks) = jobs.get(at)?;
+        Some(shown(job, tasks, links, now))
     })
-}
-
-/// It leaves and arrives level, so that lines into the same job join.
-fn path(line: &Line) -> String {
-    let [from, to] = [line.from, line.to].map(|row| row * 10 + 5);
-    format!("M0 {from}C5 {from} 5 {to} 10 {to}")
 }
 
 fn shown(job: &JobInfo, tasks: &[TaskInfo], links: &RunLinks, now: OffsetDateTime) -> Job {

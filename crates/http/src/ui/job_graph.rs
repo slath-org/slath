@@ -6,7 +6,7 @@
 
 /// What stands in a row of a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Cell {
+enum Cell {
     Job(usize),
     /// A line from this job to one further on passes here, so that it
     /// doesn't run behind another job.
@@ -15,7 +15,7 @@ pub(super) enum Cell {
 
 /// From a row of the column before to a row of this one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Line {
+struct Line {
     /// Where it begins.
     pub job: usize,
     pub from: usize,
@@ -23,15 +23,61 @@ pub(super) struct Line {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Column {
+struct Column {
     pub cells: Vec<Cell>,
     /// What comes from the column before.
     pub lines: Vec<Line>,
 }
 
+/// A diagram, as its template draws it.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Drawing<T> {
+    /// How many rows the highest column has.
+    pub rows: usize,
+    pub columns: Vec<Drawn<T>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Drawn<T> {
+    /// What the lines from the column before draw, as an SVG path. A row
+    /// is 10 high, and the way from one column to the next is 10 wide.
+    pub lines: String,
+    /// One for each row; nothing where a line passes.
+    pub cells: Vec<Option<T>>,
+}
+
+/// Draws the jobs, given those that each of them needs. Nothing if no job
+/// needs another one.
+pub(super) fn draw<T>(
+    needs: &[Vec<usize>],
+    show: impl Fn(usize) -> Option<T>,
+) -> Option<Drawing<T>> {
+    let columns = columns(needs)?;
+    let cell = |cell: &Cell| match cell {
+        Cell::Job(job) => show(*job),
+        Cell::Pass(_) => None,
+    };
+    let columns = columns.iter().map(|column| Drawn {
+        lines: column.lines.iter().map(path).collect(),
+        cells: column.cells.iter().map(cell).collect(),
+    });
+    let columns: Vec<Drawn<T>> = columns.collect();
+    let rows = columns.iter().map(|column| column.cells.len()).max();
+    Some(Drawing {
+        rows: rows.unwrap_or(0),
+        columns,
+    })
+}
+
+/// It leaves and arrives level, so that lines into the same job join.
+fn path(line: &Line) -> String {
+    let [from, to] = [line.from, line.to].map(|row| row * 10 + 5);
+    format!("M0 {from}C5 {from} 5 {to} 10 {to}")
+}
+
 /// The columns for jobs, given the jobs that each of them needs. Nothing if
 /// no job needs another one: a diagram wouldn't say anything then.
-pub(super) fn columns(needs: &[Vec<usize>]) -> Option<Vec<Column>> {
+fn columns(needs: &[Vec<usize>]) -> Option<Vec<Column>> {
     if needs.iter().all(Vec::is_empty) {
         return None;
     }
