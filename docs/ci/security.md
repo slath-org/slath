@@ -101,19 +101,19 @@ job on it. Put runners in a network of their own.
 
 ## What a container protects, and what not
 
-Each job gets a new container without extra rights: no capabilities, no
-new privileges, no devices, no folder of the machine, and never the socket
-of the container engine. Memory, processors, processes, disk space, and
-time are limited. When the job ends, its containers, network, and files are
-removed.
+Each job gets a new container with fewer rights than Podman and Docker give
+by themselves: no new privileges, no devices, no folder of the machine, and
+never the socket of the container engine. Memory, processors, processes,
+disk space, and time are limited. When the job ends, its containers,
+network, and files are removed.
 
-The owner of a runner can let jobs
-[install packages](runner-configuration.md#installing-packages-in-a-job) and
-[build images](runner-configuration.md#building-images-in-a-job). They get
-five and seven capabilities for that, which count only inside of the
-container if the engine runs without root's rights. Building images needs
-such an engine. Neither gives a container the engine's socket, a device, or
-new privileges.
+Of the capabilities, a container has only the five for changing users and
+owners of files, so that jobs can
+[install packages](runner-configuration.md#installing-packages-in-a-job).
+The owner of a runner can take them away, or give two more for
+[building images](runner-configuration.md#building-images-in-a-job). They
+count only inside of the container if the engine runs without root's
+rights, which building images needs.
 
 All containers share the kernel of their machine. A gap in it, or in the
 container engine, lets a job out. So:

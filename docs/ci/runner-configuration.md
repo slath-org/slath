@@ -48,23 +48,22 @@ unnoticed.
 | `cpus` | Processors of each container, such as `1.5` | All |
 | `processes` | How many processes a container can have | 4096 |
 | `disk_mib` | What all containers of a job can write together, in MiB | 20480 |
-| `may_change_users` | Lets programs in a container become another user there | `false` |
+| `may_change_users` | Lets programs in a container become another user there | `true` |
 | `may_build_images` | Lets jobs build container images, which includes `may_change_users`; only with rootless Podman | `false` |
 
 ## Installing packages in a job
 
-`apt-get install` and most databases change users while they work, which
-a container may not do unless you allow it:
+`apt-get install` and most databases change users while they work. So
+containers get five of the rights that Podman and Docker usually give all
+of them. If your jobs use images that already have what they need, take
+these rights away:
 
 ```toml
 [container]
-may_change_users = true
+may_change_users = false
 ```
 
-That gives containers five of the rights that Podman and Docker usually
-give all of them. The log says so if a service ended for the lack of them.
-An image that already has what the job needs works without, and starts
-faster.
+If a service then ends because it can't change users, the log says so.
 
 ## Building images in a job
 

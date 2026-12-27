@@ -483,8 +483,8 @@ fn ended(service: &Service, limits: &Limits) -> Error {
     let hint = if limits.may_change_users {
         ""
     } else {
-        ". If its image changes users at the start, that has to be allowed: with \
-            `may_change_users` on a runner, with `--may-change-users` for `slath ci run`"
+        ". If its image changes users at the start, the runner has to allow that with \
+            `may_change_users`"
     };
     Error::Said(format!("the service `{}` has ended{hint}", service.name))
 }

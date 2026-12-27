@@ -210,8 +210,8 @@ To use Podman instead of Docker when both are installed, set
    # cpus = 2.0
    # processes = 4096
    # disk_mib = 20480
-   # Lets apt and most database images work, which change users.
-   # may_change_users = true
+   # Without it, apt and most database images don't work.
+   # may_change_users = false
    ```
 
 4. Register it with the command from the page and this file, and start it:

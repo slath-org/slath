@@ -56,7 +56,7 @@ pub struct Asked {
     jobs: Option<NonZeroUsize>,
     /// Run the steps on this machine itself, with your rights. Nothing
     /// keeps them from your files.
-    #[arg(long, conflicts_with_all = ["engine", "image", "may_change_users", "may_build_images"])]
+    #[arg(long, conflicts_with_all = ["engine", "image", "may_build_images"])]
     host: bool,
     /// What runs the containers (default: Podman if it's there).
     #[arg(long, value_enum)]
@@ -64,11 +64,7 @@ pub struct Asked {
     /// The image for jobs that name none.
     #[arg(long, default_value = IMAGE)]
     image: String,
-    /// Let package managers and databases change users in a container.
-    #[arg(long)]
-    may_change_users: bool,
-    /// Let jobs build images with Buildah, which includes changing users.
-    /// Only with rootless Podman.
+    /// Let jobs build images with Buildah. Only with rootless Podman.
     #[arg(long)]
     may_build_images: bool,
     #[arg(long, value_enum, default_value_t)]
@@ -199,7 +195,6 @@ fn way(asked: &Asked, space: &Space, jobs: usize, show: &mut Show) -> Result<Way
         state_dir: space.path().to_owned(),
         ca_file: None,
         container: ContainerConfig {
-            may_change_users: asked.may_change_users,
             may_build_images: asked.may_build_images,
             ..ContainerConfig::default()
         },

@@ -35,7 +35,7 @@ pub struct Config {
 }
 
 /// How jobs run in containers.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ContainerConfig {
     /// `podman` or `docker`; the first that's there if it's missing.
@@ -54,6 +54,22 @@ pub struct ContainerConfig {
     /// Lets jobs build images, which includes changing users. Only with
     /// rootless Podman.
     pub may_build_images: bool,
+}
+
+impl Default for ContainerConfig {
+    fn default() -> Self {
+        Self {
+            engine: None,
+            image: None,
+            memory_mib: None,
+            cpus: None,
+            processes: None,
+            disk_mib: None,
+            // Most jobs that start from a plain image install something.
+            may_change_users: true,
+            may_build_images: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -279,7 +295,7 @@ mod tests {
         let config = Config::read(Path::new("/no/such/file")).unwrap();
         assert_eq!(config, read("").unwrap());
         assert_eq!(config.jobs, 1);
-        assert!(!config.limits().may_change_users && !config.limits().may_build_images);
+        assert!(config.limits().may_change_users && !config.limits().may_build_images);
         assert!(config.limits().memory_bytes > 64 * MIB);
     }
 
@@ -301,7 +317,7 @@ mod tests {
     #[test]
     fn conf_ci_04_the_owner_sets_the_limits() {
         let text = "jobs = 4\n[container]\nengine = \"docker\"\nmemory_mib = 512\n\
-            cpus = 1.5\nprocesses = 99\ndisk_mib = 100\nmay_change_users = true\n";
+            cpus = 1.5\nprocesses = 99\ndisk_mib = 100\nmay_change_users = false\n";
         let config = read(text).unwrap();
         assert_eq!(config.container.engine, Some(EngineName::Docker));
         let limits = Limits {
@@ -309,11 +325,12 @@ mod tests {
             cpu_millis: 1500,
             processes: 99,
             disk_bytes: 100 * MIB,
-            may_change_users: true,
+            may_change_users: false,
             may_build_images: false,
         };
         assert_eq!(config.limits(), limits);
-        let builds = read("[container]\nmay_build_images = true").unwrap();
+        let builds = "[container]\nmay_change_users = false\nmay_build_images = true";
+        let builds = read(builds).unwrap();
         assert!(builds.limits().may_build_images && builds.limits().may_change_users);
         for bad in [
             "jobs = 0",
