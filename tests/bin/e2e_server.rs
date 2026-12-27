@@ -1404,15 +1404,17 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
              finished_at = now() - interval '475 seconds' + position * interval '6 seconds'
              WHERE key = 'test';",
     );
-    // Three that went well in between, so it's known how long the next one
-    // may take.
+    // Three that went well before, so it's known how long the next one may
+    // take: longer than all browser tests together, or nothing would be left
+    // of it when they look.
     server.db.execute(
         "INSERT INTO workflow_runs (id, repo_id, number, trigger_key, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, trust, contexts, state,
              created_at, started_at, finished_at)
          SELECT gen_random_uuid(), repo_id, n, trigger_key || n, workflow_path, workflow_name,
              workflow_blob_oid, commit_oid, ref, event, actor_id, trust, contexts, 'success',
-             started_at, started_at, started_at + interval '9 minutes'
+             started_at - interval '2 hours', started_at - interval '2 hours',
+             started_at - interval '48 minutes'
          FROM workflow_runs, generate_series(2, 4) n;
          INSERT INTO workflow_jobs (run_id, key, position, needs, outcome)
          SELECT r.id, key, position, needs, 'success'
@@ -1426,7 +1428,7 @@ fn seed_ci(server: &TestServer, git: &GitClient) {
              labels, payload, matrix, strategy, continue_on_error, timeout_minutes, 'success',
              r.started_at, r.started_at, r.started_at + took + r.number * interval '8 seconds'
          FROM ci_jobs j, workflow_runs r, (VALUES ('build', 'build', interval '48 seconds'),
-             ('test', 'test', interval '7 minutes'), ('publish', 'build', interval '1 minute'))
+             ('test', 'test', interval '70 minutes'), ('publish', 'build', interval '1 minute'))
              v (key, like_key, took)
          WHERE r.number > 1 AND j.key = v.like_key;
          UPDATE repositories SET next_run_number = 5 WHERE next_run_number = 2;",

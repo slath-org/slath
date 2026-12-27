@@ -207,7 +207,7 @@ test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {
   await expect(page.locator(".run-summary")).toContainText(/ · about \d+ min left/);
   const rows = page.locator(".run-row");
   const running = rows.filter({ hasText: "test (stable)" });
-  await expect(running.locator(".run-left")).toHaveText(/^about \d min left$/);
+  await expect(running.locator(".run-left")).toHaveText(/^about \d+ min left$/);
   await expect(running.locator(".run-bar-left")).toHaveCount(1);
   // The row is as high as one without it, so nothing moves at the end.
   const height = async (name: string) => (await rows.filter({ hasText: name }).boundingBox())?.height;
@@ -215,7 +215,7 @@ test("conf_ci_23_a_run_says_how_long_it_may_still_take", async ({ page }) => {
   await expectAccessible(page);
 
   await tapOrClick(page, running.getByRole("link"));
-  await expect(page.locator(".run-summary")).toContainText(/ · about \d min left/);
+  await expect(page.locator(".run-summary")).toContainText(/ · about \d+ min left/);
   await page.goto("/alice/ci/runs/1");
   await expect(page.locator(".run-left")).toHaveCount(0);
 });
@@ -225,7 +225,7 @@ test("conf_ci_23_a_bar_says_what_it_shows", async ({ page }) => {
   await page.goto(RUNNING);
   await expect(page.locator(".run-key")).toHaveText("Waited for a runnerRanMay still run");
   const bar = page.locator(".run-row").filter({ hasText: "test (stable)" }).locator(".run-bar");
-  const words = /^Waited .+ for a runner, running for .+, about \d min left$/;
+  const words = /^Waited .+ for a runner, running for .+, about \d+ min left$/;
   await tapOrClick(page, bar);
   const tip = page.locator("#slath-tooltip");
   await expect(tip).toHaveText(words);
