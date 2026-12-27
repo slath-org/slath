@@ -8198,6 +8198,91 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/landings/outcomes": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "How often what landed was reverted or changed again soon, per review tier.",
+        "operationId": "landing_outcomes",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "description": "Only what landed on this branch.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "What landed in so many days, 90 by default and 3650 at most.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 3650,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandingOutcomes"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-queue": {
       "get": {
         "tags": [
@@ -23146,6 +23231,21 @@
           }
         }
       },
+      "LandingOutcomes": {
+        "type": "object",
+        "required": [
+          "tiers"
+        ],
+        "properties": {
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TierOutcomes"
+            },
+            "description": "By the tier that applied."
+          }
+        }
+      },
       "LedgerEntry": {
         "type": "object",
         "description": "An entry of the review continuity ledger.",
@@ -27930,6 +28030,54 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TierOutcomes": {
+        "type": "object",
+        "description": "How the landings under one review tier turned out.",
+        "required": [
+          "landings",
+          "held",
+          "changed_again",
+          "reverted",
+          "unknown",
+          "open"
+        ],
+        "properties": {
+          "changed_again": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "held": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Neither reverted nor changed again soon."
+          },
+          "landings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "It's too early to say."
+          },
+          "reverted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: the branch had no tiers."
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Something was too large to compare."
           }
         }
       },

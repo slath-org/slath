@@ -1611,7 +1611,11 @@ with review tiers, whatever review it had:
   brought, within 14 days unless your server is set up otherwise.
 - **Held:** neither.
 
-In the API: `outcome` in `GET …/landings`.
+There are no numbers about people, and none of this changes what a merge
+request needs.
+
+In the API: `outcome` in `GET …/landings`, and
+`GET …/landings/outcomes?branch=main&days=30` for the numbers.
 
 ## AI involvement
 

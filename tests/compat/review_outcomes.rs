@@ -5,6 +5,8 @@
 //! changes what a merge request needs.
 
 use serde_json::{Value, json};
+use slath_tests::http::create_token;
+use slath_tests::server::PASSWORD;
 
 use crate::ci_runs::settled;
 use crate::facts::write;
@@ -135,4 +137,46 @@ fn conf_review_34_lines_that_change_again_soon_are_noticed() {
     assert_eq!(d.outcome(&next), is("held"));
     d.push(|| d.commit("docs/a.md", "ONE\nzwei\nthree\nfour\nfive\n", "Much later"));
     assert_eq!(d.outcome(&next), is("held"));
+}
+
+#[test]
+fn conf_review_34_outcomes_are_counted_per_tier() {
+    let d = Demo::start();
+    let code = d.open("code", &[("src/main.rs", b"fn main() {}\n")]);
+    d.approve(&code);
+    d.merge(&code, None);
+    for name in ["a", "b", "c"] {
+        let path = d.open(name, &[(&format!("docs/{name}.md"), b"one\n")]);
+        d.merge(&path, None);
+    }
+    // What had the full review counts, but nobody is asked to look at it.
+    assert_eq!(d.landings("").len(), 4);
+    assert_eq!(d.landings("?reviewed=false").len(), 3);
+    settled(&d.s);
+    d.age(20);
+    let last = d.open("d", &[("docs/d.md", b"one\n")]);
+    d.merge(&last, None);
+    settled(&d.s);
+    d.push(|| {
+        d.git.ok(&d.w, &["rm", "-q", "docs/a.md"]);
+        d.git.ok(&d.w, &["commit", "-q", "-m", "Without it"]);
+    });
+    settled(&d.s);
+    let counts = |query: &str| d.get(&d.alice, &format!("/alice/demo/landings/outcomes{query}"));
+    let all = counts("");
+    let docs = json!({"tier": "docs", "landings": 4, "held": 2, "changed_again": 0,
+        "reverted": 1, "unknown": 0, "open": 1});
+    let standard = json!({"tier": "standard", "landings": 1, "held": 1, "changed_again": 0,
+        "reverted": 0, "unknown": 0, "open": 0});
+    assert_eq!(all["tiers"], json!([docs, standard]));
+    assert_eq!(counts("?branch=other")["tiers"], json!([]));
+    assert_eq!(counts("?days=10")["tiers"][0]["landings"], 1);
+
+    // Only for those who can see the merge requests.
+    d.s.create_user("mallory", PASSWORD, false);
+    let mut mallory = d.s.login("mallory", PASSWORD);
+    let mallory = create_token(&mut mallory, "mallory", &["repo:read"]);
+    let seen = api(&d.s, &mallory, "GET", &code, None).status;
+    let r = api(&d.s, &mallory, "GET", "/alice/demo/landings/outcomes", None);
+    assert_eq!(r.status, seen);
 }

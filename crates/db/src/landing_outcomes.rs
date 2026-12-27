@@ -192,3 +192,49 @@ pub async fn set_outcome(
         .map(|l| (MergeRequestId::from_uuid(l.mr_id), l.is_part))
         .collect())
 }
+
+/// How the landings on a branch under one tier turned out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Count {
+    pub branch: String,
+    /// `None` where the branch had no tiers.
+    pub tier: Option<String>,
+    pub landings: i64,
+    pub reverted: i64,
+    pub changed_again: i64,
+    /// Something was too large to compare.
+    pub unknown: i64,
+    /// Still within the days in which a change of its lines counts.
+    pub open: i64,
+}
+
+/// Counts what has landed in the last `days`, for each branch and tier. A
+/// landing is open for `window` days.
+pub async fn count(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    branch: Option<&str>,
+    (days, window): (i32, i32),
+) -> Result<Vec<Count>, DbError> {
+    Ok(sqlx::query_as!(
+        Count,
+        r#"SELECT target_branch AS branch, tier,
+               count(*) AS "landings!",
+               count(*) FILTER (WHERE outcome = 'reverted') AS "reverted!",
+               count(*) FILTER (WHERE outcome = 'changed_again') AS "changed_again!",
+               count(*) FILTER (WHERE outcome IS NULL AND is_incomplete) AS "unknown!",
+               count(*) FILTER (WHERE outcome IS NULL AND NOT is_incomplete
+                   AND landed_at > now() - make_interval(days => $4)) AS "open!"
+           FROM mr_landings
+           WHERE repo_id = $1 AND ($2::text IS NULL OR target_branch = $2)
+               AND landed_at > now() - make_interval(days => $3)
+           GROUP BY target_branch, tier
+           ORDER BY target_branch, tier NULLS LAST"#,
+        repo.as_uuid(),
+        branch,
+        days,
+        window
+    )
+    .fetch_all(exec)
+    .await?)
+}

@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use slath_core::authz::{Action, Subject};
 use slath_core::ids::{RepoId, UserId};
 use slath_db::jobs::{LeasedJob, NewJob};
 use slath_db::landing_outcomes::{self as db, Outcome, Span};
@@ -39,10 +40,96 @@ fn oid(oid: &str) -> Result<ObjectId> {
     ObjectId::parse(oid).map_err(ServiceError::internal)
 }
 
+/// How the landings under one review tier turned out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// `None` where the branch had no tiers.
+    pub tier: Option<String>,
+    pub landings: i64,
+    pub reverted: i64,
+    pub changed_again: i64,
+    /// Something was too large to compare.
+    pub unknown: i64,
+    /// It's too early to say.
+    pub open: i64,
+}
+
+impl Tally {
+    /// How many are as they landed.
+    #[must_use]
+    pub const fn held(&self) -> i64 {
+        self.landings - self.reverted - self.changed_again - self.unknown - self.open
+    }
+}
+
+/// What became of what landed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outcomes {
+    /// By the tier that applied.
+    pub tiers: Vec<Tally>,
+}
+
+impl Outcomes {
+    fn of(counts: &[db::Count]) -> Self {
+        Self {
+            tiers: tally(counts, |c| c.tier.as_ref()),
+        }
+    }
+}
+
+/// Adds up the counts of several branches, by what `tier` names, in the
+/// order of the names.
+fn tally(counts: &[db::Count], tier: impl Fn(&db::Count) -> Option<&String>) -> Vec<Tally> {
+    let mut out: Vec<Tally> = Vec::new();
+    for c in counts {
+        let tier = tier(c).cloned();
+        let i = out.iter().position(|t| t.tier == tier);
+        let i = i.unwrap_or_else(|| {
+            out.push(Tally {
+                tier,
+                ..Tally::default()
+            });
+            out.len() - 1
+        });
+        let t = &mut out[i];
+        t.landings += c.landings;
+        t.reverted += c.reverted;
+        t.changed_again += c.changed_again;
+        t.unknown += c.unknown;
+        t.open += c.open;
+    }
+    out.sort_by(|a, b| (a.tier.is_none(), &a.tier).cmp(&(b.tier.is_none(), &b.tier)));
+    out
+}
+
+/// For how many days outcomes are counted, unless somebody asks for others.
+const DAYS: i32 = 90;
+const MOST_DAYS: i32 = 3650;
+
 impl Services {
     /// For how many days a change of lines that have landed is an outcome.
     pub(crate) fn outcome_window(&self) -> i32 {
         i32::try_from(self.config.maintenance.outcome_days).unwrap_or(i32::MAX)
+    }
+
+    /// What became of what landed in the last `days` on one branch, or on
+    /// all.
+    pub async fn landing_outcomes(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        branch: Option<&str>,
+        days: Option<i32>,
+    ) -> Result<Outcomes> {
+        let a = self.mrs_access(subject, ns, repo, Action::RepoRead).await?;
+        let days = days.unwrap_or(DAYS);
+        if !(1..=MOST_DAYS).contains(&days) {
+            let range = format!("Use between 1 and {MOST_DAYS} days.");
+            return Err(ServiceError::invalid("days", "invalid", range));
+        }
+        let of = (days, self.outcome_window());
+        let counts = db::count(&self.pool, a.repo.id, branch, of).await?;
+        Ok(Outcomes::of(&counts))
     }
 
     /// Follow-up of a push or merge: has it compared with what landed

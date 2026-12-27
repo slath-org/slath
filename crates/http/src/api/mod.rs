@@ -282,7 +282,7 @@ impl utoipa::Modify for SecurityAddon {
         work_orders::create_order, work_orders::list_orders, work_orders::get_order, work_orders::get_order_tree, work_orders::stop_order, work_orders::list_events, work_orders::claim_order, work_orders::assigned_orders, work_orders::list_plans, work_orders::submit_plan, work_orders::approve_plan, state::get_mr_state, state::get_order_state,
         context_records::create_record, context_records::import_entire, context_records::list_records, context_records::get_record, context_records::delete_record,
         mr_groups::get_group, mr_groups::put_group, mr_groups::delete_group, mr_groups::merge_group,
-        landings::list_landings, landings::review_landing, landings::revert_landing,
+        landings::list_landings, landings::landing_outcomes, landings::review_landing, landings::revert_landing,
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
         workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_logs::get_job_log, ci_failures::list_failed_jobs, ci_changes::list_ci_changes, ci_artifacts::get_artifact, ci_artifacts::delete_artifact, ci_caches::list_caches, ci_caches::delete_caches, ci_caches::delete_cache, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::rerun_run, ci_runs::dispatch_run,
         ci_settings::get_ci_settings, ci_settings::update_ci_settings,

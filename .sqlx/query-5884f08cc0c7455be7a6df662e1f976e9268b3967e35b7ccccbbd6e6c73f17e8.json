@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT target_branch AS branch, tier,\n               count(*) AS \"landings!\",\n               count(*) FILTER (WHERE outcome = 'reverted') AS \"reverted!\",\n               count(*) FILTER (WHERE outcome = 'changed_again') AS \"changed_again!\",\n               count(*) FILTER (WHERE outcome IS NULL AND is_incomplete) AS \"unknown!\",\n               count(*) FILTER (WHERE outcome IS NULL AND NOT is_incomplete\n                   AND landed_at > now() - make_interval(days => $4)) AS \"open!\"\n           FROM mr_landings\n           WHERE repo_id = $1 AND ($2::text IS NULL OR target_branch = $2)\n               AND landed_at > now() - make_interval(days => $3)\n           GROUP BY target_branch, tier\n           ORDER BY target_branch, tier NULLS LAST",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "target_branch"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "tier"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "landings!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "reverted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "changed_again!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "unknown!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "open!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "5884f08cc0c7455be7a6df662e1f976e9268b3967e35b7ccccbbd6e6c73f17e8"
+}

@@ -9,6 +9,7 @@ use axum::response::Response;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::mr_landings::Landing;
+use slath_service::outcomes::Tally;
 use utoipa::{IntoParams, ToSchema};
 
 use super::support::{PageParams, page_of};
@@ -124,6 +125,69 @@ pub async fn list_landings(
     Ok(page_of(&state, &uri, landings, offset, limit, more))
 }
 
+/// How the landings under one review tier turned out.
+#[derive(Serialize, ToSchema)]
+pub struct TierOutcomes {
+    /// `null`: the branch had no tiers.
+    pub tier: Option<String>,
+    pub landings: i64,
+    /// Neither reverted nor changed again soon.
+    pub held: i64,
+    pub changed_again: i64,
+    pub reverted: i64,
+    /// Something was too large to compare.
+    pub unknown: i64,
+    /// It's too early to say.
+    pub open: i64,
+}
+
+impl From<Tally> for TierOutcomes {
+    fn from(t: Tally) -> Self {
+        Self {
+            held: t.held(),
+            tier: t.tier,
+            landings: t.landings,
+            changed_again: t.changed_again,
+            reverted: t.reverted,
+            unknown: t.unknown,
+            open: t.open,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct LandingOutcomes {
+    /// By the tier that applied.
+    pub tiers: Vec<TierOutcomes>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OutcomeFilter {
+    /// Only what landed on this branch.
+    pub branch: Option<String>,
+    /// What landed in so many days, 90 by default and 3650 at most.
+    #[param(minimum = 1, maximum = 3650)]
+    pub days: Option<i32>,
+}
+
+/// How often what landed was reverted or changed again soon, per review tier.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/landings/outcomes", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), OutcomeFilter),
+    responses((status = 200, body = LandingOutcomes), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn landing_outcomes(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo)): Path<(String, String)>,
+    Query(filter): Query<OutcomeFilter>,
+) -> Result<Json<LandingOutcomes>, AppError> {
+    let services = &state.services;
+    let found = services.landing_outcomes(&s, (&ns, &repo), filter.branch.as_deref(), filter.days);
+    let found = found.await?;
+    Ok(Json(LandingOutcomes {
+        tiers: found.tiers.into_iter().map(Into::into).collect(),
+    }))
+}
+
 /// Records that you have looked at what landed. It's for people who can approve merge requests, but not for its author or whoever was accountable for it.
 #[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/review", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("landing" = i32, Path)),
     responses((status = 200, body = MrLanding), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
@@ -157,6 +221,11 @@ pub fn router() -> Router<AppState> {
             "/api/v1/repos/{ns}/{repo}/landings",
             Access::Resource,
             axum::routing::get(list_landings),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/landings/outcomes",
+            Access::Resource,
+            axum::routing::get(landing_outcomes),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/review",
