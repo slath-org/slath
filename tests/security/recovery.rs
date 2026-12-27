@@ -243,6 +243,7 @@ fn reset_with_second_factor() -> (TestServer, SmtpServer, String, String, Vec<u8
 #[test]
 fn conf_auth_02_parallel_reset_codes_stay_within_the_limit() {
     let (s, _smtp, path, token, _, _) = reset_with_second_factor();
+    slath_tests::http::count_in_one_window();
     let clients = (0..32).map(|_| s.client()).collect();
     let statuses = slath_tests::http::submit_at_once(clients, |_| {
         let fields = vec![

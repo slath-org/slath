@@ -661,6 +661,7 @@ fn conf_sec_04_untrusted_forwarded_headers() {
         "SELECT host(actor_ip) FROM audit_events WHERE action = 'login.success' ORDER BY created_at DESC LIMIT 1",
     );
     assert_eq!(ip, "127.0.0.1");
+    slath_tests::http::count_in_one_window();
     // Throttling is keyed on the socket address: rotating X-Forwarded-For
     // doesn't buy more attempts.
     for i in 0..3 {

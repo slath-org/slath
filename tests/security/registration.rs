@@ -93,6 +93,7 @@ fn open_registration_restricts_unconfirmed_accounts() {
 #[test]
 fn registrations_are_rate_limited_per_ip() {
     let s = TestServer::start_opts(&[], "", &[("SLATH__AUTH__REGISTRATION", "open")]);
+    slath_tests::http::count_in_one_window();
     for i in 0..5 {
         let mut c = s.client();
         let name = format!("user{i}");
@@ -209,6 +210,7 @@ fn invitations_are_single_use_and_bound_to_their_address() {
 #[test]
 fn conf_auth_02_parallel_registrations_stay_within_the_limit() {
     let s = TestServer::start_opts(&[], "", &[("SLATH__AUTH__REGISTRATION", "open")]);
+    slath_tests::http::count_in_one_window();
     // One that fails doesn't count.
     let bad = [("username", "user0"), ("email", "nobody")];
     assert_eq!(register(&mut s.client(), "/-/register", &bad).status, 422);

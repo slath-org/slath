@@ -183,6 +183,7 @@ fn conf_auth_02_eleventh_failed_login_is_throttled() {
     let s = TestServer::start_with(&[]);
     s.create_user("alice", PW, false);
     let mut c = s.client();
+    slath_tests::http::count_in_one_window();
     for i in 0..10 {
         let r = login(&mut c, "alice", "wrong password!!");
         assert_eq!(r.status, 401, "attempt {i}");
@@ -325,6 +326,7 @@ fn conf_sec_04_login_redirect_stays_on_site() {
 fn conf_auth_02_parallel_passwords_stay_within_the_limit() {
     let s = TestServer::start_with(&[]);
     s.create_user("alice", PW, false);
+    slath_tests::http::count_in_one_window();
     // A few wrong ones don't get in the way of the right one.
     for _ in 0..4 {
         assert_eq!(

@@ -275,6 +275,19 @@ pub fn submit(c: &mut Client, page: &str, action: &str, fields: &[(&str, &str)])
     c.post_form(action, &all)
 }
 
+/// Before a test that uses up a limit on tries. They're counted for each
+/// quarter of an hour on the clock, so one that ends in between would allow
+/// more. Waits for the next one if this one is almost over.
+pub fn count_in_one_window() {
+    const WINDOW: u64 = 15 * 60;
+    const NEEDED: u64 = 45;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let left = WINDOW - now.unwrap().as_secs() % WINDOW;
+    if left < NEEDED {
+        std::thread::sleep(std::time::Duration::from_secs(left));
+    }
+}
+
 /// Submits a form from every client at the same moment: `form` gives each
 /// its page, the action, and the fields. Returns the statuses, sorted.
 pub fn submit_at_once<'a>(

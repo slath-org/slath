@@ -259,6 +259,7 @@ fn conf_auth_02_the_password_gives_no_more_tries_at_the_code() {
     s.create_user("alice", PW, false);
     let (secret, step, _) = enroll(&mut s.login("alice", PW));
     let mut checked = 0;
+    slath_tests::http::count_in_one_window();
     for _ in 0..25 {
         let mut c = s.client();
         let r = login(&mut c, "alice", PW);
@@ -286,6 +287,7 @@ fn conf_auth_02_parallel_codes_stay_within_the_limit() {
     s.create_user("alice", PW, false);
     enroll(&mut s.login("alice", PW));
     let mut page = String::new();
+    slath_tests::http::count_in_one_window();
     let clients = (0..32)
         .map(|_| {
             let mut c = s.client();
