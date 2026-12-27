@@ -47,7 +47,7 @@ test("conf_ci_04_from_the_list_of_runs_to_the_line_that_failed", async ({ page }
   expect((await download).suggestedFilename()).toBe("demo-linux-x86_64.zip");
   await expectAccessible(page);
 
-  await tapOrClick(page, page.getByRole("link", { name: "test (stable)" }));
+  await tapOrClick(page, rows.getByRole("link", { name: "test (stable)" }));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("test (stable)");
   // It starts with the step that failed, and only with that.
   const log = page.getByRole("region", { name: "Run the tests" });

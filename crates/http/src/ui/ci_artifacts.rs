@@ -83,7 +83,7 @@ impl ArtifactRow {
             size: size(artifact.size),
             name: artifact.name,
             job_href: links.job(&percent_encode(&artifact.job)),
-            job: artifact.job,
+            job: artifact.job_name,
             expires: artifact.expires_at.into(),
         }
     }

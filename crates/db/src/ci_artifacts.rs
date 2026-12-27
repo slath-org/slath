@@ -30,6 +30,7 @@ pub struct Artifact {
     pub preview: Option<Picture>,
     /// The job that made it, as in [`job_id`].
     pub job: String,
+    pub job_name: String,
     pub created_at: OffsetDateTime,
     pub expires_at: OffsetDateTime,
 }
@@ -43,7 +44,8 @@ pub async fn list(
 ) -> Result<Vec<Artifact>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT a.id, a.name, a.file, a.sha256, a.size_bytes, a.preview_sha256,
-             a.preview_width, a.preview_height, a.created_at, a.expires_at, j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!"
+             a.preview_width, a.preview_height, a.created_at, a.expires_at,
+             j.key, j.position, j.matrix IS NOT NULL AS "has_matrix!", j.name AS job_name
          FROM ci_artifacts a JOIN ci_jobs j ON j.id = a.job_id
          WHERE a.run_id = $1 AND a.name = COALESCE($2, a.name) AND a.expires_at > now()
              AND j.run_attempt <= $3 AND (j.replaced_in IS NULL OR j.replaced_in > $3)
@@ -69,6 +71,7 @@ pub async fn list(
             _ => None,
         },
         job: job_id((&row.key, row.position), row.has_matrix),
+        job_name: row.job_name,
         created_at: row.created_at,
         expires_at: row.expires_at,
     });

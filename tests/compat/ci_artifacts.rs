@@ -208,7 +208,8 @@ fn conf_ci_04_artifacts_are_on_the_page_of_the_run() {
     let w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
     let runner = register(&w, &json!({}));
-    push(&w, &git, &tmp.path().join("work"), TWO);
+    let named = TWO.replace("a: {runs-on", "a: {name: Build it, runs-on");
+    push(&w, &git, &tmp.path().join("work"), &named);
     let work = Work {
         w: &w,
         runner: &runner,
@@ -227,6 +228,8 @@ fn conf_ci_04_artifacts_are_on_the_page_of_the_run() {
         "<h2 id=\"artifacts-title\">2 artifacts</h2>",
         "href=\"/alice/demo/runs/1/artifacts/build\" download=\"build.zip\"",
         "src=\"/alice/demo/runs/1/artifacts/shot/preview\"",
+        // The job by its name, as in the list of jobs.
+        "from <a href=\"/alice/demo/runs/1/jobs/a\"><bdi>Build it</bdi></a>",
     ] {
         assert!(page.contains(part), "{part}: {page}");
     }
