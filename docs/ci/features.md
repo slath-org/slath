@@ -33,6 +33,47 @@ jobs:
       - run: make test
 ```
 
+## Seeing what would run
+
+`slath ci plan` shows in your checkout which jobs a push would start. It
+counts what you haven't committed yet, runs nothing, and asks no server:
+
+```text
+A push to feature: 2 files changed since origin/main
+
+Tests (.slath/workflows/ci.yml)
+  ● changes        on linux
+  ● test (debian)  on linux, big                         after changes
+  ● test (alpine)  on linux, big                         after changes
+  ◐ web            depends on needs.changes.outputs.web  after changes
+  ○ deploy         its condition doesn't hold            after test
+
+Docs (.slath/workflows/docs.yml): doesn't run, since no file it's for changes
+
+3 jobs would run, 1 may run, 1 won't
+```
+
+- **● runs, ◐ may run, ○ doesn't, ✗ can't.** The answer assumes that every
+  job succeeds; a job that's there for failures says so.
+- The code that decides is the server's own. What nobody can know yet is
+  named instead of guessed: the outputs of other jobs, who pushes, and
+  variables. Give a variable's value with `--var NAME=VALUE`.
+- Below a job you see what else it gets: permissions to write, and the
+  names of the secrets and variables it reads.
+- For other events, use `--event merge-request` (new commits in an open
+  one), `--event manual`, or `--tag v1.0`.
+- **The files that change** are those that differ from the branch on the
+  server, as you last fetched it. A new branch is compared with the place
+  where it left the default branch, and a merge request with where it left
+  its target. `--changed PATH` names them instead.
+- It works in checkouts of Git and jj. If it can't tell which branch you'd
+  push, name it with `--branch`. In a jj workspace without a `.git`
+  directory, name the changed files too.
+- If the repository is set to read `.github/workflows` as well, add
+  `--with-github`.
+
+The command fails if a workflow has an error.
+
 ## Checking a workflow
 
 `slath ci lint` checks the workflows of the current directory, without a

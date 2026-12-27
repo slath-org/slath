@@ -4244,6 +4244,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "slath-auth",
+ "slath-ci",
  "slath-core",
  "slath-db",
  "slath-git",

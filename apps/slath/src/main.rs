@@ -8,6 +8,7 @@ mod backup;
 mod check;
 mod ci;
 mod ci_pin;
+mod ci_plan;
 mod config;
 mod doctor;
 mod healthcheck;
@@ -69,6 +70,10 @@ enum CiCommand {
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
+    /// Show which jobs a push or merge request would run, before it
+    /// happens: with what isn't committed yet, as if every job succeeds.
+    /// Runs nothing and asks no server. Fails if a workflow has an error.
+    Plan(ci_plan::Asked),
 }
 
 #[derive(Subcommand)]
@@ -588,6 +593,9 @@ fn main() -> ExitCode {
                     output,
                 },
         } => ci_pin::run(&from, &paths, output),
+        Command::Ci {
+            command: CiCommand::Plan(asked),
+        } => ci_plan::run(&asked),
         Command::Docs {
             command: DocsCommand::Build { out, published },
         } => docs_build(&out, published),

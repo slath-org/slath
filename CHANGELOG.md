@@ -12,6 +12,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 - `slath ci lint` checks CI workflows without a server and shows each problem in its line; running workflows comes later.
 - `slath ci lint --fix` moves expressions such as `${{ github.head_ref }}` out of scripts and into variables, so they can't run as code.
+- `slath ci plan` shows which CI jobs a push or merge request would run, before it happens, with what isn't committed yet.
 - `slath ci pin` replaces the tags of actions in workflows with the commits they point to.
 - The API checks workflow files with `POST …/ci/lint`; `[ci.script_inputs]` names more action inputs that can't contain expressions.
 - The documentation lists the workflow syntax Slath reads, and why the rest of GitHub's isn't supported.

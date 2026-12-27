@@ -93,12 +93,7 @@ async fn look_up(
     from: &str,
     actions: impl IntoIterator<Item = Movable>,
 ) -> Result<Commits, String> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let git = std::env::split_paths(&path)
-        .map(|directory| directory.join("git"))
-        .find(|git| git.is_absolute() && git.is_file())
-        .ok_or("this needs Git, which isn't installed")?;
-    let runner = Runner::new(RunnerConfig::new(git, "/".into())).map_err(|e| e.to_string())?;
+    let runner = git()?.ok_or("this needs Git, which isn't installed")?;
     // The runner limits how many run at once.
     let mut running = JoinSet::new();
     for action in actions {
@@ -119,8 +114,22 @@ async fn look_up(
     Ok(commits)
 }
 
+/// The Git of the person who runs the command, if there's one.
+pub fn git() -> Result<Option<Runner>, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut found = std::env::split_paths(&path).map(|directory| directory.join("git"));
+    let Some(git) = found.find(|git| git.is_absolute() && git.is_file()) else {
+        return Ok(None);
+    };
+    // Nothing is written there; it's where a person's own settings are.
+    let home = std::env::home_dir().filter(|home| home.is_absolute() && home.is_dir());
+    let home = home.unwrap_or_else(|| "/".into());
+    let runner = Runner::new(RunnerConfig::new(git, home));
+    runner.map(Some).map_err(|e| e.to_string())
+}
+
 /// What Git said, for the person who ran the command.
-fn reason(error: &GitError) -> String {
+pub fn reason(error: &GitError) -> String {
     let GitError::Failed { stderr, .. } = error else {
         return error.to_string();
     };
