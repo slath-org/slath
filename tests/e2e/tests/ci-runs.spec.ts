@@ -245,6 +245,21 @@ test("conf_ci_23_running_times_count_on_with_a_wrong_clock", async ({ page }) =>
   }
 });
 
+test("conf_ci_12_a_run_of_a_bot_says_what_it_waits_for", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/robots/runs/1");
+  await expect(page.getByText("Bots’ code: runs without secrets, on a runner for one job")).toBeVisible();
+  // Nobody has to approve it, but a person may let it use other runners.
+  await expect(page.getByRole("button", { name: "Let it use other runners" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve and run" })).toHaveCount(0);
+  await expectAccessible(page);
+
+  await page.goto("/alice/robots/runs/2");
+  await expect(page.getByRole("button", { name: "Approve and run" })).toBeVisible();
+  await expect(page.getByText("A bot pushed this, and it reads PREVIEW_KEY.")).toBeVisible();
+  await expectAccessible(page);
+});
+
 test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/runs/1");

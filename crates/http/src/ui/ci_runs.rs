@@ -421,6 +421,12 @@ struct RunView {
     is_stopping: bool,
     can_cancel: bool,
     can_approve: bool,
+    /// The secrets that code of a bot reads, if that's why it waits.
+    withheld: Vec<String>,
+    /// It only gets runners for one job,
+    is_isolated: bool,
+    /// and some of its jobs wait for one, so someone may let it use others.
+    can_free: bool,
     approved: Option<(Option<Who>, Time)>,
 }
 
@@ -551,6 +557,9 @@ fn run_view(
             ..
         }
     );
+    let may_approve = is_person && a.can(subject, Action::CiApproveExternalRun);
+    let mut tasks = jobs.iter().flat_map(|(_, tasks)| tasks);
+    let has_waiting = tasks.any(|task| task.state == "queued");
     let artifacts = artifacts.into_iter();
     RunView {
         artifacts: artifacts
@@ -566,9 +575,10 @@ fn run_view(
         can_cancel: !is_over
             && run.cancel_requested_at.is_none()
             && a.can(subject, Action::CiCancel),
-        can_approve: run.state == "awaiting_approval"
-            && is_person
-            && a.can(subject, Action::CiApproveExternalRun),
+        can_approve: run.state == "awaiting_approval" && may_approve,
+        withheld: run.withheld_secrets.clone(),
+        is_isolated: run.is_isolated,
+        can_free: run.is_isolated && has_waiting && may_approve,
         // Another attempt may have been trusted.
         approved: run
             .approved_at

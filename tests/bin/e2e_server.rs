@@ -1608,6 +1608,78 @@ fn seed_ci_again(server: &TestServer, git: &GitClient) {
     }
 }
 
+/// alice/robots, where bots' code runs without an approval. A bot has pushed
+/// a branch: one of its runs waits for a runner for one job, and one, which
+/// reads a secret, for a person.
+fn seed_ci_bots(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "robots", "private");
+    assert_eq!(made.status, 303);
+    let token = slath_tests::http::create_token(&mut alice, "robots", &["repo:write"]);
+    let args = "admin create-bot --owner alice --name e2e-coder --token-scopes repo:write \
+                --repo alice/robots --output json";
+    let (ok, out, err) = server.slath(&args.split_whitespace().collect::<Vec<_>>(), None);
+    assert!(ok, "{out}{err}");
+    let bot: Value = serde_json::from_str(&out).unwrap();
+    let call = |method: &str, path: &str, body: Value| {
+        let path = format!("/api/v1/repos/alice/robots{path}");
+        let r = server
+            .client()
+            .api(method, &path, Some(&token), Some(&body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+    };
+    let write = json!({"role": "write"});
+    call("PUT", "/collaborators/e2e-coder", write);
+    let isolated = json!({"trust_bot_runs": "isolated"});
+    call("PATCH", "/ci/settings", isolated);
+    // It isn't for one job, so none of the bot's go to it.
+    CiRunner::register(server, &token, "robots");
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let push = |token: &str, about: &str, branch: &str| {
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", about]);
+        let url = format!("http://git:{token}@{}/alice/robots.git", server.addr);
+        git.ok(w, &["push", "-q", &url, &format!("HEAD:{branch}")]);
+    };
+    let workflows = w.join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    for (name, step) in [
+        ("Checks", "{run: cargo test}"),
+        (
+            "Preview",
+            "{run: ./preview.sh, env: {KEY: \"${{ secrets.PREVIEW_KEY }}\"}}",
+        ),
+    ] {
+        let text = format!(
+            "name: {name}\non: {{push: {{branches: [\"agent/**\"]}}}}\njobs:\n  \
+             {}:\n    runs-on: linux\n    steps: [{step}]\n",
+            name.to_lowercase()
+        );
+        std::fs::write(workflows.join(format!("{name}.yml")), text).unwrap();
+    }
+    push(&token, "Check what agents push", "main");
+    std::fs::write(w.join("parse.txt"), "Read each line once.\n").unwrap();
+    let bot_token = bot["token"].as_str().unwrap();
+    push(bot_token, "Read each line once", "agent/faster");
+    let states = "SELECT string_agg(r.state, ' ' ORDER BY r.number)
+                  FROM workflow_runs r JOIN repositories p ON p.id = r.repo_id
+                  WHERE p.name = 'robots'";
+    let start = std::time::Instant::now();
+    // A run counts as running while its jobs wait for a runner.
+    loop {
+        let states = server.db.query_one(states);
+        if states == "running awaiting_approval" {
+            break;
+        }
+        let in_time = start.elapsed().as_secs() < 30;
+        assert!(in_time, "the runs of the bot are {states:?}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// alice/pipeline with a merge request that changes its workflows in every
 /// way: one has other jobs, one is new, one is gone, and one has an error.
 fn seed_ci_changes(server: &TestServer, git: &GitClient) {
@@ -1860,6 +1932,7 @@ fn main() {
     timed("CI", || seed_ci(&server, &git));
     timed("CI again", || seed_ci_again(&server, &git));
     timed("changes of CI", || seed_ci_changes(&server, &git));
+    timed("CI of bots", || seed_ci_bots(&server, &git));
     timed("CI of an organization", || seed_ci_org(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");

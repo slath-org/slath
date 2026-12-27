@@ -91,6 +91,21 @@ test("conf_ci_22_a_runner_is_set_up_and_tested_on_the_page", async ({ page, requ
   await expect(commands).toHaveCount(0);
 });
 
+test("conf_ci_12_an_admin_decides_how_code_of_bots_runs", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/robots/settings/ci");
+  // The runner there isn't for one job, and the page says why jobs wait.
+  await expect(page.getByText("It’s bots’ code, which needs a runner for one job that accepts code from outside.")).toBeVisible();
+  const bots = page.getByRole("group", { name: "What bots with write access push" });
+  const isolated = bots.getByRole("radio", { name: "Start by itself, without secrets" });
+  await expect(isolated).toBeChecked();
+  await expect(bots.getByText("Runs that read a secret still wait for approval.")).toBeVisible();
+  await expect(bots.getByRole("radio")).toHaveCount(3);
+  await expectAccessible(page);
+  await tapOrClick(page, page.getByRole("button", { name: "Save rules" }));
+  await expect(isolated).toBeChecked();
+});
+
 test("conf_ci_03_a_secret_is_set_and_never_shown", async ({ page }, info) => {
   const name = `E2E_${info.project.name.replaceAll("-", "_").toUpperCase()}`;
   await signIn(page, USERS.alice);

@@ -167,6 +167,9 @@ fn conf_ci_12_a_run_that_reads_a_secret_waits_for_a_person() {
         (&json!(["KEY"]), &json!(false))
     );
     assert_eq!(next(&b.w.s, &runner), Value::Null);
+    let mut alice = b.w.s.login("alice", PASSWORD);
+    let page = format!("/alice/demo/runs/{}", run["number"]);
+    assert!(alice.get(&page).body.contains("it reads <code>KEY</code>"));
 
     // The approval is for one commit, by a person, and gives no secrets.
     let approve = format!("/runs/{}/approve", run["number"]);
