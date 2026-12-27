@@ -82,10 +82,20 @@ fn conf_review_34_an_exact_revert_is_noticed() {
     let undo = format!("/alice/demo/merge-requests/{number}");
     settled(&d.s);
     d.merge(&undo, None);
-    assert_eq!(d.outcome(&guide), ("reverted".to_owned(), number));
-    // Nobody has to look at it anymore.
+    assert_eq!(d.outcome(&guide), ("reverted".to_owned(), number.clone()));
+    // Nobody has to look at it anymore, and its page says why.
     let waits = |l: &Value| l["merge_request"] == 1;
     assert!(!d.landings("?reviewed=false").iter().any(waits));
+    let mut bob = d.s.login("bob", PASSWORD);
+    let page = bob.get(&guide).body;
+    let link = format!("reverted this with <a href=\"{undo}\">!{number}</a>");
+    assert!(page.contains(&link), "{page}");
+    assert!(!page.contains("Mark as reviewed"), "{page}");
+    let list = bob
+        .get("/alice/demo/merge-requests?view=after-landing")
+        .body;
+    let row = |path: &str| list.contains(&format!("href=\"{path}\""));
+    assert_eq!((row(&guide), row(&more)), (false, true), "{list}");
     assert_eq!(d.outcome(&more), is("open"));
 
     // By a push, as one of several commits.

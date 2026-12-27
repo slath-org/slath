@@ -35,6 +35,15 @@ pub(super) fn how(landing: &Landing) -> String {
     }
 }
 
+/// That its lines aren't as they landed anymore.
+fn since(landing: &Landing) -> String {
+    match (landing.outcome.what.as_deref(), landing.outcome.mr) {
+        (Some("changed_again"), Some(mr)) => format!(", and !{mr} has changed it since"),
+        (Some("changed_again"), None) => ", and a push has changed it since".to_owned(),
+        _ => String::new(),
+    }
+}
+
 /// A landing that the viewer can review, on the page of its merge request.
 pub(super) struct ToReview {
     pub number: i32,
@@ -55,8 +64,13 @@ impl ToReview {
         let shown = mine.iter().map(|landing| Self {
             number: landing.number,
             how: match mine.len() {
-                1 => format!("Landed {}", how(landing)),
-                _ => format!("Part {} landed {}", landing.number, how(landing)),
+                1 => format!("Landed {}{}", how(landing), since(landing)),
+                _ => format!(
+                    "Part {} landed {}{}",
+                    landing.number,
+                    how(landing),
+                    since(landing)
+                ),
             },
             can_revert: a.can(subject, Action::RepoPush) && a.can(subject, Action::MrCreate),
             can_open_issue: a.repo.issues_enabled && a.can(subject, Action::IssueCreate),

@@ -1392,6 +1392,19 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             let text = format!("reviewed this after it landed ({viewed} of {total} files viewed)");
             ("eye", text)
         }
+        "reverted" => {
+            let is_part = e.data.get("part").and_then(serde_json::Value::as_bool);
+            let what = match is_part {
+                Some(true) => "a part of this",
+                _ => "this",
+            };
+            // The merge request or the commit follows as a link.
+            let text = match e.data.get("merge_request") {
+                Some(n) if n.is_i64() => format!("reverted {what} with"),
+                _ => format!("reverted {what} in"),
+            };
+            ("history", text)
+        }
         "auto_merge_set" => (
             "clock",
             format!(
@@ -2895,7 +2908,22 @@ async fn mr_page_showing(
                 }));
             }
             MrTimelineItem::Event(e) => {
-                if let Some(v) = event_view(e) {
+                let with = e
+                    .data
+                    .get("merge_request")
+                    .and_then(serde_json::Value::as_i64);
+                let with = with.and_then(|n| i32::try_from(n).ok());
+                let commit = e.data.get("commit").and_then(serde_json::Value::as_str);
+                let link = match (with, commit) {
+                    (Some(n), _) => Some((mr_url(ns, repo, n, ""), format!("!{n}"))),
+                    (None, Some(oid)) => {
+                        Some((format!("/{ns}/{repo}/commit/{oid}"), format!("{oid:.10}")))
+                    }
+                    (None, None) => None,
+                };
+                let link = link.filter(|_| e.kind == "reverted");
+                if let Some(mut v) = event_view(e) {
+                    v.link = link;
                     timeline.push(TimelineView::Event(v));
                 }
             }
