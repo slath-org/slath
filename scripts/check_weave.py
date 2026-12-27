@@ -83,7 +83,7 @@ ENTRY_MARKERS = {
     "filter-bar": r'class="cluster filter-bar"',
     "run-rows": r'class="run-rows"', "job-graph": r'class="job-graph"', "log": r"log-table",
     "places": r"runs::places\(", "wait-graph": r"runs::wait_graph\(", "lanes": r'class="lanes"', "steps": r'class="steps"',
-    "run-preview": r'class="run-preview"', "tries": r"\btries\(ctx", "ci-changes": r'class="ci-change"',
+    "run-preview": r'class="run-preview"', "run-approval": r"Approve and run", "tries": r"\btries\(ctx", "ci-changes": r'class="ci-change"',
     "account": r"p::account\(", "avatar-upload": r"p::avatar_upload\(", "git-identity": r"p::git_identity\(", "avatar-group": r"p::avatar_group\(",
     "links": r"c::external\(", "tooltip": r"data-tip=", "time": r"c::time\(", "hash": r"c::hash\(",
     "cut": r"c::cut\(", "popover": r"c::popover\(", "password": r'type="password"', "count": r"maxlength=",

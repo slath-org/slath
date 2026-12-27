@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "macros.html" as m %}
+{% import "components/messages.html" as msg %}
 {% import "design/catalog.html" as cat %}
 {% block title %}CI · Design catalog{% endblock %}
 {% block sidebar %}{% let family = "ci" %}{% include "design/sidebar.html" %}{% endblock %}
@@ -42,6 +43,22 @@
 </ol>
 </nav>
 <section class="run-log" aria-label="Example of a step's log"><p>The log.</p></section>
+</div>
+{%- endcall %}
+{%- endcall %}
+
+{%- call cat::entry("run-approval", "Run approval", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>A run of code that nobody with write access has vouched for waits for one of them. The page says why, what the code won't get, and offers one way on.</dd>
+  <dt>Markup</dt><dd>In <code>.run-summary</code>, the state and <code>button.button-primary</code> "Approve and run"; below it <code>msg::notice()</code> with one or two sentences. The job rows follow, so it's clear what would run.</dd>
+  <dt>Variants</dt><dd>A bot's code that reads secrets: the notice names them. Approved: a quiet line with who and when. Code that the settings already let run: "Bots’ code: runs without secrets, on a runner for one job", without a button.</dd>
+  <dt>Accessibility</dt><dd>The state is a <code>role="status"</code>, so it's announced when the run goes on.</dd>
+  <dt>Not for</dt><dd>Reviews of merge requests (the readiness card), or a question before something is deleted (the danger zone).</dd>
+</dl>
+{%- call cat::example("A run for a merge request from outside.") %}
+<div class="stack">
+<div class="cluster run-summary"><span class="status-line status-inline tone-waiting">{% call m::icon(ctx, "clock") %}{% endcall %}<strong>Waiting for approval</strong></span> <button type="button" class="button button-primary">Approve and run</button></div>
+{%- call msg::notice() %}<p>Nobody with write access has vouched for this code. Read the changes before you let it use your runners. It gets no secrets.</p>{% endcall %}
 </div>
 {%- endcall %}
 {%- endcall %}
@@ -213,16 +230,17 @@
 {%- endcall %}
 {%- endcall %}
 
-{%- call cat::entry("run-preview", "Artifact preview", "New") %}
+{%- call cat::entry("run-preview", "Artifacts", "New") %}
 <dl class="contract">
-  <dt>Purpose</dt><dd>An image that a job has kept, such as a screenshot of a failed test, seen without a download.</dd>
-  <dt>Markup</dt><dd><code>a.run-preview</code> around the <code>img</code>, below the artifact's name in its item row. The link opens the image alone.</dd>
-  <dt>Variants</dt><dd>None. At most 12 rem high. <code>width</code> and <code>height</code> are set, so nothing jumps when the image arrives.</dd>
+  <dt>Purpose</dt><dd>What the jobs of a run have kept, to download. An image, such as a screenshot of a failed test, shows without a download.</dd>
+  <dt>Markup</dt><dd>An item list. Each row has an icon for the kind of file, the name as the download, what it is and from which job, when it expires, and its size at the end. For an image, <code>a.run-preview</code> around the <code>img</code> below; the link opens the image alone.</dd>
+  <dt>Variants</dt><dd>Whoever may delete an artifact has <code>d::menu(ctx, label, "trash-2")</code> at the end of its row. A preview is at most 12 rem high. <code>width</code> and <code>height</code> are set, so nothing jumps when the image arrives.</dd>
   <dt>Accessibility</dt><dd>The alternative text is the file's name: nobody has described the image.</dd>
   <dt>Not for</dt><dd>Images that people add to a text (attachments), or evidence in a change brief.</dd>
 </dl>
-{%- call cat::example("A screenshot below its artifact.") %}
+{%- call cat::example("A folder as a ZIP file, and a screenshot.") %}
 <ul class="item-list">
+  <li class="item-row"><span class="item-state text-secondary">{% call m::icon(ctx, "archive") %}{% endcall %}</span><div class="item-main"><a class="item-title" href="#run-preview">report</a><p class="item-meta text-secondary">ZIP file from <a href="#run-preview">build</a> · expires in 89 days</p></div><span class="item-count text-secondary">2.1 MiB</span></li>
   <li class="item-row"><span class="item-state text-secondary">{% call m::icon(ctx, "file") %}{% endcall %}</span><div class="item-main"><a class="item-title" href="#run-preview">screenshot</a><p class="item-meta text-secondary">login.png from <a href="#run-preview">test.1</a></p><a class="run-preview" href="#run-preview"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 100'%3E%3Crect width='160' height='100' fill='%23247a5a'/%3E%3C/svg%3E" width="160" height="100" alt="login.png"></a></div><span class="item-count text-secondary">14 KiB</span></li>
 </ul>
 {%- endcall %}
