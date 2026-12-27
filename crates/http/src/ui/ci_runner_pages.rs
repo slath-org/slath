@@ -17,10 +17,10 @@ use slath_core::ids::RunnerId;
 use slath_service::runners::RunnerChange;
 use slath_service::{FieldError, ServiceError};
 
-use super::ci_runners::RunnerPage;
+use super::ci_runners::{RunnerPage, TestView};
 use super::ci_settings::{Outcome, Place, Told, back, message, org_place, page, repo_place};
 use super::repos::RepoHeader;
-use super::{PageCtx, render};
+use super::{HxRequest, PageCtx, render, render_hx};
 use crate::AppState;
 use crate::auth::{MaybeSession, Sudo};
 use crate::error::AppError;
@@ -70,6 +70,7 @@ struct RunnerView {
     base: String,
     up: &'static str,
     page: RunnerPage,
+    test: TestView,
     message: Option<&'static str>,
     errors: Vec<FieldError>,
 }
@@ -98,15 +99,34 @@ struct InstanceRunner {
     v: RunnerView,
 }
 
+/// The part of the page that changes while a test job runs.
+#[derive(Template)]
+#[template(path = "ci/runner_test.html")]
+struct TestPart<'a> {
+    ctx: &'a PageCtx,
+    test: &'a TestView,
+}
+
 async fn show(
     State(state): State<AppState>,
     ctx: PageCtx,
     session: MaybeSession,
+    hx: HxRequest,
     Path(named): Named,
     Query(told): Query<Told>,
 ) -> Result<Response, AppError> {
     let s = session.subject();
     let place = place(&state, &s, &named).await?;
+    if hx.partial {
+        let id = id(&named)?;
+        let test = state.services.runner_test(&s, place.runners(), id).await?;
+        let test = TestView::new(&place.base(), id, test.as_ref());
+        let part = TestPart {
+            ctx: &ctx,
+            test: &test,
+        };
+        return Ok(render_hx(hx, &part, &part));
+    }
     let told = (message(told.status.as_deref()), Vec::new());
     runner_page(&state, ctx, &s, (place, &named), told).await
 }
@@ -121,6 +141,7 @@ async fn runner_page(
     let id = id(named)?;
     let services = &state.services;
     let (runner, jobs) = services.ci_runner(s, place.runners(), id).await?;
+    let test = services.runner_test(s, place.runners(), id).await?;
     let is_wrong = !errors.is_empty();
     let v = RunnerView {
         base: place.base(),
@@ -129,6 +150,7 @@ async fn runner_page(
             _ => "CI",
         },
         page: RunnerPage::new(state, runner, &jobs),
+        test: TestView::new(&place.base(), id, test.as_ref()),
         message,
         errors,
     };
@@ -179,6 +201,15 @@ async fn change(
         "delete" => {
             services.delete_ci_runner(s, place.runners(), id).await?;
             return Ok(back(&place, "runner-deleted"));
+        }
+        "test" => {
+            return match services.test_runner(s, place.runners(), id).await {
+                Ok(()) => Ok(Redirect::to(&format!("{own}#test-heading")).into_response()),
+                Err(ServiceError::Invalid(errors)) => {
+                    runner_page(&state, ctx, s, (place, &named), (None, errors)).await
+                }
+                Err(e) => Err(e.into()),
+            };
         }
         _ => return Err(AppError::bad_request("There's nothing like that to do.")),
     };

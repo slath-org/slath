@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What the pages say about runners: whether there are enough, which jobs
-//! can't get any, and what one has worked on.
+//! can't get any, what one has worked on, and its test job.
+
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use slath_tests::http::{Client, submit};
 use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_mr_runs::open_from_fork;
@@ -148,4 +151,86 @@ fn conf_ci_22_the_page_of_a_runner_says_what_it_does_and_how_it_is_set_up() {
     w.s.create_user("boss", PASSWORD, true);
     let elsewhere = format!("/-/admin/ci/runners/{}", id.as_str().unwrap());
     assert_eq!(w.s.login("boss", PASSWORD).get(&elsewhere).status, 404);
+}
+
+/// The ID of the only runner.
+fn only(w: &World) -> String {
+    let runners = w.api(&w.alice, "GET", "/ci/runners", None).json();
+    runners[0]["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn conf_ci_22_a_test_job_needs_no_repository_and_opens_nothing() {
+    let config = CONFIG.replace("true\n", "true\ntask_idle_timeout = \"6s\"\n");
+    let w = World::start_with(&config);
+    let runner = register(&w, &json!({}));
+    let path = format!("{PAGE}/runners/{}", only(&w));
+    let mut alice = w.s.login("alice", PASSWORD);
+    let start = |alice: &mut Client| {
+        let r = submit(alice, &path, &path, &[("do", "test")]);
+        let body = words_of(&r.body);
+        (r.status, body)
+    };
+    assert_eq!(next(&w.s, &runner), Value::Null);
+    assert_eq!(start(&mut alice).0, 303);
+    assert!(words(&w, "alice", &path).contains("Waiting for a runner"));
+    let test = next(&w.s, &runner);
+    assert_eq!(test["job"]["name"], "Test job");
+    assert_eq!(
+        (&test["secrets"], &test["contexts"]),
+        (&json!({}), &json!({}))
+    );
+    let token = test["token"].as_str().unwrap();
+    let r = w.s.client().api("GET", "/api/v1/user", Some(token), None);
+    assert_eq!(r.status, 401, "{}", r.body);
+    // Pressed again, it goes on.
+    assert_eq!(start(&mut alice).0, 303);
+    assert_eq!(next(&w.s, &runner), Value::Null);
+
+    let other = register(&w, &json!({"name": "other"}));
+    let said = json!({"from": 0, "rows": [{"at_ms": 5, "step": 0, "text": "<b>\u{1b}hi"}],
+        "steps": [{"step": 0, "state": {"running": {"started_ms": 1}}}]});
+    assert_eq!(report(&w.s, &other, &test, &said).1, "drop");
+    assert_eq!(
+        report(&w.s, &runner, &test, &said),
+        (1, "continue".to_owned())
+    );
+    // It may come twice.
+    assert_eq!(
+        report(&w.s, &runner, &test, &said),
+        (1, "continue".to_owned())
+    );
+    let part = [("HX-Request", "true"), ("HX-Request-Type", "partial")];
+    let r = alice.get_with(&path, &part);
+    assert!(r.body.contains("&#60;b&#62;hi\n") || r.body.contains("&#60;b&#62;hi<"));
+    assert_eq!(r.body.matches("&#60;b&#62;hi").count(), 1, "{}", r.body);
+    assert!(r.body.contains("every 2s") && !r.body.contains("<html"));
+    let mut last = end("success");
+    last["from"] = json!(1);
+    report(&w.s, &runner, &test, &last);
+    let r = alice.get_with(&path, &part);
+    assert!(words_of(&r.body).contains("Succeeded"), "{}", r.body);
+    assert!(!r.body.contains("every 2s"), "{}", r.body);
+
+    // One whose runner says nothing anymore isn't waited for.
+    assert_eq!(start(&mut alice).0, 303);
+    next(&w.s, &runner);
+    w.s.db
+        .execute("UPDATE runner_tests SET last_report_at = now() - interval '1 day'");
+    let waiting = Instant::now();
+    while !words(&w, "alice", &path).contains("The runner stopped reporting.") {
+        assert!(waiting.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    w.s.db.execute("UPDATE runners SET is_disabled = true");
+    let (status, body) = start(&mut alice);
+    assert_eq!(status, 422);
+    assert!(body.contains("It gets no jobs"), "{body}");
+    w.s.db
+        .execute("UPDATE runners SET is_disabled = false, is_ephemeral = true");
+    assert_eq!(start(&mut alice).0, 422);
+    let mut bob = w.s.login("bob", PASSWORD);
+    let r = submit(&mut bob, "/-/settings/profile", &path, &[("do", "test")]);
+    assert_eq!(r.status, 404);
 }

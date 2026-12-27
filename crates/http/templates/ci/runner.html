@@ -49,6 +49,16 @@
 {% call msg::empty("No jobs in the last 24 hours.") %}{% endcall %}
 {%- endif %}
 </section>
+{%- if !r.is_ephemeral && !r.is_disabled %}
+<section class="section" aria-labelledby="test-heading">
+<h2 id="test-heading">Test job</h2>
+<div class="stack">
+<p>Writes a file and reads it again, {% if r.is_apart %}in a container of the usual image{% else %}directly on the machine{% endif %}. It needs no repository and gets no secrets.</p>
+{%- let test = v.test %}
+{% include "ci/runner_test.html" %}
+</div>
+</section>
+{%- endif %}
 <section class="section" aria-labelledby="setup-heading">
 <h2 id="setup-heading">Setup</h2>
 <div class="stack-groups">

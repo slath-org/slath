@@ -1,0 +1,27 @@
+{%- import "macros.html" as m -%}
+{%- import "components/controls.html" as c -%}
+{#- The last test job of a runner. While it goes on, this part asks for
+    itself again. -#}
+<div id="runner-test" class="stack"
+  {%- if test.is_running() %} hx-get="{{ test.page }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+{%- if let Some(t) = test.shown.as_ref() %}
+<p><span class="status-line status-inline tone-{{ t.state.tone }}" role="status">{% call m::icon(ctx, t.state.icon) %}{% endcall %}<strong>{{ t.state.word }}</strong></span><span class="text-secondary">{% if !t.took.is_empty() %} · {{ t.took }}{% endif %} · {% call c::time(t.created) %}{% endcall %}</span></p>
+{%- if let Some(why) = t.message.as_ref() %}<p>{{ why }}</p>{% endif %}
+<ol class="plain-list">
+{%- for step in t.steps %}
+  <li class="tone-{{ step.0.tone }}">{% call m::icon(ctx, step.0.icon) %}{% endcall %}<span><span class="visually-hidden">{{ step.0.word }}: </span>{{ step.1 }}</span></li>
+{%- endfor %}
+</ol>
+{%- if !t.log.is_empty() %}
+<div class="code-wrap" tabindex="0" role="region" aria-label="Output of the test job"><pre><code>{{ t.log }}</code></pre></div>
+{%- endif %}
+{%- endif %}
+{%- if !test.is_running() %}
+<form method="post" action="{{ test.page }}">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <button type="submit" name="do" value="test" class="button">Run{% if test.shown.is_some() %} again{% endif %}<span class="visually-hidden">: a test job</span></button>
+</form>
+{%- else %}
+<noscript><p class="text-secondary"><a href="{{ test.page }}#test-heading">Look again</a></p></noscript>
+{%- endif %}
+</div>

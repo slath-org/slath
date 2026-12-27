@@ -3,10 +3,13 @@
 //! Runners in the settings of CI: what each is doing, how long jobs wait
 //! for one, which jobs can't get any, and the page of one runner.
 
+use slath_core::ids::RunnerId;
 use slath_db::runners::Listed;
+use slath_runner_protocol::report::{Outcome, StepState};
 use slath_runner_protocol::{Check, CheckStatus, Containers};
 use slath_service::runner_about;
 use slath_service::runner_health::{Health, RunnerJob, Stuck, Waits, Why};
+use slath_service::runner_tests;
 use time::{Duration, OffsetDateTime};
 
 use super::Time;
@@ -430,6 +433,62 @@ impl TimeLine {
             bars,
         })
     }
+}
+
+/// The last test job of a runner.
+pub(super) struct TestView {
+    /// The runner's page.
+    pub page: String,
+    pub shown: Option<Test>,
+}
+
+pub(super) struct Test {
+    pub state: StateView,
+    pub is_over: bool,
+    pub created: Time,
+    pub took: String,
+    pub steps: Vec<(StateView, &'static str)>,
+    pub message: Option<String>,
+    pub log: String,
+}
+
+impl TestView {
+    pub fn is_running(&self) -> bool {
+        self.shown.as_ref().is_some_and(|test| !test.is_over)
+    }
+
+    pub fn new(base: &str, id: RunnerId, test: Option<&runner_tests::Test>) -> Self {
+        let now = OffsetDateTime::now_utc();
+        let shown = test.map(|test| Test {
+            state: state_view(&test.state),
+            is_over: test.finished_at.is_some(),
+            created: test.created_at.into(),
+            took: duration(test.started_at, test.finished_at.unwrap_or(now)),
+            steps: (runner_tests::steps(test).into_iter())
+                .map(|(name, state)| (step_view(state), name))
+                .collect(),
+            message: test.message.clone(),
+            log: test.log.trim_end().to_owned(),
+        });
+        Self {
+            page: format!("{base}/runners/{id}"),
+            shown,
+        }
+    }
+}
+
+fn step_view(state: StepState) -> StateView {
+    state_view(match state {
+        StepState::Waiting => "blocked",
+        StepState::Running { .. } => "running",
+        StepState::Finished { outcome, .. } => match outcome {
+            Outcome::Success => "success",
+            Outcome::Failure => "failure",
+            Outcome::IgnoredFailure => "ignored_failure",
+            Outcome::Cancelled => "cancelled",
+            Outcome::Skipped => "skipped",
+        },
+    })
 }
 
 #[cfg(test)]
