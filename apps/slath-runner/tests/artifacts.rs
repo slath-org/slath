@@ -126,7 +126,7 @@ fn uses(action: &str, with: &Value) -> Value {
 
 fn job(steps: &[Value], server: Server) -> Done {
     let mut job = Job::new(&Value::Array(steps.to_vec()));
-    job.artifacts = Some(server);
+    job.store = Some(Arc::new(server));
     job.run()
 }
 
@@ -234,7 +234,7 @@ fn conf_ci_01_a_job_that_waits_for_the_server_can_be_cancelled() {
         run("touch a"),
         uses("upload", &json!({"path": "a"})),
     ]));
-    job.artifacts = Some(server);
+    job.store = Some(Arc::new(server));
     job.cancel_after = Some(Duration::from_secs(2));
     let done = job.run();
     assert_eq!(done.outcomes, ["Success", "Cancelled"]);

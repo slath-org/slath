@@ -17,6 +17,7 @@ use crate::git::Git;
 use crate::job::{self, Way};
 use crate::log::Log;
 use crate::steps::{Machine, SharedLog, Stop, lock};
+use crate::store::Store;
 
 /// How often news of a job is sent.
 const NEWS: Duration = Duration::from_secs(1);
@@ -159,7 +160,8 @@ impl Runner {
                 scope.spawn(move || self.report(task, &log, stop, &is_over));
             }
             let mut end = if self.mode.may_run(task.trust) {
-                let tools = (&self.machine, &self.git, Some(&self.server));
+                let store: &dyn Store = &self.server;
+                let tools = (&self.machine, &self.git, Some(store));
                 job::run(task, &self.way, tools, &log, stop)
             } else {
                 // The server never offers it one, so something is wrong.

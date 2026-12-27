@@ -10,6 +10,7 @@ mod places;
 mod repository;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -349,7 +350,7 @@ runs:
         let own = "runs: {using: composite, steps: [{run: 'echo of the workspace'}]}";
         job.files = vec![("own/action.yml", own.to_owned())];
         let (server, asked) = places();
-        job.artifacts = Some(server);
+        job.store = Some(Arc::new(server));
         (job.run(), asked)
     };
     let (done, asked) = start(&outer, "a/outer");

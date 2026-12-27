@@ -123,7 +123,7 @@ impl Running<'_> {
             let rest = actions.split_off(actions.len().min(MAX_ACTIONS));
             let find = FindActions { actions };
             let mover = self.mover(None)?;
-            let found = mover.retry(|| Ok(mover.server.find_actions(mover.task, &find)?))?;
+            let found = mover.retry(|| Ok(mover.store.find_actions(mover.task, &find)?))?;
             if found.len() != find.actions.len() {
                 return Err(Stopped::why("The server's answer isn't complete."));
             }

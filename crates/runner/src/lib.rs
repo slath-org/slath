@@ -23,6 +23,7 @@ pub mod place;
 pub mod space;
 pub mod state;
 pub mod steps;
+pub mod store;
 mod tarball;
 pub mod wire;
 pub mod work;

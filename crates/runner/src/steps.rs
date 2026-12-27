@@ -16,13 +16,13 @@ use crate::actions::Post;
 use crate::artifacts::Mover;
 use crate::cache::{PATIENCE, Wish};
 use crate::checkout::{Of, Request};
-use crate::client::Server;
 use crate::engine::{self, Until};
 use crate::env_file::{paths, values, why_not_variable};
 use crate::git::{self, Git};
 use crate::log::{Log, wants_debug};
 use crate::place::{self, Ended, Place, Program, Workspace};
 use crate::state::{JobState, Left, Pairs, Prepared};
+use crate::store::Store;
 
 /// How long the steps that run in any case may take once a job was
 /// cancelled or its time is up. The server gives it up after ten minutes.
@@ -88,8 +88,8 @@ pub struct Work<'a> {
     pub log: &'a Mutex<Log>,
     pub machine: &'a Machine,
     pub git: &'a Git,
-    /// For artifacts. Without one, there are none.
-    pub server: Option<&'a Server>,
+    /// For artifacts, caches, and actions. Without one, there are none.
+    pub store: Option<&'a dyn Store>,
     /// This program where the steps run.
     pub helper: String,
     pub services: Ports,
@@ -671,9 +671,9 @@ impl Running<'_> {
     }
 
     pub fn mover(&self, limit: Option<Instant>) -> Result<Mover<'_>, Stopped> {
-        let server = self.work.server;
+        let store = self.work.store;
         Ok(Mover {
-            server: server.ok_or_else(|| Stopped::why("There's no server for files."))?,
+            store: store.ok_or_else(|| Stopped::why("There's no place for files."))?,
             task: &self.work.task.id,
             place: self.work.place,
             helper: &self.work.helper,

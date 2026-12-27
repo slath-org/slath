@@ -12,13 +12,14 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 use slath_runner_protocol::{Artifact, Upload, problem_with_name};
 
-use crate::client::{self, Server};
+use crate::client;
 use crate::engine::Until;
 use crate::hash::matches_name;
 use crate::pack::{Order, Packed, answer};
 use crate::place::{self, Ended, Place, Program};
 use crate::state::Pairs;
 use crate::steps::Stopped;
+use crate::store::Store;
 
 /// How much goes through at once.
 const PART: u64 = 4 * 1024 * 1024;
@@ -31,7 +32,7 @@ const MOST_SAID: u64 = 1024 * 1024;
 
 /// What a step needs to move files.
 pub(crate) struct Mover<'a> {
-    pub server: &'a Server,
+    pub store: &'a dyn Store,
     pub task: &'a str,
     pub place: &'a Place,
     /// This program where the steps run.
@@ -128,7 +129,7 @@ impl Mover<'_> {
             overwrite,
         };
         let kept = self.send(&packed, |content| {
-            self.server.upload(self.task, &upload, packed.size, content)
+            self.store.upload(self.task, &upload, packed.size, content)
         });
         if packed.file.is_none() {
             // The next one needs the room.
@@ -160,7 +161,7 @@ impl Mover<'_> {
             path => format!("{}/work/{path}", self.root),
         };
         let to = to.trim_end_matches('/').to_owned();
-        let all = self.retry(|| Ok(self.server.artifacts(self.task)?))?;
+        let all = self.retry(|| Ok(self.store.artifacts(self.task)?))?;
         let is_asked = |artifact: &Artifact| match (name, pattern) {
             (Some(name), _) => artifact.name == name,
             (None, Some(pattern)) => matches_name(pattern, &artifact.name),
@@ -213,7 +214,7 @@ impl Mover<'_> {
             None => archive.clone(),
         };
         self.receive(&path, &artifact.sha256, || {
-            self.server.download(self.task, &artifact.id)
+            self.store.download(self.task, &artifact.id)
         })?;
         if artifact.file.is_some() {
             return Ok(1);

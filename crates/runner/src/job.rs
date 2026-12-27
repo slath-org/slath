@@ -17,7 +17,6 @@ use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Job, Secret, Service, Task, Trust};
 use slath_workflow::expr::Object;
 
-use crate::client::Server;
 use crate::engine::{self, Engine, HELPER, INSIDE, Limits, Staged};
 use crate::git::Git;
 use crate::log::Log;
@@ -25,6 +24,7 @@ use crate::place::{self, Place};
 use crate::space::{self, Storage};
 use crate::state::{Files, JobState};
 use crate::steps::{self, Machine, Ports, SharedLog, Stop, Work, lock};
+use crate::store::Store;
 
 /// What a job on this machine sees of its environment.
 const KEPT: [&str; 7] = [
@@ -104,7 +104,7 @@ impl Way {
 pub fn run(
     task: &Task,
     way: &Way,
-    (machine, git, server): (&Machine, &Git, Option<&Server>),
+    (machine, git, store): (&Machine, &Git, Option<&dyn Store>),
     log: &SharedLog,
     stop: &Stop,
 ) -> End {
@@ -114,7 +114,7 @@ pub fn run(
         task,
         machine,
         git,
-        server,
+        store,
         log,
         stop,
         // A limit that is too far away for the clock is none.
@@ -239,7 +239,7 @@ struct One<'a> {
     task: &'a Task,
     machine: &'a Machine,
     git: &'a Git,
-    server: Option<&'a Server>,
+    store: Option<&'a dyn Store>,
     log: &'a SharedLog,
     stop: &'a Stop,
     deadline: Instant,
@@ -444,7 +444,7 @@ impl One<'_> {
             log: self.log,
             machine: self.machine,
             git: self.git,
-            server: self.server,
+            store: self.store,
             helper,
             services,
             root,

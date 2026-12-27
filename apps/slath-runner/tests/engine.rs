@@ -22,6 +22,7 @@ use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
 use slath_runner_lib::space::Storage;
 use slath_runner_lib::steps::{Machine, Stop};
+use slath_runner_lib::store::Store;
 use slath_runner_lib::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
 use slath_runner_protocol::report::{End, JobResult};
 use slath_runner_protocol::{Container, Health, Service, Task};
@@ -197,7 +198,8 @@ impl Runner {
             keeps_copies: false,
         };
         let (server, _) = places();
-        let around = (&machine, &git, Some(&server));
+        let store: &dyn Store = &server;
+        let around = (&machine, &git, Some(store));
         let end = job::run(&task, &way, around, &log, &Stop::default());
         let rows = log.lock().unwrap().report().rows;
         // Only services may go on until everything is removed.

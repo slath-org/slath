@@ -143,7 +143,7 @@ impl Mover<'_> {
         only_looks: bool,
     ) -> Result<Option<(Cache, String)>, Stopped> {
         let start = Instant::now();
-        let found = self.retry(|| Ok(self.server.find_cache(self.task, find)?))?;
+        let found = self.retry(|| Ok(self.store.find_cache(self.task, find)?))?;
         let Some(cache) = found else { return Ok(None) };
         if only_looks {
             let line = format!("There's a cache `{}`: {}", cache.key, size(cache.size));
@@ -151,7 +151,7 @@ impl Mover<'_> {
         }
         let archive = self.archive();
         self.receive(&archive, &cache.sha256, || {
-            self.server.cache(self.task, &cache.id)
+            self.store.cache(self.task, &cache.id)
         })?;
         let unpacked = self.order(&Order::UnpackCache {
             archive: archive.clone(),
@@ -184,7 +184,7 @@ impl Mover<'_> {
         };
         let known = format!("There's a cache `{}` already.", wish.key);
         // Another job may have been faster, and packing takes a while.
-        let found = self.retry(|| Ok(self.server.find_cache(self.task, &find)?))?;
+        let found = self.retry(|| Ok(self.store.find_cache(self.task, &find)?))?;
         if found.is_some_and(|cache| cache.key == wish.key) {
             return Ok(known);
         }
@@ -203,7 +203,7 @@ impl Mover<'_> {
             sha256: packed.sha256.clone(),
         };
         let saved = self.send(&packed, |content| {
-            self.server
+            self.store
                 .save_cache(self.task, &save, packed.size, content)
         });
         self.place.write(&archive, b"")?;

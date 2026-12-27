@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use slath_runner_lib::client::Server;
 use slath_runner_lib::git::Git;
 use slath_runner_lib::log::Log;
 use slath_runner_lib::place::Place;
 use slath_runner_lib::steps::{Machine, Stop, Work, lock};
+use slath_runner_lib::store::Store;
 use slath_runner_protocol::Task;
 use slath_runner_protocol::report::{End, StepState};
 
@@ -35,8 +35,8 @@ pub struct Job {
     pub image: Vec<(&'static str, &'static str)>,
     /// Where the repositories of its server are.
     pub server: String,
-    /// Where it keeps artifacts.
-    pub artifacts: Option<Server>,
+    /// Where it keeps artifacts and caches.
+    pub store: Option<Arc<dyn Store>>,
 }
 
 impl Job {
@@ -61,7 +61,7 @@ impl Job {
             files: Vec::new(),
             image: Vec::new(),
             server: "http://localhost".to_owned(),
-            artifacts: None,
+            store: None,
         }
     }
 
@@ -117,7 +117,7 @@ impl Job {
                 log: &log,
                 machine: &machine,
                 git: &git,
-                server: self.artifacts.as_ref(),
+                store: self.store.as_deref(),
                 helper: env!("CARGO_BIN_EXE_slath-runner").to_owned(),
                 services: vec![("db".to_owned(), vec![(5432, 5433)])],
                 root: root.path().to_str().unwrap().to_owned(),
