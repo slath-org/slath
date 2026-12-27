@@ -32,7 +32,7 @@ jobs: {build: {runs-on: linux, steps: [{run: make}]}}
 
 /// The first merge request, since issues have numbers of the same series and
 /// there is one.
-const MR: &str = "/merge-requests/2";
+pub(crate) const MR: &str = "/merge-requests/2";
 
 /// The runs after the first `known`, sorted, since the triggers of several
 /// events are worked on at the same time.

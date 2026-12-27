@@ -1100,7 +1100,8 @@ that opens, and
 When the target's branch protection requires a context, the merge box
 shows it, with the reporter and why a status didn't count:
 
-- only statuses on the merge request's head commit count;
+- only statuses on the merge request's head commit count, or in the
+  [merge queue](#merge-queue) those on the commit that it tests;
 - never the author's own statuses, or those of bots the author owns;
 - if the rule lists reporters for the context, only theirs;
 - `skipped` only if the rule accepts it for this check, and `neutral`

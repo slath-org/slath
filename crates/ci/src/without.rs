@@ -32,6 +32,12 @@ pub fn context(of_job: &str) -> String {
     format!("{}{end}", start.trim_end())
 }
 
+/// Whether a check says something about the change itself, so that it counts
+/// from the change's own commit, whichever one lands.
+pub fn is_about_change(context: &str) -> bool {
+    context.ends_with(SUFFIX)
+}
+
 /// How a job ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Seen {

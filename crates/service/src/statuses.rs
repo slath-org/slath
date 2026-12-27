@@ -565,15 +565,17 @@ impl Services {
         eff: &Effective,
         up_to_date: bool,
     ) -> Result<Vec<Requirement>> {
-        let checks = self.checks_with_policy(m, eff, up_to_date).await?;
+        let checks = self.checks_with_policy(m, None, eff, up_to_date).await?;
         Ok(checks.requirements)
     }
 
     /// The required checks' requirements, and what else there is to know
-    /// about them.
+    /// about them. `change` is the head of the change itself, if what lands
+    /// is another commit: a check about the change counts from there.
     pub(crate) async fn checks_with_policy(
         &self,
         m: &MergeRequest,
+        change: Option<&str>,
         eff: &Effective,
         up_to_date: bool,
     ) -> Result<Checks> {
@@ -590,9 +592,20 @@ impl Services {
         let mut policy: Option<bool> = None;
         let mut pushers: Option<Vec<String>> = None;
         let all = slath_db::statuses::for_commit(&self.pool, m.repo_id, head).await?;
+        let is_about_change = |c: &RequiredCheck| slath_ci::without::is_about_change(&c.context);
+        let of_change = match change {
+            Some(change) if eff.required_checks.iter().any(is_about_change) => {
+                Some(slath_db::statuses::for_commit(&self.pool, m.repo_id, change).await?)
+            }
+            _ => None,
+        };
+        let of_change = of_change.as_ref().unwrap_or(&all);
         for check in &eff.required_checks {
             let ctx = &check.context;
-            if !eff.statuses_on_head_ok && !up_to_date {
+            // Others may use such a name for anything.
+            let of_change = of_ci(of_change, ctx).filter(|_| is_about_change(check));
+            let of_change = of_change.filter(|_| check.is_for_slath());
+            if of_change.is_none() && !eff.statuses_on_head_ok && !up_to_date {
                 // Rebase and merge commits are new commits; they need their own.
                 out.push(Requirement {
                     key: "statuses",
@@ -608,7 +621,7 @@ impl Services {
             let mut counted_by_policy = false;
             // Every ignored report is the author's own (or their bots').
             let mut only_own = true;
-            for s in candidates(&all, check) {
+            for s in of_change.map_or_else(|| candidates(&all, check), |s| vec![s]) {
                 let why = self.not_counting(m, check, s).await?;
                 if why == Some(OWN_BOTS)
                     && self

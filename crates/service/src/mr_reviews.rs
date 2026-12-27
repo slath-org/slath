@@ -1317,8 +1317,9 @@ impl Services {
         let mut eff = applied.eff;
         self.scope_checks(&a.repo, (m, &lands, upto), &mut eff)
             .await?;
-        lands.head_oid = Some(commit.to_owned());
-        self.checks_with_policy(&lands, &eff, true).await
+        let change = lands.head_oid.replace(commit.to_owned());
+        self.checks_with_policy(&lands, change.as_deref(), &eff, true)
+            .await
     }
 
     /// The requirements for landing `prefix` (the bottom changes of the
@@ -1535,7 +1536,7 @@ impl Services {
         }
         // The queue tests the commit that lands by itself.
         let checks = self
-            .checks_with_policy(lands, &eff, up_to_date || has_queue)
+            .checks_with_policy(lands, None, &eff, up_to_date || has_queue)
             .await?;
         if checks.by_policy {
             by_policy.push("statuses");

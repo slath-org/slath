@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use slath_tests::server::GitClient;
 
-use crate::ci_mr_runs::{open, open_from_fork};
+use crate::ci_mr_runs::{MR, open, open_from_fork};
 use crate::ci_reports::report;
 use crate::ci_runs::{clone, commit, settled};
 use crate::ci_tasks::{name, next, register};
@@ -373,4 +373,63 @@ fn conf_ci_14_code_from_outside_runs_once_it_is_approved() {
     }
     // The approval was for the same code.
     assert_eq!(runs(), "1 cancelled f, 2 success t, 3 running t");
+}
+
+#[test]
+fn conf_ci_14_a_branch_can_require_the_answer_and_the_queue_takes_it_from_the_head() {
+    let workflow = WORKFLOW.replace("{pull_request: }", "[pull_request, merge_group]");
+    let r = Repo::new(&workflow);
+    let rule = json!({"pattern": "main", "required_status_contexts": [CHECK],
+        "status_skipped_ok": [CHECK], "required_approvals": 0, "merge_queue_minutes": 60});
+    let made = r.w.api(&r.w.alice, "POST", "/protections", Some(rule));
+    assert!(made.status < 300, "{}", made.body);
+    r.push(&[("src/code", "right"), ("tests/new", "new")]);
+    r.open();
+    let is = |state: &str, words: &str| {
+        let path = format!("{MR}/mergeability");
+        let box_ = r.w.api(&r.w.alice, "GET", &path, None).json();
+        let mut all = box_["requirements"].as_array().unwrap().iter();
+        let found = all.find(|one| one["reason"].as_str().unwrap().starts_with(CHECK));
+        let found = found.unwrap_or_else(|| panic!("{box_}"));
+        assert_eq!(found["state"], state, "{found}");
+        let reason = found["reason"].as_str().unwrap();
+        assert!(reason.contains(words), "{reason}");
+    };
+    let add = || {
+        let head = r.w.api(&r.w.alice, "GET", MR, None).json()["head_oid"].clone();
+        let body = json!({"strategy": "merge-commit", "expected_head_oid": head});
+        let path = format!("{MR}/queue");
+        let status = r.w.api(&r.w.alice, "POST", &path, Some(body)).status;
+        settled(&r.w.s);
+        status
+    };
+    // Nothing is known yet, and then the answer is no.
+    is("pending", "no status yet");
+    r.with_change(How::Passes);
+    is("pending", "pending");
+    r.work("build", How::Passes);
+    r.work("unit", How::Passes);
+    is("unmet", "failure");
+    assert!(add() >= 400);
+
+    // Without tests there's nothing to show, which the rule allows.
+    let main = r.git.ok(&r.dir, &["rev-parse", "origin/main"]);
+    r.git.ok(&r.dir, &["reset", "-q", "--hard", main.trim()]);
+    r.push(&[("src/code", "right")]);
+    r.with_change(How::Passes);
+    is("met", "skipped");
+
+    // The commit that the queue tests has no such answer of its own. That of
+    // the merge request's head counts, so it lands.
+    r.push(&[("tests/new", "newer")]);
+    r.with_change(How::Passes);
+    r.work("build", How::Passes);
+    r.work("unit", How::Fails);
+    is("met", "success");
+    assert_eq!(add(), 200);
+    r.git.ok(&r.dir, &["fetch", "-q", "origin", "main"]);
+    let parents = ["rev-list", "--parents", "-n1", "FETCH_HEAD"];
+    let parents = r.git.ok(&r.dir, &parents);
+    let expected = r.git.ok(&r.dir, &["rev-parse", "HEAD"]);
+    assert_eq!(parents.split_whitespace().nth(2), Some(expected.trim()));
 }
