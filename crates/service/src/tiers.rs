@@ -52,6 +52,9 @@ pub(crate) struct Applied {
     /// Approvals each change needs, by change ID (`None`: the revision as
     /// a whole); changes not listed need the protection's.
     pub needed: HashMap<Option<uuid::Uuid>, usize>,
+    /// The approvals of a full review, which are the protection's own, if a
+    /// tier asks for fewer.
+    pub below_full: Option<usize>,
     /// Whether each change needs its owners' approvals, by change ID;
     /// changes not listed follow the protection.
     pub owners: HashMap<Option<uuid::Uuid>, bool>,
@@ -372,6 +375,7 @@ impl Services {
             outcome: None,
             eff: eff.clone(),
             needed: HashMap::new(),
+            below_full: None,
             owners: HashMap::new(),
             accountable: HashMap::new(),
             person_made: Vec::new(),
@@ -471,6 +475,9 @@ impl Services {
                 needed
             };
             applied.needed.insert(id, needed);
+            if needed < required {
+                applied.below_full = Some(required);
+            }
             // Tiers above standard keep the protection's owners; those
             // below need them only when they say so.
             let owners = if tier.is_standard() || above {

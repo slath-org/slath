@@ -119,12 +119,15 @@ pub(crate) fn owner_overrides(mb: &crate::mr_reviews::Mergeability) -> serde_jso
 /// Records the review a merge had in its transaction: the ledger entry
 /// `review` with the tier (`null` without tiers) and the kind of review
 /// (`independent`, `accountable`, or `none`), and the same in the merged
-/// event's `detail`.
+/// event's `detail`. What had less than the full review stays on a list
+/// until a person has looked at it; `moved` is what the target pointed to
+/// before and after.
 pub(crate) async fn record_review(
     tx: &mut sqlx::PgConnection,
     m: &MergeRequest,
-    actor: Option<slath_core::ids::UserId>,
+    actor: slath_core::ids::UserId,
     mb: &crate::mr_reviews::Mergeability,
+    (before, after): (&ObjectId, &ObjectId),
     detail: &mut serde_json::Value,
 ) -> Result<()> {
     let tier = mb.tier.as_ref().map(|t| t.name.clone());
@@ -142,13 +145,30 @@ pub(crate) async fn record_review(
                 "tiers": mb.tier,
                 "owners_override": overrides,
             }),
-            actor,
+            actor: Some(actor),
             ..Default::default()
         },
     )
     .await?;
     detail["tier"] = serde_json::json!(tier);
     detail["review"] = serde_json::json!(mb.review);
+    if mb.to_review_later.is_empty() {
+        return Ok(());
+    }
+    let landing = slath_db::mr_landings::NewLanding {
+        repo: m.repo_id,
+        mr: m.id,
+        revision: m.revisions,
+        target_branch: &m.target_branch,
+        before: before.as_str(),
+        after: after.as_str(),
+        tier: tier.as_deref(),
+        review: mb.review,
+        reasons: &mb.to_review_later,
+        landed_by: actor,
+        accountable: mb.accountable.id(),
+    };
+    slath_db::mr_landings::insert(&mut *tx, &landing).await?;
     Ok(())
 }
 
@@ -489,7 +509,7 @@ impl Services {
             &mb.by_policy,
         );
         record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
-        record_review(&mut tx, &m, Some(user), &mb, &mut detail).await?;
+        record_review(&mut tx, &m, user, &mb, (&old, &result), &mut detail).await?;
         if let Some(built) = built {
             built.landed(&mut tx, m.id, &mut detail).await?;
         }

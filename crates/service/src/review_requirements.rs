@@ -191,9 +191,9 @@ pub(crate) struct ReviewRequirements {
     pub by_policy: bool,
     /// Fewer people may approve than are needed.
     pub stuck: Option<crate::one_maintainer::Stuck>,
-    /// Every change has a counting approval of someone other than the
-    /// author and the accountable person.
-    pub every_change_approved: bool,
+    /// How many counting approvals the change with the fewest has: of
+    /// others than the author and the accountable person.
+    pub fewest_approvals: usize,
 }
 
 /// Each standing among the people whose verdicts count, by name. The
@@ -339,8 +339,7 @@ impl Services {
         let ok = |u: &UserId| eligible.get(u).copied().unwrap_or(false) && Some(*u) != accountable;
         let name = |u: &UserId| names.get(u).cloned().unwrap_or_default();
         let judged = judge(&all, &labels, &eligible, &names, accountable, needed);
-        let every_change_approved =
-            !judged.is_empty() && judged.iter().all(|j| !j.approvers.is_empty());
+        let fewest_approvals = judged.iter().map(|j| j.approvers.len()).min();
         // Each counting approval once, for coverage.
         let mut seen = HashSet::new();
         let approvals: Vec<(&Review, String)> = all
@@ -432,7 +431,7 @@ impl Services {
         Ok(ReviewRequirements {
             stuck,
             approvals,
-            every_change_approved,
+            fewest_approvals: fewest_approvals.unwrap_or(0),
             changes_requested: blockers_requirement(&judged),
             maintainers,
             people,

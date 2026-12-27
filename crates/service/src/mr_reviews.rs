@@ -142,6 +142,12 @@ pub struct Mergeability {
     /// The kind of review it would land with: `independent`,
     /// `accountable`, or `none`.
     pub review: &'static str,
+    /// Why somebody should still look at it once it has landed: `tier` (it
+    /// has fewer approvals than the branch asks for without its review
+    /// tier), `accountable` (only
+    /// the accountable person reviewed it), and `one_maintainer` (the
+    /// policy met a requirement).
+    pub to_review_later: Vec<&'static str>,
     /// The owners of the areas it touches; `None` where no change needs
     /// them.
     pub owners: Option<crate::owners::Owners>,
@@ -1594,13 +1600,21 @@ impl Services {
         } else {
             met("identity", "Every commit belongs to one change.")
         });
-        let review_kind = if review.every_change_approved && !review.by_policy {
+        let is_independent = review.fewest_approvals > 0 && !review.by_policy;
+        let review_kind = if is_independent {
             "independent"
         } else if review.by_policy || by_accountable {
             "accountable"
         } else {
             "none"
         };
+        let is_below = |full| review.fewest_approvals < full;
+        let to_review_later = [
+            ("tier", applied.below_full.is_some_and(is_below)),
+            ("accountable", by_accountable && !is_independent),
+            ("one_maintainer", !by_policy.is_empty()),
+        ];
+        let to_review_later = to_review_later.into_iter().filter(|(_, applies)| *applies);
         let waiting_on = self.waiting_on(m, &reqs).await?;
         Ok(Mergeability {
             waiting_on,
@@ -1615,6 +1629,7 @@ impl Services {
             accountable,
             tier: applied.outcome,
             review: review_kind,
+            to_review_later: to_review_later.map(|(why, _)| why).collect(),
             owners,
         })
     }
