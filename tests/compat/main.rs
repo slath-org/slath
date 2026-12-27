@@ -52,6 +52,7 @@ mod ci_tasks;
 mod ci_tokens;
 mod ci_values;
 mod ci_vouching;
+mod ci_without_change;
 mod code_browser;
 mod conditional_checks;
 mod content_trust;

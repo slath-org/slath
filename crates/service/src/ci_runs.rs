@@ -13,9 +13,11 @@ use slath_ci::own::{own, slath};
 use slath_ci::progress::{Next, Passed, Progress, Skipped, TIMEOUT_MINUTES};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
+use slath_ci::without;
 use slath_core::authz::RepoState;
 use slath_core::ids::{RepoId, RunId, UserId};
 use slath_db::ci_runs::{self as db, NewFileJob, NewJob, NewRun, Open, Run, RunnerJob};
+use slath_db::ci_without::with_change;
 use slath_db::jobs::LeasedJob;
 use slath_db::repos::Repo;
 use slath_db::statuses::{CiStatus, StatusRun};
@@ -27,7 +29,7 @@ use slath_git::refs::{MR_BRANCH_PREFIX, ci_run_pin, update_cas};
 use slath_git::{ObjectId, ObjectReader};
 use slath_workflow::event::{Event, Files};
 use slath_workflow::expr::{Object, Value};
-use slath_workflow::job::MAX_JOBS;
+use slath_workflow::job::{Job, MAX_JOBS};
 use slath_workflow::plan::{Finished, Outcome, RunState};
 use slath_workflow::{Workflow, yaml};
 use time::OffsetDateTime;
@@ -36,6 +38,7 @@ use uuid::Uuid;
 use crate::Services;
 use crate::ci_job_groups::look_later;
 use crate::ci_trust::Standing;
+use crate::ci_without::{ChangedTests, has_to_fail, look_without_change};
 use crate::error::{Result, ServiceError};
 use crate::statuses::can_pass;
 
@@ -106,6 +109,9 @@ impl Services {
         }
         if job.payload.get("schedules").is_some() {
             return self.run_schedule_trigger(job).await;
+        }
+        if job.payload.get("without_change_of").is_some() {
+            return self.run_without_trigger(job).await;
         }
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
@@ -227,7 +233,7 @@ impl Services {
             is_by_known_author: false,
             github,
             inputs: Object::default(),
-            changed_tests: Vec::new(),
+            changed_tests: None,
         };
         self.start_all(&trigger, started).await
     }
@@ -284,7 +290,8 @@ impl Services {
         let mut contexts: BTreeMap<String, Value> = BTreeMap::new();
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
-        let own = own(false, &trigger.changed_tests);
+        let tests = trigger.changed_tests.as_ref();
+        let own = own(false, tests.map_or(&[], |tests| tests.names.as_slice()));
         contexts.insert("slath".to_owned(), own.into());
         let (repo, is_external) = (trigger.repo.id, trigger.is_external());
         let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
@@ -393,7 +400,7 @@ impl Services {
             isolated_for,
             withheld_secrets: &withheld,
             contexts: &stored,
-            changed_tests: None,
+            changed_tests: trigger.changed_tests.as_ref().map(|tests| tests.count),
             state,
             error: start.workflow.as_ref().err().map(String::as_str),
         };
@@ -435,7 +442,7 @@ impl Services {
     }
 
     /// Starts a run that may run, as soon as its group has room.
-    async fn enter(
+    pub(crate) async fn enter(
         &self,
         tx: &mut sqlx::PgConnection,
         run: &Run,
@@ -459,6 +466,11 @@ impl Services {
     ) -> Result<Arrived> {
         let state = state_of(run)?;
         let group = match self.render_in_place(|| workflow.group(&state)).await? {
+            // The one with the change may still run, and mustn't be stopped.
+            Ok(Some(mut group)) if run.without_change_of.is_some() => {
+                group.name.push_str(" without the change");
+                group
+            }
             Ok(Some(group)) => group,
             Ok(None) => {
                 db::start(tx, run.id).await?;
@@ -479,9 +491,12 @@ impl Services {
         let arrival = arrive(&others, group.cancel_in_progress);
         for replaced in arrival.replaced {
             db::finish(tx, replaced, "cancelled", Some(SUPERSEDED)).await?;
+            let with_change = with_change(&mut *tx, replaced).await?;
+            tell_with_change(tx, with_change).await?;
         }
         if arrival.place == Place::Superseded {
             db::finish(tx, run.id, "cancelled", Some(SUPERSEDED)).await?;
+            tell_with_change(tx, run.without_change_of).await?;
         }
         db::join_group(&mut *tx, run.id, &group.name).await?;
         for stopped in arrival.stopped {
@@ -518,9 +533,14 @@ impl Services {
     /// has no further effect.
     async fn continue_run(&self, id: RunId) -> Result<()> {
         let Some(open) = db::open(&self.pool, id).await? else {
-            return Ok(());
+            return self.follow_without_change(id).await;
         };
-        let workflow = self.workflow_of(&open).await?;
+        let mut workflow = self.workflow_of(&open).await?;
+        if let (true, Ok(workflow)) = (open.is_without_change, &mut workflow) {
+            let has = db::file_jobs(&self.pool, id).await?;
+            let is_of_run = |job: &Job| has.iter().any(|of_run| of_run.key == job.id);
+            workflow.jobs.retain(is_of_run);
+        }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if let Some(group) = &open.concurrency_group {
             db::lock_group(&mut tx, open.repo_id, group).await?;
@@ -551,6 +571,9 @@ impl Services {
         };
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
+        if run.without_change_of.is_some() {
+            return Ok(());
+        }
         self.announce(run.repo_id, (Some(run.number), &run.commit_oid), &reported)
             .await
     }
@@ -574,7 +597,7 @@ impl Services {
     }
 
     /// Tells those who wait for statuses about new ones of a run.
-    async fn announce(
+    pub(crate) async fn announce(
         &self,
         repo: RepoId,
         (number, commit): (Option<i32>, &str),
@@ -623,7 +646,10 @@ impl Services {
     }
 
     /// The workflow of a run, or what's wrong with its file.
-    async fn workflow_of(&self, run: &Open) -> Result<std::result::Result<Workflow, String>> {
+    pub(crate) async fn workflow_of(
+        &self,
+        run: &Open,
+    ) -> Result<std::result::Result<Workflow, String>> {
         let internal = |e: slath_git::GitError| ServiceError::internal(e);
         let mut reader = ObjectReader::open(&self.runner, &self.repo_path(run.repo_id))
             .await
@@ -706,15 +732,23 @@ impl Services {
         let decided = self.render_in_place(decide).await?;
         let mut statuses = Vec::new();
         for (key, next) in decided {
+            let is_proof = run.changed_tests.is_some() && has_to_fail(workflow, &key);
             match &next {
-                Next::Fail { context, why } => statuses.push(problem(context.clone(), why)),
+                Next::Fail { context, why } => {
+                    statuses.push(problem(context.clone(), why));
+                    if is_proof {
+                        statuses.push(problem(without::context(context), why));
+                    }
+                }
                 Next::Skip { contexts, why } => {
                     let why = match why {
                         Skipped::Condition => NOT_MEANT,
                         Skipped::Before => AFTER_SKIPPED,
                         Skipped::Failure => AFTER_FAILURE,
                     };
-                    let contexts = contexts.iter().cloned();
+                    let proofs = contexts.iter().filter(|_| is_proof);
+                    let proofs = proofs.map(|c| without::context(c));
+                    let contexts = contexts.iter().cloned().chain(proofs);
                     statuses.extend(contexts.map(|c| skipped_status(c, why)));
                 }
                 Next::Queue { .. } | Next::Cancel => {}
@@ -738,6 +772,7 @@ impl Services {
             end(tx, run, run_state(outcome), None).await?;
         }
         statuses.extend(slath_db::statuses::report_ci(tx, run.id).await?);
+        statuses.extend(look_without_change(tx, run, workflow).await?);
         Ok(statuses)
     }
 }
@@ -868,7 +903,18 @@ pub(crate) async fn end(
     {
         continue_later(tx, next).await?;
     }
-    Ok(())
+    tell_with_change(tx, run.without_change_of).await
+}
+
+/// Has the run with the change say what the one without it has shown.
+pub(crate) async fn tell_with_change(
+    tx: &mut sqlx::PgConnection,
+    run: Option<RunId>,
+) -> Result<()> {
+    match run {
+        Some(run) => continue_later(tx, run).await,
+        None => Ok(()),
+    }
 }
 
 pub(crate) async fn continue_later(tx: &mut sqlx::PgConnection, run: RunId) -> Result<()> {
@@ -899,7 +945,7 @@ pub(crate) struct Trigger<'a> {
     pub inputs: Object,
     /// The test files that the merge request adds or changes, if a workflow
     /// asks for them.
-    pub changed_tests: Vec<String>,
+    pub changed_tests: Option<ChangedTests>,
 }
 
 impl Trigger<'_> {

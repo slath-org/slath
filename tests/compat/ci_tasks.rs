@@ -192,8 +192,10 @@ jobs:
     assert_eq!(github["run_number"], "1");
     // Only `slath` has what other systems don't know.
     let mut slath = contexts["slath"].clone();
-    let changed = slath.as_object_mut().unwrap().remove("changed_tests");
-    assert_eq!((changed, &slath), (Some(json!([])), github));
+    let own = slath.as_object_mut().unwrap();
+    let of_change = ["changed_tests", "without_change"].map(|key| own.remove(key));
+    assert_eq!(of_change, [Some(json!([])), Some(json!(false))]);
+    assert_eq!(&slath, github);
     assert_eq!(test["limits"]["seconds"], 420);
     assert_eq!(test["secrets"], json!({}));
     let env = &test["job"]["steps"][0]["env"][0];

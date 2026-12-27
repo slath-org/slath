@@ -95,6 +95,72 @@ If a test failed by chance or a secret was wrong, you need no new commit:
 - A run has at most 20 attempts
   ([`ci_attempts_per_run`](server.md#settings)).
 
+## Show that the tests need the change
+
+A new test that passes may pass without the change, too, and then it shows
+nothing. With one more line in a job, Slath finds out:
+
+```yaml
+name: Tests
+on: [pull_request]
+jobs:
+  unit:
+    runs-on: linux
+    fails-without-change: true
+    steps:
+      - uses: actions/checkout@v6
+      - run: pytest
+```
+
+Once the job has passed, it runs a second time: on the code before the merge
+request, with only its tests on top.
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
+flowchart LR
+    accTitle: How a job shows that the tests need the change
+    accDescr: The job runs on the new code with the new tests and has to pass. Then it runs on the old code with the new tests and has to fail. Together they make a check on the merge request.
+    classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
+    classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
+
+    With("New code,<br/>new tests"):::client
+    Without("Old code,<br/>new tests"):::client
+    Check("ci/Tests/unit<br/>without the change"):::server
+
+    With -->|have to pass| Check
+    Without -->|have to fail| Check
+
+    linkStyle default stroke:#6F8F7F,stroke-width:1.5px
+```
+
+The merge request gets a check of its own for the answer:
+
+| The check | What Slath saw |
+| --- | --- |
+| Succeeded | The tests fail without the change and pass with it |
+| Failed | They pass without the change, too, or they fail with it |
+| Skipped | The merge request adds and changes no tests |
+| Error | The second run ended without an answer, as when it was cancelled |
+
+- **To require it,** add `ci/Tests/unit without the change or skipped` to
+  the required checks of the branch.
+- **"They fail" is all that Slath saw.** A test that doesn't compile without
+  the change fails as well, and so does every test if the code was broken
+  before.
+- **To run only the tests that changed,** give their names to your script.
+  If there are none, `pytest` runs all:
+
+  ```yaml
+      - run: pytest -- $TESTS
+        env:
+          TESTS: ${{ join(slath.changed_tests, ' ') }}
+  ```
+
+- **Tests** are the files of the [path class](../user/merge-requests.md#path-classes)
+  `tests`, or else those that look like tests.
+- It's for workflows in `.slath/workflows/`. GitHub refuses files with this
+  key.
+
 ## If it doesn't start
 
 - **Waiting for approval:** nobody with write access has vouched for the

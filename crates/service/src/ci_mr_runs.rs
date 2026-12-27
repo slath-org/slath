@@ -131,11 +131,11 @@ impl Services {
             None
         };
         let changed_tests = if asks_for_tests(&files) {
-            self.changed_tests(&repo, revision).await?
+            let files = self.changed_tests(&repo, revision).await?;
+            files.map(|files| self.names_of_tests(&files))
         } else {
             None
         };
-        let changed_tests = self.names_of_tests(&changed_tests.unwrap_or_default());
         let standing = match m.source_repo_id {
             Some(source) => {
                 let source = (source, m.source_ref.as_slice());

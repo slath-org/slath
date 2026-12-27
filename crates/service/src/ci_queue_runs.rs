@@ -140,7 +140,7 @@ impl Services {
             is_by_known_author: false,
             github,
             inputs: Object::default(),
-            changed_tests: Vec::new(),
+            changed_tests: None,
         };
         self.start_all(&trigger, started).await
     }

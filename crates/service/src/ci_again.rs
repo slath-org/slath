@@ -12,7 +12,7 @@ use slath_db::ci_runs::{self as db, JobInfo};
 
 use crate::Services;
 use crate::ci_run_access::RunDetails;
-use crate::ci_runs::continue_later;
+use crate::ci_runs::{continue_later, tell_with_change};
 use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
 
@@ -186,6 +186,7 @@ impl Services {
         if may_run {
             continue_later(&mut tx, run.id).await?;
         }
+        tell_with_change(&mut tx, run.without_change_of).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         self.ci_news.spread();
         let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
