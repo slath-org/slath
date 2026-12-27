@@ -58,7 +58,7 @@ fn concrete(template: &str, missing: bool, head: &str) -> String {
             "{org}" => if missing { "noorg" } else { "acme" }.to_owned(),
             "{name}" | "{user}" => "alice".to_owned(),
             "{team}" => "devs".to_owned(),
-            "{n}" | "{number}" => "1".to_owned(),
+            "{n}" | "{number}" | "{landing}" => "1".to_owned(),
             "{position}" | "{pos}" => "0".to_owned(),
             "{version}" => "1".to_owned(),
             "{step}" => "take".to_owned(),

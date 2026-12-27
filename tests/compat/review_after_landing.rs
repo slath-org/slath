@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use slath_tests::server::{DEMO, GitClient, TestServer};
+use slath_tests::http::{Resp, create_token, submit};
+use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::facts::write;
 use crate::fork_merge_requests::{api, token};
@@ -103,6 +104,11 @@ impl Demo {
         assert_eq!(r.status, 200, "{}", r.body);
     }
 
+    fn review(&self, token: &str, path: &str, landing: i32) -> Resp {
+        let path = format!("{path}/landings/{landing}/review");
+        api(&self.s, token, "POST", &path, None)
+    }
+
     fn landings(&self, query: &str) -> Vec<Value> {
         let list = self.get(&self.alice, &format!("{LANDINGS}{query}"));
         list["items"].as_array().unwrap().clone()
@@ -165,4 +171,73 @@ fn conf_review_23_each_part_of_a_stack_is_listed() {
         .collect();
     assert_eq!(of, [(Some(1), Some(1)), (Some(2), Some(2))]);
     assert_eq!(listed[0]["after_oid"], listed[1]["before_oid"]);
+}
+
+#[test]
+fn conf_review_23_another_person_reviews_what_landed() {
+    let d = Demo::start();
+    let files: [(&str, &[u8]); 2] = [("docs/one.md", b"One\n"), ("docs/two.md", b"Two\n")];
+    let path = d.open("docs", &files);
+    d.merge(&path, None);
+
+    // Not the author, who is accountable for it too, no bot, and nobody who
+    // couldn't have approved it.
+    assert_eq!(d.review(&d.alice, &path, 1).status, 403);
+    let (ok, out, err) = d.s.slath(
+        &[
+            "admin",
+            "create-bot",
+            "--owner",
+            "bob",
+            "--name",
+            "agent",
+            "--token-scopes",
+            "repo:write,mrs:write",
+            "--repo",
+            "alice/demo",
+            "--output",
+            "json",
+        ],
+        None,
+    );
+    assert!(ok, "{out}{err}");
+    let role = Some(json!({"role": "write"}));
+    let r = api(
+        &d.s,
+        &d.alice,
+        "PUT",
+        "/alice/demo/collaborators/agent",
+        role,
+    );
+    assert!(r.status < 300, "{}", r.body);
+    let bot: Value = serde_json::from_str(&out).unwrap();
+    let r = d.review(bot["token"].as_str().unwrap(), &path, 1);
+    assert_eq!(r.status, 403, "{}", r.body);
+    d.s.create_user("mallory", PASSWORD, false);
+    let mut mallory = d.s.login("mallory", PASSWORD);
+    let mallory = create_token(&mut mallory, "mallory", &["repo:read", "mrs:write"]);
+    let seen = api(&d.s, &mallory, "GET", &path, None).status;
+    let expected = if seen == 200 { 403 } else { 404 };
+    assert_eq!(d.review(&mallory, &path, 1).status, expected);
+    assert_eq!(api(&d.s, &mallory, "GET", LANDINGS, None).status, seen);
+    assert_eq!(d.review(&d.bob, &path, 2).status, 404);
+    assert_eq!(d.landings("?reviewed=true").len(), 0);
+
+    // bob has viewed one of the two files.
+    let mut bob = d.s.login("bob", PASSWORD);
+    let page = format!("{path}/files");
+    let form = [("path", "docs/one.md"), ("viewed", "true"), ("back", &page)];
+    let r = submit(&mut bob, &page, &format!("{path}/viewed"), &form);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let r = d.review(&d.bob, &path, 1);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let done = r.json();
+    assert_eq!(done["reviewed_by"], "bob");
+    assert_eq!(done["files_total"], 2);
+    assert_eq!(done["files_viewed"], 1);
+    assert!(done["reviewed_at"].is_string());
+    assert_eq!(d.landings("?reviewed=false").len(), 0);
+    assert_eq!(d.landings("?reviewed=true"), [done]);
+    // Once is enough.
+    assert_eq!(d.review(&d.bob, &path, 1).status, 409);
 }

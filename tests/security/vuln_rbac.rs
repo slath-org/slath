@@ -149,7 +149,7 @@ fn concrete(template: &str, repo: &str, head: &str) -> String {
             "{repo}" => repo.to_owned(),
             "{user}" => "alice".to_owned(),
             "{team}" => "devs".to_owned(),
-            "{n}" | "{number}" => "1".to_owned(),
+            "{n}" | "{number}" | "{landing}" => "1".to_owned(),
             "{position}" | "{pos}" => "0".to_owned(),
             "{version}" => "1".to_owned(),
             "{step}" => "take".to_owned(),
@@ -803,6 +803,7 @@ fn conf_rbac_02_pat_scopes_property_test() {
                 .replace("{user}", "alice")
                 .replace("{team}", "devs")
                 .replace("{number}", "1")
+                .replace("{landing}", "1")
                 .replace("{n}", "1")
                 .replace("{position}", "0")
                 .replace("{version}", "1")

@@ -7,9 +7,13 @@
 use slath_core::authz::{Action, Subject};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_landings::{self as db, Landing};
+use slath_git::ObjectId;
 
 use crate::Services;
-use crate::error::Result;
+use crate::accountable::person;
+use crate::audit::Target;
+use crate::error::{Result, ServiceError};
+use crate::repos::RepoAccess;
 
 impl Services {
     /// What of `m` landed with less than the full review.
@@ -43,5 +47,72 @@ impl Services {
         let has_more = found.len() > limit;
         found.truncate(limit);
         Ok((found, has_more))
+    }
+
+    /// Whether `subject` can review a landing: like approving, it's for
+    /// people with write access, and not for those whose approval wouldn't
+    /// have counted.
+    #[must_use]
+    pub fn can_review_landing(
+        &self,
+        subject: &Subject,
+        (a, m): (&RepoAccess, &MergeRequest),
+        landing: &Landing,
+    ) -> bool {
+        person(subject).is_ok_and(|me| {
+            a.can(subject, Action::MrApprove)
+                && landing.accountable_id != Some(me)
+                && m.author_id != Some(me)
+        })
+    }
+
+    /// Records that `subject` has looked at what landed, and at how much of
+    /// it. It's no approval, and changes nothing about the merge.
+    pub async fn review_landing(
+        &self,
+        subject: &Subject,
+        (ns, repo, number): (&str, &str, i32),
+        landing: i32,
+    ) -> Result<Landing> {
+        let (a, m) = self.mr(subject, ns, repo, number).await?;
+        let me = person(subject)?;
+        let found = |all: Vec<Landing>| {
+            let mut all = all.into_iter();
+            all.find(|l| l.number == landing)
+                .ok_or(ServiceError::NotFound)
+        };
+        let of = found(self.landings(&m).await?)?;
+        if !self.can_review_landing(subject, (&a, &m), &of) {
+            return Err(ServiceError::Forbidden);
+        }
+        let parse = |oid: &str| ObjectId::parse(oid).map_err(ServiceError::internal);
+        let (before, after) = (parse(&of.before)?, parse(&of.after)?);
+        let seen = self.coverage_of(&m, me, Some(&before), &after).await?;
+        let viewed = i32::try_from(seen.seen.len()).unwrap_or(i32::MAX);
+        let coverage = (viewed.min(seen.files_total), seen.files_total);
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        if !db::mark_reviewed(&mut *tx, (m.id, landing), me, coverage).await? {
+            return Err(ServiceError::conflict(
+                "Someone has reviewed it already.".to_owned(),
+            ));
+        }
+        let what = serde_json::json!({
+            "landing": landing, "files_viewed": coverage.0, "files_total": coverage.1,
+        });
+        slath_db::issues::insert_event(
+            &mut *tx,
+            m.repo_id,
+            "merge_request",
+            *m.id.as_uuid(),
+            Some(me),
+            "reviewed_after_landing",
+            &what,
+        )
+        .await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let target = Target::new("merge_request", Some(*m.id.as_uuid()));
+        let target = target.in_repo(*a.repo.id.as_uuid());
+        self.audit(subject, "mr.review_landing", target, what).await;
+        found(self.landings(&m).await?)
     }
 }

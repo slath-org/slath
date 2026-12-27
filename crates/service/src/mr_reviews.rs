@@ -26,9 +26,9 @@ const COVERAGE_DIFF_BYTES: usize = 64 * 1024 * 1024;
 
 /// An approval's coverage as recorded: the files of the approved diff,
 /// those viewed, and (all, viewed) hunks when known.
-struct Snapshot {
-    files_total: i32,
-    seen: Vec<String>,
+pub(crate) struct Snapshot {
+    pub files_total: i32,
+    pub seen: Vec<String>,
     hunks: Option<(i32, i32)>,
 }
 
@@ -804,9 +804,20 @@ impl Services {
             }
             Some((_, parent, commit)) => (parent.clone(), commit.clone()),
         };
+        self.coverage_of(m, user, base.as_ref(), &head).await
+    }
+
+    /// The same for what lies between two commits.
+    pub(crate) async fn coverage_of(
+        &self,
+        m: &MergeRequest,
+        user: UserId,
+        base: Option<&ObjectId>,
+        head: &ObjectId,
+    ) -> Result<Snapshot> {
         let dir = self.repo_path(m.repo_id);
         let files: Vec<(String, String)> =
-            slath_git::browse::changed_files(&self.runner, &dir, base.as_ref(), &head)
+            slath_git::browse::changed_files(&self.runner, &dir, base, head)
                 .await
                 .map_err(ServiceError::internal)?
                 .into_iter()
@@ -824,8 +835,8 @@ impl Services {
         let (raw, cut) = slath_git::browse::diff(
             &self.runner,
             &dir,
-            base.as_ref(),
-            &head,
+            base,
+            head,
             slath_git::browse::DiffOptions::default(),
             COVERAGE_DIFF_BYTES,
         )

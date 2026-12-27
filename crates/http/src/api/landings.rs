@@ -3,15 +3,15 @@
 //! `/repos/{ns}/{repo}/landings`: what landed with less than the full
 //! review, until a person has looked at it.
 
-use axum::Router;
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::response::Response;
+use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::mr_landings::Landing;
 use utoipa::{IntoParams, ToSchema};
 
-use super::ApiSubject;
 use super::support::{PageParams, page_of};
+use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -109,10 +109,29 @@ pub async fn list_landings(
     Ok(page_of(&state, &uri, landings, offset, limit, more))
 }
 
+/// Records that you have looked at what landed. It's for people who can approve merge requests, but not for its author or whoever was accountable for it.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/review", tag = "merge requests", security(("token" = ["mrs:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path), ("landing" = i32, Path)),
+    responses((status = 200, body = MrLanding), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
+pub async fn review_landing(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number, landing)): Path<(String, String, i32, i32)>,
+) -> Result<Json<MrLanding>, AppError> {
+    let services = &state.services;
+    let reviewed = services.review_landing(&s, (&ns, &repo, number), landing);
+    Ok(Json(reviewed.await?.into()))
+}
+
 pub fn router() -> Router<AppState> {
-    Router::new().route_as(
-        "/api/v1/repos/{ns}/{repo}/landings",
-        Access::Resource,
-        axum::routing::get(list_landings),
-    )
+    Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/landings",
+            Access::Resource,
+            axum::routing::get(list_landings),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/landings/{landing}/review",
+            Access::Resource,
+            axum::routing::post(review_landing),
+        )
 }

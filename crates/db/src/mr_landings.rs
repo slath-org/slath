@@ -152,3 +152,25 @@ pub async fn list(
     });
     Ok(landing.collect())
 }
+
+/// Marks one as reviewed; `false` if it was already, or doesn't exist.
+pub async fn mark_reviewed(
+    exec: impl PgExecutor<'_>,
+    (mr, number): (MergeRequestId, i32),
+    by: UserId,
+    (viewed, total): (i32, i32),
+) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        "UPDATE mr_landings SET reviewed_at = now(), reviewed_by = $3, files_viewed = $4,
+             files_total = $5
+         WHERE mr_id = $1 AND number = $2 AND reviewed_at IS NULL",
+        mr.as_uuid(),
+        number,
+        by.as_uuid(),
+        viewed,
+        total
+    )
+    .execute(exec)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}

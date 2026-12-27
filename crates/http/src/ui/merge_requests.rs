@@ -1346,6 +1346,13 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             "deleted the source branch, which closed this".to_owned(),
         ),
         "source_restored" => ("git-branch", "restored the source branch".to_owned()),
+        "reviewed_after_landing" => {
+            let files = |key| e.data.get(key).and_then(serde_json::Value::as_i64);
+            let (viewed, total) = (files("files_viewed"), files("files_total"));
+            let (viewed, total) = (viewed.unwrap_or(0), total.unwrap_or(0));
+            let text = format!("reviewed this after it landed ({viewed} of {total} files viewed)");
+            ("eye", text)
+        }
         "auto_merge_set" => (
             "clock",
             format!(

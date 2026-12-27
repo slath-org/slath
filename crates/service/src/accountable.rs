@@ -63,7 +63,7 @@ impl Accountable {
 
 /// The subject's ID when it's an active person; bots and others can't be
 /// accountable.
-fn person(subject: &Subject) -> Result<UserId> {
+pub(crate) fn person(subject: &Subject) -> Result<UserId> {
     match subject {
         Subject::User {
             id,

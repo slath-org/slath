@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_landings SET reviewed_at = now(), reviewed_by = $3, files_viewed = $4,\n             files_total = $5\n         WHERE mr_id = $1 AND number = $2 AND reviewed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "993fe73b7ff6e9bbbe2bf728683ad83baa343090c1487bb938aca7bc1c8ec1b1"
+}
