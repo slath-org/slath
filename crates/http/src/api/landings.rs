@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `/repos/{ns}/{repo}/landings`: what landed with less than the full
-//! review, until a person has looked at it.
+//! `/repos/{ns}/{repo}/landings`: what landed, and which of it still waits
+//! for a person's review.
 
 use axum::extract::{OriginalUri, Path, Query, State};
 use axum::http::StatusCode;
@@ -18,8 +18,7 @@ use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 use crate::ui::Time;
 
-/// A merge request, or a part of its stack, that landed with less than the
-/// full review.
+/// A merge request, or a part of its stack, that has landed.
 #[derive(Serialize, ToSchema)]
 pub struct MrLanding {
     pub merge_request: i32,
@@ -30,10 +29,10 @@ pub struct MrLanding {
     /// What the target pointed to before and after.
     pub before_oid: String,
     pub after_oid: String,
-    /// Why it's here: `tier` (its review tier asks for fewer approvals than
-    /// the branch does), `accountable` (only the accountable person has
-    /// reviewed it), and `one_maintainer` (the one-maintainer policy met a
-    /// requirement).
+    /// Why it had less than the full review: `tier` (its review tier asks
+    /// for fewer approvals than the branch does), `accountable` (only the
+    /// accountable person has reviewed it), and `one_maintainer` (the
+    /// one-maintainer policy met a requirement). Empty if it had that.
     pub reasons: Vec<String>,
     /// Its review tier, if the branch has any.
     pub tier: Option<String>,
@@ -87,11 +86,12 @@ pub struct MrLandingPage {
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct LandingFilter {
-    /// Only those that a person has (`true`) or hasn't (`false`) reviewed.
+    /// `false`: only those that had less than the full review and still wait
+    /// for one. `true`: only those that a person has reviewed since.
     pub reviewed: Option<bool>,
 }
 
-/// What landed in a repository with less than the full review, the oldest first.
+/// What landed in a repository on branches with review tiers, or with less than the full review, the oldest first.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/landings", tag = "merge requests", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), LandingFilter, PageParams),
     responses((status = 200, body = MrLandingPage), (status = 404, body = super::Problem)))]
 pub async fn list_landings(

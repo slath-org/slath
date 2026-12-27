@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,\n             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,\n             l.files_total, l.files_viewed, bn.name::text AS landed_by,\n             an.name::text AS accountable, rn.name::text AS reviewed_by\n         FROM mr_landings l\n         JOIN merge_requests m ON m.id = l.mr_id\n         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'\n         LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))\n             AND ($3::bool IS NULL OR (l.reviewed_at IS NOT NULL) = $3)\n         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5",
+  "query": "SELECT m.number AS mr, l.number, l.revision_seq, l.target_branch, l.before_oid, l.after_oid,\n             l.tier, l.review, l.reasons, l.landed_at, l.accountable_id, l.reviewed_at,\n             l.files_total, l.files_viewed, bn.name::text AS landed_by,\n             an.name::text AS accountable, rn.name::text AS reviewed_by\n         FROM mr_landings l\n         JOIN merge_requests m ON m.id = l.mr_id\n         LEFT JOIN users b ON b.id = l.landed_by AND b.state <> 'deleted'\n         LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n         LEFT JOIN users a ON a.id = l.accountable_id AND a.state <> 'deleted'\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'\n         LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n         WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))\n             AND ($3::bool IS NULL\n                 OR ((l.reviewed_at IS NOT NULL) = $3 AND cardinality(l.reasons) > 0\n                     AND ($3 OR l.outcome IS DISTINCT FROM 'reverted')))\n         ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -205,5 +205,5 @@
       null
     ]
   },
-  "hash": "11c453b9139c0137a8a0c3a361116c8868608b3cb070ec475d8c832d8634e427"
+  "hash": "8a6b344d5f7a40638b25a3c243ded76aa1c6bb8eedd9dd10ce4e435d6fe30f8e"
 }

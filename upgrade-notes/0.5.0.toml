@@ -4,7 +4,7 @@
 # Upgrade notes for 0.5.0.
 
 version = "0.5.0"
-schema_version = 234
+schema_version = 235
 min_upgrade_from = "0.3.0"
 
 [[action]]

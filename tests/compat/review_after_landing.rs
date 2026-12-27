@@ -127,7 +127,7 @@ fn conf_review_23_what_landed_with_less_than_the_full_review_is_listed() {
     let read = d.open("read", &[("docs/read.md", b"Read\n")]);
     d.approve(&read);
     d.merge(&read, None);
-    assert_eq!(d.landings(""), Vec::<Value>::new());
+    assert_eq!(d.landings("?reviewed=false"), Vec::<Value>::new());
 
     // What nobody but its author has read hadn't.
     let docs = d.open("docs", &[("docs/guide.md", b"How to\n")]);
@@ -336,6 +336,12 @@ fn conf_review_23_the_pages_lead_to_what_is_left_to_review() {
     assert!(shown.contains(done), "{shown}");
     let shown = bob.get(&view).body;
     let nothing = "Nothing that landed waits for a review.";
+    assert!(shown.contains(nothing), "{shown}");
+    // What had its full review doesn't wait either, though it's recorded.
+    let path = d.open("code", &[("src/lib.rs", b"// Code\n")]);
+    d.approve(&path);
+    d.merge(&path, None);
+    let shown = bob.get(&view).body;
     assert!(shown.contains(nothing), "{shown}");
 }
 

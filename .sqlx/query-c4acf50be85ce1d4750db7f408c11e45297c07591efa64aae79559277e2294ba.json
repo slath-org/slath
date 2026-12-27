@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(DISTINCT mr_id) AS \"count!\" FROM mr_landings\n         WHERE repo_id = $1 AND reviewed_at IS NULL",
+  "query": "SELECT count(DISTINCT mr_id) AS \"count!\" FROM mr_landings\n         WHERE repo_id = $1 AND reviewed_at IS NULL AND cardinality(reasons) > 0\n             AND outcome IS DISTINCT FROM 'reverted'",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "9634f0a74072089d848a9ca5c9c927f7cd32f88d463952545af09683eb6d5375"
+  "hash": "c4acf50be85ce1d4750db7f408c11e45297c07591efa64aae79559277e2294ba"
 }

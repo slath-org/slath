@@ -344,7 +344,8 @@ pub async fn list(
              AND ($17::bool IS NULL OR slath_mr_ai_observed(m.id, $19) = $17)
              AND ($18::bool IS NULL OR slath_mr_ai_claimed(m.id) = $18)
              AND ($20::text IS NULL OR slath_mr_touches(m.id, $20))
-             AND (NOT $21 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
+             AND (NOT $21 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
+                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
            ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2
                          WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,
                     CASE WHEN $16 THEN r.headline END,
@@ -409,7 +410,8 @@ pub async fn outdated_readiness(
              AND ($13::bool IS NULL OR slath_mr_ai_observed(m.id, $15) = $13)
              AND ($14::bool IS NULL OR slath_mr_ai_claimed(m.id) = $14)
              AND ($16::text IS NULL OR slath_mr_touches(m.id, $16))
-             AND (NOT $17 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
+             AND (NOT $17 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
+                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
            ORDER BY m.number DESC
            LIMIT $12"#,
         repo.as_uuid(),
@@ -471,7 +473,8 @@ pub async fn readiness_groups(
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
              AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
-             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))
+             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
+                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
            GROUP BY r.tone, r.headline"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
@@ -528,7 +531,8 @@ pub async fn counts(
              AND ($12::bool IS NULL OR slath_mr_ai_observed(m.id, $14) = $12)
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
              AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
-             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL))"#,
+             AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
+                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),

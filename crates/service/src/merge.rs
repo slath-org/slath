@@ -120,8 +120,9 @@ pub(crate) fn owner_overrides(mb: &crate::mr_reviews::Mergeability) -> serde_jso
 /// `review` with the tier (`null` without tiers) and the kind of review
 /// (`independent`, `accountable`, or `none`), and the same in the merged
 /// event's `detail`. What had less than the full review stays on a list
-/// until a person has looked at it; `moved` is what the target pointed to
-/// before and after.
+/// until a person has looked at it, and with tiers, everything is kept to
+/// see what becomes of it. `before` and `after` are what the target pointed
+/// to.
 pub(crate) async fn record_review(
     tx: &mut sqlx::PgConnection,
     m: &MergeRequest,
@@ -152,7 +153,7 @@ pub(crate) async fn record_review(
     .await?;
     detail["tier"] = serde_json::json!(tier);
     detail["review"] = serde_json::json!(mb.review);
-    if mb.to_review_later.is_empty() {
+    if mb.to_review_later.is_empty() && tier.is_none() {
         return Ok(());
     }
     let landing = slath_db::mr_landings::NewLanding {

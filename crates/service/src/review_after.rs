@@ -18,7 +18,8 @@ use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
 
 impl Services {
-    /// What of `m` landed with less than the full review.
+    /// What of `m` has landed, if its branch has review tiers or it had less
+    /// than the full review.
     pub async fn landings(&self, m: &MergeRequest) -> Result<Vec<Landing>> {
         let of = db::Filter {
             repo: m.repo_id,
@@ -72,7 +73,7 @@ impl Services {
 
     /// Whether `subject` can review a landing: like approving, it's for
     /// people with write access, and not for those whose approval wouldn't
-    /// have counted.
+    /// have counted. What had the full review needs none.
     #[must_use]
     pub fn can_review_landing(
         &self,
@@ -81,7 +82,8 @@ impl Services {
         landing: &Landing,
     ) -> bool {
         person(subject).is_ok_and(|me| {
-            a.can(subject, Action::MrApprove)
+            !landing.reasons.is_empty()
+                && a.can(subject, Action::MrApprove)
                 && landing.accountable_id != Some(me)
                 && m.author_id != Some(me)
         })
@@ -98,7 +100,7 @@ impl Services {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         let me = person(subject)?;
         let found = |all: Vec<Landing>| {
-            let mut all = all.into_iter();
+            let mut all = all.into_iter().filter(|l| !l.reasons.is_empty());
             all.find(|l| l.number == landing)
                 .ok_or(ServiceError::NotFound)
         };
@@ -136,6 +138,7 @@ impl Services {
         self.audit(subject, "mr.review_landing", target, what).await;
         found(self.landings(&m).await?)
     }
+
     /// Reminds of at most `limit` landings that nobody has reviewed, each
     /// once: whoever was asked for a review and hasn't given one, and the
     /// accountable person, who can ask somebody. Where only one person has

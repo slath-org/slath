@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! What landed with less than the full review, until a person has looked at
-//! it.
+//! What landed: with less than the full review, until a person has looked at
+//! it, and the rest to compare them.
 
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use sqlx::PgExecutor;
@@ -22,7 +22,8 @@ pub struct NewLanding<'a> {
     pub tier: Option<&'a str>,
     /// `independent`, `accountable`, or `none`.
     pub review: &'a str,
-    /// Why it's listed: any of `tier`, `accountable`, and `one_maintainer`.
+    /// Why it's still to review: any of `tier`, `accountable`, and
+    /// `one_maintainer`. Empty if it had the full review.
     pub reasons: &'a [&'a str],
     pub landed_by: UserId,
     pub accountable: Option<UserId>,
@@ -88,7 +89,8 @@ pub struct Reviewed {
 }
 
 /// Which ones to list: those of a repository, or only of these merge
-/// requests, and only those that somebody has or hasn't reviewed.
+/// requests, and only those that somebody has reviewed since (`true`), or
+/// that still wait for it (`false`). What was reverted doesn't.
 #[derive(Debug, Clone, Copy)]
 pub struct Filter<'a> {
     pub repo: RepoId,
@@ -119,7 +121,9 @@ pub async fn list(
          LEFT JOIN users r ON r.id = l.reviewed_by AND r.state <> 'deleted'
          LEFT JOIN namespaces rn ON rn.id = r.namespace_id
          WHERE l.repo_id = $1 AND ($2::uuid[] IS NULL OR l.mr_id = ANY($2))
-             AND ($3::bool IS NULL OR (l.reviewed_at IS NOT NULL) = $3)
+             AND ($3::bool IS NULL
+                 OR ((l.reviewed_at IS NOT NULL) = $3 AND cardinality(l.reasons) > 0
+                     AND ($3 OR l.outcome IS DISTINCT FROM 'reverted')))
          ORDER BY l.landed_at, l.id OFFSET $4 LIMIT $5"#,
         which.repo.as_uuid(),
         mrs.as_deref(),
@@ -180,7 +184,8 @@ pub async fn mark_reviewed(
 pub async fn count_open(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<i64, DbError> {
     let count = sqlx::query_scalar!(
         r#"SELECT count(DISTINCT mr_id) AS "count!" FROM mr_landings
-         WHERE repo_id = $1 AND reviewed_at IS NULL"#,
+         WHERE repo_id = $1 AND reviewed_at IS NULL AND cardinality(reasons) > 0
+             AND outcome IS DISTINCT FROM 'reverted'"#,
         repo.as_uuid()
     )
     .fetch_one(exec)
@@ -201,7 +206,9 @@ pub async fn take_due(exec: impl PgExecutor<'_>, limit: i64) -> Result<Vec<Due>,
     let rows = sqlx::query!(
         "UPDATE mr_landings SET reminded_at = now() WHERE id IN (
              SELECT l.id FROM mr_landings l JOIN repositories r ON r.id = l.repo_id
-             WHERE l.reviewed_at IS NULL AND l.reminded_at IS NULL AND r.deleted_at IS NULL
+             WHERE l.reviewed_at IS NULL AND l.reminded_at IS NULL
+                 AND cardinality(l.reasons) > 0 AND l.outcome IS DISTINCT FROM 'reverted'
+                 AND r.deleted_at IS NULL
                  AND l.landed_at <= now() - make_interval(
                      days => r.review_reminder_days[cardinality(r.review_reminder_days)])
              ORDER BY l.landed_at LIMIT $1 FOR UPDATE OF l SKIP LOCKED)

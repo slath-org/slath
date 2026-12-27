@@ -8120,7 +8120,7 @@
         "tags": [
           "merge requests"
         ],
-        "summary": "What landed in a repository with less than the full review, the oldest first.",
+        "summary": "What landed in a repository on branches with review tiers, or with less than the full review, the oldest first.",
         "operationId": "list_landings",
         "parameters": [
           {
@@ -8142,7 +8142,7 @@
           {
             "name": "reviewed",
             "in": "query",
-            "description": "Only those that a person has (`true`) or hasn't (`false`) reviewed.",
+            "description": "`false`: only those that had less than the full review and still wait\nfor one. `true`: only those that a person has reviewed since.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -23792,7 +23792,7 @@
       },
       "MrLanding": {
         "type": "object",
-        "description": "A merge request, or a part of its stack, that landed with less than the\nfull review.",
+        "description": "A merge request, or a part of its stack, that has landed.",
         "required": [
           "merge_request",
           "number",
@@ -23858,7 +23858,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Why it's here: `tier` (its review tier asks for fewer approvals than\nthe branch does), `accountable` (only the accountable person has\nreviewed it), and `one_maintainer` (the one-maintainer policy met a\nrequirement)."
+            "description": "Why it had less than the full review: `tier` (its review tier asks\nfor fewer approvals than the branch does), `accountable` (only the\naccountable person has reviewed it), and `one_maintainer` (the\none-maintainer policy met a requirement). Empty if it had that."
           },
           "review": {
             "type": "string",

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_landings SET reminded_at = now() WHERE id IN (\n             SELECT l.id FROM mr_landings l JOIN repositories r ON r.id = l.repo_id\n             WHERE l.reviewed_at IS NULL AND l.reminded_at IS NULL\n                 AND cardinality(l.reasons) > 0 AND l.outcome IS DISTINCT FROM 'reverted'\n                 AND r.deleted_at IS NULL\n                 AND l.landed_at <= now() - make_interval(\n                     days => r.review_reminder_days[cardinality(r.review_reminder_days)])\n             ORDER BY l.landed_at LIMIT $1 FOR UPDATE OF l SKIP LOCKED)\n         RETURNING mr_id, accountable_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mr_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "accountable_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_landings",
+            "name": "accountable_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "11ff42d8052e6effd8bf5012363fe37f8ca3eb9f521c56792bde1c675ac0f754"
+}
