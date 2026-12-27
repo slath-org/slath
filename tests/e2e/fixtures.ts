@@ -57,11 +57,21 @@ async function checkAccessible(page: Page, include?: string): Promise<void> {
   // The page itself never scrolls sideways; wide content scrolls in its
   // own region (WCAG 1.4.10 reflow).
   if (!include) {
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow, "the page scrolls horizontally").toBeLessThanOrEqual(0);
+    expect(await sideways(page), "the page scrolls horizontally").toBeLessThanOrEqual(0);
   }
+}
+
+/** How many pixels of the page are beyond its right edge. */
+async function sideways(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+/** The page fits the narrowest screen it has to, 320 pixels wide (WCAG 1.4.10). */
+export async function expectFitsNarrow(page: Page): Promise<void> {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await sideways(page), "the page scrolls horizontally at 320 pixels").toBeLessThanOrEqual(0);
+  if (size) await page.setViewportSize(size);
 }
 
 /**

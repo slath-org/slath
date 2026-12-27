@@ -1447,6 +1447,8 @@ details.diagram-source {
 }
 .facts dd {
   margin: 0;
+  /* Such as a whole commit ID on a phone. */
+  overflow-wrap: anywhere;
 }
 
 /* Menus: a disclosure (<details class="menu">) whose summary is a button.
@@ -2101,6 +2103,8 @@ h1 > bdi code,
 }
 .filter-bar .field {
   margin: 0;
+  /* The input gives way to its button. */
+  min-inline-size: 0;
 }
 /* Who may do something, by role: filled steps for the roles that may,
    dashed ones for those that may not, so the difference survives

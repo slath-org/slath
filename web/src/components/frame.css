@@ -99,6 +99,20 @@
     border: none;
   }
 }
+/* On phones, the buttons are large enough to stand side by side. All of
+   them fit from 320px on, also with a long count at two of them. */
+@media (max-width: 30rem) {
+  .site-nav {
+    gap: 0;
+    padding-inline: var(--space-2);
+  }
+  .site-nav .nav-end {
+    gap: 0;
+  }
+  .nav-account > .icon {
+    display: none;
+  }
+}
 
 /* The context header: where you are (owner and name, its kind) and the
    actions on the whole context, on every page of the context. */
