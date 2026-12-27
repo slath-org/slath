@@ -93,6 +93,66 @@ What changes in CI since origin/main
 The command fails if a workflow has an error. `--output json` prints the
 same for tools ([schema](../cli/ci-plan.schema.json)).
 
+## Running jobs on your own machine
+
+`slath ci run` runs the jobs that a push would start, in containers on your
+machine, before you commit or push anything:
+
+```sh
+slath ci run                        # all that a push of this branch starts
+slath ci run ci.yml --job test      # one job, and those it needs
+slath ci run --secrets ~/.ci-secrets
+```
+
+```text
+build  ▸ Run make
+build  │ cc -o app main.c
+build  ✓ passed after 4.2 s
+test   ▸ Run make test
+test   │ error: main_test.c:12: expected 3, got 4
+test   ✗ failed after 1.9 s: `Run make test` failed with exit code 2
+
+  ✓ build    passed after 4.2 s
+  ✗ test     failed after 1.9 s: `Run make test` failed with exit code 2
+  ○ publish  skipped: a job before it failed
+
+Didn't pass after 6.2 s
+```
+
+- **It does the same as the server.** What runs is decided by the server's
+  own code, and the steps are run by that of the runner. So matrices,
+  conditions, outputs, artifacts, and masked secrets work, too. The command
+  succeeds only if the run would.
+- **Your files are as they are now.** `actions/checkout` gets them as a
+  commit on top of your last one, without those that Git ignores. That
+  commit is in a temporary repository: neither your files, your index, nor
+  your branches change.
+- **Nobody is asked.** The command doesn't contact your Slath server; the
+  only thing it fetches is images for containers. So actions of other
+  repositories can't run here, `github.token` is empty, and a merge request
+  has the number 1. The actions that come with the runner all work.
+- **Secrets** come only from the file that you name, one `NAME=VALUE` on
+  each line. It's refused if others can read it (`chmod 600` changes that).
+  Give variables with `--var NAME=VALUE`. If a job reads something that has
+  no value here, the command says so before it starts.
+- **Events:** `--event merge-request`, `--event manual` with
+  `--input NAME=VALUE`, and `--tag v1.0` work as for `slath ci plan`.
+- **Containers** need rootless Podman or Docker. With several jobs at once,
+  each gets its share of the memory; `--jobs` says how many (one for each
+  4 GiB by default). `--may-change-users` lets package managers such as
+  `apt` and databases change users.
+- **Without containers:** `--host` runs the steps on your machine itself.
+  They can then do whatever you can, so use it only for workflows that you
+  trust.
+- **Images with another C library,** such as Alpine, need `slath-runner` in
+  the same version on your `PATH` or beside `slath`: it runs in any image.
+- **Artifacts** are there for later jobs and then gone. `--artifacts DIR`
+  keeps them. **Caches** stay in `~/.cache/slath/ci`, apart for each
+  checkout, and up to 10 GiB.
+- **Ctrl+C** cancels the run; steps with `if: always()` still clean up. A
+  second one ends everything at once. If the command is killed, the next one
+  removes what's left of its containers.
+
 ## Checking a workflow
 
 `slath ci lint` checks the workflows of the current directory, without a

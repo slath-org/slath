@@ -76,6 +76,9 @@ enum CiCommand {
     /// happens: with what isn't committed yet, as if every job succeeds.
     /// Runs nothing and asks no server. Fails if a workflow has an error.
     Plan(ci_plan::Asked),
+    /// Run these jobs on this machine, in containers, with what isn't
+    /// committed yet. Asks no server. Fails unless the run would pass.
+    Run(Box<ci_run::Asked>),
 }
 
 #[derive(Subcommand)]
@@ -101,6 +104,12 @@ enum Command {
         #[arg(long)]
         config: Option<PathBuf>,
     },
+    /// Works inside a job of `slath ci run`, which starts it.
+    #[command(hide = true)]
+    Inside,
+    /// Packs or unpacks files in a job of `slath ci run`, which starts it.
+    #[command(hide = true)]
+    Files { order: PathBuf },
     /// Work with this repository's CI workflows.
     Ci {
         #[command(subcommand)]
@@ -570,6 +579,17 @@ pub enum BgCommand {
     },
 }
 
+/// The end of a program that works inside a job.
+fn done<E: std::fmt::Display>(result: Result<(), E>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("slath: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     // Git runs the managed hooks through symlinks named after the hook, so
     // `pre-receive`/`post-receive` as argv[0] means "run that hook". This
@@ -598,6 +618,14 @@ fn main() -> ExitCode {
         Command::Ci {
             command: CiCommand::Plan(asked),
         } => ci_plan::run(&asked),
+        Command::Ci {
+            command: CiCommand::Run(asked),
+        } => ci_run::run(&asked),
+        Command::Inside => done(slath_runner_lib::inside::work(
+            std::io::stdin(),
+            std::io::stdout(),
+        )),
+        Command::Files { order } => done(slath_runner_lib::pack::work(&order)),
         Command::Docs {
             command: DocsCommand::Build { out, published },
         } => docs_build(&out, published),
