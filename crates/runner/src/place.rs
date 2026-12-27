@@ -15,6 +15,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use slath_runner_protocol::Port;
+
 use crate::engine::Until;
 use crate::state::{Files, Pairs};
 use crate::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
@@ -265,8 +267,9 @@ impl Place {
     }
 
     /// Makes a service available at `localhost`, and returns the port.
-    pub fn forward(&self, port: Option<u16>, to: SocketAddr) -> Result<u16, Error> {
-        match self.ask(&Order::Forward { port, to })? {
+    pub fn forward(&self, port: Port, to: SocketAddr) -> Result<u16, Error> {
+        let (port, is_udp) = (port.published, port.udp);
+        match self.ask(&Order::Forward { port, to, is_udp })? {
             Said::Listening { port } => Ok(port),
             other => Err(unexpected(other)),
         }

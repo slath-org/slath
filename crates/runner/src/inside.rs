@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use rustix::fs::{Mode, OFlags};
 use rustix::process::{Pid, Signal};
 
+use crate::datagrams;
 use crate::hash::hash_files;
 use crate::wire::{Bytes, Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
 
@@ -137,7 +138,7 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Said::Missing,
                 Err(e) => failed(&path, &e),
             },
-            Order::Forward { port, to } => match forward(port.unwrap_or(0), to) {
+            Order::Forward { port, to, is_udp } => match forward(port.unwrap_or(0), to, is_udp) {
                 Ok(port) => Said::Listening { port },
                 Err(e) => failed(&format!("port {}", port.unwrap_or(0)), &e),
             },
@@ -278,9 +279,12 @@ fn read(path: &Path, from: u64, most: u64) -> io::Result<(Vec<u8>, bool)> {
     Ok((content, is_whole))
 }
 
-/// Passes connections to a port of this machine or container on to a
+/// Passes what comes to a port of this machine or container on to a
 /// service, and returns the port.
-fn forward(port: u16, to: SocketAddr) -> io::Result<u16> {
+fn forward(port: u16, to: SocketAddr, is_udp: bool) -> io::Result<u16> {
+    if is_udp {
+        return datagrams::forward(port, to);
+    }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
     let port = listener.local_addr()?.port();
     // Some programs try only this address for `localhost`. Not every

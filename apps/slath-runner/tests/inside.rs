@@ -265,7 +265,11 @@ fn conf_ci_10_a_port_of_a_service_is_at_localhost() {
         }
     });
     let mut helper = Helper::start();
-    helper.send(&Order::Forward { port: None, to });
+    helper.send(&Order::Forward {
+        port: None,
+        to,
+        is_udp: false,
+    });
     let Said::Listening { port } = helper.answer() else {
         panic!("no port")
     };
@@ -281,6 +285,10 @@ fn conf_ci_10_a_port_of_a_service_is_at_localhost() {
     }
     // One that's taken can't be used twice.
     let port = Some(port);
-    helper.send(&Order::Forward { port, to });
+    helper.send(&Order::Forward {
+        port,
+        to,
+        is_udp: false,
+    });
     assert!(matches!(helper.answer(), Said::Failed { .. }));
 }

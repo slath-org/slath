@@ -353,9 +353,22 @@ fn has_services(kind: Kind) {
     job.send(&Order::Forward {
         port: Some(6379),
         to: format!("{address}:6379").parse().unwrap(),
+        is_udp: false,
     });
     assert_eq!(job.answer(), Said::Listening { port: 6379 });
     assert_eq!(job.run(&ping("localhost")).0, ["+PONG"]);
+    // The same for a name server, over UDP.
+    let (lines, _) = job.run(
+        "echo 'db.test 10.1.2.3' > names; (dnsd -c names -p 5300 > /dev/null 2>&1 &); hostname -i",
+    );
+    job.send(&Order::Forward {
+        port: Some(5353),
+        to: format!("{}:5300", lines[0].trim()).parse().unwrap(),
+        is_udp: true,
+    });
+    assert_eq!(job.answer(), Said::Listening { port: 5353 });
+    let ask = "nslookup -port=5353 -type=a db.test 127.0.0.1 | grep -o 10.1.2.3";
+    assert_eq!(job.run(ask).0, ["10.1.2.3"]);
     assert!(
         runner
             .engine

@@ -60,6 +60,7 @@ pub enum Order {
     Forward {
         port: Option<u16>,
         to: std::net::SocketAddr,
+        is_udp: bool,
     },
     /// Asks for one hash of all files that patterns name.
     Hash {

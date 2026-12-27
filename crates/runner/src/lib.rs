@@ -10,6 +10,7 @@ pub mod client;
 pub mod command;
 pub mod config;
 mod copies;
+mod datagrams;
 pub mod engine;
 pub mod env_file;
 pub mod git;

@@ -380,13 +380,9 @@ impl One<'_> {
             }
             let mut ports = Vec::new();
             for port in &service.ports {
-                if port.udp {
-                    let why = format!("service `{}`: UDP ports aren't supported yet", service.name);
-                    return Err(Error::Said(why));
-                }
                 let to = format!("{address}:{}", port.inside).parse();
                 let to = to.map_err(|_| ended(service, limits))?;
-                ports.push((port.inside, place.forward(port.published, to)?));
+                ports.push((port.inside, place.forward(*port, to)?));
             }
             all.push((service.name.clone(), ports));
         }
