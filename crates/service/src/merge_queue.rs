@@ -11,6 +11,10 @@
 //! those behind it are built again. The failure of a later one doesn't
 //! count until it's the first: it may come from what's ahead.
 //!
+//! A rule can have [several](crate::merge_queue_batches) tested as one
+//! commit when many wait, and those of
+//! [different projects](crate::merge_queue_lanes) independently.
+//!
 //! [The steps](crate::merge_queue_steps) are done by a job. Here is how
 //! entries come and go, and what wakes it.
 
@@ -77,6 +81,9 @@ pub struct Queued {
     pub length: usize,
     /// The commit that's tested for it, once there's one.
     pub candidate: Option<String>,
+    /// The numbers of the merge requests that are tested as this commit, in
+    /// their order; empty if it's the only one.
+    pub batch: Vec<i32>,
     /// If changes to different projects don't wait for each other there,
     /// what this one has in common with others.
     pub lanes: Option<InLanes>,
@@ -122,14 +129,19 @@ impl Queued {
         let of = |entry: &Entry| {
             let mut own = candidates.iter().rev();
             own.find(|c| c.places.contains(&entry.place))
-                .map(|c| c.commit_oid.clone())
+        };
+        let batch = |c: &Candidate| {
+            let its = places.iter().filter(|(place, _)| c.places.contains(place));
+            let its = its.map(|(_, number)| *number).collect::<Vec<i32>>();
+            (its.len() > 1).then_some(its)
         };
         let entries = entries.into_iter().enumerate();
         entries
             .map(|(at, entry)| Self {
                 position: at + 1,
                 length,
-                candidate: of(&entry),
+                candidate: of(&entry).map(|c| c.commit_oid.clone()),
+                batch: of(&entry).and_then(batch).unwrap_or_default(),
                 lanes: InLanes::of(&entry, places),
                 entry,
             })
@@ -338,7 +350,8 @@ impl Services {
     async fn queued(&self, repo: RepoId, branch: &str) -> Result<Vec<Queued>> {
         let entries = db::entries(&self.pool, repo, branch).await?;
         let candidates = db::candidates(&self.pool, repo, branch).await?;
-        let places = if entries.iter().any(|e| e.plan.is_some()) {
+        let has_plan = entries.iter().any(|e| e.plan.is_some());
+        let places = if has_plan || candidates.iter().any(|c| c.places.len() > 1) {
             db::places(&self.pool, repo, branch).await?
         } else {
             Vec::new()

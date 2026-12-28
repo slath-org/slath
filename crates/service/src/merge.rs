@@ -428,6 +428,9 @@ impl Services {
             Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
             now => return Err(conflicts::changed_while_merging(now.as_ref(), &m)),
         }
+        if built.is_some() {
+            Built::claim(&mut tx, &m).await?;
+        }
         let mut landed = None;
         // Signed commits a rebase rewrote: (original, new).
         let mut signatures: Vec<(String, String)> = Vec::new();

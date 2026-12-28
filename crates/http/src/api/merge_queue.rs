@@ -44,6 +44,13 @@ pub struct QueueEntry {
     /// what this one has in common with others; null otherwise, and right
     /// after it was added.
     pub lanes: Option<QueueLanes>,
+    /// The merge requests that are tested together as `candidate_oid`, by
+    /// number and in their order; empty if this is the only one. They land
+    /// together.
+    pub batch: Vec<i32>,
+    /// A batch with this one has failed or had no result in time, so it's
+    /// tested in smaller ones until the cause is found.
+    pub split: bool,
 }
 
 /// The lanes of a merge queue that an entry is in: one per project that it
@@ -71,6 +78,8 @@ impl From<Queued> for QueueEntry {
             length: q.length,
             state,
             waits_for: q.entry.waits_for,
+            batch: q.batch,
+            split: q.entry.part.is_some(),
             candidate_oid: q.candidate,
             head_oid: q.entry.head_oid,
             strategy: q.entry.strategy,

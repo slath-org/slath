@@ -26951,7 +26951,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, `signature_removed`, `one_maintainer_policy`,\n`queue_tested` (the commit that its merge queue has tested, the one\nthat landed, and the merge requests that landed in other lanes in\nbetween), or `accountable` (who answered for it at merge, with `reason` saying\nhow: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`)."
+            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, `signature_removed`, `one_maintainer_policy`,\n`queue_tested` (the commit that its merge queue has tested, the one\nthat landed, the merge requests that landed in other lanes in between,\nand those that were tested as the same commit, `batch`), or\n`accountable` (who answered for it at merge, with `reason` saying how:\n`author`, `work_order`, `bot_owner`, `taken`, or `accepted`)."
           },
           "reason": {
             "type": [
@@ -30347,11 +30347,21 @@
           "state",
           "head_oid",
           "strategy",
-          "added_at"
+          "added_at",
+          "batch",
+          "split"
         ],
         "properties": {
           "added_at": {
             "type": "string"
+          },
+          "batch": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The merge requests that are tested together as `candidate_oid`, by\nnumber and in their order; empty if this is the only one. They land\ntogether."
           },
           "candidate_oid": {
             "type": [
@@ -30384,6 +30394,10 @@
             "type": "integer",
             "description": "From 1.",
             "minimum": 0
+          },
+          "split": {
+            "type": "boolean",
+            "description": "A batch with this one has failed or had no result in time, so it's\ntested in smaller ones until the cause is found."
           },
           "state": {
             "type": "string",

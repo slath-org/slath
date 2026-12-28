@@ -31,6 +31,8 @@ const MAX_STEPS: usize = 100;
 /// How far back the landings on a branch are looked at. A candidate that's
 /// older than so many is built again.
 const LANDINGS: i64 = 200;
+/// Why a candidate was tested in vain.
+const CHANGED: &str = "What's ahead of it changed.";
 
 /// A result that was built, and tested, before it lands.
 #[derive(Debug, Clone)]
@@ -48,35 +50,60 @@ pub(crate) struct Built {
     tested: Option<Tested>,
 }
 
-/// What a candidate keeps of [`Built`] beside its commits.
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
-struct Kept {
+/// What a candidate keeps of each of its entries, first to last.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Part {
+    /// The branch with this one and those before it.
+    pub commit: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    rest: Option<String>,
+    pub rest: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    signatures: Vec<(String, String)>,
+    pub signatures: Vec<(String, String)>,
 }
 
-impl Built {
-    fn of(c: &Candidate) -> Result<Self> {
-        let kept: Kept = serde_json::from_value(c.built.clone()).map_err(ServiceError::internal)?;
-        Self::new(c.id, oid(&c.base_oid)?, (oid(&c.commit_oid)?, kept))
-    }
+/// What lands for a candidate.
+pub(crate) struct Lands {
+    pub base: ObjectId,
+    pub parts: Vec<Part>,
+    /// What was tested, if that's another commit.
+    pub tested: Option<Tested>,
+}
 
-    fn new(candidate: Uuid, base: ObjectId, (result, kept): (ObjectId, Kept)) -> Result<Self> {
+impl Lands {
+    /// The very commits that were tested.
+    fn of(c: &Candidate) -> Result<Self> {
         Ok(Self {
-            candidate,
-            base,
-            result,
-            rest: kept.rest.as_deref().map(oid).transpose()?,
-            signatures: kept.signatures,
+            base: oid(&c.base_oid)?,
+            parts: serde_json::from_value(c.built.clone()).map_err(ServiceError::internal)?,
             tested: None,
         })
     }
+}
 
-    pub(crate) fn with_tested(self, tested: Tested) -> Self {
-        let tested = Some(tested);
-        Self { tested, ..self }
+impl Built {
+    fn of(candidate: Uuid, lands: Lands) -> Result<Self> {
+        let mut parts = lands.parts.into_iter();
+        let (Some(part), None) = (parts.next(), parts.next()) else {
+            return Err(ServiceError::internal("the candidate isn't of one entry"));
+        };
+        Ok(Self {
+            candidate,
+            base: lands.base,
+            result: oid(&part.commit)?,
+            rest: part.rest.as_deref().map(oid).transpose()?,
+            signatures: part.signatures,
+            tested: lands.tested,
+        })
+    }
+
+    /// Takes the entry out of the queue before the branch moves, in the
+    /// transaction of the merge. Whoever has left meanwhile doesn't land.
+    pub(crate) async fn claim(tx: &mut sqlx::PgConnection, m: &MergeRequest) -> Result<()> {
+        if db::take(tx, m.id).await?.is_some() {
+            return Ok(());
+        }
+        let why = "It has left the merge queue.";
+        Err(ServiceError::coded(ConflictCode::MergeQueue, why))
     }
 
     /// The result, if the target of `m` is still where it was built on.
@@ -98,36 +125,51 @@ impl Built {
         (m, user): (&MergeRequest, UserId),
         detail: &mut serde_json::Value,
     ) -> Result<()> {
-        db::take(&mut *tx, m.id).await?;
         let (base, result) = (self.base.as_str(), self.result.as_str());
         db::land(&mut *tx, self.candidate, (base, result)).await?;
-        detail["queue"] = true.into();
-        let exact = Tested::exactly(result);
-        let tested = self.tested.as_ref().unwrap_or(&exact);
-        let mut entry = tested.detail();
-        if self.tested.is_some() {
-            detail["tested"] = entry.clone();
-        }
-        entry["landed_oid"] = result.into();
-        let entry = slath_db::mr_ledger::NewEntry {
-            revision_seq: Some(m.revisions),
-            kind: "queue_tested",
-            detail: entry,
-            actor: Some(user),
-            ..Default::default()
-        };
-        slath_db::mr_ledger::append(&mut *tx, m.id, &entry).await?;
-        Ok(())
+        note_tested(tx, (m, user), (self.tested.as_ref(), result), &[], detail).await
     }
 }
 
-fn oid(s: &str) -> Result<ObjectId> {
+/// Notes for a merge that it came from the queue, that the branch has moved
+/// to `landed`, what was `tested` if that's another commit, and the `batch`
+/// that it was tested in.
+pub(crate) async fn note_tested(
+    tx: &mut sqlx::PgConnection,
+    (m, user): (&MergeRequest, UserId),
+    (tested, landed): (Option<&Tested>, &str),
+    batch: &[i32],
+    detail: &mut serde_json::Value,
+) -> Result<()> {
+    detail["queue"] = true.into();
+    let mut entry = tested.map_or_else(|| Tested::exactly(landed).detail(), Tested::detail);
+    if tested.is_some() {
+        detail["tested"] = entry.clone();
+    }
+    entry["landed_oid"] = landed.into();
+    if !batch.is_empty() {
+        let others = batch.iter().filter(|n| **n != m.number);
+        detail["tested_with"] = others.copied().collect();
+        entry["batch"] = batch.into();
+    }
+    let entry = slath_db::mr_ledger::NewEntry {
+        revision_seq: Some(m.revisions),
+        kind: "queue_tested",
+        detail: entry,
+        actor: Some(user),
+        ..Default::default()
+    };
+    slath_db::mr_ledger::append(&mut *tx, m.id, &entry).await?;
+    Ok(())
+}
+
+pub(crate) fn oid(s: &str) -> Result<ObjectId> {
     ObjectId::parse(s).map_err(ServiceError::internal)
 }
 
 /// Whether an error is about the merge request, and not about the server,
 /// and what it says.
-fn refusal(e: ServiceError) -> Result<String> {
+pub(crate) fn refusal(e: ServiceError) -> Result<String> {
     match e {
         ServiceError::Conflict(c) => Ok(c.detail),
         ServiceError::Invalid(fields) => {
@@ -141,24 +183,46 @@ fn refusal(e: ServiceError) -> Result<String> {
     }
 }
 
-/// What to do with the first entry of a queue.
+/// What to do with the first candidate of a line.
 enum Verdict {
     Lands,
     Waits,
-    Leaves(Left),
+    /// The entry at this place in the candidate can't land.
+    Leaves(usize, Left),
+    /// One of its entries can't, but nobody knows which.
+    Splits(Left),
 }
 
 /// A queue as one step sees it.
-struct Queue {
-    repo: RepoId,
+pub(crate) struct Queue {
+    pub repo: RepoId,
     /// The commit that the branch points to.
-    head: ObjectId,
-    rule: Rule,
-    entries: Vec<Entry>,
+    pub head: ObjectId,
+    pub rule: Rule,
+    pub entries: Vec<Entry>,
     /// The candidates that are tested.
-    open: Vec<Candidate>,
+    pub open: Vec<Candidate>,
     /// What has landed last, the newest first.
-    landings: Vec<Landing>,
+    pub landings: Vec<Landing>,
+}
+
+/// An entry whose turn it may be, and what the step knows so far.
+pub(crate) struct Turn<'a> {
+    pub at: usize,
+    /// The lanes of all entries.
+    pub lanes: &'a [Lanes],
+    /// The entries before it.
+    pub line: &'a Line,
+    /// Those that it waits for.
+    pub ahead: &'a BTreeSet<usize>,
+    /// How many more commits may be tested behind them.
+    pub room: usize,
+}
+
+/// An entry that is built, tested, or landing.
+pub(crate) struct Member<'a> {
+    pub entry: &'a Entry,
+    pub m: MergeRequest,
 }
 
 /// How far an entry is.
@@ -194,11 +258,8 @@ impl Queue {
 
     /// What an entry is built on that waits for those at the places `ahead`.
     fn base(&self, ahead: &BTreeSet<usize>, stands: &[Stand]) -> Base {
-        let candidates = ahead.iter().filter_map(|&i| match stands[i] {
-            Stand::Tested(at) => Some(&self.open[at]),
-            Stand::Waits | Stand::Refused => None,
-        });
-        let candidates: Vec<&Candidate> = candidates.collect();
+        let candidates = tested_of(ahead, stands).into_iter();
+        let candidates: Vec<&Candidate> = candidates.map(|at| &self.open[at]).collect();
         let head = self.head.as_str();
         let ids: Vec<Uuid> = candidates.iter().map(|c| c.id).collect();
         let commit = match candidates.split_last() {
@@ -225,16 +286,28 @@ impl Queue {
         }
     }
 
-    /// The place of the candidate that's tested for an entry, if it's still
+    /// The place of the candidate that starts with an entry, if it's still
     /// good.
-    fn candidate_of(&self, entry: &Entry, base: &Base) -> Option<usize> {
+    fn candidate_of(&self, turn: &Turn<'_>, base: &Base) -> Option<usize> {
         let (head, landings) = (self.head.as_str(), self.landings.as_slice());
+        let place = self.entries[turn.at].place;
         self.open.iter().position(|c| {
-            c.places == [entry.place]
+            c.places.first() == Some(&place)
                 && (base.commit.as_ref() == Some(&c.base_oid)
                     || self.rule.lanes && still_fits(c, &base.ahead, landings, head))
+                && self.is_whole(turn, c)
         })
     }
+}
+
+/// The candidates that hold these entries, as the places in
+/// [`Queue::open`].
+fn tested_of(entries: &BTreeSet<usize>, stands: &[Stand]) -> BTreeSet<usize> {
+    let tested = entries.iter().filter_map(|&i| match stands[i] {
+        Stand::Tested(candidate) => Some(candidate),
+        Stand::Waits | Stand::Refused => None,
+    });
+    tested.collect()
 }
 
 /// What became of building a candidate.
@@ -286,6 +359,7 @@ impl Services {
             .await
             .map_err(ServiceError::internal)?;
         let landings = db::landings(&mut *tx, repo, branch, LANDINGS).await?;
+        let changed = db::changed(&mut *tx, repo, branch).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         let rule = self.queue_rule(repo, branch).await?;
         let (Some(rule), Some(head)) = (rule, head) else {
@@ -296,6 +370,9 @@ impl Services {
             let why = Left::new("no_queue", format!("{branch} has no merge queue anymore."));
             return self.drop_entry(entry, &why).await;
         };
+        if let Some(entry) = entries.iter().find(|e| changed.contains(&e.mr_id)) {
+            return self.drop_changed(entry).await;
+        }
         if rule.lanes {
             self.refresh_lanes(repo, known).await?;
         }
@@ -307,80 +384,94 @@ impl Services {
             open,
             landings,
         };
+        let mut lanes = Vec::with_capacity(queue.entries.len());
+        for entry in &queue.entries {
+            lanes.push(self.lanes_of(entry, &queue.rule, known).await?);
+        }
         let (mut line, mut stands) = (Line::default(), Vec::new());
-        let mut kept: Vec<Uuid> = Vec::new();
+        let (most, in_line) = (
+            queue.most(&self.config.limits),
+            self.config.limits.merge_queue_candidates,
+        );
+        let mut kept: BTreeSet<usize> = BTreeSet::new();
         for (at, entry) in queue.entries.iter().enumerate() {
-            let is_full = kept.len() >= queue.most(&self.config.limits);
+            let is_full = kept.len() >= most;
             if is_full && !queue.rule.lanes {
                 break;
             }
-            let lanes = self.lanes_of(entry, &queue.rule, known).await?;
-            let ahead = line.ahead_of(&lanes);
+            let ahead = line.ahead_of(&lanes[at]);
             let behind: Vec<i64> = ahead.iter().map(|&i| queue.entries[i].place).collect();
-            self.note_plan(entry, &queue.rule, (&lanes, &behind))
+            self.note_plan(entry, &queue.rule, (&lanes[at], &behind))
                 .await?;
-            let is_late = ahead.len() >= self.config.limits.merge_queue_candidates;
-            let stand = if is_full || is_late || ahead.iter().any(|&i| stands[i] == Stand::Waits) {
+            let in_batch = |c: &&usize| queue.open[**c].places.contains(&entry.place);
+            let tested = tested_of(&ahead, &stands);
+            let stand = if let Some(candidate) = kept.iter().find(in_batch) {
+                Stand::Tested(*candidate)
+            } else if is_full
+                || tested.len() >= in_line
+                || ahead.iter().any(|&i| stands[i] == Stand::Waits)
+            {
                 Stand::Waits
             } else {
-                match self
-                    .stand(&queue, (at, &lanes, &ahead), &stands, known)
-                    .await?
-                {
+                let turn = Turn {
+                    at,
+                    lanes: &lanes,
+                    line: &line,
+                    ahead: &ahead,
+                    room: (most - kept.len()).min(in_line - tested.len()),
+                };
+                match self.stand(&queue, &turn, &stands, known).await? {
                     Some(stand) => stand,
                     None => return Ok(true),
                 }
             };
-            match &stand {
-                Stand::Tested(candidate) => {
-                    kept.push(queue.open[*candidate].id);
-                    line.push(at, lanes, ahead);
-                }
-                Stand::Waits => line.push(at, lanes, ahead),
-                // It may work without what's ahead, so those behind it don't
-                // wait for it.
-                Stand::Refused => {}
+            if let Stand::Tested(candidate) = &stand {
+                kept.insert(*candidate);
+            }
+            // One that was refused may work without what's ahead, so those
+            // behind it don't wait for it.
+            if stand != Stand::Refused {
+                line.push(at, lanes[at].clone(), ahead);
             }
             stands.push(stand);
         }
-        let stale = queue.open.into_iter().filter(|c| !kept.contains(&c.id));
-        self.drop_candidates(repo, stale.collect()).await?;
+        let stale = queue.open.into_iter().enumerate();
+        let stale = stale.filter(|(at, _)| !kept.contains(at));
+        self.drop_candidates(repo, stale.map(|(_, c)| c).collect())
+            .await?;
         Ok(false)
     }
 
-    /// How an entry stands that waits only for others that are tested, whose
-    /// places in the queue are `ahead`. `None` if it has changed, so that
-    /// the queue has to be read again.
+    /// How an entry stands that waits only for others that are tested.
+    /// `None` if something has changed, so that the queue has to be read
+    /// again.
     async fn stand(
         &self,
         queue: &Queue,
-        (at, lanes, ahead): (usize, &Lanes, &BTreeSet<usize>),
+        turn: &Turn<'_>,
         stands: &[Stand],
         known: &Known,
     ) -> Result<Option<Stand>> {
-        let entry = &queue.entries[at];
-        let id = MergeRequestId::from_uuid(entry.mr_id);
-        let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
-            return Ok(Some(Stand::Refused));
-        };
-        if let Some(why) = no_longer_valid(entry, &m) {
-            self.leave_queue(&m, None, &why).await?;
-            return Ok(None);
-        }
-        let base = queue.base(ahead, stands);
+        let entry = &queue.entries[turn.at];
+        let is_first = turn.ahead.is_empty();
+        let base = queue.base(turn.ahead, stands);
         // If what refused it has landed, it can't wait for that anymore:
         // it's built once more, and leaves.
-        if !ahead.is_empty() && entry.refused_on.as_ref() == Some(&base.key) {
+        if !is_first && entry.refused_on.as_ref() == Some(&base.key) {
             return Ok(Some(Stand::Refused));
         }
-        let Some(found) = queue.candidate_of(entry, &base) else {
-            return match self
-                .build_candidate(queue, (entry, &m), ahead, &base)
-                .await?
-            {
+        let Some(found) = queue.candidate_of(turn, &base) else {
+            let batch = queue.batch(turn, queue.size(turn));
+            let Some(members) = self.members(queue, &batch).await? else {
+                return Ok(None);
+            };
+            let built = self
+                .build_candidate(queue, &members, turn.ahead, &base)
+                .await?;
+            return match built {
                 Attempt::Built => Ok(None),
-                Attempt::Refused(why, _) if ahead.is_empty() => {
-                    self.leave_queue(&m, None, &why).await?;
+                Attempt::Refused(why, _) if is_first => {
+                    self.leave_queue(&members[0].m, None, &why).await?;
                     Ok(None)
                 }
                 Attempt::Refused(why, files) => {
@@ -390,31 +481,66 @@ impl Services {
                             format!("It conflicts with a change ahead in: {}.", files.join(", "))
                         }
                     };
+                    let id = members[0].m.id;
                     db::set_refused(&self.pool, id, Some((&why, &base.key))).await?;
                     Ok(Some(Stand::Refused))
                 }
             };
         };
-        if !ahead.is_empty() {
+        if !is_first {
             return Ok(Some(Stand::Tested(found)));
         }
         let candidate = &queue.open[found];
-        match self
-            .verdict(entry, &m, candidate, queue.rule.minutes)
-            .await?
-        {
+        let batch = queue.batch(turn, candidate.places.len());
+        let Some(members) = self.members(queue, &batch).await? else {
+            return Ok(None);
+        };
+        let verdict = self.verdict(&members, candidate, queue.rule.minutes);
+        match verdict.await? {
             Verdict::Waits => return Ok(Some(Stand::Tested(found))),
-            Verdict::Leaves(why) => self.leave_queue(&m, None, &why).await?,
+            Verdict::Leaves(at, why) => self.leave_queue(&members[at].m, None, &why).await?,
+            Verdict::Splits(why) => self.split_batch(queue, candidate, &why).await?,
             Verdict::Lands => {
+                let lanes: Vec<&Lanes> = batch.iter().map(|&at| &turn.lanes[at]).collect();
                 let landed = self
-                    .land_candidate(queue, (entry, &m), candidate, (lanes, known))
+                    .land_candidate(queue, &members, candidate, (&lanes, known))
                     .await?;
-                if let Some(why) = landed {
-                    self.leave_queue(&m, None, &why).await?;
+                if let Some((at, why)) = landed {
+                    self.leave_queue(&members[at].m, None, &why).await?;
                 }
             }
         }
         Ok(None)
+    }
+
+    /// The entries at these places, with their merge requests. `None` if
+    /// one has been deleted meanwhile, and its entry with it.
+    async fn members<'a>(
+        &self,
+        queue: &'a Queue,
+        places: &[usize],
+    ) -> Result<Option<Vec<Member<'a>>>> {
+        let mut members = Vec::with_capacity(places.len());
+        for &at in places {
+            let entry = &queue.entries[at];
+            let id = MergeRequestId::from_uuid(entry.mr_id);
+            let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
+                return Ok(None);
+            };
+            members.push(Member { entry, m });
+        }
+        Ok(Some(members))
+    }
+
+    /// Takes out an entry whose merge request isn't what was added.
+    async fn drop_changed(&self, entry: &Entry) -> Result<bool> {
+        let id = MergeRequestId::from_uuid(entry.mr_id);
+        if let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await?
+            && let Some(why) = no_longer_valid(entry, &m)
+        {
+            self.leave_queue(&m, None, &why).await?;
+        }
+        Ok(true)
     }
 
     async fn drop_entry(&self, entry: &Entry, why: &Left) -> Result<bool> {
@@ -429,15 +555,14 @@ impl Services {
     async fn drop_candidates(&self, repo: RepoId, stale: Vec<Candidate>) -> Result<()> {
         let ids: Vec<Uuid> = stale.iter().map(|c| c.id).collect();
         if !ids.is_empty() {
-            let why = Some("What's ahead of it changed.");
-            db::end_candidates(&self.pool, &ids, "dropped", why).await?;
+            db::end_candidates(&self.pool, &ids, "dropped", Some(CHANGED)).await?;
             self.clean_up(repo, &stale).await;
         }
         Ok(())
     }
 
     /// Who added an entry, and their access, if they may still merge.
-    async fn queuer(&self, entry: &Entry) -> Result<Option<(Subject, RepoAccess)>> {
+    pub(crate) async fn queuer(&self, entry: &Entry) -> Result<Option<(Subject, RepoAccess)>> {
         let id = UserId::from_uuid(entry.added_by);
         let Some(user) = slath_db::users::get(&self.pool, id).await? else {
             return Ok(None);
@@ -458,23 +583,18 @@ impl Services {
     }
 
     /// Builds the commit that lands if everything `ahead` does, and has it
-    /// tested.
+    /// tested: that of the first member, with as many of the others on top
+    /// as fit.
     async fn build_candidate(
         &self,
         queue: &Queue,
-        (entry, m): (&Entry, &MergeRequest),
+        members: &[Member<'_>],
         ahead: &BTreeSet<usize>,
         base: &Base,
     ) -> Result<Attempt> {
-        let Some((subject, a)) = self.queuer(entry).await? else {
-            let why = "Whoever added it can't merge it anymore.";
-            return Ok(Attempt::Refused(
-                Left::new("no_permission", why),
-                Vec::new(),
-            ));
-        };
         let refused = |e: ServiceError| {
             let (reason, files) = match &e {
+                ServiceError::Forbidden => ("no_permission", Vec::new()),
                 ServiceError::Conflict(c) if c.code == ConflictCode::MergeConflicts => {
                     ("conflicts", c.paths())
                 }
@@ -489,70 +609,128 @@ impl Services {
                 Err(e) => return refused(e),
             },
         };
-        let result = match self.build_entry(&subject, (&a, m), entry, &on).await {
-            Ok(result) => result,
-            Err(e) => return refused(e),
+        let (mut parts, mut tip): (Vec<Part>, _) = (Vec::new(), on.clone());
+        for member in members {
+            match self.build_member(member, &tip).await {
+                Ok(part) => {
+                    tip = oid(&part.commit)?;
+                    parts.push(part);
+                }
+                Err(e) if parts.is_empty() => return refused(e),
+                // The next one to be built is that one then, and it hears
+                // why it doesn't fit.
+                Err(e) => {
+                    refusal(e)?;
+                    break;
+                }
+            }
+        }
+        let members = &members[..parts.len()];
+        let Some(Member { entry: last, m }) = members.last() else {
+            return Err(ServiceError::internal("a candidate without entries"));
         };
-        let (commit, kept) = result;
-        let (on, target) = (on.as_str(), queue.head.as_str());
+        let mr_ids: Vec<Uuid> = members.iter().map(|member| member.entry.mr_id).collect();
+        let heads = members.iter().map(|member| member.entry.head_oid.clone());
+        let places: Vec<i64> = members.iter().map(|member| member.entry.place).collect();
+        let (branch, target) = (last.target_branch.as_str(), queue.head.as_str());
         let new = NewCandidate {
-            repo: m.repo_id,
-            target_branch: &entry.target_branch,
-            mr_ids: &[entry.mr_id],
-            head_oids: std::slice::from_ref(&entry.head_oid),
-            places: &[entry.place],
-            base_oid: on,
-            commit_oid: commit.as_str(),
+            repo: queue.repo,
+            target_branch: branch,
+            mr_ids: &mr_ids,
+            head_oids: &heads.collect::<Vec<_>>(),
+            places: &places,
+            base_oid: on.as_str(),
+            commit_oid: tip.as_str(),
             target_oid: target,
             ahead: &base.ahead,
-            built: &serde_json::to_value(kept).map_err(ServiceError::internal)?,
+            built: &serde_json::to_value(parts).map_err(ServiceError::internal)?,
         };
         // A fast-forward adds nothing that wasn't tested.
-        let checks = self.candidate_checks(&a, m, entry, commit.as_str()).await?;
-        let is_tested = checks.requirements.iter().all(|r| r.state == "met");
-        let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
+        let is_tested = self.have_passed(members, tip.as_str()).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        slath_db::merge_requests::lock_target(&mut *tx, m.repo_id, &entry.target_branch).await?;
-        let now = db::get(&mut *tx, m.id).await?;
-        if now.is_none_or(|now| now.place != entry.place) {
-            // It has landed or left meanwhile.
+        slath_db::merge_requests::lock_target(&mut *tx, queue.repo, branch).await?;
+        let now = db::entries(&mut *tx, queue.repo, branch).await?;
+        let is_there = |place| now.iter().any(|e| e.place == place);
+        if !places.iter().copied().all(is_there) {
+            // One has landed or left meanwhile.
             return Ok(Attempt::Built);
         }
-        let open = db::candidates(&mut *tx, m.repo_id, &entry.target_branch).await?;
-        let is_there = open.iter().any(|c| {
-            c.places == new.places
-                && c.ahead == new.ahead
-                && c.target_oid.as_deref() == Some(target)
-        });
-        let id = if is_there {
-            None
-        } else {
-            db::insert_candidate(&mut *tx, &new).await?
-        };
-        let Some(id) = id else {
+        let open = db::candidates(&mut *tx, queue.repo, branch).await?;
+        let holds = |c: &&Candidate| c.places.iter().any(|place| places.contains(place));
+        let known: Vec<Uuid> = queue.open.iter().map(|c| c.id).collect();
+        if open.iter().filter(holds).any(|c| !known.contains(&c.id)) {
             // Another job was faster.
             return Ok(Attempt::Built);
+        }
+        let stale: Vec<Candidate> = open.into_iter().filter(|c| holds(&c)).collect();
+        let ids: Vec<Uuid> = stale.iter().map(|c| c.id).collect();
+        db::end_candidates(&mut *tx, &ids, "dropped", Some(CHANGED)).await?;
+        let Some(id) = db::insert_candidate(&mut *tx, &new).await? else {
+            return Ok(Attempt::Built);
         };
-        db::set_refused(&mut *tx, m.id, None).await?;
+        for member in members {
+            db::set_refused(&mut *tx, member.m.id, None).await?;
+        }
         if !is_tested {
-            // Who has added what's in it, this one last.
+            // Who has added what's in it, the last one last.
             let people = ahead.iter().map(|&i| queue.entries[i].added_by);
-            let people: Vec<Uuid> = people.chain([entry.added_by]).collect();
+            let people = people.chain(members.iter().map(|member| member.entry.added_by));
+            let people: Vec<Uuid> = people.collect();
             slath_db::jobs::enqueue(&mut *tx, &ci_queue_runs::trigger(id, &people)).await?;
         }
         // Before others can see the candidate, so that it always has its
-        // commit. If the transaction fails, the next one moves the ref.
-        let name = slath_git::refs::mr_queued(number);
-        slath_git::refs::set(&self.runner, &self.repo_path(m.repo_id), &name, &commit)
-            .await
-            .map_err(ServiceError::internal)?;
+        // commit. If the transaction fails, the next one moves the refs.
+        let dir = self.repo_path(queue.repo);
+        for member in members {
+            let number = u32::try_from(member.m.number).map_err(ServiceError::internal)?;
+            let name = slath_git::refs::mr_queued(number);
+            slath_git::refs::set(&self.runner, &dir, &name, &tip)
+                .await
+                .map_err(ServiceError::internal)?;
+        }
         tx.commit().await.map_err(ServiceError::internal)?;
+        let stale = stale.into_iter().filter(|c| c.commit_oid != tip.as_str());
+        self.clean_up(queue.repo, &stale.collect::<Vec<_>>()).await;
         if !is_tested {
-            let queuer = UserId::from_uuid(entry.added_by);
-            self.webhook_candidate(queuer, m, (commit.as_str(), on))
+            let queuer = UserId::from_uuid(last.added_by);
+            let numbers: Vec<i32> = members.iter().map(|member| member.m.number).collect();
+            self.webhook_candidate(queuer, (m, &numbers), (tip.as_str(), on.as_str()))
                 .await;
         }
         Ok(Attempt::Built)
+    }
+
+    /// Whether a commit has passed what the branch requires of each of
+    /// these.
+    async fn have_passed(&self, members: &[Member<'_>], commit: &str) -> Result<bool> {
+        for Member { entry, m } in members {
+            let Some((_, a)) = self.queuer(entry).await? else {
+                return Ok(false);
+            };
+            let checks = self.candidate_checks(&a, m, entry, commit).await?;
+            if checks.requirements.iter().any(|r| r.state != "met") {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// `on` with what an entry adds, as whoever has added it.
+    async fn build_member(&self, member: &Member<'_>, on: &ObjectId) -> Result<Part> {
+        let Member { entry, m } = member;
+        let (subject, a) = self.queuer(entry).await?.ok_or(ServiceError::Forbidden)?;
+        self.build_entry(&subject, (&a, m), entry, on).await
+    }
+
+    /// All of these on top of `on`, each on the one before.
+    async fn build_members(&self, members: &[Member<'_>], on: &ObjectId) -> Result<Vec<Part>> {
+        let (mut parts, mut tip): (Vec<Part>, _) = (Vec::new(), on.clone());
+        for member in members {
+            let part = self.build_member(member, &tip).await?;
+            tip = oid(&part.commit)?;
+            parts.push(part);
+        }
+        Ok(parts)
     }
 
     /// The target with the changes of all these entries, for one that waits
@@ -560,16 +738,13 @@ impl Services {
     /// Nobody tests this commit: it only holds what the tested one is built
     /// on.
     async fn build_all(&self, queue: &Queue, ahead: &BTreeSet<usize>) -> Result<ObjectId> {
-        let mut on = queue.head.clone();
-        for &i in ahead {
-            let entry = &queue.entries[i];
-            let id = MergeRequestId::from_uuid(entry.mr_id);
-            let m = slath_db::merge_requests::get_by_id(&self.pool, id).await?;
-            let m = m.ok_or(ServiceError::NotFound)?;
-            let (subject, a) = self.queuer(entry).await?.ok_or(ServiceError::Forbidden)?;
-            (on, _) = self.build_entry(&subject, (&a, &m), entry, &on).await?;
-        }
-        Ok(on)
+        let ahead: Vec<usize> = ahead.iter().copied().collect();
+        let members = self.members(queue, &ahead).await?;
+        let members = members.ok_or(ServiceError::NotFound)?;
+        let parts = self.build_members(&members, &queue.head).await?;
+        parts
+            .last()
+            .map_or(Ok(queue.head.clone()), |last| oid(&last.commit))
     }
 
     async fn build_entry(
@@ -578,7 +753,7 @@ impl Services {
         (a, m): (&RepoAccess, &MergeRequest),
         entry: &Entry,
         on: &ObjectId,
-    ) -> Result<(ObjectId, Kept)> {
+    ) -> Result<Part> {
         let message = entry.commit_message.as_deref();
         if matches!(entry.strategy.as_str(), "merge-commit" | "squash") {
             self.scan_message(a, m, &entry.strategy, message).await?;
@@ -617,8 +792,11 @@ impl Services {
                 (commit.await?, None)
             }
         };
-        let rest = rest.map(|rest| rest.as_str().to_owned());
-        Ok((commit, Kept { rest, signatures }))
+        Ok(Part {
+            commit: commit.as_str().to_owned(),
+            rest: rest.map(|rest| rest.as_str().to_owned()),
+            signatures,
+        })
     }
 
     /// What the required checks say about the commit that's tested for an
@@ -637,16 +815,44 @@ impl Services {
         self.checks_of_landing(a, m, prefix.as_ref(), commit).await
     }
 
-    /// What to do with the first entry, whose candidate builds on the
-    /// target itself.
+    /// What to do with a candidate that waits for no other: all of its
+    /// entries have to be ready.
     async fn verdict(
         &self,
-        entry: &Entry,
-        m: &MergeRequest,
+        members: &[Member<'_>],
         candidate: &Candidate,
         minutes: i32,
     ) -> Result<Verdict> {
-        let leaves = |reason, why: String| Ok(Verdict::Leaves(Left::new(reason, why)));
+        let mut waits = false;
+        for (at, member) in members.iter().enumerate() {
+            match self.verdict_of(member, candidate, minutes).await? {
+                Verdict::Lands => {}
+                Verdict::Waits => waits = true,
+                Verdict::Leaves(_, why)
+                    if members.len() > 1 && matches!(why.reason, "checks" | "timeout") =>
+                {
+                    return Ok(Verdict::Splits(why));
+                }
+                Verdict::Leaves(_, why) | Verdict::Splits(why) => {
+                    return Ok(Verdict::Leaves(at, why));
+                }
+            }
+        }
+        Ok(if waits {
+            Verdict::Waits
+        } else {
+            Verdict::Lands
+        })
+    }
+
+    /// The same as far as one of the entries is concerned.
+    async fn verdict_of(
+        &self,
+        Member { entry, m }: &Member<'_>,
+        candidate: &Candidate,
+        minutes: i32,
+    ) -> Result<Verdict> {
+        let leaves = |reason, why: String| Ok(Verdict::Leaves(0, Left::new(reason, why)));
         let Some((_, a)) = self.queuer(entry).await? else {
             let why = "Whoever added it can't merge it anymore.";
             return leaves("no_permission", why.to_owned());
@@ -691,84 +897,102 @@ impl Services {
     async fn rebuild(
         &self,
         queue: &Queue,
-        (subject, a): (&Subject, &RepoAccess),
-        (entry, m): (&Entry, &MergeRequest),
+        members: &[Member<'_>],
         candidate: &Candidate,
-        (lanes, known): (&Lanes, &Known),
-    ) -> Result<Option<Built>> {
-        let built = match self.build_entry(subject, (a, m), entry, &queue.head).await {
-            Ok(built) => built,
+        (lanes, known): (&[&Lanes], &Known),
+    ) -> Result<Option<Lands>> {
+        let parts = match self.build_members(members, &queue.head).await {
+            Ok(parts) => parts,
             Err(e) => {
                 refusal(e)?;
                 return Ok(None);
             }
         };
-        let commits = (candidate, &built.0);
+        let Some(last) = parts.last() else {
+            return Ok(None);
+        };
+        let commits = (candidate, &oid(&last.commit)?);
         let is_same = self.differs_only_elsewhere(queue.repo, commits, lanes, known);
         if !is_same.await? {
             return Ok(None);
         }
-        let built = Built::new(candidate.id, queue.head.clone(), built)?;
         let line = (queue.landings.as_slice(), queue.head.as_str());
-        Ok(Some(self.tested_as(built, candidate, line).await?))
+        Ok(Some(Lands {
+            base: queue.head.clone(),
+            parts,
+            tested: Some(self.tested_as(candidate, line).await?),
+        }))
     }
 
-    /// Lands what was tested. Returns why it can't, if that isn't only
-    /// because the target has moved.
+    /// Lands what was tested. Returns which of the entries can't land and
+    /// why, if that isn't only because the target has moved.
     async fn land_candidate(
         &self,
         queue: &Queue,
-        (entry, m): (&Entry, &MergeRequest),
+        members: &[Member<'_>],
         candidate: &Candidate,
-        lanes: (&Lanes, &Known),
-    ) -> Result<Option<Left>> {
-        let Some((subject, a)) = self.queuer(entry).await? else {
-            let why = "Whoever added it can't merge it anymore.";
-            return Ok(Some(Left::new("no_permission", why)));
-        };
-        let input = MergeInput {
-            strategy: Some(entry.strategy.clone()),
-            expected_head_oid: entry.head_oid.clone(),
-            commit_message: entry.commit_message.clone(),
-            delete_source: entry.delete_source,
-            upto_change: entry.upto_change.clone(),
-        };
-        let built = if candidate.base_oid == queue.head.as_str() {
-            Built::of(candidate)?
+        lanes: (&[&Lanes], &Known),
+    ) -> Result<Option<(usize, Left)>> {
+        let lands = if candidate.base_oid == queue.head.as_str() {
+            Lands::of(candidate)?
         } else {
-            let who = (&subject, &a);
-            let rebuilt = self
-                .rebuild(queue, who, (entry, m), candidate, lanes)
-                .await?;
-            let Some(built) = rebuilt else {
+            let rebuilt = self.rebuild(queue, members, candidate, lanes).await?;
+            let Some(rebuilt) = rebuilt else {
                 self.drop_candidates(queue.repo, vec![candidate.clone()])
                     .await?;
                 return Ok(None);
             };
-            built
+            rebuilt
         };
+        let [Member { entry, m }] = members else {
+            return self.land_batch(queue, members, candidate, lands).await;
+        };
+        let Some((subject, a)) = self.queuer(entry).await? else {
+            let why = "Whoever added it can't merge it anymore.";
+            return Ok(Some((0, Left::new("no_permission", why))));
+        };
+        let built = Built::of(candidate.id, lands)?;
         let merged = self
-            .merge_one(&subject, (a, m.clone()), &input, Some(&built))
+            .merge_one(&subject, (a, m.clone()), &input_of(entry), Some(&built))
             .await;
         match merged {
             Ok(merged) => {
                 // Its runs go on: what they find is about the branch now.
-                self.remove_candidate_refs(m.repo_id, candidate).await;
-                let setter = UserId::from_uuid(entry.added_by);
-                let outcome = format!("It landed on {}.", entry.target_branch);
-                self.notify_mr(None, &merged, MrActivity::AutoMerge { setter, outcome })
-                    .await;
+                self.remove_candidate_refs(queue.repo, candidate).await;
+                self.tell_landed(&merged, entry).await;
                 Ok(None)
             }
-            // The next step builds it again, or finds that it has landed.
-            Err(ServiceError::Conflict(c))
-                if matches!(c.code, ConflictCode::RefMoved | ConflictCode::NotOpen) =>
-            {
-                Ok(None)
-            }
-            Err(e) => Ok(Some(Left::new("requirements", refusal(e)?))),
+            // The next step builds it again, or finds that it has gone.
+            Err(ServiceError::Conflict(c)) if is_outdated(c.code) => Ok(None),
+            Err(e) => Ok(Some((0, Left::new("requirements", refusal(e)?)))),
         }
     }
+
+    pub(crate) async fn tell_landed(&self, m: &MergeRequest, entry: &Entry) {
+        let setter = UserId::from_uuid(entry.added_by);
+        let outcome = format!("It landed on {}.", entry.target_branch);
+        self.notify_mr(None, m, MrActivity::AutoMerge { setter, outcome })
+            .await;
+    }
+}
+
+/// How whoever has added an entry wants it to land.
+pub(crate) fn input_of(entry: &Entry) -> MergeInput {
+    MergeInput {
+        strategy: Some(entry.strategy.clone()),
+        expected_head_oid: entry.head_oid.clone(),
+        commit_message: entry.commit_message.clone(),
+        delete_source: entry.delete_source,
+        upto_change: entry.upto_change.clone(),
+    }
+}
+
+/// Whether a refusal only says that the queue isn't what a step has read.
+pub(crate) const fn is_outdated(code: ConflictCode) -> bool {
+    matches!(
+        code,
+        ConflictCode::RefMoved | ConflictCode::NotOpen | ConflictCode::MergeQueue
+    )
 }
 
 /// Why an entry can't stay, whatever its checks say.

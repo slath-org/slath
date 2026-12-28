@@ -508,6 +508,7 @@ mod tests {
             position: 1,
             length: 1,
             candidate: None,
+            batch: Vec::new(),
             lanes: Some(InLanes {
                 all: projects.is_empty(),
                 projects: projects.iter().map(|&p| p.to_owned()).collect(),

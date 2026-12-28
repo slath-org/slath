@@ -88,6 +88,7 @@ pub mod maintainer_edits;
 pub mod maintenance;
 pub mod merge;
 pub mod merge_queue;
+pub(crate) mod merge_queue_batches;
 pub(crate) mod merge_queue_lanes;
 mod merge_queue_steps;
 pub mod merge_requests;

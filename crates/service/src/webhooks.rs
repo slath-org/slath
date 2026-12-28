@@ -1125,7 +1125,7 @@ impl Services {
     pub(crate) async fn webhook_candidate(
         &self,
         actor: UserId,
-        m: &slath_db::merge_requests::MergeRequest,
+        (m, batch): (&slath_db::merge_requests::MergeRequest, &[i32]),
         (commit, base): (&str, &str),
     ) {
         let Some((merge_request, _)) = self.mr_object(m).await else {
@@ -1135,6 +1135,7 @@ impl Services {
             "commit": commit,
             "base": base,
             "ref": format!("refs/merge-requests/{}/queued", m.number),
+            "merge_requests": batch,
         });
         let object = serde_json::json!({"candidate": candidate, "merge_request": merge_request});
         let event = ("merge_queue", Some("candidate"));

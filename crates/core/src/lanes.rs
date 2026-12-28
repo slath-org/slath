@@ -70,7 +70,7 @@ impl Lanes {
 
 /// What waits for what in a queue that's read from the first entry to the
 /// last.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Line {
     /// The entries so far that others wait for, with what they wait for.
     before: Vec<(usize, Lanes, BTreeSet<usize>)>,

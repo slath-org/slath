@@ -1873,9 +1873,10 @@ pub struct LedgerEntry {
     /// `binding`, `approval_carried`, `approval_stale`, `status_stale`,
     /// `target_moved`, `signature_removed`, `one_maintainer_policy`,
     /// `queue_tested` (the commit that its merge queue has tested, the one
-    /// that landed, and the merge requests that landed in other lanes in
-    /// between), or `accountable` (who answered for it at merge, with `reason` saying
-    /// how: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`).
+    /// that landed, the merge requests that landed in other lanes in between,
+    /// and those that were tested as the same commit, `batch`), or
+    /// `accountable` (who answered for it at merge, with `reason` saying how:
+    /// `author`, `work_order`, `bot_owner`, `taken`, or `accepted`).
     pub kind: String,
     pub revision: Option<i32>,
     /// The change's ID in jj's format, where it's about one change.

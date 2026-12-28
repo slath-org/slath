@@ -20,7 +20,6 @@ use slath_git::ObjectId;
 use uuid::Uuid;
 
 use crate::error::{Result, ServiceError};
-use crate::merge_queue_steps::Built;
 use crate::projects::Loaded;
 use crate::protections::RequiredCheck;
 use crate::{Services, protections};
@@ -37,6 +36,9 @@ pub(crate) struct Rule {
     pub lanes: bool,
     /// Checks whose reported targets make entries wait for each other, too.
     pub targets: Vec<RequiredCheck>,
+    /// When many wait, so many are tested as one commit; 1 tests each on
+    /// its own.
+    pub batch: usize,
 }
 
 /// The lanes of the entries that one run of the queue has looked at. They
@@ -124,6 +126,7 @@ impl Services {
             minutes,
             lanes: rule.merge_queue_lanes,
             targets: rule.merge_queue_targets,
+            batch: usize::try_from(rule.merge_queue_batch).unwrap_or(1).max(1),
         }))
     }
 
@@ -232,14 +235,14 @@ impl Services {
     }
 
     /// Whether what lands now differs from the candidate that was tested
-    /// only by other projects than those of the entry. That's seen from the
+    /// only by other projects than those of its entries. That's seen from the
     /// commits: `lanes` were only the plan, and what the candidate has really
     /// changed counts, too.
     pub(crate) async fn differs_only_elsewhere(
         &self,
         repo: RepoId,
         (candidate, lands): (&Candidate, &ObjectId),
-        lanes: &Lanes,
+        lanes: &[&Lanes],
         known: &Known,
     ) -> Result<bool> {
         let dir = self.repo_path(repo);
@@ -256,26 +259,26 @@ impl Services {
         let own: Vec<_> = own.iter().map(|p| String::from_utf8_lossy(p)).collect();
         let own = slath_core::projects::folders(own.iter().map(AsRef::as_ref));
         let seen = Lanes::of(known.projects(), Some(&own));
-        let allow =
-            |p: &Vec<u8>| lanes.allow(known.projects(), p) && seen.allow(known.projects(), p);
+        let lanes: Vec<&Lanes> = lanes.iter().copied().chain([&seen]).collect();
+        let allow = |p: &Vec<u8>| lanes.iter().all(|l| l.allow(known.projects(), p));
         Ok(other.iter().all(allow))
     }
 
-    /// Marks a rebuilt result with what was tested, and with the merge
-    /// requests that have landed since without being part of that.
+    /// What was tested for a candidate that lands as another commit, and
+    /// the merge requests that have landed since without being part of it.
     pub(crate) async fn tested_as(
         &self,
-        built: Built,
         candidate: &Candidate,
         (landings, head): (&[Landing], &str),
-    ) -> Result<Built> {
+    ) -> Result<Tested> {
         let target = candidate.target_oid.as_deref().unwrap_or_default();
         let since = landed_since(landings, head, target).unwrap_or_default();
         let others = since.iter().filter(|l| !candidate.ahead.contains(&l.id));
         let others: Vec<Uuid> = others.flat_map(|l| l.mr_ids.iter().copied()).collect();
-        let others = db::numbers(&self.pool, &others).await?;
-        let commit = candidate.commit_oid.clone();
-        Ok(built.with_tested(Tested { commit, others }))
+        Ok(Tested {
+            commit: candidate.commit_oid.clone(),
+            others: db::numbers(&self.pool, &others).await?,
+        })
     }
 }
 
