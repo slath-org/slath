@@ -56,7 +56,7 @@ pub enum TimelineItem {
     ),
 }
 
-fn issue_from(issue: &Issue) -> crate::cross_refs::RefFrom {
+pub(crate) fn issue_from(issue: &Issue) -> crate::cross_refs::RefFrom {
     crate::cross_refs::RefFrom {
         kind: "issue",
         number: issue.number,

@@ -549,6 +549,9 @@ pub struct Limits {
     pub path_classes_tree_max_files: usize,
     /// Issue templates read from a default branch; the rest is reported.
     pub issue_templates: usize,
+    /// Private security reports that an account can file within a day, in
+    /// all repositories together.
+    pub reports_per_day: u32,
     /// Owner files (`OWNERS.toml`) read from a default branch; past it, the
     /// owners requirement fails closed.
     pub owner_files_max: usize,
@@ -680,6 +683,7 @@ impl Default for Limits {
             facts_cache_entries: 512,
             path_classes_tree_max_files: 100_000,
             issue_templates: 50,
+            reports_per_day: 10,
             owner_files_max: 10_000,
             owner_requests_per_revision: 20,
             instructions_max_bytes: Bytes(256 * 1024),
