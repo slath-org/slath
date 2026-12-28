@@ -35,6 +35,9 @@ Template rules (crates/http/templates, every file but the catalog's):
                      the readiness card's icon, a list row's readiness, and
                      a list group's heading
   apostrophe         one kind of apostrophe in the interface's texts: '
+  macro-argument     a macro binds its parameters one after the other, so an
+                     argument can't use a variable that has the name of an
+                     earlier parameter: it would read that one's value
 
 CSS rules (web/src, every file but the tokens):
   mono-ligatures     a rule that sets the code face (var(--font-mono)) turns
@@ -241,6 +244,56 @@ def check_catalog(root: Path) -> list[tuple[str, str, str]]:
     return out
 
 
+MACRO = re.compile(r"{%-?\s*macro (\w+)\(")
+CALL = re.compile(r"{%-?\s*call (?:(\w+)::)?(\w+)\(")
+IMPORT = re.compile(r'import "([^"]+)" as (\w+)')
+# A variable: not a field, a method, a function, or a part of a path.
+VARIABLE = re.compile(r"(?<![\w.:])[a-z_]\w*\b(?!::|\(|!)")
+
+
+def arguments(text: str, start: int) -> list[str]:
+    """What stands between the parenthesis before `start` and its partner,
+    split at the commas, without what's in quotes."""
+    parts, depth, quoted = [""], 1, False
+    for ch in text[start:]:
+        if ch == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif ch in ")]}" and depth == 1:
+            break
+        elif ch == "," and depth == 1:
+            parts.append("")
+            continue
+        else:
+            depth += (ch in "([{") - (ch in ")]}")
+        parts[-1] += ch
+    return [p.strip() for p in parts]
+
+
+def macro_arguments(files: dict[str, str]) -> list[tuple[str, str, str]]:
+    """Checks every macro call in the templates, given by name."""
+    macros = {(name, m.group(1)): [a.split("=")[0].strip() for a in arguments(text, m.end())]
+              for name, text in files.items() for m in MACRO.finditer(text)}
+    # A page inherits the imports of its layout; everywhere the same alias
+    # stands for the same file.
+    inherited = {alias: source for text in files.values() for source, alias in IMPORT.findall(text)}
+    found = []
+    for name, text in files.items():
+        imports = inherited | {alias: source for source, alias in IMPORT.findall(text)}
+        for m in CALL.finditer(text):
+            params = macros.get((imports.get(m.group(1), name), m.group(2)), [])
+            given = arguments(text, m.end())
+            for i, arg in enumerate(given):
+                for used in VARIABLE.findall(arg):
+                    earlier = params[:i]
+                    if used in earlier and given[earlier.index(used)] != used:
+                        found.append(("macro-argument", name,
+                                      f"{name}:{line_of(text, m.start())}: `{used}` in an argument of {m.group(2)} "
+                                      "is the macro's own by then; rename the variable"))
+    return found
+
+
 def load_allowlist(root: Path) -> set[tuple[str, str]]:
     p = root / ALLOWLIST
     if not p.exists():
@@ -422,7 +475,8 @@ def run(root: Path) -> list[str]:
             found.add((rule, rel))
             if (rule, rel) not in allow:
                 errors.append(f"weave {rule}: {msg}")
-    for rule, key, msg in check_catalog(root):
+    templates = {str(p.relative_to(base)): p.read_text(encoding="utf-8") for p in sorted(base.rglob("*.html"))}
+    for rule, key, msg in check_catalog(root) + macro_arguments(templates):
         found.add((rule, key))
         if (rule, key) not in allow:
             errors.append(f"weave {rule}: {msg}")

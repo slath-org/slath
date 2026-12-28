@@ -121,10 +121,10 @@
 {%- call cat::example("Seven repositories, two of them chosen.") %}
 <div class="form-layout">
   {%- call f::option_list("Repositories") %}
-  {%- for name in ["website", "api", "docs", "handbook", "infrastructure", "mobile", "tools"] %}
+  {%- for repo in ["website", "api", "docs", "handbook", "infrastructure", "mobile", "tools"] %}
   {%- let box_id = "demo-repo-" ~ loop.index %}
   {%- let is_on = loop.index < 3 %}
-  {%- call f::option("checkbox", box_id, "repo", name, name, is_on) %}{% endcall %}
+  {%- call f::option("checkbox", box_id, "repo", repo, repo, is_on) %}{% endcall %}
   {%- endfor %}
   {%- endcall %}
 </div>

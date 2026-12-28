@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check_weave import check_css, check_template, matches, run  # noqa: E402
+from check_weave import check_css, check_template, macro_arguments, matches, run  # noqa: E402
 
 
 def rules(text):
@@ -130,6 +130,36 @@ class Catalog(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("no longer applies", errors[0])
 
+
+
+class MacroArguments(unittest.TestCase):
+    FORMS = '{%- macro option(id, name, value, label = "", checked = false) -%}{%- endmacro -%}'
+
+    def found(self, call):
+        page = '{%- import "forms.html" as f -%}' + call
+        return macro_arguments({"forms.html": self.FORMS, "page.html": page})
+
+    def test_a_variable_named_like_an_earlier_parameter(self):
+        for call in ('{% call f::option(x, "reason", value, name) %}',
+                     '{%- call f::option(x, "reason", y, z, name == *y) %}',
+                     '{%- call f::option(x, "a, b", g(y, name)) %}'):
+            self.assertEqual(len(self.found(call)), 1, call)
+
+    def test_a_page_inherits_the_imports_of_its_layout(self):
+        layout = '{%- import "forms.html" as f -%}'
+        page = '{% extends "base.html" %}{% call f::option(x, "reason", value, name) %}'
+        files = {"forms.html": self.FORMS, "base.html": layout, "page.html": page}
+        self.assertEqual(len(macro_arguments(files)), 1)
+
+    def test_other_names(self):
+        for call in ('{% call f::option(x, "reason", value, words) %}',
+                     # The same value under the same name.
+                     '{% call f::option(x, "reason", value, y, plan == *value) %}',
+                     # Texts, fields, functions, and later parameters.
+                     '{% call f::option(x, name, "name", a.name, name(y)) %}',
+                     '{% call f::option(checked, value, y) %}',
+                     '{% call other(x, "reason", name) %}'):
+            self.assertEqual(self.found(call), [], call)
 
 if __name__ == "__main__":
     unittest.main()
