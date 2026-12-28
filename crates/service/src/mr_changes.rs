@@ -874,7 +874,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !Self::can_rebind(subject, &a, &m) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if m.state != "open" {
             return Err(ServiceError::conflict("merge request isn't open".into()));

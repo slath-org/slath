@@ -129,12 +129,12 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         };
         if !a.can(subject, Action::MrApplySuggestion) && m.author_id != Some(*user) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         // Applying writes the source branch: that right comes before
         // anything about the merge request's state or head.
         if !self.may_write_source(subject, &a, &m).await? {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if m.state != "open" {
             return Err(conflicts::not_open(&m));

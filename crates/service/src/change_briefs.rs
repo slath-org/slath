@@ -122,7 +122,7 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         }
         if !Self::can_rebind(subject, a, m) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if m.state != "open" {
             return Err(crate::conflicts::not_open_as(

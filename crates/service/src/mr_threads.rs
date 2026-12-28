@@ -658,7 +658,7 @@ impl Services {
             || t.thread.author_id == Some(user)
             || a.can(subject, Action::RepoPush);
         if !allowed || !a.can(subject, Action::MrComment) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         Ok(user)
     }

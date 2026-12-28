@@ -232,7 +232,7 @@ impl Services {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         let me = person(subject)?;
         if self.accountable(&m).await?.id() != Some(me) || !a.can(subject, Action::MrApprove) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let not = || {
             ServiceError::invalid(
@@ -308,10 +308,10 @@ impl Services {
             _ => return Err(ServiceError::NotFound),
         };
         if !allowed {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if answer == "accept" && !self.may_be_accountable(&a, me).await? {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let done = if answer == "accept" {

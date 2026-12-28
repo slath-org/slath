@@ -361,7 +361,7 @@ impl Services {
         use slath_core::involvement::{Level, TOOLS_MAX};
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.may_disclose(subject, &a, &m) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let Subject::User { id: me, .. } = subject else {
             return Err(ServiceError::Unauthenticated);

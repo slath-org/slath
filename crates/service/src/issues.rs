@@ -331,7 +331,7 @@ impl Services {
     ) -> Result<()> {
         let (a, issue) = self.issue(subject, ns, repo, number).await?;
         if !self.issue_perms(subject, &a, &issue).edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let title = check_title(title)?;
         self.check_body("body", body)?;
@@ -370,7 +370,7 @@ impl Services {
     ) -> Result<()> {
         let (a, issue) = self.issue(subject, ns, repo, number).await?;
         if !self.issue_perms(subject, &a, &issue).close {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let reason = if open {
             None
@@ -507,7 +507,7 @@ impl Services {
         let (a, c) = self.issue_comment(subject, ns, repo, id).await?;
         let own = subject_user(subject).is_some_and(|u| c.author_id == Some(u));
         if !own || !a.can(subject, Action::CommentEditOwn) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         self.check_comment(body)?;
         let origin = self.origin_of(subject, &a.repo).await?;
@@ -527,7 +527,7 @@ impl Services {
         let own = subject_user(subject).is_some_and(|u| c.author_id == Some(u))
             && a.can(subject, Action::CommentEditOwn);
         if !own && !a.can(subject, Action::CommentModerate) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         slath_db::issues::delete_comment(&self.pool, id).await?;
         if !own {

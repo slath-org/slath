@@ -116,7 +116,7 @@ impl Services {
         if !subject.token_allows(Action::MrUpdateBranch.scope())
             || !self.may_write_source(subject, &a, &m).await?
         {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if !matches!(method, "rebase" | "merge") {
             return Err(ServiceError::invalid(
@@ -255,7 +255,7 @@ impl Services {
             .ok_or_else(|| ServiceError::conflict("The source repository is gone.".into()))?;
         let Some((src_access, maintainer_edit)) = self.branch_update_right(subject, a, m).await?
         else {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         };
         if src_access
             .as_ref()

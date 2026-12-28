@@ -133,7 +133,7 @@ impl Services {
         self.authorize(subject, &a, Action::MrCreateFork)?;
         self.require_confirmed(subject).await?;
         if !self.may_publish_source(subject, &m).await? {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let (Some(source), Some(_)) = (m.source_repo_id, self.source_waits(&m).await?) else {
             return Err(ServiceError::conflict(

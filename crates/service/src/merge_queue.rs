@@ -242,7 +242,7 @@ impl Services {
             return Ok(());
         };
         if !self.may_leave_queue(subject, &a, &entry) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let by = match subject {
             Subject::User { id, .. } => Some(*id),

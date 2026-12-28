@@ -181,7 +181,7 @@ impl Services {
             return Ok(());
         };
         if !self.may_cancel_auto_merge(subject, &a, &m, &am).await {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         self.end_auto_merge(&m, subject_user(subject), "manual", None)
             .await

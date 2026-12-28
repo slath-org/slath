@@ -1126,7 +1126,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let Subject::User { id: me, .. } = subject else {
             return Err(ServiceError::Unauthenticated);

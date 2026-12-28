@@ -121,7 +121,7 @@ impl Services {
             .find(|c| c.thread_id == t.id && !c.pending && c.deleted_at.is_none())
             .ok_or(ServiceError::NotFound)?;
         if !self.may_propose_lessons(subject, &a) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         Ok((a, m, first.body, t.anchor.path.unwrap_or_default()))
     }

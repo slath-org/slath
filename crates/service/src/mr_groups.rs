@@ -296,7 +296,7 @@ impl Services {
     ) -> Result<GroupView> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let most = self.config.limits.mr_group_members;
         if members.len() < 2 || members.len() > most {
@@ -351,7 +351,7 @@ impl Services {
                     return Err(ServiceError::Forbidden);
                 };
                 if !self.mr_perms(subject, &xa, &xm).edit {
-                    return Err(ServiceError::Forbidden);
+                    return Err(xa.refusal());
                 }
             }
         }
@@ -362,7 +362,7 @@ impl Services {
         let mut seen_open = false;
         for (ra, rm) in &resolved {
             if !self.mr_perms(subject, ra, rm).edit {
-                return Err(ServiceError::Forbidden);
+                return Err(ra.refusal());
             }
             let name = format!("{}/{}!{}", ra.repo.namespace, ra.repo.name, rm.number);
             if current.contains(&rm.id) && rm.state == "merged" {
@@ -442,7 +442,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let Some(g) = slath_db::mr_groups::of(&mut tx, m.id).await? else {

@@ -109,7 +109,7 @@ impl Services {
         };
         let of = found(self.landings(&m).await?)?;
         if !self.can_review_landing(subject, (&a, &m), &of) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let parse = |oid: &str| ObjectId::parse(oid).map_err(ServiceError::internal);
         let (before, after) = (parse(&of.before)?, parse(&of.after)?);

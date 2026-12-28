@@ -924,7 +924,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let title = check_title(title)?;
         self.check_body("description", description)?;
@@ -963,7 +963,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).close || m.state == "merged" {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if open {
             let source = RefName::parse(m.source_ref.clone())
@@ -1045,7 +1045,7 @@ impl Services {
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         if !self.mr_perms(subject, &a, &m).edit || m.state != "open" {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         // Nobody answers for it yet: it waits as it is.
         if !draft && m.held() && self.accountable(&m).await?.person.is_none() {
@@ -1150,7 +1150,7 @@ impl Services {
             || m.state == "merged"
             || m.source_repo_id != Some(a.repo.id)
         {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let head = m
             .head_oid

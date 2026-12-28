@@ -947,7 +947,7 @@ impl Services {
         let me = human(subject)?;
         let (a, view) = self.work_order(subject, (ns, repo), number).await?;
         if !self.may_stop_work_order(subject, &a, &view).await {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if view.order.state != "open" {
             return Err(ended(&view.order, "This work order has ended already."));

@@ -169,7 +169,7 @@ impl Services {
             return Err(ServiceError::NotFound);
         }
         if !self.may_delete_context(subject, &a, &r).await? {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         if slath_db::context_records::delete(&self.pool, a.repo.id, id, user_id(subject)?).await? {
             self.audit(
