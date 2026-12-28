@@ -12,6 +12,9 @@ publish.workspace = true
 
 [dependencies]
 base64.workspace = true
+grep-matcher.workspace = true
+grep-regex.workspace = true
+grep-searcher.workspace = true
 memchr.workspace = true
 nix.workspace = true
 rustix.workspace = true

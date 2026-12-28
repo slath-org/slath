@@ -75,6 +75,9 @@ time = "0.3"
 jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 jiff-tzdb = "1.0"
 memchr = "2.8"
+grep-matcher = "0.1.10"
+grep-regex = "0.1.15"
+grep-searcher = "0.1.18"
 roxmltree = "0.21"
 tracing = "0.1"
 tokio = { version = "1.54", features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }

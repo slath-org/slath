@@ -13,6 +13,7 @@ pub mod args;
 pub mod browse;
 pub mod changes;
 pub mod checkout;
+pub mod code_search;
 pub mod commit;
 pub mod diff;
 pub mod durable;
