@@ -13,8 +13,9 @@ use axum::{Json, Router};
 use serde::Serialize;
 use slath_core::authz::Subject;
 use slath_db::blobs::Attachment;
+use slath_db::reports::File as ReportFile;
 use slath_service::attachments::{AttachmentBytes, MetadataWarning, attachment_path};
-use slath_service::blobs::WriteError;
+use slath_service::blobs::{Staged, WriteError};
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -55,38 +56,109 @@ pub struct MetadataWarningJson {
     pub place: String,
 }
 
-fn json(ns: &str, repo: &str, a: &Attachment, warnings: &[MetadataWarning]) -> AttachmentJson {
-    let url = attachment_path(ns, repo, a);
-    let label: String = a
-        .filename
-        .chars()
-        .map(|c| if "[]\\".contains(c) { '_' } else { c })
-        .collect();
-    let markdown = if a.animated {
-        format!("[Animated image (download): {label}]({url})")
-    } else if a.content_type.starts_with("image/") {
-        format!("![{label}]({url})")
-    } else {
-        format!("[{label}]({url})")
-    };
-    AttachmentJson {
-        id: a.id.to_string(),
-        filename: a.filename.clone(),
-        content_type: a.content_type.clone(),
-        size: a.size_bytes,
-        animated: a.animated,
-        url,
-        markdown,
-        warnings: warnings
-            .iter()
-            .map(|w| MetadataWarningJson {
-                rule: w.rule.clone(),
-                description: w.description.clone(),
-                place: w.place.to_owned(),
-            })
-            .collect(),
+/// A stored file: one of the texts of issues and merge requests, or one of a
+/// private report.
+pub(crate) struct Stored<'a> {
+    id: uuid::Uuid,
+    name: &'a str,
+    content_type: &'a str,
+    size: i64,
+    is_animated: bool,
+}
+
+impl<'a> From<&'a Attachment> for Stored<'a> {
+    fn from(a: &'a Attachment) -> Self {
+        Self {
+            id: a.id,
+            name: &a.filename,
+            content_type: &a.content_type,
+            size: a.size_bytes,
+            is_animated: a.animated,
+        }
     }
 }
+
+impl<'a> From<&'a ReportFile> for Stored<'a> {
+    fn from(f: &'a ReportFile) -> Self {
+        Self {
+            id: f.id,
+            name: &f.filename,
+            content_type: &f.content_type,
+            size: f.size,
+            is_animated: f.is_animated,
+        }
+    }
+}
+
+impl Stored<'_> {
+    /// What an upload answers: `url` is where the file is now.
+    pub(crate) fn json(&self, url: String, warnings: &[MetadataWarning]) -> AttachmentJson {
+        let label: String = self
+            .name
+            .chars()
+            .map(|c| if "[]\\".contains(c) { '_' } else { c })
+            .collect();
+        let markdown = if self.is_animated {
+            format!("[Animated image (download): {label}]({url})")
+        } else if self.content_type.starts_with("image/") {
+            format!("![{label}]({url})")
+        } else {
+            format!("[{label}]({url})")
+        };
+        AttachmentJson {
+            id: self.id.to_string(),
+            filename: self.name.to_owned(),
+            content_type: self.content_type.to_owned(),
+            size: self.size,
+            animated: self.is_animated,
+            url,
+            markdown,
+            warnings: warnings
+                .iter()
+                .map(|w| MetadataWarningJson {
+                    rule: w.rule.clone(),
+                    description: w.description.clone(),
+                    place: w.place.to_owned(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Answers with the file. Still images may show in a page; everything
+    /// else is a download.
+    pub(crate) fn send(&self, content: tokio::fs::File, cache: &'static str) -> Response {
+        let inline = self.content_type.starts_with("image/") && !self.is_animated;
+        let content_type = if inline {
+            self.content_type
+        } else {
+            "application/octet-stream"
+        };
+        let mut res = Body::from_stream(tokio_util::io::ReaderStream::new(content)).into_response();
+        let h = res.headers_mut();
+        if let Ok(v) = HeaderValue::from_str(content_type) {
+            h.insert(header::CONTENT_TYPE, v);
+        }
+        if let Ok(v) = HeaderValue::from_str(&self.size.to_string()) {
+            h.insert(header::CONTENT_LENGTH, v);
+        }
+        if let Some(v) = disposition(if inline { "inline" } else { "attachment" }, self.name) {
+            h.insert(header::CONTENT_DISPOSITION, v);
+        }
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'"),
+        );
+        h.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+        res
+    }
+}
+
+/// For files that only some people may see.
+pub(crate) const NOT_CACHED: &str = "private, no-store";
 
 /// Parts of an upload form looked at before giving up on finding `file`.
 const MAX_PARTS: usize = 8;
@@ -100,20 +172,12 @@ fn too_large(state: &AppState) -> AppError {
     )
 }
 
-/// Reads the `file` part of a multipart upload into the blob store, after
-/// the subject's access was checked.
-async fn upload(
+/// Reads the `file` part of a multipart upload into the blob store, and says
+/// what it's called. Only for a subject whose access was checked.
+pub(crate) async fn receive_file(
     state: &AppState,
-    subject: &Subject,
-    ns: &str,
-    repo: &str,
     req: Request,
-) -> Result<(StatusCode, Json<AttachmentJson>), AppError> {
-    let a = state
-        .services
-        .attachment_upload_access(subject, ns, repo)
-        .await?;
-    // The body is looked at only after the subject was authorized.
+) -> Result<(String, Staged), AppError> {
     let mut form = Multipart::from_request(req, state)
         .await
         .map_err(|_| AppError::bad_request("Send the file as multipart/form-data."))?;
@@ -152,16 +216,28 @@ async fn upload(
             }
         }
         let staged = w.finish().await.map_err(|e| AppError::internal(&e))?;
-        let (att, warnings) = state
-            .services
-            .create_attachment(subject, &a, &filename, staged)
-            .await?;
-        return Ok((
-            StatusCode::CREATED,
-            Json(json(&a.repo.namespace, &a.repo.name, &att, &warnings)),
-        ));
+        return Ok((filename, staged));
     }
     Err(missing())
+}
+
+/// Stores a file for the texts of issues and merge requests.
+async fn upload(
+    state: &AppState,
+    subject: &Subject,
+    ns: &str,
+    repo: &str,
+    req: Request,
+) -> Result<(StatusCode, Json<AttachmentJson>), AppError> {
+    let services = &state.services;
+    let a = services.attachment_upload_access(subject, ns, repo).await?;
+    // The body is looked at only after the subject was authorized.
+    let (name, staged) = receive_file(state, req).await?;
+    let created = services.create_attachment(subject, &a, &name, staged);
+    let (file, warnings) = created.await?;
+    let url = attachment_path(&a.repo.namespace, &a.repo.name, &file);
+    let json = Stored::from(&file).json(url, &warnings);
+    Ok((StatusCode::CREATED, Json(json)))
 }
 
 /// Uploads a file (multipart field `file`) for use in issue and comment text.
@@ -286,38 +362,12 @@ async fn serve_bytes(
             );
         }
     };
-    let inline = att.content_type.starts_with("image/") && !att.animated;
-    let ct = if inline {
-        att.content_type.as_str()
-    } else {
-        "application/octet-stream"
-    };
-    let mut res = Body::from_stream(tokio_util::io::ReaderStream::new(file)).into_response();
-    let h = res.headers_mut();
-    if let Ok(v) = HeaderValue::from_str(ct) {
-        h.insert(header::CONTENT_TYPE, v);
-    }
-    if let Ok(v) = HeaderValue::from_str(&att.size_bytes.to_string()) {
-        h.insert(header::CONTENT_LENGTH, v);
-    }
-    if let Some(v) = disposition(if inline { "inline" } else { "attachment" }, &att.filename) {
-        h.insert(header::CONTENT_DISPOSITION, v);
-    }
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'"),
-    );
-    h.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    let cache = if a.repo.visibility != slath_core::authz::Visibility::Public {
-        "private, no-store"
-    } else {
+    let cache = if a.repo.visibility == slath_core::authz::Visibility::Public {
         "private, max-age=3600"
+    } else {
+        NOT_CACHED
     };
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-    Ok(res)
+    Ok(Stored::from(&att).send(file, cache))
 }
 
 /// `GET /-/avatars/{sha256}.png`: an uploaded avatar (content-addressed, so

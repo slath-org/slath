@@ -49,6 +49,16 @@ pub struct MetadataWarning {
     pub place: &'static str,
 }
 
+/// An uploaded file, ready to be stored.
+pub(crate) struct Prepared {
+    pub staged: Staged,
+    pub filename: String,
+    pub content_type: &'static str,
+    pub animated: bool,
+    /// About the metadata that was removed.
+    pub warnings: Vec<MetadataWarning>,
+}
+
 /// An image checked and without its metadata.
 pub(crate) struct CleanImage {
     pub bytes: Vec<u8>,
@@ -215,6 +225,37 @@ impl Services {
             Subject::User { id, .. } => *id,
             _ => return Err(ServiceError::Unauthenticated),
         };
+        let file = self.prepare_file(&a.repo, filename, staged).await?;
+        let size = file.staged.size_i64();
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let sha = self.store_blob(&mut tx, file.staged).await?;
+        let id = slath_db::blobs::insert_attachment(
+            &mut tx,
+            &slath_db::blobs::NewAttachment {
+                repo: a.repo.id,
+                uploader,
+                sha256: &sha,
+                filename: &file.filename,
+                content_type: file.content_type,
+                size,
+                animated: file.animated,
+            },
+        )
+        .await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let att = slath_db::blobs::get_attachment(&self.pool, a.repo.id, id)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        Ok((att, file.warnings))
+    }
+
+    /// Checks an uploaded file, and takes the metadata out of an image.
+    pub(crate) async fn prepare_file(
+        &self,
+        repo: &slath_db::repos::Repo,
+        filename: &str,
+        staged: Staged,
+    ) -> Result<Prepared> {
         if staged.size == 0 {
             return Err(ServiceError::invalid("file", "empty", "The file is empty."));
         }
@@ -230,7 +271,7 @@ impl Services {
                 .decode_image(move || clean_image(&data, max))
                 .await??
                 .ok_or_else(unreadable)?;
-            warnings = self.check_metadata(&a.repo, &img.metadata).await?;
+            warnings = self.check_metadata(repo, &img.metadata).await?;
             let mut w = self
                 .blobs
                 .writer(img.bytes.len() as u64)
@@ -241,27 +282,13 @@ impl Services {
             content_type = format.content_type();
             animated = img.animated;
         }
-        let size = staged.size_i64();
-        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let sha = self.store_blob(&mut tx, staged).await?;
-        let id = slath_db::blobs::insert_attachment(
-            &mut tx,
-            &slath_db::blobs::NewAttachment {
-                repo: a.repo.id,
-                uploader,
-                sha256: &sha,
-                filename: &filename,
-                content_type,
-                size,
-                animated,
-            },
-        )
-        .await?;
-        tx.commit().await.map_err(ServiceError::internal)?;
-        let att = slath_db::blobs::get_attachment(&self.pool, a.repo.id, id)
-            .await?
-            .ok_or(ServiceError::NotFound)?;
-        Ok((att, warnings))
+        Ok(Prepared {
+            staged,
+            filename,
+            content_type,
+            animated,
+            warnings,
+        })
     }
 
     /// Scans an image's metadata: a block-rule finding refuses the upload

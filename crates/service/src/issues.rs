@@ -108,6 +108,18 @@ impl Services {
         Ok(())
     }
 
+    /// Checks the text of a comment, which has to say something.
+    pub(crate) fn check_comment(&self, body: &str) -> Result<()> {
+        if body.trim().is_empty() {
+            return Err(ServiceError::invalid(
+                "body",
+                "required",
+                "Write a comment.",
+            ));
+        }
+        self.check_body("body", body)
+    }
+
     /// The repository with `action` allowed, if issues are enabled there.
     pub(crate) async fn issues_access(
         &self,
@@ -417,14 +429,7 @@ impl Services {
         }
         self.require_confirmed(subject).await?;
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
-        if body.trim().is_empty() {
-            return Err(ServiceError::invalid(
-                "body",
-                "required",
-                "Write a comment.",
-            ));
-        }
-        self.check_body("body", body)?;
+        self.check_comment(body)?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let id = slath_db::issues::insert_comment(
             &self.pool, a.repo.id, "issue", issue.id, author, body, origin,
@@ -506,14 +511,7 @@ impl Services {
         if !own || !a.can(subject, Action::CommentEditOwn) {
             return Err(ServiceError::Forbidden);
         }
-        if body.trim().is_empty() {
-            return Err(ServiceError::invalid(
-                "body",
-                "required",
-                "Write a comment.",
-            ));
-        }
-        self.check_body("body", body)?;
+        self.check_comment(body)?;
         let origin = self.origin_of(subject, &a.repo).await?;
         slath_db::issues::edit_comment(&self.pool, id, body, origin).await?;
         Ok(())
