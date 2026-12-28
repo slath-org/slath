@@ -441,6 +441,10 @@ impl Services {
         if s.state != "pending" {
             self.wake_queues_of(a.repo.id, oid.as_str()).await;
         }
+        if targets.is_some() {
+            // They may decide about the lanes of a merge queue.
+            self.wake_queues_in(a.repo.id).await;
+        }
         if can_pass(&s.state) {
             self.queue_auto_merges_in(a.repo.id).await;
             self.queue_attention_in(a.repo.id).await;

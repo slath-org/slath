@@ -77,10 +77,47 @@ pub struct Queued {
     pub length: usize,
     /// The commit that's tested for it, once there's one.
     pub candidate: Option<String>,
+    /// If changes to different projects don't wait for each other there,
+    /// what this one has in common with others.
+    pub lanes: Option<InLanes>,
+}
+
+/// The lanes that an entry is in, and what follows from them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct InLanes {
+    /// It touches files outside every project, or nobody can tell what it
+    /// touches: it's in all of them.
+    pub all: bool,
+    pub projects: Vec<String>,
+    /// How many targets a build tool has reported for it.
+    pub targets: usize,
+    /// The numbers of the merge requests that it waits for, the first to
+    /// land first.
+    #[serde(skip)]
+    pub behind: Vec<i32>,
+}
+
+impl InLanes {
+    /// What the queue has left for an entry, with the numbers of those that
+    /// are still in the queue.
+    fn of(entry: &Entry, places: &[(i64, i32)]) -> Option<Self> {
+        #[derive(serde::Deserialize)]
+        struct Behind {
+            behind: Vec<i64>,
+        }
+        let plan = entry.plan.as_ref()?;
+        let lanes: Self = serde::Deserialize::deserialize(plan).ok()?;
+        let Behind { behind } = serde::Deserialize::deserialize(plan).ok()?;
+        let still = places.iter().filter(|(place, _)| behind.contains(place));
+        Some(Self {
+            behind: still.map(|(_, number)| *number).collect(),
+            ..lanes
+        })
+    }
 }
 
 impl Queued {
-    fn all(entries: Vec<Entry>, candidates: &[Candidate]) -> Vec<Self> {
+    fn all(entries: Vec<Entry>, candidates: &[Candidate], places: &[(i64, i32)]) -> Vec<Self> {
         let length = entries.len();
         let of = |entry: &Entry| {
             let mut own = candidates.iter().rev();
@@ -93,9 +130,17 @@ impl Queued {
                 position: at + 1,
                 length,
                 candidate: of(&entry),
+                lanes: InLanes::of(&entry, places),
                 entry,
             })
             .collect()
+    }
+
+    /// How many have to land or leave before it's its turn.
+    #[must_use]
+    pub fn ahead(&self) -> usize {
+        let lanes = self.lanes.as_ref();
+        lanes.map_or(self.position - 1, |lanes| lanes.behind.len())
     }
 
     /// `testing`, `blocked` (it can't be tested yet, see
@@ -172,6 +217,9 @@ impl Services {
                 m.target_branch
             )));
         }
+        let lands = checked.prefix.as_ref().map(|p| p.head.as_str());
+        let lands = lands.unwrap_or(&input.expected_head_oid);
+        let folders = self.folders_of_landing(m, lands).await;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         slath_db::merge_requests::lock(&mut *tx, m.id).await?;
         // A commit pushed meanwhile waits for the lock, or is seen here.
@@ -180,6 +228,7 @@ impl Services {
             now => return Err(conflicts::changed_while_merging(now.as_ref(), m)),
         }
         let entry = NewEntry {
+            folders: folders.as_deref(),
             mr: m.id,
             repo: m.repo_id,
             target_branch: &m.target_branch,
@@ -289,7 +338,12 @@ impl Services {
     async fn queued(&self, repo: RepoId, branch: &str) -> Result<Vec<Queued>> {
         let entries = db::entries(&self.pool, repo, branch).await?;
         let candidates = db::candidates(&self.pool, repo, branch).await?;
-        Ok(Queued::all(entries, &candidates))
+        let places = if entries.iter().any(|e| e.plan.is_some()) {
+            db::places(&self.pool, repo, branch).await?
+        } else {
+            Vec::new()
+        };
+        Ok(Queued::all(entries, &candidates, &places))
     }
 
     /// Who waits to land on a branch (by default the default branch), first

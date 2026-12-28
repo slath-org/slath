@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, target_branch, mr_ids, head_oids, places, base_oid, commit_oid, built,\n             created_at\n         FROM merge_queue_candidates WHERE id = $1 AND ended_at IS NULL",
+  "query": "SELECT id, repo_id, target_branch, mr_ids, head_oids, places, base_oid, commit_oid,\n             target_oid, ahead, built, created_at\n         FROM merge_queue_candidates WHERE id = $1 AND ended_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,28 @@
       },
       {
         "ordinal": 8,
+        "name": "target_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "target_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "ahead",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_candidates",
+            "name": "ahead"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "built",
         "type_info": "Jsonb",
         "origin": {
@@ -103,7 +125,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -128,9 +150,11 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       false
     ]
   },
-  "hash": "493d77f101bc1d809453d1de24ec6fa3e369f7437333bc30ba5aee40ee7fe65e"
+  "hash": "e49971034a921a2d1c24b59ca8c2da345bec0ee5e48b1bb02bd072bb4f212ed1"
 }

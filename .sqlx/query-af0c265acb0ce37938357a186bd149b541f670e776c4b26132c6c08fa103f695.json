@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_queue_candidates\n         SET outcome = 'landed', ended_at = clock_timestamp(), onto_oid = $2, landed_oid = $3\n         WHERE id = $1 AND ended_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af0c265acb0ce37938357a186bd149b541f670e776c4b26132c6c08fa103f695"
+}

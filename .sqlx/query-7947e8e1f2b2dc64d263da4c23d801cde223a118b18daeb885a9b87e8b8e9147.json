@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_queue_entries SET plan = $2 WHERE mr_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7947e8e1f2b2dc64d263da4c23d801cde223a118b18daeb885a9b87e8b8e9147"
+}

@@ -52,6 +52,7 @@ pub struct NewEntry<'a> {
     pub commit_message: Option<&'a str>,
     pub delete_source: Option<bool>,
     pub upto_change: Option<&'a str>,
+    pub folders: Option<&'a [String]>,
 }
 
 /// Puts a merge request at the end of its target's queue. Returns whether
@@ -59,8 +60,8 @@ pub struct NewEntry<'a> {
 pub async fn add(exec: impl PgExecutor<'_>, new: &NewEntry<'_>) -> Result<bool, DbError> {
     let added = sqlx::query!(
         "INSERT INTO merge_queue_entries (mr_id, repo_id, target_branch, added_by, head_oid,
-             strategy, commit_message, delete_source, upto_change)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (mr_id) DO NOTHING",
+             strategy, commit_message, delete_source, upto_change, folders)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (mr_id) DO NOTHING",
         new.mr.as_uuid(),
         new.repo.as_uuid(),
         new.target_branch,
@@ -69,7 +70,8 @@ pub async fn add(exec: impl PgExecutor<'_>, new: &NewEntry<'_>) -> Result<bool, 
         new.strategy,
         new.commit_message,
         new.delete_source,
-        new.upto_change
+        new.upto_change,
+        new.folders
     )
     .execute(exec)
     .await?;
@@ -224,6 +226,50 @@ pub async fn set_refused(
     Ok(())
 }
 
+/// Keeps what the lanes make of an entry, for those who look at the queue.
+pub async fn set_plan(
+    exec: impl PgExecutor<'_>,
+    mr: MergeRequestId,
+    plan: Option<&serde_json::Value>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE merge_queue_entries SET plan = $2 WHERE mr_id = $1",
+        mr.as_uuid(),
+        plan
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// The merge requests in the queue of a branch: place and number.
+pub async fn places(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    branch: &str,
+) -> Result<Vec<(i64, i32)>, DbError> {
+    let places = sqlx::query!(
+        "SELECT e.place, m.number FROM merge_queue_entries e
+         JOIN merge_requests m ON m.id = e.mr_id
+         WHERE e.repo_id = $1 AND e.target_branch = $2 ORDER BY e.place",
+        repo.as_uuid(),
+        branch
+    )
+    .fetch_all(exec)
+    .await?;
+    Ok(places.into_iter().map(|r| (r.place, r.number)).collect())
+}
+
+/// The numbers of merge requests, in the order of the numbers.
+pub async fn numbers(exec: impl PgExecutor<'_>, mrs: &[Uuid]) -> Result<Vec<i32>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT number FROM merge_requests WHERE id = ANY($1) ORDER BY number",
+        mrs
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
 /// A commit that is tested, since the branch would point to it next.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {
@@ -237,6 +283,10 @@ pub struct Candidate {
     /// The branch's head, or the candidate ahead.
     pub base_oid: String,
     pub commit_oid: String,
+    /// The branch's head that it was built for.
+    pub target_oid: Option<String>,
+    /// The candidates whose changes it holds besides its own.
+    pub ahead: Vec<Uuid>,
     /// What else landing needs, as the one who built it has left it.
     pub built: serde_json::Value,
     pub created_at: OffsetDateTime,
@@ -250,6 +300,8 @@ pub struct NewCandidate<'a> {
     pub places: &'a [i64],
     pub base_oid: &'a str,
     pub commit_oid: &'a str,
+    pub target_oid: &'a str,
+    pub ahead: &'a [Uuid],
     pub built: &'a serde_json::Value,
 }
 
@@ -260,8 +312,9 @@ pub async fn insert_candidate(
 ) -> Result<Option<Uuid>, DbError> {
     Ok(sqlx::query_scalar!(
         "INSERT INTO merge_queue_candidates (id, repo_id, target_branch, mr_ids, head_oids,
-             places, base_oid, commit_oid, built)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING RETURNING id",
+             places, base_oid, commit_oid, target_oid, ahead, built)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT DO NOTHING RETURNING id",
         Uuid::now_v7(),
         new.repo.as_uuid(),
         new.target_branch,
@@ -270,6 +323,8 @@ pub async fn insert_candidate(
         new.places,
         new.base_oid,
         new.commit_oid,
+        new.target_oid,
+        new.ahead,
         new.built
     )
     .fetch_optional(exec)
@@ -284,7 +339,8 @@ pub async fn candidates(
 ) -> Result<Vec<Candidate>, DbError> {
     Ok(sqlx::query_as!(
         Candidate,
-        "SELECT id, mr_ids, head_oids, places, base_oid, commit_oid, built, created_at
+        "SELECT id, mr_ids, head_oids, places, base_oid, commit_oid, target_oid, ahead, built,
+             created_at
          FROM merge_queue_candidates
          WHERE repo_id = $1 AND target_branch = $2 AND ended_at IS NULL ORDER BY id",
         repo.as_uuid(),
@@ -300,8 +356,8 @@ pub async fn candidate(
     id: Uuid,
 ) -> Result<Option<(RepoId, String, Candidate)>, DbError> {
     let found = sqlx::query!(
-        "SELECT id, repo_id, target_branch, mr_ids, head_oids, places, base_oid, commit_oid, built,
-             created_at
+        "SELECT id, repo_id, target_branch, mr_ids, head_oids, places, base_oid, commit_oid,
+             target_oid, ahead, built, created_at
          FROM merge_queue_candidates WHERE id = $1 AND ended_at IS NULL",
         id
     )
@@ -315,6 +371,8 @@ pub async fn candidate(
             places: c.places,
             base_oid: c.base_oid,
             commit_oid: c.commit_oid,
+            target_oid: c.target_oid,
+            ahead: c.ahead,
             built: c.built,
             created_at: c.created_at,
         };
@@ -322,7 +380,57 @@ pub async fn candidate(
     }))
 }
 
-/// Ends candidates: `landed`, `failed`, or `dropped`. Returns those that
+/// One that has landed, as the branch's log has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Landing {
+    pub id: Uuid,
+    pub mr_ids: Vec<Uuid>,
+    /// The commit that landed, and the branch's head right before.
+    pub landed_oid: String,
+    pub onto_oid: String,
+}
+
+/// The newest landings on a branch, the last one first.
+pub async fn landings(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    branch: &str,
+    most: i64,
+) -> Result<Vec<Landing>, DbError> {
+    Ok(sqlx::query_as!(
+        Landing,
+        r#"SELECT id, mr_ids, landed_oid AS "landed_oid!", onto_oid AS "onto_oid!"
+           FROM merge_queue_candidates
+           WHERE repo_id = $1 AND target_branch = $2 AND landed_oid IS NOT NULL
+           ORDER BY ended_at DESC, id DESC LIMIT $3"#,
+        repo.as_uuid(),
+        branch,
+        most
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
+/// Ends a candidate that has landed as the commit `landed`.
+pub async fn land(
+    exec: impl PgExecutor<'_>,
+    id: Uuid,
+    (onto, landed): (&str, &str),
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE merge_queue_candidates
+         SET outcome = 'landed', ended_at = clock_timestamp(), onto_oid = $2, landed_oid = $3
+         WHERE id = $1 AND ended_at IS NULL",
+        id,
+        onto,
+        landed
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Ends candidates that won't land: `failed` or `dropped`. Returns those that
 /// nobody had ended yet.
 pub async fn end_candidates(
     exec: impl PgExecutor<'_>,

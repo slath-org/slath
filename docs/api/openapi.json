@@ -26951,7 +26951,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, `signature_removed`, `one_maintainer_policy`, or\n`accountable` (who answered for it at merge, with `reason` saying\nhow: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`)."
+            "description": "`binding`, `approval_carried`, `approval_stale`, `status_stale`,\n`target_moved`, `signature_removed`, `one_maintainer_policy`,\n`queue_tested` (the commit that its merge queue has tested, the one\nthat landed, and the merge requests that landed in other lanes in\nbetween), or `accountable` (who answered for it at merge, with `reason` saying\nhow: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`)."
           },
           "reason": {
             "type": [
@@ -30342,11 +30342,22 @@
               "string",
               "null"
             ],
-            "description": "The commit that's tested, once there is one. It's what the branch\npoints to if it lands; `refs/merge-requests/<number>/queued` has it."
+            "description": "The commit that's tested, once there is one. It's what the branch\npoints to if it lands, unless other lanes have landed meanwhile;\n`refs/merge-requests/<number>/queued` has it."
           },
           "head_oid": {
             "type": "string",
             "description": "The only head that lands."
+          },
+          "lanes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QueueLanes",
+                "description": "If changes to different projects don't wait for each other there,\nwhat this one has in common with others; null otherwise, and right\nafter it was added."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "length": {
             "type": "integer",
@@ -30377,6 +30388,41 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "QueueLanes": {
+        "type": "object",
+        "description": "The lanes of a merge queue that an entry is in: one per project that it\ntouches.",
+        "required": [
+          "all",
+          "projects",
+          "targets",
+          "behind"
+        ],
+        "properties": {
+          "all": {
+            "type": "boolean",
+            "description": "It touches files outside every project, or that isn't known: it's in\nall lanes."
+          },
+          "behind": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The merge requests that it waits for, by number: the earlier ones in\none of its lanes, and those that they wait for. All others don't\nmatter to it."
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targets": {
+            "type": "integer",
+            "description": "How many affected targets a build tool has reported for it, if the\nbranch rule counts them. They're a claim, not observed by Slath.",
+            "minimum": 0
           }
         }
       },

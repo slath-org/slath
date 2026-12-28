@@ -509,7 +509,7 @@ impl Services {
         record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
         record_review(&mut tx, &m, user, &mb, (&old, &result), &mut detail).await?;
         if let Some(built) = built {
-            built.landed(&mut tx, m.id, &mut detail).await?;
+            built.landed(&mut tx, (&m, user), &mut detail).await?;
         }
         slath_db::issues::insert_event(
             &mut *tx,

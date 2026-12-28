@@ -304,7 +304,7 @@ impl Services {
     }
 
     /// The latest status that counts as a report of `check`.
-    async fn latest_counting<'a>(
+    pub(crate) async fn latest_counting<'a>(
         &self,
         m: &MergeRequest,
         check: &RequiredCheck,

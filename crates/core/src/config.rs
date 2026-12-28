@@ -469,6 +469,9 @@ pub struct Limits {
     pub ci_attempts_per_run: usize,
     /// The changes at the front of a merge queue that are tested at once.
     pub merge_queue_candidates: usize,
+    /// Most commits that a merge queue with lanes tests at the same time,
+    /// over all lanes.
+    pub merge_queue_lane_candidates: usize,
     /// One entry of a cache of CI jobs.
     pub ci_cache_bytes: Bytes,
     pub ci_caches_per_repo: usize,
@@ -671,6 +674,7 @@ impl Default for Limits {
             release_assets: 100,
             ci_attempts_per_run: 20,
             merge_queue_candidates: 5,
+            merge_queue_lane_candidates: 20,
             ci_cache_bytes: Bytes(2048 * MIB),
             ci_caches_per_repo: 5000,
             ci_report_bytes: Bytes(1024 * 1024),

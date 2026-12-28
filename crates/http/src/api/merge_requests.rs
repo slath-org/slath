@@ -1871,8 +1871,10 @@ pub async fn accountable_step(
 #[derive(Serialize, ToSchema)]
 pub struct LedgerEntry {
     /// `binding`, `approval_carried`, `approval_stale`, `status_stale`,
-    /// `target_moved`, `signature_removed`, `one_maintainer_policy`, or
-    /// `accountable` (who answered for it at merge, with `reason` saying
+    /// `target_moved`, `signature_removed`, `one_maintainer_policy`,
+    /// `queue_tested` (the commit that its merge queue has tested, the one
+    /// that landed, and the merge requests that landed in other lanes in
+    /// between), or `accountable` (who answered for it at merge, with `reason` saying
     /// how: `author`, `work_order`, `bot_owner`, `taken`, or `accepted`).
     pub kind: String,
     pub revision: Option<i32>,

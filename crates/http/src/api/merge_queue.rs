@@ -31,7 +31,8 @@ pub struct QueueEntry {
     pub state: String,
     pub waits_for: Option<String>,
     /// The commit that's tested, once there is one. It's what the branch
-    /// points to if it lands; `refs/merge-requests/<number>/queued` has it.
+    /// points to if it lands, unless other lanes have landed meanwhile;
+    /// `refs/merge-requests/<number>/queued` has it.
     pub candidate_oid: Option<String>,
     /// The only head that lands.
     pub head_oid: String,
@@ -39,6 +40,27 @@ pub struct QueueEntry {
     /// Only the stack's changes up to this one land.
     pub upto_change: Option<String>,
     pub added_at: String,
+    /// If changes to different projects don't wait for each other there,
+    /// what this one has in common with others; null otherwise, and right
+    /// after it was added.
+    pub lanes: Option<QueueLanes>,
+}
+
+/// The lanes of a merge queue that an entry is in: one per project that it
+/// touches.
+#[derive(Serialize, ToSchema)]
+pub struct QueueLanes {
+    /// It touches files outside every project, or that isn't known: it's in
+    /// all lanes.
+    pub all: bool,
+    pub projects: Vec<String>,
+    /// How many affected targets a build tool has reported for it, if the
+    /// branch rule counts them. They're a claim, not observed by Slath.
+    pub targets: usize,
+    /// The merge requests that it waits for, by number: the earlier ones in
+    /// one of its lanes, and those that they wait for. All others don't
+    /// matter to it.
+    pub behind: Vec<i32>,
 }
 
 impl From<Queued> for QueueEntry {
@@ -54,6 +76,12 @@ impl From<Queued> for QueueEntry {
             strategy: q.entry.strategy,
             upto_change: q.entry.upto_change,
             added_at: crate::ui::Time::from(q.entry.added_at).iso,
+            lanes: q.lanes.map(|lanes| QueueLanes {
+                all: lanes.all,
+                projects: lanes.projects,
+                targets: lanes.targets,
+                behind: lanes.behind,
+            }),
         }
     }
 }
