@@ -450,7 +450,11 @@ fn conf_sec_08_admins_accept_the_findings_of_a_first_push() {
 
     let page = alice_admin.get(link);
     assert_eq!(page.status, 200);
-    assert!(page.body.contains("2 possible secret(s)"), "{}", page.body);
+    assert!(
+        page.body.contains("found 2 possible secrets."),
+        "{}",
+        page.body
+    );
     let r = submit(&mut alice_admin, link, link, &[]);
     assert_eq!(r.status, 303, "{}", r.body);
     git.ok(&w, &["push", "-q", &url, "main"]);

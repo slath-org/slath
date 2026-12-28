@@ -329,7 +329,8 @@ fn conf_sec_08_imports_report_secrets_without_rejecting() {
     assert_eq!(report["secret_findings"], 1, "{report}");
     let page = a.get("/alice/copy");
     assert!(
-        page.body.contains("found 1 possible secret(s)"),
+        page.body
+            .contains("found 1 possible secret in the imported history"),
         "{}",
         page.body
     );
@@ -375,7 +376,8 @@ fn conf_sec_08_intentional_secrets_an_allowlisted_import_reports_nothing_to_revo
     assert_eq!(report["secret_findings_allowed"], 1, "{report}");
     let page = a.get("/alice/fixtures").body;
     assert!(
-        !page.contains("possible secret(s)") && page.contains("allowed by the repository"),
+        !page.contains("possible secret")
+            && page.contains("1 finding in the imported history is allowed by the repository"),
         "{page}"
     );
 }

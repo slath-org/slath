@@ -105,6 +105,7 @@ fn conf_git_15_documents_render_with_local_links_and_keep_their_source() {
         !txt.contains("?view=source") && txt.contains(r#"id="L1""#),
         "{txt}"
     );
+    assert!(txt.contains(", 1 line</span>"), "{txt}");
     // READMEs: reStructuredText in its folder; Markdown first when both.
     let docs = alice.get("/alice/demo/tree/main/docs").body;
     assert!(

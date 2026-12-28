@@ -20,6 +20,6 @@
     {%- endif %}
   </div>
   {%- if i.comments > 0 %}
-  <span class="item-count text-secondary">{% call m::icon(ctx, "message-square") %}{% endcall %}{{ i.comments }}<span class="visually-hidden"> comments</span></span>
+  <span class="item-count text-secondary">{% call m::icon(ctx, "message-square") %}{% endcall %}{{ i.comments }}<span class="visually-hidden"> comment{% if i.comments != 1 %}s{% endif %}</span></span>
   {%- endif %}
 </li>

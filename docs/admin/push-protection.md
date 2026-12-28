@@ -67,7 +67,7 @@ the repository's allowances and allowlist, as for a push.
 ## What a rejection looks like
 
 ```text
-remote: slath: push rejected: 1 secret(s) found (push protection)
+remote: slath: push rejected: 1 secret found (push protection)
 remote: slath:   commit 3f2a9c81d0e4 config/deploy.env line 4: GitHub token (github-token)
 remote: slath:     GITHUB_TOKEN=ghp_…
 remote: slath:   Remove the secret from every commit that has it, revoke it, then push again:

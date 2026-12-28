@@ -17,6 +17,7 @@ use slath_git::object::{Blob, ObjectReader};
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
+use crate::mr_reviews::plural;
 
 /// Where a finding is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1069,8 +1070,8 @@ pub fn messages(report: &ScanReport, mode: ScanMode, links: &Links) -> Vec<Strin
     }
     if block && !blocking.is_empty() {
         out.push(format!(
-            "slath: push rejected: {} secret(s) found (push protection)",
-            blocking.len()
+            "slath: push rejected: {} found (push protection)",
+            plural(blocking.len(), "secret", "secrets")
         ));
         for f in &blocking {
             out.extend(describe(f, "  "));
@@ -1131,8 +1132,8 @@ pub fn messages(report: &ScanReport, mode: ScanMode, links: &Links) -> Vec<Strin
         .collect();
     if !warn.is_empty() {
         out.push(format!(
-            "slath: warning: {} possible secret(s) (push protection, not blocking):",
-            warn.len()
+            "slath: warning: {} (push protection, not blocking):",
+            plural(warn.len(), "possible secret", "possible secrets")
         ));
         for f in warn {
             out.extend(describe(f, "  "));
@@ -1199,7 +1200,7 @@ mod tests {
             ..ScanReport::default()
         };
         let text = messages(&report, ScanMode::Block, &Links::default()).join("\n");
-        assert!(text.contains("push rejected: 1 secret(s) found"), "{text}");
+        assert!(text.contains("push rejected: 1 secret found"), "{text}");
         assert!(
             text.contains("commit 0123456789ab config/app.env line 3: GitHub token (github-token)"),
             "{text}"

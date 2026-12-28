@@ -103,6 +103,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Long commands to copy no longer show parts of letters beside the copy button.
 - "Sign in" on the sign-in page no longer makes the address longer with every click, which led search engines into an endless number of pages.
 - The branch menu above files is part of its line again; browsers took it out, since it was inside a paragraph.
+- Counts of one no longer come with a plural, such as "1 comments" in lists or "1 secret(s) found" after a push.
 
 ## [0.4.1] - 2026-12-22
 
