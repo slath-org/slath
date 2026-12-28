@@ -632,7 +632,9 @@ pub async fn files(exec: impl PgExecutor<'_>, id: ReportId) -> Result<Vec<File>,
     Ok(sqlx::query_as!(
         File,
         "SELECT id, blob_sha256 AS sha256, filename, content_type, size_bytes AS size, animated AS is_animated
-         FROM report_files WHERE report_id = $1 ORDER BY created_at, id",
+         FROM report_files f WHERE report_id = $1
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = f.uploader_id AND u.hidden_at IS NOT NULL)
+         ORDER BY created_at, id",
         id.as_uuid()
     )
     .fetch_all(exec)

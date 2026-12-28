@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH back AS (\n             UPDATE report_comments c SET body = h.content->>'text'\n             FROM hidden_content h\n             WHERE h.user_id = $1 AND h.kind = 'report_comment' AND h.target_id = c.id AND c.body = $2\n             RETURNING c.report_id)\n         UPDATE reports SET version = version + 1 WHERE id IN (SELECT report_id FROM back)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62ae306333f28ad345da1f8d662109f73e9abc94ac81102a2a92979322d45d23"
+}

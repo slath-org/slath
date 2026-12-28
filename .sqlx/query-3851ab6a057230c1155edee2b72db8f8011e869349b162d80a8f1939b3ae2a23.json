@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'report_comment', id, $1, jsonb_build_object('text', body)\n             FROM report_comments WHERE author_id = ANY($2) AND deleted_at IS NULL\n             ON CONFLICT DO NOTHING RETURNING target_id),\n         changed AS (\n             UPDATE reports SET version = version + 1 WHERE id IN (\n                 SELECT report_id FROM report_comments JOIN old ON id = target_id))\n         UPDATE report_comments SET body = $3 FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3851ab6a057230c1155edee2b72db8f8011e869349b162d80a8f1939b3ae2a23"
+}

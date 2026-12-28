@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, blob_sha256 AS sha256, filename, content_type, size_bytes AS size, animated AS is_animated\n         FROM report_files WHERE report_id = $1 ORDER BY created_at, id",
+  "query": "SELECT id, blob_sha256 AS sha256, filename, content_type, size_bytes AS size, animated AS is_animated\n         FROM report_files f WHERE report_id = $1\n           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = f.uploader_id AND u.hidden_at IS NOT NULL)\n         ORDER BY created_at, id",
   "describe": {
     "columns": [
       {
@@ -84,5 +84,5 @@
       false
     ]
   },
-  "hash": "a5cba199b4d6625d62204399dd6bdd58eeda2289f6365e41e8e609564e2d0a37"
+  "hash": "7ac7d9656c67d365a7d7e44e5ded355aad799e6c547c98a68c56ae5966060fc2"
 }

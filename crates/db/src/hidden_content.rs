@@ -157,22 +157,74 @@ pub async fn hide(tx: &mut sqlx::PgConnection, person: UserId) -> Result<u64, Db
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    n += hide_reports(tx, person, &who).await?;
     n += sqlx::query!(
         "WITH old AS (
              INSERT INTO hidden_content (kind, target_id, user_id, content)
              SELECT 'repository', r.id, $1, jsonb_build_object('visibility', r.visibility)
              FROM repositories r
-             WHERE r.visibility <> 'private' AND r.namespace_id IN (
-                 SELECT namespace_id FROM users WHERE id = $1
-                 UNION ALL
-                 SELECT o.namespace_id FROM organizations o
-                 WHERE EXISTS (SELECT 1 FROM org_members m
-                               WHERE m.org_id = o.id AND m.role = 'owner' AND m.user_id = $1)
-                   AND NOT EXISTS (SELECT 1 FROM org_members m
-                                   WHERE m.org_id = o.id AND m.role = 'owner' AND m.user_id <> $1))
+             WHERE r.visibility <> 'private' AND r.namespace_id IN (SELECT slath_namespaces_of($1))
              ON CONFLICT DO NOTHING RETURNING target_id)
          UPDATE repositories SET visibility = 'private' FROM old WHERE id = target_id",
         person
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    Ok(n)
+}
+
+/// The same for what they wrote in private reports. A maintainer who is about
+/// to publish one has to look again.
+async fn hide_reports(
+    tx: &mut sqlx::PgConnection,
+    person: &uuid::Uuid,
+    who: &[uuid::Uuid],
+) -> Result<u64, DbError> {
+    let mut n = sqlx::query!(
+        "WITH old AS (
+             INSERT INTO hidden_content (kind, target_id, user_id, content)
+             SELECT 'report', id, $1, jsonb_build_object('title', title, 'text', body)
+             FROM reports WHERE reporter_id = ANY($2) AND state <> 'published'
+             ON CONFLICT DO NOTHING RETURNING target_id)
+         UPDATE reports SET title = $3, body = $3, version = version + 1
+         FROM old WHERE id = target_id",
+        person,
+        who,
+        NOTE
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    n += sqlx::query!(
+        "WITH old AS (
+             INSERT INTO hidden_content (kind, target_id, user_id, content)
+             SELECT 'report_comment', id, $1, jsonb_build_object('text', body)
+             FROM report_comments WHERE author_id = ANY($2) AND deleted_at IS NULL
+             ON CONFLICT DO NOTHING RETURNING target_id),
+         changed AS (
+             UPDATE reports SET version = version + 1 WHERE id IN (
+                 SELECT report_id FROM report_comments JOIN old ON id = target_id))
+         UPDATE report_comments SET body = $3 FROM old WHERE id = target_id",
+        person,
+        who,
+        NOTE
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    n += sqlx::query!(
+        "WITH old AS (
+             INSERT INTO hidden_content (kind, target_id, user_id, content)
+             SELECT 'report_event', e.id, $1, e.data FROM report_events e
+             WHERE e.kind = 'renamed' AND (e.actor_id = ANY($2)
+                OR e.report_id IN (SELECT id FROM reports WHERE reporter_id = ANY($2)))
+             ON CONFLICT DO NOTHING RETURNING target_id)
+         UPDATE report_events SET data = jsonb_build_object('from', $3::text, 'to', $3::text)
+         FROM old WHERE id = target_id",
+        person,
+        who,
+        NOTE
     )
     .execute(&mut *tx)
     .await?
@@ -254,15 +306,55 @@ pub async fn show(tx: &mut sqlx::PgConnection, person: UserId) -> Result<u64, Db
     )
     .execute(&mut *tx)
     .await?;
+    show_reports(tx, person).await?;
+    // Unless somebody else owns it by now, who may have made it private for
+    // a reason. Whoever changes its visibility decides for good, too.
     sqlx::query!(
         "UPDATE repositories r SET visibility = h.content->>'visibility'
-         FROM hidden_content h WHERE h.user_id = $1 AND h.kind = 'repository' AND h.target_id = r.id",
+         FROM hidden_content h
+         WHERE h.user_id = $1 AND h.kind = 'repository' AND h.target_id = r.id
+           AND r.namespace_id IN (SELECT slath_namespaces_of($1))",
         person
     )
     .execute(&mut *tx)
     .await?;
     let back = sqlx::query!("DELETE FROM hidden_content WHERE user_id = $1", person);
     Ok(back.execute(&mut *tx).await?.rows_affected())
+}
+
+async fn show_reports(tx: &mut sqlx::PgConnection, person: &uuid::Uuid) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE reports r SET version = version + 1,
+                title = CASE WHEN r.title = $2 THEN h.content->>'title' ELSE r.title END,
+                body = CASE WHEN r.body = $2 THEN h.content->>'text' ELSE r.body END
+         FROM hidden_content h WHERE h.user_id = $1 AND h.kind = 'report' AND h.target_id = r.id
+           AND r.state <> 'published'",
+        person,
+        NOTE
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "WITH back AS (
+             UPDATE report_comments c SET body = h.content->>'text'
+             FROM hidden_content h
+             WHERE h.user_id = $1 AND h.kind = 'report_comment' AND h.target_id = c.id AND c.body = $2
+             RETURNING c.report_id)
+         UPDATE reports SET version = version + 1 WHERE id IN (SELECT report_id FROM back)",
+        person,
+        NOTE
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE report_events e SET data = h.content
+         FROM hidden_content h
+         WHERE h.user_id = $1 AND h.kind = 'report_event' AND h.target_id = e.id",
+        person
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// Deletes what was hidden with the person, whose account is deleted, too.

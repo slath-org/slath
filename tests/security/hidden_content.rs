@@ -293,3 +293,76 @@ fn conf_auth_08_the_approval_of_a_hidden_account_counts_no_longer() {
     assert_eq!(w.act("eve", "show").status, 303);
     assert!(review().contains("approve") && review().contains(MARK));
 }
+
+#[test]
+fn conf_auth_08_showing_an_account_makes_no_repository_public_that_others_keep_private() {
+    let w = World::start();
+    let mut eve = w.web("eve");
+    for name in ["kept", "moved"] {
+        create_repo(&mut eve, "eve", name, "public");
+    }
+    let admin = json!({"role": "admin"});
+    w.done(
+        &w.eve,
+        "PUT",
+        "/api/repos/eve/kept/collaborators/alice",
+        admin,
+    );
+    assert_eq!(w.act("eve", "suspend-and-hide").status, 303);
+    let mut anyone = w.s.client();
+    for name in ["kept", "moved", MARK] {
+        assert_eq!(anyone.get(&format!("/eve/{name}")).status, 404, "{name}");
+    }
+    // Alice administers one of them and wants it to be private. Another is
+    // hers by now.
+    let private = json!({"visibility": "private"});
+    w.done(&w.alice, "PATCH", "/api/repos/eve/kept", private);
+    w.s.db.execute(
+        "UPDATE repositories SET namespace_id = (SELECT id FROM namespaces WHERE name = 'alice')
+         WHERE name = 'moved'",
+    );
+    assert_eq!(w.act("eve", "unsuspend").status, 303);
+    assert_eq!(anyone.get("/eve/zanzibar").status, 200);
+    assert_eq!(anyone.get("/eve/kept").status, 404);
+    assert_eq!(anyone.get("/alice/moved").status, 404);
+}
+
+#[test]
+fn conf_auth_08_private_reports_of_a_hidden_account_are_hidden_too() {
+    let w = World::start();
+    w.done(&w.alice, "PATCH", "", json!({"private_reports": true}));
+    let token = |who: &str| create_token(&mut w.web(who), "reports", &["reports:write"]);
+    let (alice, eve) = (token("alice"), token("eve"));
+    let text = json!({"title": format!("Buy {MARK}"), "body": MARK});
+    let made = w.done(&eve, "POST", "/reports", text);
+    let at = format!("/reports/{}", made["id"].as_str().unwrap());
+    let renamed = json!({"title": format!("Buy more {MARK}")});
+    w.done(&eve, "PATCH", &at, renamed);
+    let comments = format!("{at}/comments");
+    w.done(&eve, "POST", &comments, json!({"body": MARK}));
+    w.done(&alice, "POST", &comments, json!({"body": "No"}));
+    let everything = |token: &str| {
+        let whole = w.done(token, "GET", &at, Value::Null);
+        let said = w.done(token, "GET", &comments, Value::Null);
+        let page = w.web("alice").get(&format!("/alice/demo{at}")).body;
+        (whole.clone(), format!("{whole}{said}{page}"))
+    };
+    let (before, all) = everything(&alice);
+    assert!(all.contains(MARK), "{all}");
+
+    assert_eq!(w.act("eve", "suspend-and-hide").status, 303);
+    let (hidden, all) = everything(&alice);
+    assert!(!all.contains(MARK) && all.contains(NOTE), "{all}");
+    assert!(all.contains("No"), "{all}");
+    // Whoever was about to publish it has to look again.
+    assert!(
+        hidden["version"].as_i64() > before["version"].as_i64(),
+        "{hidden}"
+    );
+
+    assert_eq!(w.act("eve", "show").status, 303);
+    let (shown, all) = everything(&alice);
+    assert_eq!(shown["title"], before["title"]);
+    assert_eq!(shown["body"], before["body"]);
+    assert!(!all.contains(NOTE), "{all}");
+}

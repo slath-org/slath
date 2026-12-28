@@ -447,13 +447,17 @@ pub async fn update_settings(
     Ok(())
 }
 
+/// Changes a repository's visibility, also for the time after its owner's
+/// account isn't hidden any more.
 pub async fn set_visibility(
     exec: impl PgExecutor<'_>,
     id: RepoId,
     v: Visibility,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE repositories SET visibility = $2, updated_at = now() WHERE id = $1",
+        "WITH earlier AS (
+             DELETE FROM hidden_content WHERE kind = 'repository' AND target_id = $1)
+         UPDATE repositories SET visibility = $2, updated_at = now() WHERE id = $1",
         id.as_uuid(),
         visibility_str(v)
     )

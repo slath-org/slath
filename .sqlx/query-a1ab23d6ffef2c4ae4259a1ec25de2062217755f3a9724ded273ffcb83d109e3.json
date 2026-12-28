@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report_events e SET data = h.content\n         FROM hidden_content h\n         WHERE h.user_id = $1 AND h.kind = 'report_event' AND h.target_id = e.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1ab23d6ffef2c4ae4259a1ec25de2062217755f3a9724ded273ffcb83d109e3"
+}

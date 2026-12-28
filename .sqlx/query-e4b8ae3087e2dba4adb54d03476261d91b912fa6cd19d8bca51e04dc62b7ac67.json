@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'report', id, $1, jsonb_build_object('title', title, 'text', body)\n             FROM reports WHERE reporter_id = ANY($2) AND state <> 'published'\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE reports SET title = $3, body = $3, version = version + 1\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4b8ae3087e2dba4adb54d03476261d91b912fa6cd19d8bca51e04dc62b7ac67"
+}

@@ -9,7 +9,8 @@ ALTER TABLE users ADD COLUMN hidden_at timestamptz NULL;
 
 CREATE TABLE hidden_content (
     kind      text  NOT NULL CHECK (kind IN ('account', 'issue', 'merge_request', 'comment',
-        'review', 'review_comment', 'brief', 'event', 'repository')),
+        'review', 'review_comment', 'brief', 'event', 'report', 'report_comment',
+        'report_event', 'repository')),
     target_id uuid  NOT NULL,
     -- With whom it was hidden: a bot's content is with its owner's.
     user_id   uuid  NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -17,6 +18,19 @@ CREATE TABLE hidden_content (
     PRIMARY KEY (kind, target_id)
 );
 CREATE INDEX hidden_content_user_idx ON hidden_content (user_id, kind);
+
+-- The namespaces that belong to nobody but this person: their own, and those
+-- of organizations without another owner.
+CREATE FUNCTION slath_namespaces_of(person uuid) RETURNS SETOF uuid
+LANGUAGE sql STABLE AS $$
+    SELECT namespace_id FROM users WHERE id = person
+    UNION ALL
+    SELECT o.namespace_id FROM organizations o
+    WHERE EXISTS (SELECT 1 FROM org_members m
+                  WHERE m.org_id = o.id AND m.role = 'owner' AND m.user_id = person)
+      AND NOT EXISTS (SELECT 1 FROM org_members m
+                      WHERE m.org_id = o.id AND m.role = 'owner' AND m.user_id <> person)
+$$;
 
 -- Merge requests that never landed are gone as a whole while they're hidden:
 -- their commits hold what their author wrote, too.

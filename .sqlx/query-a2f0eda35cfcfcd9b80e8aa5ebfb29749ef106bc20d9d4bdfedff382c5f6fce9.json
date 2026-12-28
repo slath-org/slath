@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH earlier AS (\n             DELETE FROM hidden_content WHERE kind = 'repository' AND target_id = $1)\n         UPDATE repositories SET visibility = $2, updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2f0eda35cfcfcd9b80e8aa5ebfb29749ef106bc20d9d4bdfedff382c5f6fce9"
+}

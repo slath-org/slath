@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'report_event', e.id, $1, e.data FROM report_events e\n             WHERE e.kind = 'renamed' AND (e.actor_id = ANY($2)\n                OR e.report_id IN (SELECT id FROM reports WHERE reporter_id = ANY($2)))\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE report_events SET data = jsonb_build_object('from', $3::text, 'to', $3::text)\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35d4362ed59532e59f5e05dc927790740030929c9e886b166e9756ce7b109fd9"
+}
