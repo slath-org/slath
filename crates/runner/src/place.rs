@@ -195,40 +195,63 @@ impl Place {
 
     /// Copies a directory of this machine there, in place of what's there.
     pub fn unpack(&self, from: &Path, to: &str, until: Until<'_>) -> Result<(), Error> {
+        self.fill(to, true, |batch| {
+            let said = |e: std::io::Error| Error::Said(e.to_string());
+            let mut directories = vec![PathBuf::new()];
+            while let Some(directory) = directories.pop() {
+                for entry in std::fs::read_dir(from.join(&directory)).map_err(said)? {
+                    if until.cancelled.load(Ordering::Relaxed) || Instant::now() >= until.deadline {
+                        return Err(Error::Said("it was stopped".to_owned()));
+                    }
+                    let entry = entry.map_err(said)?;
+                    let path = directory.join(entry.file_name());
+                    // Of the entry itself: a link could lead anywhere.
+                    let kind = entry.file_type().map_err(said)?;
+                    if kind.is_dir() {
+                        batch.add(&path, EntryKind::Directory)?;
+                        directories.push(path);
+                    } else if kind.is_symlink() {
+                        let to = std::fs::read_link(entry.path()).map_err(said)?;
+                        batch.link(&path, to.into_os_string().into_vec())?;
+                    } else if kind.is_file() {
+                        let mut file = File::open(entry.path()).map_err(said)?;
+                        let known = file.metadata().map_err(said)?;
+                        let is_executable = known.permissions().mode() & 0o100 != 0;
+                        batch.file(&path, is_executable, &mut file)?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Writes what `with` adds to a directory there, in place of what's
+    /// there if it's a new one.
+    pub(crate) fn fill<E: From<Error>>(
+        &self,
+        to: &str,
+        is_new: bool,
+        with: impl FnOnce(&mut Batch<'_>) -> Result<(), E>,
+    ) -> Result<(), E> {
         let mut talk = self.talk();
         let mut batch = Batch {
             talk: &mut talk,
             to,
-            is_new: true,
+            is_new,
             entries: Vec::new(),
             contents: Vec::new(),
             under_way: 0,
         };
-        let said = |e: std::io::Error| Error::Said(e.to_string());
-        let mut directories = vec![PathBuf::new()];
-        while let Some(directory) = directories.pop() {
-            for entry in std::fs::read_dir(from.join(&directory)).map_err(said)? {
-                if until.cancelled.load(Ordering::Relaxed) || Instant::now() >= until.deadline {
-                    return Err(Error::Said("it was stopped".to_owned()));
-                }
-                let entry = entry.map_err(said)?;
-                let path = directory.join(entry.file_name());
-                // Of the entry itself: a link could lead anywhere.
-                let kind = entry.file_type().map_err(said)?;
-                if kind.is_dir() {
-                    batch.add(&path, EntryKind::Directory)?;
-                    directories.push(path);
-                } else if kind.is_symlink() {
-                    let to = std::fs::read_link(entry.path()).map_err(said)?;
-                    let to = Bytes(to.into_os_string().into_vec());
-                    batch.add(&path, EntryKind::Link { to })?;
-                } else if kind.is_file() {
-                    batch.file(&path, &entry.path())?;
-                }
-            }
+        let done = with(&mut batch).and_then(|()| {
+            batch.send()?;
+            Ok(batch.wait(0)?)
+        });
+        if done.is_err() {
+            // The answers that are still to come are none for what's asked
+            // next.
+            while batch.under_way > 0 && batch.wait(0).is_err() {}
         }
-        batch.send()?;
-        batch.wait(0)
+        done
     }
 
     /// The first part of a file, and whether that's all of it. One that's
@@ -287,7 +310,7 @@ impl Place {
 }
 
 /// What goes to the helper in one message.
-struct Batch<'a> {
+pub(crate) struct Batch<'a> {
     talk: &'a mut Talk,
     to: &'a str,
     /// Whether nothing has been sent.
@@ -299,7 +322,7 @@ struct Batch<'a> {
 }
 
 impl Batch<'_> {
-    fn add(&mut self, path: &Path, kind: EntryKind) -> Result<(), Error> {
+    pub fn add(&mut self, path: &Path, kind: EntryKind) -> Result<(), Error> {
         let path = Bytes(path.as_os_str().as_bytes().to_vec());
         self.entries.push(Entry { path, kind });
         if self.contents.len() >= BATCH || self.entries.len() >= MOST_ENTRIES {
@@ -308,24 +331,31 @@ impl Batch<'_> {
         Ok(())
     }
 
-    fn file(&mut self, path: &Path, from: &Path) -> Result<(), Error> {
-        let said = |e: std::io::Error| Error::Said(e.to_string());
-        let mut file = File::open(from).map_err(said)?;
-        let known = file.metadata().map_err(said)?;
-        let is_executable = known.permissions().mode() & 0o100 != 0;
+    pub fn link(&mut self, path: &Path, to: Vec<u8>) -> Result<(), Error> {
+        self.add(path, EntryKind::Link { to: Bytes(to) })
+    }
+
+    /// A file with all that `from` has.
+    pub fn file(
+        &mut self,
+        path: &Path,
+        is_executable: bool,
+        from: &mut dyn Read,
+    ) -> Result<(), Error> {
         let mut is_first = true;
         loop {
-            let mut part = Read::take(&mut file, BATCH as u64);
-            let size = part.read_to_end(&mut self.contents).map_err(said)?;
-            if is_first {
-                let kind = EntryKind::File {
+            let size = Read::take(&mut *from, BATCH as u64)
+                .read_to_end(&mut self.contents)
+                .map_err(|e| Error::Said(e.to_string()))?;
+            let kind = if is_first {
+                EntryKind::File {
                     size,
                     is_executable,
-                };
-                self.add(path, kind)?;
-            } else if size > 0 {
-                self.add(path, EntryKind::More { size })?;
-            }
+                }
+            } else {
+                EntryKind::More { size }
+            };
+            self.add(path, kind)?;
             if size < BATCH {
                 return Ok(());
             }

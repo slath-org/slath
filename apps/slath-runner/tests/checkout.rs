@@ -206,6 +206,31 @@ fn conf_ci_10_a_checkout_is_the_commit_of_the_run() {
 }
 
 #[test]
+fn conf_ci_10_a_checkout_that_fails_disturbs_nothing_after_it() {
+    let w = World::new();
+    // More than goes to the helper at once, also when Git has packed it.
+    let mut state = 1u64;
+    let mut any = || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        state.to_be_bytes()
+    };
+    let large: Vec<u8> = (0..1_000_000).flat_map(|_| any()).collect();
+    std::fs::write(w.path("one/large"), &large).unwrap();
+    let commit = w.push("one");
+    let main = "refs/heads/main";
+    std::fs::write(w.path("work/file"), "").unwrap();
+    let with = json!({"path": "file/in"});
+    let error = w.check_out(&commit, main, with).unwrap_err();
+    assert!(error.contains("work/file"), "{error}");
+    let with = json!({"path": "beside"});
+    w.check_out(&commit, main, with).unwrap();
+    let copy = std::fs::read(w.path("work/beside/large")).unwrap();
+    assert!(copy == large);
+}
+
+#[test]
 fn conf_ci_10_a_checkout_takes_what_its_inputs_say() {
     let w = World::new();
     let from = w.path("one");
