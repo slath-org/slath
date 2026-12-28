@@ -112,18 +112,24 @@ def withheld(items):
     return sum(1 for i in items if isinstance(i, dict) and i.get("withheld"))
 
 
-def checkout(s, tool, jj, workdir, branch):
-    """Clones, commits one file, and pushes it to `branch`."""
-    helper_cmd = f"{HELPER} git-credential"
-    env = dict(
+def tool_env(s):
+    """The environment in which Git and jj sign in with the task token."""
+    return dict(
         os.environ,
         GIT_TERMINAL_PROMPT="0",
         GIT_CONFIG_COUNT="2",
         GIT_CONFIG_KEY_0=f"credential.{s.url}.helper",
         GIT_CONFIG_VALUE_0="",
         GIT_CONFIG_KEY_1=f"credential.{s.url}.helper",
-        GIT_CONFIG_VALUE_1=helper_cmd,
+        GIT_CONFIG_VALUE_1=f"{HELPER} git-credential",
+        JJ_USER="Scripted agent",
+        JJ_EMAIL="agent@example.invalid",
     )
+
+
+def checkout(s, tool, jj, workdir, branch):
+    """Clones, commits one file, and pushes it to `branch`."""
+    env = tool_env(s)
     clone = f"{s.url}/{s.ns}/{s.repo}.git"
     path = os.path.join(workdir, f"{s.repo}-{tool}")
 
@@ -142,7 +148,6 @@ def checkout(s, tool, jj, workdir, branch):
             "commit", "-q", "-m", f"Do work order {s.number}", cwd=path)
         run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}", cwd=path)
     else:
-        env["JJ_USER"], env["JJ_EMAIL"] = "Scripted agent", "agent@example.invalid"
         run(jj, "git", "clone", clone, path)
         run(jj, "new", "trunk()", "-m", f"Do work order {s.number}", cwd=path)
         with open(os.path.join(path, f"order-{s.number}.txt"), "w", encoding="utf-8") as f:

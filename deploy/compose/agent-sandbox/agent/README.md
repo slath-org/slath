@@ -15,6 +15,7 @@ them to work with Slath: people using Git or jj push as always.
 | `claude-code.mcp.json` | A project `.mcp.json` for Claude Code |
 | `codex-config.toml` | The entry for Codex's `config.toml` |
 | `scripted-agent` | An MCP client without a model that carries an order through, for testing the setup |
+| `evaluation-loop` | Runs your checks on a merge request, reports them, and has an agent fix what they or CI find |
 | `workflow.yml` | Runs the agent as a CI job on Slath, without a stored token |
 
 They're under the Apache License 2.0, unlike the rest of the sandbox,
@@ -40,6 +41,15 @@ A CI job on Slath needs no claim token. Commit `workflow.yml` as
 `.slath/workflows/agent.yml` and the two scripts as `agent/`, add the
 workflow on the bot's page, and start it with the number of an order. Instead
 of `SLATH_CLAIM_TOKEN_FILE`, it sets `SLATH_BOT`.
+
+An agent that evaluates its own work, with your checks and your agent:
+
+```sh
+evaluation-loop --tool git --checkout ~/playground --merge-request 1 \
+  --check 'make test' --agent 'claude -p "Read $SLATH_ROUND and fix what failed"'
+```
+
+The guide for agents describes it under "Evaluating its own work".
 
 The issue and order numbers are the ones those calls return. The steps
 for Claude Code, Codex, Git, and jj are in Slath's user guide, under

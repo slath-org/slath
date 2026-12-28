@@ -21,16 +21,21 @@ fn agent_dir() -> PathBuf {
 /// alice/demo with a `main` branch, the `work_orders_only` bot `worker`
 /// with the write role and a claim-only token, and on issue #1 a comment
 /// by bob (a writer) and one by carol (a reader).
-struct Setup {
-    w: World,
+pub(crate) struct Setup {
+    pub(crate) w: World,
     claim: String,
     /// Holds the claim token file and the token cache.
-    dir: tempfile::TempDir,
+    pub(crate) dir: tempfile::TempDir,
 }
 
 impl Setup {
     fn start() -> Self {
-        let w = World::start();
+        Self::start_with("")
+    }
+
+    /// With extra server configuration.
+    pub(crate) fn start_with(config: &str) -> Self {
+        let w = World::start_with(config);
         let claim = bot(&w.s, "alice", "worker", "work_orders:claim");
         let r = w.api(
             &w.alice,
@@ -85,7 +90,7 @@ impl Setup {
     }
 
     /// A command running one of the scripts, configured for `order`.
-    fn script(&self, name: &str, order: i64, renew_minutes: &str) -> Command {
+    pub(crate) fn script(&self, name: &str, order: i64, renew_minutes: &str) -> Command {
         let mut c = Command::new("python3");
         let git = slath_tests::server::git_bin();
         let path = std::env::join_paths(git.parent().map(Path::to_path_buf).into_iter().chain(
@@ -110,7 +115,7 @@ impl Setup {
         c
     }
 
-    fn task_token(&self, order: i64, renew_minutes: &str) -> String {
+    pub(crate) fn task_token(&self, order: i64, renew_minutes: &str) -> String {
         let out = self
             .script("slath-task-token", order, renew_minutes)
             .arg("token")
@@ -121,7 +126,7 @@ impl Setup {
     }
 }
 
-fn stderr(out: &Output) -> String {
+pub(crate) fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
@@ -598,7 +603,7 @@ impl Setup {
     }
 }
 
-fn find<'a>(steps: &'a [Value], name: &str) -> &'a Value {
+pub(crate) fn find<'a>(steps: &'a [Value], name: &str) -> &'a Value {
     steps
         .iter()
         .find(|s| s["step"] == name)

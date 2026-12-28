@@ -653,6 +653,44 @@ bots can't, since what agents are told is for people to decide.
 - **Rate limits:** bots get 2,000 requests per hour by default; the
   `RateLimit-*` response headers say how many are left.
 
+### Evaluating its own work
+
+An agent gets further in one go if it runs your checks itself, sees what
+they and CI say, and fixes that before a person looks. The sandbox has an
+example, `evaluation-loop`, that does this for a Git and a jj checkout:
+
+```sh
+cd playground        # at the head of merge request 7
+evaluation-loop --tool git --checkout . --merge-request 7 \
+  --check 'make test' --agent 'claude -p "Read $SLATH_ROUND and fix what failed"'
+```
+
+Each round, it
+
+1. runs the checks and reports them as the status `agent/evaluation` on
+   exactly the commit they ran on, with a [finding](merge-requests.md#findings-in-the-review)
+   for each line of the output that starts with `path:line:`;
+2. waits for the required checks once its own pass, with one request that
+   answers when something changes;
+3. gives the agent what failed, with the target branch's
+   [instructions](#instructions-come-from-the-target-branch) in the checkout,
+   and pushes what the agent changed: a new commit with Git, the same change
+   with jj. If the merge request changes instructions, that's a new change on
+   top with jj, too, since [bots can't push those](bots.md#sensitive-paths).
+
+What the checks leave behind in the checkout belongs into `.gitignore`; the
+loop commits everything else that's new.
+
+**These reports never count for the merge request's required checks**, since
+the bot is its author, whatever name it gives them. They show reviewers what
+the agent has tried. What decides is [Slath's own CI](../ci/runs.md) or
+another reporter, so require its checks in the branch's protection.
+
+The checks and the agent run on your computer with your rights, and the
+checks run code that the agent wrote. Use a container or an account of its own
+for them, as you would for the agent. The loop takes the variables that lead
+to the bot's claim token out of their environment.
+
 ### When a write conflicts
 
 A write that can't happen because of the state of things answers `409`.
@@ -688,6 +726,7 @@ is checked. MCP tool errors carry the same document.
 | `members_only` | opening a merge request where only members' are taken | none | Ask the maintainers. |
 | `too_many_open` | opening one more merge request than a person without a role can have open | none | Close one, or wait until one is merged. |
 | `disclosure_missing` | accepting a merge request from outside before its author has disclosed AI involvement | none | Ask its author. |
+| `report_changed` | publishing a private report that somebody has changed or added to | none | Read it again, and send its new `version` as `expected_version`. |
 
 Any other `409` has the code `conflict`, and so does a code you don't
 know yet: treat it as a conflict and read its `detail`.
@@ -725,7 +764,6 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
 }'
 ```
 
-| `report_changed` | publishing a private report that somebody has changed or added to | none | Read it again, and send its new `version` as `expected_version`. |
 - **Over MCP:** the tools `write_change_brief` and
   `write_merge_request_brief` take the same JSON as `body`, with the same
   checks and answers ([write tools](mcp.md#write-tools)).

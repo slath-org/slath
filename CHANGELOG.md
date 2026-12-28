@@ -10,6 +10,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- The agent sandbox has an example of an agent that evaluates its own merge request, reports what it finds, and fixes it until CI passes.
 - `slath ci lint` checks CI workflows without a server and shows each problem in its line; running workflows comes later.
 - `slath ci lint --fix` moves expressions such as `${{ github.head_ref }}` out of scripts and into variables, so they can't run as code.
 - `slath ci plan` shows which CI jobs a push or merge request would run, and what changes in the workflows, before it happens.
@@ -61,8 +62,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
-- Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can't push them.
 - The API's lists of issues and merge requests answer an unknown `state` or `sort` with 422 instead of the list of open entries.
+- Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can't push them.
 - The Check out menu of a merge request warns when it changes such files, before you open them in an agent or editor.
 - The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
 - New branches and tags can't be named like a full commit ID; existing ones can still be moved and deleted.

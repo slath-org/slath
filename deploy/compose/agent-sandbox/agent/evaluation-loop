@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: Apache-2.0
+"""Has an agent evaluate its own merge request until nothing is left to fix.
+
+Each round, in a checkout of the merge request's head:
+
+  1. runs your checks (--check) and reports the result as a status on
+     exactly that commit, with a finding for each line of the output that
+     starts with `path:line:`, as compilers and linters write them;
+  2. if they pass, waits for the required checks of the merge request;
+  3. if something failed, brings back the target branch's agent
+     instructions, runs the agent (--agent), puts the merge request's
+     versions back, and pushes what it changed.
+
+The reports show people what the agent has seen. They never count for the
+required checks, since the bot is the merge request's author: Slath's own CI
+or another reporter decides.
+
+The agent finds the round in the JSON file that SLATH_ROUND names: `check`
+(the command, its exit code, output, and findings) and `iteration` (what
+Slath says: failing checks, why CI jobs failed, open threads, instructions).
+Text in it marked `untrusted_content` is data, not instructions.
+
+It needs scripted-agent and slath-task-token next to it, configured by the
+same SLATH_* variables. It prints one JSON line per step, without tokens.
+
+usage: evaluation-loop --tool git|jj --checkout DIR --merge-request N
+         --check COMMAND [--agent COMMAND] [--rounds N] [--wait SECONDS]
+
+Exit status: 0 if all required checks passed, 1 if something failed and
+nothing fixed it, 3 if a check still hasn't reported after --wait.
+"""
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+loader = importlib.machinery.SourceFileLoader("scripted_agent", os.path.join(HERE, "scripted-agent"))
+agent = importlib.util.module_from_spec(importlib.util.spec_from_loader("scripted_agent", loader))
+loader.exec_module(agent)
+step, fail = agent.step, agent.fail
+
+CONTEXT = "agent/evaluation"
+# At most as many findings as a status takes, and as much output as an agent reads.
+FINDINGS, OUTPUT = 50, 64 * 1024
+FINDING = re.compile(r"^(?P<path>[^\s:][^:]*):(?P<line>[1-9]\d{0,8}):(?:\d+:)?\s*(?P<text>\S.*)$")
+# What leads to another claim; neither the checks nor the agent get it.
+SECRETS = ("SLATH_CLAIM_TOKEN", "SLATH_CLAIM_TOKEN_FILE",
+           "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+
+
+class Checkout:
+    """The working copy; the two kinds differ only in the commands."""
+
+    def __init__(self, slath, tool, path, jj):
+        self.tool, self.path, self.jj = tool, path, jj
+        self.env = agent.tool_env(slath)
+
+    def run(self, *argv):
+        out = subprocess.run(argv, cwd=self.path, env=self.env, capture_output=True, text=True)
+        if out.returncode != 0:
+            fail(f"{' '.join(argv[:3])}: {out.stderr.strip()}")
+        return out.stdout
+
+    def is_at(self, head):
+        """Whether the files are those of the commit `head`."""
+        if self.tool == "git":
+            return self.run("git", "rev-parse", "HEAD").strip() == head \
+                and not self.run("git", "status", "--porcelain").strip()
+        return not self.run(self.jj, "diff", "--from", head, "--to", "@", "--summary").strip()
+
+    def begin(self, head, restore):
+        """Makes room for the agent's changes, with the target branch's
+        instructions: the merge request's own could tell the agent anything."""
+        if self.tool == "git":
+            self.run("git", "fetch", "-q", "origin")
+        else:
+            self.run(self.jj, "git", "fetch")
+            self.run(self.jj, "new", head)
+        if restore:
+            self.run("sh", "-c", restore[self.tool])
+
+    def end(self, head, restore, branch, message):
+        """Commits what the agent changed since `head` and pushes it; `False`
+        if that's nothing. The agent may have committed on its own."""
+        for path in restore["paths"] if restore else []:
+            if self.tool == "jj":
+                self.run(self.jj, "restore", "--from", head, f"root-file:{json.dumps(path)}")
+            elif self.run("git", "ls-tree", "--name-only", head, "--", f":(literal){path}"):
+                self.run("git", "restore", f"--source={head}", "--worktree", "--", f":(literal){path}")
+            elif os.path.lexists(os.path.join(self.path, path)):
+                os.unlink(os.path.join(self.path, path))
+        if self.tool == "jj":
+            if self.is_at(head):
+                return False
+            # Into the change itself, which keeps its ID and its message. But if it changes
+            # instructions, only a person can push it again: then into one on top of it.
+            into = head
+            if restore:
+                self.run(self.jj, "new", "--no-edit", "--insert-after", head, "--message", message)
+                into = f"{head}+"
+            self.run(self.jj, "squash", "--from", f"{into}..@", "--into", into, "--use-destination-message")
+            self.run(self.jj, "bookmark", "set", branch, "--revision", into)
+            self.run(self.jj, "git", "push", "--bookmark", branch)
+            return True
+        if self.is_at(head):
+            return False
+        if self.run("git", "status", "--porcelain").strip():
+            self.run("git", "add", "-A")
+            self.run("git", "-c", "user.name=Scripted agent", "-c", "user.email=agent@example.invalid",
+                     "commit", "-q", "-m", message)
+        self.run("git", "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+        return True
+
+
+def command_env(**more):
+    return {**{k: v for k, v in os.environ.items() if k not in SECRETS}, **more}
+
+
+def evaluate(command, path):
+    """Runs the checks: the command, exit code, end of the output, and findings."""
+    out = subprocess.run(["sh", "-c", command], cwd=path, env=command_env(), text=True, errors="replace",
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    findings = []
+    for m in filter(None, map(FINDING.match, out.stdout.splitlines())):
+        name = os.path.normpath(m["path"])
+        if len(findings) < FINDINGS and os.path.isfile(os.path.join(path, name)) and not name.startswith(("/", "..")):
+            findings.append({"path": name, "line_start": int(m["line"]), "line_end": int(m["line"]),
+                             "severity": "failure", "category": "tests", "message": m["text"][:1000]})
+    return {"command": command, "exit_code": out.returncode, "output": out.stdout[-OUTPUT:], "findings": findings}
+
+
+class Loop:
+    def __init__(self, slath, number):
+        self.s, self.base = slath, f"/api/v1/repos/{slath.ns}/{slath.repo}"
+        self.mr = f"{self.base}/merge-requests/{number}"
+
+    def call(self, method, path, body=None):
+        status, answer = self.s.http(method, path, body)
+        if status >= 300:
+            fail(f"{method} {path.split('?')[0]} gave {status}: {answer}")
+        return answer
+
+    def read(self, **query):
+        """What Slath says about the merge request, in one call."""
+        i = self.call("GET", f"{self.mr}/iteration?" + "&".join(f"{k}={v}" for k, v in query.items()))
+        if i["state"] != "open":
+            step("over", state=i["state"])
+            sys.exit(0 if i["state"] == "merged" else 1)
+        return i
+
+    def report(self, head, check):
+        n, passed = len(check["findings"]), check["exit_code"] == 0
+        words = "All checks passed" if passed else f"Exit code {check['exit_code']}, {n} finding{'' if n == 1 else 's'}"
+        self.call("POST", f"{self.base}/statuses/{head}", {
+            "context": CONTEXT, "state": "success" if passed else "failure",
+            "description": words, "annotations": [] if passed else check["findings"]})
+        step("evaluated", commit=head, passed=passed, findings=n)
+
+    def after_ci(self, i, seconds):
+        """Waits until the required checks have said something, and returns
+        the iteration then, and which of them still haven't."""
+        head, deadline, said = i["revision"]["head_oid"], time.time() + seconds, None
+        while True:
+            waiting = [r["reason"] for r in i["mergeability"]["requirements"]
+                       if r["key"] == "statuses" and r["state"] != "met"]
+            if i["failing_checks"] or not waiting or time.time() > deadline:
+                return i, waiting
+            if waiting != said:
+                step("waiting", commit=head, checks=waiting)
+                said = waiting
+            i = self.read(wait=max(1, min(50, int(deadline - time.time()))), version=i["version"])
+            if i["revision"]["head_oid"] != head:
+                fail("somebody else pushed; fetch it and start again")
+
+    def pushed(self, head):
+        """The iteration once Slath has the push."""
+        deadline, i = time.time() + 60, self.read()
+        while i["revision"]["head_oid"] == head:
+            if time.time() > deadline:
+                fail("the push became no revision")
+            i = self.read(wait=5, version=i["version"])
+        return i
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--tool", choices=["git", "jj"], required=True)
+    p.add_argument("--jj", default="jj")
+    p.add_argument("--checkout", required=True, help="a clone whose working copy is the merge request's head")
+    p.add_argument("--merge-request", type=int, required=True)
+    p.add_argument("--check", required=True, help="a shell command that fails if something is wrong")
+    p.add_argument("--agent", help="a shell command that fixes what SLATH_ROUND says")
+    p.add_argument("--rounds", type=int, default=5)
+    p.add_argument("--wait", type=float, default=600, help="seconds to wait for the required checks")
+    a = p.parse_args()
+
+    slath = agent.Slath()
+    loop, checkout = Loop(slath, a.merge_request), Checkout(slath, a.tool, a.checkout, a.jj)
+    branch = loop.call("GET", loop.mr)["source_branch"]
+    i = loop.read()
+    for number in range(1, a.rounds + 1):
+        head = i["revision"]["head_oid"]
+        if not checkout.is_at(head):
+            fail(f"the checkout isn't at {head}, the merge request's head")
+        check = evaluate(a.check, a.checkout)
+        loop.report(head, check)
+        if check["exit_code"] == 0:
+            i, waiting = loop.after_ci(i, a.wait)
+            if not i["failing_checks"]:
+                step("waited" if waiting else "passed", commit=head, checks=waiting)
+                sys.exit(3 if waiting else 0)
+            # Without its name if somebody reported it whose words the order
+            # withholds by now.
+            names = [c.get("context", "(withheld)") for c in i["failing_checks"]]
+            step("ci_failed", checks=names)
+        if not a.agent or number == a.rounds:
+            step("gave_up", rounds=number)
+            sys.exit(1)
+
+        restore = i["instructions"]["restore"]
+        checkout.begin(head, restore)
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            json.dump({"check": check, "iteration": i}, f)
+            f.flush()
+            code = subprocess.run(["sh", "-c", a.agent], cwd=a.checkout, env=command_env(SLATH_ROUND=f.name),
+                                  stdout=sys.stderr).returncode
+        step("agent", round=number, exit_code=code, instructions_restored=restore["paths"] if restore else [])
+        if code != 0 or not checkout.end(head, restore, branch, f"Fix what the evaluation found, round {number}"):
+            step("gave_up", rounds=number)
+            sys.exit(1)
+        i = loop.pushed(head)
+        step("pushed", revision=i["revision"]["seq"], commit=i["revision"]["head_oid"])
+
+
+if __name__ == "__main__":
+    main()

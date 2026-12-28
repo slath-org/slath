@@ -8,7 +8,8 @@
 # 0600, that clones the seeded repository, pushes a branch, and opens a
 # merge request through the API; the bot "worker", which works only
 # through work orders, carries a delegated issue through with the
-# scripted MCP client in agent/; starting again changes nothing.
+# scripted MCP client in agent/ and evaluates it with the loop there;
+# starting again changes nothing.
 #
 # Usage: scripts/test-sandbox.sh   (needs docker or podman with compose, git, curl, python3)
 
@@ -92,6 +93,20 @@ SLATH_URL="$URL" SLATH_CLAIM_TOKEN_FILE="$DIR/secrets/claim-token" SLATH_WORK_OR
     XDG_RUNTIME_DIR="$WORK/runtime" python3 -I "$DIR/agent/scripted-agent" --tool git --workdir "$WORK/agent-run" >"$WORK/agent.log" \
     || { cat "$WORK/agent.log" >&2; echo "sandbox: the scripted agent failed" >&2; exit 1; }
 grep -q '"step": "ready"' "$WORK/agent.log" || { cat "$WORK/agent.log" >&2; echo "sandbox: the order's merge request isn't ready" >&2; exit 1; }
+
+# The evaluation loop reports on the merge request's head. That doesn't count
+# for the required check, which nobody else reports here, so it stays blocked.
+ada() { curl -sf -H "Authorization: Bearer $ADA" "$URL/api/v1/repos/sandbox/playground/$1"; }
+number=$(sed -n 's/.*"step": "ready", "merge_request": \([0-9]*\).*/\1/p' "$WORK/agent.log")
+api protections '{"pattern": "main", "required_status_contexts": ["ci"]}' >/dev/null
+code=0
+SLATH_URL="$URL" SLATH_CLAIM_TOKEN_FILE="$DIR/secrets/claim-token" SLATH_WORK_ORDER="sandbox/playground/$order" \
+    XDG_RUNTIME_DIR="$WORK/runtime" python3 -I "$DIR/agent/evaluation-loop" --tool git --checkout "$WORK/agent-run/playground-git" \
+    --merge-request "$number" --check "test -s order-$order.txt" --wait 2 >"$WORK/loop.log" || code=$?
+[[ "$code" == 3 ]] || { cat "$WORK/loop.log" >&2; echo "sandbox: the evaluation loop gave $code" >&2; exit 1; }
+head=$(git -C "$WORK/agent-run/playground-git" rev-parse HEAD)
+ada "commits/$head/statuses" | grep '"context":"agent/evaluation"' >/dev/null || { echo "sandbox: no report on the head" >&2; exit 1; }
+ada "merge-requests/$number/mergeability" | grep '"mergeable":false' >/dev/null || { echo "sandbox: the agent's own report counted" >&2; exit 1; }
 
 # Starting again changes nothing and keeps the token.
 seed
