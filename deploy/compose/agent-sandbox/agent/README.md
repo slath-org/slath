@@ -15,6 +15,7 @@ them to work with Slath: people using Git or jj push as always.
 | `claude-code.mcp.json` | A project `.mcp.json` for Claude Code |
 | `codex-config.toml` | The entry for Codex's `config.toml` |
 | `scripted-agent` | An MCP client without a model that carries an order through, for testing the setup |
+| `workflow.yml` | Runs the agent as a CI job on Slath, without a stored token |
 
 They're under the Apache License 2.0, unlike the rest of the sandbox,
 so you can copy and adapt them into your own agent setup. They need
@@ -34,6 +35,11 @@ curl -s -H "Authorization: Bearer $(cat secrets/ada-token)" -H 'Content-Type: ap
 export SLATH_WORK_ORDER=sandbox/playground/1
 slath-task-token token   # claims the order
 ```
+
+A CI job on Slath needs no claim token. Commit `workflow.yml` as
+`.slath/workflows/agent.yml` and the two scripts as `agent/`, add the
+workflow on the bot's page, and start it with the number of an order. Instead
+of `SLATH_CLAIM_TOKEN_FILE`, it sets `SLATH_BOT`.
 
 The issue and order numbers are the ones those calls return. The steps
 for Claude Code, Codex, Git, and jj are in Slath's user guide, under

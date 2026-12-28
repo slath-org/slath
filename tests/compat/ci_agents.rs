@@ -3,7 +3,7 @@
 //! Agents that run as CI jobs: they claim the work orders of a bot with the
 //! identity of the job, and nobody stores one of the bot's tokens.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use slath_tests::http::Resp;
@@ -13,6 +13,7 @@ use crate::ci_identities::ask;
 use crate::ci_mr_runs::open;
 use crate::ci_reports::{end, report};
 use crate::ci_runs::{clone, commit, settled};
+use crate::ci_slath_runner::{Machine, logs, states};
 use crate::ci_tasks::{next, register};
 use crate::fork_merge_requests::http_url;
 use crate::work_orders::{World, events};
@@ -250,4 +251,40 @@ fn conf_ci_19_a_job_works_on_one_order() {
         w.s.db.query_one("SELECT count(*)::text FROM bot_workflows"),
         "0"
     );
+}
+
+/// The example workflow of the sandbox, as it is but for the bot's name.
+#[test]
+fn conf_ci_19_the_example_agent_works_as_a_job() {
+    let a = Agent::start();
+    let w = &a.w;
+    a.trust("demo", FILE);
+    let examples =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../deploy/compose/agent-sandbox/agent");
+    let scripts = a.dir().join("agent");
+    std::fs::create_dir(&scripts).unwrap();
+    for script in ["scripted-agent", "slath-task-token"] {
+        std::fs::copy(examples.join(script), scripts.join(script)).unwrap();
+    }
+    let workflow = std::fs::read_to_string(examples.join("workflow.yml")).unwrap();
+    let workflow = workflow.replace("SLATH_BOT: worker", "SLATH_BOT: agent");
+    commit(&a.git, &a.dir(), &[(FILE, &workflow)]);
+    a.git
+        .ok(&a.dir(), &["push", "-q", "origin", "HEAD:refs/heads/main"]);
+
+    let mut machine = Machine::new(w, 1, &[]);
+    machine.start();
+    let run = json!({"workflow": "agent.yml", "inputs": {"order": "1"}});
+    let r = w.api(&w.alice, "POST", "/runs", Some(run));
+    assert_eq!(r.status, 201, "{}", r.body);
+    machine.until("the job has ended", || {
+        ["work success", "work failure"].contains(&states(&w.s).as_str())
+    });
+    let log = logs(&w.s);
+    assert_eq!(states(&w.s), "work success", "{log}");
+    let open = "SELECT string_agg(convert_from(source_ref, 'UTF8'), ' ')
+                FROM merge_requests WHERE state = 'open'";
+    let source = w.s.db.query_one(open);
+    assert!(source.contains("wo/1/git"), "{source}");
+    assert!(!log.contains("slath_tsk_"), "{log}");
 }

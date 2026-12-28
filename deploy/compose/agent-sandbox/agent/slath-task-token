@@ -17,6 +17,9 @@ Configuration, from the environment:
                           http://127.0.0.1:3080)
   SLATH_CLAIM_TOKEN_FILE  a file with the bot's work_orders:claim token
                           (or SLATH_CLAIM_TOKEN with the token itself)
+  SLATH_BOT               in a Slath CI job with `id-token: write`, instead
+                          of a claim token: the bot that trusts the job's
+                          workflow. The job claims with its identity.
   SLATH_WORK_ORDER        the order: namespace/repository/number
   SLATH_RENEW_MINUTES     claim again when fewer minutes are left (5)
 
@@ -32,7 +35,7 @@ claim again when the instance rejects it.
   exec -- CMD ...  claim a fresh token, run CMD with it in SLATH_TASK_TOKEN,
                    and end CMD before the token expires (Codex); inside,
                    the other commands answer with that token and leave the
-                   cache alone; CMD doesn't get the claim token's variables
+                   cache alone; CMD doesn't get the variables to claim with
 
 Needs Python 3.9 or later and nothing else; Linux and macOS. See
 docs/user/mcp.md in Slath's documentation.
@@ -53,10 +56,12 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-# The variables that lead to the claim token. A session's command never
-# gets them: with the claim token, it could claim again and outlive the
-# session's one token lifetime.
-CLAIM_VARS = ("SLATH_CLAIM_TOKEN", "SLATH_CLAIM_TOKEN_FILE")
+# The variables with which a CI job asks for its identity.
+IDENTITY_VARS = ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+# The variables that lead to a claim. A session's command never gets them:
+# it could claim again and outlive the session's one token lifetime, or sign
+# in to other services as the repository.
+CLAIM_VARS = ("SLATH_CLAIM_TOKEN", "SLATH_CLAIM_TOKEN_FILE", *IDENTITY_VARS)
 
 USAGE = "usage: slath-task-token token | headers | git-credential get|store|erase | exec -- CMD ..."
 
@@ -99,9 +104,25 @@ class Config:
                     token = f.read().strip()
             except OSError as e:
                 fail(f"can't read SLATH_CLAIM_TOKEN_FILE: {e.strerror}")
+        bot = os.environ.get("SLATH_BOT", "")
+        if not token and bot:
+            return self.identity(bot)
         if not token:
             fail("set SLATH_CLAIM_TOKEN_FILE to a file with the bot's work_orders:claim token")
         return token
+
+    def identity(self, bot):
+        """The identity of the CI job this runs in, for claiming as `bot`."""
+        url, token = (os.environ.get(name, "") for name in IDENTITY_VARS)
+        if not url or not token:
+            fail("SLATH_BOT works only in a CI job with `permissions: id-token: write`")
+        if not url.startswith(f"{self.url}/"):
+            fail("this job belongs to another instance than SLATH_URL")
+        audience = urllib.parse.quote(f"work-orders:{bot}", safe="")
+        status, body = call("GET", f"{url}&audience={audience}", token)
+        if status != 200 or not isinstance(body, dict) or "value" not in body:
+            fail(f"asking for the job's identity gave {status}")
+        return body["value"]
 
     def order_path(self):
         ns, repo = (urllib.parse.quote(p, safe="") for p in (self.ns, self.repo))

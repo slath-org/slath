@@ -32,6 +32,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A check can propose a review tier: Slath records it, never applies it, and shows how the changes with that proposal turned out.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
 - CI jobs can sign in to other services without a stored password (`id-token: write`); what they show has the same form as on GitHub.
+- An agent can run as a CI job and claim its bot's work orders without a stored token: add the workflow on the bot's page.
 
 ### Changed
 

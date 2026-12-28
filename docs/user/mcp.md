@@ -100,6 +100,9 @@ export SLATH_WORK_ORDER=acme/app/3        # namespace/repository/number
 slath-task-token token                    # claims, and prints the task token
 ```
 
+In a [CI job on Slath](../ci/agents.md), set `SLATH_BOT` to the bot's name
+instead of the file. The job then claims with its identity.
+
 Each program that needs the token asks the helper for it:
 
 ```mermaid

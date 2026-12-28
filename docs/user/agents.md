@@ -242,7 +242,9 @@ curl -X POST -H "Authorization: Bearer $CLAIM_TOKEN" \
 The answer holds a task token (`slath_tsk_…`), shown once, that lasts an
 hour or until the order ends. Claim again before then to renew it; that
 revokes the earlier one. Only the order's bot can claim it. Agents that
-speak MCP claim with the tool `claim_work_order` and the same token.
+speak MCP claim with the tool `claim_work_order` and the same token. An
+agent that [runs as a CI job](../ci/agents.md) needs no claim token: it
+shows the identity of its job instead.
 
 A task token acts with the bot's own role, but only for the order:
 

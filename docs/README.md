@@ -66,6 +66,8 @@ read them in this order, or follow **Next** at the end of each page.
   access to the internet.
 - [Signing in elsewhere without a password](ci/identities.md): how a job
   proves to another service what it is.
+- [Running agents as CI jobs](ci/agents.md): on your own runners, without
+  storing a token of their bot.
 - [Security of CI](ci/security.md): whose code runs where, and what a
   container doesn't protect you from.
 - [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other

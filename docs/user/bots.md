@@ -271,7 +271,8 @@ that answers, so behind several Slath processes it's that process's share.
 A bot can be set so that its own tokens and SSH keys only read and claim
 [work orders](agents.md#work-orders-delegating-one-task): everything they
 would write is refused, pushes included, and the bot writes only with an
-order's task token, confined to that order. Its managers set it with
+order's task token, confined to that order. Such a bot needs no token at
+all if its agent [runs as a CI job](../ci/agents.md). Its managers set it with
 **Only through work orders** under **Work orders** on the bot's page,
 `PATCH /api/v1/bots/<name>` and `{"work_orders_only": true}` (a token with
 `user:write`), or `work_orders_only = true` in a

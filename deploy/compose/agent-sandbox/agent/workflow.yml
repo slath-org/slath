@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs the scripted agent as a CI job on Slath. The job claims the work order
+# with its identity, so there's no token to store. See README.md here.
+#
+#   .slath/workflows/agent.yml   this file
+#   agent/                       scripted-agent and slath-task-token
+#
+# Put your own agent in the place of the last command, for example
+#   agent/slath-task-token exec -- your-agent
+name: Agent
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: Number of the work order
+        type: number
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  work:
+    runs-on: linux
+    timeout-minutes: 60
+    env:
+      SLATH_URL: ${{ github.server_url }}
+      SLATH_WORK_ORDER: ${{ github.repository }}/${{ inputs.order }}
+      SLATH_BOT: worker
+    steps:
+      - uses: actions/checkout@v6
+      - name: Work on the order
+        run: agent/scripted-agent --tool git --workdir "$RUNNER_TEMP/work"
+        env:
+          XDG_RUNTIME_DIR: ${{ runner.temp }}
