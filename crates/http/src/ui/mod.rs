@@ -31,6 +31,7 @@ pub mod editor;
 pub mod emails;
 pub mod facts;
 pub mod forks;
+mod frame;
 pub mod identicon;
 pub mod import;
 pub mod involvement;

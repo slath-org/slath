@@ -19,12 +19,7 @@
 <meta name="csrf-token" content="{{ token }}">
 {%- endif %}
 <title>{% block title %}{% endblock %} · Slath</title>
-<link rel="preload" href="{{ ctx.font_url }}" as="font" type="font/woff2" crossorigin>
-{#- One favicon per theme: the chosen theme's, or the system scheme's. #}
-<link rel="icon" type="{{ ctx.logo.light_type }}" href="{{ ctx.logo.light_url }}" data-scheme="light" media="{% if ctx.theme == Some("light") %}all{% else if ctx.theme == Some("dark") %}not all{% else %}(prefers-color-scheme: light){% endif %}">
-<link rel="icon" type="{{ ctx.logo.dark_type }}" href="{{ ctx.logo.dark_url }}" data-scheme="dark" media="{% if ctx.theme == Some("dark") %}all{% else if ctx.theme == Some("light") %}not all{% else %}(prefers-color-scheme: dark){% endif %}">
-<link rel="stylesheet" href="{{ ctx.style_url }}">
-<script type="module" src="{{ ctx.app_url }}" nonce="{{ ctx.nonce }}"></script>
+{{ ctx.head_links() }}
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -33,46 +28,7 @@
     <a class="nav-icon sidebar-toggle" href="#app-sidebar" aria-controls="app-sidebar" data-sidebar-toggle data-tip="Side menu">{% call m::icon(ctx, "panel-left") %}{% endcall %}<span class="visually-hidden">Side menu</span></a>
     <a class="site-name" href="/"><img class="logo logo-light" src="{{ ctx.logo.light_url }}" alt="" width="24" height="24"><img class="logo logo-dark" src="{{ ctx.logo.dark_url }}" alt="" width="24" height="24"><span class="site-wordmark">Slath</span></a>
     {% block nav %}{% endblock %}
-    <div class="nav-end">
-      {#- Search, and with scripts the palette: actions on this page and
-          places to jump to. Ctrl+K opens the palette from anywhere. #}
-      <a class="nav-search" href="/-/search" data-palette aria-keyshortcuts="Control+K" data-tip="Search or jump to (Ctrl+K)">{% call m::icon(ctx, "search") %}{% endcall %}<span class="nav-search-text">Search or jump to…</span><kbd class="nav-search-key" aria-hidden="true">Ctrl K</kbd></a>
-    {%- if let Some(user) = ctx.user %}
-      {%- let reviews = ctx.review_count() %}
-      {%- let unread = ctx.unread_count() %}
-      <a class="nav-icon" href="/-/review-requests" data-go="r"{% if ctx.here.starts_with("/-/review-requests") %} aria-current="page"{% endif %} data-tip="Review requests (g r)">{% call m::icon(ctx, "git-pull-request") %}{% endcall %}<span class="visually-hidden">Review requests</span>{% if !reviews.is_empty() %}<span class="nav-count" data-count>{{ reviews }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
-      <a class="nav-icon" href="/-/notifications" data-go="n"{% if ctx.here.starts_with("/-/notifications") %} aria-current="page"{% endif %} data-tip="Notifications (g n)">{% call m::icon(ctx, "bell") %}{% endcall %}<span class="visually-hidden">Notifications</span>{% if !unread.is_empty() %}<span class="nav-count" data-count>{{ unread }}<span class="visually-hidden"> unread</span></span>{% endif %}</a>
-      {#- The person's own places: profile, settings, administration,
-          appearance, and signing out. #}
-      <details class="menu account-menu">
-        <summary class="button button-quiet nav-account" data-tip="Account">{% call p::picture(ctx, user.name, user.avatar_url, "avatar", 24) %}{% endcall %}<span class="visually-hidden">Account: {{ user.name }}</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
-        <div class="menu-panel">
-          <a class="menu-item" href="/{{ user.name }}">{% call m::icon(ctx, "user") %}{% endcall %}{{ user.name }}</a>
-          <a class="menu-item" href="/-/settings"{% if ctx.here.starts_with("/-/settings") %} aria-current="page"{% endif %}>{% call m::icon(ctx, "settings") %}{% endcall %}Settings</a>
-          {%- if user.is_admin %}
-          <a class="menu-item" href="/-/admin"{% if ctx.here.starts_with("/-/admin") %} aria-current="page"{% endif %}>{% call m::icon(ctx, "wrench") %}{% endcall %}Admin</a>
-          {%- endif %}
-          <form method="post" action="/-/appearance" class="account-appearance" data-theme-form>
-            {%- include "appearance_fields.html" %}
-            <button type="submit" class="button">Apply</button>
-          </form>
-          <form method="post" action="/-/logout" class="account-signout">
-            <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-            <button type="submit" class="button button-quiet menu-item">{% call m::icon(ctx, "log-out") %}{% endcall %}Sign out</button>
-          </form>
-        </div>
-      </details>
-    {%- else %}
-      <details class="menu" id="appearance-menu">
-        <summary class="button button-quiet button-icon" data-tip="Appearance">{% call m::icon(ctx, "sun") %}{% endcall %}<span class="visually-hidden">Appearance</span>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
-        <form method="post" action="/-/appearance" class="menu-panel" data-theme-form>
-          {%- include "appearance_fields.html" %}
-          <button type="submit" class="button">Apply</button>
-        </form>
-      </details>
-      <a href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a>
-    {%- endif %}
-    </div>
+    {{ ctx.nav_end() }}
   </nav>
 </header>
 <div class="app-frame" id="app-frame" hx-boost:inherited="target:#app-frame select:#app-frame swap:'outerHTML show:none' selectOOB:'#site-header:outerMorph'" {% call m::hx(ctx.nonce) %}{% endcall %}>
@@ -94,8 +50,7 @@
   <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/">Help</a>
   <button type="button" class="button button-quiet" data-dialog aria-controls="shortcuts" aria-keyshortcuts="?" hidden>Keyboard shortcuts</button>
 </footer>
-{%- include "shortcuts.html" %}
-{%- include "palette.html" %}
+{{- ctx.dialogs() }}
 </div>
 </div>
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>

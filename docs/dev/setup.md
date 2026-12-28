@@ -289,6 +289,11 @@ debug build serves at `/-/design`: one page per family (for example
 (purpose, markup, variants and states, accessibility, and what it's not
 for), and examples of every variant.
 
+What a page inherits, includes, or calls as a macro is compiled again for
+that page. Large parts that many pages share, such as the end of the top
+bar, are therefore templates of their own (`crates/http/src/ui/frame.rs`),
+which keeps building fast and its memory small.
+
 Space between components comes only from the layout components
 (`web/src/components/layout.css`): a stack places its children at one of
 four distances, set by the tokens `--gap-inside`, `--gap-items`,

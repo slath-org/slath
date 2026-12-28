@@ -1,3 +1,4 @@
+{%- import "macros.html" as m -%}
 {%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
 {%- call m::side_menu(ctx, "Repository", "Repository", header.namespace ~ " / " ~ header.name, base) %}
 {%- call m::side_item(ctx, base, "code", "Code", header.area() == "code", "c") %}{% endcall %}

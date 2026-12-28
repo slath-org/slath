@@ -67,6 +67,8 @@ import sys
 from pathlib import Path
 
 TEMPLATES = Path("crates/http/templates")
+# The parts of base.html in templates of their own (crates/http/src/ui/frame.rs).
+FRAME = ("icon", "head", "nav_end", "dialogs")
 ALLOWLIST = Path("scripts/weave-allowlist.txt")
 VALUE = re.compile(r"{{.*?}}", re.S)
 LET_BLOCK = re.compile(r"{%-?\s*let (\w+)\s*-?%}(.*?){%-?\s*endlet", re.S)
@@ -197,9 +199,10 @@ def classes(text: str) -> set[str]:
 def catalog_files(root: Path) -> list[Path]:
     """The catalog's templates, the component macros, and what they include."""
     base = root / TEMPLATES
-    # Every catalog page is drawn in the frame (base.html), so the global
-    # bar is shown there too.
-    todo = sorted((base / "design").glob("*.html")) + sorted((base / "components").glob("*.html")) + [base / "macros.html", base / "base.html"]
+    # Every catalog page is drawn in the frame (base.html and its parts), so
+    # the global bar is shown there too.
+    todo = sorted((base / "design").glob("*.html")) + sorted((base / "components").glob("*.html"))
+    todo += [base / p for p in ("macros.html", "base.html", *(f"frame/{part}.html" for part in FRAME))]
     seen = []
     while todo:
         p = todo.pop()
