@@ -19,8 +19,11 @@
       {%- endif %}
       <p class="graph-meta">
         {%- call m::status_text(ctx, r.tone, r.words) %}{% endcall %}
-        {%- if !r.left.is_empty() %}<span>{{ r.left }}</span>{% endif %}
-        <span>!{{ r.number }} · added by {% call p::account(ctx, r.added_by) %}{% endcall %} {% call c::time(r.added) %}{% endcall %}</span>
+        <span>
+          {%- if !r.together.is_empty() %}tested together with {{ r.together }} · {% endif %}
+          {%- if !r.left.is_empty() %}{{ r.left }} · {% endif %}
+          {%- if r.is_split %}again, since a batch with it failed · {% endif -%}
+          !{{ r.number }} · added by {% call p::account(ctx, r.added_by) %}{% endcall %} {% call c::time(r.added) %}{% endcall %}</span>
       </p>
     </div>
   </li>

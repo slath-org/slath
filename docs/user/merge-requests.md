@@ -1059,6 +1059,38 @@ In the API, `POST …/merge-requests/{n}/queue` takes the same body as
 their place as `queue`, with the commit that's tested as `candidate_oid`.
 Merging directly answers `409` with the code `merge_queue`.
 
+### Several changes at once
+
+When more changes wait than can be tested at the same time, a queue falls
+behind. With **Changes to test together when many wait**, it then tests up to
+that many (2 to 20) as one commit, and they land together:
+
+```mermaid
+flowchart LR
+    accTitle: How the queue finds the cause of a failure
+    accDescr: Eight changes are tested as one commit, which fails. The queue tests them again in parts of four, two, one, and one, all at the same time, each part on top of the one before. The first four pass and land. The part of two fails, so its two changes are tested one by one, and the one that fails leaves the queue.
+    all["8 changes<br/>fail"] --> p4["4 pass<br/>and land"]
+    all --> p2["2 fail"]
+    all --> p1["1"]
+    all --> p0["1"]
+    p2 --> good["1 passes<br/>and lands"]
+    p2 --> bad["1 fails<br/>and leaves"]
+```
+
+- **Nobody waits for a batch to fill.** While there's room, each change is
+  tested on its own. A batch is only as large as it has to be for all who wait.
+- **If a batch fails** or has no result in time, its changes stay in the queue,
+  which tests smaller parts of it until it has found the change that fails.
+  Only that one leaves.
+- **A change that conflicts** with one before it isn't part of the batch, and
+  neither is a part of a stack.
+- The timeline of each change says which others it was tested with, so
+  "passed" isn't taken for "passed on its own".
+
+In the API it's `merge_queue_batch` of a branch rule. The `queue` of a merge
+request has `batch`, the merge requests that are tested as one commit, and
+`split` after one with it has failed.
+
 ### Lanes for projects
 
 In a repository with several [projects](projects.md), a change to one of
@@ -1088,7 +1120,8 @@ flowchart TB
 - **A push to the branch** starts all tests again, as in any queue.
 - **Up to 20 changes** are tested at the same time
   (`limits.merge_queue_lane_candidates`), of which at most five wait for each
-  other.
+  other. With [batches](#several-changes-at-once), one test can hold several
+  changes that wait for each other.
 
 Paths don't show that one project uses another. If your build tool knows,
 let it [report the affected targets](#statuses-and-required-checks) with a

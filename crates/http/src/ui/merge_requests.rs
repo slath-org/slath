@@ -1352,33 +1352,50 @@ fn fold_events(items: Vec<TimelineView>, since_at: &mut Option<usize>) -> Vec<Ti
     out
 }
 
-/// What was tested in the merge queue, if other projects have landed between
-/// that and the merge.
-fn tested_words(data: &serde_json::Value) -> String {
-    let Some(tested) = data.get("tested") else {
-        return String::new();
-    };
-    let list = tested.get("others").and_then(serde_json::Value::as_array);
-    let numbers = list
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_i64);
-    let mut others: Vec<String> = numbers.map(|n| format!("!{n}")).collect();
-    match tested.get("more").and_then(serde_json::Value::as_u64) {
-        Some(more) if more > 0 => others.push(format!("{more} more")),
-        _ => {}
+/// [`numbers_words`] of a list in an event's data.
+fn numbers_in(list: Option<&serde_json::Value>, more: u64) -> String {
+    let list = list.and_then(serde_json::Value::as_array).into_iter();
+    let numbers = list.flatten().filter_map(serde_json::Value::as_i64);
+    numbers_words(&numbers.collect::<Vec<_>>(), more)
+}
+
+/// `!7, !9 and 3 more`, for `numbers` and `more` of them; empty without any.
+pub(super) fn numbers_words(numbers: &[i64], more: u64) -> String {
+    const SHOWN: usize = 5;
+    let shown = numbers.iter().take(SHOWN);
+    let mut words: Vec<String> = shown.map(|n| format!("!{n}")).collect();
+    let hidden = u64::try_from(numbers.len() - words.len()).unwrap_or_default();
+    if more + hidden > 0 {
+        words.push(format!("{} more", more + hidden));
     }
-    let Some(last) = others.pop() else {
+    let Some(last) = words.pop() else {
         return String::new();
     };
-    let commit = tested.get("tested_oid").and_then(serde_json::Value::as_str);
-    let commit = short(commit.unwrap_or_default());
-    let others = if others.is_empty() {
-        last
-    } else {
-        format!("{} and {last}", others.join(", "))
+    if words.is_empty() {
+        return last;
+    }
+    format!("{} and {last}", words.join(", "))
+}
+
+/// What was tested in the merge queue, if that were several merge requests
+/// as one commit, or other projects have landed between that and the merge.
+fn tested_words(data: &serde_json::Value) -> String {
+    let mut words = String::new();
+    let with = numbers_in(data.get("tested_with"), 0);
+    if !with.is_empty() {
+        words = format!(", tested together with {with}");
+    }
+    let Some(tested) = data.get("tested") else {
+        return words;
     };
-    format!(", tested as {commit} before {others} landed in other projects")
+    let more = tested.get("more").and_then(serde_json::Value::as_u64);
+    let others = numbers_in(tested.get("others"), more.unwrap_or_default());
+    if !others.is_empty() {
+        let commit = tested.get("tested_oid").and_then(serde_json::Value::as_str);
+        let commit = short(commit.unwrap_or_default());
+        words = format!("{words}, tested as {commit} before {others} landed in other projects");
+    }
+    words
 }
 
 fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
@@ -5989,7 +6006,31 @@ pub fn router() -> Router<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Card, UNVIEWED_SHOWN, shell_quote};
+    use super::{Card, UNVIEWED_SHOWN, shell_quote, short, tested_words};
+
+    #[test]
+    fn conf_review_30_the_timeline_says_what_was_tested() {
+        let words = |data: serde_json::Value| tested_words(&data);
+        assert_eq!(words(serde_json::json!({"queue": true})), "");
+        let with = serde_json::json!({"tested_with": [7]});
+        assert_eq!(words(with), ", tested together with !7");
+        let with = serde_json::json!({"tested_with": [1, 2, 3, 4, 5, 6, 7]});
+        assert_eq!(
+            words(with),
+            ", tested together with !1, !2, !3, !4, !5 and 2 more"
+        );
+        let tested = serde_json::json!({"tested_oid": "a".repeat(40), "others": [7, 9], "more": 3});
+        let both = serde_json::json!({"tested_with": [2, 4], "tested": tested});
+        let oid = "a".repeat(40);
+        let commit = short(&oid);
+        assert_eq!(
+            words(both),
+            format!(
+                ", tested together with !2 and !4, tested as {commit} before !7, !9 and 3 more \
+                 landed in other projects"
+            )
+        );
+    }
 
     /// Commands to copy highlight as shell code without an error token,
     /// also for branch names full of shell metacharacters, and their

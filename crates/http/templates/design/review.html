@@ -386,6 +386,15 @@ Links are underlined.</p>
   </ol>
 </div>
 {%- endcall %}
+{%- call cat::example("A merge queue that tests several changes as one commit: the bar stands at the last of them.") %}
+<div class="change-graph change-graph-wide">
+  <p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Onto </span><code>main</code></span></span></p>
+  <ol aria-label="Example batch, in the order they land">
+    <li class="graph-node">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Round prices to cents</a></p><p class="graph-meta">{% call m::status_text(ctx, "unknown", "Tested together with !15") %}{% endcall %}<span>!12 · added by alice 5 minutes ago</span></p></div></li>
+    <li class="graph-node">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Show prices in euros</a></p><svg class="readiness-bar-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="tone-done" x="0" y="-1" width="66.667" height="3"></rect><rect class="tone-waiting" x="66.667" y="-1" width="33.333" height="3"></rect></svg><p class="graph-meta">{% call m::status_text(ctx, "waiting", "1 of 3 checks running") %}{% endcall %}<span>about 2 min left</span><span>again, since a batch with it failed</span><span>!15 · added by bob 4 minutes ago</span></p></div></li>
+  </ol>
+</div>
+{%- endcall %}
 {%- call cat::example("A merge queue whose changes to different projects don't wait for each other: <code>div.queue-lines</code> with a section for each line.") %}
 <div class="queue-lines">
   <section class="section" aria-labelledby="demo-line-1">

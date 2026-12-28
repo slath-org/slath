@@ -109,11 +109,12 @@ test("conf_review_29_changes_to_different_projects_have_lines_of_their_own", asy
 
   // The rule says so, too, and asks for it next to the queue.
   await page.goto("/alice/lanes/settings/protections");
-  await expect(page.getByText("in a merge queue with a lane per project")).toBeVisible();
+  await expect(page.getByText("in a merge queue with a lane per project, up to 4 at once")).toBeVisible();
   await tapOrClick(page, page.getByRole("link", { name: "Change rule main" }));
   const lanes = page.getByLabel("Test changes to different projects independently");
   await expect(lanes).toBeChecked();
   await expect(page.getByLabel("Check that reports affected targets")).toHaveValue("");
+  await expect(page.getByLabel("Changes to test together when many wait")).toHaveValue("4");
   await expectAccessible(page);
   await expectFitsNarrow(page);
 });

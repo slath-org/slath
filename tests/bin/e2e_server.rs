@@ -2015,7 +2015,8 @@ fn seed_lanes(server: &TestServer, git: &GitClient) {
     }
     git.ok(w, &push);
     let rule = json!({"pattern": "main", "required_status_contexts": ["ci/test"],
-        "required_approvals": 0, "merge_queue_minutes": 1440, "merge_queue_lanes": true});
+        "required_approvals": 0, "merge_queue_minutes": 1440, "merge_queue_lanes": true,
+        "merge_queue_batch": 4});
     call(&token, "POST", "/protections", Some(rule));
     let report = |commit: &serde_json::Value, state: &str| {
         let path = format!("/statuses/{}", commit.as_str().unwrap());

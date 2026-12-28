@@ -12,7 +12,7 @@ use crate::merge_queue::Queue;
 
 const PROJECTS: &str = "[web]\nroot = \"apps/web\"\n[api]\nroot = \"services/api\"\n\
     [docs]\nroot = \"docs\"\n";
-const FILES: [(&str, &str); 4] = [
+pub(crate) const FILES: [(&str, &str); 4] = [
     (".slath/projects.toml", PROJECTS),
     ("apps/web/a", "a\n"),
     ("services/api/a", "a\n"),
@@ -44,7 +44,7 @@ fn open(q: &Queue, branch: &str, files: &[&str]) -> i64 {
 }
 
 /// Opens one, and adds it to the queue.
-fn join(q: &Queue, branch: &str, files: &[&str]) -> i64 {
+pub(crate) fn join(q: &Queue, branch: &str, files: &[&str]) -> i64 {
     let n = open(q, branch, files);
     q.add(n);
     n
@@ -61,14 +61,14 @@ fn plan(q: &Queue, n: i64) -> (Value, Value) {
 }
 
 /// The paths that differ between two commits of the server.
-fn differs(q: &Queue, a: &str, b: &str) -> Vec<String> {
+pub(crate) fn differs(q: &Queue, a: &str, b: &str) -> Vec<String> {
     q.git.ok(&q.dir, &["fetch", "-q", "origin", a, b]);
     let paths = q.git.ok(&q.dir, &["diff", "--name-only", a, b]);
     paths.lines().map(str::to_owned).collect()
 }
 
 /// What the ledger says that the queue has tested for a merge request.
-fn tested(q: &Queue, n: i64) -> Value {
+pub(crate) fn tested(q: &Queue, n: i64) -> Value {
     let path = format!("/merge-requests/{n}/ledger");
     let ledger = q.w.api(&q.w.alice, "GET", &path, None).json();
     let entries = ledger.as_array().or_else(|| ledger["items"].as_array());

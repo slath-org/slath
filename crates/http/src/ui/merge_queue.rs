@@ -24,7 +24,9 @@ use slath_service::{FieldError, ServiceError};
 
 use super::ci_left;
 use super::issues::enc;
-use super::merge_requests::{MergeFormInput, checks_summary, mr_page, mr_url, number};
+use super::merge_requests::{
+    MergeFormInput, checks_summary, mr_page, mr_url, number, numbers_words,
+};
 use super::projects::ReadinessBar;
 use super::repos::RepoHeader;
 use super::{HxRequest, PageCtx, Time, render, render_hx};
@@ -50,8 +52,12 @@ pub(super) struct QueueRow {
     pub words: String,
     /// The same as a bar.
     pub checks: ReadinessBar,
+    /// The others tested as the same commit, as far as they aren't shown.
+    pub together: String,
     /// How long they may still take, if that's known.
     pub left: String,
+    /// It's tested again after a batch with it has failed.
+    pub is_split: bool,
     /// The merge request whose page this is on.
     pub current: bool,
 }
@@ -75,8 +81,21 @@ impl QueueRow {
             tone,
             words,
             checks: checks_bar(statuses),
+            together: String::new(),
             left: String::new(),
+            is_split: queued.entry.part.is_some(),
             current: false,
+        }
+    }
+
+    /// Leaves the checks to `last`, the last row of the same batch.
+    fn tested_with(self, last: i32) -> Self {
+        Self {
+            tone: "unknown",
+            words: format!("Tested together with !{last}"),
+            checks: checks_bar(&[]),
+            left: String::new(),
+            ..self
         }
     }
 }
@@ -217,12 +236,19 @@ async fn rows(
     let services = &state.services;
     let statuses = services.statuses_of_commits(a.repo.id, &candidates).await?;
     let mut rows = Vec::with_capacity(entries.len());
-    for (queued, m) in entries {
+    for (at, (queued, m)) in entries.iter().enumerate() {
         let commit = queued.candidate.as_deref();
         let of = commit.and_then(|oid| statuses.get(oid));
         let of = of.map(Vec::as_slice).unwrap_or_default();
         let mut row = QueueRow::new((queued, m), of, &base);
-        if let Some(commit) = commit {
+        // A batch has one commit, whose checks stand at the last one shown.
+        let in_batch = |(_, m): &&(Queued, About)| queued.batch.contains(&m.number);
+        if let Some((_, last)) = entries[at + 1..].iter().rfind(in_batch) {
+            row = row.tested_with(last.number);
+        } else if let Some(commit) = commit {
+            let is_shown = |n: &i32| entries.iter().any(|(_, m)| m.number == *n);
+            let hidden = queued.batch.iter().filter(|n| !is_shown(n));
+            row.together = numbers_words(&hidden.copied().map(i64::from).collect::<Vec<_>>(), 0);
             row.left = longest(&services.open_ci_runs_on(subject, a, commit).await?);
         }
         rows.push(row);
@@ -558,6 +584,7 @@ mod tests {
         assert_eq!(name(&[&["a", "b", "c", "d", "e"]]), "a, b, c and 2 more");
         assert_eq!(name(&[&["web"], &[]]), "All projects");
     }
+
     #[test]
     fn a_branch_name_is_escaped_in_the_address() {
         assert_eq!(
