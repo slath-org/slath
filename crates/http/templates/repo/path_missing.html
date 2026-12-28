@@ -1,0 +1,13 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<h1 class="visually-hidden">{{ title }}</h1>
+<div class="stack">
+{% include "repo/ref_line.html" %}
+<p class="empty-state">{% if reference.kind == "Commit" %}This commit{% else %}The {{ reference.kind|lower }} <code><bdi>{{ reference.name }}</bdi></code>{% endif %} has no <code><bdi>{{ path }}</bdi></code>.</p>
+<p class="cluster"><a class="button" href="{{ folder_href }}"{% if !folder.is_empty() %} data-tip="{{ folder }}"{% endif %}>{% call m::icon(ctx, "folder") %}{% endcall %}{% if folder.is_empty() %}All files{% else %}Open folder{% endif %}</a> <a class="button" href="{{ commits_href }}">{% call m::icon(ctx, "history") %}{% endcall %}History</a></p>
+</div>
+</div>
+{% endblock %}

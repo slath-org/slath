@@ -143,6 +143,50 @@ fn conf_git_11_every_directory_renders_its_readme_with_local_links() {
 }
 
 #[test]
+fn conf_git_11_a_path_that_a_branch_lacks_keeps_the_branch_menu() {
+    let s = TestServer::start();
+    s.create_user("bob", PASSWORD, false);
+    let git = GitClient::new();
+    let d = tempfile::tempdir().unwrap();
+    let w = seed(&s, &git, d.path());
+    git.ok(
+        &w,
+        &["push", "-q", &s.url(&DEMO), "main~3:refs/heads/older"],
+    );
+    let mut alice = s.login("alice", PASSWORD);
+    for (path, missing, folder) in [
+        ("blob/older/apps/web/new.ts", "apps/web/new.ts", "apps/web"),
+        ("blame/older/apps/web/new.ts", "apps/web/new.ts", "apps/web"),
+        ("tree/older/libs/a/b", "libs/a/b", ""),
+        ("search/older/libs?q=main", "libs", ""),
+        // Below a file, too.
+        ("blob/older/README.md/x/y", "README.md/x/y", ""),
+    ] {
+        let r = alice.get(&format!("/alice/demo/{path}"));
+        assert_eq!(r.status, 404, "{path}");
+        let said = format!(
+            "The branch <code><bdi>older</bdi></code> has no <code><bdi>{missing}</bdi></code>."
+        );
+        let back = path.replacen("older", "main", 1);
+        let back = format!("href=\"/alice/demo/{back}\"");
+        let up = format!("href=\"/alice/demo/tree/older/{folder}");
+        let up = format!("{}\"", up.trim_end_matches('/'));
+        for part in [&said, &back, &up] {
+            assert!(r.body.contains(part.as_str()), "{path}: {part}\n{}", r.body);
+        }
+    }
+    // What isn't there at all, or not for this person, isn't explained.
+    let mut bob = s.login("bob", PASSWORD);
+    let hidden = bob.get("/alice/demo/blob/older/apps/web/new.ts");
+    let unknown = alice.get("/alice/demo/blob/no-such-branch/README.md");
+    let raw = alice.get("/alice/demo/raw/older/apps/web/new.ts");
+    for r in [hidden, unknown, raw] {
+        assert_eq!(r.status, 404);
+        assert!(!r.body.contains("has no <code>"), "{}", r.body);
+    }
+}
+
+#[test]
 fn conf_git_11_history_is_the_same_with_and_without_bloom_filters() {
     let s = TestServer::start();
     let git = GitClient::new();

@@ -87,6 +87,23 @@ test("conf_git_11_a_long_folder_loads_more_on_request_within_the_budget", async 
   expect(p95, `p95 ${p95} ms`).toBeLessThan(budget);
 });
 
+test("conf_git_11_a_branch_without_the_file_offers_its_folder", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/queue/blob/stock/stock.txt");
+  const menu = page.locator("details.ref-menu");
+  await tapOrClick(page, menu.locator("summary"));
+  await tapOrClick(page, menu.getByRole("link", { name: "main", exact: true }));
+  await expect(page).toHaveURL(/\/alice\/queue\/blob\/main\/stock\.txt$/);
+  await expect(page.getByText("The branch main has no stock.txt.")).toBeVisible();
+  await expectAccessible(page);
+  // Back to a branch that has it, or on to the folder.
+  await tapOrClick(page, menu.locator("summary"));
+  await expect(menu.getByRole("link", { name: "stock", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await tapOrClick(page, page.getByRole("link", { name: "All files" }));
+  await expect(page).toHaveURL(/\/alice\/queue\/tree\/main$/);
+});
+
 test("conf_git_14_a_search_finds_lines_in_the_files", async ({ page }) => {
   await signIn(page, USERS.alice);
   // From names to contents, with the same words.

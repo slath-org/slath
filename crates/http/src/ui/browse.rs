@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use slath_core::authz::{Action, Subject, Visibility};
 use slath_git::ObjectReader;
+use slath_git::args::RepoPath;
 use slath_git::browse::{self, PathObject, RefKind, RefPath};
 use slath_git::object::{Blob, EntryKind, ObjectId, TreeEntry};
 use slath_service::ServiceError;
@@ -443,6 +444,75 @@ pub(crate) async fn render_readme(
     Some(Readme { name, html, text })
 }
 
+/// A path that a branch, tag, or commit doesn't have.
+#[derive(Template)]
+#[template(path = "repo/path_missing.html")]
+struct PathMissingPage {
+    ctx: PageCtx,
+    header: RepoHeader,
+    title: String,
+    reference: RefView,
+    path: String,
+    /// The nearest folder above that exists, empty for the top.
+    folder: String,
+    folder_href: String,
+    /// The path's commits: they show whether it was there once.
+    commits_href: String,
+}
+
+/// Folders of a missing path that are looked up, from the top.
+const FOLDERS_LOOKED_UP: usize = 32;
+
+/// The page for a path that isn't there, as after a switch to a branch
+/// without the file: it stays in the repository, with the branch menu, whose
+/// links lead to `view` of the path with `query`.
+pub(super) async fn path_missing(
+    state: &AppState,
+    ctx: PageCtx,
+    subject: &Subject,
+    a: &RepoAccess,
+    r: &RefPath,
+    (view, query): (&str, &str),
+) -> Result<Response, AppError> {
+    let mut reader = ObjectReader::open(&state.runner, &state.services.repo_path(a.repo.id))
+        .await
+        .map_err(|e| AppError::internal(&e))?;
+    // Something else is missing if the path is there.
+    let there = browse::lookup_path(&mut reader, &r.commit, &r.path).await;
+    if there.map_err(|e| git_err(&e))?.is_some() {
+        return Err(AppError::not_found());
+    }
+    let path = r.path.as_bytes();
+    let ends = path.iter().enumerate().filter(|(_, b)| **b == b'/');
+    let mut folder = &path[..0];
+    for (end, _) in ends.take(FOLDERS_LOOKED_UP) {
+        let Ok(above) = RepoPath::parse(&path[..end]) else {
+            break;
+        };
+        let found = browse::lookup_path(&mut reader, &r.commit, &above).await;
+        if !matches!(found.map_err(|e| git_err(&e))?, Some(PathObject::Tree(_))) {
+            break;
+        }
+        folder = &path[..end];
+    }
+    let mut reference = ref_view(state, a, r, view).await;
+    for branch in &mut reference.branches {
+        branch.href.push_str(query);
+    }
+    let mut page = render(&PathMissingPage {
+        header: RepoHeader::load(state, a, subject, "code").await,
+        title: format!("{} · {}/{}", lossy(path), a.repo.namespace, a.repo.name),
+        reference,
+        path: lossy(path),
+        folder: lossy(folder),
+        folder_href: link(a, "tree", r, folder),
+        commits_href: link(a, "commits", r, path),
+        ctx,
+    });
+    *page.status_mut() = StatusCode::NOT_FOUND;
+    Ok(page)
+}
+
 async fn tree_page(
     state: &AppState,
     ctx: PageCtx,
@@ -462,7 +532,7 @@ async fn tree_page(
         Some(PathObject::Blob { .. }) => {
             return Ok(Redirect::to(&link(a, "blob", &r, r.path.as_bytes())).into_response());
         }
-        None => return Err(AppError::not_found()),
+        None => return path_missing(state, ctx, subject, a, &r, ("tree", "")).await,
     };
     // A long folder lists a page of entries and loads more on request.
     let shown = tree_shown(entries.len(), show);
@@ -789,7 +859,9 @@ async fn blob(
         Some(PathObject::Tree(_)) => {
             return Ok(Redirect::to(&link(&a, "tree", &r, r.path.as_bytes())).into_response());
         }
-        None => return Err(AppError::not_found()),
+        None => {
+            return path_missing(&state, ctx, &subject, &a, &r, ("blob", "")).await;
+        }
     };
     let limit = state.config.limits.render_max_file_bytes.as_usize();
     let path_str = String::from_utf8_lossy(r.path.as_bytes()).into_owned();
@@ -1009,6 +1081,9 @@ async fn blame(
         }
         Some(PathObject::Tree(_)) => {
             return Ok(Redirect::to(&link(&a, "tree", &r, r.path.as_bytes())).into_response());
+        }
+        None => {
+            return path_missing(&state, ctx, &subject, &a, &r, ("blame", "")).await;
         }
         _ => return Err(AppError::not_found()),
     };

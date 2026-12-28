@@ -18,7 +18,7 @@ use slath_service::repos::RepoAccess;
 use super::bots::grouped;
 use super::browse::{
     Crumb, RawRepoPath, RefView, SearchKinds, access, crumbs, doc_kind, link, lossy, params,
-    ref_view, resolve,
+    path_missing, ref_view, resolve,
 };
 use super::issues::enc;
 use super::repos::RepoHeader;
@@ -266,6 +266,11 @@ async fn search(
                 error = fields.into_iter().map(|field| field.message).collect();
             }
             Err(ServiceError::RateLimited { .. }) => is_busy = true,
+            // Another branch may not have the folder.
+            Err(ServiceError::NotFound) => {
+                let query = form.query();
+                return path_missing(&state, ctx, &subject, &a, &r, ("search", &query)).await;
+            }
             Err(e) => return Err(e.into()),
         }
     }
