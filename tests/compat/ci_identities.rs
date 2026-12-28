@@ -3,9 +3,12 @@
 //! Identities of CI jobs, and the keys that sign them.
 
 use std::collections::BTreeSet;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, RsaPublicKeyComponents};
 use serde_json::{Value, json};
 use slath_tests::http::Resp;
@@ -14,6 +17,7 @@ use slath_tests::server::{GitClient, TestServer};
 use crate::ci_mr_runs::open;
 use crate::ci_reports::{end, report};
 use crate::ci_runs::{clone, commit, settled};
+use crate::ci_slath_runner::{Machine, logs, states};
 use crate::ci_tasks::{next, push, register};
 use crate::fork_merge_requests::http_url;
 use crate::work_orders::World;
@@ -302,4 +306,114 @@ fn conf_ci_16_only_code_of_people_with_write_access_gets_an_identity() {
     assert_eq!((job, none), (json!("a"), Value::Null));
     let why = refused["refused"]["why"].as_str().unwrap();
     assert!(why.contains("Only code that people"), "{why}");
+}
+
+/// Sigstore's service that gives certificates, configured as the guide says.
+struct Fulcio {
+    process: Child,
+    url: String,
+}
+
+impl Drop for Fulcio {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+impl Fulcio {
+    fn start(programs: &Path, dir: &Path, issuer: &str) -> Self {
+        let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/ci/identities.md");
+        let guide = std::fs::read_to_string(guide).unwrap();
+        let (_, config) = guide.split_once("```yaml\noidc-issuers:").unwrap();
+        let (config, _) = config.split_once("```").unwrap();
+        let config = format!("oidc-issuers:{config}").replace("https://git.example.org", issuer);
+        std::fs::write(dir.join("fulcio.yaml"), config).unwrap();
+        let ports: Vec<_> = (0..3)
+            .map(|_| TcpListener::bind("127.0.0.1:0").unwrap())
+            .collect();
+        let ports: Vec<_> = ports
+            .iter()
+            .map(|port| port.local_addr().unwrap().port().to_string())
+            .collect();
+        let log = std::fs::File::create(dir.join("fulcio.log")).unwrap();
+        let mut fulcio = Command::new(programs.join("fulcio-server"));
+        fulcio
+            .args(["serve", "--ca", "ephemeralca", "--ct-log-url="])
+            .arg("--config-path")
+            .arg(dir.join("fulcio.yaml"))
+            .args(["--host", "127.0.0.1", "--port", &ports[0]])
+            .args(["--grpc-host", "127.0.0.1", "--grpc-port", &ports[1]])
+            .args(["--metrics-port", &ports[2]])
+            .arg(format!("--legacy-unix-domain-socket=@slath-{}", ports[0]))
+            // It doesn't ask local addresses unless it's told to.
+            .args(["--oidc-allowed-cidrs", "127.0.0.0/8"])
+            .env("HOME", dir)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log);
+        Self {
+            process: fulcio.spawn().unwrap(),
+            url: format!("http://127.0.0.1:{}", ports[0]),
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs cosign and Fulcio in SLATH_SIGSTORE: just test-runner"]
+fn conf_ci_16_cosign_signs_with_the_identity_of_a_job() {
+    let programs = PathBuf::from(std::env::var("SLATH_SIGSTORE").unwrap());
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let base = w.s.base();
+    let base = base.trim_end_matches('/');
+    let fulcio = Fulcio::start(&programs, tmp.path(), base);
+    let mut machine = Machine::new(&w, 1, &[]);
+    let workflow = format!(
+        "\
+name: Sign
+on: push
+jobs:
+  sign:
+    runs-on: linux
+    permissions: {{id-token: write}}
+    env: {{HOME: {home:?}, COSIGN: {cosign:?}}}
+    steps:
+      - run: |
+          echo built > built
+          \"$COSIGN\" signing-config create --out signing.json \\
+            --fulcio=url={url},api-version=1,start-time=2024-01-01T00:00:00Z,operator=test
+          curl -sf {url}/api/v1/rootCert > root.pem
+          \"$COSIGN\" trusted-root create --out root.json \\
+            --fulcio=url={url},certificate-chain=root.pem
+          \"$COSIGN\" sign-blob --yes --signing-config signing.json \\
+            --trusted-root root.json --bundle \"$HOME/bundle\" built
+",
+        home = tmp.path(),
+        cosign = programs.join("cosign"),
+        url = fulcio.url,
+    );
+    push(&w, &git, &tmp.path().join("work"), &workflow);
+    machine.start();
+    machine.until("the job has ended", || {
+        ["sign success", "sign failure"].contains(&states(&w.s).as_str())
+    });
+    let log = std::fs::read_to_string(tmp.path().join("fulcio.log")).unwrap();
+    assert_eq!(states(&w.s), "sign success", "{}\n{log}", logs(&w.s));
+
+    let bundle = std::fs::read(tmp.path().join("bundle")).unwrap();
+    let bundle: Value = serde_json::from_slice(&bundle).unwrap();
+    let certificate = &bundle["verificationMaterial"]["certificate"]["rawBytes"];
+    let certificate = STANDARD.decode(certificate.as_str().unwrap()).unwrap();
+    // It names the workflow, the run, and the subject, all as plain text.
+    let certificate = String::from_utf8_lossy(&certificate);
+    let repo = id(&w.s, "repositories WHERE name = 'demo'");
+    for text in [
+        format!("{base}/alice/demo/.slath/workflows/ci.yml@refs/heads/main"),
+        format!("{base}/alice/demo/runs/1"),
+        format!("/demo@{repo}:ref:refs/heads/main"),
+    ] {
+        assert!(certificate.contains(&text), "{text}");
+    }
+    assert!(!logs(&w.s).contains("eyJ"), "{}", logs(&w.s));
 }

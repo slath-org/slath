@@ -31,6 +31,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Branch protection shows for each review tier how much of what landed was later reverted or soon changed again; also in the API.
 - A check can propose a review tier: Slath records it, never applies it, and shows how the changes with that proposal turned out.
 - Checks can report `skipped` or `neutral`, and a branch rule can accept that a required check was skipped: `ci/web or skipped`.
+- CI jobs can sign in to other services without a stored password (`id-token: write`); what they show has the same form as on GitHub.
 
 ### Changed
 

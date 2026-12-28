@@ -39,7 +39,9 @@ that `slath ci` finds, and partly makes, on your own machine.
    an image. GitHub's machines bring many tools; yours have what the image
    has.
 
-5. Set secrets and variables under **Settings → CI**.
+5. Set secrets and variables under **Settings → CI**. If a service lets your
+   jobs in without a password (`id-token: write`), give it
+   [a rule for your server](identities.md#in-the-service), too.
 
 6. Try it before you push:
 

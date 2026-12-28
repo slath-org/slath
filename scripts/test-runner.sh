@@ -7,7 +7,7 @@
 # libraries, since it also runs inside of the images. After that, the
 # published actions that the guide names, with Node.js. If DATABASE_URL names
 # a PostgreSQL server, a runner is also set up as the guide says, from the
-# commands to its first job.
+# commands to its first job, and cosign signs with the identity of a job.
 #
 # Usage: scripts/test-runner.sh [podman|docker]   (default: both)
 # SLATH_RUNNER_BIN tests a runner that's built already, such as a released one.
@@ -48,13 +48,27 @@ if [[ -n "${DATABASE_URL-}" ]]; then
         SLATH_ENGINE="$engine" cargo test --locked -p slath-tests --test compat -- \
             --ignored a_test_job_in_a_container
     done
+    # cosign signs with a job's identity, and Fulcio checks it. Both come out
+    # of their published images.
+    SLATH_SIGSTORE="$(mktemp -d)"
+    trap 'rm -rf "$SLATH_SIGSTORE"' EXIT
+    export SLATH_SIGSTORE
+    while read -r program image; do
+        container="$("${ENGINES[0]}" create "$image")"
+        "${ENGINES[0]}" cp "$container:$program" "$SLATH_SIGSTORE/"
+        "${ENGINES[0]}" rm "$container" >/dev/null
+    done <<'IMAGES'
+/usr/local/bin/fulcio-server ghcr.io/sigstore/fulcio:v1.10.2@sha256:79e6617a9b16e35e9743df3efd51dcc28777b36da49b7bf9940beb0ff79e809f
+/ko-app/cosign ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d
+IMAGES
+    cargo test --locked -p slath-tests --test compat -- --ignored cosign_signs_with_the_identity
 else
     echo "runner: without DATABASE_URL, setting up a runner isn't tested"
 fi
 
 # The actions that the guide names, as they're published, without a network.
 SLATH_ACTIONS="$(mktemp -d)"
-trap 'rm -rf "$SLATH_ACTIONS"' EXIT
+trap 'rm -rf "$SLATH_ACTIONS" "${SLATH_SIGSTORE-}"' EXIT
 SLATH_NODE="$(command -v node)"
 export SLATH_ACTIONS SLATH_NODE
 grep -oE 'actions/setup-[a-z]+@[0-9a-f]{40}' docs/ci/actions.md | while IFS=@ read -r name commit; do

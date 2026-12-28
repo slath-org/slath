@@ -93,7 +93,7 @@ key, so forms opened before the restart have to be reloaded.
 
 ## Keys for the identities of CI jobs
 
-With CI switched on, Slath signs identities with which
+With CI switched on, Slath signs [identities](../ci/identities.md) with which
 jobs sign in to other services. The keys for that are in the database,
 encrypted with the master key. They renew themselves every 90 days.
 

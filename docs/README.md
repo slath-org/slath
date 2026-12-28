@@ -64,6 +64,8 @@ read them in this order, or follow **Next** at the end of each page.
   change, and which commands do it for you.
 - [Actions on your own server](ci/actions.md): how jobs get them without
   access to the internet.
+- [Signing in elsewhere without a password](ci/identities.md): how a job
+  proves to another service what it is.
 - [Security of CI](ci/security.md): whose code runs where, and what a
   container doesn't protect you from.
 - [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other

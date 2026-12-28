@@ -90,6 +90,7 @@ You need runners made
 | --- | --- | --- |
 | Runner | any with its labels | only in containers, and only where an admin allows it |
 | Secrets | in the steps that name them | none |
+| [Identity for other services](identities.md) | if its workflow asks for one, but never with code of bots | none |
 | Variables | all | those marked for code from outside |
 | Caches | those of its branch and of the default branch | those, too; what it saves, only runs of the same merge request get |
 | Other private repositories | no | no |

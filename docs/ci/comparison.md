@@ -54,6 +54,7 @@ with its line.
 | Checkout, cache, artifacts | Actions that run on Node.js | Part of the runner |
 | `pull_request_target`, `workflow_run` | Available, with warnings | Not available |
 | Changes from forks | No secrets, read-only token | The same, and someone with write access approves each version first, unless the repository lets known contributors start them |
+| Signing in to other services | With an identity (OpenID Connect) | [The same](identities.md), but never for code of bots, and `write-all` doesn't include it |
 | Token without `permissions` | Depends on the repository's or organization's setting | Reads the code, writes statuses |
 | Trying a workflow before you push | With tools of others | [`slath ci plan`](features.md#seeing-what-would-run) and [`slath ci run`](features.md#running-jobs-on-your-own-machine), with the server's own code |
 | Machines | Hosted by GitHub, or your own | Your own |
