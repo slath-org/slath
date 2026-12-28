@@ -57,7 +57,7 @@ jobs:
           # The newest finished run on main counts, whether the schedule
           # started it or someone did by hand (a new workflow's first
           # scheduled run may come late). Pull request runs don't count.
-          for wf in upgrade-matrix.yml oidc-providers.yml compat-matrix.yml; do
+          for wf in upgrade-matrix.yml oidc-providers.yml compat-matrix.yml runner-matrix.yml; do
             result=$(gh run list --workflow "$wf" --branch main --status completed --limit 20 \
               --json conclusion,event \
               --jq '[.[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].conclusion // empty')

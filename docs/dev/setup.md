@@ -257,6 +257,12 @@ shared libraries; `just test-runner` leaves such a build in
 without a container and without isolation. Only do that with workflows of
 your own.
 
+The nightly workflow `.github/workflows/runner-matrix.yml` tests the runner
+on x86-64 and ARM, each with Podman, with Docker, and in host mode, and the
+runner of the latest release with the current server. A red nightly or
+manual run opens or comments on the issue labeled `runner-matrix` and
+blocks the next release; the next green run closes it.
+
 ## Web UI
 
 The UI is rendered on the server (Askama templates in
