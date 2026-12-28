@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state NOT IN ('deleting', 'locked') AND (\n                r.visibility = 'public'\n                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $1::uuid))\n           ORDER BY COALESCE(r.pushed_at, r.created_at) DESC, r.id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -281,6 +281,28 @@
       },
       {
         "ordinal": 26,
+        "name": "outside_merge_requests",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "outside_merge_requests"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "outside_open_max",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "outside_open_max"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
         "name": "claim_media",
         "type_info": "Text",
         "origin": {
@@ -291,7 +313,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 29,
         "name": "review_reminder_days",
         "type_info": "Int2Array",
         "origin": {
@@ -304,7 +326,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -335,8 +358,10 @@
       false,
       false,
       false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "9aae3f6c44aecb0baae49f9b0f0b0b88fcb9f805904a9d4ea0317d876ea12ce6"
+  "hash": "7332c4d30cd07faf452e4fa87ec43e49266f350974f57b7d98898ba1c6f5bd4e"
 }

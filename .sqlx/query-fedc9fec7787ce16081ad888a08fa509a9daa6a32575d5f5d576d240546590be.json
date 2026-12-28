@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, o.landed AS \"landed!\", o.closed AS \"closed!\"\n           FROM merge_requests m\n           CROSS JOIN LATERAL (\n               SELECT count(*) FILTER (WHERE x.state = 'merged') AS landed,\n                      count(*) FILTER (WHERE x.state = 'closed') AS closed\n               FROM merge_requests x\n               WHERE x.repo_id = m.repo_id AND x.author_id = m.author_id AND x.id <> m.id) o\n           WHERE m.id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "landed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "closed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "fedc9fec7787ce16081ad888a08fa509a9daa6a32575d5f5d576d240546590be"
+}

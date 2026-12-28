@@ -72,7 +72,8 @@ pub struct MergeRequest {
     pub title: String,
     pub description: String,
     pub draft: bool,
-    /// `iterating`, `waiting_for_checks`, or `ready` (the attention gate).
+    /// `triage`, `iterating`, `waiting_for_checks`, or `ready` (the
+    /// attention gate).
     pub attention: String,
     /// Who wrote the title and description (origin labels).
     pub origin: Origin,
@@ -103,11 +104,13 @@ pub struct MergeRequest {
     pub accountable_how: Option<String>,
     /// The person a pending handover waits for.
     pub accountable_offer_id: Option<slath_core::ids::UserId>,
+    /// Why a member closed it, if they said so.
+    pub close_reason: Option<String>,
 }
 
 impl MergeRequest {
-    /// Whether it keeps its reviewers' attention for now: a draft, or a
-    /// bot's merge request that isn't ready yet.
+    /// Whether nobody is asked to review it for now: a draft, one from
+    /// outside that no member has accepted, or a bot's that isn't ready yet.
     #[must_use]
     pub fn held(&self) -> bool {
         self.draft || self.attention != "ready"
@@ -154,6 +157,7 @@ macro_rules! to_mr {
             accountable_offer_id: $r
                 .accountable_offer_id
                 .map(slath_core::ids::UserId::from_uuid),
+            close_reason: $r.close_reason,
         }
     };
 }
@@ -168,7 +172,8 @@ pub struct NewMergeRequest<'a> {
     pub title: &'a str,
     pub description: &'a str,
     pub draft: bool,
-    /// `iterating` for a bot's merge request, else `ready`.
+    /// `triage` for one that a member looks at first, `iterating` for a
+    /// bot's, else `ready`.
     pub attention: &'a str,
     /// The author's origin, for the title and description.
     pub origin: Origin,
@@ -229,7 +234,7 @@ pub async fn get(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
-                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -254,7 +259,7 @@ pub async fn get_by_id(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
-                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -300,6 +305,11 @@ pub struct ListOptions {
     /// Something of it landed with less than the full review, and nobody has
     /// reviewed it since ([`crate::mr_landings`]).
     pub to_review: bool,
+    /// Only those that wait for a member's look. The others leave them out,
+    /// except for their author.
+    pub triage: bool,
+    /// Who looks at the list.
+    pub viewer: Option<slath_core::ids::UserId>,
 }
 
 /// Merge requests of a repository matching an issue-style filter (state
@@ -316,7 +326,7 @@ pub async fn list(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
-                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",
@@ -346,6 +356,7 @@ pub async fn list(
              AND ($20::text IS NULL OR slath_mr_touches(m.id, $20))
              AND (NOT $21 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
                   AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
+             AND CASE WHEN $22 THEN m.attention = 'triage' ELSE m.attention <> 'triage' OR m.author_id = $23 END
            ORDER BY CASE WHEN NOT $16 THEN 0 WHEN r.tone = 'done' THEN 1 WHEN r.tone = 'blocking' THEN 2
                          WHEN r.tone = 'waiting' THEN 3 ELSE 4 END,
                     CASE WHEN $16 THEN r.headline END,
@@ -371,7 +382,9 @@ pub async fn list(
         o.claimed,
         o.with_context,
         o.touches.as_deref(),
-        o.to_review
+        o.to_review,
+        o.triage,
+        o.viewer.map(|u| *u.as_uuid())
     )
     .fetch_all(exec)
     .await?;
@@ -412,6 +425,7 @@ pub async fn outdated_readiness(
              AND ($16::text IS NULL OR slath_mr_touches(m.id, $16))
              AND (NOT $17 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
                   AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
+             AND CASE WHEN $18 THEN m.attention = 'triage' ELSE m.attention <> 'triage' OR m.author_id = $19 END
            ORDER BY m.number DESC
            LIMIT $12"#,
         repo.as_uuid(),
@@ -430,7 +444,9 @@ pub async fn outdated_readiness(
         o.claimed,
         o.with_context,
         o.touches.as_deref(),
-        o.to_review
+        o.to_review,
+        o.triage,
+        o.viewer.map(|u| *u.as_uuid())
     )
     .fetch_all(exec)
     .await?;
@@ -475,6 +491,7 @@ pub async fn readiness_groups(
              AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
              AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
                   AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
+             AND CASE WHEN $17 THEN m.attention = 'triage' ELSE m.attention <> 'triage' OR m.author_id = $18 END
            GROUP BY r.tone, r.headline"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
@@ -491,7 +508,9 @@ pub async fn readiness_groups(
         o.claimed,
         o.with_context,
         o.touches.as_deref(),
-        o.to_review
+        o.to_review,
+        o.triage,
+        o.viewer.map(|u| *u.as_uuid())
     )
     .fetch_all(exec)
     .await?;
@@ -532,7 +551,8 @@ pub async fn counts(
              AND ($13::bool IS NULL OR slath_mr_ai_claimed(m.id) = $13)
              AND ($15::text IS NULL OR slath_mr_touches(m.id, $15))
              AND (NOT $16 OR EXISTS (SELECT 1 FROM mr_landings ml WHERE ml.mr_id = m.id AND ml.reviewed_at IS NULL
-                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))"#,
+                  AND cardinality(ml.reasons) > 0 AND ml.outcome IS DISTINCT FROM 'reverted'))
+             AND CASE WHEN $17 THEN m.attention = 'triage' ELSE m.attention <> 'triage' OR m.author_id = $18 END"#,
         repo.as_uuid(),
         f.author.map(|u| *u.as_uuid()),
         f.assignee.map(|u| *u.as_uuid()),
@@ -548,7 +568,9 @@ pub async fn counts(
         o.claimed,
         o.with_context,
         o.touches.as_deref(),
-        o.to_review
+        o.to_review,
+        o.triage,
+        o.viewer.map(|u| *u.as_uuid())
     )
     .fetch_one(exec)
     .await?;
@@ -667,13 +689,16 @@ pub async fn set_open(
     exec: impl PgExecutor<'_>,
     id: MergeRequestId,
     open: bool,
+    reason: Option<&str>,
 ) -> Result<bool, DbError> {
     let r = sqlx::query!(
         "UPDATE merge_requests SET state = CASE WHEN $2 THEN 'open' ELSE 'closed' END,
-             closed_at = CASE WHEN $2 THEN NULL ELSE now() END, updated_at = now()
+             closed_at = CASE WHEN $2 THEN NULL ELSE now() END,
+             close_reason = CASE WHEN $2 THEN NULL ELSE $3 END, updated_at = now()
          WHERE id = $1 AND state = CASE WHEN $2 THEN 'closed' ELSE 'open' END",
         id.as_uuid(),
-        open
+        open,
+        reason
     )
     .execute(exec)
     .await;
@@ -1402,7 +1427,7 @@ pub async fn recently_merged(
         r#"SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,
                   m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,
                   m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,
-                  m.accountable_id, m.accountable_how, m.accountable_offer_id,
+                  m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,
                   m.created_at, m.updated_at,
                   (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id
                      AND c.deleted_at IS NULL) AS "comments!",

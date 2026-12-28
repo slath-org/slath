@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $1 LIMIT $2",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $1 LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -281,6 +281,28 @@
       },
       {
         "ordinal": 26,
+        "name": "outside_merge_requests",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "outside_merge_requests"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "outside_open_max",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "outside_open_max"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
         "name": "claim_media",
         "type_info": "Text",
         "origin": {
@@ -291,7 +313,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 29,
         "name": "review_reminder_days",
         "type_info": "Int2Array",
         "origin": {
@@ -336,8 +358,10 @@
       false,
       false,
       false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "2621c58e3e1923cc2bdd890d3d6c95e3ffd575b14f57eef1b363e42c2aad3273"
+  "hash": "46412d947b595faaa4410a8a7f4d409fe4b130ef1d4e1f3f068005702f6c9199"
 }

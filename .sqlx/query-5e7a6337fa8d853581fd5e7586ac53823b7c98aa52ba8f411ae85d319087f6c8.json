@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.author_id AS \"id!\" FROM mr_thread_comments c JOIN mr_threads t ON t.id = c.thread_id\n            WHERE t.mr_id = $1 AND c.author_id IS NOT NULL AND NOT c.pending AND c.deleted_at IS NULL\n           UNION SELECT reviewer_id FROM mr_reviews WHERE mr_id = $1 AND reviewer_id IS NOT NULL\n           UNION SELECT s.user_id FROM mr_assignees s JOIN merge_requests m ON m.id = s.mr_id\n            WHERE s.mr_id = $1 AND m.attention <> 'triage'\n           UNION SELECT r.user_id FROM mr_reviewers r JOIN merge_requests m ON m.id = r.mr_id\n            WHERE r.mr_id = $1 AND r.user_id IS NOT NULL AND r.state <> 'removed' AND NOT m.draft\n              AND m.attention = 'ready'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5e7a6337fa8d853581fd5e7586ac53823b7c98aa52ba8f411ae85d319087f6c8"
+}

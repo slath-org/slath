@@ -47,6 +47,10 @@ pub struct Repo {
     /// Which merge requests need an AI disclosure: `optional`, `outside`,
     /// or `everyone`.
     pub ai_disclosure: String,
+    /// Whose merge requests from outside it takes ([`crate::outside::Takes`]).
+    pub outside_merge_requests: String,
+    /// How many of them one person can have open at once.
+    pub outside_open_max: Option<i16>,
     /// Who may show images in brief items: `everyone`, `people`, or `off`.
     pub claim_media: String,
     /// Ages in days at which a waiting reviewer and the author are
@@ -119,6 +123,8 @@ macro_rules! to_repo {
             context_retention_days: $r.context_retention_days,
             work_order_plan: $r.work_order_plan,
             ai_disclosure: $r.ai_disclosure,
+            outside_merge_requests: $r.outside_merge_requests,
+            outside_open_max: $r.outside_open_max,
             claim_media: $r.claim_media,
             review_reminder_days: $r.review_reminder_days,
             pushed_at: $r.pushed_at,
@@ -132,7 +138,7 @@ macro_rules! to_repo {
 pub async fn get(exec: impl PgExecutor<'_>, id: RepoId) -> Result<Option<Repo>, DbError> {
     let r = sqlx::query!(r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.id = $1"#, id.as_uuid())
         .fetch_optional(exec)
         .await?;
@@ -148,7 +154,7 @@ pub async fn find(
     let r = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE n.name = $1::citext AND r.name = $2::citext"#,
         namespace,
         name
@@ -271,7 +277,7 @@ pub async fn list_visible_in_namespace(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.namespace_id = $1 AND r.state <> 'deleting' AND ($3 OR r.state <> 'locked') AND (
                 r.visibility = 'public' OR $3
                 OR (r.visibility = 'internal' AND $2::uuid IS NOT NULL)
@@ -302,7 +308,7 @@ pub async fn list_explore(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
            WHERE r.state NOT IN ('deleting', 'locked') AND (
                 r.visibility = 'public'
@@ -328,7 +334,7 @@ pub async fn list_starred(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM stars s
            JOIN repositories r ON r.id = s.repo_id
            JOIN namespaces n ON n.id = r.namespace_id
@@ -354,7 +360,7 @@ pub async fn list_visited(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repo_visits s
            JOIN repositories r ON r.id = s.repo_id
            JOIN namespaces n ON n.id = r.namespace_id
@@ -582,7 +588,7 @@ pub async fn purge(exec: impl PgExecutor<'_>, id: RepoId) -> Result<(), DbError>
 pub async fn list_deleted(exec: impl PgExecutor<'_>, limit: i64) -> Result<Vec<Repo>, DbError> {
     let rows = sqlx::query!(r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.state = 'deleting' ORDER BY r.deleted_at DESC LIMIT $1"#, limit)
         .fetch_all(exec)
         .await?;
@@ -654,7 +660,7 @@ pub async fn list_visible(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
            WHERE r.state <> 'deleting' AND ($2 OR r.state <> 'locked') AND (
                 r.visibility = 'public' OR $2
@@ -680,7 +686,7 @@ pub async fn list_all(
     let rows = sqlx::query!(
         r#"SELECT r.id, r.namespace_id, n.name::text AS "namespace!", n.kind AS namespace_kind, r.name::text AS "name!",
                   r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,
-                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days
+                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
            FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
            ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $1 LIMIT $2"#,
         offset,

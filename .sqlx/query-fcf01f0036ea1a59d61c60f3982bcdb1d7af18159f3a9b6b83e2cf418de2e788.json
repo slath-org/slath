@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT n.name::text AS \"name!\", t.created_at,\n                  (SELECT bn.name::text FROM users b JOIN namespaces bn ON bn.id = b.namespace_id\n                   WHERE b.id = t.trusted_by AND b.state <> 'deleted') AS by\n           FROM trusted_contributors t\n           JOIN users u ON u.id = t.user_id AND u.state <> 'deleted'\n           JOIN namespaces n ON n.id = u.namespace_id\n           WHERE t.repo_id = $1 OR t.namespace_id = $2\n           ORDER BY n.name OFFSET $3 LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trusted_contributors",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "by",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "fcf01f0036ea1a59d61c60f3982bcdb1d7af18159f3a9b6b83e2cf418de2e788"
+}

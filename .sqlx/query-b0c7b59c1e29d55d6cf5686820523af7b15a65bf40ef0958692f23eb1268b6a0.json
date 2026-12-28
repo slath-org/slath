@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,\n                  m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,\n                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,\n                  m.accountable_id, m.accountable_how, m.accountable_offer_id,\n                  m.created_at, m.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id\n                     AND c.deleted_at IS NULL) AS \"comments!\",\n                  (SELECT v.head_oid FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS head_oid,\n                  (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS \"revisions!\"\n           FROM merge_requests m LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           WHERE m.repo_id = $1 AND m.state = 'merged'\n             AND m.merged_at > now() - make_interval(days => $2)\n           ORDER BY m.merged_at DESC LIMIT $3",
+  "query": "SELECT m.id, m.repo_id, m.number, m.author_id, n.name::text AS author, m.title, m.description,\n                  m.draft, m.attention, m.origin, m.target_branch, m.source_repo_id, m.source_ref, m.allow_maintainer_edits,\n                  m.state, m.milestone_id, m.delete_source_on_merge, m.merged_at, m.closed_at, m.source_findings,\n                  m.accountable_id, m.accountable_how, m.accountable_offer_id, m.close_reason,\n                  m.created_at, m.updated_at,\n                  (SELECT count(*) FROM comments c WHERE c.subject_kind = 'merge_request' AND c.subject_id = m.id\n                     AND c.deleted_at IS NULL) AS \"comments!\",\n                  (SELECT v.head_oid FROM mr_revisions v WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1) AS head_oid,\n                  (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS \"revisions!\"\n           FROM merge_requests m\n           JOIN repositories p ON p.id = m.repo_id AND p.deleted_at IS NULL AND p.state <> 'deleting'\n           LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN mr_readiness r ON r.mr_id = m.id\n             AND r.built_generation = r.generation AND r.built_format = $5\n           WHERE m.state = 'open'\n             AND (p.visibility IN ('public', 'internal') OR slath_can_read(p.id, $1))\n             AND CASE WHEN $4 = 'author' THEN m.author_id = $1\n                 ELSE NOT m.draft AND m.attention = 'ready' AND m.author_id IS DISTINCT FROM $1\n                      AND EXISTS (SELECT 1 FROM mr_reviewers rv WHERE rv.mr_id = m.id AND rv.state = 'requested'\n                          AND (rv.user_id = $1 OR rv.team_id IN (SELECT team_id FROM team_members WHERE user_id = $1)))\n                 END\n           ORDER BY CASE r.tone WHEN 'done' THEN 1 WHEN 'blocking' THEN 2 WHEN 'waiting' THEN 3 ELSE 4 END,\n                    m.updated_at DESC, m.id\n           OFFSET $2 LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -253,6 +253,17 @@
       },
       {
         "ordinal": 23,
+        "name": "close_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "merge_requests",
+            "name": "close_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -263,7 +274,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -274,19 +285,19 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "comments!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "head_oid",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "revisions!",
         "type_info": "Int4",
         "origin": "Expression"
@@ -295,8 +306,10 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Int4",
-        "Int8"
+        "Int8",
+        "Int8",
+        "Text",
+        "Int2"
       ]
     },
     "nullable": [
@@ -323,6 +336,7 @@
       true,
       true,
       true,
+      true,
       false,
       false,
       null,
@@ -330,5 +344,5 @@
       null
     ]
   },
-  "hash": "b09739fc95fe55ef84a46cce87c6b316302194a5f22ff2c29f567a098e6ba00c"
+  "hash": "b0c7b59c1e29d55d6cf5686820523af7b15a65bf40ef0958692f23eb1268b6a0"
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET outside_merge_requests = $2, outside_open_max = $3, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5bd9884e6ac6466ed090b49c905d38c62c76ed5cbc7f47b72f839d142c9273f9"
+}

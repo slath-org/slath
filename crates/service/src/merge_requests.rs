@@ -989,7 +989,7 @@ impl Services {
             }
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let changed = slath_db::merge_requests::set_open(&mut *tx, m.id, open)
+        let changed = slath_db::merge_requests::set_open(&mut *tx, m.id, open, None)
             .await
             .map_err(|e| match e {
                 slath_db::DbError::Conflict(_) => ServiceError::invalid(
@@ -1479,7 +1479,8 @@ impl Services {
             {
                 if deleted {
                     let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-                    let closed = slath_db::merge_requests::set_open(&mut *tx, id, false).await?;
+                    let closed =
+                        slath_db::merge_requests::set_open(&mut *tx, id, false, None).await?;
                     if closed {
                         slath_db::issues::insert_event(
                             &mut *tx,

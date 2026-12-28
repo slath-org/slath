@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM trusted_contributors WHERE user_id = $3 AND (repo_id = $1 OR namespace_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8761f54f3d67c8f1dae43c43ccad8a212b14032f45d8dbc620a67f895ceb8918"
+}
