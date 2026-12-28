@@ -517,8 +517,11 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
     assert_eq!(stored(&w.s, "alice"), before, "alice's data changed");
 
     // With an ID of their own repository, each route answers otherwise, so
-    // it was the ID that the answers above are about. Deletions come last.
-    templates.sort_by_key(|t| t.contains("delete") || t.contains("remove") || t.contains("{op}"));
+    // it was the ID that the answers above are about. Deletions come last,
+    // after what only removes a part.
+    let removes = |t: &str| t.contains("remove");
+    let deletes = |t: &str| t.contains("delete") || t.contains("{op}");
+    templates.sort_by_key(|t| (deletes(t), removes(t)));
     let mut c = Caller::new(&w);
     let (mut late, mut same) = (Vec::new(), Vec::new());
     let mut differs = |template: &str, methods: &[&str]| {

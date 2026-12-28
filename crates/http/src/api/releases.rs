@@ -337,7 +337,9 @@ pub async fn put_asset(
     };
     let services = &state.services;
     let size = announced(&body)?;
-    let writer = services.asset_writer(&s, of, id, (&new, size)).await?;
+    let writer = services
+        .asset_writer(&s, of, id, (&new, Some(size)))
+        .await?;
     let content = receive(writer, body).await?;
     let asset = services.add_asset(&s, of, id, (&new, content)).await?;
     Ok((StatusCode::CREATED, Json(asset.into())))

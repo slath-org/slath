@@ -5,7 +5,11 @@
 {% include "repo/header.html" %}
 {%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/releases" %}
 <header class="page-head">
-  <div class="page-head-row"><h1>Releases</h1></div>
+  <div class="page-head-row"><h1>Releases</h1>
+  {%- if can_write %}
+    <div class="page-head-actions"><a class="button button-primary" href="{{ base }}/new">New<span class="visually-hidden"> release</span></a></div>
+  {%- endif %}
+  </div>
 </header>
 {%- if !drafts.is_empty() %}
 <section class="section" aria-labelledby="drafts-title">

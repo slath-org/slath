@@ -1554,6 +1554,8 @@ struct RefsPage {
     filtered: bool,
     /// The repository has tags, so filtering them helps.
     any: bool,
+    /// The viewer may prepare releases of the tags.
+    can_release: bool,
 }
 
 impl RefsPage {
@@ -1644,6 +1646,7 @@ async fn refs(
         std::collections::HashMap::new()
     };
     Ok(render(&RefsPage {
+        can_release: any && kind == RefKind::Tag && a.can(&subject, Action::ReleaseWrite),
         header,
         heading,
         refs: list

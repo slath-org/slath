@@ -40,6 +40,7 @@ export const MIGRATED = [
   "/alice/tool", // with its latest release
   "/alice/tool/tags",
   "/alice/tool/releases",
+  "/alice/tool/releases/new",
   "/alice/tool/releases/tag/v1.2.0",
   "/alice/tool/releases/tag/v1.1.0", // withdrawn
   "/alice/tool/releases/tag/v2.0.0", // a draft

@@ -400,14 +400,14 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)
     }
 
-    /// Whether the file of `size` bytes can be added to the draft, before
-    /// its content is read.
+    /// Whether the file can be added to the draft, before its content is
+    /// read. Its size is only known if the caller has been told.
     pub async fn asset_writer(
         &self,
         subject: &Subject,
         of: (&str, &str),
         id: ReleaseId,
-        (new, size): (&AssetInput, u64),
+        (new, size): (&AssetInput, Option<u64>),
     ) -> Result<BlobWriter> {
         let (a, _) = self
             .release_access(subject, of, Action::ReleaseWrite)
@@ -421,10 +421,11 @@ impl Services {
             let why = "It must be a SHA-256 in hexadecimal digits, in lower case.";
             return Err(ServiceError::invalid("sha256", "invalid", why));
         }
-        if size == 0 {
+        if size == Some(0) {
             return Err(is_empty());
         }
         let most = self.config.limits.release_asset_bytes.0;
+        let size = size.unwrap_or(most);
         if size > most {
             return Err(too_large(most));
         }
@@ -441,6 +442,9 @@ impl Services {
         id: ReleaseId,
         (new, content): (&AssetInput, Staged),
     ) -> Result<Asset> {
+        if content.size == 0 {
+            return Err(is_empty());
+        }
         let sha256 = content.sha256.clone();
         if new.sha256.as_ref().is_some_and(|sha| *sha != sha256) {
             let why = "It was damaged on the way: its SHA-256 is a different one.";
@@ -690,7 +694,9 @@ fn is_empty() -> ServiceError {
     ServiceError::invalid("size", "empty", "The file is empty.")
 }
 
-fn too_large(most: u64) -> ServiceError {
+/// Why a file with more bytes than this is refused.
+#[must_use]
+pub fn too_large(most: u64) -> ServiceError {
     let most = most / (1024 * 1024);
     let why = format!("A file of a release can have at most {most} MiB.");
     ServiceError::invalid("size", "too_large", why)

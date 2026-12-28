@@ -1,0 +1,53 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ heading }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/releases" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base, "Releases") %}{% endcall %}{% if let Some(e) = existing %}{% call m::path_level(ctx, e.href, e.tag) %}{% endcall %}{% endif %}{% endcall %}
+<div class="page page-form-wide">
+<header class="page-head">
+  <div class="page-head-row"><h1>{{ heading }}</h1></div>
+</header>
+<form method="post" action="{{ action }}" class="form-layout-wide" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- if existing.is_none() %}
+  {%- call f::field("tag", "Tag", "One that you've pushed and that has no release yet.", self.error("tag").unwrap_or_default()) %}
+  <input id="tag" name="tag" type="text" value="{{ tag }}" list="tags" maxlength="255" required autocomplete="off" autocapitalize="none" spellcheck="false"{% call f::described("tag", "x", self.error("tag").unwrap_or_default()) %}{% endcall %}>
+  <datalist id="tags">{% for t in tags %}<option value="{{ t }}"></option>{% endfor %}</datalist>
+  {%- endcall %}
+  {%- endif %}
+  {%- call f::field("title", "Title", "The name of the tag if you leave it empty.", self.error("title").unwrap_or_default(), true) %}
+  <input id="title" name="title" type="text" value="{{ title }}" maxlength="255"{% call f::described("title", "x", self.error("title").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::field("notes", "Notes", "Markdown. What's new, and what to do when upgrading.", self.error("notes").unwrap_or_default(), true) %}
+  <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}"{% if header.issues %} data-upload="/{{ header.namespace }}/{{ header.name }}/-/attachments"{% endif %} data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">
+  <textarea id="notes" name="notes" rows="12" autocomplete="off"{% call f::described("notes", "x", self.error("notes").unwrap_or_default()) %}{% endcall %}>{{ notes }}</textarea>
+  </slath-editor>
+  {%- endcall %}
+  {%- if is_draft %}
+  {%- call f::option("checkbox", "prerelease", "prerelease", "true", "It's a prerelease", prerelease, "Not for everyone yet: it isn't shown as the latest release.") %}{% endcall %}
+  {%- endif %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% if existing.is_some() %}Save{% else %}Create draft{% endif %}</button>{% if let Some(e) = existing %}<a class="button button-quiet" href="{{ e.href }}">Cancel</a>{% endif %}{% endcall %}
+</form>
+{%- if let Some(e) = existing %}
+{%- if is_draft %}
+{%- call f::danger("delete-title", "Delete this draft", "Its notes and files go. The tag stays, and can get another release.") %}
+<form method="post" action="{{ base }}/{{ e.id }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-danger">Delete<span class="visually-hidden"> draft</span></button></form>
+{%- endcall %}
+{%- else if can_withdraw %}
+{%- call f::danger("withdraw-title", "Withdraw this release", "Its files are removed for good, and their addresses stop working. It stays listed with your reason, and its tag never gets another release.") %}
+<form method="post" action="{{ base }}/{{ e.id }}/withdraw" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("reason", "Reason", "Everyone who sees the release sees it.", self.error("reason").unwrap_or_default()) %}
+  <input id="reason" name="reason" type="text" value="{{ reason }}" maxlength="1000" required autocomplete="off"{% call f::described("reason", "x", self.error("reason").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Withdraw</button>{% endcall %}
+</form>
+{%- endcall %}
+{%- endif %}
+{%- endif %}
+</div>
+</div>
+{% endblock %}

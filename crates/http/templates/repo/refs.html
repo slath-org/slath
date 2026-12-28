@@ -5,9 +5,9 @@
 {% include "repo/header.html" %}
 <header class="page-head">
   <div class="page-head-row"><h1>{{ heading }}</h1>
-  {%- if self.has_releases() %}
+  {%- if self.has_releases() || can_release %}
     <div class="page-head-actions">
-      <a class="button" href="/{{ header.namespace }}/{{ header.name }}/releases">Releases</a>
+    {%- if self.has_releases() %}<a class="button" href="/{{ header.namespace }}/{{ header.name }}/releases">Releases</a>{% else %}<a class="button" href="/{{ header.namespace }}/{{ header.name }}/releases/new">New release</a>{% endif %}
     </div>
   {%- endif %}
   </div>

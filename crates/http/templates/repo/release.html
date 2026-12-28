@@ -8,9 +8,13 @@
 <header class="page-head">
   <div class="page-head-row">
     <h1><bdi>{{ crate::ui::title_html(r.title.as_str()) }}</bdi></h1>
+    {%- if can_edit %}
+    <div class="page-head-actions"><a class="button" href="{{ base }}/releases/{{ r.id }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}Edit</a></div>
+    {%- endif %}
   </div>
   <p class="page-head-meta">{% for badge in r.badges %}<span class="badge">{{ badge }}</span> {% endfor %}<span>{% if tag_now == TagNow::Same %}<a href="{{ base }}/tree/{{ r.tag_path }}"><bdi>{{ r.tag }}</bdi></a>{% else %}<bdi>{{ r.tag }}</bdi>{% endif %} at {% call c::hash(r.commit, base ~ "/commit/" ~ r.commit) %}{% endcall %}, {% include "repo/release_when.html" %}{% if let Some(at) = r.corrected %} · notes corrected {% call c::time(at) %}{% endcall %}{% endif %}</span></p>
 </header>
+{% include "settings/errors.html" %}
 {%- if let Some(reason) = r.reason %}
 {%- call msg::notice("warning") %}<p>Withdrawn: {{ crate::ui::title_html(reason.as_str()) }}</p>{% endcall %}
 {%- endif %}
@@ -18,8 +22,11 @@
 {%- call msg::notice() %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}. This release stays as it was published.</p>{% endcall %}
 {%- else if tag_now != TagNow::Same %}
 {%- call msg::notice("warning") %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}, so this draft can't be published. Put the tag back, or delete the draft and make a new one.</p>{% endcall %}
-{%- else if r.is_draft %}
-{%- call msg::notice() %}<p>Only people who can write see this draft.</p>{% endcall %}
+{%- else if can_publish %}
+{%- call msg::notice_action() %}
+  <p>Only people who can write see this draft. Once it's published, its files stay as they are.</p>
+  <form method="post" action="{{ base }}/releases/{{ r.id }}/publish"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="version" value="{{ r.version }}"><button type="submit" class="button button-primary">Publish</button></form>
+{%- endcall %}
 {%- endif %}
 {%- if let Some(html) = notes %}
 <div class="markdown" hx-ignore>{{ html }}</div>
@@ -34,6 +41,12 @@
     {% if let Some(href) = a.href %}<a class="item-title" href="{{ href }}" download="{{ a.name }}"><bdi>{{ a.name }}</bdi></a>{% else %}<span class="item-title"><bdi>{{ a.name }}</bdi></span>{% endif %}
   </div>
   <span class="item-count text-secondary">{{ a.size }}</span>
+  {%- if r.is_draft && can_edit %}
+  {%- let label %}Remove {{ a.name }}{% endlet %}
+  {%- call d::menu(ctx, label, "trash-2") %}
+  <form method="post" action="{{ base }}/releases/{{ r.id }}/files/remove"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="name" value="{{ a.name }}"><button type="submit" class="button button-quiet menu-item">Remove for good</button></form>
+  {%- endcall %}
+  {%- endif %}
 </li>
 {%- endfor %}
 {%- for (name, end) in [("tar.gz", "tar.gz"), ("ZIP", "zip")] %}
@@ -43,6 +56,17 @@
 </li>
 {%- endfor %}
 </ul>
+{%- if r.is_draft && can_edit %}
+<form method="post" action="{{ base }}/releases/{{ r.id }}/files" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("files", "Add files", files_hint, self.error("files").unwrap_or_default()) %}
+  <div class="input-with-button">
+    <input id="files" name="files" type="file" multiple required{% call f::described("files", "x", self.error("files").unwrap_or_default()) %}{% endcall %}>
+    <button type="submit" class="button">Upload</button>
+  </div>
+  {%- endcall %}
+</form>
+{%- endif %}
 {%- if !check.is_empty() && !r.is_draft %}
 {%- call d::disclosure(ctx, "Check what you have downloaded") %}
 {% call m::commands(ctx, "check-files", "Command that checks the files", check, "Copy the command") %}{% endcall %}
