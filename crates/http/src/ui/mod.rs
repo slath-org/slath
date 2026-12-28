@@ -7,6 +7,7 @@ pub mod account;
 pub mod account_deletion;
 pub mod admin;
 pub mod attachment_removal;
+mod blocks;
 pub mod bots;
 pub mod browse;
 pub mod change_briefs;
@@ -962,6 +963,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(oidc::router())
         .merge(editor::router())
         .merge(teams::router())
+        .merge(blocks::router())
         .merge(bots::router())
         .merge(issues::router())
         .merge(merge_requests::router())

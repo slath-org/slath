@@ -6,8 +6,18 @@
 <header class="page-head page-head-profile">
   {% call p::picture(ctx, name, avatar_url, "page-head-avatar", 64) %}{% endcall %}
   <div class="page-head-text">
-    <div class="page-head-row"><h1>{% if let Some(d) = display_name %}{{ d }}{% else %}{{ name }}{% endif %}{% if bot_owner.is_some() %} <span class="badge">Bot</span>{% endif %}</h1></div>
+    <div class="page-head-row"><h1>{% if let Some(d) = display_name %}{{ d }}{% else %}{{ name }}{% endif %}{% if bot_owner.is_some() %} <span class="badge">Bot</span>{% endif %}</h1>
+    {%- if !block.is_empty() && !is_blocked %}
+    <div class="page-head-actions">
+      {%- call d::menu(ctx, "More actions") %}
+      {%- call d::menu_link(block, "Block…") %}{% endcall %}
+      {%- endcall %}
+    </div>
+    {%- endif %}</div>
     <p class="page-head-meta">{% if display_name.is_some() %}<bdi>{{ name }}</bdi> · {% endif %}{% if let Some(o) = bot_owner %}A bot of {% call p::account(ctx, o) %}{% endcall %}, created{% else %}Joined{% endif %} {% call c::time(joined) %}{% endcall %}</p>
+    {%- if is_blocked %}
+    <p class="page-head-meta"><span>{% call m::icon(ctx, "ban") %}{% endcall %} You have blocked this account. <a href="/-/settings/blocked">Blocked accounts</a></span></p>
+    {%- endif %}
   </div>
 </header>
 {%- if !orgs.is_empty() %}

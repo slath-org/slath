@@ -6,6 +6,7 @@
 //! `docs/api/openapi.json`.
 
 pub mod agent_waits;
+pub mod blocks;
 pub mod bot_freeze;
 pub mod bots;
 pub mod budget;
@@ -251,6 +252,7 @@ impl utoipa::Modify for SecurityAddon {
         bots::list_bot_tokens, bots::create_bot_token, bots::revoke_bot_token, bots::list_bot_keys, bots::add_bot_key, bots::remove_bot_key, bots::stop_bot, bots::start_bot, bots::bot_overview, bot_freeze::get_org_freeze, bot_freeze::freeze_org, bot_freeze::unfreeze_org, bot_freeze::get_instance_freeze, bot_freeze::freeze_instance, bot_freeze::unfreeze_instance,
         orgs::list_orgs, orgs::create_org, orgs::get_org, orgs::update_org,
         orgs::list_members, orgs::get_member, orgs::put_member, orgs::delete_member,
+        blocks::list_blocks, blocks::put_block, blocks::delete_block, blocks::list_org_blocks, blocks::put_org_block, blocks::delete_org_block,
         repos::list_repos, repos::create_repo, repos::get_repo, repos::update_repo, repos::delete_repo,
         repos::create_fork, repos::get_fork, repos::sync_fork,
         repos::list_branches, repos::list_tags, repos::list_commits, repos::get_commit, repos::get_commit_diff, repos::get_commit_patch, repos::get_tree, repos::get_blob,
@@ -327,6 +329,7 @@ pub fn router() -> Router<AppState> {
         .merge(user::router())
         .merge(bots::router())
         .merge(bot_freeze::router())
+        .merge(blocks::router())
         .merge(orgs::router())
         .merge(repos::router())
         .merge(projects::router())

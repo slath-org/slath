@@ -44,6 +44,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - People can report security problems in private: only the maintainers and those they add see it. Turn it on in the repository's settings.
 - A solved private report can be published as an issue, with its comments, files, and history.
 - Private reports have an API and a token scope of their own, `reports:write`, so agents with other tokens never read them.
+- You can block accounts, and organizations can, too: they can only read in your repositories, and you hear nothing from them.
 
 ### Changed
 

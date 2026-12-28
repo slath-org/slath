@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{#- The accounts that a person, or an organization, has blocked. -#}
+{% block title %}Blocked accounts{% if let Some(org) = org %} · {{ org }}{% endif %}{% endblock %}
+{% block sidebar %}
+{%- if let Some(org) = org %}
+{% let org_name = org.as_str() %}{% let org_area = "blocked" %}{% let org_member = true %}{% let org_manage = true %}{% include "org_sidebar.html" %}
+{%- else %}
+{% include "settings/sidebar.html" %}
+{%- endif %}
+{% endblock %}
+{% block content %}
+<div class="page">
+<header class="page-head">
+  <div class="page-head-row"><h1>Blocked accounts</h1></div>
+  <p class="page-head-intro">{% if org.is_some() %}They can still read the organization's repositories, but not change anything there.{% else %}They can still read your repositories, but not change anything there. You hear nothing from them.{% endif %} Their bots are blocked, too.</p>
+</header>
+{% include "settings/saved.html" %}
+{%- if !rows.is_empty() %}
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="blocks-caption">
+<table class="table table-records">
+  <caption id="blocks-caption" class="visually-hidden">Blocked accounts</caption>
+  <thead>
+    <tr><th scope="col">Account</th><th scope="col">Note</th><th scope="col">Blocked</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+  </thead>
+  <tbody>
+  {%- for row in rows %}
+    <tr>
+      <td data-label="Account"><span>{% call p::account(ctx, row.name) %}{% endcall %}{% if row.is_bot %} <span class="badge">Bot</span>{% endif %}</span></td>
+      <td data-label="Note">{% if row.note.is_empty() %}<span class="text-secondary">None</span>{% else %}<bdi>{{ row.note }}</bdi>{% endif %}</td>
+      <td data-label="Blocked"><span>{% call c::time(row.since) %}{% endcall %}{% if let Some(by) = row.by %} by <bdi>{{ by }}</bdi>{% endif %}</span></td>
+      <td class="table-actions">
+        <form method="post" action="{{ base }}/remove" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <input type="hidden" name="username" value="{{ row.name }}">
+          <button type="submit" class="button">Unblock<span class="visually-hidden"> {{ row.name }}</span></button>
+        </form>
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- call l::pager(prev, next, "Newer", "Older") %}{% endcall %}
+{%- else %}
+{%- call msg::empty("Nobody is blocked.") %}{% endcall %}
+{%- endif %}
+<section class="section" aria-labelledby="block-heading">
+<h2 id="block-heading">Block an account</h2>
+<form method="post" action="{{ base }}" class="form-layout" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("username", "Username", "", self.error("username").unwrap_or_default()) %}
+  <input id="username" name="username" type="text" value="{{ username }}" required autocomplete="off" autocapitalize="none" spellcheck="false"{% call f::described("username", "", self.error("username").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- let note_hint %}{% if org.is_some() %}Only the owners see it.{% else %}Only you see it.{% endif %}{% endlet %}
+  {%- call f::field("note", "Note", note_hint, self.error("note").unwrap_or_default(), true) %}
+  <input id="note" name="note" type="text" value="{{ note }}" maxlength="500"{% call f::described("note", "x", self.error("note").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-danger">Block</button>{% endcall %}
+</form>
+</section>
+</div>
+{% endblock %}

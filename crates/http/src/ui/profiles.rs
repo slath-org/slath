@@ -45,6 +45,10 @@ struct UserProfile {
     bot_owner: Option<String>,
     orgs: Vec<String>,
     repos: Vec<super::repos::RepoCard>,
+    /// Where the viewer can block them; empty for oneself and visitors.
+    block: String,
+    /// The viewer has blocked them.
+    is_blocked: bool,
 }
 
 #[derive(Template)]
@@ -96,8 +100,19 @@ pub async fn profile(
             } else {
                 None
             };
+            let is_other = match &session.0 {
+                Some(viewer) => viewer.user_id() != id,
+                None => false,
+            };
+            let is_blocked = is_other && state.services.has_blocked(&subject, id).await?;
             Ok(render(&UserProfile {
                 ctx,
+                block: if is_other {
+                    super::blocks::block_path(&name)
+                } else {
+                    String::new()
+                },
+                is_blocked,
                 name,
                 avatar_url,
                 display_name: user.display_name,

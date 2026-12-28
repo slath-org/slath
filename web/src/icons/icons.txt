@@ -2,6 +2,7 @@
 # line. Only icons the UI uses belong here; remove unused ones.
 activity
 archive
+ban
 bell
 bold
 book-open

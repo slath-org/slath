@@ -73,6 +73,40 @@ nothing, and shortcuts with Ctrl or ⌘, such as Ctrl+Enter to send a
 comment, keep working. Without an account, the choice is kept in a cookie
 of your browser.
 
+## Blocking somebody
+
+Under **Settings → Blocked accounts**, or with **More actions → Block…** on
+somebody's page, you stop an account that you want nothing to do with:
+
+- In your repositories, it can only read, even if it has a role there. That
+  covers issues, comments, merge requests, forks, and pushes, on the web, in
+  the API, and with Git. An open merge request of theirs takes no new
+  commits.
+- In all repositories, you get no notification and no email about what it
+  does, and it can't assign you or ask you for a review.
+- Its bots are blocked with it.
+
+If they try something, they read that the owner has blocked them. Nobody else
+learns of it, and only you see your note. When you unblock them, their roles
+count again.
+
+The owners of an organization do the same for its repositories, at **Blocked
+accounts** in the menu of the organization. A member can be blocked, but not
+an owner.
+
+Whoever has blocked an account can still see what it writes in repositories
+of others. Site administrators can't be stopped by a block.
+
+With the API, for yourself or for an organization (`/orgs/acme/blocks/…`):
+
+```sh
+curl -X PUT -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"note": "Spam"}' \
+  https://git.example.org/api/v1/user/blocks/mallory    # user:write
+```
+
+A refused request answers `403` with the code `blocked`.
+
 ## Deleting your account
 
 At the end of **Settings → Profile**, **Delete account…** opens a page
