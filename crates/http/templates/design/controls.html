@@ -94,7 +94,7 @@
   <dt>Not for</dt><dd>Anything needed to finish a task (put it in the hint or the page); actions (a menu).</dd>
 </dl>
 {%- call cat::example("Help next to a setting.") %}
-<p>Push protection {% call c::popover(ctx, "About push protection") %}<p>Slath checks every push for secrets such as tokens and private keys, and refuses a push that adds one.</p><p>An administrator can allow a finding that isn't a secret.</p>{% endcall %}</p>
+<div>Push protection {% call c::popover(ctx, "About push protection") %}<p>Slath checks every push for secrets such as tokens and private keys, and refuses a push that adds one.</p><p>An administrator can allow a finding that isn't a secret.</p>{% endcall %}</div>
 {%- endcall %}
 {%- endcall %}
 

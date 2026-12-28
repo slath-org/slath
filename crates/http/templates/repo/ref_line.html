@@ -2,7 +2,7 @@
     the start side, Download and Clone at the end. -#}
 <div class="repo-toolbar">
   <div class="repo-toolbar-start">
-    <p class="ref-line text-secondary">{{ reference.kind }}
+    <div class="ref-line text-secondary">{{ reference.kind }}
     <details class="menu ref-menu">
       <summary class="button" aria-label="{{ reference.kind }} {{ reference.name }}: switch branch">{% call m::icon(ctx, "git-branch") %}{% endcall %}<bdi>{{ reference.name }}</bdi>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
       <div class="menu-panel menu-panel-start ref-panel">
@@ -16,7 +16,7 @@
         {%- call d::menu_link("/" ~ header.namespace ~ "/" ~ header.name ~ "/tags", "Tags") %}{% endcall %}
       </div>
     </details>
-    {%- if reference.kind != "Commit" %} at {% call c::hash(reference.commit, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ reference.commit) %}{% endcall %}{% endif %}</p>
+    {%- if reference.kind != "Commit" %} at {% call c::hash(reference.commit, "/" ~ header.namespace ~ "/" ~ header.name ~ "/commit/" ~ reference.commit) %}{% endcall %}{% endif %}</div>
     {%- if let Some(c) = header.fork_compare %}
     {% include "repo/fork_compare.html" %}
     {%- endif %}

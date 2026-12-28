@@ -21,7 +21,7 @@
 {%- call cat::example("A fork's branch, behind its parent.") %}
 <div class="repo-toolbar">
   <div class="repo-toolbar-start">
-    <p class="ref-line text-secondary">Branch
+    <div class="ref-line text-secondary">Branch
     <details class="menu ref-menu">
       <summary class="button" aria-label="Branch main: switch branch">{% call m::icon(ctx, "git-branch") %}{% endcall %}<bdi>main</bdi>{% call m::icon(ctx, "chevron-down") %}{% endcall %}</summary>
       <div class="menu-panel menu-panel-start ref-panel">
@@ -34,7 +34,7 @@
         {%- call d::menu_link("#code-toolbar", "Tags") %}{% endcall %}
       </div>
     </details>
-    at {% call c::hash("a1e62f5c7d0b9e8f6a5d4c3b2a1908f7e6d5c4b3", "#code-toolbar") %}{% endcall %}</p>
+    at {% call c::hash("a1e62f5c7d0b9e8f6a5d4c3b2a1908f7e6d5c4b3", "#code-toolbar") %}{% endcall %}</div>
     <div class="fork-compare">
       <p><code><bdi>main</bdi></code> is <span class="numeric">2</span> behind <bdi>alice/proj</bdi>.</p>
       <button type="button" class="button">{% call m::icon(ctx, "refresh-cw") %}{% endcall %}Sync fork</button>

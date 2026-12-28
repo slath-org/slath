@@ -11,6 +11,9 @@ Template rules (crates/http/templates, every file but the catalog's):
                      in the same template
   field-group        a fieldset holding two or more fields is a group of
                      fields (class field-group)
+  block-in-p         no block (div, details, list, form, another p, …) inside
+                     a <p>: browsers end the paragraph before it, so the
+                     rest falls out of its box
   inline-style       no style attributes (spacing comes from components)
   empty-state        an empty state is the empty state component (msg::empty
                      or p.empty-state) and a sentence with its full stop,
@@ -72,6 +75,7 @@ FRAME = ("icon", "head", "nav_end", "dialogs")
 ALLOWLIST = Path("scripts/weave-allowlist.txt")
 VALUE = re.compile(r"{{.*?}}", re.S)
 LET_BLOCK = re.compile(r"{%-?\s*let (\w+)\s*-?%}(.*?){%-?\s*endlet", re.S)
+BLOCK = re.compile(r"<(address|article|aside|blockquote|details|dialog|div|dl|fieldset|figure|footer|form|h[1-6]|header|hr|main|menu|nav|ol|p|pre|section|table|ul)\b")
 EXPR = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.S)
 
 # Where each catalog entry shows up in page templates: markup or macro calls.
@@ -149,6 +153,10 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
             # What's percent-encoded has nothing left to escape.
             if not value.rstrip("}- ").endswith("|urlencode"):
                 out.append(("text-block", f"{path}:{line_of(text, m.start())}: {value} in the text `{m.group(1)}` is escaped twice; use |format"))
+    for m in re.finditer(r"<p\b[^>]*>(.*?)</p>", plain, re.S):
+        block = BLOCK.search(m.group(1))
+        if block:
+            out.append(("block-in-p", f"{path}:{line_of(text, m.start())}: <{block.group(1)}> inside a <p>; use a <div>"))
     for m in re.finditer(r"\sstyle=", plain):
         out.append(("inline-style", f"{path}:{line_of(text, m.start())}: style attribute"))
     for m in re.finditer("\u2019", text):

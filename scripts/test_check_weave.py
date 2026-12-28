@@ -49,6 +49,12 @@ class TemplateRules(unittest.TestCase):
         self.assertEqual(rules(f'<fieldset class="field-group"><legend>x</legend>{two}</fieldset>'), [])
         self.assertEqual(rules('<fieldset class="question"><legend>x</legend><div class="option"></div></fieldset>'), [])
 
+    def test_paragraphs_hold_no_blocks(self):
+        for bad in ('<p class="ref-line">Branch <details class="menu"></details></p>', "<p>One<p>Two</p>", "<p>\n<ul></ul>\n</p>"):
+            self.assertEqual(rules(bad), ["block-in-p"], bad)
+        for ok in ("<p>One <code>x</code></p><div></div><p>Two</p>", '<path d="M0"/><div></div>', '<p>{{ "<div>" }}</p>'):
+            self.assertEqual(rules(ok), [], ok)
+
     def test_no_inline_style(self):
         self.assertEqual(rules('<p style="margin:0">x</p>'), ["inline-style"])
         self.assertEqual(rules("<p>style=fine in text</p>"), [])
