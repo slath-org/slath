@@ -644,6 +644,22 @@ fn conf_issue_04_nobody_publishes_what_they_have_not_seen() {
 }
 
 #[test]
+fn conf_issue_04_several_at_once_do_not_pass_the_limit() {
+    let w = World::turned_on("[limits]\nreports_per_day = 2\n");
+    let token = w.token("rita", &["reports:write"]);
+    let file = || {
+        let title = json!({"title": "Again"});
+        w.api(&token, "POST", "/reports", &title).status
+    };
+    let filed: Vec<u16> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..8).map(|_| s.spawn(file)).collect();
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    let done = filed.iter().filter(|status| **status == 201).count();
+    assert_eq!(done, 2, "{filed:?}");
+}
+
+#[test]
 fn conf_issue_04_each_account_files_a_few_a_day() {
     let w = World::turned_on("[limits]\nreports_per_day = 2\n");
     let token = w.token("rita", &["reports:write"]);

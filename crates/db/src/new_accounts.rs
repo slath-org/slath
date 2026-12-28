@@ -82,12 +82,7 @@ pub async fn count_one(
 ) -> Result<Result<(), Option<OffsetDateTime>>, DbError> {
     let mut tx = pool.begin().await?;
     // One after the other, so that requests sent together can't all pass.
-    sqlx::query!(
-        "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE",
-        person.as_uuid()
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
+    crate::users::lock(&mut *tx, person).await?;
     if most <= 0 {
         return Ok(Err(None));
     }

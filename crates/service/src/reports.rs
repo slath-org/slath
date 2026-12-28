@@ -246,22 +246,30 @@ impl Services {
         let (user, _) = account(subject).ok_or(ServiceError::Unauthenticated)?;
         let title = check_title(title)?;
         self.check_body("body", body)?;
-        self.check_reports_of_a_day(user).await?;
         let text = Text {
             title: &title,
             body,
             origin: self.origin_of(subject, &a.repo).await?,
         };
-        let id = db::insert(&self.pool, a.repo.id, user, text).await?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        self.check_reports_of_a_day(&mut tx, user).await?;
+        let id = db::insert(&mut *tx, a.repo.id, user, text).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
         let report = db::get(&self.pool, a.repo.id, id).await?;
         let report = report.ok_or(ServiceError::NotFound)?;
         self.notify_report(user, &a, id).await;
         Ok(report)
     }
 
-    async fn check_reports_of_a_day(&self, user: UserId) -> Result<()> {
+    /// The next one of the same account waits until the transaction ends.
+    async fn check_reports_of_a_day(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        user: UserId,
+    ) -> Result<()> {
         let most = i64::from(self.config.limits.reports_per_day.max(1));
-        crate::per_day::check(db::nth_newest_of(&self.pool, user, most).await?)
+        slath_db::users::lock(&mut *tx, user).await?;
+        crate::per_day::check(db::nth_newest_of(tx, user, most).await?)
     }
 
     pub async fn edit_report(

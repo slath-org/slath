@@ -75,11 +75,15 @@ impl Services {
             let why = "Say in a few words what's wrong with it.";
             return Err(ServiceError::invalid("note", "required", why));
         }
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if said.is_none() {
+            // One after the other, so that several at once can't all pass.
+            slath_db::users::lock(&mut *tx, user).await?;
             let most = i64::from(self.config.limits.content_reports_per_day.max(1));
-            crate::per_day::check(db::nth_newest_of(&self.pool, user, most).await?)?;
+            crate::per_day::check(db::nth_newest_of(&mut *tx, user, most).await?)?;
         }
-        db::put(&self.pool, user, &thing, (reason, &note)).await?;
+        db::put(&mut *tx, user, &thing, (reason, &note)).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
         if let Err(e) = self.mail_about_content_reports().await {
             tracing::warn!(error = %e, "telling the administrators about reported content failed");
         }
