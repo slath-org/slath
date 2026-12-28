@@ -33,8 +33,6 @@ pub const MR_SYNC: &str = "mr.sync";
 pub const MR_FETCH: &str = "mr.fetch";
 /// Longest title in characters.
 const MAX_TITLE: usize = 256;
-/// The template a repository can provide for new descriptions.
-pub const TEMPLATE_PATH: &str = ".slath/merge_request_template.md";
 
 /// What a viewer may do with a merge request.
 #[derive(Debug, Clone, Copy, Default)]
@@ -85,7 +83,7 @@ pub struct Compare {
     pub diff_truncated: bool,
     /// The open MR for this source and target, if one exists.
     pub existing: Option<i32>,
-    /// The repository's description template, if it has one.
+    /// The template for descriptions on the default branch, if there's one.
     pub template: Option<String>,
 }
 
@@ -334,7 +332,7 @@ impl Services {
                 existing = Some(n);
             }
         }
-        let template = self.mr_template(&a, &target_head).await;
+        let template = self.templates(&a).await?.merge_request.clone();
         let publishes_source = src.as_ref().is_some_and(|s| {
             crate::forks::rank(s.repo.visibility) < crate::forks::rank(a.repo.visibility)
         });
@@ -356,21 +354,6 @@ impl Services {
                 template,
             },
         ))
-    }
-
-    /// `.slath/merge_request_template.md` as it stands on the target.
-    async fn mr_template(&self, a: &RepoAccess, target_head: &ObjectId) -> Option<String> {
-        let out = self
-            .runner
-            .repo(&self.repo_path(a.repo.id))
-            .args(["cat-file", "blob"])
-            .arg(format!("{}:{TEMPLATE_PATH}", target_head.as_str()))
-            .output()
-            .await
-            .ok()?;
-        let max = self.config.limits.text_max_bytes.as_usize();
-        (out.status.success() && out.stdout.len() <= max)
-            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     /// Resolves user names to accounts that can read the repository.

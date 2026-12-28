@@ -212,6 +212,8 @@ pub struct Services {
     pub agent_waits: Arc<agent_waits::Waits>,
     pub owners_cache: Arc<owners::OwnersCache>,
     pub projects_cache: Arc<projects::ProjectsCache>,
+    /// Templates of issues and merge requests by default-branch head.
+    pub templates_cache: Arc<templates::TemplatesCache>,
     /// How long the jobs of runs that go on usually take.
     pub times_cache: Arc<ci_times::TimesCache>,
     pub changes_cache: Arc<ci_changes::ChangesCache>,
@@ -346,6 +348,7 @@ impl Services {
             agent_waits: Arc::default(),
             owners_cache: Arc::default(),
             projects_cache: Arc::default(),
+            templates_cache: Arc::default(),
             times_cache: Arc::default(),
             changes_cache: Arc::default(),
             run_subjects: Arc::default(),
