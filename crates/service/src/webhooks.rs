@@ -1160,6 +1160,7 @@ impl Services {
             A::Reopened => ("merge_request", "reopened"),
             A::Merged => ("merge_request", "merged"),
             A::Ready => ("merge_request", "ready"),
+            A::Accepted => ("merge_request", "accepted"),
             A::Revision(_) => ("merge_request", "updated"),
             A::Commented(c) => {
                 if let Some(c) = self.comment_object(*c, &format!("{mr_api}/comments")).await {

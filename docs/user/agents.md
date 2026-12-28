@@ -680,6 +680,9 @@ is checked. MCP tool errors carry the same document.
 | `merge_queue` | merging directly into a branch that has a merge queue | none | Add it with `POST …/merge-requests/{n}/queue` and the same body. |
 | `tag_moved` | publishing a release whose tag is gone, or points elsewhere than when its draft was made | none | Ask a person: somebody moved the tag. |
 | `assets_differ` | publishing a release with other files than you expect | none | Read the draft again and compare its files with yours. |
+| `members_only` | opening a merge request where only members' are taken | none | Ask the maintainers. |
+| `too_many_open` | opening one more merge request than a person without a role can have open | none | Close one, or wait until one is merged. |
+| `disclosure_missing` | accepting a merge request from outside before its author has disclosed AI involvement | none | Ask its author. |
 
 Any other `409` has the code `conflict`, and so does a code you don't
 know yet: treat it as a conflict and read its `detail`.

@@ -184,7 +184,8 @@ pub struct Problem {
     /// `ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,
     /// `not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,
     /// `budget`, `target`, `plan`, `version`, `approved`, `merge_queue`,
-    /// `tag_moved`, and `assets_differ` 409; `removed` 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`
+    /// `tag_moved`, `assets_differ`, `members_only`, `too_many_open`, and
+    /// `disclosure_missing` 409; `removed` 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`
     /// 415; `range_not_satisfiable` 416; `validation_failed` and
     /// `idempotency_key_reused` 422; `rate_limited`, `too_many_waits`, and
     /// `new_account` (a limit for accounts made lately) 429; `internal` 500;

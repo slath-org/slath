@@ -114,11 +114,17 @@ pub enum ConflictCode {
     TagMoved,
     /// A release has other files than the caller means to publish.
     AssetsDiffer,
+    /// The repository takes merge requests from its members only.
+    MembersOnly,
+    /// The author has as many merge requests open as people from outside can.
+    TooManyOpen,
+    /// The author of a merge request hasn't disclosed AI involvement yet.
+    DisclosureMissing,
 }
 
 impl ConflictCode {
     /// Every code, for the inventory that checks the documented list.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 24] = [
         Self::Conflict,
         Self::HeadMoved,
         Self::GroupChanged,
@@ -140,6 +146,9 @@ impl ConflictCode {
         Self::MergeQueue,
         Self::TagMoved,
         Self::AssetsDiffer,
+        Self::MembersOnly,
+        Self::TooManyOpen,
+        Self::DisclosureMissing,
     ];
 
     /// The problem document's `code`.
@@ -167,6 +176,9 @@ impl ConflictCode {
             Self::MergeQueue => "merge_queue",
             Self::TagMoved => "tag_moved",
             Self::AssetsDiffer => "assets_differ",
+            Self::MembersOnly => "members_only",
+            Self::TooManyOpen => "too_many_open",
+            Self::DisclosureMissing => "disclosure_missing",
         }
     }
 }

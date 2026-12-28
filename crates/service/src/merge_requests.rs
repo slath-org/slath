@@ -11,7 +11,7 @@
 //! target holds nothing of the fork. Numbers are shared with issues. Permissions follow the matrix (spec/04): `mr.create` opens,
 //! authors edit and close their own, `mr.triage` edits and closes any.
 
-use slath_core::authz::{Action, Subject, UserKind};
+use slath_core::authz::{Action, Subject};
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use slath_db::merge_requests::{MergeRequest, NewMergeRequest, NewRevision, Revision};
 use slath_db::new_accounts::Made;
@@ -24,6 +24,7 @@ use crate::Services;
 use crate::error::{Result, ServiceError};
 use crate::merge_queue::Left;
 use crate::notifications::MrActivity;
+use crate::outside::CloseReason;
 use crate::repos::RepoAccess;
 use slath_workflow::trigger::Activity;
 
@@ -535,12 +536,14 @@ impl Services {
                     .id,
             ),
         };
+        let admission = self.admit_mr(subject, &a).await?;
         let delete_default = slath_db::repos::mr_settings(&self.pool, a.repo.id).await?.1;
         self.count_new_account(subject, Made::Item, Some(&a))
             .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
+        self.check_open_max(&mut tx, &a, admission).await?;
         let id = slath_db::merge_requests::insert(
             &mut tx,
             &NewMergeRequest {
@@ -550,18 +553,7 @@ impl Services {
                 title: &title,
                 description: &m.description,
                 draft: m.draft,
-                // A bot's work reaches its reviewers once it's ready.
-                attention: if matches!(
-                    subject,
-                    Subject::User {
-                        kind: UserKind::Bot,
-                        ..
-                    }
-                ) {
-                    "iterating"
-                } else {
-                    "ready"
-                },
+                attention: admission.attention,
                 origin,
                 target_branch: &target,
                 source_repo: src_id,
@@ -620,8 +612,7 @@ impl Services {
         let m = slath_db::merge_requests::get_by_id(&self.pool, id)
             .await?
             .ok_or(ServiceError::NotFound)?;
-        self.record_references(subject, &a, mr_from(&m), &m.description)
-            .await;
+        self.record_mr_references(&a, &m).await;
         self.notify_mr(Some(author), &m, MrActivity::Opened).await;
         // A work order's merge request asks the order's reviewers.
         self.request_order_reviewers(&m).await;
@@ -629,7 +620,8 @@ impl Services {
     }
 
     /// The merge requests of a repository and their (open, merged, closed)
-    /// counts. `(observed, claimed)` filter by AI involvement, apart.
+    /// counts. `(observed, claimed)` filter by AI involvement, apart. With
+    /// `triage`, those that wait for a member's look, for members.
     #[allow(clippy::too_many_arguments)]
     pub async fn mr_list(
         &self,
@@ -638,10 +630,12 @@ impl Services {
         repo: &str,
         filter: &crate::labels::FilterInput,
         (observed, claimed): (Option<bool>, Option<bool>),
-        offset: i64,
-        limit: i64,
+        triage: bool,
+        (offset, limit): (i64, i64),
     ) -> Result<(RepoAccess, Vec<MergeRequest>, (i64, i64, i64))> {
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
+        // The others don't learn that something waits.
+        let triage = triage && a.can(subject, Action::MrTriage);
         let touches = self.project_filter(&a, filter.project.as_deref()).await?;
         if touches.as_deref() == Some("") {
             return Err(ServiceError::invalid(
@@ -655,6 +649,8 @@ impl Services {
             claimed,
             with_context: self.sees_all_context(subject, &a),
             touches,
+            triage,
+            viewer: subject_user(subject),
             ..Default::default()
         };
         let items =
@@ -949,15 +945,31 @@ impl Services {
             .await?;
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        if description != m.description {
+        if description != m.description && m.attention != "triage" {
             self.record_references(subject, &a, mr_from(&m), description)
                 .await;
         }
         Ok(())
     }
 
-    /// Closes or reopens (author or triage). Reopening needs the source
-    /// branch and no other open MR for the same source and target.
+    /// Records what the description points at, as its author can read it.
+    /// While it's in triage, it leaves no trace elsewhere.
+    pub(crate) async fn record_mr_references(&self, a: &RepoAccess, m: &MergeRequest) {
+        let Some(author) = m.author_id.filter(|_| m.attention != "triage") else {
+            return;
+        };
+        match slath_db::users::get(&self.pool, author).await {
+            Ok(Some(user)) => {
+                let subject = crate::notifications::user_subject(author, &user);
+                self.record_references(&subject, a, mr_from(m), &m.description)
+                    .await;
+            }
+            Ok(None) => {}
+            Err(e) => tracing::warn!(error = %e, "reading an author for references failed"),
+        }
+    }
+
+    /// Closes or reopens (author or triage).
     pub async fn set_mr_open(
         &self,
         subject: &Subject,
@@ -966,11 +978,48 @@ impl Services {
         number: i32,
         open: bool,
     ) -> Result<()> {
+        self.set_mr_state(subject, (ns, repo, number), open, None)
+            .await
+    }
+
+    /// Closes it and says why (triage). Only somebody who may triage can
+    /// reopen it then.
+    pub async fn close_mr_because(
+        &self,
+        subject: &Subject,
+        ns: &str,
+        repo: &str,
+        number: i32,
+        reason: CloseReason,
+    ) -> Result<()> {
+        self.set_mr_state(subject, (ns, repo, number), false, Some(reason))
+            .await
+    }
+
+    /// Reopening needs the source branch and no other open MR for the same
+    /// source and target.
+    async fn set_mr_state(
+        &self,
+        subject: &Subject,
+        (ns, repo, number): (&str, &str, i32),
+        open: bool,
+        reason: Option<CloseReason>,
+    ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !self.mr_perms(subject, &a, &m).close || m.state == "merged" {
+        let perms = self.mr_perms(subject, &a, &m);
+        if !perms.close || m.state == "merged" || (reason.is_some() && !perms.triage) {
             return Err(a.refusal());
         }
+        let mut admission = None;
         if open {
+            if m.close_reason.is_some() && !perms.triage {
+                return Err(ServiceError::invalid(
+                    "state",
+                    "closed_by_member",
+                    "A member closed this merge request and said why. Only a member can reopen it.",
+                ));
+            }
+            admission = Some(self.admit_mr(subject, &a).await?);
             let source = RefName::parse(m.source_ref.clone())
                 .map_err(|_| ServiceError::internal("bad source ref"))?;
             let repo_id = m.source_repo_id.ok_or_else(|| {
@@ -989,7 +1038,11 @@ impl Services {
             }
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let changed = slath_db::merge_requests::set_open(&mut *tx, m.id, open, None)
+        if let Some(admission) = admission.filter(|_| m.state == "closed") {
+            self.check_open_max(&mut tx, &a, admission).await?;
+        }
+        let why = reason.map(CloseReason::as_str);
+        let changed = slath_db::merge_requests::set_open(&mut *tx, m.id, open, why)
             .await
             .map_err(|e| match e {
                 slath_db::DbError::Conflict(_) => ServiceError::invalid(
@@ -1007,7 +1060,10 @@ impl Services {
                 *m.id.as_uuid(),
                 subject_user(subject),
                 if open { "reopened" } else { "closed" },
-                &serde_json::json!({}),
+                &why.map_or_else(
+                    || serde_json::json!({}),
+                    |reason| serde_json::json!({ "reason": reason }),
+                ),
             )
             .await?;
         }

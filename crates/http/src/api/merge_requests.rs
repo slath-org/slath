@@ -336,8 +336,8 @@ pub async fn list_mrs(
             &repo,
             &filter,
             involvement,
-            offset as i64,
-            limit as i64 + 1,
+            false,
+            (offset as i64, limit as i64 + 1),
         )
         .await?;
     let out = render_all(&state, &s, (&ns, &repo), items).await?;

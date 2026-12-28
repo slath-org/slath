@@ -218,6 +218,7 @@ impl View {
             View::AiClaimed => o.claimed = Some(true),
             View::AfterLanding => o.to_review = true,
         }
+        o.viewer = user().ok();
         Ok(o)
     }
 }

@@ -70,6 +70,8 @@ pub enum MrActivity {
     Merged,
     /// No longer a draft.
     Ready,
+    /// A member took it out of triage.
+    Accepted,
     /// A comment in the conversation.
     Commented(uuid::Uuid),
     /// A published comment in a review thread.
@@ -106,6 +108,7 @@ impl MrActivity {
             Self::Reopened => "reopened",
             Self::Merged => "merged",
             Self::Ready => "ready",
+            Self::Accepted => "accepted",
             Self::Commented(_) => "commented",
             Self::ThreadComment(_) => "thread_comment",
             Self::Reviewed(_) => "reviewed",
@@ -541,6 +544,13 @@ impl Services {
                 format!("{actor_name} marked this merge request ready for review."),
                 String::new(),
             ),
+            "accepted" => (
+                format!(
+                    "{actor_name} accepted this merge request from outside:\n\n{}",
+                    m.description
+                ),
+                m.description.clone(),
+            ),
             "review_requested" => (
                 format!("{actor_name} asked you to review this merge request."),
                 String::new(),
@@ -682,15 +692,19 @@ impl Services {
                 }
             }
         } else {
-            let projects = self.mr_projects(&repo, m.id).await;
-            self.add_watchers(
-                &mut who,
-                repo_id,
-                ("merge_request", *m.id.as_uuid()),
-                &projects,
-            )
-            .await
-            .map_err(retry)?;
+            // While it's in triage, only who took part in it hears of it.
+            let in_triage = m.attention == "triage";
+            if !in_triage {
+                let projects = self.mr_projects(&repo, m.id).await;
+                self.add_watchers(
+                    &mut who,
+                    repo_id,
+                    ("merge_request", *m.id.as_uuid()),
+                    &projects,
+                )
+                .await
+                .map_err(retry)?;
+            }
             for u in
                 slath_db::notifications::commenters(&self.pool, "merge_request", *m.id.as_uuid())
                     .await
@@ -707,11 +721,11 @@ impl Services {
             if let Some(a) = m.author_id {
                 who.add(a, "author");
             }
-            if matches!(activity, "opened" | "ready") && !m.held() {
-                let reason = if activity == "opened" {
-                    "review_requested"
-                } else {
+            if matches!(activity, "opened" | "ready" | "accepted") && !m.held() {
+                let reason = if activity == "ready" {
                     "mr_ready"
+                } else {
+                    "review_requested"
                 };
                 for u in slath_db::notifications::requested_reviewers(&self.pool, m.id)
                     .await
@@ -724,8 +738,11 @@ impl Services {
                 ns: repo.namespace.clone(),
                 repo: repo.name.clone(),
             };
-            for u in self.mentioned_users(&text, &ctx).await.map_err(retry)? {
-                who.add(u, "mentioned");
+            // Whom its author names waits, too; whom a member names doesn't.
+            if !in_triage || actor != m.author_id {
+                for u in self.mentioned_users(&text, &ctx).await.map_err(retry)? {
+                    who.add(u, "mentioned");
+                }
             }
         }
         let d = Delivery {
@@ -736,12 +753,13 @@ impl Services {
             subject: format!("{} (!{})", m.title, m.number),
             actor,
         };
-        let opened = activity == "opened";
+        let (opened, accepted) = (activity == "opened", activity == "accepted");
         self.deliver_notifications(&d, who, |reason| match reason {
             "review_requested" if opened => format!(
                 "{actor_name} asked you to review this merge request:\n\n{}",
                 m.description
             ),
+            "review_requested" if accepted => format!("{summary}\n\nYou're asked to review it."),
             "mr_ready" => {
                 format!("{actor_name} marked this merge request ready; you're asked to review it.")
             }

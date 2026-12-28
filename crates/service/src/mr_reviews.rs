@@ -216,6 +216,7 @@ pub(crate) fn unmet(key: &'static str, reason: impl Into<String>, fix: &str) -> 
         tone: if matches!(
             key,
             "draft"
+                | "triage"
                 | "iterating"
                 | "approvals"
                 | "sensitive_paths"
@@ -260,6 +261,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
     };
     let headline = match r.key {
         "draft" => "Draft".to_owned(),
+        "triage" => "In triage".to_owned(),
         "iterating" => "Iterating".to_owned(),
         "accountable" => "Nobody accountable".to_owned(),
         "ai_disclosure" => "AI involvement not disclosed".to_owned(),
@@ -1378,6 +1380,10 @@ impl Services {
         } else {
             met("draft", "It's ready for review.")
         });
+        if m.attention == "triage" {
+            let why = "It's from outside; a member looks at it first.";
+            reqs.push(unmet("triage", why, "Accept it"));
+        }
         if m.attention == "iterating" {
             reqs.push(unmet(
                 "iterating",

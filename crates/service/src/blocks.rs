@@ -162,7 +162,7 @@ impl Services {
         Err(ServiceError::invalid(field, "blocked", why))
     }
 
-    async fn account_named(&self, name: &str) -> Result<UserId> {
+    pub(crate) async fn account_named(&self, name: &str) -> Result<UserId> {
         let name = name.trim().trim_start_matches('@');
         let found = slath_db::users::get_by_name(&self.pool, name).await?;
         found.map(|account| account.id).ok_or_else(|| {

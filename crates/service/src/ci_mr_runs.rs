@@ -51,14 +51,19 @@ impl Services {
             return;
         }
         // Not what the caller has: reopening may have taken over new commits.
-        let revision = match slath_db::merge_requests::get_by_id(&self.pool, id).await {
-            Ok(Some(m)) => m.revisions,
+        let m = match slath_db::merge_requests::get_by_id(&self.pool, id).await {
+            Ok(Some(m)) => m,
             Ok(None) => return,
             Err(e) => {
                 tracing::error!(error = %e, mr = %id, "reading a merge request for CI failed");
                 return;
             }
         };
+        // For CI it opens when a member takes it out of triage.
+        if activity == Activity::Opened && m.attention == "triage" {
+            return;
+        }
+        let revision = m.revisions;
         // It opens once, and each revision arrives once. The rest can
         // happen again to the same revision.
         let event = match activity {
@@ -104,6 +109,10 @@ impl Services {
             return Ok(());
         }
         self.drop_outdated_runs(&m, happened.revision).await?;
+        // They start once a member has accepted it.
+        if m.attention == "triage" {
+            return Ok(());
+        }
         let Some(repo) = slath_db::repos::get(&self.pool, m.repo_id).await? else {
             return Ok(());
         };
