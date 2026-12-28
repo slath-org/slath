@@ -1,0 +1,129 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ title }} · Private report · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, list, "Private reports") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1><bdi>{{ crate::ui::title_html(title.as_str()) }}</bdi></h1>
+    {%- if can_edit || can_manage %}
+    <div class="page-head-actions">
+      {%- if can_edit %}
+      <a class="button" href="{{ base }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}Edit<span class="visually-hidden"> report</span></a>
+      {%- endif %}
+      {%- if !closings.is_empty() %}
+      {%- call d::menu(ctx, "Close", "", false, "", "report") %}
+        {%- for (reason, label) in closings %}
+        <form method="post" action="{{ base }}/state">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <input type="hidden" name="reason" value="{{ reason }}">
+          <button type="submit" class="button button-quiet menu-item">{{ label }}</button>
+        </form>
+        {%- endfor %}
+      {%- endcall %}
+      {%- endif %}
+      {%- if can_reopen %}
+      <form method="post" action="{{ base }}/state" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+        <button type="submit" class="button">{% call m::icon(ctx, "circle-dot") %}{% endcall %}Reopen<span class="visually-hidden"> report</span></button>
+      </form>
+      {%- endif %}
+      {%- if can_manage %}
+      <a class="button" href="{{ base }}/publish">{% call m::icon(ctx, "eye") %}{% endcall %}Publish…</a>
+      {%- endif %}
+    </div>
+    {%- endif %}
+  </div>
+  <p class="page-head-meta">
+    <span class="state-label state-{{ state }}">{% call m::icon(ctx, state_icon) %}{% endcall %}{{ state_text }}</span>
+    <span>{% if let Some(a) = reporter %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} reported this {% call c::time(created) %}{% endcall %}</span>
+  </p>
+</header>
+{% include "settings/errors.html" %}
+<div class="detail">
+<div class="stack-groups">
+<ol class="timeline">
+  <li class="timeline-comment">
+    <article aria-label="Description">
+      <header class="comment-header">{% if let Some(a) = reporter %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary">wrote {% call c::time(created) %}{% endcall %}{% if edited %} · edited{% endif %}</span></header>
+      <div class="markdown" hx-ignore>{% if body_empty %}{% call msg::empty("No description.") %}{% endcall %}{% else %}{{ body_html }}{% endif %}</div>
+    </article>
+  </li>
+  {%- for item in timeline %}
+  {%- match item %}
+  {%- when Item::Comment with (cm) %}
+  <li class="timeline-comment" id="comment-{{ cm.id }}">
+    <article aria-label="Comment by {% if let Some(a) = cm.author %}{{ a }}{% else %}a deleted user{% endif %}">
+      <header class="comment-header">{% if let Some(a) = cm.author %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary"><a href="#comment-{{ cm.id }}">{% call c::time(cm.created) %}{% endcall %}</a>{% if cm.edited %} · edited{% endif %}</span></header>
+      {%- if cm.deleted %}
+      <p class="text-secondary">This comment was deleted.</p>
+      {%- else %}
+      <div class="markdown" hx-ignore>{{ cm.html }}</div>
+      {%- endif %}
+      {%- if cm.own && !cm.deleted && can_comment %}
+      <div class="comment-actions">
+        <a class="button button-quiet button-icon" data-tip="Edit comment" href="{{ base }}/comments/{{ cm.id }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit comment</span></a>
+        <form method="post" action="{{ base }}/comments/{{ cm.id }}/delete" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          {%- call c::icon_button(ctx, "trash-2", "Delete comment", "submit") %}{% endcall %}
+        </form>
+      </div>
+      {%- endif %}
+    </article>
+  </li>
+  {%- when Item::Event with (e) %}
+  <li class="timeline-event">{% call m::icon(ctx, e.icon) %}{% endcall %}<span>{% if let Some(a) = e.actor %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} {{ e.text }}{% if let Some(u) = e.user %} {% call p::account(ctx, u) %}{% endcall %}{% endif %} {% call c::time(e.created) %}{% endcall %}</span></li>
+  {%- endmatch %}
+  {%- endfor %}
+</ol>
+{%- if can_comment %}
+<form method="post" action="{{ base }}/comments" class="form-layout-wide" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- let body_error = self.error("body").unwrap_or_default() %}
+  {%- call f::field("body", "Add a comment", "", body_error) %}
+    <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}" data-upload="{{ base }}/files" data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">
+    <textarea id="body" name="body" rows="6" required autocomplete="off"{% call f::described("body", "", body_error) %}{% endcall %}>{{ comment }}</textarea>
+    </slath-editor>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary" aria-keyshortcuts="Control+Enter" data-tip="Comment (Ctrl+Enter)">Comment</button>{% endcall %}
+</form>
+{%- endif %}
+</div>
+<aside class="details-column" aria-label="Who sees this">
+  <section class="details-section" aria-labelledby="side-people">
+    <h2 id="side-people" class="details-heading">Who sees this</h2>
+    <ul class="plain-list">
+      {%- if let Some(a) = reporter %}
+      <li>{% call p::account(ctx, a) %}{% endcall %} <span class="text-secondary">reporter</span></li>
+      {%- endif %}
+      <li>{% call m::icon(ctx, "users") %}{% endcall %} The maintainers of this repository</li>
+      {%- for name in people %}
+      <li class="cluster">
+        {%- call p::account(ctx, name) %}{% endcall %}
+        {%- if can_manage %}
+        <form method="post" action="{{ base }}/people/remove" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <input type="hidden" name="name" value="{{ name }}">
+          {%- let remove = "Remove " ~ name %}
+          {%- call c::icon_button(ctx, "x", remove, "submit") %}{% endcall %}
+        </form>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- if can_manage %}
+    {%- let name_error = self.error("name").unwrap_or_default() %}
+    <form method="post" action="{{ base }}/people" class="form-layout" novalidate>
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      {%- call f::field("name", "Show it to", "Somebody who can read the repository.", name_error) %}
+      <input id="name" name="name" type="text" value="{{ name }}" required autocapitalize="none" spellcheck="false" autocomplete="off" data-suggest-users="{{ header.namespace }}/{{ header.name }}"{% call f::described("name", "x", name_error) %}{% endcall %}>
+      {%- endcall %}
+      {%- call f::buttons() %}<button type="submit" class="button">Add<span class="visually-hidden"> person</span></button>{% endcall %}
+    </form>
+    {%- endif %}
+  </section>
+</aside>
+</div>
+</div>
+{% endblock %}
