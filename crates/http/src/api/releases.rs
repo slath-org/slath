@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `…/releases`: preparing releases as drafts.
+//! `…/releases`: preparing releases as drafts, publishing, and withdrawing
+//! them.
 
 use axum::Router;
 use axum::body::Body;
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::ReleaseId;
 use slath_db::releases::Asset;
-use slath_service::releases::{AssetInput, ReleaseChange, ReleaseInput, Released, Which};
+use slath_service::releases::{AssetInput, ReleaseChange, ReleaseInput, Released, Seen, Which};
 use utoipa::{IntoParams, ToSchema};
 
 use super::request::{Json, Query};
@@ -188,6 +189,17 @@ pub async fn get_release(
     one(&state, &s, (&ns, &repo), Which::Id(parsed(&id)?)).await
 }
 
+/// The newest published release that isn't a prerelease.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/releases/latest", tag = "releases", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path)),
+    responses((status = 200, body = ReleaseJson), (status = 404, body = super::Problem)))]
+pub async fn latest_release(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo)): Path<(String, String)>,
+) -> Result<Json<ReleaseJson>, AppError> {
+    one(&state, &s, (&ns, &repo), Which::Latest).await
+}
+
 /// The release of a tag, whose name can have slashes.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/releases/tags/{tag}", tag = "releases", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("tag" = String, Path)),
     responses((status = 200, body = ReleaseJson), (status = 404, body = super::Problem)))]
@@ -213,9 +225,12 @@ pub struct NewReleaseBody {
     pub notes: String,
     #[serde(default)]
     pub prerelease: bool,
+    /// Publishes it at once, without files.
+    #[serde(default)]
+    pub publish: bool,
 }
 
-/// Creates a release as a draft.
+/// Creates a release as a draft. Add its files, then publish it.
 ///
 /// Needs write access. A CI job can do it if its run is trusted, its
 /// permissions have `contents: write`, and only people have had a part in
@@ -237,7 +252,11 @@ pub async fn create_release(
         is_prerelease: body.prerelease,
     };
     let services = &state.services;
-    let made = services.create_release(&s, of, &new).await?;
+    let made = if body.publish {
+        services.release_at_once(&s, of, &new).await?
+    } else {
+        services.create_release(&s, of, &new).await?
+    };
     Ok((StatusCode::CREATED, Json(made.into())))
 }
 
@@ -337,13 +356,85 @@ pub async fn delete_asset(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublishBody {
+    /// All files that the draft should have, and an empty list for none.
+    pub expected_assets: Vec<ExpectedAsset>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectedAsset {
+    pub name: String,
+    pub sha256: String,
+}
+
+/// Publishes a draft. After that, its tag, commit, and files stay as they
+/// are.
+///
+/// If the draft has other files than you expect, somebody has changed it,
+/// and nothing happens (`409`, `assets_differ`). The same if its tag is gone
+/// or points elsewhere (`409`, `tag_moved`). For people with write access,
+/// and for CI jobs whose code comes from people only, not for bots.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/releases/{id}/publish", tag = "releases", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)), request_body = PublishBody,
+    responses((status = 200, body = ReleaseJson), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn publish_release(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<ReleaseJson>, AppError> {
+    let of = (ns.as_str(), repo.as_str());
+    let action = Action::ReleasePublish;
+    let (id, body): (_, PublishBody) = body_of(&state, &s, (of, &id), action, body).await?;
+    let files: Vec<(String, String)> = body
+        .expected_assets
+        .into_iter()
+        .map(|asset| (asset.name, asset.sha256))
+        .collect();
+    let seen = Seen::Files(&files);
+    let published = state.services.publish_release(&s, of, id, seen);
+    Ok(Json(published.await?.into()))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WithdrawBody {
+    /// Everybody who sees the release sees it. Up to 1000 characters.
+    pub reason: String,
+}
+
+/// Withdraws a published release: its files are removed, and their
+/// addresses answer `410`. It stays listed, and its tag never gets another
+/// release. For people with the maintain role.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/releases/{id}/withdraw", tag = "releases", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)), request_body = WithdrawBody,
+    responses((status = 200, body = ReleaseJson), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
+pub async fn withdraw_release(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, id)): Path<(String, String, String)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<ReleaseJson>, AppError> {
+    let of = (ns.as_str(), repo.as_str());
+    let action = Action::ReleaseWithdraw;
+    let (id, body): (_, WithdrawBody) = body_of(&state, &s, (of, &id), action, body).await?;
+    let withdrawn = state.services.withdraw_release(&s, of, id, &body.reason);
+    Ok(Json(withdrawn.await?.into()))
+}
+
 pub fn router() -> Router<AppState> {
-    use axum::routing::{get, put};
+    use axum::routing::{get, post, put};
     Router::new()
         .route_as(
             "/api/v1/repos/{ns}/{repo}/releases",
             Access::Resource,
             get(list_releases).post(create_release),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/releases/latest",
+            Access::Resource,
+            get(latest_release),
         )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/releases/tags/{*rest}",
@@ -363,5 +454,15 @@ pub fn router() -> Router<AppState> {
             put(put_asset)
                 .layer(DefaultBodyLimit::disable())
                 .delete(delete_asset),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/releases/{id}/publish",
+            Access::Resource,
+            post(publish_release),
+        )
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/releases/{id}/withdraw",
+            Access::Resource,
+            post(withdraw_release),
         )
 }

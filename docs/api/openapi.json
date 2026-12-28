@@ -14266,7 +14266,7 @@
         "tags": [
           "releases"
         ],
-        "summary": "Creates a release as a draft.",
+        "summary": "Creates a release as a draft. Add its files, then publish it.",
         "description": "Needs write access. A CI job can do it if its run is trusted, its\npermissions have `contents: write`, and only people have had a part in\nits code.",
         "operationId": "create_release",
         "parameters": [
@@ -14348,6 +14348,61 @@
           {
             "token": [
               "repo:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/releases/latest": {
+      "get": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "The newest published release that isn't a prerelease.",
+        "operationId": "latest_release",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
             ]
           }
         ]
@@ -14833,6 +14888,205 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/releases/{id}/publish": {
+      "post": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "Publishes a draft. After that, its tag, commit, and files stay as they\nare.",
+        "description": "If the draft has other files than you expect, somebody has changed it,\nand nothing happens (`409`, `assets_differ`). The same if its tag is gone\nor points elsewhere (`409`, `tag_moved`). For people with write access,\nand for CI jobs whose code comes from people only, not for bots.",
+        "operationId": "publish_release",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/releases/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "Withdraws a published release: its files are removed, and their\naddresses answer `410`. It stays listed, and its tag never gets another\nrelease. For people with the maintain role.",
+        "operationId": "withdraw_release",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Release"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -22550,6 +22804,22 @@
           }
         }
       },
+      "ExpectedAsset": {
+        "type": "object",
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "FactClass": {
         "type": "object",
         "description": "A path class with changed paths: a class of `.slath/paths.toml` on the\ndefault branch, or a built-in one.",
@@ -25401,6 +25671,10 @@
           "prerelease": {
             "type": "boolean"
           },
+          "publish": {
+            "type": "boolean",
+            "description": "Publishes it at once, without files."
+          },
           "tag": {
             "type": "string",
             "description": "The name of a tag that's there. It never gets another release, unless\nthis one is deleted while it's a draft."
@@ -27291,6 +27565,22 @@
             "description": "Review tiers, most demanding first; `standard` stands for this\nrule's own requirements (last when it isn't listed). Empty: no tiers."
           }
         }
+      },
+      "PublishBody": {
+        "type": "object",
+        "required": [
+          "expected_assets"
+        ],
+        "properties": {
+          "expected_assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedAsset"
+            },
+            "description": "All files that the draft should have, and an empty list for none."
+          }
+        },
+        "additionalProperties": false
       },
       "PutCollaborator": {
         "type": "object",
@@ -29836,6 +30126,19 @@
             ]
           }
         }
+      },
+      "WithdrawBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Everybody who sees the release sees it. Up to 1000 characters."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkIssue": {
         "type": "object",
