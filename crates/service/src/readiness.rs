@@ -494,7 +494,9 @@ impl Services {
             .await
         {
             Ok(a) => a,
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => return Ok(0),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                return Ok(0);
+            }
             Err(e) => return Err(e),
         };
         let ids = slath_db::merge_requests::open_ids(&self.pool, repo).await?;

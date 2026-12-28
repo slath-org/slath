@@ -152,6 +152,7 @@ impl Services {
             return Err(refused(&[LAST_ADMIN.to_owned()]));
         }
         slath_db::blobs::set_user_avatar(&mut tx, u.id, None).await?;
+        slath_db::blocks::forget(&mut *tx, u.id).await?;
         if !slath_db::account_deletion::anonymize(&mut tx, u.id).await? {
             return Err(ServiceError::NotFound);
         }

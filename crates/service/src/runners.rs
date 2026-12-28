@@ -219,7 +219,7 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         };
         match self.may_manage_runners(&creator, scope).await {
-            Err(ServiceError::Forbidden | ServiceError::NotFound) => {
+            Err(ServiceError::Forbidden | ServiceError::NotFound | ServiceError::Blocked) => {
                 return Err(ServiceError::Unauthenticated);
             }
             other => other?,

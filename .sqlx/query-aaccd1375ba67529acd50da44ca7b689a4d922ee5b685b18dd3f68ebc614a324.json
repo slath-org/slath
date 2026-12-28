@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO blocks (namespace_id, user_id, blocked_by, note) VALUES ($1, $2, $3, $4)\n           ON CONFLICT (namespace_id, user_id) DO UPDATE SET note = EXCLUDED.note\n           RETURNING (xmax = 0) AS \"is_new!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_new!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aaccd1375ba67529acd50da44ca7b689a4d922ee5b685b18dd3f68ebc614a324"
+}

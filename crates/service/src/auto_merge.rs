@@ -394,7 +394,10 @@ impl Services {
         let access = match &setter {
             Some(s) => match self.repo_access_by_id(s, m.repo_id, Action::RepoRead).await {
                 Ok(a) if a.can(s, Action::MrMerge) => Some(a),
-                Ok(_) | Err(ServiceError::NotFound | ServiceError::Forbidden) => None,
+                Ok(_)
+                | Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                    None
+                }
                 Err(e) => return Err(e),
             },
             None => None,

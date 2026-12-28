@@ -303,7 +303,7 @@ impl Services {
             .await
         {
             Ok(a) => Some(a),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => None,
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => None,
             Err(e) => {
                 tracing::error!(error = %e, "pre-receive: loading the repository failed");
                 v.denied.push(DenyReason::NoPermission);

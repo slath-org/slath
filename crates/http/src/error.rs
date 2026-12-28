@@ -234,6 +234,10 @@ impl From<slath_service::ServiceError> for AppError {
         match e {
             S::NotFound => Self::not_found(),
             S::Forbidden => Self::forbidden(),
+            S::Blocked => Self::with_code(StatusCode::FORBIDDEN, "blocked", "Blocked").detail(
+                "The owner of this repository has blocked you. You can read it, but not change \
+                 anything.",
+            ),
             S::Unauthenticated => Self::unauthenticated(),
             S::SudoRequired => Self::with_code(
                 StatusCode::FORBIDDEN,

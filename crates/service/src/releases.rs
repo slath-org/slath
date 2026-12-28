@@ -173,7 +173,7 @@ impl Services {
         }
         match self.who_releases(subject, Action::ReleaseWrite).await {
             Ok(_) => Ok(true),
-            Err(ServiceError::Forbidden) => Ok(false),
+            Err(ServiceError::Forbidden | ServiceError::Blocked) => Ok(false),
             Err(e) => Err(e),
         }
     }

@@ -219,6 +219,8 @@ pub struct RoleFacts {
     pub team_roles: Vec<Role>,
     /// The owning organization requires MFA, which the user doesn't have.
     pub mfa_unmet: bool,
+    /// The namespace's owner has blocked the user, or the owner of the bot.
+    pub is_blocked: bool,
 }
 
 pub async fn role_facts(
@@ -236,7 +238,8 @@ pub async fn role_facts(
              ARRAY(SELECT a.role FROM repo_team_access a JOIN team_members tm ON tm.team_id = a.team_id
                    WHERE a.repo_id = r.id AND tm.user_id = $2) AS "team_roles!",
              COALESCE((SELECT o.require_mfa FROM organizations o WHERE o.namespace_id = r.namespace_id), false)
-               AND NOT slath_has_mfa($2) AS "mfa_unmet!"
+               AND NOT slath_has_mfa($2) AS "mfa_unmet!",
+             slath_is_blocked(r.namespace_id, $2) AS "is_blocked!"
            FROM repositories r WHERE r.id = $1"#,
         repo.as_uuid(),
         user.as_uuid()
@@ -250,6 +253,7 @@ pub async fn role_facts(
         org_default_member_role: r.org_default_member_role,
         team_roles: r.team_roles.iter().filter_map(|t| t.parse().ok()).collect(),
         mfa_unmet: r.mfa_unmet,
+        is_blocked: r.is_blocked,
     })
     .unwrap_or_default())
 }

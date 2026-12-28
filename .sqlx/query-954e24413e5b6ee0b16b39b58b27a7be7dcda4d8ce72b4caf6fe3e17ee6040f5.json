@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM blocks WHERE user_id = $2\n            AND namespace_id = (SELECT namespace_id FROM organizations WHERE id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "954e24413e5b6ee0b16b39b58b27a7be7dcda4d8ce72b4caf6fe3e17ee6040f5"
+}

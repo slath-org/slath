@@ -187,7 +187,9 @@ impl Services {
         let (ns, repo) = name.split_once('/').ok_or_else(unknown)?;
         let src = match self.repo_access(subject, ns, repo, Action::RepoRead).await {
             Ok(src) => src,
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => return Err(unknown()),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                return Err(unknown());
+            }
             Err(e) => return Err(e),
         };
         if src.repo.id == a.repo.id {

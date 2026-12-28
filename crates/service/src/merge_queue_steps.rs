@@ -98,7 +98,7 @@ fn refusal(e: ServiceError) -> Result<String> {
             let messages: Vec<String> = fields.into_iter().map(|f| f.message).collect();
             Ok(messages.join(" "))
         }
-        ServiceError::Forbidden | ServiceError::NotFound => {
+        ServiceError::Forbidden | ServiceError::NotFound | ServiceError::Blocked => {
             Ok("Whoever added it can't merge it anymore.".to_owned())
         }
         e => Err(e),
@@ -256,7 +256,10 @@ impl Services {
             .await
         {
             Ok(a) if a.can(&subject, Action::MrMerge) => Ok(Some((subject, a))),
-            Ok(_) | Err(ServiceError::NotFound | ServiceError::Forbidden) => Ok(None),
+            Ok(_)
+            | Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                Ok(None)
+            }
             Err(e) => Err(e),
         }
     }

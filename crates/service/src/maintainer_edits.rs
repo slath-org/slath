@@ -31,7 +31,9 @@ impl Services {
                 .await
             {
                 Ok(_) => {}
-                Err(ServiceError::NotFound | ServiceError::Forbidden) => continue,
+                Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                    continue;
+                }
                 Err(e) => return Err(e),
             }
             if !self.user_can_push(m.author, fork).await? {
@@ -58,7 +60,9 @@ impl Services {
         let s = crate::notifications::user_subject(u, &user);
         match self.repo_access_by_id(&s, repo, Action::RepoPush).await {
             Ok(_) => Ok(true),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => Ok(false),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                Ok(false)
+            }
             Err(e) => Err(e),
         }
     }
@@ -94,7 +98,7 @@ impl Services {
             .await
         {
             Ok(_) => {}
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => {
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
                 return Err(ServiceError::Forbidden);
             }
             Err(e) => return Err(e),

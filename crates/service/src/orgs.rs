@@ -32,7 +32,7 @@ fn is_site_admin(subject: &Subject) -> bool {
     )
 }
 
-fn clean_text(v: &str, max: usize, field: &str) -> Result<Option<String>> {
+pub(crate) fn clean_text(v: &str, max: usize, field: &str) -> Result<Option<String>> {
     let v = v.trim();
     if v.chars().count() > max
         || v.chars().any(|c| {
@@ -196,6 +196,9 @@ impl Services {
             ));
         }
         slath_db::orgs::upsert_member(&mut *tx, org, target, role).await?;
+        if role == OrgRole::Owner {
+            slath_db::blocks::forget_in_org(&mut *tx, org, target).await?;
+        }
         tx.commit().await.map_err(ServiceError::internal)?;
         self.audit(
             subject,

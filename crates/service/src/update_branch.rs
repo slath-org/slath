@@ -52,7 +52,7 @@ impl Services {
         }
         let src_access = match self.repo_access_by_id(subject, src, Action::RepoRead).await {
             Ok(s) => Some(s),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => None,
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => None,
             Err(e) => return Err(e),
         };
         if src_access

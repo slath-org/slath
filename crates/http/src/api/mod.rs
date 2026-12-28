@@ -177,8 +177,8 @@ pub struct Problem {
     pub status: u16,
     /// Stable machine-readable code; branch on it, not on `detail`. A code
     /// you don't know means what its status means. The codes:
-    /// `moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`
-    /// and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;
+    /// `moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`,
+    /// `blocked` (by the repository's owner), and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;
     /// `conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,
     /// `ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,
     /// `not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,

@@ -112,7 +112,9 @@ impl Services {
     async fn allows(&self, subject: &Subject, repo: RepoId, action: Action) -> Result<bool> {
         match self.repo_access_by_id(subject, repo, action).await {
             Ok(_) => Ok(true),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => Ok(false),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                Ok(false)
+            }
             Err(e) => Err(e),
         }
     }

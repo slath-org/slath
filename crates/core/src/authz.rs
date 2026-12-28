@@ -564,6 +564,9 @@ pub struct ResourceCtx {
     /// of collaborator role, organization ownership/membership, namespace
     /// ownership, and site administration.
     pub role: Option<Role>,
+    /// The owner of the repository has blocked the subject, who can still
+    /// read, whatever else their role allows.
+    pub is_blocked: bool,
     /// The repository allows forks.
     pub allow_forking: bool,
     /// The writes a task token may make on the issue, merge request,
@@ -587,6 +590,7 @@ impl ResourceCtx {
             visibility,
             state,
             role,
+            is_blocked: false,
             allow_forking: true,
             task_actions: &[],
         }
@@ -737,6 +741,7 @@ impl Action {
 /// - Public repositories give everyone `read`.
 /// - A token restricted to other repositories acts like an anonymous
 ///   visitor here; otherwise a token's scopes cap what its role allows.
+/// - Whoever the owner has blocked can only read.
 /// - Archived repositories refuse every write except unarchiving.
 /// - A denial is "visible" (403) only if the subject can read the
 ///   repository; otherwise it's "not found" (404).
@@ -833,6 +838,9 @@ pub fn check(subject: &Subject, action: Action, res: &ResourceCtx) -> Decision {
         return HIDDEN;
     }
     let deny = Decision::Deny { visible: true };
+    if res.is_blocked && !matches!(action, Action::RepoRead | Action::ReportRead) {
+        return deny;
+    }
     if let Some(scopes) = scopes
         && !scopes.iter().any(|s| s.implies(action.scope()))
     {
@@ -869,12 +877,23 @@ pub struct RoleGrants {
     pub org_default_member_role: Option<Role>,
     /// The owning organization requires MFA and the user has none.
     pub org_mfa_unmet: bool,
+    /// The namespace's owner has blocked the user.
+    pub is_blocked: bool,
+}
+
+impl RoleGrants {
+    /// Whether a block holds: it doesn't for those who own the namespace.
+    #[must_use]
+    pub const fn holds_block(&self) -> bool {
+        self.is_blocked && !(self.site_admin || self.namespace_owner || self.org_owner)
+    }
 }
 
 /// The effective role: the highest of every grant. Site administrators are
 /// admins everywhere. A user who doesn't meet the organization's MFA
 /// requirement gets nothing from any grant on its repositories until they
-/// set it up. `crates/core/tests/roles.csv` checks this cell by cell.
+/// set it up. For a blocked user, every role counts as `read`.
+/// `crates/core/tests/roles.csv` checks this cell by cell.
 #[must_use]
 pub fn effective_role(g: &RoleGrants) -> Option<Role> {
     if g.site_admin {
@@ -889,11 +908,16 @@ pub fn effective_role(g: &RoleGrants) -> Option<Role> {
     } else {
         None
     };
-    [owner, g.collaborator, member]
+    let role = [owner, g.collaborator, member]
         .into_iter()
         .flatten()
         .chain(g.teams.iter().copied())
-        .max()
+        .max();
+    if g.holds_block() {
+        role.min(Some(Role::Read))
+    } else {
+        role
+    }
 }
 
 /// A user's bot can do no more than its owner on a repository: the lower

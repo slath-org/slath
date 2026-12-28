@@ -38,6 +38,17 @@ impl RepoAccess {
     pub fn can(&self, subject: &Subject, action: Action) -> bool {
         authz::check(subject, action, &self.ctx).is_allowed()
     }
+
+    /// The error for what somebody may not do who can see the repository,
+    /// also where more than their role decides, such as who wrote a text.
+    /// A blocked account learns that this is why.
+    pub(crate) fn refusal(&self) -> ServiceError {
+        if self.ctx.is_blocked {
+            ServiceError::Blocked
+        } else {
+            ServiceError::Forbidden
+        }
+    }
 }
 
 /// The result of resolving `namespace/name`.
@@ -123,7 +134,13 @@ pub(crate) fn require_sudo_for_sessions(subject: &Subject, sudo: bool) -> Result
 impl Services {
     /// The subject's effective role on a repository.
     pub async fn effective_role(&self, subject: &Subject, repo: &Repo) -> Result<Option<Role>> {
-        let (user, site_admin) = match subject {
+        Ok(self.role_and_block(subject, repo).await?.0)
+    }
+
+    /// The subject's effective role on a repository, and whether its owner
+    /// has blocked them.
+    async fn role_and_block(&self, subject: &Subject, repo: &Repo) -> Result<(Option<Role>, bool)> {
+        let user = match subject {
             Subject::User {
                 id,
                 kind: UserKind::Bot,
@@ -132,9 +149,10 @@ impl Services {
             } => {
                 // A user's bot can do no more than its owner (an
                 // organization's bot isn't capped).
-                let role = self.granted_role(repo, *id).await?;
+                let grants = self.grants(repo, *id).await?;
+                let (role, is_blocked) = (authz::effective_role(&grants), grants.holds_block());
                 let Some(owner) = slath_db::users::bot_owner_user(&self.pool, *id).await? else {
-                    return Ok(role);
+                    return Ok((role, is_blocked));
                 };
                 let owner_role = match slath_db::users::get(&self.pool, owner).await? {
                     Some(o) if o.state == UserState::Active => {
@@ -146,22 +164,23 @@ impl Services {
                     }
                     _ => None,
                 };
-                return Ok(authz::capped_bot_role(role, owner_role));
+                return Ok((authz::capped_bot_role(role, owner_role), is_blocked));
             }
+            Subject::User {
+                state: UserState::Active,
+                is_site_admin: true,
+                ..
+            }
+            | Subject::System => return Ok((Some(Role::Admin), false)),
             Subject::User {
                 id,
                 state: UserState::Active,
-                is_site_admin,
                 ..
-            } => (*id, *is_site_admin),
-            Subject::System => return Ok(Some(Role::Admin)),
+            } => *id,
             // A deploy key has its role on its own repository only.
             Subject::DeployKey { repo_id, write, .. } => {
-                return Ok((*repo_id == repo.id).then_some(if *write {
-                    Role::Write
-                } else {
-                    Role::Read
-                }));
+                let role = if *write { Role::Write } else { Role::Read };
+                return Ok(((*repo_id == repo.id).then_some(role), false));
             }
             // What it may do with it depends on its workflow.
             Subject::Job {
@@ -170,26 +189,28 @@ impl Services {
                 ..
             } => {
                 if *repo_id == repo.id {
-                    return Ok(Some(Role::Write));
+                    return Ok((Some(Role::Write), false));
                 }
                 // Code from outside could show others what's internal.
                 let has_actions = *is_trusted
                     && repo.visibility == Visibility::Internal
                     && self.config.ci.has_actions(&repo.namespace, &repo.name);
-                return Ok(has_actions.then_some(Role::Read));
+                return Ok((has_actions.then_some(Role::Read), false));
             }
-            _ => return Ok(None),
+            _ => return Ok((None, false)),
         };
-        if site_admin {
-            return Ok(Some(Role::Admin));
-        }
-        self.granted_role(repo, user).await
+        let grants = self.grants(repo, user).await?;
+        Ok((authz::effective_role(&grants), grants.holds_block()))
     }
 
     /// The role `user`'s grants give on a repository (not site administration).
     pub(crate) async fn granted_role(&self, repo: &Repo, user: UserId) -> Result<Option<Role>> {
+        Ok(authz::effective_role(&self.grants(repo, user).await?))
+    }
+
+    async fn grants(&self, repo: &Repo, user: UserId) -> Result<authz::RoleGrants> {
         let f = slath_db::repos::role_facts(&self.pool, repo.id, user).await?;
-        Ok(authz::effective_role(&authz::RoleGrants {
+        Ok(authz::RoleGrants {
             site_admin: false,
             namespace_owner: f.namespace_owner,
             collaborator: f.collaborator,
@@ -199,16 +220,18 @@ impl Services {
             org_default_member_role: (f.org_default_member_role.as_deref() == Some("read"))
                 .then_some(Role::Read),
             org_mfa_unmet: f.mfa_unmet,
-        }))
+            is_blocked: f.is_blocked,
+        })
     }
 
     async fn access_for(&self, subject: &Subject, repo: Repo) -> Result<RepoAccess> {
-        let role = self.effective_role(subject, &repo).await?;
+        let (role, is_blocked) = self.role_and_block(subject, &repo).await?;
         let ctx = ResourceCtx {
             repo_id: repo.id,
             visibility: repo.visibility,
             state: repo.state,
             role,
+            is_blocked,
             allow_forking: repo.allow_forking,
             task_actions: &[],
         };
@@ -307,6 +330,7 @@ impl Services {
                 NamespaceKind::User(u) => u == *id,
                 NamespaceKind::Org(o) => {
                     slath_db::orgs::role_of(&self.pool, o, *id).await?.is_some()
+                        && !slath_db::blocks::is_blocked(&self.pool, ns_id, *id).await?
                 }
             };
         Ok(allowed.then_some(ns_id))
@@ -868,7 +892,7 @@ impl Services {
         match authz::check(subject, action, &a.ctx) {
             Decision::Allow => Ok(()),
             Decision::Deny { visible: false } => Err(ServiceError::NotFound),
-            Decision::Deny { visible: true } => Err(ServiceError::Forbidden),
+            Decision::Deny { visible: true } => Err(a.refusal()),
         }
     }
 

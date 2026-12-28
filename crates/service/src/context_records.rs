@@ -448,7 +448,9 @@ impl Services {
             .await
         {
             Ok(_) => Ok(u.id),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => Err(refuse()),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                Err(refuse())
+            }
             Err(e) => Err(e),
         }
     }
@@ -779,7 +781,9 @@ impl Services {
             .await
         {
             Ok(a) => a,
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => return Ok(()),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                return Ok(());
+            }
             Err(e) => return Err(e),
         };
         if !self.may_update_mr(&s, &a, uploader, m).await? {

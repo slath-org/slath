@@ -172,7 +172,9 @@ impl Services {
             .await
         {
             Ok(a) => a,
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => return Ok(None),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                return Ok(None);
+            }
             Err(e) => return Err(e),
         };
         if !self.mrs_enabled(&a).await {
@@ -722,7 +724,9 @@ fn failure_text(e: &ServiceError) -> String {
             .map(|f| f.message.clone())
             .collect::<Vec<_>>()
             .join(" "),
-        ServiceError::Forbidden | ServiceError::NotFound => NOT_ALL.to_owned(),
+        ServiceError::Forbidden | ServiceError::NotFound | ServiceError::Blocked => {
+            NOT_ALL.to_owned()
+        }
         _ => "The merge failed; try again.".to_owned(),
     }
 }

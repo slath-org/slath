@@ -283,7 +283,7 @@ impl Services {
         let other = "land it with a merge commit or fast-forward, or merge it whole";
         let w = match self.source_write(subject, a, m, head).await {
             Ok(w) => w,
-            Err(ServiceError::Forbidden) => {
+            Err(ServiceError::Forbidden | ServiceError::Blocked) => {
                 return Err(ServiceError::conflict(format!(
                     "Landing part of it by rebase or squash rebases the rest of the branch, which you can't push to; {other}."
                 )));

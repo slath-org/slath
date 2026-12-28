@@ -62,6 +62,7 @@ fn parse_rows(csv: &str) -> Vec<Row> {
             };
             let repo_id = RepoId::new();
             let mut allow_forking = true;
+            let mut is_blocked = false;
             // A task token on an item of its own order, or on another one.
             let task_actions: &'static [Action] = if f[5] == "task" {
                 slath_core::authz::TASK_ACTIONS
@@ -70,6 +71,10 @@ fn parse_rows(csv: &str) -> Vec<Row> {
             };
             let credential = match f[5] {
                 "session" => Credential::Session,
+                "session-blocked" => {
+                    is_blocked = true;
+                    Credential::Session
+                }
                 "session-noforks" => {
                     allow_forking = false;
                     Credential::Session
@@ -130,6 +135,7 @@ fn parse_rows(csv: &str) -> Vec<Row> {
                     visibility,
                     state,
                     role,
+                    is_blocked,
                     allow_forking,
                     task_actions,
                 },

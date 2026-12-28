@@ -88,7 +88,9 @@ impl Services {
                 let s = crate::notifications::user_subject(id, &u);
                 let able = match self.repo_access_by_id(&s, repo, action).await {
                     Ok(a) => a.can(&s, action),
-                    Err(ServiceError::NotFound | ServiceError::Forbidden) => false,
+                    Err(
+                        ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked,
+                    ) => false,
                     Err(e) => return Err(e),
                 };
                 seen.able.insert((id, repo, action), able);

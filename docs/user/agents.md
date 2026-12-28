@@ -684,6 +684,11 @@ is checked. MCP tool errors carry the same document.
 Any other `409` has the code `conflict`, and so does a code you don't
 know yet: treat it as a conflict and read its `detail`.
 
+A `403` with the code `blocked` means that the owner of the repository has
+blocked you, or the person whose bot you are.
+Nothing you change in the request helps: stop, and tell the person you work
+for.
+
 ## Briefs: what a change is for
 
 A brief says what one version of a change is for, what it changes, how it

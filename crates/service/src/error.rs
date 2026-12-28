@@ -37,6 +37,9 @@ pub enum ServiceError {
     /// Only for resources the subject can see.
     #[error("forbidden")]
     Forbidden,
+    /// The owner of the repository has blocked the subject.
+    #[error("blocked")]
+    Blocked,
     /// Authentication is required (or the credentials are invalid).
     #[error("unauthenticated")]
     Unauthenticated,

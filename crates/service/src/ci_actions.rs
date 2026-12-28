@@ -77,7 +77,9 @@ impl Services {
         }
         match found {
             Ok(access) => Ok(Some(access)),
-            Err(ServiceError::NotFound | ServiceError::Forbidden) => Ok(None),
+            Err(ServiceError::NotFound | ServiceError::Forbidden | ServiceError::Blocked) => {
+                Ok(None)
+            }
             Err(e) => Err(e),
         }
     }
