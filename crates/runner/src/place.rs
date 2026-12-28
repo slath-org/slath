@@ -4,7 +4,7 @@
 //! container or on this machine.
 
 use std::fs::File;
-use std::io::{BufReader, Read, Write};
+use std::io::{BufReader, Cursor, Read, Write};
 use std::net::SocketAddr;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::PermissionsExt;
@@ -19,7 +19,7 @@ use slath_runner_protocol::Port;
 
 use crate::engine::Until;
 use crate::state::{Files, Pairs};
-use crate::wire::{Bytes, Entry, EntryKind, Order, Said, receive, send};
+use crate::wire::{Bytes, Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
 
 /// How long a program has to stop by itself.
 const GRACE: Duration = Duration::from_secs(10);
@@ -28,6 +28,9 @@ const GRACE: Duration = Duration::from_secs(10);
 const SOON: Duration = Duration::from_secs(120);
 
 const LOOK: Duration = Duration::from_millis(50);
+
+/// How many bytes of a file come from the helper at once.
+const PART: u64 = 4 * 1024 * 1024;
 
 /// How many bytes of files go to the helper at once.
 const BATCH: usize = 1024 * 1024;
@@ -41,7 +44,8 @@ pub struct Place {
 
 struct Talk {
     orders: Box<dyn Write + Send>,
-    said: Receiver<Said>,
+    /// With the content if it's a file.
+    said: Receiver<(Said, Vec<u8>)>,
     /// The number of the next program.
     next: u32,
 }
@@ -85,17 +89,22 @@ impl Place {
         thread::spawn(move || {
             let mut answers = BufReader::new(answers);
             while let Ok(Some(message)) = receive(&mut answers) {
-                match message {
-                    Said::Printed { line, .. } => print(&line),
-                    other => {
-                        if sender.send(other).is_err() {
-                            break;
-                        }
+                let size = match message {
+                    Said::Printed { line, .. } => {
+                        print(&line);
+                        continue;
                     }
+                    Said::File { size, .. } => size,
+                    _ => 0,
+                };
+                let mut content = vec![0; size.min(MAX_LINE)];
+                let is_there = size <= MAX_LINE && answers.read_exact(&mut content).is_ok();
+                if !is_there || sender.send((message, content)).is_err() {
+                    break;
                 }
             }
         });
-        let Ok(Said::Ready { env }) = said.recv_timeout(SOON) else {
+        let Ok((Said::Ready { env }, _)) = said.recv_timeout(SOON) else {
             return Err(Error::Gone);
         };
         let talk = Talk {
@@ -124,7 +133,7 @@ impl Place {
         // Why it was stopped, and when it's enough.
         let mut stopped: Option<(Ended, Instant)> = None;
         loop {
-            match talk.said.recv_timeout(LOOK) {
+            match talk.said.recv_timeout(LOOK).map(|(said, _)| said) {
                 Ok(Said::Ended {
                     id: of,
                     code,
@@ -264,28 +273,25 @@ impl Place {
     /// The same, but nothing if it's missing.
     pub fn read_if_there(&self, path: &str, most: u64) -> Result<Option<(Vec<u8>, bool)>, Error> {
         let (path, from) = (path.to_owned(), 0);
-        match self.ask(&Order::Read { path, from, most })? {
-            Said::File { content, is_whole } => Ok(Some((content.0, is_whole))),
-            Said::Missing => Ok(None),
-            other => Err(unexpected(other)),
+        let mut talk = self.talk();
+        talk.order(&Order::Read { path, from, most })?;
+        match talk.hear()? {
+            (Said::File { is_whole, .. }, content) => Ok(Some((content, is_whole))),
+            (Said::Missing, _) => Ok(None),
+            (other, _) => Err(unexpected(other)),
         }
     }
 
-    /// So many bytes of a file; none at its end.
-    pub fn read_part(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Error> {
-        let path = path.to_owned();
-        match self.ask(&Order::Read { path, from, most })? {
-            Said::File { content, .. } => Ok(content.0),
-            Said::Missing => Err(Error::Said("the file is gone".to_owned())),
-            other => Err(unexpected(other)),
-        }
-    }
-
-    pub fn append(&self, path: &str, content: Vec<u8>) -> Result<(), Error> {
-        let (path, content) = (path.to_owned(), Bytes(content));
-        match self.ask(&Order::Append { path, content })? {
-            Said::Written => Ok(()),
-            other => Err(unexpected(other)),
+    /// A file there, to be read from its start to its end. Nothing else can
+    /// be done with the place meanwhile.
+    pub(crate) fn open<'a>(&'a self, path: &'a str) -> Reading<'a> {
+        Reading {
+            talk: self.talk(),
+            path,
+            asked: 0,
+            under_way: 0,
+            is_whole: false,
+            part: Cursor::default(),
         }
     }
 
@@ -305,7 +311,66 @@ impl Place {
     fn ask(&self, order: &Order) -> Result<Said, Error> {
         let mut talk = self.talk();
         talk.order(order)?;
-        talk.said.recv_timeout(SOON).map_err(|_| Error::Gone)
+        Ok(talk.hear()?.0)
+    }
+}
+
+/// A file where the steps run.
+pub(crate) struct Reading<'a> {
+    talk: MutexGuard<'a, Talk>,
+    path: &'a str,
+    /// Up to where it has been asked for.
+    asked: u64,
+    /// How many parts are still to come.
+    under_way: usize,
+    /// Whether the last part has come.
+    is_whole: bool,
+    part: Cursor<Vec<u8>>,
+}
+
+impl Reading<'_> {
+    fn next(&mut self) -> Result<Vec<u8>, Error> {
+        // One is read there while another is on its way.
+        while self.under_way < 2 {
+            let (path, from) = (self.path.to_owned(), self.asked);
+            self.talk.order(&Order::Read {
+                path,
+                from,
+                most: PART,
+            })?;
+            self.asked += PART;
+            self.under_way += 1;
+        }
+        let (said, content) = self.talk.hear()?;
+        self.under_way -= 1;
+        match said {
+            Said::File { is_whole, .. } => {
+                self.is_whole = is_whole;
+                Ok(content)
+            }
+            Said::Missing => Err(Error::Said("the file is gone".to_owned())),
+            other => Err(unexpected(other)),
+        }
+    }
+}
+
+impl Read for Reading<'_> {
+    fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+        let is_read = self.part.position() >= self.part.get_ref().len() as u64;
+        if is_read && !self.is_whole {
+            let part = self.next();
+            self.part = Cursor::new(part.map_err(|e| std::io::Error::other(e.to_string()))?);
+        }
+        self.part.read(to)
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        // The next order needs its own answer.
+        while self.under_way > 0 && self.talk.hear().is_ok() {
+            self.under_way -= 1;
+        }
     }
 }
 
@@ -342,25 +407,33 @@ impl Batch<'_> {
         is_executable: bool,
         from: &mut dyn Read,
     ) -> Result<(), Error> {
-        let mut is_first = true;
-        loop {
-            let size = Read::take(&mut *from, BATCH as u64)
-                .read_to_end(&mut self.contents)
-                .map_err(|e| Error::Said(e.to_string()))?;
-            let kind = if is_first {
-                EntryKind::File {
-                    size,
-                    is_executable,
-                }
-            } else {
-                EntryKind::More { size }
-            };
-            self.add(path, kind)?;
-            if size < BATCH {
-                return Ok(());
-            }
-            is_first = false;
+        let kind = |size| EntryKind::File {
+            size,
+            is_executable,
+        };
+        if self.part(path, kind, from)? {
+            return Ok(());
         }
+        self.append(path, from)
+    }
+
+    /// Adds all that `from` has to a file that's there.
+    pub fn append(&mut self, path: &Path, from: &mut dyn Read) -> Result<(), Error> {
+        while !self.part(path, |size| EntryKind::More { size }, from)? {}
+        Ok(())
+    }
+
+    /// Returns whether it was the last part.
+    fn part(
+        &mut self,
+        path: &Path,
+        kind: impl FnOnce(usize) -> EntryKind,
+        from: &mut dyn Read,
+    ) -> Result<bool, Error> {
+        let size = from.take(BATCH as u64).read_to_end(&mut self.contents);
+        let size = size.map_err(|e| Error::Said(e.to_string()))?;
+        self.add(path, kind(size))?;
+        Ok(size < BATCH)
     }
 
     fn send(&mut self) -> Result<(), Error> {
@@ -384,7 +457,7 @@ impl Batch<'_> {
     /// Waits until at most so many messages have no answer.
     fn wait(&mut self, most: usize) -> Result<(), Error> {
         while self.under_way > most {
-            let Ok(said) = self.talk.said.recv_timeout(SOON) else {
+            let Ok((said, _)) = self.talk.hear() else {
                 self.under_way = 0;
                 return Err(Error::Gone);
             };
@@ -410,6 +483,11 @@ impl Drop for Batch<'_> {
 impl Talk {
     fn order(&mut self, order: &Order) -> Result<(), Error> {
         send(&mut self.orders, order).map_err(|_| Error::Gone)
+    }
+
+    /// The next answer, with the content if it's a file.
+    fn hear(&self) -> Result<(Said, Vec<u8>), Error> {
+        self.said.recv_timeout(SOON).map_err(|_| Error::Gone)
     }
 }
 

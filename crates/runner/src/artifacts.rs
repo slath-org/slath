@@ -5,6 +5,7 @@
 //! through it between the server and the place where the steps run.
 
 use std::io::{self, Read};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,13 +17,10 @@ use crate::client;
 use crate::engine::Until;
 use crate::hash::matches_name;
 use crate::pack::{Order, Packed, answer};
-use crate::place::{self, Ended, Place, Program};
+use crate::place::{self, Ended, Place, Program, Reading};
 use crate::state::Pairs;
 use crate::steps::Stopped;
 use crate::store::Store;
-
-/// How much goes through at once.
-const PART: u64 = 4 * 1024 * 1024;
 
 /// The longest pause after the server couldn't be reached.
 const LONGEST_PAUSE: Duration = Duration::from_secs(15);
@@ -236,9 +234,7 @@ impl Mover<'_> {
         self.retry(|| {
             let mut content = Content {
                 mover: self,
-                path: &packed.path,
-                from: 0,
-                part: io::Cursor::default(),
+                from: self.place.open(&packed.path),
             };
             Ok(send(&mut content)?)
         })
@@ -252,21 +248,22 @@ impl Mover<'_> {
         fetch: impl Fn() -> Result<R, client::Error>,
     ) -> Result<(), Stopped> {
         self.retry(|| {
-            let mut content = fetch()?;
+            let mut arriving = Arriving {
+                mover: self,
+                from: fetch()?,
+                hash: Sha256::new(),
+                trouble: None,
+            };
             self.place.write(path, b"")?;
-            let mut hash = Sha256::new();
-            loop {
-                self.check()?;
-                let mut part = Vec::new();
-                let read = content.by_ref().take(PART).read_to_end(&mut part);
-                read.map_err(|e| client::Error::Unreachable(e.to_string()))?;
-                if part.is_empty() {
-                    break;
-                }
-                hash.update(&part);
-                self.place.append(path, part)?;
+            // The path is a full one.
+            let written = self.place.fill("/", false, |batch| {
+                batch.append(Path::new(path), &mut arriving)
+            });
+            if let Some(trouble) = arriving.trouble {
+                return Err(trouble);
             }
-            let hash = hash.finalize();
+            written?;
+            let hash = arriving.hash.finalize();
             let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
             if hash == sha256 {
                 Ok(())
@@ -378,26 +375,45 @@ impl From<place::Error> for Trouble {
     }
 }
 
-/// A file where the steps run, read in parts.
+/// What the server sends, with the hash of what has come.
+struct Arriving<'a, R> {
+    mover: &'a Mover<'a>,
+    from: R,
+    hash: Sha256,
+    /// Why there's no more.
+    trouble: Option<Trouble>,
+}
+
+impl<R: Read> Read for Arriving<'_, R> {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        let trouble = match self.mover.check() {
+            Err(why) => why.into(),
+            Ok(()) => match self.from.read(to) {
+                Ok(count) => {
+                    self.hash.update(&to[..count]);
+                    return Ok(count);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
+                Err(e) => client::Error::Unreachable(e.to_string()).into(),
+            },
+        };
+        self.trouble = Some(trouble);
+        Err(io::Error::other("there's no more"))
+    }
+}
+
+/// A file where the steps run, as long as the step may go on.
 struct Content<'a> {
     mover: &'a Mover<'a>,
-    path: &'a str,
-    from: u64,
-    part: io::Cursor<Vec<u8>>,
+    from: Reading<'a>,
 }
 
 impl Read for Content<'_> {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
-        if self.part.position() >= self.part.get_ref().len() as u64 {
-            if self.mover.check().is_err() {
-                return Err(io::Error::other("the step was stopped"));
-            }
-            let part = self.mover.place.read_part(self.path, self.from, PART);
-            let part = part.map_err(|e| io::Error::other(e.to_string()))?;
-            self.from += part.len() as u64;
-            self.part = io::Cursor::new(part);
+        if self.mover.check().is_err() {
+            return Err(io::Error::other("the step was stopped"));
         }
-        self.part.read(to)
+        self.from.read(to)
     }
 }
 

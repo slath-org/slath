@@ -51,8 +51,6 @@ pub enum Order {
         entries: Vec<Entry>,
         size: usize,
     },
-    /// Adds to a file.
-    Append { path: String, content: Bytes },
     /// Asks for a file, or a part of it.
     Read { path: String, from: u64, most: u64 },
     /// Makes a port of a service available at `localhost`; any free one if
@@ -87,10 +85,11 @@ pub enum Said {
     },
     /// A program couldn't be started.
     NotStarted { id: u32, why: String },
-    /// The answer to a `Write`, an `Append`, or an `Unpack`.
+    /// The answer to a `Write` or an `Unpack`.
     Written,
-    /// The answer to a `Read`.
-    File { content: Bytes, is_whole: bool },
+    /// The answer to a `Read`. So many bytes come after the message, and
+    /// it says whether those are the last ones.
+    File { size: usize, is_whole: bool },
     /// The answer to a `Read` if there's no such file.
     Missing,
     /// The answer to a `Forward`: where the service is now.

@@ -43,6 +43,16 @@ impl Helper {
         receive(&mut self.answers).unwrap().unwrap()
     }
 
+    /// The content of a file, and whether that's all of it.
+    fn file(&mut self) -> (Vec<u8>, bool) {
+        let Said::File { size, is_whole } = self.answer() else {
+            panic!("not a file")
+        };
+        let mut content = vec![0; size];
+        self.answers.read_exact(&mut content).unwrap();
+        (content, is_whole)
+    }
+
     fn shell(&mut self, id: u32, script: &str) {
         self.send(&Order::Run {
             id,
@@ -221,8 +231,7 @@ fn conf_ci_10_files_are_written_and_read() {
         ("a/b", 19, b"#!/bin/sh\necho ran\n", true),
     ] {
         helper.send(&read(path(name), most));
-        let content = Bytes(content.to_vec());
-        assert_eq!(helper.answer(), Said::File { content, is_whole }, "{name}");
+        assert_eq!(helper.file(), (content.to_vec(), is_whole), "{name}");
     }
     helper.send(&read(path("none"), 9));
     assert_eq!(helper.answer(), Said::Missing);
@@ -239,14 +248,7 @@ fn conf_ci_10_files_are_written_and_read() {
     helper.send(&write(path("a/b"), b"x", false));
     assert_eq!(helper.answer(), Said::Written);
     helper.send(&read(path("a/b"), 9));
-    let content = Bytes(b"x".to_vec());
-    assert_eq!(
-        helper.answer(),
-        Said::File {
-            content,
-            is_whole: true
-        }
-    );
+    assert_eq!(helper.file(), (b"x".to_vec(), true));
     helper.run(&format!("rm -r {}", lines[0]));
 }
 

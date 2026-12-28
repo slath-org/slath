@@ -23,7 +23,7 @@ use rustix::process::{Pid, Signal};
 
 use crate::datagrams;
 use crate::hash::hash_files;
-use crate::wire::{Bytes, Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
+use crate::wire::{Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
 
 /// A longer line is cut in pieces.
 const MAX_PRINTED: usize = 1024 * 1024;
@@ -123,18 +123,17 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 Ok(()) => Said::Written,
                 Err(e) => failed(&path, &e),
             },
-            Order::Append { path, content } => {
-                let file = open(Path::new(&path), OFlags::WRONLY | OFlags::APPEND);
-                match file.and_then(|mut file| file.write_all(&content.0)) {
-                    Ok(()) => Said::Written,
-                    Err(e) => failed(&path, &e),
-                }
-            }
             Order::Read { path, from, most } => match read(Path::new(&path), from, most) {
-                Ok((content, is_whole)) => Said::File {
-                    content: Bytes(content),
-                    is_whole,
-                },
+                Ok((content, is_whole)) => {
+                    let size = content.len();
+                    let mut answers = lock(&answers);
+                    let sent = send(&mut *answers, &Said::File { size, is_whole });
+                    let sent = sent.and_then(|()| answers.write_all(&content));
+                    match sent.and_then(|()| answers.flush()) {
+                        Ok(()) => continue,
+                        Err(e) => break Err(e),
+                    }
+                }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Said::Missing,
                 Err(e) => failed(&path, &e),
             },

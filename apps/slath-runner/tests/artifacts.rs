@@ -24,6 +24,15 @@ struct Kept {
     calls: Vec<String>,
     /// How often it says that it's away.
     is_away: usize,
+    /// The methods with which it hangs up once, halfway through a file.
+    hangs_up: Vec<&'static str>,
+}
+
+impl Kept {
+    fn hangs_up(&mut self, method: &str) -> bool {
+        let at = self.hangs_up.iter().position(|known| *known == method);
+        at.map(|at| self.hangs_up.remove(at)).is_some()
+    }
 }
 
 /// A server for one job, and what it keeps.
@@ -84,6 +93,10 @@ fn answer(mut stream: &TcpStream, kept: &mut Kept) {
             stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
             let size: usize = header("content-length").unwrap().parse().unwrap();
             let mut content = vec![0; size];
+            if kept.hangs_up(method) {
+                from.read_exact(&mut content[..size / 2]).unwrap();
+                return;
+            }
             from.read_exact(&mut content).unwrap();
             let artifact = json!({
                 "id": kept.artifacts.len().to_string(), "name": name, "file": asked("file"),
@@ -107,12 +120,17 @@ fn answer(mut stream: &TcpStream, kept: &mut Kept) {
         ("200 OK", kept.artifacts[id].1.clone())
     };
     let size = content.len();
+    let sent = if path.contains("/artifacts/") && kept.hangs_up(method) {
+        size / 2
+    } else {
+        size
+    };
     let head = format!(
         "HTTP/1.1 {status}\r\nslath-runner-protocol: 1\r\ncontent-length: {size}\r\n\
          connection: close\r\n\r\n"
     );
     stream.write_all(head.as_bytes()).unwrap();
-    stream.write_all(&content).unwrap();
+    stream.write_all(&content[..sent]).unwrap();
 }
 
 fn uses(action: &str, with: &Value) -> Value {
@@ -185,6 +203,32 @@ fn conf_ci_10_files_go_to_the_server_and_back() {
         kept.calls[..2],
         ["POST /api/runner/v1/tasks/1/artifacts"; 2]
     );
+}
+
+#[test]
+fn conf_ci_10_a_transfer_that_breaks_off_is_repeated() {
+    let (server, kept) = server(0);
+    kept.lock().unwrap().hangs_up = vec!["POST", "GET"];
+    let done = job(
+        &[
+            // So large that it goes in several parts.
+            run("head -c 19000000 /dev/urandom > large"),
+            uses("upload", &json!({"name": "large", "path": "large"})),
+            uses("download", &json!({"name": "large", "path": "to"})),
+            run("cmp large to/large && echo same"),
+        ],
+        server,
+    );
+    let lines = printed(&done);
+    assert_eq!(lines.last(), Some(&"same"), "{lines:#?}");
+    let kept = kept.lock().unwrap();
+    let count = |method: &str| {
+        let calls = kept.calls.iter();
+        calls.filter(|call| call.starts_with(method)).count()
+    };
+    assert!(kept.hangs_up.is_empty());
+    // One of the latter asks what there is.
+    assert_eq!((count("POST"), count("GET")), (2, 3));
 }
 
 #[test]
