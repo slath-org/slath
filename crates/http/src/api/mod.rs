@@ -34,6 +34,7 @@ pub mod mr_iteration;
 pub mod mr_revisions;
 pub mod mr_threads;
 pub mod orgs;
+pub mod outside;
 pub mod projects;
 pub mod releases;
 pub mod reports;
@@ -255,6 +256,8 @@ impl utoipa::Modify for SecurityAddon {
         orgs::list_orgs, orgs::create_org, orgs::get_org, orgs::update_org,
         orgs::list_members, orgs::get_member, orgs::put_member, orgs::delete_member,
         blocks::list_blocks, blocks::put_block, blocks::delete_block, blocks::list_org_blocks, blocks::put_org_block, blocks::delete_org_block,
+        outside::accept_mr, outside::list_trusted, outside::put_trusted, outside::delete_trusted,
+        outside::list_org_trusted, outside::put_org_trusted, outside::delete_org_trusted,
         repos::list_repos, repos::create_repo, repos::get_repo, repos::update_repo, repos::delete_repo,
         repos::create_fork, repos::get_fork, repos::sync_fork,
         repos::list_branches, repos::list_tags, repos::list_commits, repos::get_commit, repos::get_commit_diff, repos::get_commit_patch, repos::get_tree, repos::get_blob,
@@ -332,6 +335,7 @@ pub fn router() -> Router<AppState> {
         .merge(bots::router())
         .merge(bot_freeze::router())
         .merge(blocks::router())
+        .merge(outside::router())
         .merge(orgs::router())
         .merge(repos::router())
         .merge(projects::router())

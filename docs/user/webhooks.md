@@ -41,7 +41,7 @@ The same is available in the API under
 | Event | Sent when |
 |---|---|
 | `push` | a branch or tag is created, updated, or deleted (`action`: `created`, `updated`, `deleted`) |
-| `merge_request` | a merge request is `opened`, `updated` (a new revision), `ready`, `closed`, `reopened`, or `merged` |
+| `merge_request` | a merge request is `opened`, `updated` (a new revision), `ready`, `accepted` (it was [from outside](merge-requests.md#merge-requests-from-outside) and waited in triage), `closed`, `reopened`, or `merged` |
 | `merge_request_comment` | someone comments on a merge request or in one of its review threads |
 | `merge_request_review` | someone submits a review (`approve`, `request_changes`, or `comment`) |
 | `merge_queue` | the [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`): report the required checks on `candidate.commit`, which is also at `candidate.ref` |

@@ -80,6 +80,13 @@ pub struct Repo {
     /// they merge: `optional` (none), `outside` (outside contributors'),
     /// or `everyone`.
     pub ai_disclosure: String,
+    /// Whose merge requests from people without a role it takes: `open`
+    /// (everybody's), `triage` (a member accepts them first), or `members`
+    /// (only those of trusted contributors).
+    pub outside_merge_requests: String,
+    /// How many merge requests one of them can have open at once; `null` is
+    /// no limit.
+    pub outside_open_max: Option<i16>,
     /// Who may show images in brief items: `everyone`, `people`, or `off`.
     pub claim_media: String,
     /// Days agent context records are kept; `null` keeps them.
@@ -112,6 +119,8 @@ pub(crate) fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         context_visibility: r.context_visibility.clone(),
         work_order_plan: r.work_order_plan.clone(),
         ai_disclosure: r.ai_disclosure.clone(),
+        outside_merge_requests: r.outside_merge_requests.clone(),
+        outside_open_max: r.outside_open_max,
         claim_media: r.claim_media.clone(),
         context_retention_days: r.context_retention_days,
         clone_urls: CloneUrls { https, ssh },
@@ -260,6 +269,14 @@ pub struct UpdateRepo {
     /// Which merge requests need a disclosure of AI involvement:
     /// `optional`, `outside` (outside contributors'), or `everyone`.
     pub ai_disclosure: Option<String>,
+    /// Whose merge requests from people without a role it takes: `open`,
+    /// `triage`, or `members`.
+    pub outside_merge_requests: Option<String>,
+    /// How many merge requests one of them can have open at once, from 1 to
+    /// 100; `null` is no limit.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>, nullable)]
+    pub outside_open_max: Option<Option<i64>>,
     /// Who may show images in brief items: `everyone` (the default),
     /// `people` (bots' briefs with images are refused), or `off`.
     pub claim_media: Option<String>,
@@ -335,6 +352,13 @@ pub async fn update_repo(
     }
     if let Some(v) = &u.ai_disclosure {
         svc.set_ai_disclosure_setting(&subject, &a, v).await?;
+    }
+    if u.outside_merge_requests.is_some() || u.outside_open_max.is_some() {
+        let takes = u.outside_merge_requests.as_deref();
+        let takes = takes.unwrap_or(&a.repo.outside_merge_requests);
+        let most = u.outside_open_max;
+        let most = most.unwrap_or(a.repo.outside_open_max.map(Into::into));
+        svc.set_outside_rules(&subject, &a, takes, most).await?;
     }
     if let Some(v) = &u.visibility {
         svc.set_repo_visibility(&subject, false, &a, visibility(v)?)

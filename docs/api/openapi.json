@@ -3042,6 +3042,233 @@
         ]
       }
     },
+    "/api/v1/orgs/{org}/trusted-contributors": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "The people whose merge requests don't wait in triage in any of an\norganization's repositories (owners), by name.",
+        "operationId": "list_org_trusted",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedContributorPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "user:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/orgs/{org}/trusted-contributors/{name}": {
+      "put": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Lets a person's merge requests skip triage in all of an organization's\nrepositories (owners, not bots).",
+        "operationId": "put_org_trusted",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "user:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Lets a person's next merge requests wait in triage again, unless a\nrepository trusts them itself.",
+        "operationId": "delete_org_trusted",
+        "parameters": [
+          {
+            "name": "org",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "user:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/orgs/{org}/webhooks": {
       "get": {
         "tags": [
@@ -8696,6 +8923,15 @@
             }
           },
           {
+            "name": "attention",
+            "in": "query",
+            "description": "`triage`: those from outside that wait for a member to accept them.\nOnly members get them, and without this parameter, none are listed\nbut your own.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Items per page (1 to the instance's maximum, default 30).",
@@ -8987,6 +9223,112 @@
             }
           },
           "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/accept": {
+      "post": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Accepts a merge request from outside (members, not bots): its reviewers\nare asked, watchers hear of it, and CI starts as it does for any code from\noutside, so its runs can still wait for approval. Repeating it changes\nnothing.",
+        "operationId": "accept_mr",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AcceptMergeRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -18383,6 +18725,257 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/trusted-contributors": {
+      "get": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "The people without a role in the repository whose merge requests don't\nwait in triage (members), by name. Those trusted in the whole\norganization are on its own list.",
+        "operationId": "list_trusted",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Items per page (1 to the instance's maximum, default 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next_cursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedContributorPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/repos/{ns}/{repo}/trusted-contributors/{name}": {
+      "put": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Lets a person's merge requests skip triage in the repository, and the\nlimit of open ones (members, not bots). It gives them no role, and CI\ntreats their code as before.",
+        "operationId": "put_trusted",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "merge requests"
+        ],
+        "summary": "Lets a person's next merge requests wait in triage again.",
+        "operationId": "delete_trusted",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "mrs:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/webhooks": {
       "get": {
         "tags": [
@@ -21311,6 +21904,15 @@
   },
   "components": {
     "schemas": {
+      "AcceptMergeRequest": {
+        "type": "object",
+        "properties": {
+          "trust": {
+            "type": "boolean",
+            "description": "Its author's next ones don't wait either."
+          }
+        }
+      },
       "AccountableBody": {
         "type": "object",
         "description": "The accountable person of a merge request. Their approval never counts\nfor it.",
@@ -26531,7 +27133,7 @@
           },
           "attention": {
             "type": "string",
-            "description": "The attention gate: `iterating` (a bot's merge request, until it's\nmarked ready), `waiting_for_checks` (marked ready; reviewers are\nasked once the required checks pass on the head), or `ready`."
+            "description": "The attention gate: `triage` (from outside, until a member accepts\nit), `iterating` (a bot's merge request, until it's\nmarked ready), `waiting_for_checks` (marked ready; reviewers are\nasked once the required checks pass on the head), or `ready`."
           },
           "author": {
             "type": [
@@ -26554,6 +27156,13 @@
           "change_source": {
             "type": "boolean",
             "description": "The source is one of the repository's change sources: a branch\nunder its change source prefix (such as jj's `push-*` bookmarks)\nthat opened this merge request when pushed and is deleted when it\nmerges or closes."
+          },
+          "close_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a member closed it, if they said so: `policy`, `not_planned`,\n`duplicate`, or `spam`."
           },
           "closed_at": {
             "type": [
@@ -30072,6 +30681,7 @@
           "context_visibility",
           "work_order_plan",
           "ai_disclosure",
+          "outside_merge_requests",
           "claim_media",
           "clone_urls",
           "created_at",
@@ -30144,6 +30754,18 @@
           "origin": {
             "$ref": "#/components/schemas/TextOrigin",
             "description": "Who wrote it."
+          },
+          "outside_merge_requests": {
+            "type": "string",
+            "description": "Whose merge requests from people without a role it takes: `open`\n(everybody's), `triage` (a member accepts them first), or `members`\n(only those of trusted contributors)."
+          },
+          "outside_open_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many merge requests one of them can have open at once; `null` is\nno limit."
           },
           "private_reports": {
             "type": "boolean",
@@ -31942,6 +32564,49 @@
           }
         }
       },
+      "TrustedContributor": {
+        "type": "object",
+        "description": "Somebody without a role whose merge requests don't wait in triage.",
+        "required": [
+          "username",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "trusted_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null if that account is gone."
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "TrustedContributorPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustedContributor"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TrustedRuns": {
         "type": "object",
         "required": [
@@ -32110,6 +32775,13 @@
             ],
             "description": "Fork merge requests: let writers of this repository push to the\nsource branch. Only someone who can push to the source may change it."
           },
+          "close_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `state: \"closed\"`, why (members): `policy`, `not_planned`,\n`duplicate`, or `spam`. Only a member can reopen it then."
+          },
           "description": {
             "type": [
               "string",
@@ -32239,6 +32911,21 @@
               "null"
             ],
             "description": "A new name; the old one keeps redirecting readers."
+          },
+          "outside_merge_requests": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose merge requests from people without a role it takes: `open`,\n`triage`, or `members`."
+          },
+          "outside_open_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many merge requests one of them can have open at once, from 1 to\n100; `null` is no limit."
           },
           "private_reports": {
             "type": [

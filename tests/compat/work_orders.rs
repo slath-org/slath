@@ -507,7 +507,7 @@ fn conf_agent_13_task_tokens_act_only_on_their_order() {
             .api("GET", "/api/v1/repos/alice/open", Some(&task), None);
     assert_eq!(r.status, 404, "{}", r.body);
     let r = w.s.client().api("GET", "/api/v1/repos", Some(&task), None);
-    assert!(!r.body.contains("\"open\""), "{}", r.body);
+    assert!(!r.body.contains("alice/open"), "{}", r.body);
     assert_eq!(
         w.s.client()
             .api("GET", "/api/v1/user", Some(&task), None)

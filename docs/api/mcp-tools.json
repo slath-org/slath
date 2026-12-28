@@ -470,6 +470,10 @@
             "description": "Username.",
             "type": "string"
           },
+          "attention": {
+            "description": "`triage`: those from outside that wait for a member to accept them.\nOnly members get them, and without this parameter, none are listed\nbut your own.",
+            "type": "string"
+          },
           "author": {
             "description": "Username.",
             "type": "string"

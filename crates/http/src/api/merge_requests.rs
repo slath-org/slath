@@ -13,6 +13,7 @@ use slath_service::issues::TimelineItem;
 use slath_service::labels::FilterInput;
 use slath_service::merge_requests::{MrTimelineItem, NewMr};
 use slath_service::mr_changes::{Outcome, Rebind};
+use slath_service::outside::CloseReason;
 use utoipa::{IntoParams, ToSchema};
 
 use super::request::{Json, OptionalJson, Query};
@@ -41,10 +42,14 @@ pub struct MergeRequest {
     /// `open`, `merged`, or `closed`.
     pub state: String,
     pub draft: bool,
-    /// The attention gate: `iterating` (a bot's merge request, until it's
+    /// The attention gate: `triage` (from outside, until a member accepts
+    /// it), `iterating` (a bot's merge request, until it's
     /// marked ready), `waiting_for_checks` (marked ready; reviewers are
     /// asked once the required checks pass on the head), or `ready`.
     pub attention: String,
+    /// Why a member closed it, if they said so: `policy`, `not_planned`,
+    /// `duplicate`, or `spam`.
+    pub close_reason: Option<String>,
     /// `None` for deleted accounts.
     pub author: Option<String>,
     /// `ns/name` of the source repository: this repository or a fork in
@@ -202,6 +207,7 @@ fn mr_json(
         state: m.state,
         draft: m.draft,
         attention: m.attention,
+        close_reason: m.close_reason,
         author: m.author,
         target_branch: m.target_branch,
         head_oid: m.head_oid,
@@ -282,6 +288,10 @@ pub struct MrQuery {
     /// `yes` or `no`: with or without claimed AI involvement (a disclosure
     /// other than "none", or commit trailers in the current revision).
     pub claimed: Option<String>,
+    /// `triage`: those from outside that wait for a member to accept them.
+    /// Only members get them, and without this parameter, none are listed
+    /// but your own.
+    pub attention: Option<String>,
 }
 
 /// `yes`, `no`, or nothing, for the query parameter `field`.
@@ -328,6 +338,14 @@ pub async fn list_mrs(
         yes_no("observed", q.observed.as_deref())?,
         yes_no("claimed", q.claimed.as_deref())?,
     );
+    let triage = match q.attention.as_deref() {
+        None | Some("") => false,
+        Some("triage") => true,
+        Some(_) => {
+            let why = "Use triage, or leave it out.";
+            return Err(slath_service::ServiceError::invalid("attention", "invalid", why).into());
+        }
+    };
     let (_, items, _) = state
         .services
         .mr_list(
@@ -336,7 +354,7 @@ pub async fn list_mrs(
             &repo,
             &filter,
             involvement,
-            false,
+            triage,
             (offset as i64, limit as i64 + 1),
         )
         .await?;
@@ -467,6 +485,9 @@ pub struct UpdateMergeRequest {
     pub description: Option<String>,
     /// `open` or `closed`.
     pub state: Option<String>,
+    /// With `state: "closed"`, why (members): `policy`, `not_planned`,
+    /// `duplicate`, or `spam`. Only a member can reopen it then.
+    pub close_reason: Option<String>,
     pub draft: Option<bool>,
     /// Fork merge requests: let writers of this repository push to the
     /// source branch. Only someone who can push to the source may change it.
@@ -531,10 +552,18 @@ pub async fn update_mr(
                 .into());
             }
         };
-        state
-            .services
-            .set_mr_open(&s, &ns, &repo, number, open)
-            .await?;
+        let services = &state.services;
+        match b.close_reason.as_deref() {
+            Some(why) if !open => {
+                let why = CloseReason::parse(why)?;
+                services
+                    .close_mr_because(&s, &ns, &repo, number, why)
+                    .await?;
+            }
+            _ => {
+                services.set_mr_open(&s, &ns, &repo, number, open).await?;
+            }
+        }
     }
     let (_, m) = state.services.mr(&s, &ns, &repo, number).await?;
     Ok(Json(render(&state, &s, &ns, &repo, m).await?))
