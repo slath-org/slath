@@ -65,7 +65,8 @@ impl Masker {
         self.hides_signed_tokens = true;
     }
 
-    /// A line of the log without the secrets in it.
+    /// A line of the log without the secrets in it. Slath's own tokens are
+    /// always hidden, since a job can get some while it runs.
     #[must_use]
     pub fn mask(&self, line: &str) -> String {
         // All matches count, also those that overlap, so that no end of a
@@ -82,6 +83,7 @@ impl Masker {
         if self.hides_signed_tokens {
             found.extend(signed_tokens(line));
         }
+        found.extend(slath_tokens(line));
         found.sort_unstable();
         let mut hidden: Vec<(usize, usize)> = Vec::new();
         for (start, end) in found {
@@ -117,6 +119,18 @@ fn signed_tokens(line: &str) -> impl Iterator<Item = (usize, usize)> {
         let signature = line[header + 1 + claims..].strip_prefix('.')?;
         let end = header + claims + 2 + length(signature);
         Some((start, end))
+    })
+}
+
+/// Where a line has tokens of a Slath server: `slath_`, three letters for
+/// what it can do, and 49 random letters and digits.
+fn slath_tokens(line: &str) -> impl Iterator<Item = (usize, usize)> {
+    const PREFIX: &str = "slath_";
+    line.match_indices(PREFIX).filter_map(|(start, _)| {
+        let (kind, rest) = line[start + PREFIX.len()..].split_once('_')?;
+        let random = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
+        let end = start + PREFIX.len() + kind.len() + 1 + random;
+        (kind.len() == 3 && random >= 49).then_some((start, end))
     })
 }
 
@@ -218,6 +232,22 @@ mod tests {
                 let expected = format!("{}***{}", &encoded[..first], &encoded[last..]);
                 prop_assert_eq!(m.mask(&encoded), expected);
             }
+        }
+    }
+
+    #[test]
+    fn conf_ci_19_slath_tokens_are_always_hidden() {
+        let token = format!("slath_tsk_{}", "aB3".repeat(17));
+        let m = Masker::default();
+        let line = format!("push to https://x:{token}@example.org, {token}");
+        assert_eq!(m.mask(&line), "push to https://x:***@example.org, ***");
+        for line in [
+            "slath_tsk_ and slath_tsk_abc",
+            "slath_task_token slath_",
+            &token[..40],
+            "slath_ü_ä",
+        ] {
+            assert_eq!(m.mask(line), line);
         }
     }
 
