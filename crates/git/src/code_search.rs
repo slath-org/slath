@@ -833,3 +833,233 @@ fn pieces(text: &[u8], marks: &[(usize, usize)]) -> (Vec<Piece>, (bool, bool)) {
     add(at, to, false);
     (pieces, (from > 0, to < text.len()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LIMITS: Limits = Limits {
+        time: Duration::from_secs(5),
+        bytes: u64::MAX,
+        file_bytes: u64::MAX,
+        lines: 100,
+        lines_per_file: 3,
+        context: 0,
+    };
+
+    fn question(text: &str, is_regex: bool) -> Question {
+        Question {
+            text: text.to_owned(),
+            is_regex,
+            ..Question::default()
+        }
+    }
+
+    /// The numbers and marked texts of the lines that match in `text`, and
+    /// how many more there are.
+    fn found(question: &Question, text: &str, limits: &Limits) -> (Vec<(u64, String)>, usize) {
+        let files = vec![(b"a".to_vec(), text.as_bytes().to_vec())];
+        let pattern = question.compile().unwrap();
+        let chunk = search_chunk(&pattern, limits, files, &AtomicBool::new(false)).unwrap();
+        let Some(file) = chunk.files.into_iter().next() else {
+            return (Vec::new(), 0);
+        };
+        let lines = file.lines.into_iter().map(|line| {
+            let is_match = line.is_match();
+            let marked = |p: Piece| match (p.is_match, is_match) {
+                (true, _) => format!("[{}]", p.text),
+                (false, true) => p.text,
+                (false, false) => format!("({})", p.text),
+            };
+            (line.number, line.pieces.into_iter().map(marked).collect())
+        });
+        (lines.collect(), file.more)
+    }
+
+    fn lines(question: &Question, text: &str) -> Vec<(u64, String)> {
+        found(question, text, &LIMITS).0
+    }
+
+    fn line(number: u64, text: &str) -> (u64, String) {
+        (number, text.to_owned())
+    }
+
+    #[test]
+    fn conf_git_14_words_are_words_and_expressions_are_expressions() {
+        let text = "a.b(c)\naxb\nA.B(C)\r\n";
+        let words = question("a.b(", false);
+        assert_eq!(
+            lines(&words, text),
+            [line(1, "[a.b(]c)"), line(3, "[A.B(]C)")]
+        );
+        let expression = question("^a.b", true);
+        assert_eq!(lines(&expression, text)[1], line(2, "[axb]"));
+        // An upper-case letter makes case matter.
+        assert_eq!(lines(&question("A.B(", false), text), [line(3, "[A.B(]C)")]);
+        let case = |case| Question {
+            case,
+            ..words.clone()
+        };
+        assert_eq!(lines(&case(Case::Sensitive), text).len(), 1);
+        let upper = Question {
+            case: Case::Insensitive,
+            ..question("A.B(", false)
+        };
+        assert_eq!(lines(&upper, text).len(), 2);
+        let whole = Question {
+            whole_words: true,
+            ..question("foo", false)
+        };
+        assert_eq!(
+            lines(&whole, "foobar\na foo, foo\n"),
+            [line(2, "a [foo], [foo]")]
+        );
+    }
+
+    #[test]
+    fn conf_git_14_a_wrong_or_huge_expression_says_so() {
+        let why = question("a(b", true).compile().unwrap_err();
+        assert!(why.contains("unclosed group"), "{why}");
+        let why = question(r"\w{1000}{1000}", true).compile().unwrap_err();
+        assert!(why.contains("size limit"), "{why}");
+        assert!(question("a(b", false).compile().is_ok());
+        assert!(question("a\nb", false).compile().is_err());
+    }
+
+    /// The numbers of the lines that match, by the engine alone and in steps.
+    fn both_ways(expression: &str, text: &[u8]) -> (Vec<u64>, Vec<u64>) {
+        let pattern = question(expression, true).compile().unwrap();
+        let matcher = &pattern.matcher;
+        let mut searcher = SearcherBuilder::new().line_number(true).build();
+        let (mut whole, mut steps) = (Vec::new(), Vec::new());
+        let sink = grep_searcher::sinks::Bytes(|number, _| {
+            whole.push(number);
+            Ok(true)
+        });
+        searcher.search_slice(matcher, text, sink).unwrap();
+        let in_steps = Stoppable {
+            pattern: &pattern,
+            is_over: &AtomicBool::new(false),
+            long_lines: Cell::new(0),
+        };
+        let sink = grep_searcher::sinks::Bytes(|number, _| {
+            steps.push(number);
+            Ok(true)
+        });
+        searcher.search_slice(&in_steps, text, sink).unwrap();
+        (whole, steps)
+    }
+
+    #[test]
+    fn conf_git_14_steps_find_the_same_lines() {
+        // Lines of all lengths, so that steps end near empty ones, too.
+        let mut text = Vec::new();
+        for i in 0..20_000_usize {
+            text.extend(b"ab c".iter().cycle().take(i * 7 % 23));
+            text.push(b'\n');
+        }
+        text.extend([b'x'; STEP]);
+        text.extend(b"\n\nend");
+        for expression in [
+            "^$",
+            "c$",
+            r"^\w+$",
+            r"\bab\b c",
+            "x*",
+            "^x+$",
+            r"end\z",
+            "q",
+        ] {
+            let (whole, steps) = both_ways(expression, &text);
+            assert_eq!(whole, steps, "{expression}");
+            assert_eq!(whole.is_empty(), expression == "q", "{expression}");
+        }
+    }
+
+    #[test]
+    fn conf_git_14_expressions_leave_out_very_long_lines() {
+        let text = format!("one\n{}one\none", "x".repeat(LONG_LINE));
+        let files = || vec![(b"a".to_vec(), text.clone().into_bytes())];
+        for (words, is_regex, matches, left_out) in [
+            ("one", false, vec![1, 2, 3], 0),
+            ("one", true, vec![1, 3], 1),
+            (r"\Aone\z", true, vec![1, 3], 1),
+        ] {
+            let pattern = question(words, is_regex).compile().unwrap();
+            let is_over = AtomicBool::new(false);
+            let mut chunk = search_chunk(&pattern, &LIMITS, files(), &is_over).unwrap();
+            let lines = chunk.files.remove(0).lines;
+            let lines: Vec<_> = lines.iter().map(|line| line.number).collect();
+            assert_eq!((lines, chunk.long_lines), (matches, left_out), "{words}");
+            // Nothing begins once the search is over.
+            is_over.store(true, Ordering::Relaxed);
+            let matcher = Stoppable {
+                pattern: &pattern,
+                is_over: &is_over,
+                long_lines: Cell::new(0),
+            };
+            assert!(matcher.find_candidate_line(b"one").is_err());
+            assert!(matcher.is_match(b"one").is_err());
+        }
+    }
+
+    #[test]
+    fn conf_git_14_lines_near_a_match_and_the_count_of_the_others() {
+        let text = "1\n2\nx\n4\n5\nx\n7\nx\nx\nx\n";
+        let near = Limits {
+            context: 1,
+            ..LIMITS
+        };
+        let (some, more) = found(&question("x", false), text, &near);
+        let expected = [
+            line(2, "(2)"),
+            line(3, "[x]"),
+            line(4, "(4)"),
+            line(5, "(5)"),
+            line(6, "[x]"),
+            line(7, "(7)"),
+            line(8, "[x]"),
+        ];
+        assert_eq!((some.as_slice(), more), (expected.as_slice(), 2));
+    }
+
+    #[test]
+    fn conf_git_14_a_long_line_is_cut_around_its_match() {
+        let long = format!("{}needle{}", "ä".repeat(500), "ö".repeat(500));
+        let at = long.find("needle").unwrap();
+        let (cut, missing) = pieces(long.as_bytes(), &[(at, at + 6)]);
+        assert_eq!(missing, (true, true));
+        assert_eq!((cut[1].text.as_str(), cut[1].is_match), ("needle", true));
+        assert_eq!(cut[0].text, "ä".repeat(LEAD / 2));
+        assert!(cut[2].text.chars().all(|c| c == 'ö'));
+        let (whole, missing) = pieces(b"ab", &[]);
+        assert_eq!((whole.len(), missing), (1, (false, false)));
+        assert_eq!(pieces(b"", &[]), (Vec::new(), (false, false)));
+    }
+
+    #[test]
+    fn conf_git_14_the_column_counts_characters_of_the_whole_line() {
+        let column = |question: &Question, text: &str| {
+            let files = vec![(b"a".to_vec(), text.as_bytes().to_vec())];
+            let pattern = question.compile().unwrap();
+            let chunk = search_chunk(&pattern, &LIMITS, files, &AtomicBool::new(false)).unwrap();
+            chunk.files[0].lines[0].column
+        };
+        assert_eq!(column(&question("x", false), "x"), Some(1));
+        assert_eq!(column(&question("x", false), "\u{e4}\u{f6} x x"), Some(4));
+        let long = format!("{}x", "\u{e4}".repeat(5000));
+        assert_eq!(column(&question("x", false), &long), Some(5001));
+        assert_eq!(column(&question("y*", true), "abc"), Some(1));
+    }
+
+    #[test]
+    fn conf_git_14_only_files_are_searched() {
+        let a = "a".repeat(40);
+        let of = |record: String| wanted(record.as_bytes()).unwrap().map(|f| f.size);
+        assert_eq!(of(format!("100644 blob {a} 12\tb c")), Some(12));
+        assert_eq!(of(format!("100755 blob {a}      7\tb")), Some(7));
+        assert_eq!(of(format!("120000 blob {a} 12\tlink")), None);
+        assert_eq!(of(format!("160000 commit {a} -\tmodule")), None);
+        assert!(wanted(b"nonsense").is_err());
+    }
+}
