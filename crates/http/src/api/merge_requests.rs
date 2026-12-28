@@ -16,7 +16,8 @@ use slath_service::mr_changes::{Outcome, Rebind};
 use slath_service::outside::CloseReason;
 use utoipa::{IntoParams, ToSchema};
 
-use super::request::{Json, OptionalJson, Query};
+use super::issues::SORTS;
+use super::request::{Json, OptionalJson, Query, one_of};
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
@@ -319,8 +320,9 @@ pub async fn list_mrs(
 ) -> Result<Response, AppError> {
     let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
     let filter = FilterInput {
-        state: Some(q.state.unwrap_or_else(|| "open".to_owned())),
-        sort_updated: q.sort.as_deref() == Some("updated"),
+        state: one_of("state", q.state, &["open", "merged", "closed", "all"])?
+            .or_else(|| Some("open".to_owned())),
+        sort_updated: one_of("sort", q.sort, SORTS)?.as_deref() == Some("updated"),
         labels: q
             .labels
             .as_deref()

@@ -893,3 +893,34 @@ fn conf_api_01_rate_limits_are_reported_and_enforced() {
     assert!(r.header("retry-after").is_some());
     assert_eq!(r.json()["code"], "rate_limited");
 }
+
+/// A misspelled state or order is an error, not the list of open entries.
+#[test]
+fn lists_refuse_unknown_states_and_orders() {
+    let mut e = setup();
+    let alice = e.alice.clone();
+    let lists = [
+        ("issues", &["open", "closed", "all", ""][..]),
+        (
+            "merge-requests",
+            &["open", "merged", "closed", "all", ""][..],
+        ),
+    ];
+    for (list, states) in lists {
+        let path = format!("/api/v1/repos/alice/demo/{list}");
+        let template = format!("/api/v1/repos/{{ns}}/{{repo}}/{list}");
+        let mut get = |query: String| {
+            let path = format!("{path}?{query}");
+            e.call("GET", &template, &path, Some(&alice), None)
+        };
+        for state in states {
+            let r = get(format!("state={state}&sort=updated"));
+            assert_eq!(r.status, 200, "{list} {state}: {}", r.body);
+        }
+        for (query, field) in [("state=opened", "state"), ("sort=newest", "sort")] {
+            let r = get(query.to_owned());
+            assert_eq!(r.status, 422, "{list} {query}: {}", r.body);
+            assert_eq!(r.json()["errors"][0]["field"], field, "{}", r.body);
+        }
+    }
+}

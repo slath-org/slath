@@ -16,3 +16,8 @@ text = "Turning on merge when ready through the API now needs expected_head_oid,
 id = "agent-configuration-is-sensitive"
 severity = "recommended"
 text = "Files that can make an agent or editor run something, such as .claude/, .mcp.json, .vscode/, .devcontainer/, and skills, are sensitive paths now. Pushes of bots that change them are rejected, and on protected branches a merge request that changes them needs a maintainer's approval. If a bot of yours maintains such files, have a person push its changes."
+
+[[action]]
+id = "api-lists-refuse-unknown-filters"
+severity = "recommended"
+text = "The API's lists of issues and merge requests answer 422 to a state or sort they don't know, such as state=opened. Until now they answered with the open entries, newest first. Correct scripts that relied on it."

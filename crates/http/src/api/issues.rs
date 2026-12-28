@@ -12,7 +12,7 @@ use slath_service::issues::TimelineItem;
 use slath_service::labels::FilterInput;
 use utoipa::{IntoParams, ToSchema};
 
-use super::request::{Json, Query};
+use super::request::{Json, Query, one_of};
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
@@ -126,6 +126,9 @@ pub struct IssuePage {
     pub next_cursor: Option<String>,
 }
 
+/// How lists of issues and merge requests can be sorted.
+pub(super) const SORTS: &[&str] = &["created", "updated"];
+
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct IssueQuery {
@@ -147,7 +150,7 @@ pub struct IssueQuery {
 
 /// A repository's issues, newest first.
 #[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/issues", tag = "issues", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), IssueQuery, PageParams),
-    responses((status = 200, body = IssuePage), (status = 404, body = super::Problem)))]
+    responses((status = 200, body = IssuePage), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn list_issues(
     State(state): State<AppState>,
     ApiSubject(s): ApiSubject,
@@ -158,8 +161,8 @@ pub async fn list_issues(
 ) -> Result<Response, AppError> {
     let (offset, limit) = (p.offset(&state)?, p.limit(state.config.limits.api_page_max));
     let filter = FilterInput {
-        state: q.state,
-        sort_updated: q.sort.as_deref() == Some("updated"),
+        state: one_of("state", q.state, &["open", "closed", "all"])?,
+        sort_updated: one_of("sort", q.sort, SORTS)?.as_deref() == Some("updated"),
         labels: q
             .labels
             .as_deref()

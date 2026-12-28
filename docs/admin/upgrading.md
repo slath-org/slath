@@ -210,6 +210,10 @@ same way, but you have to rename those yourself.
   protected branches a merge request that changes them needs a
   maintainer's approval. If a bot of yours maintains such files, have a
   person push its changes.
+- **API lists refuse unknown filters.** `GET …/issues` and `GET
+  …/merge-requests` answer `422` to a `state` or `sort` they don't know,
+  such as `state=opened`. Until now they answered with the list of open
+  entries, newest first. Correct scripts that relied on it.
 
 ### 0.4.1
 

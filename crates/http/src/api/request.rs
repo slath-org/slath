@@ -52,6 +52,22 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for OptionalJson<T> {
     }
 }
 
+/// The parameter `field`, which is one of `values` or left out. Another value
+/// is an error: the answer would look like the list that was asked for.
+pub fn one_of(
+    field: &str,
+    given: Option<String>,
+    values: &[&str],
+) -> Result<Option<String>, AppError> {
+    match given.filter(|v| !v.is_empty()) {
+        Some(v) if !values.contains(&v.as_str()) => {
+            let why = format!("Use one of these: {}.", values.join(", "));
+            Err(slath_service::ServiceError::invalid(field, "invalid", why).into())
+        }
+        v => Ok(v),
+    }
+}
+
 /// The parameters after the `?`.
 pub struct Query<T>(pub T);
 
