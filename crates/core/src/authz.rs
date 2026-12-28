@@ -86,6 +86,10 @@ pub enum Scope {
     /// reads the orders assigned to it and exchanges them for task tokens.
     #[serde(rename = "work_orders:claim")]
     WorkOrdersClaim,
+    /// Private reports of security problems. No other scope covers them, so
+    /// that a token made for something else doesn't read them by the way.
+    #[serde(rename = "reports:write")]
+    ReportsWrite,
 }
 
 /// Error for an unknown scope string.
@@ -104,6 +108,7 @@ impl Scope {
         Self::UserWrite,
         Self::Admin,
         Self::WorkOrdersClaim,
+        Self::ReportsWrite,
     ];
 
     #[must_use]
@@ -118,6 +123,7 @@ impl Scope {
             Self::UserWrite => "user:write",
             Self::Admin => "admin",
             Self::WorkOrdersClaim => "work_orders:claim",
+            Self::ReportsWrite => "reports:write",
         }
     }
 
@@ -134,6 +140,7 @@ impl Scope {
             Self::UserWrite => "Change your profile and SSH keys",
             Self::Admin => "Site administration (site administrators only)",
             Self::WorkOrdersClaim => "Claim work orders assigned to this bot (bots only)",
+            Self::ReportsWrite => "File, read, and answer private security reports",
         }
     }
 
@@ -334,6 +341,15 @@ pub enum Action {
     CommentEditOwn,
     IssueTriage,
     CommentModerate,
+    /// File a private report of a security problem.
+    ReportCreate,
+    /// Read private reports. Which ones is up to the service: one's own,
+    /// those one was added to, or all with `ReportManage`.
+    ReportRead,
+    /// Comment on a report one can read, and close one's own.
+    ReportComment,
+    /// See every report, add people to one, close, and publish it.
+    ReportManage,
     /// Removing an attachment one uploaded.
     AttachmentRemoveOwn,
     /// Removing anyone's attachment.
@@ -406,6 +422,10 @@ impl Action {
         Self::CommentEditOwn,
         Self::IssueTriage,
         Self::CommentModerate,
+        Self::ReportCreate,
+        Self::ReportRead,
+        Self::ReportComment,
+        Self::ReportManage,
         Self::AttachmentRemoveOwn,
         Self::AttachmentRemove,
         Self::MrCreate,
@@ -463,6 +483,10 @@ impl Action {
             Self::CommentEditOwn => "comment.edit_own",
             Self::IssueTriage => "issue.triage",
             Self::CommentModerate => "comment.moderate",
+            Self::ReportCreate => "report.create",
+            Self::ReportRead => "report.read",
+            Self::ReportComment => "report.comment",
+            Self::ReportManage => "report.manage",
             Self::AttachmentRemoveOwn => "attachment.remove_own",
             Self::AttachmentRemove => "attachment.remove",
             Self::MrCreate => "mr.create",
@@ -607,6 +631,9 @@ impl Action {
             | A::CommentCreate
             | A::IssueEditOwn
             | A::CommentEditOwn
+            | A::ReportCreate
+            | A::ReportRead
+            | A::ReportComment
             | A::AttachmentRemoveOwn
             | A::MrCreateFork
             | A::MrComment
@@ -640,6 +667,7 @@ impl Action {
             A::TagMoveOrDelete
             | A::ReleaseWithdraw
             | A::CommentModerate
+            | A::ReportManage
             | A::LabelsManage
             | A::MilestonesManage => Needs::Role(Role::Maintain),
             A::AttachmentRemove
@@ -685,6 +713,9 @@ impl Action {
             | A::MrUpdateBranch
             | A::MrApplySuggestion => Scope::MrsWrite,
             A::StatusWrite => Scope::StatusesWrite,
+            A::ReportCreate | A::ReportRead | A::ReportComment | A::ReportManage => {
+                Scope::ReportsWrite
+            }
             A::WorkOrderClaim => Scope::WorkOrdersClaim,
             _ => Scope::RepoWrite,
         }
@@ -693,7 +724,7 @@ impl Action {
     /// True for actions that change something (denied on archived repositories).
     #[must_use]
     pub const fn is_write(self) -> bool {
-        !matches!(self, Self::RepoRead | Self::RepoFork)
+        !matches!(self, Self::RepoRead | Self::RepoFork | Self::ReportRead)
     }
 }
 

@@ -32,6 +32,12 @@ TABLE = {
     "comment.edit_own": (N, Y, Y, Y, Y),
     "issue.triage": (N, N, Y, Y, Y),
     "comment.moderate": (N, N, N, Y, Y),
+    # Private reports: one's own and those one was added to (the service's
+    # check), and all of them for maintainers.
+    "report.create": (N, Y, Y, Y, Y),
+    "report.read": (N, Y, Y, Y, Y),
+    "report.comment": (N, Y, Y, Y, Y),
+    "report.manage": (N, N, N, Y, Y),
     # Removing an attachment: its uploader (which one is the service's
     # check), or an admin for anyone's.
     "attachment.remove_own": (N, Y, Y, Y, Y),
@@ -99,8 +105,12 @@ SCOPE["status.write"] = "statuses:write"
 # The push asks for the merge request, so the push scope covers it.
 SCOPE["mr.create_by_push"] = "repo:write"
 SCOPE["work_order.claim"] = "work_orders:claim"
+# No other scope covers private reports.
+for a in TABLE:
+    if a.startswith("report."):
+        SCOPE[a] = "reports:write"
 SCOPES = ["repo:read", "repo:write", "issues:write", "mrs:write", "statuses:write", "user:read", "user:write", "admin",
-          "work_orders:claim"]
+          "work_orders:claim", "reports:write"]
 # A work order's task token: the bot's own role, but only these actions,
 # and only in the order's repository.
 TASK_ACTIONS = {"repo.read", "repo.push", "mr.create", "mr.create_by_push", "mr.edit_own", "mr.comment",
@@ -108,7 +118,7 @@ TASK_ACTIONS = {"repo.read", "repo.push", "mr.create", "mr.create_by_push", "mr.
 IMPLIES = {("repo:write", "repo:read"), ("user:write", "user:read")}
 
 # Actions still allowed on archived repositories.
-READS = {"repo.read", "repo.fork"}
+READS = {"repo.read", "repo.fork", "report.read"}
 ROLES = ["read", "write", "maintain", "admin"]
 
 
