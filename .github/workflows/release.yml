@@ -112,6 +112,24 @@ jobs:
           docker rm "$id"
           cp digest "out/image-$ARCH.digest"
           (cd out && sha256sum "slath-${TAG#v}-$ARCH-linux" > "slath-$ARCH.sha256")
+      - name: Measure the image
+        env:
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          # What a pull downloads: the image's configuration and layers. The
+          # digest may name a list with the image and its provenance.
+          image=$(docker buildx imagetools inspect --raw "$IMAGE@$(cat digest)")
+          of=$(jq -r --arg arch "${PLATFORM#linux/}" \
+            '.manifests // [] | .[] | select(.platform.architecture == $arch).digest' <<<"$image")
+          if [ -n "$of" ]; then image=$(docker buildx imagetools inspect --raw "$IMAGE@$of"); fi
+          download=$(jq -e '[.config.size, .layers[].size] | add' <<<"$image")
+          # All files of a container made from it.
+          id=$(docker create "$IMAGE@$(cat digest)")
+          unpacked=$(docker export "$id" | wc -c)
+          docker rm "$id"
+          jq -n --argjson d "$download" --argjson u "$unpacked" '{download: $d, unpacked: $u}' \
+            | tee "out/image-$ARCH.size.json"
       - name: Build slath-runner as one program without other files
         env:
           ARCH: ${{ matrix.arch }}
@@ -475,7 +493,10 @@ jobs:
           v="${TAG#v}"
           args=()
           for f in artifacts/{build,runner}-*/slath-*-linux; do args+=(--artifact "$f"); done
-          for a in x86_64 aarch64; do args+=(--image "$IMAGE@$(cat artifacts/build-$a/image-$a.digest) ($a)"); done
+          for a in x86_64 aarch64; do
+            args+=(--image "$IMAGE@$(cat artifacts/build-$a/image-$a.digest) ($a)")
+            args+=(--image-size "$a=artifacts/build-$a/image-$a.size.json")
+          done
           for j in tests scripts e2e-1 e2e-2 e2e-3 compose setup upgrade-matrix; do
             args+=(--junit "$j=artifacts/junit-$j/junit.xml")
           done

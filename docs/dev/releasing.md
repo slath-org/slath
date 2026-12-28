@@ -33,8 +33,11 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
    sources chosen by `scripts/upgrade_sources.py`).
 4. **Gate:** fails unless every job above succeeded; a skipped or
    cancelled job counts as a failure. It writes `report.md`
-   (`scripts/release_report.py`): every artifact with its SHA-256, the
-   image digests, and each job's test totals.
+   and `report.json` (`scripts/release_report.py`): every artifact with
+   its SHA-256 and size, the image digests, the image's size for each
+   architecture (as downloaded and unpacked), and each job's test totals.
+   No size fails the gate: compare them with the last release's report,
+   and look into growth you don't expect.
 5. **Sign and publish:** Sigstore signatures with build provenance for the
    binaries, `SHA256SUMS`, the Compose bundle, and the image index, made
    with the workflow's own GitHub identity. They're verified online and

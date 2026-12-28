@@ -62,6 +62,14 @@ class ReleaseWorkflow(unittest.TestCase):
         # Published files are checked against the build job's hashes.
         self.assertRegex(publish, r"sha256sum -c \.\./artifacts/build-x86_64/slath-x86_64\.sha256")
 
+    def test_conf_ops_09_the_report_has_the_size_of_every_image(self):
+        jobs = load()
+        self.assertIn("image-$ARCH.size.json", scripts(jobs["build"]))
+        gate = scripts(jobs["gate"])
+        self.assertIn('--image-size "$a=artifacts/build-$a/image-$a.size.json"', gate)
+        for arch in (m["arch"] for m in jobs["build"]["strategy"]["matrix"]["include"]):
+            self.assertRegex(gate, rf"for a in [^;]*\b{arch}\b")
+
     def test_conf_ops_09_a_release_has_the_runner_that_was_tested(self):
         jobs = load()
         self.assertIn("--target runner", scripts(jobs["build"]))

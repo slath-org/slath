@@ -3,15 +3,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes the qualification report of a release build.
 
-The report names the version, the commit, every artifact with its SHA-256,
-the image digests, and the totals of each qualification job's JUnit file.
+The report names the version, the commit, every artifact with its SHA-256
+and size, the image digests, the size of the image for each architecture
+(as downloaded and unpacked), and the totals of each qualification job's
+JUnit file. The sizes have no limit: they show growth from release to release.
 With --cases, it also runs the conformance report and its gate for the
 release's milestone (0.N -> MN). Exits 1 if any test failed, a JUnit file
-is missing, or the gate isn't met.
+or an image's size is missing, or the gate isn't met.
 
 Usage:
   release_report.py --version X.Y.Z --commit SHA --out DIR
                     --artifact FILE... --image NAME@sha256:...
+                    --image-size ARCH=FILE...
                     --junit JOB=FILE... [--cases FILE]
 """
 from __future__ import annotations
@@ -51,6 +54,20 @@ def junit_totals(path: Path) -> dict:
     return totals
 
 
+def image_size(path: Path) -> dict | None:
+    """The sizes the build job measured, in bytes; None if they aren't there."""
+    try:
+        sizes = json.loads(path.read_text(encoding="utf-8"))
+        return {k: int(sizes[k]) for k in ("download", "unpacked")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def readable(size: int) -> str:
+    """A size to compare at a glance, with its exact bytes."""
+    return f"{size / (1 << 20):.1f} MiB ({size:,} bytes)"
+
+
 def milestone(version: str) -> str | None:
     m = re.fullmatch(r"0\.(\d+)\.\d+(?:-.*)?", version)
     return f"M{m.group(1)}" if m else None
@@ -65,6 +82,14 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
             problems.append(f"artifact {a} is missing")
             continue
         artifacts.append({"name": p.name, "sha256": sha256(p), "bytes": p.stat().st_size})
+    image_sizes = {}
+    for spec in args.image_size:
+        arch, _, file = spec.partition("=")
+        size = image_size(Path(file))
+        if size is None:
+            problems.append(f"image for {arch}: no sizes in {file}")
+            continue
+        image_sizes[arch] = size
     jobs = {}
     for spec in args.junit:
         job, _, file = spec.partition("=")
@@ -83,6 +108,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         "commit": args.commit,
         "artifacts": artifacts,
         "images": args.image,
+        "image_sizes": image_sizes,
         "jobs": jobs,
     }
     if args.cases:
@@ -106,9 +132,13 @@ def markdown(report: dict) -> str:
     lines = [f"# Slath {report['version']}: qualification report", "",
              f"- Commit: `{report['commit']}`",
              f"- Result: **{'qualified' if report['ok'] else 'NOT qualified'}**", "",
-             "## Artifacts", "", "| File | SHA-256 | Bytes |", "|---|---|---|"]
-    lines += [f"| `{a['name']}` | `{a['sha256']}` | {a['bytes']} |" for a in report["artifacts"]]
+             "## Artifacts", "", "| File | SHA-256 | Size |", "|---|---|---|"]
+    lines += [f"| `{a['name']}` | `{a['sha256']}` | {readable(a['bytes'])} |" for a in report["artifacts"]]
     lines += ["", "## Images", ""] + [f"- `{i}`" for i in report["images"]]
+    if report["image_sizes"]:
+        lines += ["", "| Architecture | Download | Unpacked |", "|---|---|---|"]
+        lines += [f"| {a} | {readable(s['download'])} | {readable(s['unpacked'])} |"
+                  for a, s in report["image_sizes"].items()]
     lines += ["", "## Qualification jobs", "", "| Job | Passed | Failed | Skipped or N/A |", "|---|---|---|---|"]
     lines += [f"| {j} | {t['passed']} | {t['failed']} | {t['skipped']} |" for j, t in report["jobs"].items()]
     if "conformance" in report:
@@ -129,6 +159,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--artifact", action="append", default=[])
     ap.add_argument("--image", action="append", default=[])
+    ap.add_argument("--image-size", action="append", default=[])
     ap.add_argument("--junit", action="append", default=[])
     ap.add_argument("--cases")
     args = ap.parse_args(argv)
