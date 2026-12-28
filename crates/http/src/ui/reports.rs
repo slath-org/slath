@@ -4,29 +4,31 @@
 //! a report exists to somebody who doesn't see it.
 
 use askama::Template;
-use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Form, Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
-use slath_core::authz::Subject;
+use axum::{Json, Router};
+use serde::Deserialize;
+use slath_core::authz::{Subject, Visibility};
 use slath_core::ids::ReportId;
 use slath_db::reports::{Comment, Event};
 use slath_markup::refs::RefContext;
-use slath_service::FieldError;
-use slath_service::reports::{Reason, Seen};
+use slath_service::reports::{Reason, Seen, report_file_path};
 use slath_service::repos::RepoAccess;
+use slath_service::{FieldError, ServiceError};
 use uuid::Uuid;
 
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{MarkupHtml, PageCtx, Time, render};
 use crate::AppState;
-use crate::attachments::{NOT_CACHED, Stored};
+use crate::attachments::{NOT_CACHED, Stored, receive_file};
 use crate::auth::{MaybeSession, RequireSession};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
 type OneReport = Path<(String, String, String)>;
+type OneOfReport = Path<(String, String, String, String)>;
 
 fn parsed(id: &str) -> Result<ReportId, AppError> {
     id.parse().map_err(|_| AppError::not_found())
@@ -58,6 +60,47 @@ fn state_icon(state: &str) -> &'static str {
         "published" => "eye",
         _ => "circle-check",
     }
+}
+
+#[derive(Template)]
+#[template(path = "repo/report_form.html")]
+struct FormPage {
+    header: RepoHeader,
+    ctx: PageCtx,
+    heading: &'static str,
+    levels: Vec<(String, &'static str)>,
+    is_new: bool,
+    /// `None`: it's a comment, which has none.
+    title: Option<String>,
+    body: String,
+    action: String,
+    back: String,
+    /// Where files go; empty as long as there's no report.
+    upload: String,
+    errors: Vec<FieldError>,
+}
+
+impl FormPage {
+    fn error(&self, field: &str) -> Option<&str> {
+        error_for(&self.errors, field)
+    }
+
+    fn respond(self) -> Response {
+        let is_wrong = !self.errors.is_empty();
+        let mut res = render(&self);
+        if is_wrong {
+            *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+        }
+        res
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct TextForm {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
 }
 
 struct CommentView {
@@ -286,9 +329,356 @@ async fn show(
     report_page(page, (&ns, &repo), parsed(&id)?, Entered::default()).await
 }
 
+async fn edit_page(
+    (state, ctx, s): (&AppState, PageCtx, &Subject),
+    of: (&str, &str),
+    id: ReportId,
+    entered: Option<(TextForm, Vec<FieldError>)>,
+) -> Result<Response, AppError> {
+    let (a, seen) = state.services.report(s, of, id).await?;
+    if !seen.can_edit {
+        return Err(AppError::forbidden());
+    }
+    let (texts, errors) = entered.unwrap_or_else(|| {
+        let texts = TextForm {
+            title: seen.report.title,
+            body: seen.report.body,
+        };
+        (texts, Vec::new())
+    });
+    let base = report_path(&a, id);
+    let page = FormPage {
+        header: RepoHeader::load(state, &a, s, "issues").await,
+        ctx,
+        heading: "Edit report",
+        levels: vec![(list_path(&a), "Private reports"), (base.clone(), "Report")],
+        is_new: false,
+        title: Some(texts.title),
+        body: texts.body,
+        action: format!("{base}/edit"),
+        upload: format!("{base}/files"),
+        back: base,
+        errors,
+    };
+    Ok(page.respond())
+}
+
+/// `GET …/reports/{id}/edit`.
+async fn edit_form(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+) -> Result<Response, AppError> {
+    edit_page((&state, ctx, &s.subject), (&ns, &repo), parsed(&id)?, None).await
+}
+
+fn to_report(ns: &str, repo: &str, id: ReportId) -> Response {
+    Redirect::to(&format!("/{ns}/{repo}/reports/{id}")).into_response()
+}
+
+/// `POST …/reports/{id}/edit`.
+async fn save(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+    Form(form): Form<TextForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
+    let text = (Some(form.title.as_str()), Some(form.body.as_str()));
+    match state.services.edit_report(&s.subject, of, id, text).await {
+        Ok(()) => Ok(to_report(&ns, &repo, id)),
+        Err(ServiceError::Invalid(errors)) => {
+            let entered = Some((form, errors));
+            edit_page((&state, ctx, &s.subject), of, id, entered).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// `POST …/reports/{id}/comments`.
+async fn comment(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+    Form(form): Form<TextForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
+    let services = &state.services;
+    match services
+        .comment_on_report(&s.subject, of, id, &form.body)
+        .await
+    {
+        Ok(comment) => {
+            let path = format!("/{ns}/{repo}/reports/{id}#comment-{comment}");
+            Ok(Redirect::to(&path).into_response())
+        }
+        Err(ServiceError::Invalid(errors)) => {
+            let entered = Entered {
+                comment: form.body,
+                errors,
+                ..Entered::default()
+            };
+            report_page((&state, ctx, &s.subject), of, id, entered).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn comment_page(
+    (state, ctx, s): (&AppState, PageCtx, &Subject),
+    of: (&str, &str),
+    (id, comment): (ReportId, Uuid),
+    entered: Option<(String, Vec<FieldError>)>,
+) -> Result<Response, AppError> {
+    let (a, seen) = state.services.report(s, of, id).await?;
+    let whole = state.services.whole_report(&seen).await?;
+    let found = whole.comments.into_iter().find(|c| c.id == comment);
+    let found = found.filter(|c| c.deleted_at.is_none());
+    let found = found.ok_or_else(AppError::not_found)?;
+    if !seen.can_comment || !is_own(s, found.author_id) {
+        return Err(AppError::forbidden());
+    }
+    let (body, errors) = entered.unwrap_or((found.body, Vec::new()));
+    let base = report_path(&a, id);
+    let page = FormPage {
+        header: RepoHeader::load(state, &a, s, "issues").await,
+        ctx,
+        heading: "Edit comment",
+        levels: vec![(list_path(&a), "Private reports"), (base.clone(), "Report")],
+        is_new: false,
+        title: None,
+        body,
+        action: format!("{base}/comments/{comment}/edit"),
+        upload: format!("{base}/files"),
+        back: format!("{base}#comment-{comment}"),
+        errors,
+    };
+    Ok(page.respond())
+}
+
 fn both(id: &str, other: &str) -> Result<(ReportId, Uuid), AppError> {
     let other = other.parse().map_err(|_| AppError::not_found())?;
     Ok((parsed(id)?, other))
+}
+
+/// `GET …/reports/{id}/comments/{comment}/edit`.
+async fn comment_form(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id, comment)): OneOfReport,
+) -> Result<Response, AppError> {
+    let page = (&state, ctx, &s.subject);
+    comment_page(page, (&ns, &repo), both(&id, &comment)?, None).await
+}
+
+/// `POST …/reports/{id}/comments/{comment}/edit`.
+async fn save_comment(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id, comment)): OneOfReport,
+    Form(form): Form<TextForm>,
+) -> Result<Response, AppError> {
+    let (of, which) = ((ns.as_str(), repo.as_str()), both(&id, &comment)?);
+    let services = &state.services;
+    let changed = services.change_report_comment(&s.subject, of, which, Some(&form.body));
+    match changed.await {
+        Ok(()) => Ok(to_report(&ns, &repo, which.0)),
+        Err(ServiceError::Invalid(errors)) => {
+            let entered = Some((form.body, errors));
+            comment_page((&state, ctx, &s.subject), of, which, entered).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// `POST …/reports/{id}/comments/{comment}/delete`.
+async fn delete_comment(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id, comment)): OneOfReport,
+) -> Result<Response, AppError> {
+    let which = both(&id, &comment)?;
+    let services = &state.services;
+    let deleted = services.change_report_comment(&s.subject, (&ns, &repo), which, None);
+    deleted.await?;
+    Ok(to_report(&ns, &repo, which.0))
+}
+
+#[derive(Deserialize)]
+struct StateForm {
+    /// Empty: open it again.
+    #[serde(default)]
+    reason: String,
+}
+
+/// `POST …/reports/{id}/state`.
+async fn set_state(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+    Form(form): Form<StateForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
+    state.services.report(&s.subject, of, id).await?;
+    let reason = match form.reason.as_str() {
+        "" => None,
+        reason => {
+            let known = Reason::parse(reason);
+            Some(known.ok_or_else(|| AppError::bad_request("There's no such reason."))?)
+        }
+    };
+    let services = &state.services;
+    services.close_report(&s.subject, of, id, reason).await?;
+    Ok(to_report(&ns, &repo, id))
+}
+
+#[derive(Deserialize)]
+struct PersonForm {
+    #[serde(default)]
+    name: String,
+}
+
+/// `POST …/reports/{id}/people`.
+async fn add_person(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+    Form(form): Form<PersonForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
+    let services = &state.services;
+    match services.add_to_report(&s.subject, of, id, &form.name).await {
+        Ok(()) => Ok(to_report(&ns, &repo, id)),
+        Err(ServiceError::Invalid(errors)) => {
+            let entered = Entered {
+                name: form.name,
+                errors,
+                ..Entered::default()
+            };
+            report_page((&state, ctx, &s.subject), of, id, entered).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// `POST …/reports/{id}/people/remove`.
+async fn remove_person(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+    Form(form): Form<PersonForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
+    state.services.report(&s.subject, of, id).await?;
+    let removed = state
+        .services
+        .remove_from_report(&s.subject, of, id, &form.name);
+    match removed.await {
+        // Somebody else may have been faster.
+        Ok(()) | Err(ServiceError::NotFound) => Ok(to_report(&ns, &repo, id)),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[derive(Template)]
+#[template(path = "repo/report_publish.html")]
+struct PublishPage {
+    header: RepoHeader,
+    ctx: PageCtx,
+    list: String,
+    base: String,
+    title: String,
+    /// Who can see the issue then.
+    audience: &'static str,
+    reporter: Option<String>,
+    comments: usize,
+    authors: String,
+    files: Vec<String>,
+    has_people: bool,
+}
+
+/// `GET …/reports/{id}/publish`: what will be public.
+async fn publish_form(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+) -> Result<Response, AppError> {
+    let id = parsed(&id)?;
+    let services = &state.services;
+    let (a, seen) = services.report(&s.subject, (&ns, &repo), id).await?;
+    if !seen.can_manage {
+        return Err(AppError::forbidden());
+    }
+    let whole = services.whole_report(&seen).await?;
+    let comments = whole.comments.iter().filter(|c| c.deleted_at.is_none());
+    let comments: Vec<&Comment> = comments.collect();
+    let mut authors: Vec<&str> = comments
+        .iter()
+        .filter_map(|c| c.author.as_deref())
+        .collect();
+    authors.sort_unstable();
+    authors.dedup();
+    Ok(render(&PublishPage {
+        header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        ctx,
+        list: list_path(&a),
+        base: report_path(&a, id),
+        title: seen.report.title,
+        audience: match a.repo.visibility {
+            Visibility::Public => "everybody",
+            Visibility::Internal => "everybody with an account here",
+            Visibility::Private => "everybody who can read this repository",
+        },
+        reporter: seen.report.reporter,
+        comments: comments.len(),
+        authors: authors.join(", "),
+        files: whole.files.into_iter().map(|f| f.filename).collect(),
+        has_people: !whole.people.is_empty(),
+    }))
+}
+
+/// `POST …/reports/{id}/publish`.
+async fn publish(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, id)): OneReport,
+) -> Result<Redirect, AppError> {
+    let published = state
+        .services
+        .publish_report(&s.subject, (&ns, &repo), parsed(&id)?);
+    let issue = published.await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/issues/{issue}")))
+}
+
+/// `POST …/reports/{id}/files`, for the editor.
+async fn upload(
+    State(state): State<AppState>,
+    session: MaybeSession,
+    Path((ns, repo, id)): OneReport,
+    req: Request,
+) -> Result<Response, AppError> {
+    let s = session.subject();
+    if matches!(s, Subject::Anonymous) {
+        return Err(AppError::unauthenticated());
+    }
+    let (services, of, id) = (&state.services, (ns.as_str(), repo.as_str()), parsed(&id)?);
+    // The body is looked at only after the subject was authorized.
+    services.report_upload_access(&s, of, id).await?;
+    let (name, staged) = receive_file(&state, req).await?;
+    let added = services
+        .add_report_file(&s, of, id, (&name, staged))
+        .await?;
+    let (file, warnings) = added;
+    let url = report_file_path((&ns, &repo), id, &file);
+    let json = Stored::from(&file).json(url, &warnings);
+    Ok((StatusCode::CREATED, Json(json)).into_response())
 }
 
 /// `GET …/reports/{id}/files/{file}/{name}`.
@@ -305,10 +695,44 @@ async fn download(
 }
 
 pub fn router() -> Router<AppState> {
-    use axum::routing::get;
+    use axum::routing::{get, post};
     let is = Access::Resource;
     Router::new()
         .route_as("/{ns}/{repo}/reports/{id}", is, get(show))
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/edit",
+            is,
+            get(edit_form).post(save),
+        )
+        .route_as("/{ns}/{repo}/reports/{id}/comments", is, post(comment))
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/comments/{comment}/edit",
+            is,
+            get(comment_form).post(save_comment),
+        )
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/comments/{comment}/delete",
+            is,
+            post(delete_comment),
+        )
+        .route_as("/{ns}/{repo}/reports/{id}/state", is, post(set_state))
+        .route_as("/{ns}/{repo}/reports/{id}/people", is, post(add_person))
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/people/remove",
+            is,
+            post(remove_person),
+        )
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/publish",
+            is,
+            get(publish_form).post(publish),
+        )
+        .route_as(
+            "/{ns}/{repo}/reports/{id}/files",
+            is,
+            // The blob writer counts what arrives.
+            post(upload).layer(DefaultBodyLimit::disable()),
+        )
         .route_as(
             "/{ns}/{repo}/reports/{id}/files/{file}/{name}",
             is,

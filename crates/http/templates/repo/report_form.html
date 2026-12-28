@@ -1,0 +1,36 @@
+{#- A new report, a report's texts, or a comment on one. -#}
+{% extends "repo/layout.html" %}
+{% block title %}{{ heading }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% for (href, label) in levels %}{% call m::path_level(ctx, href, label) %}{% endcall %}{% endfor %}{% endcall %}
+<div class="page page-form-wide">
+<header class="page-head">
+  <div class="page-head-row"><h1>{{ heading }}</h1></div>
+</header>
+{%- if is_new %}
+{%- call msg::notice() %}<p class="notice-line">{% call m::icon(ctx, "lock") %}{% endcall %}<span>Only you and the maintainers of {{ header.namespace }}/{{ header.name }} will see this, and people they add. They can publish it later, once the problem is solved.</span></p>{% endcall %}
+{%- endif %}
+<form method="post" action="{{ action }}" class="form-layout-wide" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- if let Some(t) = title %}
+  {%- let title_error = self.error("title").unwrap_or_default() %}
+  {%- call f::field("title", "Title", "", title_error) %}
+  <input id="title" name="title" type="text" value="{{ t }}" maxlength="256" required{% call f::described("title", "", title_error) %}{% endcall %}>
+  {%- endcall %}
+  {%- endif %}
+  {%- let body_label %}{% if title.is_some() %}Description{% else %}Comment{% endif %}{% endlet %}
+  {%- let body_hint %}{% if is_new %}What's wrong, how to see it, and what it allows. You can add files afterwards.{% endif %}{% endlet %}
+  {%- let body_error = self.error("body").unwrap_or_default() %}
+  {%- call f::field("body", body_label, body_hint, body_error, title.is_some()) %}
+  <slath-editor data-repo="{{ header.namespace }}/{{ header.name }}"{% if !upload.is_empty() %} data-upload="{{ upload }}"{% endif %} data-mode="{{ ctx.editor_mode }}" data-icons="{{ ctx.icons_url }}" data-external-images="{{ ctx.external_images }}">
+  <textarea id="body" name="body" rows="12" autocomplete="off"{% call f::described("body", body_hint, body_error) %}{% endcall %}>{{ body }}</textarea>
+  </slath-editor>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% if is_new %}Send{% else %}Save{% endif %}</button><a class="button button-quiet" href="{{ back }}">Cancel</a>{% endcall %}
+</form>
+</div>
+</div>
+{% endblock %}

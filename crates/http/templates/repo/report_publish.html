@@ -1,0 +1,30 @@
+{% extends "repo/layout.html" %}
+{% block title %}Publish report · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, list, "Private reports") %}{% endcall %}{% call m::path_level(ctx, base, title) %}{% endcall %}{% endcall %}
+<div class="page page-form-wide">
+<header class="page-head">
+  <div class="page-head-row"><h1>Publish this report?</h1></div>
+</header>
+<p>It becomes an issue that {{ audience }} can see. This can't be undone.</p>
+<section class="section" aria-labelledby="public-heading">
+<h2 id="public-heading">What will be public</h2>
+<ul>
+  <li>The title and description{% if let Some(a) = reporter %}, by {{ a }}{% endif %}</li>
+  <li>{{ comments }} comment{% if comments != 1 %}s{% endif %}{% if !authors.is_empty() %}, by {{ authors }}{% endif %}</li>
+  <li>{{ files.len() }} file{% if files.len() != 1 %}s{% endif %}{% if !files.is_empty() %}: {{ files|join(", ") }}{% endif %}</li>
+  <li>When it was closed, reopened, or renamed, and by whom</li>
+</ul>
+{%- if has_people %}
+<p>Whom you added to the report stays private, unless they wrote a comment.</p>
+{%- endif %}
+</section>
+<form method="post" action="{{ base }}/publish" class="form-layout">
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">Publish as an issue</button><a class="button button-quiet" href="{{ base }}">Cancel</a>{% endcall %}
+</form>
+</div>
+</div>
+{% endblock %}
