@@ -674,60 +674,7 @@ impl Services {
         run: &Run,
         workflow: &Workflow,
     ) -> Result<Vec<CiStatus>> {
-        let mut progress = Progress {
-            state: state_of(run)?,
-            ..Progress::default()
-        };
-        db::stop_failed_matrices(&mut *tx, run.id).await?;
-        let mut handed_out: HashMap<String, Vec<RunnerJob>> = HashMap::new();
-        for job in db::runner_jobs(&mut *tx, run.id).await? {
-            progress.names.insert(job.name.clone());
-            progress.contexts.insert(job.context.clone());
-            handed_out.entry(job.key.clone()).or_default().push(job);
-        }
-        for job in db::file_jobs(&mut *tx, run.id).await? {
-            progress.contexts.extend(job.context);
-            let mut jobs = handed_out.remove(&job.key);
-            let of_this = |jobs: &mut Vec<RunnerJob>| {
-                let mut jobs = jobs.iter();
-                jobs.any(|one| one.run_attempt == job.run_attempt)
-            };
-            // The rest of its matrix isn't planned yet.
-            if job.outcome.is_none()
-                && let Some(earlier) = jobs.take_if(|jobs| !of_this(jobs))
-            {
-                let passed = earlier.into_iter().map(passed_before).collect();
-                progress.passed.insert(job.key.clone(), passed);
-            }
-            if jobs.is_some() {
-                progress.queued.insert(job.key.clone());
-            }
-            let finished = match (&job.outcome, jobs) {
-                (Some(outcome), _) => Finished {
-                    outcome: Outcome::parse(outcome),
-                    outputs: object(job.outputs)?,
-                },
-                (None, Some(jobs)) if jobs.iter().all(|job| job.is_finished) => {
-                    let ended = jobs.into_iter().map(|job| {
-                        Ok(Ended {
-                            state: job.state,
-                            continue_on_error: job.continue_on_error,
-                            outputs: object(job.outputs)?,
-                        })
-                    });
-                    let finished = settle(ended.collect::<Result<Vec<Ended>>>()?);
-                    let outputs = Value::from(finished.outputs.clone());
-                    let outputs = serde_json::to_value(outputs).map_err(ServiceError::internal)?;
-                    let outcome = finished.outcome.name();
-                    db::finish_file_job(&mut *tx, run.id, &job.key, outcome, &outputs, None)
-                        .await?;
-                    finished
-                }
-                _ => continue,
-            };
-            progress.state.finished.insert(job.key, finished);
-        }
-
+        let mut progress = settle_jobs(tx, run).await?;
         let with_passed: HashSet<String> = progress.passed.keys().cloned().collect();
         let decide = || progress.advance(workflow, &run.workflow_name);
         let decided = self.render_in_place(decide).await?;
@@ -776,6 +723,64 @@ impl Services {
         statuses.extend(look_without_change(tx, run, workflow).await?);
         Ok(statuses)
     }
+}
+
+/// Records how jobs ended, and returns how far the run is. The caller holds
+/// the run.
+pub(crate) async fn settle_jobs(tx: &mut sqlx::PgConnection, run: &Run) -> Result<Progress> {
+    let mut progress = Progress {
+        state: state_of(run)?,
+        ..Progress::default()
+    };
+    db::stop_failed_matrices(&mut *tx, run.id).await?;
+    let mut handed_out: HashMap<String, Vec<RunnerJob>> = HashMap::new();
+    for job in db::runner_jobs(&mut *tx, run.id).await? {
+        progress.names.insert(job.name.clone());
+        progress.contexts.insert(job.context.clone());
+        handed_out.entry(job.key.clone()).or_default().push(job);
+    }
+    for job in db::file_jobs(&mut *tx, run.id).await? {
+        progress.contexts.extend(job.context);
+        let mut jobs = handed_out.remove(&job.key);
+        let of_this = |jobs: &mut Vec<RunnerJob>| {
+            let mut jobs = jobs.iter();
+            jobs.any(|one| one.run_attempt == job.run_attempt)
+        };
+        // The rest of its matrix isn't planned yet.
+        if job.outcome.is_none()
+            && let Some(earlier) = jobs.take_if(|jobs| !of_this(jobs))
+        {
+            let passed = earlier.into_iter().map(passed_before).collect();
+            progress.passed.insert(job.key.clone(), passed);
+        }
+        if jobs.is_some() {
+            progress.queued.insert(job.key.clone());
+        }
+        let finished = match (&job.outcome, jobs) {
+            (Some(outcome), _) => Finished {
+                outcome: Outcome::parse(outcome),
+                outputs: object(job.outputs)?,
+            },
+            (None, Some(jobs)) if jobs.iter().all(|job| job.is_finished) => {
+                let ended = jobs.into_iter().map(|job| {
+                    Ok(Ended {
+                        state: job.state,
+                        continue_on_error: job.continue_on_error,
+                        outputs: object(job.outputs)?,
+                    })
+                });
+                let finished = settle(ended.collect::<Result<Vec<Ended>>>()?);
+                let outputs = Value::from(finished.outputs.clone());
+                let outputs = serde_json::to_value(outputs).map_err(ServiceError::internal)?;
+                let outcome = finished.outcome.name();
+                db::finish_file_job(&mut *tx, run.id, &job.key, outcome, &outputs, None).await?;
+                finished
+            }
+            _ => continue,
+        };
+        progress.state.finished.insert(job.key, finished);
+    }
+    Ok(progress)
 }
 
 /// Why a run was cancelled that nobody has cancelled.

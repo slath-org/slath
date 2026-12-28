@@ -35,14 +35,19 @@ impl Again {
     }
 }
 
-/// What runs again if only failed jobs do.
-struct Failed<'a> {
-    keys: Vec<&'a str>,
-    /// Those of them of which what passed of their matrix counts.
-    keeping: Vec<&'a str>,
+/// Why a run gets no further attempt.
+pub(crate) fn no_more(most: usize) -> String {
+    format!("The run has had {most} attempts, which is the limit. A new commit starts a new run.")
 }
 
-fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Failed<'a> {
+/// What runs again if only failed jobs do.
+pub(crate) struct Failed<'a> {
+    pub keys: Vec<&'a str>,
+    /// Those of them of which what passed of their matrix counts.
+    pub keeping: Vec<&'a str>,
+}
+
+pub(crate) fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Failed<'a> {
     let jobs = jobs.map(|job| Job {
         key: &job.key,
         needs: &job.needs,
@@ -54,8 +59,32 @@ fn failed<'a>(jobs: impl Iterator<Item = &'a JobInfo>) -> Failed<'a> {
     Failed { keys, keeping }
 }
 
-fn owned(keys: Vec<&str>) -> Vec<String> {
+pub(crate) fn owned(keys: Vec<&str>) -> Vec<String> {
     keys.into_iter().map(str::to_owned).collect()
+}
+
+/// Gives the contexts of a run the variables of now, and says who has
+/// started it again. The rest stays.
+pub(crate) fn refresh(
+    contexts: &mut serde_json::Value,
+    variables: Vec<(String, String)>,
+    actor: Option<String>,
+) {
+    let Some(contexts) = contexts.as_object_mut() else {
+        return;
+    };
+    let variables = variables
+        .into_iter()
+        .map(|(name, value)| (name, value.into()));
+    contexts.insert(
+        "vars".to_owned(),
+        serde_json::Value::Object(variables.collect()),
+    );
+    if let (Some(actor), Some(serde_json::Value::Object(github))) =
+        (actor, contexts.get_mut("github"))
+    {
+        github.insert("triggering_actor".to_owned(), actor.into());
+    }
 }
 
 impl Services {
@@ -135,9 +164,7 @@ impl Services {
         }
         let most = self.config.limits.ci_attempts_per_run;
         if usize::try_from(run.attempt).unwrap_or(usize::MAX) >= most {
-            return refused(format!(
-                "The run has had {most} attempts, which is the limit. A new commit starts a new run."
-            ));
+            return refused(no_more(most));
         }
         let jobs = db::job_infos(&mut *tx, run.id, NEWEST).await?;
         if jobs.is_empty() {
@@ -155,14 +182,8 @@ impl Services {
         if keys.is_empty() {
             return refused("No job of the run failed.".to_owned());
         }
-        // A wrong variable is a reason to run again. The rest stays.
-        if let Some(contexts) = run.contexts.as_object_mut() {
-            let vars = vars.into_iter().map(|(name, value)| (name, value.into()));
-            contexts.insert("vars".to_owned(), serde_json::Value::Object(vars.collect()));
-            if let Some(serde_json::Value::Object(github)) = contexts.get_mut("github") {
-                github.insert("triggering_actor".to_owned(), actor.into());
-            }
-        }
+        // A wrong variable is a reason to run again.
+        refresh(&mut run.contexts, vars, Some(actor));
         // If it named secrets, they'd have been the reason to wait. That's
         // only known of a run that was isolated before.
         let isolated_for = standing.isolated_for();
