@@ -31,7 +31,7 @@
 {%- if let Some(html) = notes %}
 <div class="markdown" hx-ignore>{{ html }}</div>
 {%- endif %}
-<section class="section" aria-labelledby="files-title">
+<section class="section" id="release-files" aria-labelledby="files-title">
 <h2 id="files-title">Files</h2>
 <ul class="item-list">
 {%- for a in assets %}
@@ -57,12 +57,17 @@
 {%- endfor %}
 </ul>
 {%- if r.is_draft && can_edit %}
-<form method="post" action="{{ base }}/releases/{{ r.id }}/files" enctype="multipart/form-data" novalidate>
+<form method="post" action="{{ base }}/releases/{{ r.id }}/files" enctype="multipart/form-data" data-upload="release-files" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::field("files", "Add files", files_hint, self.error("files").unwrap_or_default()) %}
   <div class="input-with-button">
     <input id="files" name="files" type="file" multiple required{% call f::described("files", "x", self.error("files").unwrap_or_default()) %}{% endcall %}>
     <button type="submit" class="button">Upload</button>
+  </div>
+  <div class="cluster" data-upload-state hidden>
+    <progress max="100" value="0" aria-label="Upload"></progress>
+    <output class="text-secondary" aria-live="off"></output>
+    <button type="button" class="button button-quiet">Cancel</button>
   </div>
   {%- endcall %}
 </form>

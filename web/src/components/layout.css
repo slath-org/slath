@@ -36,6 +36,9 @@
   gap: var(--gap-inline);
   margin-block: 0;
 }
+.cluster[hidden] {
+  display: none;
+}
 
 /* Page: the page heading, then its sections. */
 .page {

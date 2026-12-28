@@ -39,6 +39,7 @@ import { installBusy } from "./busy";
 import { installPalette } from "./palette";
 import { installZoneProposal } from "./timezone";
 import { installElapsedTimes } from "./elapsed";
+import { installUploads } from "./uploads";
 
 installCsrf();
 installA11ySwaps();
@@ -54,6 +55,7 @@ installHunkNavigation();
 installExpansion();
 installChangeKeys();
 installGoTo();
+installUploads();
 installBusy();
 installFindKey();
 installFindFile();

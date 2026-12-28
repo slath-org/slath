@@ -84,6 +84,11 @@
   font-size: var(--text-sm);
 }
 
+/* How much of an upload has been sent. */
+[data-upload-state] > progress {
+  accent-color: var(--accent);
+}
+
 /* An option's follow-up: fields under the option's name, lined up with
    it, shown only while the option is chosen. */
 .option-follow-up {

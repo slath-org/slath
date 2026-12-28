@@ -63,6 +63,44 @@ test("conf_release_01_from_a_tag_to_a_published_release", async ({ page }, info)
   await expectFitsNarrow(page);
 });
 
+test("conf_release_01_an_upload_shows_how_far_it_is_and_can_be_stopped", async ({ page }, info) => {
+  const tag = `wrong-${which(info)}`;
+  await prepare(page, tag);
+  const files = page.getByRole("region", { name: "Files" });
+  const choose = files.getByLabel("Add files");
+  const upload = files.getByRole("button", { name: "Upload" });
+  await expect(files.getByRole("progressbar")).toBeHidden();
+  // It doesn't arrive before the button is used.
+  let arrive = () => {};
+  await page.route("**/files", async (route) => {
+    await new Promise<void>((resolve) => (arrive = resolve));
+    await route.abort().catch(() => {});
+  });
+  await choose.setInputFiles(file("tool.tar.gz", 300_000));
+  await tapOrClick(page, upload);
+  await expect(files.getByRole("progressbar", { name: "Upload" })).toBeVisible();
+  await expect(choose).toBeDisabled();
+  await expectAccessible(page);
+  await tapOrClick(page, files.getByRole("button", { name: "Cancel" }));
+  await expect(files.getByRole("progressbar")).toBeHidden();
+  await expect(choose).toBeEnabled();
+  arrive();
+  await page.unroute("**/files");
+
+  // The files before the one that's wrong are there, and the page says why.
+  await choose.setInputFiles([file("tool.tar.gz", 1000), file(".hidden", 1000)]);
+  await tapOrClick(page, upload);
+  await expect(files.getByText(".hidden: Its name can't begin with a dot.")).toBeVisible();
+  await expect(files.getByRole("link", { name: "tool.tar.gz" })).toBeVisible();
+  await expect(files.getByLabel("Add files")).toBeFocused();
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByRole("link", { name: "Edit" }));
+  await tapOrClick(page, page.getByRole("button", { name: "Delete draft" }));
+  await expect(page).toHaveURL(/\/alice\/tool\/releases$/);
+  await expect(page.getByRole("link", { name: `Trying ${tag}` })).toHaveCount(0);
+});
+
 test("conf_release_01_the_latest_release_is_on_the_front_page", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/tool");
