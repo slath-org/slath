@@ -28,7 +28,9 @@ fn workflows(cache_mib: u64) -> [(&'static str, String); 3] {
         let on = format!("on: {{push: {{branches: ['{name}']}}}}");
         format!("{on}\njobs: {{a: {{runs-on: linux, steps: [{steps}]}}}}\n")
     };
-    let fill = format!("mkdir -p big && head -c {cache_mib}M /dev/urandom > big/file");
+    // Not every `head` knows `M`.
+    let bytes = cache_mib * 1024 * 1024;
+    let fill = format!("mkdir -p big && head -c {bytes} /dev/urandom > big/file");
     let cache = format!(
         "{{id: big, uses: actions/cache@v5, with: {{path: big, key: big}}}}, \
          {{if: \"steps.big.outputs.cache-hit != 'true'\", run: '{fill}'}}"

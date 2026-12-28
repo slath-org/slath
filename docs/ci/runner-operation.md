@@ -52,6 +52,25 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
+## How fast it is
+
+Measured 20 times each, with the server and the runner on one machine and
+jobs in containers of Podman:
+
+| What | Half of them within | 95% within |
+| --- | ---: | ---: |
+| From a push to the first step of its job | 0.41 s | 0.46 s |
+| Checkout of 100 files | 0.14 s | 0.15 s |
+| Checkout of 20,000 files | 3.6 s | 3.7 s |
+| Restoring a cache of 500 MiB | 2.3 s | 2.4 s |
+
+The machine is a laptop with an AMD Ryzen 7 4800H, 32 GB of memory, and
+Btrfs on an SSD. Most of the time until the first step goes into making the
+container. An image that isn't on the machine yet comes on top of that, and
+so does the network between the server and the runner. Runners keep a copy of
+each repository, so that later checkouts fetch only what's new. What takes
+long in a checkout is writing the files: a faster disk helps the most.
+
 ## A job doesn't start
 
 | The page of the run says | What to do |
