@@ -444,7 +444,7 @@ pub async fn log(
         "--",
     ]);
     if !path.is_root() {
-        inv = inv.arg_bytes(path.as_bytes());
+        inv = inv.arg_bytes(&path.pathspec());
     }
     let out = inv.cut_texts(LOG_TEXTS).run().await?;
     Ok(parse_log(&out.stdout))
@@ -1482,8 +1482,7 @@ pub async fn last_changes(
     let prefix_len = if dir.is_root() {
         0
     } else {
-        let mut spec = b":(literal)".to_vec();
-        spec.extend_from_slice(dir.as_bytes());
+        let mut spec = dir.pathspec();
         spec.push(b'/');
         inv = inv.arg("--").arg_bytes(&spec);
         dir.as_bytes().len() + 1
@@ -1542,10 +1541,10 @@ pub async fn dir_files(
         commit.as_str(),
     ]);
     if !dir.is_root() {
-        let mut spec = b":(literal)".to_vec();
-        spec.extend_from_slice(dir.as_bytes());
+        let mut spec = dir.pathspec();
         spec.push(b'/');
-        inv = inv.arg("--").arg_bytes(&spec);
+        // Without `--`, which would be a path itself here.
+        inv = inv.arg_bytes(&spec);
     }
     let out = inv.run().await?;
     let mut files: Vec<Vec<u8>> = out

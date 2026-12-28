@@ -186,6 +186,14 @@ impl RepoPath {
         &self.0
     }
 
+    /// The path for commands that would take it for a pattern, such as
+    /// `log` and `ls-tree`: it stands for itself then, whatever its
+    /// characters.
+    #[must_use]
+    pub fn pathspec(&self) -> Vec<u8> {
+        [b":(literal)", self.as_bytes()].concat()
+    }
+
     #[must_use]
     pub fn is_root(&self) -> bool {
         self.0.is_empty()

@@ -66,6 +66,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- The history of a file with a name such as `[id].tsx` shows only its own commits, and no longer those of files that match the name as a pattern.
 - The Compose archive of a release now also has the example scripts of the agent sandbox, which the guides describe.
 - Saving a webhook's form keeps its work order events, and payloads without text say which work order they are about.
 - A fork that's locked because its owner can't read the original anymore no longer shows up in lists and searches; its pages were hidden already.
