@@ -114,6 +114,7 @@ mod skipped_checks;
 mod source_consent;
 mod suggestions;
 mod tag_rules;
+mod templates;
 mod threads;
 mod tiers;
 mod tool_parity;

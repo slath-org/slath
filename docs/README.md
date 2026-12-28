@@ -50,6 +50,8 @@ read them in this order, or follow **Next** at the end of each page.
   blame.
 - [Merge requests](user/merge-requests.md): opening, reviewing, and
   merging changes.
+- [Templates](user/templates.md): what new issues and merge requests
+  start from.
 - [Stacks](user/stacks.md): merge requests of several changes.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
 - [Projects](user/projects.md): the parts of a monorepo.

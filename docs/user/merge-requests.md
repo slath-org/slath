@@ -140,8 +140,8 @@ the branch against the target, and a form with:
 
 - **Title**: the commit message's first line if the branch has one commit,
   otherwise the branch name.
-- **Description**: the repository's template, if the target branch has a
-  `.slath/merge_request_template.md`.
+- **Description**: the repository's [template](templates.md#merge-requests),
+  if its default branch has one.
 - **Reviewers**, **Assignees**, **Labels**, and **Milestone**.
 - **Create as draft**: a draft can't be merged in Slath, and reviews are
   requested only once you mark it as ready. Pushing its commits to the
