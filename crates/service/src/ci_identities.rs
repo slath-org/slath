@@ -4,14 +4,108 @@
 //! service what it is. The instance's keys for them renew themselves
 //! whenever someone needs them.
 
+use serde::Serialize;
 use slath_auth::identity::{self, SigningKey};
-use slath_db::ci_identities::{self as db, Key};
+use slath_auth::token::{self, CredentialKind};
+use slath_core::Secret;
+use slath_db::ci_identities::{self as db, Job, Key};
+use slath_db::ci_tasks::Assigned;
+use slath_runner_protocol as protocol;
 use uuid::Uuid;
 
 use crate::Services;
-use crate::error::{Result, ServiceError};
+use crate::error::{FieldError, Result, ServiceError};
 
 const TABLE: &str = "ci_identity_keys";
+
+/// Where a job asks for an identity.
+pub const PATH: &str = "/api/runner/v1/identity";
+
+/// In seconds. A job that needs one later asks again.
+const LIFETIME: i64 = 5 * 60;
+
+const LONGEST_AUDIENCE: usize = 255;
+
+const REFUSED: &str = "This job asks for an identity (`id-token: write`). Only code that people with write access have pushed gets one, so steps that need it fail.";
+
+/// What an identity says. The names are those of GitHub, so that rules
+/// written for it need only another issuer.
+#[derive(Serialize)]
+struct Claims<'a> {
+    iss: &'a str,
+    sub: String,
+    aud: &'a str,
+    iat: i64,
+    nbf: i64,
+    exp: i64,
+    jti: Uuid,
+    repository: &'a str,
+    repository_id: Uuid,
+    repository_owner: &'a str,
+    repository_owner_id: Uuid,
+    repository_visibility: &'a str,
+    r#ref: &'a str,
+    ref_type: &'a str,
+    sha: &'a str,
+    head_ref: &'a str,
+    base_ref: &'a str,
+    event_name: &'a str,
+    workflow: &'a str,
+    workflow_ref: &'a str,
+    workflow_sha: &'a str,
+    job_workflow_ref: &'a str,
+    job_workflow_sha: &'a str,
+    run_id: Uuid,
+    // Numbers are texts, as on GitHub.
+    run_number: String,
+    run_attempt: String,
+    run_url: String,
+    job: &'a str,
+    job_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor_id: Option<Uuid>,
+    trust: &'a str,
+    runner_environment: &'a str,
+}
+
+/// The names of [`Claims`], for whoever sets up a service.
+pub const CLAIMS: &[&str] = &[
+    "iss",
+    "sub",
+    "aud",
+    "iat",
+    "nbf",
+    "exp",
+    "jti",
+    "repository",
+    "repository_id",
+    "repository_owner",
+    "repository_owner_id",
+    "repository_visibility",
+    "ref",
+    "ref_type",
+    "sha",
+    "head_ref",
+    "base_ref",
+    "event_name",
+    "workflow",
+    "workflow_ref",
+    "workflow_sha",
+    "job_workflow_ref",
+    "job_workflow_sha",
+    "run_id",
+    "run_number",
+    "run_attempt",
+    "run_url",
+    "job",
+    "job_id",
+    "actor",
+    "actor_id",
+    "trust",
+    "runner_environment",
+];
 
 /// A key that isn't stored yet.
 struct NewKey {
@@ -40,6 +134,93 @@ impl Services {
         db::add_key(&mut *tx, new.id, &new.public, private).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok(new.id.to_string())
+    }
+
+    /// How a job that a runner takes now can ask for identities, or why it
+    /// can't. Nothing if its workflow doesn't want that.
+    ///
+    /// Bots' code gets none, also where the repository trusts it with
+    /// secrets: those are chosen for a purpose, but an identity opens
+    /// whatever trusts the repository.
+    pub(crate) async fn way_to_identities(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        id: Uuid,
+        job: &Assigned,
+    ) -> Result<Option<protocol::Identity>> {
+        if !job.wants_identity {
+            return Ok(None);
+        }
+        if job.trust != "trusted" || !job.is_of_people {
+            let why = REFUSED.to_owned();
+            return Ok(Some(protocol::Identity::Refused { why }));
+        }
+        let token = token::new_credential(CredentialKind::IdentityRequest);
+        let token = token.map_err(ServiceError::internal)?;
+        db::allow(tx, id, &token::storage_hash(token.expose())).await?;
+        Ok(Some(protocol::Identity::Given {
+            // Clients add `&audience=…` without looking for a `?`.
+            url: format!("{}{PATH}?v=1", self.config.server.public_url.origin()),
+            token: protocol::Secret::new(token.expose().as_str()),
+        }))
+    }
+
+    /// A signed identity for the job that asks with this token, for a
+    /// service that knows itself as `audience`. Nothing if the token isn't
+    /// valid (anymore).
+    pub async fn give_identity(
+        &self,
+        token: &str,
+        audience: Option<&str>,
+    ) -> Result<Option<Secret<String>>> {
+        if token::token_kind(token) != Some(CredentialKind::IdentityRequest) {
+            return Ok(None);
+        }
+        let hash = token::storage_hash(token);
+        let Some(job) = db::asking(&self.pool, &hash).await? else {
+            return Ok(None);
+        };
+        let issuer = self.config.server.public_url.origin();
+        let owner = format!("{issuer}/{}", job.owner);
+        let audience = audience.unwrap_or(&owner);
+        let is_visible = audience.bytes().all(|b| b.is_ascii_graphic());
+        if audience.is_empty() || audience.len() > LONGEST_AUDIENCE || !is_visible {
+            let why = format!("Use 1 to {LONGEST_AUDIENCE} visible ASCII characters.");
+            let error = FieldError::new("audience", "invalid", why);
+            return Err(ServiceError::Invalid(vec![error]));
+        }
+        // It's written down whom it's for.
+        if self.maintenance().is_on() {
+            return Err(ServiceError::Unavailable);
+        }
+        let key = self.identity_signer().await?;
+        let id = Uuid::now_v7();
+        let most = self.config.limits.ci_identities_per_job;
+        if !db::keep(&self.pool, (id, job.id), audience, i64::from(most)).await? {
+            let why = format!("This job has got {most} identities, and one job gets no more.");
+            return Err(ServiceError::Invalid(vec![FieldError::new(
+                "audience", "limit", why,
+            )]));
+        }
+        let signed = sign(&key, &job, (issuer, audience), (id, now()));
+        signed.map(Some)
+    }
+
+    /// The key that signs now.
+    pub(crate) async fn identity_signer(&self) -> Result<SigningKey> {
+        let keys = self.current_identity_keys().await?;
+        let signs = identity::duty(&made(&keys), now()).signs;
+        let Some(key) = signs.and_then(|at| keys.get(at)) else {
+            return Err(ServiceError::Internal("there is no key".to_owned()));
+        };
+        let private = db::private_key(&self.pool, key.id).await?;
+        let (value, key_id) = private.ok_or_else(|| {
+            // Someone has replaced the keys just now.
+            ServiceError::Internal("the key is gone".to_owned())
+        })?;
+        let id = key.id.to_string();
+        let private = self.open(&value, &key_id, TABLE, "value_enc", &id)?;
+        SigningKey::read(&id, &private).map_err(ServiceError::internal)
     }
 
     /// The keys there are, after a new one was made and old ones were
@@ -100,6 +281,68 @@ impl Services {
             private: private.await?,
         })
     }
+}
+
+fn sign(
+    key: &SigningKey,
+    job: &Job,
+    (issuer, audience): (&str, &str),
+    (id, now): (Uuid, i64),
+) -> Result<Secret<String>> {
+    // Names of refs can have any bytes. Something similar in its place could
+    // be the name of another one.
+    let Ok(full_ref) = str::from_utf8(&job.ref_name) else {
+        let why = "The name of the branch or tag isn't UTF-8.";
+        let error = FieldError::new("ref", "invalid", why);
+        return Err(ServiceError::Invalid(vec![error]));
+    };
+    let (owner, repo) = (&job.owner, &job.repo);
+    let repository = format!("{owner}/{repo}");
+    // A name that's given up can belong to someone else later, an ID can't.
+    let place = format!("repo:{owner}@{}/{repo}@{}", job.owner_id, job.repo_id);
+    let subject = match job.is_of_merge_request {
+        true => format!("{place}:pull_request"),
+        false => format!("{place}:ref:{full_ref}"),
+    };
+    let workflow = format!("{repository}/{}@{full_ref}", job.workflow_path);
+    let github = |name: &str| job.github[name].as_str().unwrap_or_default();
+    let claims = Claims {
+        iss: issuer,
+        sub: subject,
+        aud: audience,
+        iat: now,
+        nbf: now,
+        exp: now + LIFETIME,
+        jti: id,
+        repository: &repository,
+        repository_id: job.repo_id,
+        repository_owner: owner,
+        repository_owner_id: job.owner_id,
+        repository_visibility: &job.visibility,
+        r#ref: full_ref,
+        ref_type: github("ref_type"),
+        sha: &job.commit_oid,
+        head_ref: github("head_ref"),
+        base_ref: github("base_ref"),
+        event_name: github("event_name"),
+        workflow: &job.workflow_name,
+        workflow_ref: &workflow,
+        workflow_sha: &job.commit_oid,
+        // There are no reusable workflows, so it's always the same one.
+        job_workflow_ref: &workflow,
+        job_workflow_sha: &job.commit_oid,
+        run_id: job.run_id,
+        run_number: job.run_number.to_string(),
+        run_attempt: job.run_attempt.to_string(),
+        run_url: format!("{issuer}/{repository}/runs/{}", job.run_number),
+        job: &job.key,
+        job_id: job.id,
+        actor: job.actor.as_deref(),
+        actor_id: job.actor_id,
+        trust: "trusted",
+        runner_environment: "self-hosted",
+    };
+    key.sign(&claims).map_err(ServiceError::internal)
 }
 
 fn now() -> i64 {

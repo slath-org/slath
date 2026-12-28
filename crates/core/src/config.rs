@@ -458,6 +458,8 @@ pub struct Limits {
     pub ci_caches_per_repo: usize,
     /// The log rows that a runner sends at once.
     pub ci_report_bytes: Bytes,
+    /// The identities for other services that one job gets.
+    pub ci_identities_per_job: u32,
     /// How long a runner's request for a job waits until there is one.
     pub ci_task_wait: Dur,
     /// The CI secrets of a repository or an organization, and as many
@@ -632,6 +634,7 @@ impl Default for Limits {
             ci_cache_bytes: Bytes(2048 * MIB),
             ci_caches_per_repo: 5000,
             ci_report_bytes: Bytes(1024 * 1024),
+            ci_identities_per_job: 100,
             ci_task_wait: Dur::secs(30),
             ci_values_per_owner: 100,
             ci_secret_bytes: Bytes(48 * 1024),

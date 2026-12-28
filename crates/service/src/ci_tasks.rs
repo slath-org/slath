@@ -223,6 +223,7 @@ impl Services {
                 }
             }
         };
+        let identity = self.way_to_identities(&mut tx, id, &job).await?;
         let limits = &self.config.limits;
         let limits = Limits {
             seconds: u64::try_from(job.timeout_minutes).unwrap_or(0) * 60,
@@ -237,7 +238,7 @@ impl Services {
             contexts: contexts(job)?,
             secrets,
             token: Secret::new(token.expose().as_str()),
-            identity: None,
+            identity,
             limits,
             script_inputs: self.workflow_options().script_inputs,
         };

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ci_identities (id, job_id, audience) SELECT $1, $2, $3\n         WHERE (SELECT count(*) FROM ci_identities WHERE job_id = $2) < $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5de932b602e077179a05b068b0c8e448b08cb7049c0365a81190676d9fa6b4b3"
+}

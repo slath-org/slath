@@ -133,6 +133,7 @@ pub fn router(state: AppState) -> axum::Router {
         .layer(from_fn_with_state(state.clone(), middleware::render_errors))
         .layer(DefaultBodyLimit::max(body_limit));
     let runners = runner_api::router(&state.config.limits)
+        .merge(identity::for_jobs())
         .layer(from_fn_with_state(
             state.clone(),
             middleware::maintenance_guard,

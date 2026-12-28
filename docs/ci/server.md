@@ -94,6 +94,7 @@ What a single job may send has limits, too, in the section `[limits]`:
 | `ci_artifact_bytes` | One artifact | `"1GiB"` |
 | `ci_artifacts_per_run` | The artifacts of a run | 500 |
 | `ci_cache_bytes` | One entry of a cache | `"2GiB"` |
+| `ci_identities_per_job` | How often a job can ask for an identity | 100 |
 | `ci_attempts_per_run` | How often a run can be started | 20 |
 | `ci_changed_tests` | The files in `slath.changed_tests`; with more, it's empty | 1000 |
 

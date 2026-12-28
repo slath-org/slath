@@ -1001,6 +1001,7 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
                         .is_some_and(|group| group.cancel_in_progress),
                     concurrency_group: planned.concurrency.map(|group| group.name),
                     token_scopes: crate::ci_tasks::token_scopes(job.permissions),
+                    wants_identity: job.permissions.id_token,
                 })
             });
             let jobs: serde_json::Result<Vec<NewJob>> = jobs.collect();

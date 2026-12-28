@@ -259,12 +259,18 @@ pub struct Assigned {
     pub payload: Value,
     pub trust: String,
     pub timeout_minutes: i32,
+    pub wants_identity: bool,
+    /// Whether only people have had a part in its code, no bots.
+    pub is_of_people: bool,
 }
 
 pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, DbError> {
     let row = sqlx::query!(
         r#"SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
-             j.payload, j.trust, j.timeout_minutes,
+             j.payload, j.trust, j.timeout_minutes, j.wants_identity,
+             r.vouched_by IS NOT NULL AND NOT EXISTS (
+                 SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id
+                 WHERE u.kind IS DISTINCT FROM 'human') AS "is_of_people!",
              (SELECT coalesce(jsonb_object_agg(n.key,
                   jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')
               FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)
@@ -292,6 +298,8 @@ pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, 
         payload: row.payload,
         trust: row.trust,
         timeout_minutes: row.timeout_minutes,
+        wants_identity: row.wants_identity,
+        is_of_people: row.is_of_people,
     })
 }
 

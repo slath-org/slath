@@ -1,0 +1,202 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id, j.key, r.id AS run_id, r.number AS run_number, j.run_attempt,\n             r.workflow_name, r.workflow_path, r.commit_oid, r.ref AS ref_name,\n             r.mr_id IS NOT NULL AS \"is_of_merge_request!\",\n             coalesce(r.contexts->'github', '{}') AS \"github!\",\n             p.id AS repo_id, p.name::text AS \"repo!\", p.visibility,\n             coalesce(u.id, o.id) AS \"owner_id!\", n.name::text AS \"owner!\",\n             a.id AS \"actor_id?\", an.name::text AS actor\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN repositories p ON p.id = j.repo_id\n         JOIN namespaces n ON n.id = p.namespace_id\n         LEFT JOIN users u ON u.namespace_id = n.id\n         LEFT JOIN organizations o ON o.namespace_id = n.id\n         LEFT JOIN users a ON a.id = r.actor_id\n         LEFT JOIN namespaces an ON an.id = a.namespace_id\n         WHERE j.identity_token_hash = $1 AND j.state = 'running' AND j.trust = 'trusted'\n           AND j.started_at > now() - make_interval(mins => j.timeout_minutes + 10)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "run_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "run_attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "run_attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "workflow_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "workflow_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_path"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "ref_name",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "ref"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_of_merge_request!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "github!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "repo!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "owner_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "owner!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "actor_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "actor",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      false,
+      null,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "eb697993b9c4ad7174c3513d688cc92a4054306e49e6182b4c9d9e2f83ab56f8"
+}

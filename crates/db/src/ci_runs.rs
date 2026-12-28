@@ -84,6 +84,8 @@ pub struct NewJob {
     pub cancel_in_progress: bool,
     /// What its token may do, as scopes of access tokens.
     pub token_scopes: Vec<String>,
+    /// Whether it wants to prove to other services what it is.
+    pub wants_identity: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -372,7 +374,7 @@ pub async fn queue(
         "INSERT INTO ci_jobs (id, run_id, key, repo_id, trust, position, name, context, labels,
              payload, matrix, strategy, continue_on_error, timeout_minutes, concurrency_group,
              cancel_in_progress, token_scopes, step_names, state, run_attempt,
-             is_isolated, work_order_id)
+             is_isolated, work_order_id, wants_identity)
          SELECT (j.value->>'id')::uuid, r.id, $2, r.repo_id, r.trust, (j.value->>'position')::int,
              j.value->>'name', j.value->>'context',
              ARRAY(SELECT jsonb_array_elements_text(j.value->'labels')),
@@ -382,7 +384,8 @@ pub async fn queue(
              ARRAY(SELECT jsonb_array_elements_text(j.value->'token_scopes')),
              ARRAY(SELECT jsonb_array_elements_text(j.value->'step_names')),
              CASE WHEN j.value->>'concurrency_group' IS NULL THEN 'queued' ELSE 'waiting' END,
-             r.attempt, r.isolated_for IS NOT NULL, r.work_order_id
+             r.attempt, r.isolated_for IS NOT NULL, r.work_order_id,
+             (j.value->>'wants_identity')::bool
          FROM workflow_runs r,
              jsonb_array_elements($3::jsonb) AS j (value)
          WHERE r.id = $1",

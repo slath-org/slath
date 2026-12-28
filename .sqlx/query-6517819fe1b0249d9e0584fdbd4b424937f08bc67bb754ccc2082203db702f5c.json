@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,\n             j.payload, j.trust, j.timeout_minutes,\n             (SELECT coalesce(jsonb_object_agg(n.key,\n                  jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')\n              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)\n                AND n.replaced_in IS NULL) AS \"needs!\"\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key\n             AND w.run_attempt = j.run_attempt\n         WHERE j.id = $1",
+  "query": "SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,\n             j.payload, j.trust, j.timeout_minutes, j.wants_identity,\n             r.vouched_by IS NOT NULL AND NOT EXISTS (\n                 SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id\n                 WHERE u.kind IS DISTINCT FROM 'human') AS \"is_of_people!\",\n             (SELECT coalesce(jsonb_object_agg(n.key,\n                  jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')\n              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)\n                AND n.replaced_in IS NULL) AS \"needs!\"\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key\n             AND w.run_attempt = j.run_attempt\n         WHERE j.id = $1",
   "describe": {
     "columns": [
       {
@@ -137,6 +137,23 @@
       },
       {
         "ordinal": 12,
+        "name": "wants_identity",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "wants_identity"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "is_of_people!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
         "name": "needs!",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -160,8 +177,10 @@
       false,
       false,
       false,
+      false,
+      null,
       null
     ]
   },
-  "hash": "4fbed386dd13bd72fbac0093585065f6da5b9c2b08c0236c974ec5933278fb65"
+  "hash": "6517819fe1b0249d9e0584fdbd4b424937f08bc67bb754ccc2082203db702f5c"
 }
