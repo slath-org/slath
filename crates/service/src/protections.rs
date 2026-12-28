@@ -202,6 +202,9 @@ pub struct Effective {
     pub merge_queue_lanes: bool,
     /// Every rule's checks whose reported targets make them wait, too.
     pub merge_queue_targets: Vec<RequiredCheck>,
+    /// The fewest that a rule with a queue allows to be tested as one
+    /// commit; without such a rule it means nothing.
+    pub merge_queue_batch: i32,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -332,6 +335,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         statuses_on_head_ok: true,
         single_maintainer: true,
         merge_queue_lanes: true,
+        merge_queue_batch: i32::MAX,
         ..Effective::default()
     };
     let mut bots: Option<Vec<UserId>> = None;
@@ -368,6 +372,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         };
         if r.merge_queue_minutes.is_some() {
             e.merge_queue_lanes &= r.merge_queue_lanes;
+            e.merge_queue_batch = e.merge_queue_batch.min(r.merge_queue_batch.unwrap_or(1));
             let targets = stored_check(r.merge_queue_targets.as_ref()).map(reported_by);
             e.merge_queue_targets.extend(targets);
         }
@@ -510,8 +515,12 @@ pub struct RuleInput {
     /// The check whose affected targets make them wait, too. Only its
     /// context and reporters matter.
     pub merge_queue_targets: Option<CheckInput>,
+    /// When many wait, so many are tested as one commit.
+    pub merge_queue_batch: Option<i32>,
 }
 
+/// How many entries of a merge queue may be tested as one commit.
+const MERGE_QUEUE_BATCH: std::ops::RangeInclusive<i32> = 2..=20;
 /// How long an entry of a merge queue may wait for its checks.
 pub const MERGE_QUEUE_MINUTES: std::ops::RangeInclusive<i32> = 5..=1440;
 
@@ -762,6 +771,21 @@ impl Services {
                 why,
             ));
         }
+        if let Some(batch) = r.merge_queue_batch {
+            let (code, why) = if !MERGE_QUEUE_BATCH.contains(&batch) {
+                ("invalid", "Use a number between 2 and 20.")
+            } else if r.merge_queue_minutes.is_none() {
+                (
+                    "needs_queue",
+                    "Batches belong to a merge queue: switch it on.",
+                )
+            } else {
+                ("", "")
+            };
+            if !code.is_empty() {
+                return Err(ServiceError::invalid("merge_queue_batch", code, why));
+            }
+        }
         let merge_queue_targets = match &r.merge_queue_targets {
             Some(check) => {
                 let stored = self.check_reported("merge_queue_targets", check).await?;
@@ -810,6 +834,7 @@ impl Services {
                 merge_queue_minutes: r.merge_queue_minutes,
                 merge_queue_lanes: r.merge_queue_lanes,
                 merge_queue_targets: merge_queue_targets.as_ref(),
+                merge_queue_batch: r.merge_queue_batch,
             },
         )
         .await?;
@@ -847,6 +872,7 @@ impl Services {
                 "merge_queue_minutes": r.merge_queue_minutes,
                 "merge_queue_lanes": r.merge_queue_lanes,
                 "merge_queue_targets": merge_queue_targets,
+                "merge_queue_batch": r.merge_queue_batch,
             }),
         )
         .await;
@@ -1236,6 +1262,7 @@ mod tests {
             merge_queue_minutes: None,
             merge_queue_lanes: false,
             merge_queue_targets: None,
+            merge_queue_batch: None,
             single_maintainer: false,
             fact_rules: Vec::new(),
             require_viewed_files: false,

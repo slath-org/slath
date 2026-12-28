@@ -501,6 +501,7 @@ mod tests {
             refused_on: None,
             folders: None,
             plan: None,
+            part: None,
         };
         let queued = Queued {
             entry,

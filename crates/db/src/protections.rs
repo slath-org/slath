@@ -69,6 +69,8 @@ pub struct Protection {
     /// The status whose reported targets make them wait, too:
     /// `{context, reporters}`, with reporters as user IDs.
     pub merge_queue_targets: Option<serde_json::Value>,
+    /// So many of them may be tested as one commit when many wait.
+    pub merge_queue_batch: Option<i32>,
     pub created_at: OffsetDateTime,
 }
 
@@ -102,6 +104,7 @@ pub struct NewProtection<'a> {
     pub merge_queue_minutes: Option<i32>,
     pub merge_queue_lanes: bool,
     pub merge_queue_targets: Option<&'a serde_json::Value>,
+    pub merge_queue_batch: Option<i32>,
 }
 
 pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protection>, DbError> {
@@ -114,7 +117,7 @@ pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protect
                 ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,
                 class_rules, tiers, require_owners, owners_override, status_applies_to,
                 status_skipped_ok, merge_queue_minutes, merge_queue_lanes, merge_queue_targets,
-                proposed_tier, created_at
+                merge_queue_batch, proposed_tier, created_at
          FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
         repo.as_uuid()
     )
@@ -136,9 +139,9 @@ pub async fn upsert(
              dismiss_approvals_on_new_revision, bot_merge_allowlist, ready_waits_for_checks, single_maintainer,
              fact_rules, require_viewed_files, class_rules, tiers, require_owners, owners_override,
              status_applies_to, status_skipped_ok, merge_queue_minutes, proposed_tier,
-             merge_queue_lanes, merge_queue_targets)
+             merge_queue_lanes, merge_queue_targets, merge_queue_batch)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
+             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
          ON CONFLICT (repo_id, pattern) DO UPDATE SET block_force_push = EXCLUDED.block_force_push,
              block_deletion = EXCLUDED.block_deletion, require_mr = EXCLUDED.require_mr,
              push_role = EXCLUDED.push_role, required_approvals = EXCLUDED.required_approvals,
@@ -164,7 +167,8 @@ pub async fn upsert(
              merge_queue_minutes = EXCLUDED.merge_queue_minutes,
              proposed_tier = EXCLUDED.proposed_tier,
              merge_queue_lanes = EXCLUDED.merge_queue_lanes,
-             merge_queue_targets = EXCLUDED.merge_queue_targets
+             merge_queue_targets = EXCLUDED.merge_queue_targets,
+             merge_queue_batch = EXCLUDED.merge_queue_batch
          RETURNING id",
         uuid::Uuid::now_v7(),
         repo.as_uuid(),
@@ -196,7 +200,8 @@ pub async fn upsert(
         p.merge_queue_minutes,
         p.proposed_tier,
         p.merge_queue_lanes,
-        p.merge_queue_targets
+        p.merge_queue_targets,
+        p.merge_queue_batch
     )
     .fetch_one(exec)
     .await?;

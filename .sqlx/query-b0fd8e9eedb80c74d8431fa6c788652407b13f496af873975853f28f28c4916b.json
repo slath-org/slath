@@ -167,6 +167,17 @@
             "name": "plan"
           }
         }
+      },
+      {
+        "ordinal": 15,
+        "name": "part",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_entries",
+            "name": "part"
+          }
+        }
       }
     ],
     "parameters": {
@@ -183,6 +194,7 @@
       false,
       false,
       false,
+      true,
       true,
       true,
       true,

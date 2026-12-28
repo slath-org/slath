@@ -1081,6 +1081,9 @@ pub struct ProtectionRule {
     /// The status whose `affected_targets` make changes wait for each other
     /// as well; null for none.
     pub merge_queue_targets: Option<QueueTargetsBody>,
+    /// When more wait there than can be tested at once, so many are tested
+    /// as one commit; null: each on its own.
+    pub merge_queue_batch: Option<i32>,
 }
 
 /// A review tier, or the `standard` marker (a name and nothing else).
@@ -1324,6 +1327,7 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             merge_queue_minutes: p.merge_queue_minutes,
             merge_queue_lanes: p.merge_queue_lanes,
             merge_queue_targets: None,
+            merge_queue_batch: p.merge_queue_batch,
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1878,6 +1882,12 @@ pub struct PostProtection {
     /// report waits for all. Problems are 422 `merge_queue_targets`.
     #[serde(default)]
     pub merge_queue_targets: Option<QueueTargetsBody>,
+    /// When more wait than can be tested at once, so many (2 to 20) are
+    /// tested as one commit and land together. If that fails, the queue
+    /// tests smaller parts until it has found the cause. Problems are 422
+    /// `merge_queue_batch`.
+    #[serde(default)]
+    pub merge_queue_batch: Option<i32>,
 }
 
 const fn one() -> i32 {
@@ -1977,6 +1987,7 @@ pub async fn post_protection(
                     reporters: check.reporters,
                     ..CheckInput::default()
                 }),
+                merge_queue_batch: p.merge_queue_batch,
             },
         )
         .await?;

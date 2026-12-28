@@ -1778,6 +1778,8 @@ struct RuleValues {
     merge_queue_lanes: bool,
     /// `build/affected by build-bot`, as typed.
     merge_queue_targets: String,
+    /// A number, as typed.
+    merge_queue_batch: String,
 }
 
 /// How long an entry of the merge queue waits for its checks at most,
@@ -1815,6 +1817,7 @@ impl Default for RuleValues {
             merge_queue_minutes: MERGE_QUEUE_MINUTES.to_owned(),
             merge_queue_lanes: false,
             merge_queue_targets: String::new(),
+            merge_queue_batch: String::new(),
         }
     }
 }
@@ -1861,6 +1864,10 @@ impl RuleValues {
                 .map_or(MERGE_QUEUE_MINUTES.to_owned(), |m| m.to_string()),
             merge_queue_lanes: r.merge_queue_lanes,
             merge_queue_targets: queue_targets.to_owned(),
+            merge_queue_batch: r
+                .merge_queue_batch
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
         }
     }
 
@@ -1895,6 +1902,7 @@ impl RuleValues {
             merge_queue_minutes: f.merge_queue_minutes.clone(),
             merge_queue_lanes: f.merge_queue_lanes.is_some(),
             merge_queue_targets: f.merge_queue_targets.clone(),
+            merge_queue_batch: f.merge_queue_batch.clone(),
         }
     }
 
@@ -2151,6 +2159,8 @@ struct RuleForm {
     /// The check that reports affected targets.
     #[serde(default)]
     merge_queue_targets: String,
+    #[serde(default)]
+    merge_queue_batch: String,
 }
 
 /// Parses the required checks field: one per line, `context`, optionally
@@ -2281,6 +2291,9 @@ async fn save_protection(
                 merge_queue_targets: parse_required_checks(&f.merge_queue_targets)
                     .pop()
                     .filter(|_| f.merge_queue.is_some()),
+                merge_queue_batch: Some(f.merge_queue_batch.trim())
+                    .filter(|given| f.merge_queue.is_some() && !given.is_empty())
+                    .map(|given| given.parse().unwrap_or(-1)),
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())

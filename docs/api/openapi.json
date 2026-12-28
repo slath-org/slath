@@ -29516,6 +29516,14 @@
             },
             "description": "Facts that need an approval by a person: `outside_scope`,\n`dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,\n`hidden_characters`, `secrets`, `bot_sign_offs`; others are 422\n`fact_rules`."
           },
+          "merge_queue_batch": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "When more wait than can be tested at once, so many (2 to 20) are\ntested as one commit and land together. If that fails, the queue\ntests smaller parts until it has found the cause. Problems are 422\n`merge_queue_batch`."
+          },
           "merge_queue_lanes": {
             "type": "boolean",
             "description": "Changes to different projects (`GET …/projects`) don't wait for each\nother: each is tested with those ahead of it that share a project,\nand lands if what has landed besides touches none of its projects.\nA change outside every project waits for all. Without a queue it's\n422 `merge_queue_lanes`."
@@ -30103,6 +30111,14 @@
           },
           "id": {
             "type": "string"
+          },
+          "merge_queue_batch": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "When more wait there than can be tested at once, so many are tested\nas one commit; null: each on its own."
           },
           "merge_queue_lanes": {
             "type": "boolean",

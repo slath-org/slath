@@ -40,6 +40,9 @@ pub struct Entry {
     /// With lanes, those that it's in and the entries that it waits for, as
     /// the service has left it.
     pub plan: Option<serde_json::Value>,
+    /// After a batch has failed, those with the same number are tested
+    /// together, and with no others.
+    pub part: Option<i64>,
 }
 
 pub struct NewEntry<'a> {
@@ -197,6 +200,26 @@ pub async fn has_entries(
     .await?)
 }
 
+/// The entries of a branch whose merge requests aren't what was added
+/// anymore: closed, for another branch, or with another head.
+pub async fn changed(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    branch: &str,
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT e.mr_id FROM merge_queue_entries e JOIN merge_requests m ON m.id = e.mr_id
+         WHERE e.repo_id = $1 AND e.target_branch = $2
+           AND (m.state <> 'open' OR m.target_branch <> e.target_branch
+                OR e.head_oid IS DISTINCT FROM (SELECT v.head_oid FROM mr_revisions v
+                       WHERE v.mr_id = m.id ORDER BY v.seq DESC LIMIT 1))",
+        repo.as_uuid(),
+        branch
+    )
+    .fetch_all(exec)
+    .await?)
+}
+
 /// Takes a merge request out of its queue. Only one caller gets the entry.
 pub async fn take(exec: impl PgExecutor<'_>, mr: MergeRequestId) -> Result<Option<Entry>, DbError> {
     Ok(sqlx::query_as!(
@@ -236,6 +259,18 @@ pub async fn set_plan(
         "UPDATE merge_queue_entries SET plan = $2 WHERE mr_id = $1",
         mr.as_uuid(),
         plan
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Has these entries tested together from now on, and with no others.
+pub async fn set_part(exec: impl PgExecutor<'_>, mrs: &[Uuid], part: i64) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE merge_queue_entries SET part = $2 WHERE mr_id = ANY($1)",
+        mrs,
+        part
     )
     .execute(exec)
     .await?;
