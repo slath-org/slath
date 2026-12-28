@@ -673,6 +673,21 @@ fn conf_api_01_pagination_uses_signed_cursors() {
 }
 
 #[test]
+fn conf_api_01_the_case_of_the_scheme_does_not_matter() {
+    let mut e = setup();
+    for (value, status) in [
+        (format!("Bearer {}", e.alice), 200),
+        (format!("bearer {}", e.alice), 200),
+        (format!("Token {}", e.alice), 401),
+        (e.alice.clone(), 401),
+    ] {
+        let headers = [("cookie", ""), ("authorization", value.as_str())];
+        let r = e.c.get_with("/api/v1/user", &headers);
+        assert_eq!(r.status, status, "{}", r.body);
+    }
+}
+
+#[test]
 fn conf_api_01_a_refusal_names_what_is_wrong() {
     let mut e = setup();
     let auth = format!("Bearer {}", e.alice);

@@ -55,6 +55,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The default branch can only be set to a branch that exists; before, a typo left the repository's pages without files.
 - File pages and file requests stay fast in repositories with tens of thousands of branches.
 - The `Link` header of the API's lists keeps the filters of the request; the next page used to list everything.
+- The API accepts the word `Bearer` in any case, as HTTP says; it answered `401` to `bearer`.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.
 - Updates ammonia to 4.2.7 for RUSTSEC-2026-0716; Slath wasn't affected, since it allows none of the tags concerned.

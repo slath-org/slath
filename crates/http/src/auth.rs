@@ -160,6 +160,16 @@ impl FromRequestParts<AppState> for ClientIp {
     }
 }
 
+/// The token in `Authorization: Bearer …`. The case of the scheme doesn't
+/// matter, and some tools write it in lower case.
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then_some(token.trim())
+}
+
 /// Session facts for a new sign-in.
 #[must_use]
 pub fn session_info(ip: ClientIp, headers: &HeaderMap) -> NewSessionInfo {

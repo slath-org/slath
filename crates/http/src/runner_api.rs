@@ -25,6 +25,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::AppState;
 use crate::api::request::{Json, Query};
+use crate::auth::bearer;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
@@ -65,15 +66,8 @@ impl FromRequestParts<AppState> for Known {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let given = parts.headers.get(header::AUTHORIZATION);
-        let given = given.and_then(|v| v.to_str().ok()?.strip_prefix("Bearer "));
-        let runner = match given {
-            Some(credential) => {
-                state
-                    .services
-                    .authenticate_runner(credential.trim())
-                    .await?
-            }
+        let runner = match bearer(&parts.headers) {
+            Some(credential) => state.services.authenticate_runner(credential).await?,
             None => None,
         };
         let detail = "The runner's credential isn't valid, or it was removed.";

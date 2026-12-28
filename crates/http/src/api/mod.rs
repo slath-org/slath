@@ -57,6 +57,7 @@ use utoipa::{OpenApi, ToSchema};
 
 use self::request::Json;
 use crate::AppState;
+use crate::auth::bearer;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
@@ -75,17 +76,12 @@ impl FromRequestParts<AppState> for ApiSubject {
         if let Some(cached) = parts.extensions.get::<Self>() {
             return Ok(cached.clone());
         }
-        let Some(value) = parts.headers.get(header::AUTHORIZATION) else {
+        if !parts.headers.contains_key(header::AUTHORIZATION) {
             return Ok(Self(Subject::Anonymous));
-        };
-        let token = value
-            .to_str()
-            .ok()
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .map(str::trim)
-            .ok_or_else(|| {
-                AppError::unauthenticated().detail("Use \"Authorization: Bearer <token>\".")
-            })?;
+        }
+        let token = bearer(&parts.headers).ok_or_else(|| {
+            AppError::unauthenticated().detail("Use \"Authorization: Bearer <token>\".")
+        })?;
         let subject = state
             .services
             .authenticate_token(token)
