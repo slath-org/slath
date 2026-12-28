@@ -20,6 +20,7 @@ use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{PageCtx, Time, Who, render};
 use crate::AppState;
+use crate::attachments::unreadable;
 use crate::auth::RequireSession;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -1263,21 +1264,20 @@ async fn read_form(
             .map_err(|_| AppError::bad_request("The form couldn't be read."))?;
         return Ok((fields, Vec::new()));
     }
-    let bad = || AppError::bad_request("The form couldn't be read.");
     let mut form = axum::extract::Multipart::from_request(req, state)
         .await
-        .map_err(|_| bad())?;
+        .map_err(|_| AppError::bad_request("The form couldn't be read."))?;
     let (mut fields, mut files) = (Vec::new(), Vec::new());
-    while let Some(field) = form.next_field().await.map_err(|_| bad())? {
+    while let Some(field) = form.next_field().await.map_err(|e| unreadable(&e))? {
         let name = field.name().unwrap_or_default().to_owned();
         if let Some(item) = name.strip_suffix("-files") {
             let filename = field.file_name().unwrap_or("image").to_owned();
-            let data = field.bytes().await.map_err(|_| bad())?;
+            let data = field.bytes().await.map_err(|e| unreadable(&e))?;
             if !data.is_empty() {
                 files.push((item.to_owned(), filename, data.to_vec()));
             }
         } else {
-            fields.push((name, field.text().await.map_err(|_| bad())?));
+            fields.push((name, field.text().await.map_err(|e| unreadable(&e))?));
         }
     }
     Ok((fields, files))

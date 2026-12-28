@@ -9,13 +9,14 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
+use futures_util::StreamExt;
 use slath_core::authz::Subject;
 use slath_service::sessions::{NewSessionInfo, Session};
 
@@ -304,6 +305,8 @@ pub async fn resolve(State(state): State<AppState>, mut req: Request, next: Next
 
 /// Upper bound for bodies the CSRF check buffers to find the form token.
 const MAX_FORM: usize = 1024 * 1024;
+/// Where a form with files has its token at the latest.
+const TOKEN_WITHIN: usize = 64 * 1024;
 
 fn same_origin(state: &AppState, headers: &HeaderMap) -> bool {
     match headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
@@ -361,33 +364,44 @@ pub async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Re
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_owned();
-    let boundary = multipart_boundary(&content_type);
-    let is_form = content_type.starts_with("application/x-www-form-urlencoded");
-    if !is_form && boundary.is_none() {
-        return forbidden();
-    }
-    // Multipart forms (file uploads without JavaScript) are buffered up to
-    // the avatar size; larger uploads send the token as a header.
-    let max = if boundary.is_some() {
-        usize::try_from(state.config.limits.avatar_max_bytes.0)
-            .unwrap_or(usize::MAX)
-            .saturating_add(MAX_FORM)
-    } else {
-        MAX_FORM
-    };
     let (parts, body) = req.into_parts();
-    let Ok(bytes) = axum::body::to_bytes(body, max).await else {
-        return AppError::from_status(axum::http::StatusCode::PAYLOAD_TOO_LARGE).into_response();
+    let (token, body) = if let Some(boundary) = multipart_boundary(&content_type) {
+        match token_of_upload(body, &boundary).await {
+            Some(found) => found,
+            None => return forbidden(),
+        }
+    } else if content_type.starts_with("application/x-www-form-urlencoded") {
+        let Ok(bytes) = axum::body::to_bytes(body, MAX_FORM).await else {
+            return AppError::from_status(axum::http::StatusCode::PAYLOAD_TOO_LARGE)
+                .into_response();
+        };
+        match form_field(&bytes, "_csrf") {
+            Some(token) => (token, Body::from(bytes)),
+            None => return forbidden(),
+        }
+    } else {
+        return forbidden();
     };
-    let token = match &boundary {
-        Some(b) => multipart_field(&bytes, b, "_csrf"),
-        None => form_field(&bytes, "_csrf"),
-    };
-    if !token.is_some_and(|t| state.services.csrf.verify(&seed.value, &t)) {
+    if !state.services.csrf.verify(&seed.value, &token) {
         return forbidden();
     }
-    next.run(Request::from_parts(parts, Body::from(bytes)))
-        .await
+    next.run(Request::from_parts(parts, body)).await
+}
+
+/// The token of a form with files, and the body as it was. Files can be
+/// large, so only the start is read: the forms put the token before them.
+async fn token_of_upload(body: Body, boundary: &str) -> Option<(String, Body)> {
+    let mut rest = body.into_data_stream();
+    let mut start = Vec::new();
+    while start.len() < TOKEN_WITHIN {
+        start.extend_from_slice(&rest.next().await?.ok()?);
+        let within = &start[..start.len().min(TOKEN_WITHIN)];
+        if let Some(token) = multipart_field(within, boundary, "_csrf") {
+            let start = futures_util::stream::iter([Ok(Bytes::from(start))]);
+            return Some((token, Body::from_stream(start.chain(rest))));
+        }
+    }
+    None
 }
 
 /// The boundary of a `multipart/form-data` content type.

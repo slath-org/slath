@@ -16,6 +16,7 @@ use slath_service::{FieldError, ServiceError};
 use super::settings::error_for;
 use super::{PageCtx, Time, render};
 use crate::AppState;
+use crate::attachments::unreadable;
 use crate::auth::{MaybeSession, Sudo};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -609,16 +610,16 @@ async fn appearance_save(
     let subject = session.subject.clone();
     // Nobody else learns anything, not even that the form was malformed.
     state.services.require_site_admin(&subject)?;
-    let bad = || AppError::bad_request("The upload is not a valid multipart form.");
-    let mut form = form.map_err(|_| bad())?;
+    let bad = |_| AppError::bad_request("The upload isn't a valid form.");
+    let mut form = form.map_err(bad)?;
     let mut uploads: Vec<(&str, Vec<u8>)> = Vec::new();
-    while let Some(field) = form.next_field().await.map_err(|_| bad())? {
+    while let Some(field) = form.next_field().await.map_err(|e| unreadable(&e))? {
         let theme = match field.name() {
             Some("logo_light") => "light",
             Some("logo_dark") => "dark",
             _ => continue,
         };
-        let data = field.bytes().await.map_err(|_| bad())?;
+        let data = field.bytes().await.map_err(|e| unreadable(&e))?;
         if !data.is_empty() {
             uploads.push((theme, data.to_vec()));
         }

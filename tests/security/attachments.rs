@@ -5,7 +5,7 @@
 //! else, IDs don't work across repositories, uploads need CSRF protection,
 //! and avatars lose their metadata.
 
-use slath_tests::http::{Client, create_repo, create_token, csrf_token, multipart};
+use slath_tests::http::{Client, Part, create_repo, create_token, csrf_token, multipart};
 use slath_tests::server::{PASSWORD, TestServer};
 
 const SVG: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"><script>alert(2)</script></svg>";
@@ -186,6 +186,27 @@ fn conf_sec_04_page_uploads_need_the_csrf_header() {
     );
     assert_eq!(r.status, 201, "{}", r.body);
     assert!(r.json()["url"].as_str().unwrap().ends_with("/n.txt"));
+}
+
+#[test]
+fn conf_sec_04_the_token_of_a_form_with_files_comes_first() {
+    let (_s, mut a, _) = setup();
+    let token = csrf_token(&a.get("/-/settings/profile").body).unwrap();
+    let mut send = |parts: &[Part<'_>]| {
+        let (ct, body) = multipart(parts);
+        a.request("POST", "/-/settings/avatar", &[], Some((&ct, body)))
+            .status
+    };
+    let token: Part<'_> = ("_csrf", None, token.as_bytes());
+    let image = |data| -> Part<'_> { ("avatar", Some("me.png"), data) };
+    // What comes after it can be large, up to the limit for a request.
+    let (large, small) = (vec![7_u8; 10 * 1024 * 1024], png());
+    assert_eq!(send(&[token, image(&large[..7 * 1024 * 1024])]), 422);
+    assert_eq!(send(&[token, image(&large)]), 413);
+    // Nothing large is read to look for it.
+    assert_eq!(send(&[image(&large[..80 * 1024]), token]), 403);
+    assert_eq!(send(&[("_csrf", None, b"forged"), image(&small)]), 403);
+    assert_eq!(send(&[token, image(&small)]), 303);
 }
 
 #[test]

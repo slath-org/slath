@@ -5,7 +5,8 @@
 //! avatars.
 
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
+use axum::extract::multipart::{Multipart, MultipartError};
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
@@ -386,18 +387,25 @@ pub struct AvatarForm {
     pub remove: bool,
 }
 
-/// Reads an avatar form (`avatar` file part, optional `remove` field). The
-/// body was already bounded by the CSRF check.
+/// Why a form with files couldn't be read.
+pub(crate) fn unreadable(e: &MultipartError) -> AppError {
+    match e.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => AppError::from_status(StatusCode::PAYLOAD_TOO_LARGE),
+        _ => AppError::bad_request("The upload was interrupted, or isn't a valid form."),
+    }
+}
+
+/// Reads an avatar form (`avatar` file part, optional `remove` field), which
+/// can have `limits.http_max_body_bytes`.
 pub async fn avatar_form(mut form: Multipart) -> Result<AvatarForm, AppError> {
     let mut out = AvatarForm {
         image: None,
         remove: false,
     };
-    let bad = || AppError::bad_request("The upload is not a valid multipart form.");
-    while let Some(field) = form.next_field().await.map_err(|_| bad())? {
+    while let Some(field) = form.next_field().await.map_err(|e| unreadable(&e))? {
         match field.name() {
             Some("avatar") => {
-                let data = field.bytes().await.map_err(|_| bad())?;
+                let data = field.bytes().await.map_err(|e| unreadable(&e))?;
                 if !data.is_empty() {
                     out.image = Some(data.to_vec());
                 }
