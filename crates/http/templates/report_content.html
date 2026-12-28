@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{#- Reports something to the administrators of the instance. -#}
+{% block title %}Report {% if noun == "issue" || noun == "account" %}an{% else %}a{% endif %} {{ noun }}{% endblock %}
+{% block sidebar %}{% let area = "" %}{% include "global_sidebar.html" %}{% endblock %}
+{% block content %}
+<div class="page">
+<header class="page-head">
+  <div class="page-head-row"><h1>Report {% if noun == "issue" || noun == "account" %}an{% else %}a{% endif %} {{ noun }}</h1></div>
+  {%- if !is_sent %}
+  <p class="page-head-intro">Your report goes to the administrators of this server, not to the {{ noun }}'s owner. They see the {{ noun }} as it is now, even if somebody changes or deletes it.</p>
+  {%- endif %}
+</header>
+{%- if is_sent %}
+{%- call msg::saved("Report sent. The administrators will look at it.") %}{% endcall %}
+<p><a href="{{ thing.path }}">Back to the {{ noun }}</a></p>
+{%- else %}
+{% include "settings/errors.html" %}
+<figure class="frame">
+  <figcaption class="frame-title">{% if noun != "account" %}<a href="{{ thing.path }}"><bdi>{{ crate::ui::title_html(thing.title.as_str()) }}</bdi></a> <span class="text-secondary">by</span> {% endif %}{% if let Some(name) = thing.author_name %}{% call p::account(ctx, name) %}{% endcall %}{% else %}{% call p::deleted(ctx, "a deleted user") %}{% endcall %}{% endif %}</figcaption>
+  {%- if !thing.body.is_empty() %}
+  <div class="reported-text" role="group" aria-label="Text" tabindex="0"><bdi>{{ thing.body }}</bdi></div>
+  {%- endif %}
+</figure>
+<form method="post" action="{{ action }}" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::question("reason", "What's wrong with it?", "", self.error("reason").unwrap_or_default()) %}
+  {%- for (value, words, is_chosen) in reasons %}
+  {%- let option_id = format!("reason-{value}") %}
+  {%- call f::option("radio", option_id, "reason", value, words, *is_chosen) %}{% endcall %}
+  {%- endfor %}
+  {%- endcall %}
+  {%- call f::field("note", "Details", "What the administrators should know, for example where else it happens.", self.error("note").unwrap_or_default(), true) %}
+  <textarea id="note" name="note" rows="4" maxlength="2000"{% call f::described("note", "x", self.error("note").unwrap_or_default()) %}{% endcall %}>{{ note }}</textarea>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button button-primary">{% if is_change %}Save{% else %}Send{% endif %}</button> <a class="button" href="{{ thing.path }}">Cancel</a>{% endcall %}
+</form>
+{%- endif %}
+</div>
+{% endblock %}

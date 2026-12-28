@@ -96,6 +96,7 @@ export const MIGRATED = [
   "/-/settings/bots",
   "/-/settings/blocked",
   "/e2e-spam", // whom alice has blocked
+  "/alice/safe/issues/report", // the form that reports one
   "/e2e-outsider",
   "/-/settings/delete",
   "/alice/demo/settings/general",
@@ -138,6 +139,8 @@ export const MIGRATED = [
   "/-/admin/invites",
   "/-/admin/orgs",
   "/-/admin/bots",
+  "/-/admin/reported",
+  "/-/admin/reported?state=resolved",
   "/-/admin/repos",
   "/-/admin/ci",
   "/-/admin/audit",
@@ -149,11 +152,12 @@ export const MIGRATED = [
 /**
  * Signs in as the page needs and opens one of the MIGRATED pages. Some are
  * made first: "/commit/" is the newest commit, "/issues/" a new issue,
- * "/reports/" the open report, "/lesson" the instruction change form of
- * the first thread of "Review fixture", and "org:" pages belong to an
- * organization created for the test, named from `salt`, so specs don't
- * collide. Signs in only if `signedIn` isn't already the account the page
- * needs, and returns that account.
+ * "/reports/" the open report, "/issues/report" the form that reports an
+ * issue, "/lesson" the instruction change form of the first thread of
+ * "Review fixture", and "org:" pages belong to an organization created for
+ * the test, named from `salt`, so specs don't collide. Signs in only if
+ * `signedIn` isn't already the account the page needs, and returns that
+ * account.
  */
 export async function openPage(page: Page, path: string, salt: string, signedIn?: Account): Promise<Account> {
   const who: Account = path.startsWith("anon:") ? "anon" : path.startsWith("/-/admin/") ? "admin" : "alice";
@@ -170,6 +174,11 @@ export async function openPage(page: Page, path: string, salt: string, signedIn?
     await page.locator(".item-title").first().click();
     await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}$/);
     if (path.endsWith("/publish")) await page.goto(`${page.url()}/publish`);
+  } else if (path.endsWith("/issues/report")) {
+    await page.goto("/alice/safe/issues");
+    await page.getByRole("link", { name: "Cheap watches!" }).click();
+    await page.getByRole("link", { name: "Report issue" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Report an issue");
   } else if (path.endsWith("/lesson")) {
     const row = await listRow(page, path.replace(/\/lesson$/, ""), "Review fixture");
     await row.getByRole("link", { name: "Review fixture" }).click();

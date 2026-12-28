@@ -65,6 +65,7 @@ client_id = "slath"
 client_secret_file = "/etc/slath/oidc-company.secret"
 # scopes = ["openid", "email", "profile"]
 # allow_registration = false    # create accounts at first sign-in
+# open_to_anyone = false        # anybody can get an account there
 # trust_email = false           # see below
 # counts_as_mfa = false         # sign-ins satisfy second-factor requirements
 ```
@@ -90,6 +91,10 @@ client_secret_file = "/etc/slath/oidc-company.secret"
   provider's verified email belongs to an existing account and
   `trust_email` is on, Slath doesn't link it; it tells the person to sign
   in to that account and link the provider there.
+- Set `open_to_anyone = true` for a provider where anybody can make an
+  account, such as a public code host. Together with `allow_registration`,
+  Slath then knows that strangers can come in, and offers what helps against
+  [spam and abuse](#spam-and-abuse).
 - Accounts with two-factor authentication still enter a code after an
   OIDC sign-in unless the provider has `counts_as_mfa = true`. Suspended
   accounts can't sign in this way either.
@@ -115,6 +120,30 @@ flowchart TD
     Pick --> In
     Reg -->|no| Ends
 ```
+
+## Spam and abuse
+
+Strangers can make accounts if `auth.registration` is `open`, or if a
+provider has both `allow_registration` and `open_to_anyone`. On such a server:
+
+- People can report issues, merge requests, comments, accounts, and
+  repositories to you: with the flag next to what somebody wrote, and under
+  "More actions" on the page of an account. Where only people you know have
+  accounts, these entries aren't shown.
+- **Administration → Reported content** lists what was reported, with the text
+  as it was at that moment, even if it was changed or deleted since. Everything
+  that was said about the same thing stands together. "Resolve" ends all of it;
+  what you write there goes to the audit log.
+- Administrators with a confirmed address get an email about new reports, at
+  most one a day. It doesn't say what was reported.
+- Only site administrators see reports. Whoever is reported isn't told, and
+  whoever reported something doesn't hear what you did.
+- An account can report `limits.content_reports_per_day` things a day (20 by
+  default). A resolved report is deleted after `limits.content_report_days`
+  (90 by default), with its copy.
+
+Everybody can also [block accounts](../user/settings.md#blocking-somebody) for
+their own repositories, and organizations for theirs.
 
 ## Two-factor authentication
 

@@ -65,6 +65,10 @@
     <article aria-label="Description">
       <header class="comment-header">{% if let Some(a) = issue.author %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary">wrote {% call c::time(created) %}{% endcall %}</span></header>
       <div class="markdown" hx-ignore>{% if body_empty %}{% call msg::empty("No description.") %}{% endcall %}{% else %}{{ body_html }}{% endif %}</div>
+      {%- let wrote = issue.author.as_deref().unwrap_or_default() %}
+      {%- if ctx.can_report(wrote) %}
+      <div class="comment-actions">{% call c::report(ctx, "issue/" ~ issue.id, "issue", wrote) %}{% endcall %}</div>
+      {%- endif %}
     </article>
   </li>
   {%- for item in timeline %}
@@ -80,8 +84,10 @@
       {%- else %}
       <div class="markdown" hx-ignore>{{ cm.html }}</div>
       {%- endif %}
-      {%- if !cm.deleted && (cm.own || perms.moderate) %}
+      {%- let wrote = cm.author.as_deref().unwrap_or_default() %}
+      {%- if !cm.deleted && (cm.own || perms.moderate || ctx.can_report(wrote)) %}
       <div class="comment-actions">
+        {%- call c::report(ctx, "comment/" ~ cm.id, "comment", wrote) %}{% endcall %}
         {%- if cm.own %}
         <a class="button button-quiet button-icon" data-tip="Edit comment" href="{{ base }}/comments/{{ cm.id }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit comment</span></a>
         {%- endif %}
@@ -95,10 +101,12 @@
           {%- endif %}
         </form>
         {%- endif %}
+        {%- if cm.own || perms.moderate %}
         <form method="post" action="{{ base }}/comments/{{ cm.id }}/delete" class="inline-form">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
           {%- call c::icon_button(ctx, "trash-2", "Delete comment", "submit") %}{% endcall %}
         </form>
+        {%- endif %}
       </div>
       {%- endif %}
     </article>

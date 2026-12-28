@@ -8,6 +8,7 @@
 {%- call m::side_item(ctx, "/-/admin/orgs", "building-2", "Organizations", section == "orgs") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/admin/bots", "bot", "Bots", section == "bots") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/admin/repos", "book-open", "Repositories", section == "repos") %}{% endcall %}
+{%- call m::side_item(ctx, "/-/admin/reported", "flag", "Reported content", section == "reported", "", ctx.reported_count()) %}{% endcall %}
 {%- call m::side_item(ctx, "/-/admin/ci", "activity", "CI", section == "ci") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/admin/appearance", "palette", "Appearance", section == "appearance") %}{% endcall %}
 {%- call m::side_item(ctx, "/-/admin/audit", "history", "Audit log", section == "audit") %}{% endcall %}

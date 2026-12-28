@@ -164,6 +164,8 @@
   flex-direction: column;
   gap: var(--gap-items);
   min-width: 0;
+  /* A <figure> has margins at its sides. */
+  margin-inline: 0;
   padding: var(--frame-padding);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-md);

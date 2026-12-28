@@ -67,6 +67,10 @@
     <article aria-label="Description">
       <header class="comment-header">{% if let Some(a) = h.mr.author %}{% call p::account(ctx, a) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary">wrote {% call c::time(h.created) %}{% endcall %}</span></header>
       <div class="markdown" hx-ignore>{% if body_empty %}{% call msg::empty("No description.") %}{% endcall %}{% else %}{{ body_html }}{% endif %}</div>
+      {%- let wrote = h.mr.author.as_deref().unwrap_or_default() %}
+      {%- if ctx.can_report(wrote) %}
+      <div class="comment-actions">{% call c::report(ctx, "merge-request/" ~ h.mr.id, "merge request", wrote) %}{% endcall %}</div>
+      {%- endif %}
     </article>
   </li>
   {%- for item in timeline %}
@@ -103,7 +107,7 @@
       <ol class="thread-comments">
       {%- for tc in t.comments %}
         <li>
-          <p class="thread-comment-head">{% call p::who(ctx, tc.author) %}{% endcall %}{% if tc.bot %} {% call m::evidence("Claimed by a bot") %}{% endcall %}{% endif %}{% if tc.pending %} <span class="badge">Pending</span>{% if tc.resolves %} <span class="text-secondary">resolves the thread when you next comment or review</span>{% endif %}{% endif %} <span class="text-secondary">{% call c::time(tc.created) %}{% endcall %}</span></p>
+          <p class="thread-comment-head">{% call p::who(ctx, tc.author) %}{% endcall %}{% if tc.bot %} {% call m::evidence("Claimed by a bot") %}{% endcall %}{% endif %}{% if tc.pending %} <span class="badge">Pending</span>{% if tc.resolves %} <span class="text-secondary">resolves the thread when you next comment or review</span>{% endif %}{% endif %} <span class="text-secondary">{% call c::time(tc.created) %}{% endcall %}</span>{% if !tc.pending %}{% call c::report(ctx, "review-comment/" ~ tc.id, "comment", tc.author.text()) %}{% endcall %}{% endif %}</p>
           {%- if let Some(text) = tc.text %}
           <p class="finding-message">{{ text }}</p>
           {%- else if !tc.html_empty %}
@@ -186,8 +190,9 @@
       {%- else %}
       <div class="markdown" hx-ignore>{{ cm.html }}</div>
       {%- endif %}
-      {%- if !cm.deleted && (cm.own || h.perms.moderate) %}
+      {%- if !cm.deleted && (cm.own || h.perms.moderate || ctx.can_report(cm.author.text())) %}
       <div class="comment-actions">
+        {%- call c::report(ctx, "comment/" ~ cm.id, "comment", cm.author.text()) %}{% endcall %}
         {%- if cm.own %}
         <a class="button button-quiet button-icon" data-tip="Edit comment" href="{{ here }}/comments/{{ cm.id }}/edit">{% call m::icon(ctx, "pencil") %}{% endcall %}<span class="visually-hidden">Edit comment</span></a>
         {%- endif %}
@@ -201,10 +206,12 @@
           {%- endif %}
         </form>
         {%- endif %}
+        {%- if cm.own || h.perms.moderate %}
         <form method="post" action="{{ here }}/comments/{{ cm.id }}/delete" class="inline-form">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
           {%- call c::icon_button(ctx, "trash-2", "Delete comment", "submit") %}{% endcall %}
         </form>
+        {%- endif %}
       </div>
       {%- endif %}
     </article>

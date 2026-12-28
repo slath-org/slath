@@ -22,6 +22,7 @@ mod ci_runner_pages;
 mod ci_runners;
 pub mod ci_runs;
 pub mod ci_settings;
+mod content_reports;
 pub mod context_records;
 pub mod design;
 pub mod diff;
@@ -150,6 +151,11 @@ pub struct PageCtx {
     pub user: Option<NavUser>,
     /// The top bar's counts (signed-in pages; not on error pages).
     pub counts: slath_service::your_work::NavCounts,
+    /// Reported things that wait for an administrator (their pages only).
+    pub reported: i64,
+    /// The viewer may report content here: strangers can make accounts, so
+    /// not everybody knows whom to talk to.
+    pub takes_reports: bool,
     /// CSP nonce of this response; stamped on scripts and htmx elements.
     pub nonce: String,
     /// CSRF token for forms and htmx requests (signed-in users only).
@@ -267,6 +273,8 @@ impl PageCtx {
         Self {
             user: session.map(|s| NavUser::from_session(&s.row)),
             counts: slath_service::your_work::NavCounts::default(),
+            reported: 0,
+            takes_reports: session.is_some() && state.config.auth.is_open_to_strangers(),
             nonce,
             csrf,
             theme,
@@ -317,6 +325,18 @@ impl PageCtx {
     #[must_use]
     pub fn unread_count(&self) -> String {
         slath_service::your_work::NavCounts::shown(self.counts.unread)
+    }
+
+    /// The number of reported things as shown ("" for none).
+    #[must_use]
+    pub fn reported_count(&self) -> String {
+        slath_service::your_work::NavCounts::shown(self.reported)
+    }
+
+    /// Whether the viewer gets an entry to report something by `author`.
+    #[must_use]
+    pub fn can_report(&self, author: &str) -> bool {
+        self.takes_reports && self.user.as_ref().is_some_and(|u| u.name != author)
     }
 
     /// The avatar drawn next to `name`.
@@ -378,6 +398,10 @@ impl FromRequestParts<AppState> for PageCtx {
             .and_then(|m| m.0.as_ref())
         {
             ctx.counts = state.services.nav_counts(s.row.user_id).await;
+            if s.row.is_admin && parts.uri.path().starts_with("/-/admin") {
+                let open = state.services.open_content_reports(&s.subject).await;
+                ctx.reported = open.unwrap_or(0);
+            }
         }
         Ok(ctx)
     }
@@ -964,6 +988,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(editor::router())
         .merge(teams::router())
         .merge(blocks::router())
+        .merge(content_reports::router())
         .merge(bots::router())
         .merge(issues::router())
         .merge(merge_requests::router())

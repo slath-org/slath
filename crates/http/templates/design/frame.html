@@ -25,7 +25,7 @@
 {%- call cat::entry("side-menu", "Side menu, tabs, view menus", "Stable") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>The side menu names the context and lists its areas; tabs are the sections inside an area; a view menu shows views of one list. Every page with a context has the side menu, in the same form; it collapses on wide screens and opens as a drawer on narrow ones. Signed in, the context's name is the switcher: it opens in place with the context's front page, the person's starred and recent repositories (loaded from <code>/-/places</code> when it opens), and all repositories.</dd>
-  <dt>Markup</dt><dd><code>m::side_menu</code> and <code>m::side_item</code> (with a <code>go</code> key for <kbd>g</kbd> and that key); <code>m::tabs</code> and <code>m::tab</code>; <code>m::view_menu</code> and <code>m::view_item</code>.</dd>
+  <dt>Markup</dt><dd><code>m::side_menu</code> and <code>m::side_item</code> (with a <code>go</code> key for <kbd>g</kbd> and that key, and a <code>count</code> of what waits there); <code>m::tabs</code> and <code>m::tab</code>; <code>m::view_menu</code> and <code>m::view_item</code>.</dd>
   <dt>Variants</dt><dd>Repository, organization, user settings, administration, the person's work; this catalog.</dd>
   <dt>Accessibility</dt><dd>Navigation regions named by their context; the current area, section, or view is marked as current, everywhere the same way: bold with an accent line.</dd>
   <dt>Not for</dt><dd>Actions (menus and buttons).</dd>

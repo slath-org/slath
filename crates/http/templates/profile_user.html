@@ -7,10 +7,15 @@
   {% call p::picture(ctx, name, avatar_url, "page-head-avatar", 64) %}{% endcall %}
   <div class="page-head-text">
     <div class="page-head-row"><h1>{% if let Some(d) = display_name %}{{ d }}{% else %}{{ name }}{% endif %}{% if bot_owner.is_some() %} <span class="badge">Bot</span>{% endif %}</h1>
-    {%- if !block.is_empty() && !is_blocked %}
+    {%- if !block.is_empty() && (!is_blocked || ctx.can_report(name)) %}
     <div class="page-head-actions">
       {%- call d::menu(ctx, "More actions") %}
+      {%- if !is_blocked %}
       {%- call d::menu_link(block, "Block…") %}{% endcall %}
+      {%- endif %}
+      {%- if ctx.can_report(name) %}
+      {%- call d::menu_link(report, "Report to administrators…") %}{% endcall %}
+      {%- endif %}
       {%- endcall %}
     </div>
     {%- endif %}</div>

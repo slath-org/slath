@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
 use serde::Deserialize;
+use slath_db::content_reports::Kind;
 use slath_db::orgs::{NamespaceKind, OrgRole};
 use slath_service::{FieldError, ServiceError};
 
@@ -47,6 +48,8 @@ struct UserProfile {
     repos: Vec<super::repos::RepoCard>,
     /// Where the viewer can block them; empty for oneself and visitors.
     block: String,
+    /// Where the viewer can report them.
+    report: String,
     /// The viewer has blocked them.
     is_blocked: bool,
 }
@@ -113,6 +116,7 @@ pub async fn profile(
                     String::new()
                 },
                 is_blocked,
+                report: super::content_reports::report_path(Kind::Account, id),
                 name,
                 avatar_url,
                 display_name: user.display_name,

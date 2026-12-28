@@ -85,6 +85,7 @@ pub async fn cards_for_namespace(
 /// Data for the repository header shown on every repository page.
 #[derive(Debug, Clone)]
 pub struct RepoHeader {
+    pub id: slath_core::ids::RepoId,
     pub namespace: String,
     pub name: String,
     /// `public`, `internal`, or `private`.
@@ -220,6 +221,7 @@ impl RepoHeader {
     #[must_use]
     pub fn new(a: &RepoAccess, subject: &Subject, tab: &'static str) -> Self {
         Self {
+            id: a.repo.id,
             namespace: a.repo.namespace.clone(),
             name: a.repo.name.clone(),
             visibility: visibility_name(a.repo.visibility),

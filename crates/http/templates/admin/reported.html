@@ -1,0 +1,52 @@
+{% extends "admin/layout.html" %}
+{#- What people have reported to the administrators. -#}
+{% block title %}Reported content · Administration{% endblock %}
+{% block admin %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Reported content</h1></div>
+</header>
+{%- if let Some(sm) = message %}
+{%- call msg::saved(sm) %}{% endcall %}
+{%- endif %}
+{%- call m::tabs("Reports") %}
+{%- call m::tab("/-/admin/reported", "Open", !is_resolved, ctx.reported_count()) %}{% endcall %}
+{%- call m::tab("/-/admin/reported?state=resolved", "Resolved", is_resolved, "") %}{% endcall %}
+{%- endcall %}
+{%- if rows.is_empty() %}
+{%- let nothing %}{% if is_resolved %}No resolved reports.{% else %}No open reports.{% endif %}{% endlet %}
+{%- call msg::empty(nothing) %}{% endcall %}
+{%- else %}
+<div class="stack-groups">
+{%- for row in rows %}
+<article class="frame" aria-labelledby="reported-{{ row.id }}">
+  <h2 id="reported-{{ row.id }}" class="frame-heading"><a href="{{ row.path }}"><bdi>{{ crate::ui::title_html(row.title.as_str()) }}</bdi></a></h2>
+  <p class="text-secondary">{{ row.noun|capitalize }}{% if let Some(name) = row.author %}{% if row.noun != "account" %} by{% endif %} {% call p::account(ctx, name) %}{% endcall %}{% if row.is_suspended %} <span class="badge">Suspended</span>{% endif %}{% endif %}</p>
+  {%- if !row.body.is_empty() %}
+  <div class="reported-text" role="group" aria-label="Text" tabindex="0"><bdi>{{ row.body }}</bdi></div>
+  {%- endif %}
+  <ul class="plain-list">
+  {%- for said in row.said %}
+    <li><span class="badge">{{ said.reason }}</span> {% if let Some(by) = said.by %}{% call p::account(ctx, by) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} <span class="text-secondary">{% call c::time(said.at) %}{% endcall %}</span>{% if !said.note.is_empty() %}<br><bdi>{{ said.note }}</bdi>{% endif %}</li>
+  {%- endfor %}
+  {%- if row.more > 0 %}
+    <li class="text-secondary">{{ row.more }} more</li>
+  {%- endif %}
+  </ul>
+  {%- if let Some(at) = row.resolved %}
+  <p class="text-secondary">Resolved {% call c::time(at) %}{% endcall %}{% if let Some(by) = row.resolved_by %} by {% call p::account(ctx, by) %}{% endcall %}{% endif %}</p>
+  {%- else %}
+  <form method="post" action="/-/admin/reported/{{ row.id }}/resolve" class="form-layout">
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    {%- let note_id = format!("note-{}", row.id) %}
+    {%- call f::field(note_id, "What you did", "For the audit log.", "", true) %}
+    <input id="{{ note_id }}" name="note" type="text" maxlength="2000" autocomplete="off"{% call f::described(note_id, "x", "") %}{% endcall %}>
+    {%- endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Resolve<span class="visually-hidden"> {{ row.title }}</span></button>{% endcall %}
+  </form>
+  {%- endif %}
+</article>
+{%- endfor %}
+</div>
+{%- call l::pager(prev, next, "Newer", "Older") %}{% endcall %}
+{%- endif %}
+{% endblock %}

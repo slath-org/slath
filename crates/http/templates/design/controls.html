@@ -28,13 +28,13 @@
 {%- call cat::entry("tooltip", "Tooltip", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Names an icon-only control, or shows a value's full form: the exact time of a relative one, a full hash, a cut text. It appears on hover, on keyboard focus, and on a tap; Escape, a tap elsewhere, or scrolling closes it.</dd>
-  <dt>Markup</dt><dd><code>data-tip="text"</code> on the element; <code>c::icon_button(ctx, icon, name)</code> for icon-only buttons. The browser's <code>title</code> isn't used: touch screens and keyboards never show it.</dd>
+  <dt>Markup</dt><dd><code>data-tip="text"</code> on the element; <code>c::icon_button(ctx, icon, name)</code> for icon-only buttons; <code>c::report(ctx, path, noun, author)</code> for the one that reports what somebody else wrote to the administrators, which shows only on servers where strangers can make accounts. The browser's <code>title</code> isn't used: touch screens and keyboards never show it.</dd>
   <dt>Variants</dt><dd>Below the element, or above it where there's no room; always inside the screen.</dd>
   <dt>Accessibility</dt><dd>Never the only place of something needed to act: an icon-only button has its name for screen readers too. Where the text adds to the element's name, screen readers get it as the element's description.</dd>
   <dt>Not for</dt><dd>Help or anything longer than a phrase (a popover or a hint).</dd>
 </dl>
 {%- call cat::example("Icon-only buttons; hover, focus, or tap them.") %}
-<div class="cluster">{% call c::icon_button(ctx, "pencil", "Edit comment") %}{% endcall %}{% call c::icon_button(ctx, "trash-2", "Delete comment") %}{% endcall %}{% call c::icon_button(ctx, "copy", "Copy the clone URL") %}{% endcall %}</div>
+<div class="cluster">{% call c::icon_button(ctx, "flag", "Report comment") %}{% endcall %}{% call c::icon_button(ctx, "pencil", "Edit comment") %}{% endcall %}{% call c::icon_button(ctx, "trash-2", "Delete comment") %}{% endcall %}{% call c::icon_button(ctx, "copy", "Copy the clone URL") %}{% endcall %}</div>
 {%- endcall %}
 {%- endcall %}
 

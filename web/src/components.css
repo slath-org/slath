@@ -2055,6 +2055,16 @@ h1 > bdi code,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Text that somebody reported, as it was written: shown as it is, never
+   rendered. A long one scrolls. */
+.reported-text {
+  max-block-size: 20rem;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .thread-comments {
   list-style: none;
   padding: 0 var(--space-3);

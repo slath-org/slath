@@ -267,6 +267,20 @@ Show them above the diff.</pre>
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("reported-text", "Reported text", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>What somebody reported to the administrators, as it was written at that moment: on the form that reports it, and in the administrators' list.</dd>
+  <dt>Markup</dt><dd><code>div.reported-text</code> with the plain text in a <code>bdi</code>, in the frame of the reported thing.</dd>
+  <dt>Variants</dt><dd>Short; long, which scrolls inside.</dd>
+  <dt>Accessibility</dt><dd>A group named "Text" that takes the keyboard's focus, so that it can be scrolled.</dd>
+  <dt>Not for</dt><dd>Text that's shown to readers: that's rendered Markdown. Reported text never is, so that it loads no image and hides no address behind a link.</dd>
+</dl>
+{%- call cat::example("An advertisement.") %}
+<div class="reported-text" role="group" aria-label="Text" tabindex="0"><bdi>Cheap watches!
+[Look here](https://watches.example)</bdi></div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("brief-images", "Brief images", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Screenshots an author shows with a brief item: the author's claim like its text, under the brief's own label (its author and "Author's claim"), never one label per image.</dd>

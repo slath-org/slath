@@ -2249,6 +2249,50 @@ fn seed_blocks(server: &TestServer) {
     }
 }
 
+/// An account and an issue that two people have reported, and a report that's
+/// resolved.
+fn seed_content_reports(server: &TestServer) {
+    let id = |query: &str| {
+        server
+            .db
+            .query_one(&format!("SELECT id::text FROM {query}"))
+    };
+    let advertiser = id("users WHERE email = 'e2e-spam@example.org'");
+    let other = id("users WHERE email = 'e2e-loud@example.org'");
+    let issue = id("issues WHERE title = 'Cheap watches!'");
+    let (issue, advertiser, other) = (
+        format!("/-/report/issue/{issue}"),
+        format!("/-/report/account/{advertiser}"),
+        format!("/-/report/account/{other}"),
+    );
+    for (name, page, reason, note) in [
+        ("e2e-helper", &other, "abuse", "Shouts at everybody"),
+        (
+            "e2e-finder",
+            &issue,
+            "spam",
+            "The same is in three other projects.",
+        ),
+        ("e2e-helper", &issue, "spam", ""),
+        (
+            "e2e-helper",
+            &advertiser,
+            "other",
+            "Makes a new account every week",
+        ),
+    ] {
+        let mut client = server.login(name, PASSWORD);
+        let fields = [("reason", reason), ("note", note)];
+        let r = slath_tests::http::submit(&mut client, page, page, &fields);
+        assert_eq!(r.status, 303, "{}", r.body);
+    }
+    server.db.execute(
+        "UPDATE content_reports SET resolved_at = now(),
+                resolved_by = (SELECT id FROM users WHERE email = 'sysadmin@example.org')
+         WHERE reason = 'abuse'",
+    );
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -2270,7 +2314,9 @@ fn main() {
     );
     let origin = inst.use_localhost();
     let started = std::time::Instant::now();
-    let mut server = timed("start the server", || inst.start(&[]));
+    // Strangers can make accounts, so what helps against spam shows.
+    let open = [("SLATH__AUTH__REGISTRATION", "open")];
+    let mut server = timed("start the server", || inst.start(&open));
     server.seed_repos(&[DEMO]);
     server.create_user("sysadmin", "e2e admin password", true);
     let git = GitClient::new();
@@ -2355,6 +2401,7 @@ fn main() {
     timed("templates", || seed_templates(&server, &git));
     timed("private reports", || seed_reports(&server));
     timed("blocks", || seed_blocks(&server));
+    timed("reported content", || seed_content_reports(&server));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

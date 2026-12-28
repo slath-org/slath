@@ -73,6 +73,20 @@ nothing, and shortcuts with Ctrl or ⌘, such as Ctrl+Enter to send a
 comment, keep working. Without an account, the choice is kept in a cookie
 of your browser.
 
+## Reporting something
+
+On a server where anybody can make an account, the flag next to an issue, a
+merge request, a comment, or a repository reports it to the administrators of
+the server. For an account, it's under "More actions" on its page. Say what's
+wrong, and what they should know about it. They see the text as it was when you
+reported it, even if it's changed later. Whoever wrote it isn't told.
+
+Reporting the same thing again changes what you said about it.
+
+To stop somebody in your own repositories, [block them](#blocking-somebody).
+For a security problem in a project, use its
+[private reports](private-reports.md) instead.
+
 ## Blocking somebody
 
 Under **Settings → Blocked accounts**, or with **More actions → Block…** on

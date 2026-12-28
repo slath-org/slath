@@ -15,6 +15,9 @@
   {%- if let Some(w) = header.watch %}
   {% call m::watch(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/subscription", *w == "watching", "every issue", "default", "this repository") %}{% endcall %}
   {%- endif %}
+  {%- if header.area() == "code" && !header.can_admin %}
+  {%- call c::report(ctx, "repository/" ~ header.id, "repository", header.namespace) %}{% endcall %}
+  {%- endif %}
   {%- if header.can_fork %}
   <a class="button" href="/{{ header.namespace }}/{{ header.name }}/fork" data-tip="Copy this repository into a namespace of yours">{% call m::icon(ctx, "git-fork") %}{% endcall %}<span class="button-label">Fork</span></a>
   {%- endif %}
