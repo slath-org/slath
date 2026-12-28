@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT email::text AS \"email!\" FROM users\n           WHERE is_admin AND kind = 'human' AND state = 'active' AND email_verified\n             AND email IS NOT NULL\n           ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7acf6814e36882038af8b0a2e19b22289abacf83efd55775fbb6a4b47cbd6547"
+}

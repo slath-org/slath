@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO content_reports\n             (id, reporter_id, kind, target_id, author_id, title, body, path, reason, note)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n         ON CONFLICT (reporter_id, kind, target_id) WHERE resolved_at IS NULL\n         DO UPDATE SET reason = excluded.reason, note = excluded.note",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0ed41cda069c509348e0dbf784086c9802dc4a6cc4d332cd971c1238ad09691"
+}

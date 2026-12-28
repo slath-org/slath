@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH items AS (\n               SELECT 'issue' AS kind, i.id, i.repo_id, i.author_id, i.title, i.body,\n                      '/issues/' || i.number AS path\n               FROM issues i WHERE i.id = $2 OR i.id = (SELECT subject_id FROM comments WHERE id = $2)\n               UNION ALL\n               SELECT 'merge_request', m.id, m.repo_id, m.author_id, m.title, m.description,\n                      '/merge-requests/' || m.number\n               FROM merge_requests m\n               WHERE m.id = $2 OR m.id = (SELECT subject_id FROM comments WHERE id = $2)\n                  OR m.id = (SELECT t.mr_id FROM mr_thread_comments c\n                             JOIN mr_threads t ON t.id = c.thread_id WHERE c.id = $2)\n           ), things AS (\n               SELECT kind, id, repo_id, author_id, title, body, path, false AS is_hidden FROM items\n               UNION ALL\n               SELECT 'comment', c.id, c.repo_id, c.author_id, i.title, c.body,\n                      i.path || '#comment-' || c.id, c.hidden_at IS NOT NULL\n               FROM comments c JOIN items i ON i.id = c.subject_id AND i.kind = c.subject_kind\n               WHERE c.id = $2 AND c.deleted_at IS NULL\n               UNION ALL\n               SELECT 'review_comment', c.id, i.repo_id, c.author_id, i.title, c.body,\n                      i.path || '#thread-' || c.thread_id, false\n               FROM mr_thread_comments c JOIN mr_threads t ON t.id = c.thread_id\n               JOIN items i ON i.id = t.mr_id AND i.kind = 'merge_request'\n               WHERE c.id = $2 AND c.deleted_at IS NULL AND NOT c.pending\n               UNION ALL\n               SELECT 'repository', r.id, r.id,\n                      (SELECT o.id FROM users o WHERE o.namespace_id = r.namespace_id),\n                      r.name::text, coalesce(r.description, ''), '', false\n               FROM repositories r WHERE r.id = $2\n               UNION ALL\n               SELECT 'account', u.id, NULL, u.id, un.name::text, coalesce(u.display_name, ''),\n                      '/' || un.name, false\n               FROM users u JOIN namespaces un ON un.id = u.namespace_id\n               WHERE u.id = $2 AND u.state <> 'deleted'\n           )\n           SELECT t.repo_id, t.author_id, an.name::text AS author, t.is_hidden AS \"is_hidden!\",\n                  t.title AS \"title!\", t.body AS \"body!\",\n                  coalesce('/' || rn.name || '/' || r.name, '') || t.path AS \"path!\"\n           FROM things t\n           LEFT JOIN repositories r ON r.id = t.repo_id\n           LEFT JOIN namespaces rn ON rn.id = r.namespace_id\n           LEFT JOIN users a ON a.id = t.author_id AND a.state <> 'deleted'\n           LEFT JOIN namespaces an ON an.id = a.namespace_id\n           WHERE t.kind = $1 AND t.id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "author",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "body!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "path!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "77a3cfa832ebf92691adef9ac3f5308ee09fa277d1104a4b22d7fee766944ecd"
+}

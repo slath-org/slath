@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id AS first, s.reason AS \"reason!\", s.note AS \"note!\", s.created_at AS \"at!\", s.by\n           FROM content_reports f CROSS JOIN LATERAL (\n               SELECT r.id, r.reason, r.note, r.created_at, n.name::text AS by\n               FROM content_reports r\n               LEFT JOIN users u ON u.id = r.reporter_id AND u.state <> 'deleted'\n               LEFT JOIN namespaces n ON n.id = u.namespace_id\n               WHERE r.kind = f.kind AND r.target_id = f.target_id\n                 AND r.resolved_at IS NOT DISTINCT FROM f.resolved_at\n               ORDER BY r.created_at DESC, r.id LIMIT $2\n           ) s\n           WHERE f.id = ANY($1) ORDER BY s.created_at DESC, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reason!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "note!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "by",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9aff64a33588a99e5ef1ffbf91c8dbbf17066a008fd9d0920ad200a45d86498b"
+}

@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH done AS (\n               UPDATE content_reports r SET resolved_at = now(), resolved_by = $2\n               FROM content_reports about\n               WHERE about.id = $1 AND about.resolved_at IS NULL\n                 AND r.kind = about.kind AND r.target_id = about.target_id\n                 AND r.resolved_at IS NULL\n               RETURNING r.id, r.kind, r.target_id, r.path\n           )\n           SELECT kind, target_id, path, (SELECT count(*) FROM done) AS \"reports!\"\n           FROM done WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "target_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "461b017fc8f30f95c544084d5f0511dd1852c2618f975cc7c0abf11dda5cb242"
+}

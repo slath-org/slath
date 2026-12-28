@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE content_reports SET told_at = now()\n         WHERE resolved_at IS NULL AND told_at IS NULL AND NOT EXISTS (\n             SELECT 1 FROM content_reports WHERE told_at > now() - interval '1 day')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "03d42fbfe2d50bca300c20b97f9c772f25e4f9dcbbc564529f0197dc86d9240a"
+}

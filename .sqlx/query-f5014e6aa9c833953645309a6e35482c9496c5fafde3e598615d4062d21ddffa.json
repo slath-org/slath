@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH things AS (\n               SELECT kind, target_id, resolved_at, count(*) AS reports, max(created_at) AS newest,\n                      (array_agg(id ORDER BY created_at, id))[1] AS first\n               FROM content_reports WHERE (resolved_at IS NOT NULL) = $1\n               GROUP BY kind, target_id, resolved_at\n               ORDER BY resolved_at DESC, newest DESC, target_id OFFSET $2 LIMIT $3\n           )\n           SELECT f.id, f.kind, f.title, f.body, f.path, f.resolved_at, t.reports AS \"reports!\",\n                  an.name::text AS author, (a.state = 'suspended') IS TRUE AS \"is_suspended!\",\n                  bn.name::text AS resolved_by\n           FROM things t JOIN content_reports f ON f.id = t.first\n           LEFT JOIN users a ON a.id = f.author_id AND a.state <> 'deleted'\n           LEFT JOIN namespaces an ON an.id = a.namespace_id\n           LEFT JOIN users b ON b.id = f.resolved_by AND b.state <> 'deleted'\n           LEFT JOIN namespaces bn ON bn.id = b.namespace_id\n           ORDER BY t.resolved_at DESC, t.newest DESC, t.target_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "resolved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_reports",
+            "name": "resolved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "reports!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "author",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "is_suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "resolved_by",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f5014e6aa9c833953645309a6e35482c9496c5fafde3e598615d4062d21ddffa"
+}
