@@ -41,6 +41,32 @@ impl Takes {
     }
 }
 
+/// Holds the repository until the transaction ends, so that nobody opens a
+/// merge request in between.
+pub async fn lock(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<(), DbError> {
+    sqlx::query!(
+        "SELECT id FROM repositories WHERE id = $1 FOR NO KEY UPDATE",
+        repo.as_uuid()
+    )
+    .fetch_optional(exec)
+    .await?;
+    Ok(())
+}
+
+/// Puts a merge request into triage, unless a member has accepted it before.
+pub async fn wait_in_triage(exec: impl PgExecutor<'_>, id: MergeRequestId) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE merge_requests m SET attention = 'triage'
+         WHERE m.id = $1 AND NOT EXISTS (
+             SELECT 1 FROM timeline_events e
+             WHERE e.subject_kind = 'merge_request' AND e.subject_id = m.id AND e.kind = 'accepted')",
+        id.as_uuid()
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// A repository's rules for merge requests from outside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rules {

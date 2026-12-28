@@ -1983,6 +1983,9 @@ its author landed here, and whether the description or a required
   a duplicate, or is spam. Its author reads the reason, and only a member can
   reopen it.
 
+If its author closes one and reopens it, it waits in triage like a new one,
+unless a member has accepted it before.
+
 ### Trusted contributors
 
 The merge requests of a trusted contributor don't wait in triage and don't

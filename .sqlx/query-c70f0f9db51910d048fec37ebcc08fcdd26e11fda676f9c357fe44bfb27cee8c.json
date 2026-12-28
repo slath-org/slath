@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests m SET attention = 'triage'\n         WHERE m.id = $1 AND NOT EXISTS (\n             SELECT 1 FROM timeline_events e\n             WHERE e.subject_kind = 'merge_request' AND e.subject_id = m.id AND e.kind = 'accepted')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c70f0f9db51910d048fec37ebcc08fcdd26e11fda676f9c357fe44bfb27cee8c"
+}

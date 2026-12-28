@@ -399,6 +399,26 @@ fn conf_review_22_closing_says_why_and_a_member_decides_about_reopening() {
 }
 
 #[test]
+fn conf_review_22_reopening_does_not_go_around_triage() {
+    let o = Outside::start(json!({"outside_merge_requests": "open"}));
+    let n = o.proposed("one")["number"].as_i64().unwrap();
+    o.set(json!({"outside_merge_requests": "triage"}));
+    let again = |state: &str| {
+        let r = o.change(&o.dave, n, json!({"state": state}));
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.json()["attention"].as_str().unwrap().to_owned()
+    };
+    // It was opened when nobody had to look first.
+    assert_eq!(again("closed"), "ready");
+    assert_eq!(again("open"), "triage");
+    assert_eq!(o.listed(Some(&o.w.bob), "?attention=triage"), [n]);
+    // Once a member has accepted it, it stays accepted.
+    assert_eq!(o.accept(&o.w.bob, n, false).status, 200);
+    assert_eq!(again("closed"), "ready");
+    assert_eq!(again("open"), "ready");
+}
+
+#[test]
 fn conf_review_22_whoever_has_blocked_its_author_hears_nothing_of_it() {
     let o = Outside::start(json!({"outside_merge_requests": "triage"}));
     let carol = token(&o.w.s, "carol", &["user:write"]);

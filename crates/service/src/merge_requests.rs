@@ -1040,7 +1040,11 @@ impl Services {
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if let Some(admission) = admission.filter(|_| m.state == "closed") {
+            slath_db::outside::lock(&mut *tx, a.repo.id).await?;
             self.check_open_max(&mut tx, &a, admission).await?;
+            if admission.attention == "triage" {
+                slath_db::outside::wait_in_triage(&mut *tx, m.id).await?;
+            }
         }
         let why = reason.map(CloseReason::as_str);
         let changed = slath_db::merge_requests::set_open(&mut *tx, m.id, open, why)
