@@ -6,6 +6,9 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Organization settings</h1></div>
 </header>
+{%- if let Some(sm) = message %}
+{%- call msg::saved(sm) %}{% endcall %}
+{%- endif %}
 {% include "settings/errors.html" %}
 <section class="section" aria-labelledby="avatar-heading">
   <h2 id="avatar-heading">Avatar</h2>

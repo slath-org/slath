@@ -305,7 +305,7 @@ async fn policies(
         )
         .await
         .map_err(hide)?;
-    Ok(Redirect::to(&format!("/{name}?status=saved")).into_response())
+    Ok(Redirect::to(&format!("/{name}/-/settings?status=saved")).into_response())
 }
 
 pub fn router() -> Router<AppState> {

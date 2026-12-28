@@ -629,7 +629,11 @@ fn conf_review_16_an_organization_sets_the_stalled_time() {
     assert_eq!(r.status, 422, "{}", r.body);
     assert!(r.body.contains("Enter a number of days from 1 to 365."));
     assert!(r.body.contains(r#"value="400""#), "{}", r.body);
-    assert_eq!(submit("").status, 303);
+    let r = submit("");
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert_eq!(r.header("location"), Some("/acme/-/settings?status=saved"));
+    let page = olga.get("/acme/-/settings?status=saved").body;
+    assert!(page.contains("Saved."), "{page}");
     assert_eq!(counts(set(shop, &owner, none)), is(14, "default"));
     let days = [("stalled_after_days", "5")];
     let r = slath_tests::http::submit(&mut mia, "/acme/shop/issues", action, &days);

@@ -429,6 +429,7 @@ struct OrgSettingsPage {
     default_member_role: String,
     require_mfa: bool,
     stalled_after_days: String,
+    message: Option<&'static str>,
     errors: Vec<FieldError>,
 }
 
@@ -443,9 +444,11 @@ async fn org_settings(
     ctx: PageCtx,
     RequireSession(s): RequireSession,
     Path(org): Path<String>,
+    Query(q): Query<StatusQuery>,
 ) -> Result<Response, AppError> {
     let (name, id) = org_of(&state, &org).await?;
-    org_settings_page(&state, ctx, &s.subject, (name, id), Vec::new(), |_| {}).await
+    let message = |page: &mut OrgSettingsPage| page.message = status_message(q.status.as_deref());
+    org_settings_page(&state, ctx, &s.subject, (name, id), Vec::new(), message).await
 }
 
 /// The page, with what somebody has entered put into it by `enter`.
@@ -478,6 +481,7 @@ async fn org_settings_page(
         default_member_role: view.org.default_member_role,
         require_mfa: view.org.require_mfa,
         stalled_after_days: days.map_or_else(String::new, |days| days.to_string()),
+        message: None,
         errors,
     };
     enter(&mut page);
@@ -510,7 +514,7 @@ async fn org_avatar_save(
         )
         .await
     {
-        Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
+        Ok(()) => Ok(Redirect::to(&format!("/{name}/-/settings?status=saved")).into_response()),
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(ServiceError::Invalid(errors)) => {
             org_settings_page(&state, ctx, &s.subject, (name, id), errors, |_| {}).await
@@ -540,7 +544,7 @@ async fn org_settings_save(
         .update_org(&s.subject, id, &f.display_name, &f.description)
         .await
     {
-        Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
+        Ok(()) => Ok(Redirect::to(&format!("/{name}/-/settings?status=saved")).into_response()),
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(ServiceError::Invalid(errors)) => {
             let entered = |page: &mut OrgSettingsPage| {
@@ -575,7 +579,7 @@ async fn org_merge_requests_save(
         .set_org_stalled_after_days(&s.subject, id, days)
         .await
     {
-        Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
+        Ok(()) => Ok(Redirect::to(&format!("/{name}/-/settings?status=saved")).into_response()),
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(ServiceError::Invalid(errors)) => {
             let entered =
