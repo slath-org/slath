@@ -18,6 +18,7 @@
 #                 weave-allowlist.txt, which only shrinks
 #   commit-scan   server code that writes Git objects also runs push
 #                 protection's scanner (`scan_rules`)
+#   authz-matrix  the permission matrix is what its generator writes
 #   secret-literal no complete token-shaped strings or private keys in the
 #                 tree (code hosts reject such pushes; split test samples)
 #
@@ -202,6 +203,13 @@ while IFS= read -r f; do
 done < <(files '*.rs' crates/http/src/api)
 found="$(matching -lE '^use axum::(\{.*\bJson\b|Json\b|extract::(\{.*\bQuery\b|Query\b))' ${list[@]+"${list[@]}"})"
 report api-request "$found" "reads requests with Axum's Json or Query; use those of api/request.rs"
+
+# --- authz-matrix --------------------------------------------------------------
+# The permission matrix that the policy is tested against comes from the table
+# in its generator. A row added by hand would be lost the next time it runs.
+if [[ -f scripts/gen_authz_matrix.py ]] && ! python3 scripts/gen_authz_matrix.py --check; then
+    fail authz-matrix "the permission matrix and its generator differ (see above)"
+fi
 
 # --- weave ---------------------------------------------------------------------
 # Rules, the catalog check, and the allowlist live in check_weave.py.

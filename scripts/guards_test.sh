@@ -140,5 +140,8 @@ expect e2e-hover fail e2e-hover \
 expect api-request fail api-request \
     "mkdir -p crates/http/src/api && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nuse axum::extract::{Path, Query};\n' > crates/http/src/api/x.rs"
 
+expect authz-matrix fail authz-matrix \
+    "printf 'import sys\nsys.exit(1)\n' > scripts/gen_authz_matrix.py"
+
 echo "guards_test: $passed passed, $failed failed"
 ((failed == 0))
