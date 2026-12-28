@@ -22,7 +22,7 @@ use crate::error::{Result, ServiceError};
 use crate::repos::RepoAccess;
 
 /// Longest title in characters.
-const MAX_TITLE: usize = 256;
+pub(crate) const MAX_TITLE: usize = 256;
 /// Commit references checked against Git per document.
 const MAX_COMMIT_REFS: usize = 20;
 

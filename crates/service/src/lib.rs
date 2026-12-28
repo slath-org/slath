@@ -139,6 +139,7 @@ pub mod statuses;
 pub mod suggestions;
 pub mod tag_rules;
 pub mod teams;
+pub mod templates;
 pub mod tiers;
 pub mod tokens;
 pub mod tools;
