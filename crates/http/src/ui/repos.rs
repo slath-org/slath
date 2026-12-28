@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, RepoState, Role, Subject, Visibility};
+use slath_core::config::ScanMode;
 use slath_service::releases::release_path;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use slath_service::{FieldError, ServiceError};
@@ -602,6 +603,8 @@ struct GeneralSettings<'a> {
     /// Who may show images in brief items.
     claim_media: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
+    /// Whether people can report security problems privately.
+    private_reports: bool,
     message: Option<&'a str>,
     errors: Vec<FieldError>,
 }
@@ -632,6 +635,7 @@ fn status_message(s: Option<&str>) -> Option<&'static str> {
         "renamed" => "Repository renamed. The old name redirects here.",
         "push-protection" => "Push protection changed.",
         "merge-requests" => "Merge request settings saved.",
+        "private-reports" => "Private reports changed.",
         "context" => "Agent settings saved.",
         "archived" => "Repository archived. It's read-only now.",
         "unarchived" => "Repository unarchived.",
@@ -677,18 +681,15 @@ fn general_page<'a>(
     header: RepoHeader,
     a: &RepoAccess,
     ctx: PageCtx,
-    (mode, minimum, admins_allow): (
-        slath_core::config::ScanMode,
-        slath_core::config::ScanMode,
-        bool,
-    ),
+    more: MoreSettings,
     message: Option<&'a str>,
     errors: Vec<FieldError>,
 ) -> GeneralSettings<'a> {
     GeneralSettings {
-        push_protection: mode.as_str(),
-        push_protection_minimum: minimum.as_str(),
-        admins_allow,
+        push_protection: more.push_protection.as_str(),
+        push_protection_minimum: more.push_protection_minimum.as_str(),
+        admins_allow: more.admins_allow,
+        private_reports: a.repo.private_reports,
         stalled_after_days: a.repo.stalled_after_days,
         review_reminder_days: a
             .repo
@@ -727,38 +728,60 @@ async fn settings_general(
 ) -> Result<Response, AppError> {
     let subject = session.subject();
     let a = settings_access(&state, &subject, &ns, &repo).await?;
-    let modes = push_protection_modes(&state, &a).await?;
+    let more = MoreSettings::load(&state, &a).await?;
     let page = general_page(
         RepoHeader::load(&state, &a, &subject, "settings").await,
         &a,
         ctx,
-        modes,
+        more,
         status_message(q.status.as_deref()),
         Vec::new(),
     );
     Ok(render(&page))
 }
 
-/// The repository's own push protection mode and the site's minimum.
-async fn push_protection_modes(
-    state: &AppState,
-    a: &RepoAccess,
-) -> Result<
-    (
-        slath_core::config::ScanMode,
-        slath_core::config::ScanMode,
-        bool,
-    ),
-    AppError,
-> {
-    let own = slath_db::repos::push_protection(&state.services.pool, a.repo.id)
-        .await
-        .map_err(ServiceError::from)?;
-    Ok((
-        slath_core::config::ScanMode::parse(&own).unwrap_or_default(),
-        state.config.push_protection.minimum,
-        state.services.allowances_need_admin(a.repo.id).await?,
-    ))
+/// The settings that aren't loaded with the repository.
+struct MoreSettings {
+    /// The repository's own mode, and the site's minimum.
+    push_protection: ScanMode,
+    push_protection_minimum: ScanMode,
+    /// Only administrators may allow findings.
+    admins_allow: bool,
+}
+
+impl MoreSettings {
+    async fn load(state: &AppState, a: &RepoAccess) -> Result<Self, AppError> {
+        let services = &state.services;
+        let own = slath_db::repos::push_protection(&services.pool, a.repo.id)
+            .await
+            .map_err(ServiceError::from)?;
+        Ok(Self {
+            push_protection: ScanMode::parse(&own).unwrap_or_default(),
+            push_protection_minimum: state.config.push_protection.minimum,
+            admins_allow: services.allowances_need_admin(a.repo.id).await?,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct PrivateReportsForm {
+    /// Checkbox.
+    #[serde(default)]
+    on: Option<String>,
+}
+
+async fn save_private_reports(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): Path<(String, String)>,
+    Form(f): Form<PrivateReportsForm>,
+) -> Result<Redirect, AppError> {
+    let a = settings_access(&state, &s.subject, &ns, &repo).await?;
+    let services = &state.services;
+    let set = services.set_private_reports(&s.subject, (&ns, &repo), f.on.is_some());
+    set.await?;
+    let to = repo_url(&a, "/settings/general?status=private-reports");
+    Ok(Redirect::to(&to))
 }
 
 #[derive(Deserialize)]
@@ -778,7 +801,7 @@ async fn save_push_protection(
     Form(f): Form<PushProtectionForm>,
 ) -> Result<Response, AppError> {
     let a = settings_access(&state, &s.subject, &ns, &repo).await?;
-    let Some(mode) = slath_core::config::ScanMode::parse(&f.mode) else {
+    let Some(mode) = ScanMode::parse(&f.mode) else {
         return invalid_page(
             &state,
             &a,
@@ -919,8 +942,8 @@ async fn invalid_page(
     match e {
         ServiceError::Invalid(errors) => {
             let header = RepoHeader::load(state, a, subject, "settings").await;
-            let modes = push_protection_modes(state, a).await?;
-            let page = general_page(header, a, ctx, modes, None, errors);
+            let more = MoreSettings::load(state, a).await?;
+            let page = general_page(header, a, ctx, more, None, errors);
             let mut res = render(&page);
             *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
             Ok(res)
@@ -2435,6 +2458,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/settings/merge-requests",
             Access::Resource,
             post(save_merge_request_settings),
+        )
+        .route_as(
+            "/{ns}/{repo}/settings/private-reports",
+            Access::Resource,
+            post(save_private_reports),
         )
         .route_as(
             "/{ns}/{repo}/settings/context",

@@ -82,6 +82,20 @@
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> merge request settings</span></button>{% endcall %}
 </form>
 </section>
+<section class="section" aria-labelledby="reports-heading">
+<div class="section-head">
+  <h2 id="reports-heading">Security problems</h2>
+  {%- call c::popover(ctx, "About private reports") %}
+  <p>Somebody who finds a security problem can tell the maintainers without everybody reading it. Only the reporter, people with the Maintain role or more, and those whom you add see such a report.</p>
+  <p>Once the problem is solved, you can publish the report as an issue.</p>
+  {%- endcall %}
+</div>
+<form method="post" action="{{ base }}/private-reports" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::option("checkbox", "private-reports", "on", "1", "People can report them privately", private_reports, "For everybody who can read this repository.") %}{% endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> private reports</span></button>{% endcall %}
+</form>
+</section>
 <section class="section" aria-labelledby="context-heading">
 <div class="section-head">
   <h2 id="context-heading">Agents</h2>
