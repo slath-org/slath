@@ -137,6 +137,13 @@ expect weave-stale-allowlist fail weave \
 expect e2e-hover fail e2e-hover \
     "mkdir -p tests/e2e/tests && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nawait page.locator(\"a\").hover();\n' > tests/e2e/tests/x.spec.ts"
 
+expect planning-refs-number fail planning-refs \
+    "printf '%s\n//! Forks (GIT''-10): only branches.\n' '$HDR' > crates/http/src/forks.rs"
+expect planning-refs-document fail planning-refs \
+    "mkdir -p docs/dev && printf 'See docs/''spec/03-git.md.\n' > docs/dev/git.md"
+expect planning-refs-test-name-ok pass "" \
+    "printf '%s\nfn conf_git_10_only_branches() {}\n' '$HDR' > crates/http/src/forks.rs"
+
 expect api-request fail api-request \
     "mkdir -p crates/http/src/api && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nuse axum::extract::{Path, Query};\n' > crates/http/src/api/x.rs"
 

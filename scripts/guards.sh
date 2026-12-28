@@ -18,6 +18,8 @@
 #                 weave-allowlist.txt, which only shrinks
 #   commit-scan   server code that writes Git objects also runs push
 #                 protection's scanner (`scan_rules`)
+#   planning-refs code and docs don't name planning documents, which aren't in
+#                 the repository, nor the numbers of their entries
 #   authz-matrix  the permission matrix is what its generator writes
 #   secret-literal no complete token-shaped strings or private keys in the
 #                 tree (code hosts reject such pushes; split test samples)
@@ -187,6 +189,22 @@ report commit-scan "$found" "writes Git objects without push protection's scanne
 if ! python3 "$GUARD_DIR/check_secrets.py" "$ROOT"; then
     fail secret-literal "token-shaped strings or private keys in the tree (see above)"
 fi
+
+# --- planning-refs -------------------------------------------------------------
+# The numbers of decisions, cases, and tasks, and the documents that hold
+# them, aren't in the repository: nobody who reads the code can look them up.
+# Only test names carry a case, with underscores. The scripts that make a
+# report of such cases are about them.
+areas='A11Y|AGENT|API|AUTH|CI|DESIGN|DIFF|DOCS|GIT|ISSUE|JJ|OPS|PERF|RBAC|REVIEW|SEC|SELF'
+planning="\\b(($areas|D|INV|M[0-9])-[0-9]{2,3})\\b|\\bspec/[0-9]{2}\\b|\\(spec: "
+planning+="|docs/(spec|plan|research|security|design|archive)/|\\b(ROADMAP|DECISIONS|CONFORMANCE|TASKS)\\.md"
+list=()
+while IFS= read -r f; do
+    [[ "$f" == */package-lock.json || "$f" == scripts/*conformance_report.py || "$f" == scripts/guards*.sh ]] || list+=("$f")
+done < <(files '*' crates apps tests scripts web/src docs/{README.md,admin,api,ci,cli,dev,start,theme,user} \
+    deploy migrations upgrade-notes .github justfile CHANGELOG.md CONTRIBUTING.md README.md SECURITY.md)
+found="$(matching -lIE "$planning" ${list[@]+"${list[@]}"})"
+report planning-refs "$found" "names a planning document or a number from one; say it in words"
 
 # --- e2e-hover -----------------------------------------------------------------
 list=()
