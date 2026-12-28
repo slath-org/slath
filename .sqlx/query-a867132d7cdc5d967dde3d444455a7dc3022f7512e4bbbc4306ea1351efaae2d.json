@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reports SET state = 'published', state_reason = NULL, issue_id = $2, title = '-', body = '',\n           updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a867132d7cdc5d967dde3d444455a7dc3022f7512e4bbbc4306ea1351efaae2d"
+}

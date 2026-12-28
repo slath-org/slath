@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE report_comments SET body = '', deleted_at = now()\n         WHERE report_id = $1 AND id = $2 AND author_id = $3 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "db2af1768f8f775a26bf4eba3f8173efb881d61d341ebb0d1bbd998d6f016d73"
+}

@@ -100,6 +100,8 @@ id_type!(
     RunnerId,
     /// A release of a repository.
     ReleaseId,
+    /// A private report of a security problem.
+    ReportId,
 );
 
 #[cfg(test)]

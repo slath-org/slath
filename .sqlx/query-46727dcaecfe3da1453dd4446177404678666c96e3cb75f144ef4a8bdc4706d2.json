@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO timeline_events (id, repo_id, subject_kind, subject_id, actor_id, kind, data, created_at)\n         SELECT id, $3, 'issue', $1, actor_id, kind, data, created_at\n         FROM report_events WHERE report_id = $2 AND kind IN ('closed', 'reopened', 'renamed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "46727dcaecfe3da1453dd4446177404678666c96e3cb75f144ef4a8bdc4706d2"
+}

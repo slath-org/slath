@@ -984,6 +984,7 @@ fn principals(s: &TestServer, alice: &mut Client) -> Vec<(&'static str, String, 
                 "issues:write",
                 "mrs:write",
                 "statuses:write",
+                "reports:write",
                 "user:read",
                 "user:write",
             ] {

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET private_reports = $2, updated_at = now()\n         WHERE id = $1 AND private_reports <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53e02716942b6249376fab2b41d1a00f231c6718fb0b2cfdddf5663991c89cd0"
+}

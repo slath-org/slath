@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE r.state = 'deleting' ORDER BY r.deleted_at DESC LIMIT $1",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state <> 'deleting' AND ($2 OR r.state <> 'locked') AND (\n                r.visibility = 'public' OR $2\n                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $1::uuid))\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -182,6 +182,17 @@
       },
       {
         "ordinal": 17,
+        "name": "private_reports",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "private_reports"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "stalled_after_days",
         "type_info": "Int2",
         "origin": {
@@ -192,7 +203,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "change_source_prefix",
         "type_info": "Text",
         "origin": {
@@ -203,7 +214,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "context_detail",
         "type_info": "Text",
         "origin": {
@@ -214,7 +225,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "context_entire_import",
         "type_info": "Bool",
         "origin": {
@@ -225,7 +236,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "context_visibility",
         "type_info": "Text",
         "origin": {
@@ -236,7 +247,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "context_retention_days",
         "type_info": "Int4",
         "origin": {
@@ -247,7 +258,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "work_order_plan",
         "type_info": "Text",
         "origin": {
@@ -258,7 +269,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "ai_disclosure",
         "type_info": "Text",
         "origin": {
@@ -269,7 +280,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "claim_media",
         "type_info": "Text",
         "origin": {
@@ -280,7 +291,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "review_reminder_days",
         "type_info": "Int2Array",
         "origin": {
@@ -293,6 +304,9 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Bool",
+        "Int8",
         "Int8"
       ]
     },
@@ -319,6 +333,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -326,5 +341,5 @@
       false
     ]
   },
-  "hash": "641fc92631f2bcf467aa9813cb30f0ced16be55888602488a3e86e46e928b175"
+  "hash": "c9a26bad360280def7e658314d7eec88100b0ae793b8eea1e2a1f3c753606b6a"
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notifications WHERE subject_kind = 'report' AND subject_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8e4417ea1f2e9a455d3cf4e5ad273c38dc5d0de681691c52e80f36e3b29975d"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reports SET state = CASE WHEN $2::text IS NULL THEN 'open' ELSE 'closed' END,\n           state_reason = $2, updated_at = now()\n         WHERE id = $1 AND state <> 'published'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3bc718536b21b643e91d882a8f2e72086038cf72aaaccd6c0bc8ea32bcf146e2"
+}

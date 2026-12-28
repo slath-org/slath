@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE r.state = 'open') AS \"open!\",\n                  count(*) FILTER (WHERE r.state <> 'open') AS \"rest!\"\n           FROM reports r\n           WHERE r.repo_id = $1\n             AND ($2::uuid IS NULL OR r.reporter_id = $2\n                  OR EXISTS (SELECT 1 FROM report_people p WHERE p.report_id = r.id AND p.user_id = $2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "open!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rest!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "679c422f84e7f0bb795b99f23f747c1106f67f3b9e38ecb9a948d1529120934d"
+}

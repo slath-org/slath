@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attachments (id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes,\n                                  animated, created_at)\n         SELECT id, $2, uploader_id, blob_sha256, filename, content_type, size_bytes, animated, created_at\n         FROM report_files WHERE report_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c49dfc5ea9e2e05c5b2e2601de6d6dfbb6530d351604f1f578d6c51010ccd93e"
+}

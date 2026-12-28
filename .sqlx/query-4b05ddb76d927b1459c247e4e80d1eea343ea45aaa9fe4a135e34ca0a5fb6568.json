@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state <> 'deleting' AND ($2 OR r.state <> 'locked') AND (\n                r.visibility = 'public' OR $2\n                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $1::uuid))\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $3 LIMIT $4",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.claim_media, r.review_reminder_days\n           FROM repo_visits s\n           JOIN repositories r ON r.id = s.repo_id\n           JOIN namespaces n ON n.id = r.namespace_id\n           WHERE s.user_id = $1 AND r.state <> 'deleting'\n           ORDER BY s.visited_at DESC, r.id\n           LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -182,6 +182,17 @@
       },
       {
         "ordinal": 17,
+        "name": "private_reports",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "private_reports"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
         "name": "stalled_after_days",
         "type_info": "Int2",
         "origin": {
@@ -192,7 +203,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "change_source_prefix",
         "type_info": "Text",
         "origin": {
@@ -203,7 +214,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "context_detail",
         "type_info": "Text",
         "origin": {
@@ -214,7 +225,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "context_entire_import",
         "type_info": "Bool",
         "origin": {
@@ -225,7 +236,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "context_visibility",
         "type_info": "Text",
         "origin": {
@@ -236,7 +247,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "context_retention_days",
         "type_info": "Int4",
         "origin": {
@@ -247,7 +258,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "work_order_plan",
         "type_info": "Text",
         "origin": {
@@ -258,7 +269,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "ai_disclosure",
         "type_info": "Text",
         "origin": {
@@ -269,7 +280,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "claim_media",
         "type_info": "Text",
         "origin": {
@@ -280,7 +291,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "review_reminder_days",
         "type_info": "Int2Array",
         "origin": {
@@ -294,8 +305,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Bool",
-        "Int8",
         "Int8"
       ]
     },
@@ -322,6 +331,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -329,5 +339,5 @@
       false
     ]
   },
-  "hash": "aaff6e672974643b371f6bf75a5bc6f35a46f9aab6c1a63b2ca4b17706bbbaf7"
+  "hash": "4b05ddb76d927b1459c247e4e80d1eea343ea45aaa9fe4a135e34ca0a5fb6568"
 }
