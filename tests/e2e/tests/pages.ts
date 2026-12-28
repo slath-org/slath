@@ -50,6 +50,7 @@ export const MIGRATED = [
   "/alice/tool/releases/tag/v1.2.0",
   "/alice/tool/releases/tag/v1.1.0", // withdrawn
   "/alice/tool/releases/tag/v2.0.0", // a draft
+  "/alice/mono/search/main?q=eval", // lines found in files
   "/alice/mono/projects",
   "/alice/mono/projects/engine",
   "/alice/ci/runs",

@@ -357,6 +357,8 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
             format!("/commits?ref={head}"),
             format!("/commits?ref=mr/{n}"),
             format!("/tree?ref={head}"),
+            format!("/search/code?q=a&ref={head}"),
+            format!("/search/code?q=a&ref=mr/{n}"),
         ] {
             let r = w.api(&task, "GET", &path, None);
             assert_eq!(r.status, 404, "{path}: {}", r.body);
@@ -365,6 +367,9 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
         let r = w.api(&w.carol, "GET", &format!("/commits/{head}"), None);
         assert_eq!(r.status, 200, "{}", r.body);
         let r = w.api(&w.carol, "GET", &format!("/commits/{head}/statuses"), None);
+        assert_eq!(r.status, 200, "{}", r.body);
+        let path = format!("/search/code?q=a&ref={head}");
+        let r = w.api(&w.carol, "GET", &path, None);
         assert_eq!(r.status, 200, "{}", r.body);
     }
     let list = w.api(&task, "GET", "/merge-requests?state=all", None);

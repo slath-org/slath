@@ -58,6 +58,7 @@ mod ci_values;
 mod ci_vouching;
 mod ci_without_change;
 mod code_browser;
+mod code_search;
 mod conditional_checks;
 mod content_trust;
 mod context_records;

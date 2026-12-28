@@ -3,7 +3,7 @@
 //
 // The code browser in a monorepo (alice/mono): every folder shows its
 // README and the commit that last changed each entry; Find file (button or
-// t) searches the folder and below; a folder of 3,000 files lists 100 at a
+// t) searches the folder and below, by name or in the files; a folder of 3,000 files lists 100 at a
 // time with its total, within the page budget. What the last changes say is tested against Git in the
 // compat suite.
 import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../fixtures";
@@ -85,4 +85,40 @@ test("conf_git_11_a_long_folder_loads_more_on_request_within_the_budget", async 
   const p95 = times[Math.ceil(times.length * 0.95) - 1];
   console.log(`tree of 3000 files: p95 ${p95} ms (${times.join(", ")})`);
   expect(p95, `p95 ${p95} ms`).toBeLessThan(budget);
+});
+
+test("conf_git_14_a_search_finds_lines_in_the_files", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  // From names to contents, with the same words.
+  await page.goto("/alice/mono/find/main?q=nothing");
+  await tapOrClick(page, page.getByRole("link", { name: "Search in the files" }));
+  await expect(page).toHaveURL(/\/alice\/mono\/search\/main\?q=nothing$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Search in files" })).toBeVisible();
+  await expect(page.getByText("No line of these files matches “nothing”.")).toBeVisible();
+
+  const field = page.getByLabel("Part of a line");
+  await field.fill("eval");
+  await field.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ lines in \d+ files/ })).toBeVisible();
+  const guide = page.getByRole("region", { name: "Lines of docs/guide.rst" });
+  await expect(guide.locator("mark").first()).toHaveText("eval");
+  await expectAccessible(page);
+
+  await tapOrClick(page, page.getByLabel("Whole words"));
+  await tapOrClick(page, page.getByRole("button", { name: "Search", exact: true }));
+  await expect(page).toHaveURL(/words=1/);
+  await expect(page.getByLabel("Whole words")).toBeChecked();
+  // A line opens where it is, at the commit.
+  const line = guide.getByRole("link", { name: "14", exact: true });
+  await tapOrClick(page, line);
+  await expect(page).toHaveURL(/\/alice\/mono\/blob\/[0-9a-f]{40}\/docs\/guide\.rst\?view=source#L14$/);
+});
+
+test("conf_git_14_a_wrong_expression_is_explained_at_its_field", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/mono/search/main/docs?q=eval(&regex=1");
+  const field = page.getByLabel("Part of a line");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(/unclosed group/);
+  await expectAccessible(page);
 });
