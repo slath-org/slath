@@ -1625,6 +1625,7 @@ details.diagram-source {
 }
 .item-state-closed,
 .item-state-draft,
+.item-state-triage,
 .item-state-iterating {
   color: var(--text-secondary);
 }
@@ -1686,6 +1687,7 @@ details.diagram-source {
 }
 .state-closed,
 .state-draft,
+.state-triage,
 .state-iterating {
   border-color: var(--border);
   background: var(--surface-subtle);

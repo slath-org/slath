@@ -482,7 +482,7 @@
 <aside class="details-column" aria-label="Merge request details">
   {#- Sections with nothing to show and nothing to do fold into one line
       at the end (Weave rule 74). #}
-  {%- let reviewers_hint = h.mr.attention == "iterating" || h.mr.attention == "waiting_for_checks" %}
+  {%- let reviewers_hint = ["triage", "iterating", "waiting_for_checks"].contains(&h.mr.attention.as_str()) %}
   {%- let show_reviewers = !reviewers.is_empty() || can_request || reviewers_hint %}
   {%- if !statuses.is_empty() %}
   <section class="details-section" aria-labelledby="side-checks">
@@ -607,7 +607,9 @@
   {%- if show_reviewers %}
   <section class="details-section" aria-labelledby="side-reviewers">
     <h2 id="side-reviewers" class="details-heading">Reviewers</h2>
-    {%- if h.mr.attention == "iterating" %}
+    {%- if h.mr.attention == "triage" %}
+    <p class="hint">They're asked once this is accepted.</p>
+    {%- else if h.mr.attention == "iterating" %}
     <p class="hint">They're asked once this is marked as ready.</p>
     {%- else if h.mr.attention == "waiting_for_checks" %}
     <p class="hint">They're asked once the required checks pass.</p>

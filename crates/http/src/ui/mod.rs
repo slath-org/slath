@@ -44,6 +44,7 @@ pub mod merge_requests;
 pub mod mr_groups;
 pub mod notifications;
 pub mod oidc;
+mod outside;
 pub mod passkeys;
 pub mod profiles;
 pub mod projects;
@@ -988,6 +989,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(editor::router())
         .merge(teams::router())
         .merge(blocks::router())
+        .merge(outside::router())
         .merge(content_reports::router())
         .merge(bots::router())
         .merge(issues::router())

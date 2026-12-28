@@ -602,6 +602,10 @@ struct GeneralSettings<'a> {
     work_order_plan: String,
     /// Which merge requests need a disclosure of AI involvement.
     ai_disclosure: String,
+    /// Whose merge requests from outside it takes, and how many of one
+    /// person at once.
+    outside_merge_requests: String,
+    outside_open_max: String,
     /// Who may show images in brief items.
     claim_media: String,
     plan_choices: &'static [(&'static str, &'static str, &'static str)],
@@ -707,6 +711,12 @@ fn general_page<'a>(
         context_entire_import: a.repo.context_entire_import,
         work_order_plan: a.repo.work_order_plan.clone(),
         ai_disclosure: a.repo.ai_disclosure.clone(),
+        outside_merge_requests: a.repo.outside_merge_requests.clone(),
+        outside_open_max: a
+            .repo
+            .outside_open_max
+            .map(|n| n.to_string())
+            .unwrap_or_default(),
         claim_media: a.repo.claim_media.clone(),
         plan_choices: &super::work_orders::PLAN_CHOICES,
         header,
@@ -835,6 +845,10 @@ struct MergeRequestSettingsForm {
     change_source_prefix: Option<String>,
     /// Likewise.
     ai_disclosure: Option<String>,
+    /// Likewise.
+    outside_merge_requests: Option<String>,
+    #[serde(default)]
+    outside_open_max: String,
 }
 
 async fn save_merge_request_settings(
@@ -857,6 +871,17 @@ async fn save_merge_request_settings(
     };
     let saved = match (saved, &f.ai_disclosure) {
         (Ok(()), Some(v)) => svc.set_ai_disclosure_setting(&s.subject, &a, v).await,
+        (r, _) => r,
+    };
+    let saved = match (saved, &f.outside_merge_requests) {
+        (Ok(()), Some(takes)) => {
+            // Not a number: the service says what fits.
+            let most = match f.outside_open_max.trim() {
+                "" => None,
+                most => Some(most.parse().unwrap_or(0)),
+            };
+            svc.set_outside_rules(&s.subject, &a, takes, most).await
+        }
         (r, _) => r,
     };
     let saved = match (saved, &f.review_reminder_days) {

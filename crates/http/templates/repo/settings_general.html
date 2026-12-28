@@ -79,6 +79,16 @@
   {%- call f::option("radio", "aid-outside", "ai_disclosure", "outside", "Required from outside contributors", ai_disclosure == "outside", "People without a role in this repository or its organization.") %}{% endcall %}
   {%- call f::option("radio", "aid-everyone", "ai_disclosure", "everyone", "Required from everyone", ai_disclosure == "everyone") %}{% endcall %}
   {%- endcall %}
+  {%- call f::question("outside_merge_requests", "Merge requests from outside", "From people without a role in this repository or its organization.", self.error("outside_merge_requests").unwrap_or_default()) %}
+  {%- call f::option("radio", "out-open", "outside_merge_requests", "open", "Take them like any other", outside_merge_requests == "open") %}{% endcall %}
+  {%- call f::option("radio", "out-triage", "outside_merge_requests", "triage", "A member looks at them first", outside_merge_requests == "triage", "Until one is accepted, nobody is asked to review it, watchers don't hear of it, and CI doesn't start.") %}{% endcall %}
+  {%- call f::option("radio", "out-members", "outside_merge_requests", "members", "Take none", outside_merge_requests == "members") %}{% endcall %}
+  {%- endcall %}
+  <p class="hint">None of this holds for <a href="/{{ header.namespace }}/{{ header.name }}/trusted-contributors">trusted contributors</a>.</p>
+  {%- let open_max_error = self.error("outside_open_max").unwrap_or_default() %}
+  {%- call f::field("outside_open_max", "Most open ones per person from outside", "From 1 to 100. Leave it empty for no limit.", open_max_error, true) %}
+  <input id="outside_open_max" name="outside_open_max" type="number" inputmode="numeric" min="1" max="100" value="{{ outside_open_max }}"{% call f::described("outside_open_max", "x", open_max_error) %}{% endcall %}>
+  {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> merge request settings</span></button>{% endcall %}
 </form>
 </section>

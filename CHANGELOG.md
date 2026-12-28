@@ -48,6 +48,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 - On servers where anybody can make an account, people can report spam and abuse to the administrators, who get a list of what was reported.
 - You can block accounts, and organizations can, too: they can only read in your repositories, and you hear nothing from them.
 - Administrators can hide everything a suspended account has written, and show it again later.
+- A repository can have a member look at merge requests from outside first: until then, nobody is asked, nobody is notified, and CI doesn't start.
+- A repository can limit how many merge requests one person from outside has open, or take them from members and trusted contributors only.
+- Members can close a merge request with a reason, such as spam or a duplicate; its author reads it, and only a member can reopen it.
 
 ### Changed
 

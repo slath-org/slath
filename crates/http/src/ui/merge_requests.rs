@@ -3,7 +3,7 @@
 //! Merge request pages: list, compare and create, the conversation with its
 //! timeline, commits, changes, and the actions on them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use askama::Template;
 use axum::extract::{Path, Query, RawQuery, State};
@@ -24,6 +24,7 @@ use slath_service::mr_changes::{
     ChangeInfo, Interdiff, Outcome, Rebind, RemovedChange, StackEntry, VersionInfo,
 };
 use slath_service::mr_reviews::Mergeability;
+use slath_service::outside::CloseReason;
 use slath_service::readiness::View;
 use slath_service::repos::RepoAccess;
 use slath_service::{FieldError, ServiceError};
@@ -69,6 +70,7 @@ fn state_view(m: &MergeRequest) -> (&'static str, &'static str, &'static str) {
         ("merged", _) => ("git-merge", "merged", "Merged"),
         ("closed", _) => ("git-pull-request-closed", "closed", "Closed"),
         (_, true) => ("git-pull-request-draft", "draft", "Draft"),
+        _ if m.attention == "triage" => ("inbox", "triage", "In triage"),
         _ if m.attention == "iterating" => ("bot", "iterating", "Iterating"),
         _ => ("git-pull-request", "open", "Open"),
     }
@@ -119,6 +121,34 @@ async fn commit_rows(
 
 // ---------------------------------------------------------------- list
 
+/// What helps a member to decide about merge requests from outside, by
+/// number: what became of the author's others here, and what's missing.
+async fn triage_notes(
+    state: &AppState,
+    items: &[(MergeRequest, Option<slath_service::readiness::Readiness>)],
+) -> Result<HashMap<i32, Vec<(String, String)>>, AppError> {
+    let mrs: Vec<_> = items.iter().map(|(m, _)| m.clone()).collect();
+    let facts = state.services.outside_facts(&mrs).await?;
+    let mut notes = HashMap::new();
+    for m in &mrs {
+        let mut of = Vec::new();
+        if let Some(f) = facts.iter().find(|f| f.mr == m.id) {
+            let others = f.landed + f.closed;
+            of.push(match (f.landed, others) {
+                (_, 0) => ("waiting", "First one here".to_owned()),
+                (0, _) => ("waiting", format!("0 of {others} earlier ones landed")),
+                (n, _) => ("done", format!("{n} of {others} earlier ones landed")),
+            });
+        }
+        if m.description.trim().is_empty() {
+            of.push(("waiting", "No description".to_owned()));
+        }
+        let owned = |(tone, text): (&str, String)| (tone.to_owned(), text);
+        notes.insert(m.number, of.into_iter().map(owned).collect());
+    }
+    Ok(notes)
+}
+
 /// The rows of merge requests with their readiness, for a list.
 pub(super) async fn mr_rows(
     state: &AppState,
@@ -144,7 +174,7 @@ pub(super) async fn mr_rows(
             author: m.author,
             created: m.created_at.into(),
             comments: m.comments,
-            landed: Vec::new(),
+            notes: Vec::new(),
         });
     }
     Ok(rows)
@@ -171,28 +201,27 @@ pub(super) struct MrRow {
     pub(super) readiness: Option<slath_service::readiness::Readiness>,
     /// Who is asked to review it, or reviewed it.
     pub(super) reviewers: Vec<String>,
-    /// In the view of what to review after landing: how it landed.
-    pub(super) landed: Vec<String>,
+    /// What the view shows it for, as a tone and words: how it landed, or
+    /// what helps to decide about one from outside.
+    pub(super) notes: Vec<(String, String)>,
 }
 
 impl MrRow {
     /// Its checks and approvals that aren't done yet, each a line under
     /// the row; a ready one shows only its readiness icon. In a list
     /// grouped by readiness, a line that says what the group's heading
-    /// already says is left out. What landed says how, if that's still to
-    /// be reviewed.
+    /// already says is left out. The view's notes come last.
     pub(super) fn missing(&self, grouped: bool) -> Vec<(String, String)> {
-        let landed = self.landed.iter();
-        let landed = landed.map(|how| ("waiting".to_owned(), format!("Landed {how}")));
+        let notes = self.notes.iter().cloned();
         let Some(r) = &self.readiness else {
-            return landed.collect();
+            return notes.collect();
         };
         [&r.checks, &r.approvals]
             .into_iter()
             .flatten()
             .filter(|(tone, text)| tone != "done" && !(grouped && *text == r.headline))
             .cloned()
-            .chain(landed)
+            .chain(notes)
             .collect()
     }
 }
@@ -333,6 +362,8 @@ struct ListPage {
     queued: Vec<(String, i64)>,
     /// How many have something to review after landing.
     to_review: i64,
+    /// How many wait for a member's look, for members.
+    in_triage: i64,
 }
 
 impl ListPage {
@@ -369,6 +400,7 @@ impl ListPage {
     fn view_count(&self, v: &View) -> String {
         match v {
             View::AfterLanding => self.to_review.to_string(),
+            View::Triage => self.in_triage.to_string(),
             _ => String::new(),
         }
     }
@@ -472,11 +504,20 @@ async fn list_page(
     } else {
         Vec::new()
     };
+    let in_triage = state.services.mrs_in_triage(subject, &a).await?;
+    let mut for_triage = if view == View::Triage {
+        triage_notes(state, &items).await?
+    } else {
+        HashMap::new()
+    };
     let mut rows = mr_rows(state, &a, items).await?;
     for row in &mut rows {
         let of = landed.iter().filter(|landing| landing.mr == row.number);
-        row.landed = of.map(super::landings::how).collect();
-        row.landed.dedup();
+        let how = |landing| format!("Landed {}", super::landings::how(landing));
+        row.notes = of.map(|l| ("waiting".to_owned(), how(l))).collect();
+        row.notes.dedup();
+        row.notes
+            .extend(for_triage.remove(&row.number).unwrap_or_default());
     }
     let base_query = q.query();
     let filtered = !q.filters().is_empty();
@@ -519,8 +560,10 @@ async fn list_page(
             .into_iter()
             .filter(|v| signed_in || !v.personal())
             .filter(|v| *v != View::AfterLanding || to_review > 0 || view == *v)
+            .filter(|v| *v != View::Triage || in_triage > 0 || view == *v)
             .collect(),
         to_review,
+        in_triage,
         header: RepoHeader::load(state, &a, subject, TAB)
             .await
             .with_recent_pushes(state, &a, subject)
@@ -627,6 +670,8 @@ struct ComparePage {
     /// The compare, once both branches are chosen and exist.
     cmp: Option<CompareView>,
     can_create: bool,
+    /// Why this repository takes no merge request from the viewer now.
+    refused: Option<String>,
     form: CreateForm,
     milestones: Vec<String>,
     /// What's wrong with the template of the description.
@@ -901,9 +946,15 @@ async fn compare_page(
         Some(s) => a.can(subject, Action::MrCreateFork) && s.can(subject, Action::RepoPush),
         None => a.can(subject, Action::MrCreate) && a.can(subject, Action::RepoPush),
     };
+    let refused = if can_create && cmp.is_some() {
+        state.services.mr_refusal(subject, &a).await?
+    } else {
+        None
+    };
     let page = ComparePage {
         header: RepoHeader::load(state, &a, subject, TAB).await,
-        can_create,
+        can_create: can_create && refused.is_none(),
+        refused,
         milestones: ms
             .into_iter()
             .filter(|m| m.state == "open")
@@ -1310,7 +1361,21 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             .to_owned()
     };
     let (icon, text) = match e.kind.as_str() {
-        "closed" => ("git-pull-request-closed", "closed this".to_owned()),
+        "closed" => (
+            "git-pull-request-closed",
+            match CloseReason::parse(&str_of("reason")) {
+                Ok(why) => format!("closed this: {}", why.words()),
+                Err(_) => "closed this".to_owned(),
+            },
+        ),
+        "accepted" => (
+            "check",
+            if e.data["trusted"] == true {
+                "accepted this, and the next ones of its author".to_owned()
+            } else {
+                "accepted this".to_owned()
+            },
+        ),
         "reopened" => ("git-pull-request", "reopened this".to_owned()),
         "merged" if str_of("strategy") == "external" => (
             "git-merge",
@@ -2016,6 +2081,8 @@ struct Viewer {
     enable_policy: Option<String>,
     /// Nobody is accountable, and the viewer may take responsibility.
     take: bool,
+    /// The viewer may accept a merge request from outside.
+    triage: bool,
 }
 
 fn card(
@@ -2134,7 +2201,15 @@ fn card(
             href: None,
             form: Some((format!("{base}/accountable"), "step", "take")),
         }),
-        "ai_disclosure" if v.edit => link("Disclose AI involvement", "bot", "/disclosure"),
+        "ai_disclosure" if v.edit && (v.author || m.attention != "triage") => {
+            link("Disclose AI involvement", "bot", "/disclosure")
+        }
+        "triage" if v.triage => Some(NextAction {
+            label: "Accept",
+            icon: "check",
+            href: None,
+            form: Some((format!("{base}/accept"), "trust", "")),
+        }),
         "draft" | "iterating" if v.edit => Some(NextAction {
             label: "Mark as ready",
             icon: "git-pull-request",
@@ -2256,6 +2331,7 @@ async fn heading(
             )
         }),
         take: acts.take,
+        triage: perms.triage,
     };
     let since = state
         .services
@@ -4980,6 +5056,9 @@ async fn accountable_step(
 struct StateForm {
     #[serde(default)]
     state: String,
+    /// Why a member closes it.
+    #[serde(default)]
+    reason: String,
 }
 
 async fn set_state(
@@ -4990,17 +5069,48 @@ async fn set_state(
     Form(f): Form<StateForm>,
 ) -> Result<Response, AppError> {
     let n = number(&n)?;
-    match state
-        .services
-        .set_mr_open(&s.subject, &ns, &repo, n, f.state == "open")
-        .await
-    {
+    let services = &state.services;
+    let changed = match CloseReason::parse(&f.reason) {
+        Ok(why) if f.state == "closed" => {
+            services
+                .close_mr_because(&s.subject, &ns, &repo, n, why)
+                .await
+        }
+        _ => {
+            services
+                .set_mr_open(&s.subject, &ns, &repo, n, f.state == "open")
+                .await
+        }
+    };
+    match changed {
         Ok(()) => Ok(Redirect::to(&mr_url(&ns, &repo, n, "")).into_response()),
         Err(ServiceError::Invalid(errors)) => {
             mr_page(&state, ctx, &s.subject, (&ns, &repo, n), None, errors).await
         }
         Err(e) => Err(e.into()),
     }
+}
+
+#[derive(Deserialize)]
+struct AcceptForm {
+    /// Its author's next ones don't wait either.
+    #[serde(default)]
+    trust: String,
+}
+
+/// `POST …/merge-requests/{n}/accept`: takes it out of triage.
+async fn accept(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, n)): Path<(String, String, String)>,
+    Form(f): Form<AcceptForm>,
+) -> Result<Response, AppError> {
+    let n = number(&n)?;
+    let services = &state.services;
+    services
+        .accept_mr(&s.subject, &ns, &repo, n, !f.trust.is_empty())
+        .await?;
+    Ok(Redirect::to(&mr_url(&ns, &repo, n, "")).into_response())
 }
 
 #[derive(Deserialize)]
@@ -5739,6 +5849,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/merge-requests/{n}/state",
             Access::Resource,
             post(set_state),
+        )
+        .route_as(
+            "/{ns}/{repo}/merge-requests/{n}/accept",
+            Access::Resource,
+            post(accept),
         )
         .route_as(
             "/{ns}/{repo}/merge-requests/{n}/draft",

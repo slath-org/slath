@@ -131,13 +131,15 @@ pub enum View {
     /// Landed with less than the full review, and nobody has reviewed it
     /// since.
     AfterLanding,
+    /// From outside, and waits for a member's look; for members.
+    Triage,
 }
 
 /// The longest stalled time a repository can set, in days.
 pub const STALLED_AFTER_MAX: i16 = 365;
 
 impl View {
-    pub const ALL: [View; 8] = [
+    pub const ALL: [View; 9] = [
         View::All,
         View::ReviewRequests,
         View::Mine,
@@ -146,6 +148,7 @@ impl View {
         View::AiObserved,
         View::AiClaimed,
         View::AfterLanding,
+        View::Triage,
     ];
 
     /// The view a `view` query parameter names; `All` for anything else.
@@ -169,6 +172,7 @@ impl View {
             View::AiObserved => "ai-observed",
             View::AiClaimed => "ai-claimed",
             View::AfterLanding => "after-landing",
+            View::Triage => "triage",
         }
     }
 
@@ -183,6 +187,7 @@ impl View {
             View::AiObserved => "AI observed",
             View::AiClaimed => "AI claimed",
             View::AfterLanding => "Review after landing",
+            View::Triage => "Triage",
         }
     }
 
@@ -217,6 +222,7 @@ impl View {
             View::AiObserved => o.observed = Some(true),
             View::AiClaimed => o.claimed = Some(true),
             View::AfterLanding => o.to_review = true,
+            View::Triage => o.triage = true,
         }
         o.viewer = user().ok();
         Ok(o)
@@ -264,6 +270,7 @@ impl Services {
         use slath_db::merge_requests as mrs;
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
         let mut o = view.options(subject, a.repo.stalled_after_days)?;
+        o.triage &= a.can(subject, Action::MrTriage);
         o.with_context = self.sees_all_context(subject, &a);
         o.touches = self.project_filter(&a, filter.project.as_deref()).await?;
         o.grouped = f.state.as_deref() == Some("open");

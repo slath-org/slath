@@ -1,0 +1,65 @@
+{% extends "repo/layout.html" %}
+{#- People without a role whose merge requests don't wait in triage. -#}
+{% block title %}Trusted contributors · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/trusted-contributors" %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests", "Merge requests") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Trusted contributors</h1></div>
+  <p class="page-head-intro">They have no role here, but their merge requests don't wait in triage and don't count toward the limit of open ones. CI still treats their code as code from outside.</p>
+</header>
+{% include "settings/saved.html" %}
+{%- if !rows.is_empty() %}
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="trusted-caption">
+<table class="table table-records">
+  <caption id="trusted-caption" class="visually-hidden">Trusted contributors</caption>
+  <thead>
+    <tr><th scope="col">Account</th>{% if can_everywhere %}<th scope="col">Where</th>{% endif %}<th scope="col">Added</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+  </thead>
+  <tbody>
+  {%- for row in rows %}
+    <tr>
+      <td data-label="Account">{% call p::account(ctx, row.name) %}{% endcall %}</td>
+      {%- if can_everywhere %}
+      <td data-label="Where">{% if row.everywhere %}All of {{ header.namespace }}{% else %}This repository{% endif %}</td>
+      {%- endif %}
+      <td data-label="Added"><span>{% call c::time(row.since) %}{% endcall %}{% if let Some(by) = row.by %} by <bdi>{{ by }}</bdi>{% endif %}</span></td>
+      <td class="table-actions">
+        <form method="post" action="{{ base }}/remove" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <input type="hidden" name="username" value="{{ row.name }}">
+          <input type="hidden" name="within" value="{% if row.everywhere %}org{% else %}repo{% endif %}">
+          <button type="submit" class="button">Remove<span class="visually-hidden"> {{ row.name }}</span></button>
+        </form>
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- else %}
+{%- call msg::empty("Nobody yet.") %}{% endcall %}
+{%- endif %}
+<section class="section" aria-labelledby="trust-heading">
+<h2 id="trust-heading">Trust somebody</h2>
+<form method="post" action="{{ base }}" class="form-layout" novalidate>
+{% include "settings/errors.html" %}
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("username", "Username", "", self.error("username").unwrap_or_default()) %}
+  <input id="username" name="username" type="text" value="{{ form.username }}" required autocomplete="off" autocapitalize="none" spellcheck="false"{% call f::described("username", "", self.error("username").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- if can_everywhere %}
+  {%- let everywhere = form.within == "org" %}
+  {%- call f::question("within", "Where") %}
+  {%- call f::option("radio", "within-repo", "within", "repo", "This repository", !everywhere) %}{% endcall %}
+  {%- let all_of = "All repositories of " ~ header.namespace %}
+  {%- call f::option("radio", "within-org", "within", "org", all_of, everywhere) %}{% endcall %}
+  {%- endcall %}
+  {%- endif %}
+  {%- call f::buttons() %}<button type="submit" class="button">Add</button>{% endcall %}
+</form>
+</section>
+</div>
+{% endblock %}

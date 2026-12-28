@@ -8,8 +8,11 @@
   <div class="page-head-row">
     <h1>Merge requests</h1>
     {%- let in_queues = self.in_queues() %}
-    {%- if can_create || in_queues.is_some() %}
+    {%- if can_create || in_queues.is_some() || in_triage > 0 %}
     <div class="page-head-actions">
+      {%- if in_triage > 0 %}
+      <a class="button" href="?state=open&amp;view=triage"{% if view == View::Triage %} aria-current="page"{% endif %}>{% call m::icon(ctx, "inbox") %}{% endcall %}Triage <span class="count">{{ in_triage }}<span class="visually-hidden"> waiting</span></span></a>
+      {%- endif %}
       {%- if let Some(waiting) = in_queues %}
       <a class="button" href="{{ base }}/{{ self.queue_href() }}">{% call m::icon(ctx, "list-ordered") %}{% endcall %}Queue{% if *waiting > 0 %} <span class="count">{{ waiting }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a>
       {%- endif %}
@@ -71,7 +74,7 @@
 {%- call msg::notice() %}<p>Still computing which older merge requests touch projects; some may be missing.</p>{% endcall %}
 {%- endif %}
 {%- if groups.is_empty() %}
-{%- let empty_text %}{% if filtered %}No merge requests match these filters.{% else if view == View::AfterLanding %}Nothing that landed waits for a review.{% else if view == View::ReviewRequests %}Nothing in this repository waits for your review.{% else if view == View::Mine %}No merge requests of yours{% if state == "open" %} are open{% else if state == "all" %} yet{% else %} are {{ state }}{% endif %}.{% else if view == View::Stalled %}No open merge request has gone {{ stalled_days }} {% if stalled_days == 1 %}day{% else %}days{% endif %} without activity.{% else if view == View::Ready %}No merge request is ready to merge.{% else if state == "merged" %}No merged merge requests.{% else if state == "closed" %}No closed merge requests.{% else if state == "all" %}No merge requests yet.{% else %}No open merge requests.{% endif %}{% endlet %}
+{%- let empty_text %}{% if filtered %}No merge requests match these filters.{% else if view == View::AfterLanding %}Nothing that landed waits for a review.{% else if view == View::Triage %}Nothing from outside waits for a look.{% else if view == View::ReviewRequests %}Nothing in this repository waits for your review.{% else if view == View::Mine %}No merge requests of yours{% if state == "open" %} are open{% else if state == "all" %} yet{% else %} are {{ state }}{% endif %}.{% else if view == View::Stalled %}No open merge request has gone {{ stalled_days }} {% if stalled_days == 1 %}day{% else %}days{% endif %} without activity.{% else if view == View::Ready %}No merge request is ready to merge.{% else if state == "merged" %}No merged merge requests.{% else if state == "closed" %}No closed merge requests.{% else if state == "all" %}No merge requests yet.{% else %}No open merge requests.{% endif %}{% endlet %}
 {%- call msg::empty(empty_text) %}{% endcall %}
 {%- else %}
 {%- for g in groups %}

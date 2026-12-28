@@ -55,6 +55,9 @@
 {%- if cp.unrelated %}
 {%- call msg::notice() %}<p>These branches have no common history. The changes show every file of <code>{% call c::path(source) %}{% endcall %}</code>.</p>{% endcall %}
 {%- endif %}
+{%- if let Some(why) = refused %}
+{%- call msg::notice() %}<p>{{ why }}</p>{% endcall %}
+{%- endif %}
 {%- if can_create %}
 <section class="section" aria-labelledby="create-heading">
 <h2 id="create-heading">Merge request</h2>
