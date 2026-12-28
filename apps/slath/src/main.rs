@@ -406,6 +406,14 @@ enum AdminCommand {
         #[arg(long, value_enum, default_value_t)]
         output: OutputFormat,
     },
+    /// Replace the keys that sign the identities of CI jobs, if someone
+    /// else may know them. Otherwise they renew themselves.
+    ReplaceIdentityKeys {
+        #[arg(long)]
+        config: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t)]
+        output: OutputFormat,
+    },
     /// Create a user account (bootstrap and recovery). Without
     /// --password-stdin, a random password is generated and printed once.
     CreateUser {
@@ -746,6 +754,9 @@ fn main() -> ExitCode {
                     output,
                 },
         } => admin::rotate_key(&config::resolve_path(config), batch, output),
+        Command::Admin {
+            command: AdminCommand::ReplaceIdentityKeys { config, output },
+        } => admin::replace_identity_keys(&config::resolve_path(config), output),
         Command::Admin {
             command:
                 AdminCommand::CreateUser {

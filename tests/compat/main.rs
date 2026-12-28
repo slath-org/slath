@@ -29,6 +29,7 @@ mod ci_caches;
 mod ci_changes;
 mod ci_dispatch;
 mod ci_failures;
+mod ci_identities;
 mod ci_isolation;
 mod ci_job_groups;
 mod ci_logs;

@@ -12,6 +12,7 @@ pub mod docs;
 pub mod error;
 pub mod githttp;
 pub mod health;
+pub mod identity;
 pub mod ipc;
 pub mod metrics;
 pub mod middleware;
@@ -142,6 +143,7 @@ pub fn router(state: AppState) -> axum::Router {
     axum::Router::new()
         .merge(githttp::router())
         .merge(probes())
+        .merge(identity::router())
         .merge(docs::router())
         .merge(api)
         .merge(runners)

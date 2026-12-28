@@ -512,6 +512,28 @@ pub fn rotate_key(path: &Path, batch: i64, format: OutputFormat) -> ExitCode {
     }
 }
 
+/// `slath admin replace-identity-keys`.
+pub fn replace_identity_keys(path: &Path, format: OutputFormat) -> ExitCode {
+    let rt = match runtime() {
+        Ok(rt) => rt,
+        Err(e) => return fail(format, &e),
+    };
+    let result = rt.block_on(async {
+        let svc = services(path).await?;
+        svc.replace_identity_keys().await.map_err(|e| describe(&e))
+    });
+    match (result, format) {
+        (Err(e), _) => return fail(format, &e),
+        (Ok(key), OutputFormat::Json) => print_json(&json!({"ok": true, "key": key})),
+        (Ok(key), OutputFormat::Text) => println!(
+            "identities of CI jobs are now signed with the new key {key}\n\
+             Services accept the old keys until they read the list again, mostly within hours. \
+             Where that's too long, remove this instance there."
+        ),
+    }
+    ExitCode::SUCCESS
+}
+
 fn bg_json(s: &slath_db::bgmigrations::Status) -> serde_json::Value {
     let now = time::OffsetDateTime::now_utc();
     json!({

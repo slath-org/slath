@@ -37,6 +37,7 @@ pub mod ci_changes;
 pub mod ci_dispatch;
 pub mod ci_failures;
 pub mod ci_files;
+pub mod ci_identities;
 mod ci_job_groups;
 pub mod ci_logs;
 mod ci_mr_runs;

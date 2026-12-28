@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Secrets and the master key
 
 Slath stores passwords and access tokens only as hashes. Secrets it must be
-able to read again (two-factor seeds, webhook secrets, CI secrets, queued
-emails, and the credentials of a running import) are encrypted with
+able to read again (two-factor seeds, webhook secrets, CI secrets, the keys
+that sign the identities of CI jobs, queued emails, and the credentials of a
+running import) are encrypted with
 AES-256-GCM under a key derived from the **master key**
 (`secrets.master_key_file`). A database dump on its own contains no
 readable secret.
@@ -25,12 +26,12 @@ What the master key protects, and where each part is kept:
 ```mermaid
 flowchart TD
     accTitle: What the master key protects
-    accDescr: The master key file is never in the database or a backup. Keys derived from it sign forms, API cursors, and unsubscribe links, and encrypt the secrets in the database: two-factor seeds, webhook secrets, CI secrets, queued emails and import credentials, and the keys of context records. Each context record key encrypts the file of its record in the blob store.
+    accDescr: The master key file is never in the database or a backup. Keys derived from it sign forms, API cursors, and unsubscribe links, and encrypt the secrets in the database: two-factor seeds, webhook secrets, CI secrets, keys for identities of CI jobs, queued emails and import credentials, and the keys of context records. Each context record key encrypts the file of its record in the blob store.
 
     Key[Master key file, never in a backup] --> Sign[Signing keys for forms, API cursors, unsubscribe links]
     Key --> Enc[Encryption key derived from it]
     subgraph Db [Database]
-        Seeds[Two-factor seeds, webhook and CI secrets]
+        Seeds[Two-factor seeds, webhook and CI secrets, keys for identities of CI jobs]
         Jobs[Queued emails, import credentials]
         RecKeys[Context record keys]
     end
@@ -89,3 +90,20 @@ nothing.
 
 Rotating the master key also signs the CSRF tokens of open pages with a new
 key, so forms opened before the restart have to be reloaded.
+
+## Keys for the identities of CI jobs
+
+With CI switched on, Slath signs identities with which
+jobs sign in to other services. The keys for that are in the database,
+encrypted with the master key. They renew themselves every 90 days.
+
+If someone else may know them, for example because a backup and the master
+key got into the wrong hands, replace them:
+
+```sh
+slath admin replace-identity-keys
+```
+
+The next job already uses the new key. Services accept the old ones until
+they read the list of keys again, mostly within hours. Where that's too
+long, remove the rule for this server there until then.

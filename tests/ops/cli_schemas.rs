@@ -197,6 +197,9 @@ fn conf_ops_08_admin_commands_print_schema_valid_json() {
 
     assert!(run(&s, "admin-rotate-key", &["admin", "rotate-key"], None).0);
 
+    let replace = ["admin", "replace-identity-keys"];
+    assert!(run(&s, "admin-replace-identity-keys", &replace, None).0);
+
     let bg = ["admin", "background-migrations"];
     assert!(
         run(
