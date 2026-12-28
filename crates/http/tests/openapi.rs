@@ -81,14 +81,9 @@ const TEXT_FIELDS: &[&str] = &[
 /// Free-text fields without origin labels, and why.
 const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
     (
-        "CiFailedJob",
-        "message",
-        "always marked as untrusted; written by Slath or a runner, so no person is its origin",
-    ),
-    (
         "CiLogEnd",
         "text",
-        "nested in CiFailedJob, which is always marked as untrusted; printed by a program",
+        "nested in CiFailedJob, which carries the markers",
     ),
     (
         "MetadataWarningJson",
@@ -264,7 +259,7 @@ fn conf_agent_12_every_user_text_field_is_marked() {
         let Some(props) = doc["components"]["schemas"][&name]["properties"].as_object() else {
             continue;
         };
-        let marked = props.contains_key("untrusted_content") && props.contains_key("origin");
+        let marked = props.contains_key("untrusted_content");
         for field in TEXT_FIELDS.iter().filter(|f| props.contains_key(**f)) {
             if let Some(e) = NOT_USER_TEXT
                 .iter()
@@ -276,6 +271,7 @@ fn conf_agent_12_every_user_text_field_is_marked() {
             }
         }
         if marked {
+            // Without one, agents under an order would get a placeholder.
             let origin = &props["origin"];
             assert!(
                 origin.get("$ref").and_then(|r| r.as_str())
@@ -304,7 +300,8 @@ fn conf_agent_12_every_user_text_field_is_marked() {
             "outside_contributor",
             "bot",
             "member",
-            "writer"
+            "writer",
+            "code"
         ])
     );
 }

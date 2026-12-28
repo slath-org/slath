@@ -42,7 +42,12 @@ fn proposed(w: &World, git: &GitClient, workflow: &str) -> (String, String) {
 }
 
 /// Fails the next job in this step, from 0, after it has printed these.
-fn fail(s: &TestServer, runner: &str, (step, code): (u32, Option<i32>), printed: &[&str]) {
+pub(crate) fn fail(
+    s: &TestServer,
+    runner: &str,
+    (step, code): (u32, Option<i32>),
+    printed: &[&str],
+) {
     let task = next(s, runner);
     let row = |step: u32, text: &str| json!({"at_ms": 5, "step": step, "text": text});
     let ended = |step: u32, outcome: &str, code: Option<i32>| {
@@ -98,6 +103,7 @@ fn conf_ci_18_a_failed_job_says_which_step_and_why() {
     let api = "/api/v1/repos/alice/demo";
     let test = json!({
         "untrusted_content": true,
+        "origin": "code",
         "run": 1,
         "job": "test",
         "context": "ci/Checks/test",

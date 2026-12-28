@@ -647,7 +647,7 @@ impl Services {
                 "state": status.state,
                 "description": status.description,
                 "untrusted_content": true,
-                "origin": "bot",
+                "origin": slath_core::origin::CODE,
                 "target_url": page,
                 "annotations": [],
                 "api_url": api_url,

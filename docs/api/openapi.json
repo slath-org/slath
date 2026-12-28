@@ -23438,6 +23438,7 @@
         "description": "A failed job of Slath's own CI, or a run that couldn't start one.",
         "required": [
           "untrusted_content",
+          "origin",
           "run",
           "context",
           "state"
@@ -23471,6 +23472,10 @@
               "null"
             ],
             "description": "Why it ended as it did, if no step says it."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Always `code`."
           },
           "run": {
             "type": "integer",
@@ -23832,6 +23837,7 @@
         "required": [
           "number",
           "untrusted_content",
+          "origin",
           "workflow_path",
           "workflow_name",
           "commit_oid",
@@ -23923,6 +23929,10 @@
             "type": "integer",
             "format": "int32",
             "description": "Counts up in the repository."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Always `code`."
           },
           "ref": {
             "type": "string",
@@ -24500,6 +24510,7 @@
         "description": "A workflow file that isn't the same after the merge request.",
         "required": [
           "untrusted_content",
+          "origin",
           "path",
           "change",
           "triggers",
@@ -24531,6 +24542,10 @@
               "null"
             ],
             "description": "What the workflow calls itself."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Always `code`."
           },
           "path": {
             "type": "string"
@@ -25065,7 +25080,7 @@
           },
           "origin": {
             "$ref": "#/components/schemas/TextOrigin",
-            "description": "Who wrote it."
+            "description": "Who wrote it; `code` for Slath's own CI and for the code of a job."
           },
           "reporter": {
             "type": [
@@ -32428,13 +32443,14 @@
       },
       "TextOrigin": {
         "type": "string",
-        "description": "Who wrote a piece of user-generated text, relative to its repository\nand as they stood when writing it. Objects with user-generated text\ncarry it next to `untrusted_content`, so agent harnesses can treat the\ntext as data and weigh it by its author. Least trusted first:\n`anonymous` (no account), `outside_contributor` (signed in, no role),\n`bot` (any bot account), `member` (read role or organization member),\n`writer` (write role or higher). An edit by someone else keeps the less\ntrusted of the two.",
+        "description": "Who wrote a piece of user-generated text, relative to its repository\nand as they stood when writing it. Objects with user-generated text\ncarry it next to `untrusted_content`, so agent harnesses can treat the\ntext as data and weigh it by its author. Least trusted first:\n`anonymous` (no account), `outside_contributor` (signed in, no role),\n`bot` (any bot account), `member` (read role or organization member),\n`writer` (write role or higher). An edit by someone else keeps the less\ntrusted of the two. `code` is none of these: such text comes from the\nfiles and programs of a commit, like the names and logs of CI jobs.",
         "enum": [
           "anonymous",
           "outside_contributor",
           "bot",
           "member",
-          "writer"
+          "writer",
+          "code"
         ]
       },
       "ThreadBody": {

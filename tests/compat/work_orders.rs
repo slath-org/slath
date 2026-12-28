@@ -1235,7 +1235,7 @@ fn conf_agent_25_the_state_read_equals_the_individual_endpoints() {
                 "{path}: {i} not in {record}"
             );
             let evidence = match i["kind"].as_str().unwrap() {
-                "status" => "reported",
+                "status" => i["value"]["evidence"].as_str().unwrap(),
                 "approval" | "verdict" | "accountable_person" => "decided",
                 "goal" | "open_thread" => "claimed",
                 _ => "observed",

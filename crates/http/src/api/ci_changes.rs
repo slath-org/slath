@@ -14,9 +14,9 @@ use slath_service::ci_changes::{
 };
 use utoipa::ToSchema;
 
-use super::ApiSubject;
 use super::request::Query;
 use super::support::{PageParams, page_of};
+use super::{ApiSubject, TextOrigin};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -26,6 +26,8 @@ use crate::routes::{Access, RouteExt};
 pub struct CiWorkflowChange {
     /// Always `true`: all of it comes from the files of the merge request.
     pub untrusted_content: bool,
+    /// Always `code`.
+    pub origin: TextOrigin,
     pub path: String,
     /// What the workflow calls itself.
     pub name: Option<String>,
@@ -121,6 +123,7 @@ impl From<&WorkflowDifference> for CiWorkflowChange {
     fn from(of: &WorkflowDifference) -> Self {
         Self {
             untrusted_content: true,
+            origin: TextOrigin::Code,
             path: of.path.clone(),
             name: of.name.clone(),
             change: named(of.change),

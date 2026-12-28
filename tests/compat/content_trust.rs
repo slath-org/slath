@@ -449,6 +449,67 @@ fn conf_agent_19_outsiders_merge_requests_are_withheld_whole() {
     assert!(checked > 60, "only {checked} reads checked");
 }
 
+/// Nobody wrote what CI says, so it's the commit that counts.
+#[test]
+fn conf_agent_19_what_ci_says_is_withheld_with_its_commit_only() {
+    use crate::ci_runs::{clone, commit, settled};
+    let config = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
+    let w = World::start_with(config);
+    let r = w.api(&w.alice, "PATCH", "", Some(json!({"visibility": "public"})));
+    assert!(r.status < 300, "{}", r.body);
+    let (_, task, ..) = crate::work_orders::claimed_with(&w, json!({"content_trust": "writers"}));
+    let runner = crate::ci_tasks::register(&w, &json!({}));
+
+    let git = slath_tests::server::GitClient::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("work");
+    clone(&w, &git, &dir);
+    let workflow = "\
+name: Checks
+on: [push, pull_request]
+jobs:
+  test: {runs-on: linux, steps: [{run: make}]}
+";
+    commit(&git, &dir, &[(".slath/workflows/ci.yml", workflow)]);
+    git.ok(&dir, &["push", "-q", "origin", "HEAD:main"]);
+    let head = git.ok(&dir, &["rev-parse", "HEAD"]).trim().to_owned();
+    settled(&w.s);
+    crate::ci_failures::fail(&w.s, &runner, (0, Some(2)), &["No rule"]);
+    let (withheld, _) = outsider_mrs(&w);
+    settled(&w.s);
+
+    let read = |token: &str, path: &str| {
+        let r = w.api(token, "GET", path, None);
+        assert_eq!(r.status, 200, "{path}: {}", r.body);
+        r.json()
+    };
+    for path in [
+        format!("/commits/{head}/statuses"),
+        format!("/commits/{head}/failed-jobs"),
+        "/runs/1".to_owned(),
+    ] {
+        let seen = read(&task, &path);
+        assert!(seen.to_string().contains("\"origin\":\"code\""), "{seen}");
+        assert_eq!(seen, read(&w.carol, &path), "{path}");
+    }
+    let failed = read(&task, &format!("/commits/{head}/failed-jobs"));
+    assert_eq!(failed["items"][0]["log"]["text"], "No rule\n");
+
+    let runs_on = |token: &str, commit: &str| {
+        let runs = read(token, "/runs")["items"].as_array().unwrap().clone();
+        let on_it = runs.iter().filter(|run| run["commit_oid"] == commit);
+        let numbers: Vec<i64> = on_it.filter_map(|run| run["number"].as_i64()).collect();
+        numbers
+    };
+    assert_eq!(runs_on(&task, &head), [1]);
+    for (_, head) in withheld {
+        assert!(runs_on(&task, &head).is_empty());
+        let run = runs_on(&w.carol, &head)[0];
+        let r = w.api(&task, "GET", &format!("/runs/{run}"), None);
+        assert_eq!(r.status, 404, "{}", r.body);
+    }
+}
+
 #[test]
 fn conf_agent_19_delegating_an_outsiders_merge_request_needs_all() {
     let w = World::start();

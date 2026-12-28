@@ -135,7 +135,8 @@ impl FromRequestParts<AppState> for ApiUser {
 /// `anonymous` (no account), `outside_contributor` (signed in, no role),
 /// `bot` (any bot account), `member` (read role or organization member),
 /// `writer` (write role or higher). An edit by someone else keeps the less
-/// trusted of the two.
+/// trusted of the two. `code` is none of these: such text comes from the
+/// files and programs of a commit, like the names and logs of CI jobs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TextOrigin {
@@ -144,6 +145,7 @@ pub enum TextOrigin {
     Bot,
     Member,
     Writer,
+    Code,
 }
 
 impl From<slath_core::origin::Origin> for TextOrigin {

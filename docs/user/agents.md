@@ -369,6 +369,10 @@ stands below the level, as for a fork merge request from an outside
 contributor. The repository's own branches were pushed by people with
 write access and are never withheld.
 
+What Slath's CI says about a commit (its checks, runs, and logs, with the
+origin `code`) follows the commit: the task token reads it unless the
+commit itself is withheld.
+
 In the Delegate form, the level is under **Limits and review** as **The
 bot reads text from**. The order's page shows it as **Reads text from**.
 
@@ -604,6 +608,7 @@ bots can't, since what agents are told is for people to decide.
   | `bot` | a bot, whatever its role |
   | `outside_contributor` | a signed-in person without a role on the repository |
   | `anonymous` | no account (text whose author was gone before origins were recorded) |
+  | `code` | nobody in Slath: it comes from the files and programs of a commit, like the names and logs of CI jobs |
 
   The origin is the author's as they stood when writing; a later role
   doesn't change it. When someone else edits the text, it keeps the less

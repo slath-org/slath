@@ -7,6 +7,9 @@
 //! the order's level becomes a placeholder that keeps its `id`, `number`,
 //! and `origin`, so the agent knows something was left out and where.
 //!
+//! What comes from the code of a commit ([`CODE`]) has no author. It passes
+//! here, since the operations that return it hide it with the commit.
+//!
 //! Merge requests with code or text below the level are withheld whole:
 //! their objects become placeholders too, and their own endpoints answer
 //! with [`Filter::mr_placeholder`].
@@ -15,7 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
 
-use crate::origin::{ContentTrust, Origin};
+use crate::origin::{CODE, ContentTrust, Origin};
 
 /// The keys that name who wrote an object's text.
 const AUTHOR_KEYS: [&str; 4] = ["author", "reporter", "reviewer", "uploader"];
@@ -83,12 +86,12 @@ impl Filter {
         if m.get("untrusted_content") != Some(&Value::Bool(true)) {
             return None;
         }
+        let origin = m.get("origin").and_then(Value::as_str);
+        if origin == Some(CODE) {
+            return None;
+        }
         // Unknown or missing origins count as the least trusted.
-        let origin = m
-            .get("origin")
-            .and_then(Value::as_str)
-            .and_then(Origin::parse)
-            .unwrap_or(Origin::Anonymous);
+        let origin = origin.and_then(Origin::parse).unwrap_or(Origin::Anonymous);
         let standing = if origin == Origin::Bot {
             AUTHOR_KEYS
                 .iter()
@@ -194,6 +197,9 @@ mod tests {
         let mut anonymous_bot = json!({"untrusted_content": true, "origin": "bot", "body": "x"});
         filter(ContentTrust::Members).redact(&mut anonymous_bot);
         assert_eq!(anonymous_bot["withheld"], true);
+        let mut code = json!({"untrusted_content": true, "origin": "code", "body": "x"});
+        filter(ContentTrust::Writers).redact(&mut code);
+        assert_eq!(code["body"], "x");
         let mut unknown = json!({"untrusted_content": true, "origin": "owner", "body": "x"});
         f.redact(&mut unknown);
         assert_eq!(unknown["origin"], "anonymous");

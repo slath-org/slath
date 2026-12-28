@@ -131,11 +131,9 @@ fn conf_ci_20_a_merge_request_says_what_it_changes_in_ci() {
     let same = |of: Value| {
         let mut of = of;
         for workflow in of.as_array_mut().unwrap() {
-            let marked = workflow
-                .as_object_mut()
-                .unwrap()
-                .remove("untrusted_content");
-            assert_eq!(marked, Some(json!(true)));
+            let workflow = workflow.as_object_mut().unwrap();
+            let marks = ["untrusted_content", "origin"].map(|mark| workflow.remove(mark));
+            assert_eq!(marks, [Some(json!(true)), Some(json!("code"))]);
         }
         of
     };

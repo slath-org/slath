@@ -22,7 +22,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::ci_artifacts::CiArtifact;
 use super::request::{Json, Query};
 use super::support::{PageParams, page_of};
-use super::{ApiSubject, ApiUser};
+use super::{ApiSubject, ApiUser, TextOrigin};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -35,6 +35,8 @@ pub struct CiRun {
     pub number: i32,
     /// Always `true`: names and errors come from the workflow file.
     pub untrusted_content: bool,
+    /// Always `code`.
+    pub origin: TextOrigin,
     pub workflow_path: String,
     /// As the names of its statuses have it.
     pub workflow_name: String,
@@ -279,6 +281,7 @@ impl From<RunInfo> for CiRun {
         Self {
             number: run.number,
             untrusted_content: true,
+            origin: TextOrigin::Code,
             workflow_path: run.workflow_path,
             workflow_name: run.workflow_name,
             commit_oid: run.commit_oid,

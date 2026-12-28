@@ -206,7 +206,11 @@ async fn mr_items(
             out.push(StateItem {
                 kind: "status",
                 record: path.clone(),
-                evidence: "reported",
+                evidence: if st["evidence"] == "observed" {
+                    "observed"
+                } else {
+                    "reported"
+                },
                 value: st,
             });
         }

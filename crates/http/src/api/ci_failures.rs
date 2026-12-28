@@ -10,9 +10,9 @@ use serde::Serialize;
 use slath_service::ci_failures::Failure;
 use utoipa::ToSchema;
 
-use super::ApiSubject;
 use super::request::Query;
 use super::support::{PageParams, page_of};
+use super::{ApiSubject, TextOrigin};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
@@ -22,6 +22,8 @@ use crate::routes::{Access, RouteExt};
 pub struct CiFailedJob {
     /// Always `true`: names and the log come from the code that ran.
     pub untrusted_content: bool,
+    /// Always `code`.
+    pub origin: TextOrigin,
     /// The number of its run.
     pub run: i32,
     /// Its `id` in the run; `null` if the workflow or a job couldn't start.
@@ -91,6 +93,7 @@ impl CiFailedJob {
         });
         Self {
             untrusted_content: true,
+            origin: TextOrigin::Code,
             run,
             job: failure.run.job,
             context: failure.context,

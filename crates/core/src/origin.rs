@@ -9,6 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::authz::Role;
 
+/// What API responses and webhooks say in place of an [`Origin`] where text
+/// comes from the files and programs of a commit, as the names and the log
+/// of a CI job do. Nobody wrote it in Slath. It's shown to whoever may see
+/// the commit, so it has no place in the order of origins.
+pub const CODE: &str = "code";
+
 /// Ordered from least to most trusted; an edit by someone else keeps the
 /// lesser of the two ([`Origin::least`]), as the database does
 /// (`slath_origin_least`).
