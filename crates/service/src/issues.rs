@@ -70,7 +70,7 @@ fn subject_user(subject: &Subject) -> Option<UserId> {
     }
 }
 
-fn check_title(title: &str) -> Result<String> {
+pub(crate) fn check_title(title: &str) -> Result<String> {
     let t = title.trim();
     if t.is_empty() {
         return Err(ServiceError::invalid("title", "required", "Enter a title."));

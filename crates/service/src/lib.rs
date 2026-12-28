@@ -116,6 +116,7 @@ pub mod reconcile;
 pub mod recovery;
 pub mod references;
 pub mod registration;
+pub mod releases;
 pub mod repos;
 pub mod revert;
 pub mod review_after;
