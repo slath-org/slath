@@ -78,6 +78,8 @@ pub(super) struct ChoosePage {
     pub ctx: PageCtx,
     pub header: RepoHeader,
     pub choices: Vec<Choice>,
+    /// Security problems can be reported privately.
+    pub private_reports: bool,
     pub mistakes: Vec<MistakeRow>,
 }
 

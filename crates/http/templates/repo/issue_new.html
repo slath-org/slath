@@ -7,6 +7,7 @@
 <div class="page page-form-wide">
 <header class="page-head">
   <div class="page-head-row"><h1>New issue</h1></div>
+{% include "repo/report_offer.html" %}
 </header>
 {% include "repo/template_mistakes.html" %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/issues" class="form-layout-wide" novalidate>

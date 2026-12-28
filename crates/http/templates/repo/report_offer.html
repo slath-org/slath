@@ -1,0 +1,4 @@
+{#- In the head of the pages for new issues. -#}
+{%- if private_reports %}
+<p class="page-head-meta"><span>{% call m::icon(ctx, "shield") %}{% endcall %} Is it a security problem? <a href="/{{ header.namespace }}/{{ header.name }}/reports/new">Report it privately</a>, so that only the maintainers see it.</span></p>
+{%- endif %}

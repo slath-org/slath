@@ -4,14 +4,14 @@
 //! a report exists to somebody who doesn't see it.
 
 use askama::Template;
-use axum::extract::{DefaultBodyLimit, Form, Path, Request, State};
+use axum::extract::{DefaultBodyLimit, Form, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Json, Router};
 use serde::Deserialize;
-use slath_core::authz::{Subject, Visibility};
+use slath_core::authz::{Action, Subject, Visibility};
 use slath_core::ids::ReportId;
-use slath_db::reports::{Comment, Event};
+use slath_db::reports::{Comment, Event, Report};
 use slath_markup::refs::RefContext;
 use slath_service::reports::{Reason, Seen, report_file_path};
 use slath_service::repos::RepoAccess;
@@ -27,6 +27,10 @@ use crate::auth::{MaybeSession, RequireSession};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 
+/// Reports on one page of the list.
+const PAGE: i64 = 30;
+
+type OneRepo = Path<(String, String)>;
 type OneReport = Path<(String, String, String)>;
 type OneOfReport = Path<(String, String, String, String)>;
 
@@ -60,6 +64,93 @@ fn state_icon(state: &str) -> &'static str {
         "published" => "eye",
         _ => "circle-check",
     }
+}
+
+struct Row {
+    href: String,
+    title: String,
+    icon: &'static str,
+    outcome: &'static str,
+    reporter: Option<String>,
+    updated: Time,
+    comments: i64,
+}
+
+fn row(a: &RepoAccess, report: Report) -> Row {
+    let title = match report.issue {
+        Some(number) => format!("Issue #{number}"),
+        None if report.state == "published" => "An issue that's gone".to_owned(),
+        None => report.title,
+    };
+    Row {
+        href: report_path(a, report.id),
+        title,
+        icon: state_icon(&report.state),
+        outcome: outcome(&report.state, report.state_reason.as_deref()),
+        reporter: report.reporter,
+        updated: report.updated_at.into(),
+        comments: report.comments,
+    }
+}
+
+#[derive(Template)]
+#[template(path = "repo/reports.html")]
+struct ListPage {
+    header: RepoHeader,
+    ctx: PageCtx,
+    state: &'static str,
+    open: i64,
+    closed: i64,
+    reports: Vec<Row>,
+    sees_all: bool,
+    can_report: bool,
+    next: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct ListQuery {
+    #[serde(default)]
+    state: String,
+    page: Option<i64>,
+}
+
+/// `GET /{ns}/{repo}/reports`.
+async fn list(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): OneRepo,
+    Query(q): Query<ListQuery>,
+) -> Result<Response, AppError> {
+    let is_open = q.state != "closed";
+    let page = q.page.unwrap_or(1).clamp(1, 10_000);
+    let services = &state.services;
+    let part = ((page - 1) * PAGE, PAGE + 1);
+    let found = services.reports(&s.subject, (&ns, &repo), is_open, part);
+    let (a, reports, (open, closed)) = found.await?;
+    let can_report = services.can_report(&s.subject, (&ns, &repo)).await.is_ok();
+    // Nothing here tells whether others have reported something.
+    if open + closed == 0 && !can_report {
+        return Err(AppError::not_found());
+    }
+    let state_name = if is_open { "open" } else { "closed" };
+    let has_more = reports.len() > usize::try_from(PAGE).unwrap_or(usize::MAX);
+    let shown = usize::try_from(PAGE).unwrap_or(usize::MAX);
+    Ok(render(&ListPage {
+        header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        state: state_name,
+        open,
+        closed,
+        reports: reports
+            .into_iter()
+            .take(shown)
+            .map(|r| row(&a, r))
+            .collect(),
+        sees_all: a.can(&s.subject, Action::ReportManage),
+        can_report,
+        next: has_more.then(|| format!("?state={state_name}&page={}", page + 1)),
+        ctx,
+    }))
 }
 
 #[derive(Template)]
@@ -101,6 +192,60 @@ struct TextForm {
     title: String,
     #[serde(default)]
     body: String,
+}
+
+async fn new_page(
+    (state, ctx, s): (&AppState, PageCtx, &Subject),
+    of: (&str, &str),
+    form: TextForm,
+    errors: Vec<FieldError>,
+) -> Result<Response, AppError> {
+    let a = state.services.can_report(s, of).await?;
+    let issues = format!("/{}/{}/issues", a.repo.namespace, a.repo.name);
+    let page = FormPage {
+        header: RepoHeader::load(state, &a, s, "issues").await,
+        ctx,
+        heading: "Report a security problem",
+        levels: vec![(issues.clone(), "Issues")],
+        is_new: true,
+        title: Some(form.title),
+        body: form.body,
+        action: list_path(&a),
+        back: issues,
+        upload: String::new(),
+        errors,
+    };
+    Ok(page.respond())
+}
+
+/// `GET …/reports/new`.
+async fn new_form(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): OneRepo,
+) -> Result<Response, AppError> {
+    let page = (&state, ctx, &s.subject);
+    new_page(page, (&ns, &repo), TextForm::default(), Vec::new()).await
+}
+
+/// `POST …/reports`.
+async fn create(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path((ns, repo)): OneRepo,
+    Form(form): Form<TextForm>,
+) -> Result<Response, AppError> {
+    let of = (ns.as_str(), repo.as_str());
+    let text = (form.title.as_str(), form.body.as_str());
+    match state.services.create_report(&s.subject, of, text).await {
+        Ok(made) => Ok(Redirect::to(&format!("/{ns}/{repo}/reports/{}", made.id)).into_response()),
+        Err(ServiceError::Invalid(errors)) => {
+            new_page((&state, ctx, &s.subject), of, form, errors).await
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 struct CommentView {
@@ -698,6 +843,8 @@ pub fn router() -> Router<AppState> {
     use axum::routing::{get, post};
     let is = Access::Resource;
     Router::new()
+        .route_as("/{ns}/{repo}/reports", is, get(list).post(create))
+        .route_as("/{ns}/{repo}/reports/new", is, get(new_form))
         .route_as("/{ns}/{repo}/reports/{id}", is, get(show))
         .route_as(
             "/{ns}/{repo}/reports/{id}/edit",

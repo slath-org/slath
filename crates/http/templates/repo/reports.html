@@ -1,0 +1,50 @@
+{% extends "repo/layout.html" %}
+{% block title %}Private reports · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/issues", "Issues") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1>Private reports</h1>
+    {%- if can_report %}
+    <div class="page-head-actions"><a class="button button-primary" href="{{ base }}/reports/new">Report a problem</a></div>
+    {%- endif %}
+  </div>
+  <p class="page-head-meta">{% if sees_all %}Security problems that people have told only the maintainers about.{% else %}Those that you have filed, and those that you were added to.{% endif %}</p>
+</header>
+<div class="stack" id="list-view">
+<div class="cluster">
+{%- call m::view_menu(ctx, "State", state|capitalize, "list-view") %}
+{%- call m::view_item("?state=open", "Open", state == "open", open.to_string()) %}{% endcall %}
+{%- call m::view_item("?state=closed", "Closed", state == "closed", closed.to_string()) %}{% endcall %}
+{%- endcall %}
+</div>
+{%- if reports.is_empty() %}
+{%- let nothing %}No {{ state }} reports.{% endlet %}
+{%- call msg::empty(nothing) %}{% endcall %}
+{%- else %}
+<ul class="item-list">
+{%- for r in reports %}
+  <li class="item-row">
+    <span class="item-state text-secondary">{% call m::icon(ctx, r.icon) %}{% endcall %}</span>
+    <div class="item-main">
+      <a class="item-title" href="{{ r.href }}"><bdi>{{ crate::ui::title_html(r.title.as_str()) }}</bdi></a>
+      <p class="item-meta text-secondary">{% if !r.outcome.is_empty() %}{{ r.outcome }} · {% endif %}{% if let Some(reporter) = r.reporter %}{% call p::account(ctx, reporter) %}{% endcall %}{% else %}{% call p::deleted(ctx, "A deleted user") %}{% endcall %}{% endif %} · {% call c::time(r.updated) %}{% endcall %}</p>
+    </div>
+    {%- if r.comments > 0 %}
+    <span class="item-count text-secondary">{{ r.comments }} comment{% if r.comments != 1 %}s{% endif %}</span>
+    {%- endif %}
+  </li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if let Some(n) = next %}
+<div {% call m::swap_region(ctx, "list-view") %}{% endcall %}>
+{%- call l::pager("", n) %}{% endcall %}
+</div>
+{%- endif %}
+</div>
+</div>
+{% endblock %}

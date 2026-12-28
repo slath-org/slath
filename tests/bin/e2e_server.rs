@@ -2146,6 +2146,84 @@ fn seed_templates(server: &TestServer, git: &GitClient) {
     git.ok(w, &["push", "-q", &url, "main", "topic"]);
 }
 
+/// alice/safe, where `e2e-finder` has reported three security problems in
+/// private: one is open, with a comment and a file, and two are closed.
+fn seed_reports(server: &TestServer) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "safe", "public");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "issues:write", "reports:write"];
+    let owner = slath_tests::http::create_token(&mut alice, "safe", &scopes);
+    for name in ["e2e-finder", "e2e-helper"] {
+        server.create_user(name, PASSWORD, false);
+    }
+    let mut finder = server.login("e2e-finder", PASSWORD);
+    let finder = slath_tests::http::create_token(&mut finder, "safe", &["reports:write"]);
+    let call = |token: &str, method: &str, path: &str, body: Value| -> Value {
+        let path = format!("/api/v1/repos/alice/safe{path}");
+        let body = (!body.is_null()).then_some(body);
+        let r = server
+            .client()
+            .api(method, &path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{path}: {}", r.body);
+        serde_json::from_str(&r.body).unwrap_or(Value::Null)
+    };
+    call(&owner, "PATCH", "", json!({"private_reports": true}));
+    call(
+        &owner,
+        "POST",
+        "/issues",
+        json!({"title": "Doors have no colors"}),
+    );
+    let file = |title: &str, body: &str| -> String {
+        let made = call(
+            &finder,
+            "POST",
+            "/reports",
+            json!({"title": title, "body": body}),
+        );
+        format!("/reports/{}", made["id"].as_str().unwrap())
+    };
+    for (title, reason) in [
+        ("The bell can be rung by anyone", "not_a_problem"),
+        ("Old keys still open the garage", "fixed"),
+    ] {
+        let path = file(title, "I tried it at night.");
+        call(
+            &owner,
+            "PATCH",
+            &path,
+            json!({"state": "closed", "reason": reason}),
+        );
+    }
+    let open = file(
+        "The code of the safe is in every log",
+        "The door writes what somebody types into `door.log`:\n\n```text\n\
+         12:00:01 typed 4711, open\n```\n\nWhoever reads logs can open the safe.",
+    );
+    let (kind, body) =
+        slath_tests::http::multipart(&[("file", Some("door.log"), b"12:00:01 typed 4711, open\n")]);
+    let auth = format!("Bearer {finder}");
+    let path = format!("/api/v1/repos/alice/safe{open}/files");
+    let headers = [("authorization", auth.as_str())];
+    let r = server
+        .client()
+        .request("POST", &path, &headers, Some((&kind, body)));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let log = r.json()["markdown"].as_str().unwrap().to_owned();
+    call(
+        &owner,
+        "PUT",
+        &format!("{open}/people/e2e-helper"),
+        Value::Null,
+    );
+    let comments = format!("{open}/comments");
+    let said = json!({"body": format!("Here is the whole log: {log}")});
+    call(&finder, "POST", &comments, said);
+    let said = json!({"body": "Thank you! We can see it, and work on it."});
+    call(&owner, "POST", &comments, said);
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -2250,6 +2328,7 @@ fn main() {
     timed("landings", || seed_landings(&server, &git));
     timed("releases", || seed_releases(&server, &git));
     timed("templates", || seed_templates(&server, &git));
+    timed("private reports", || seed_reports(&server));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

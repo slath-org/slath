@@ -88,6 +88,8 @@ struct ListPage {
     open: i64,
     closed: i64,
     can_create: bool,
+    /// How many private reports are open, for those who see any.
+    reports: Option<i64>,
     next: Option<String>,
     q: ListQuery,
     /// The filter and order as a query string without the state.
@@ -244,6 +246,7 @@ async fn list(
         filters,
         header: RepoHeader::load(&state, &a, &subject, "issues").await,
         can_create: a.can(&subject, Action::IssueCreate),
+        reports: state.services.open_reports(&subject, &a).await?,
         issues: issue_rows(
             items.into_iter().take(PER_PAGE as usize).collect(),
             &mut meta,
@@ -273,6 +276,8 @@ struct NewPage {
     template: String,
     starts_with: StartsWith,
     mistakes: Vec<MistakeRow>,
+    /// Security problems can be reported privately.
+    private_reports: bool,
     errors: Vec<FieldError>,
 }
 
@@ -321,6 +326,7 @@ async fn new_page(
                 ctx,
                 header,
                 choices,
+                private_reports: a.repo.private_reports,
                 mistakes,
             }));
         }
@@ -345,6 +351,7 @@ async fn new_page(
         mistakes,
         projects: state.services.project_names(&a).await,
         project: q.project,
+        private_reports: a.repo.private_reports,
         errors: Vec::new(),
     }))
 }
@@ -404,6 +411,7 @@ async fn create(
                 body: f.body,
                 projects: state.services.project_names(&a).await,
                 project: f.project,
+                private_reports: a.repo.private_reports,
                 errors,
             });
             *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
@@ -473,6 +481,12 @@ fn event_view(
                 None => ("circle-check", text.to_owned(), None, String::new()),
             }
         }
+        "disclosed" => (
+            "eye",
+            "published this, which was a private report".to_owned(),
+            None,
+            String::new(),
+        ),
         "reopened" => (
             "circle-dot",
             "reopened this".to_owned(),

@@ -37,6 +37,10 @@ export const MIGRATED = [
   "/alice/demo/branches",
   "/alice/demo/tags",
   "/alice/demo/forks",
+  "/alice/safe/reports",
+  "/alice/safe/reports/new",
+  "/alice/safe/reports/", // the open one, opened from the list
+  "/alice/safe/reports/publish", // likewise
   "/alice/tool", // with its latest release
   "/alice/tool/tags",
   "/alice/tool/releases",
@@ -141,11 +145,11 @@ export const MIGRATED = [
 /**
  * Signs in as the page needs and opens one of the MIGRATED pages. Some are
  * made first: "/commit/" is the newest commit, "/issues/" a new issue,
- * "/lesson" the instruction change form of the first thread of "Review
- * fixture", and
- * "org:" pages belong to an organization created for the test, named
- * from `salt`, so specs don't collide. Signs in only if `signedIn` isn't
- * already the account the page needs, and returns that account.
+ * "/reports/" the open report, "/lesson" the instruction change form of
+ * the first thread of "Review fixture", and "org:" pages belong to an
+ * organization created for the test, named from `salt`, so specs don't
+ * collide. Signs in only if `signedIn` isn't already the account the page
+ * needs, and returns that account.
  */
 export async function openPage(page: Page, path: string, salt: string, signedIn?: Account): Promise<Account> {
   const who: Account = path.startsWith("anon:") ? "anon" : path.startsWith("/-/admin/") ? "admin" : "alice";
@@ -157,6 +161,11 @@ export async function openPage(page: Page, path: string, salt: string, signedIn?
     await page.goto("/alice/demo/commits");
     await page.locator(".item-title").first().click();
     await expect(page).toHaveURL(/\/commit\/[0-9a-f]{40}$/);
+  } else if (path.endsWith("/reports/") || path.endsWith("/reports/publish")) {
+    await page.goto("/alice/safe/reports");
+    await page.locator(".item-title").first().click();
+    await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}$/);
+    if (path.endsWith("/publish")) await page.goto(`${page.url()}/publish`);
   } else if (path.endsWith("/lesson")) {
     const row = await listRow(page, path.replace(/\/lesson$/, ""), "Review fixture");
     await row.getByRole("link", { name: "Review fixture" }).click();
