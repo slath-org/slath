@@ -12,7 +12,6 @@ use serde_json::json;
 use slath_core::authz::{Action, Role, Subject, UserKind};
 use slath_core::ids::{RepoId, ReportId, UserId};
 use slath_db::reports::{self as db, Comment, Event, File, Person, Report, Text, Whose};
-use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::attachments::{MetadataWarning, percent_encode};
@@ -262,15 +261,7 @@ impl Services {
 
     async fn check_reports_of_a_day(&self, user: UserId) -> Result<()> {
         let most = i64::from(self.config.limits.reports_per_day.max(1));
-        let Some(filed) = db::nth_newest_of(&self.pool, user, most).await? else {
-            return Ok(());
-        };
-        let left = filed + Duration::DAY - OffsetDateTime::now_utc();
-        if !left.is_positive() {
-            return Ok(());
-        }
-        let retry_after = u64::try_from(left.whole_seconds()).unwrap_or(0).max(1);
-        Err(ServiceError::RateLimited { retry_after })
+        crate::per_day::check(db::nth_newest_of(&self.pool, user, most).await?)
     }
 
     pub async fn edit_report(
@@ -282,7 +273,7 @@ impl Services {
     ) -> Result<()> {
         let (a, seen) = self.changeable(subject, of, id).await?;
         if !seen.can_edit {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let (user, _) = account(subject).ok_or(ServiceError::Unauthenticated)?;
         let old = &seen.report;
@@ -316,7 +307,7 @@ impl Services {
     ) -> Result<Uuid> {
         let (a, seen) = self.changeable(subject, of, id).await?;
         if !seen.can_comment {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         self.require_confirmed(subject).await?;
         let (user, _) = account(subject).ok_or(ServiceError::Unauthenticated)?;
@@ -344,7 +335,7 @@ impl Services {
         let found = comments.iter().find(|c| c.id == comment);
         let found = found.ok_or(ServiceError::NotFound)?;
         if !seen.can_comment || found.author_id != Some(user) {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         Ok((a, user))
     }
@@ -382,12 +373,12 @@ impl Services {
         of: (&str, &str),
         id: ReportId,
     ) -> Result<()> {
-        let (_, seen) = self.changeable(subject, of, id).await?;
+        let (a, seen) = self.changeable(subject, of, id).await?;
         self.require_confirmed(subject).await?;
         if seen.can_comment {
             Ok(())
         } else {
-            Err(ServiceError::Forbidden)
+            Err(a.refusal())
         }
     }
 
@@ -460,7 +451,7 @@ impl Services {
             seen.can_manage
         };
         if !may {
-            return Err(ServiceError::Forbidden);
+            return Err(a.refusal());
         }
         let reason = reason.map(Reason::as_str);
         if seen.report.state_reason.as_deref() == reason {
@@ -622,7 +613,7 @@ impl Services {
         if seen.can_manage {
             Ok((a, user))
         } else {
-            Err(ServiceError::Forbidden)
+            Err(a.refusal())
         }
     }
 

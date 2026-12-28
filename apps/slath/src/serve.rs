@@ -232,6 +232,9 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
                         if let Err(e) = svc.purge_webhook_deliveries().await {
                             tracing::warn!(error = %e, "purging old webhook deliveries failed");
                         }
+                        if let Err(e) = svc.sweep_content_reports().await {
+                            tracing::warn!(error = %e, "tidying up reported content failed");
+                        }
                         match svc.purge_expired_context().await {
                             Ok(n) if n > 0 => tracing::info!(records = n, "deleted expired context records"),
                             Ok(_) => {}

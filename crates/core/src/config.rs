@@ -252,9 +252,22 @@ pub struct OidcProvider {
     /// Create an account at the first sign-in with an unknown identity.
     #[serde(default)]
     pub allow_registration: bool,
+    /// Anybody can get an account at this provider, as at a public code
+    /// host. The accounts it brings count as those of strangers.
+    #[serde(default)]
+    pub open_to_anyone: bool,
     /// Sign-ins through this provider satisfy second-factor requirements.
     #[serde(default)]
     pub counts_as_mfa: bool,
+}
+
+impl Auth {
+    /// Whether strangers can make themselves an account.
+    #[must_use]
+    pub fn is_open_to_strangers(&self) -> bool {
+        let is_open = |p: &OidcProvider| p.allow_registration && p.open_to_anyone;
+        self.registration == Registration::Open || self.oidc.iter().any(is_open)
+    }
 }
 
 fn default_oidc_scopes() -> Vec<String> {
@@ -552,6 +565,12 @@ pub struct Limits {
     /// Private security reports that an account can file within a day, in
     /// all repositories together.
     pub reports_per_day: u32,
+    /// Issues, comments, accounts, and other things that an account can
+    /// report to the administrators within a day.
+    pub content_reports_per_day: u32,
+    /// Days after which a report to the administrators that they have
+    /// resolved is deleted, with its copy of what was reported.
+    pub content_report_days: u32,
     /// Owner files (`OWNERS.toml`) read from a default branch; past it, the
     /// owners requirement fails closed.
     pub owner_files_max: usize,
@@ -684,6 +703,8 @@ impl Default for Limits {
             path_classes_tree_max_files: 100_000,
             issue_templates: 50,
             reports_per_day: 10,
+            content_reports_per_day: 20,
+            content_report_days: 90,
             owner_files_max: 10_000,
             owner_requests_per_revision: 20,
             instructions_max_bytes: Bytes(256 * 1024),
