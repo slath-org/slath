@@ -644,6 +644,27 @@ fn conf_issue_04_nobody_publishes_what_they_have_not_seen() {
 }
 
 #[test]
+fn conf_auth_08_a_published_report_of_a_blocked_account_reaches_nobody_who_blocked_it() {
+    let w = World::turned_on("");
+    let mut maya = w.web("maya");
+    let report = w.filed(&mut w.web("rita"));
+    for who in ["sam", "eve"] {
+        let watching = [("state", "watching")];
+        let to = "/alice/shop/subscription";
+        let r = submit(&mut w.web(who), "/alice/shop", to, &watching);
+        assert_eq!(r.status, 303, "{}", r.body);
+    }
+    let sam = w.token("sam", &["user:write"]);
+    let path = "/api/v1/user/blocks/rita";
+    let r = w.s.client().api("PUT", path, Some(&sam), None);
+    assert!(r.status < 300, "{}", r.body);
+    assert_eq!(publish(&mut maya, &report).status, 303);
+    let inbox = |who: &str| w.web(who).get("/-/notifications?all=true").body;
+    wait_until("eve's notification", || inbox("eve").contains(MARK));
+    assert!(!inbox("sam").contains(MARK));
+}
+
+#[test]
 fn conf_issue_04_several_at_once_do_not_pass_the_limit() {
     let w = World::turned_on("[limits]\nreports_per_day = 2\n");
     let token = w.token("rita", &["reports:write"]);

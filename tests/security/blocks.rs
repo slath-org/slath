@@ -280,6 +280,44 @@ fn conf_auth_08_an_open_merge_request_takes_nothing_new() {
 }
 
 #[test]
+fn conf_auth_08_a_second_account_does_not_push_for_a_blocked_one() {
+    let w = World::start("");
+    w.s.create_user("eva", PASSWORD, false);
+    w.s.db.execute("UPDATE users SET email_verified = true");
+    let eva = create_token(&mut w.s.login("eva", PASSWORD), "eva", &["repo:write"]);
+    w.done(&w.eve, "POST", "/forks", json!({"namespace": "eve"}));
+    wait_until("the fork", || {
+        let r = w.api(&w.eve, "GET", "/api/repos/eve/demo/fork", Value::Null);
+        r.status == 200 && r.json()["state"] == "done"
+    });
+    for name in ["eva", "bob"] {
+        let path = format!("/api/repos/eve/demo/collaborators/{name}");
+        w.done(&w.eve, "PUT", &path, json!({"role": "write"}));
+    }
+    w.push(&w.url(&w.eve, "eve/demo"), "topic", None).unwrap();
+    let mr = json!({"title": "A", "source_repo": "eve/demo", "source_branch": "topic"});
+    w.done(&w.eve, "POST", "/merge-requests", mr);
+    let head = || {
+        let r = w.done(&w.alice, "GET", "/merge-requests/1", Value::Null);
+        r["head_oid"].as_str().unwrap().to_owned()
+    };
+    let before = head();
+    w.block("eve");
+    // Eva isn't blocked, but this merge request is eve's.
+    w.push(&w.url(&eva, "eve/demo"), "topic", None).unwrap();
+    wait_until("the job after the push", || {
+        w.s.db
+            .query_one("SELECT count(*)::text FROM jobs WHERE state = 'running' OR (state = 'ready' AND run_at <= now())")
+            == "0"
+    });
+    assert_eq!(head(), before);
+    // Bob writes in alice's repository, so he can finish it.
+    w.push(&w.url(&w.bob, "eve/demo"), "topic", None).unwrap();
+    let pushed = w.git.ok(w.dir.path(), &["rev-parse", "HEAD"]);
+    wait_until("bob's commit", || head() == pushed.trim());
+}
+
+#[test]
 fn conf_auth_08_nothing_arrives_from_somebody_one_has_blocked() {
     let smtp = SmtpServer::start();
     let w = World::start(&smtp.config());

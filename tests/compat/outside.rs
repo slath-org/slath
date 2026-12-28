@@ -399,6 +399,24 @@ fn conf_review_22_closing_says_why_and_a_member_decides_about_reopening() {
 }
 
 #[test]
+fn conf_review_22_whoever_has_blocked_its_author_hears_nothing_of_it() {
+    let o = Outside::start(json!({"outside_merge_requests": "triage"}));
+    let carol = token(&o.w.s, "carol", &["user:write"]);
+    let mut c = o.w.s.client();
+    let r = c.api("PUT", "/api/v1/user/blocks/dave", Some(&carol), None);
+    assert!(r.status < 300, "{}", r.body);
+    let more = json!({"description": "@carol and @alice, look!"});
+    let r = o.propose("topic", more);
+    assert_eq!(r.status, 201, "{}", r.body);
+    let n = r.json()["number"].as_i64().unwrap();
+    // Bob lets it out, but the words are dave's.
+    assert_eq!(o.accept(&o.w.bob, n, false).status, 200);
+    let heard = o.heard();
+    assert!(heard.contains("alice mentioned"), "{heard}");
+    assert!(!heard.contains("carol"), "{heard}");
+}
+
+#[test]
 fn conf_review_22_an_organization_trusts_for_all_its_repositories() {
     let o = Outside::start(json!({"outside_merge_requests": "triage"}));
     let owner = token(&o.w.s, "alice", &["user:write", "repo:write", "mrs:write"]);

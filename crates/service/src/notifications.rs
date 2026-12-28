@@ -180,6 +180,8 @@ struct Delivery<'a> {
     /// The email subject after `[ns/repo]`.
     subject: String,
     actor: Option<UserId>,
+    /// Whose text it brings along, which another person may have let out.
+    author: Option<UserId>,
 }
 
 fn payload_uuid(p: &serde_json::Value, k: &str) -> Option<uuid::Uuid> {
@@ -466,6 +468,13 @@ impl Services {
         let actor_name = self.actor_name(actor).await.map_err(retry)?;
         let summary = match (activity, &comment) {
             ("commented", Some(c)) => format!("{actor_name} commented:\n\n{}", c.body),
+            ("opened", _) if actor != issue.author_id => {
+                let author = self.actor_name(issue.author_id).await.map_err(retry)?;
+                format!(
+                    "{actor_name} published this report by {author}:\n\n{}",
+                    issue.body
+                )
+            }
             ("opened", _) => format!("{actor_name} opened this issue:\n\n{}", issue.body),
             ("closed", _) => format!("{actor_name} closed this issue."),
             ("reopened", _) => format!("{actor_name} reopened this issue."),
@@ -479,6 +488,7 @@ impl Services {
             path: format!("issues/{}", issue.number),
             subject: format!("{} (#{})", issue.title, issue.number),
             actor,
+            author: issue.author_id.filter(|_| activity == "opened"),
         };
         self.deliver_notifications(&d, who, |_| summary.clone())
             .await
@@ -745,6 +755,7 @@ impl Services {
                 }
             }
         }
+        let (opened, accepted) = (activity == "opened", activity == "accepted");
         let d = Delivery {
             repo: &repo,
             kind: "merge_request",
@@ -752,8 +763,8 @@ impl Services {
             path: format!("merge-requests/{}", m.number),
             subject: format!("{} (!{})", m.title, m.number),
             actor,
+            author: m.author_id.filter(|_| opened || accepted),
         };
-        let (opened, accepted) = (activity == "opened", activity == "accepted");
         self.deliver_notifications(&d, who, |reason| match reason {
             "review_requested" if opened => format!(
                 "{actor_name} asked you to review this merge request:\n\n{}",
@@ -837,8 +848,9 @@ impl Services {
     }
 
     /// Bumps the inbox row of everyone in `who` and emails them, skipping
-    /// the actor, anyone who has blocked them or ignores the thread (or the repository, except for
-    /// reasons aimed at them), and anyone who can't read it now.
+    /// the actor, anyone who has blocked them or the text's author, who
+    /// ignores the thread (or the repository, except for reasons aimed at
+    /// them), or who can't read it now.
     async fn deliver_notifications(
         &self,
         d: &Delivery<'_>,
@@ -868,7 +880,10 @@ impl Services {
             .trim_end_matches('/')
             .to_owned();
         let url = format!("{base}/{ns}/{name}/{}", d.path);
-        let blocked_by = self.people_who_blocked(d.actor).await.map_err(retry)?;
+        let mut blocked_by = self.people_who_blocked(d.actor).await.map_err(retry)?;
+        if d.author != d.actor {
+            blocked_by.extend(self.people_who_blocked(d.author).await.map_err(retry)?);
+        }
         for (user, reason) in who.0 {
             if Some(user) == d.actor
                 || ignoring_thread.contains(&user)

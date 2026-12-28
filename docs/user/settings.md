@@ -95,7 +95,7 @@ somebody's page, you stop an account that you want nothing to do with:
 - In your repositories, it can only read, even if it has a role there. That
   covers issues, comments, merge requests, forks, and pushes, on the web, in
   the API, and with Git. An open merge request of theirs takes no new
-  commits.
+  commits, except from people with write access to your repository.
 - In all repositories, you get no notification and no email about what it
   does, and it can't assign you or ask you for a review.
 - Its bots are blocked with it.

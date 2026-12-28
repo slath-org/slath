@@ -1282,6 +1282,26 @@ impl Services {
         self.sync_mr_inner(id, pusher, true).await
     }
 
+    /// Whether a merge request takes no commits from its fork. A blocked
+    /// account still pushes there, and may do it with another account, so
+    /// what a blocked one has opened takes only the commits of writers.
+    async fn is_kept_out(&self, m: &MergeRequest, pusher: Option<UserId>) -> Result<bool> {
+        if self.is_blocked_at(m.repo_id, pusher).await? {
+            return Ok(true);
+        }
+        if !self.is_blocked_at(m.repo_id, m.author_id).await? {
+            return Ok(false);
+        }
+        let Some(pusher) = pusher else {
+            return Ok(true);
+        };
+        let account = slath_db::users::get(&self.pool, pusher).await?;
+        let account = account.ok_or(ServiceError::NotFound)?;
+        let them = crate::notifications::user_subject(pusher, &account);
+        let writes = self.repo_access_by_id(&them, m.repo_id, Action::RepoPush);
+        Ok(writes.await.is_err())
+    }
+
     async fn sync_mr_inner(
         &self,
         id: MergeRequestId,
@@ -1294,12 +1314,7 @@ impl Services {
         let Some(source_repo) = m.source_repo_id.filter(|_| m.state == "open") else {
             return Ok(None);
         };
-        // In their fork a blocked account still pushes, but not in here.
-        if source_repo != m.repo_id
-            && self
-                .is_blocked_at(m.repo_id, pusher.or(m.author_id))
-                .await?
-        {
+        if source_repo != m.repo_id && self.is_kept_out(&m, pusher).await? {
             return Ok(None);
         }
         let source = RefName::parse(m.source_ref.clone())
