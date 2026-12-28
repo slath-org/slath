@@ -56,6 +56,8 @@ read them in this order, or follow **Next** at the end of each page.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
 - [Projects](user/projects.md): the parts of a monorepo.
 - [Releases](user/releases.md): giving a tag notes and files to download.
+- [Private reports](user/private-reports.md): hearing of security problems
+  before everybody does.
 
 ## Automate
 

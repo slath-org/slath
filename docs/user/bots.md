@@ -52,6 +52,7 @@ personal access tokens, with stricter rules:
 - **Restricted to repositories.** Each token names 1 to 50 repositories,
   and works for nothing else. Name only repositories the bot needs.
 - **Limited scopes.** `repo:read`, `repo:write`, `issues:write`,
+  `reports:write` ([private reports](private-reports.md)),
   `mrs:write`, `statuses:write`, `user:read`, and `work_orders:claim`
   (claiming [work orders](agents.md#work-orders-delegating-one-task),
   only for bots). Never `user:write` or `admin`: a bot can't change its

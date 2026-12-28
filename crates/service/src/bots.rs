@@ -286,6 +286,7 @@ pub const BOT_SCOPES: &[Scope] = &[
     Scope::StatusesWrite,
     Scope::UserRead,
     Scope::WorkOrdersClaim,
+    Scope::ReportsWrite,
 ];
 
 /// Most repositories one bot token can name.

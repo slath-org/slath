@@ -575,6 +575,17 @@ ambiguous.
   `user:read` (`user:write` to change) and shows entries of private
   repositories only with `repo:read`.
 
+### Private reports
+
+- An administrator of a repository can let people
+  [report security problems privately](../user/private-reports.md). They are
+  off at first.
+- An account can file `limits.reports_per_day` reports within 24 hours (10 by
+  default), in all repositories together.
+- Reports are in the database and in backups. Their files are stored like
+  attachments. Site administrators can read a report as they can read a
+  private repository.
+
 ### Attachments
 
 - People who can comment can attach files, up to `limits.attachment_max_bytes`

@@ -42,6 +42,7 @@ mod recovery;
 mod redaction;
 mod references;
 mod registration;
+mod reports;
 mod repos;
 mod routes;
 mod search;
