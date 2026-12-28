@@ -245,6 +245,9 @@ pub async fn stop(
         return Ok(None);
     }
     let tokens = crate::tokens::revoke_all_for_user(&mut *tx, bot).await?;
+    sqlx::query!("DELETE FROM bot_workflows WHERE bot_id = $1", bot.as_uuid())
+        .execute(&mut *tx)
+        .await?;
     let keys = sqlx::query!("DELETE FROM ssh_keys WHERE user_id = $1", bot.as_uuid())
         .execute(&mut *tx)
         .await?

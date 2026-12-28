@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT j.id, j.repo_id, w.bot_id\n         FROM ci_identities i\n         JOIN ci_jobs j ON j.id = i.job_id\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN repositories p ON p.id = j.repo_id\n         JOIN bot_workflows w ON w.repo_id = j.repo_id AND w.path = r.workflow_path\n         JOIN users u ON u.id = w.bot_id\n         JOIN namespaces n ON n.id = u.namespace_id\n         WHERE i.id = $1 AND i.audience = $2 AND n.name = $3::text::citext\n           AND j.state = 'running' AND j.trust = 'trusted'\n           AND j.started_at > now() - make_interval(mins => j.timeout_minutes + 10)\n           AND r.mr_id IS NULL\n           AND r.ref = convert_to('refs/heads/' || p.default_branch, 'UTF8')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_workflows",
+            "name": "bot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "03637393101615ae74821f6c3d45477743ac2d990bbd4362cd6086769fd8b400"
+}

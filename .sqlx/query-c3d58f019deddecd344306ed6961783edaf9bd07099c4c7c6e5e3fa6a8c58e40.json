@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ci_jobs j SET work_order_id = $2 FROM workflow_runs r\n         WHERE j.id = $1 AND r.id = j.run_id AND j.state = 'running'\n           AND coalesce(j.work_order_id, $2) = $2\n         RETURNING r.number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c3d58f019deddecd344306ed6961783edaf9bd07099c4c7c6e5e3fa6a8c58e40"
+}

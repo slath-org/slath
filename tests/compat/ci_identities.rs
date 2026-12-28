@@ -33,7 +33,7 @@ jobs:
 ";
 
 /// Asks for an identity as tools do.
-fn ask(s: &TestServer, identity: &Value, audience: &str) -> Resp {
+pub(crate) fn ask(s: &TestServer, identity: &Value, audience: &str) -> Resp {
     let given = &identity["given"];
     let url = given["url"].as_str().unwrap();
     let path = url.strip_prefix(s.base().trim_end_matches('/')).unwrap();

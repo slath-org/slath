@@ -14,6 +14,7 @@ use slath_runner_protocol as protocol;
 use uuid::Uuid;
 
 use crate::Services;
+use crate::bot_workflows;
 use crate::error::{FieldError, Result, ServiceError};
 
 const TABLE: &str = "ci_identity_keys";
@@ -188,6 +189,12 @@ impl Services {
             let why = format!("Use 1 to {LONGEST_AUDIENCE} visible ASCII characters.");
             let error = FieldError::new("audience", "invalid", why);
             return Err(ServiceError::Invalid(vec![error]));
+        }
+        // An agent reads what others have written. Whatever that talks it
+        // into, it can't sign in elsewhere as the repository.
+        if job.is_on_order && !audience.starts_with(bot_workflows::AUDIENCE) {
+            let why = "This job works on a work order, so it only gets identities for claiming.";
+            return Err(ServiceError::invalid("audience", "work_order", why));
         }
         // It's written down whom it's for.
         if self.maintenance().is_on() {

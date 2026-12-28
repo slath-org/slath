@@ -179,6 +179,9 @@ pub enum Credential {
         scopes: Vec<Scope>,
         /// `None` means all repositories the user can access.
         repo_ids: Option<Vec<crate::ids::RepoId>>,
+        /// The running CI job that signed in with its identity instead of
+        /// a stored token.
+        job: Option<uuid::Uuid>,
     },
     /// A work order's task token: the bot's own role, narrowed to the
     /// order's repository and to [`TASK_ACTIONS`]. Which branch, issue, or
@@ -893,6 +896,7 @@ mod tests {
                 id: TokenId::new(),
                 scopes,
                 repo_ids: None,
+                job: None,
             })
         };
         assert!(user(Credential::Session).token_allows(Scope::MrsWrite));

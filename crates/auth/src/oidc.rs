@@ -14,6 +14,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::signature;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 /// Allowed clock skew in seconds.
@@ -197,8 +198,9 @@ pub struct Expect<'a> {
     pub now: i64,
 }
 
-/// Validates an ID token and returns its claims.
-pub fn validate(token: &str, keys: &Jwks, expect: &Expect<'_>) -> Result<Claims, TokenError> {
+/// What a token says, if one of these keys has signed it. Whom it's for and
+/// how long it's valid is for the caller to check.
+pub fn signed<T: DeserializeOwned>(token: &str, keys: &Jwks) -> Result<T, TokenError> {
     let mut parts = token.split('.');
     let (Some(h), Some(p), Some(s), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
@@ -237,7 +239,12 @@ pub fn validate(token: &str, keys: &Jwks, expect: &Expect<'_>) -> Result<Claims,
     if !ok {
         return Err(last);
     }
-    let c: RawClaims = serde_json::from_slice(&b64(p)?).map_err(|_| TokenError::Malformed)?;
+    serde_json::from_slice(&b64(p)?).map_err(|_| TokenError::Malformed)
+}
+
+/// Validates an ID token and returns its claims.
+pub fn validate(token: &str, keys: &Jwks, expect: &Expect<'_>) -> Result<Claims, TokenError> {
+    let c: RawClaims = signed(token, keys)?;
     if c.iss != expect.issuer {
         return Err(TokenError::Issuer);
     }

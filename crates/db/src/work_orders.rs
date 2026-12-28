@@ -453,13 +453,14 @@ pub struct ActiveTaskToken {
 }
 
 /// Issues a task token for an open order: revokes the order's earlier
-/// ones, stores the new one, and marks the order claimed. Run it in a
-/// transaction.
+/// ones, stores the new one, and marks the order claimed. If a CI job
+/// claims it, the token ends with that job. Run it in a transaction.
 pub async fn claim(
     tx: &mut sqlx::PgConnection,
     order: uuid::Uuid,
     (prefix, hash): (&str, &[u8]),
     expires_at: OffsetDateTime,
+    job: Option<uuid::Uuid>,
 ) -> Result<uuid::Uuid, DbError> {
     sqlx::query!(
         "UPDATE task_tokens SET revoked_at = now() WHERE order_id = $1 AND revoked_at IS NULL",
@@ -469,13 +470,14 @@ pub async fn claim(
     .await?;
     let id = uuid::Uuid::now_v7();
     sqlx::query!(
-        "INSERT INTO task_tokens (id, order_id, token_prefix, token_hash, expires_at)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO task_tokens (id, order_id, token_prefix, token_hash, expires_at, ci_job_id)
+         VALUES ($1, $2, $3, $4, $5, $6)",
         id,
         order,
         prefix,
         hash,
-        expires_at
+        expires_at,
+        job
     )
     .execute(&mut *tx)
     .await?;
@@ -489,7 +491,8 @@ pub async fn claim(
 }
 
 /// The task token with this storage hash, if it's unrevoked, unexpired,
-/// and its order is open and within its time.
+/// its order is open and within its time, and the CI job that claimed it,
+/// if one did, still runs.
 pub async fn find_task_token(
     exec: impl PgExecutor<'_>,
     hash: &[u8],
@@ -498,7 +501,9 @@ pub async fn find_task_token(
         "SELECT t.id, t.order_id, o.repo_id, o.bot_id, t.last_used_at
            FROM task_tokens t JOIN work_orders o ON o.id = t.order_id
           WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()
-            AND o.state = 'open' AND o.expires_at > now()",
+            AND o.state = 'open' AND o.expires_at > now()
+            AND (t.ci_job_id IS NULL OR EXISTS (
+                SELECT 1 FROM ci_jobs j WHERE j.id = t.ci_job_id AND j.state = 'running'))",
         hash
     )
     .fetch_optional(exec)

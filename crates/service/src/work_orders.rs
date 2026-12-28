@@ -977,14 +977,14 @@ impl Services {
         (ns, repo): (&str, &str),
         number: i32,
     ) -> Result<Claim> {
-        let bot = match subject {
+        let (bot, job) = match subject {
             Subject::User {
                 id,
                 kind: UserKind::Bot,
                 state: UserState::Active,
-                credential: Credential::Token { .. },
+                credential: Credential::Token { job, .. },
                 ..
-            } => *id,
+            } => (*id, *job),
             Subject::User { .. } => return Err(ServiceError::Forbidden),
             _ => return Err(ServiceError::Unauthenticated),
         };
@@ -1013,6 +1013,15 @@ impl Services {
         let expires_at = (OffsetDateTime::now_utc() + time::Duration::minutes(minutes))
             .min(view.order.expires_at);
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let run = match job {
+            Some(job) => {
+                let run = slath_db::bot_workflows::take(&mut tx, job, view.order.id, bot).await?;
+                let why = "This CI job works on another work order. One job claims only one.";
+                let run = run.ok_or_else(|| ServiceError::conflict(why.to_owned()))?;
+                Some(format!("/runs/{run}"))
+            }
+            None => None,
+        };
         slath_db::work_orders::claim(
             &mut tx,
             view.order.id,
@@ -1021,13 +1030,14 @@ impl Services {
                 &slath_auth::token::storage_hash(token.expose()),
             ),
             expires_at,
+            job,
         )
         .await?;
         slath_db::work_orders::insert_event(
             &mut *tx,
             view.order.id,
             ("work_order.claim", "allowed", None),
-            None,
+            run.as_deref(),
             Some(bot),
         )
         .await?;

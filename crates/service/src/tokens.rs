@@ -11,6 +11,7 @@ use slath_core::ids::{RepoId, TokenId, UserId};
 use time::OffsetDateTime;
 
 use crate::Services;
+use crate::bot_workflows::is_identity;
 use crate::error::{FieldError, Result, ServiceError};
 use crate::sessions::Session;
 
@@ -230,6 +231,7 @@ impl Services {
             Some(kind @ (CredentialKind::PersonalAccessToken | CredentialKind::BotToken)) => kind,
             Some(CredentialKind::TaskToken) => return self.authenticate_task_token(raw).await,
             Some(CredentialKind::JobToken) => return self.authenticate_job(raw).await,
+            None if is_identity(raw) => return self.authenticate_identity(raw).await,
             _ => return Ok(None),
         };
         let Some(row) =
@@ -282,6 +284,7 @@ impl Services {
                 id: row.id,
                 scopes,
                 repo_ids: row.repo_ids,
+                job: None,
             },
         }))
     }

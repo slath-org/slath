@@ -98,6 +98,7 @@ fn parse_rows(csv: &str) -> Vec<Row> {
                             "token-other" => Some(vec![RepoId::new()]),
                             k => panic!("line {}: credential kind {k}", i + 1),
                         },
+                        job: None,
                     }
                 }
             };

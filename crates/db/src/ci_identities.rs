@@ -96,6 +96,8 @@ pub struct Job {
     pub commit_oid: String,
     pub ref_name: Vec<u8>,
     pub is_of_merge_request: bool,
+    /// Whether it has claimed a work order.
+    pub is_on_order: bool,
     /// The context `github` of the run.
     pub github: Value,
     pub repo_id: Uuid,
@@ -116,6 +118,7 @@ pub async fn asking(exec: impl PgExecutor<'_>, hash: &[u8]) -> Result<Option<Job
         r#"SELECT j.id, j.key, r.id AS run_id, r.number AS run_number, j.run_attempt,
              r.workflow_name, r.workflow_path, r.commit_oid, r.ref AS ref_name,
              r.mr_id IS NOT NULL AS "is_of_merge_request!",
+             j.work_order_id IS NOT NULL AS "is_on_order!",
              coalesce(r.contexts->'github', '{}') AS "github!",
              p.id AS repo_id, p.name::text AS "repo!", p.visibility,
              coalesce(u.id, o.id) AS "owner_id!", n.name::text AS "owner!",

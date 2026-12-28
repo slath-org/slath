@@ -23,6 +23,7 @@ pub mod avatars;
 pub mod bgmigrations;
 pub mod blobs;
 pub mod bot_control;
+pub mod bot_workflows;
 pub mod bots;
 pub mod brief_schema;
 pub mod change_briefs;

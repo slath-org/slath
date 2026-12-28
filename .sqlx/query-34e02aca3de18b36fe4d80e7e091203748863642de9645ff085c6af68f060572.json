@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.order_id, o.repo_id, o.bot_id, t.last_used_at\n           FROM task_tokens t JOIN work_orders o ON o.id = t.order_id\n          WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()\n            AND o.state = 'open' AND o.expires_at > now()",
+  "query": "SELECT t.id, t.order_id, o.repo_id, o.bot_id, t.last_used_at\n           FROM task_tokens t JOIN work_orders o ON o.id = t.order_id\n          WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()\n            AND o.state = 'open' AND o.expires_at > now()\n            AND (t.ci_job_id IS NULL OR EXISTS (\n                SELECT 1 FROM ci_jobs j WHERE j.id = t.ci_job_id AND j.state = 'running'))",
   "describe": {
     "columns": [
       {
@@ -72,5 +72,5 @@
       true
     ]
   },
-  "hash": "609eaef2856ceb33d281ae6444adc347595c2f4b39925909d24d7e0628ff8809"
+  "hash": "34e02aca3de18b36fe4d80e7e091203748863642de9645ff085c6af68f060572"
 }

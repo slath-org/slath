@@ -22,6 +22,7 @@ mod change_reviews;
 mod change_sources;
 mod ci_actions;
 mod ci_again;
+mod ci_agents;
 mod ci_approvals;
 mod ci_artifacts;
 mod ci_attacks;
