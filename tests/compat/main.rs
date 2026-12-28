@@ -102,6 +102,7 @@ mod partial_landing;
 mod path_classes;
 mod people_leaving;
 mod projects;
+mod queue_lanes;
 mod readiness;
 mod ref_names;
 mod release_pages;

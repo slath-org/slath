@@ -17,17 +17,17 @@ use crate::work_orders::{World, mcp_call};
 
 /// alice/demo, whose `main` needs the check `ci` and has a queue. Bob opens
 /// merge requests, and Alice reports checks and merges.
-struct Queue {
-    w: World,
+pub(crate) struct Queue {
+    pub w: World,
     /// Alice's, for the reports.
     checks: String,
-    git: GitClient,
-    dir: PathBuf,
+    pub git: GitClient,
+    pub dir: PathBuf,
     _tmp: tempfile::TempDir,
 }
 
 impl Queue {
-    fn start(config: &str, check: &str, files: &[(&str, &str)]) -> Self {
+    pub(crate) fn start(config: &str, check: &str, files: &[(&str, &str)]) -> Self {
         let w = World::start_with(config);
         let mut alice = w.s.login("alice", slath_tests::server::PASSWORD);
         let checks = slath_tests::http::create_token(&mut alice, "checks", &["statuses:write"]);
@@ -52,21 +52,21 @@ impl Queue {
         }
     }
 
-    fn head_of(&self, branch: &str) -> String {
+    pub(crate) fn head_of(&self, branch: &str) -> String {
         self.git.ok(&self.dir, &["fetch", "-q", "origin", branch]);
         let head = self.git.ok(&self.dir, &["rev-parse", "FETCH_HEAD"]);
         head.trim().to_owned()
     }
 
     /// The parents of a commit that only the server has.
-    fn parents(&self, commit: &str) -> Vec<String> {
+    pub(crate) fn parents(&self, commit: &str) -> Vec<String> {
         self.git.ok(&self.dir, &["fetch", "-q", "origin", commit]);
         let line = ["rev-list", "--parents", "-n1", commit];
         let line = self.git.ok(&self.dir, &line);
         line.split_whitespace().skip(1).map(str::to_owned).collect()
     }
 
-    fn mr(&self, n: i64) -> Value {
+    pub(crate) fn mr(&self, n: i64) -> Value {
         let path = format!("/merge-requests/{n}");
         self.w.api(&self.w.alice, "GET", &path, None).json()
     }
@@ -78,6 +78,11 @@ impl Queue {
         git.ok(dir, &["switch", "-qC", branch, "main"]);
         std::fs::write(dir.join(file), branch).unwrap();
         commit(git, dir, &format!("{branch}.txt"));
+        self.propose(branch)
+    }
+
+    /// Bob opens a merge request for the branch that's checked out.
+    pub(crate) fn propose(&self, branch: &str) -> i64 {
         self.push(&self.w.bob, branch);
         let body = json!({"title": format!("Add {branch}"), "source_branch": branch});
         let r = self
@@ -89,14 +94,14 @@ impl Queue {
         n
     }
 
-    fn push(&self, who: &str, branch: &str) {
+    pub(crate) fn push(&self, who: &str, branch: &str) {
         let url = crate::fork_merge_requests::http_url(&self.w.s, who, "alice/demo");
         let to = format!("HEAD:{branch}");
         self.git.ok(&self.dir, &["push", "-q", &url, &to]);
     }
 
     /// Alice reports the check `ci` on a commit.
-    fn check(&self, commit: &str, state: &str) {
+    pub(crate) fn check(&self, commit: &str, state: &str) {
         self.report(commit, state);
         settled(&self.w.s);
     }
@@ -110,14 +115,14 @@ impl Queue {
     }
 
     /// Lets the head of a merge request pass, and adds it to the queue.
-    fn add(&self, n: i64) {
+    pub(crate) fn add(&self, n: i64) {
         self.check(self.mr(n)["head_oid"].as_str().unwrap(), "success");
         let r = self.ask(&self.w.alice, "POST", n);
         assert_eq!(r.status, 200, "{}", r.body);
         settled(&self.w.s);
     }
 
-    fn ask(&self, who: &str, method: &str, n: i64) -> Resp {
+    pub(crate) fn ask(&self, who: &str, method: &str, n: i64) -> Resp {
         let body = json!({"strategy": "merge-commit", "expected_head_oid": self.mr(n)["head_oid"]});
         let path = format!("/merge-requests/{n}/queue");
         self.w.api(who, method, &path, Some(body))
@@ -142,13 +147,13 @@ impl Queue {
             .collect()
     }
 
-    fn candidate(&self, n: i64) -> String {
+    pub(crate) fn candidate(&self, n: i64) -> String {
         let of = self.mr(n)["queue"]["candidate_oid"].clone();
         of.as_str().unwrap_or_default().to_owned()
     }
 
     /// Why a merge request has left the queue: the reasons, oldest first.
-    fn left(&self, n: i64) -> String {
+    pub(crate) fn left(&self, n: i64) -> String {
         self.w.s.db.query_one(&format!(
             "SELECT coalesce(string_agg(e.data->>'reason', ' ' ORDER BY e.id), '')
              FROM timeline_events e JOIN merge_requests m ON m.id = e.subject_id

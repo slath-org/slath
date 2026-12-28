@@ -1954,6 +1954,118 @@ fn seed_queue(server: &TestServer, git: &GitClient) {
     of(3, "ci/test", "failure");
 }
 
+/// `alice/lanes`, whose merge queue has lanes: two merge requests wait in
+/// the project `web`, two in `api` and `docs`.
+fn seed_lanes(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "lanes", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "mrs:write"];
+    let token = slath_tests::http::create_token(&mut alice, "lanes", &scopes);
+    let mut checks = server.login("e2e-checks", PASSWORD);
+    let checks = slath_tests::http::create_token(&mut checks, "lanes", &["statuses:write"]);
+    let call = |token: &str, method: &str, path: &str, body: Option<serde_json::Value>| {
+        let path = format!("/api/v1/repos/alice/lanes{path}");
+        let r = server
+            .client()
+            .api(method, &path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{method} {path}: {}", r.body);
+        r.json()
+    };
+    let write = json!({"role": "write"});
+    call(&token, "PUT", "/collaborators/e2e-checks", Some(write));
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    let url = format!("http://git:{token}@{}/alice/lanes.git", server.addr);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let commit = |files: &[(&str, &str)], title: &str| {
+        for (file, text) in files {
+            let file = w.join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", title]);
+    };
+    let projects = "[web]\nroot = \"web\"\n[api]\nroot = \"api\"\n[docs]\nroot = \"docs\"\n";
+    let first = [
+        (".slath/projects.toml", projects),
+        ("web/a", "a"),
+        ("api/a", "a"),
+        ("docs/a", "a"),
+    ];
+    commit(&first, "Start with three projects");
+    let wanted: [(&str, &[&str], &str); 4] = [
+        ("cents", &["web/cents"], "Round prices to cents"),
+        ("ids", &["api/ids"], "Answer with a request ID"),
+        ("euros", &["web/euros"], "Show prices in euros"),
+        (
+            "pages",
+            &["api/pages", "docs/pages"],
+            "Page through long lists",
+        ),
+    ];
+    let mut push = vec!["push", "-q", &url, "main"];
+    for (branch, files, title) in wanted {
+        git.ok(w, &["switch", "-q", "-c", branch, "main"]);
+        let files: Vec<(&str, &str)> = files.iter().map(|file| (*file, branch)).collect();
+        commit(&files, title);
+        push.push(branch);
+    }
+    git.ok(w, &push);
+    let rule = json!({"pattern": "main", "required_status_contexts": ["ci/test"],
+        "required_approvals": 0, "merge_queue_minutes": 1440, "merge_queue_lanes": true});
+    call(&token, "POST", "/protections", Some(rule));
+    let report = |commit: &serde_json::Value, state: &str| {
+        let path = format!("/statuses/{}", commit.as_str().unwrap());
+        let status = json!({"context": "ci/test", "state": state});
+        call(&checks, "POST", &path, Some(status));
+    };
+    for (n, (source, _, title)) in (1..).zip(wanted) {
+        let body = json!({"source_branch": source, "target_branch": "main", "title": title});
+        call(&token, "POST", "/merge-requests", Some(body));
+        let mut mr = json!({"revisions": 0});
+        while mr["revisions"] == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            mr = call(&token, "GET", &format!("/merge-requests/{n}"), None);
+        }
+        report(&mr["head_oid"], "success");
+        // What a build tool may say about two of them.
+        let targets = match n {
+            1 => json!([
+                "//web:app",
+                "//web:cart",
+                "//web:prices",
+                "//web:test",
+                "//e2e:shop"
+            ]),
+            2 => json!(["//api:server", "//api:test"]),
+            _ => json!([]),
+        };
+        let path = format!("/statuses/{}", mr["head_oid"].as_str().unwrap());
+        let status = json!({"context": "build/affected", "state": "success",
+            "affected_targets": targets});
+        call(&checks, "POST", &path, Some(status));
+        let body = json!({"strategy": "merge-commit", "expected_head_oid": mr["head_oid"]});
+        let path = format!("/merge-requests/{n}/queue");
+        call(&token, "POST", &path, Some(body));
+    }
+    let queue = || call(&token, "GET", "/merge-queue", None)["entries"].clone();
+    let mut entries = queue();
+    for _ in 0..200 {
+        let is_tested = |e: &serde_json::Value| e["queue"]["state"] == "testing";
+        if entries.as_array().unwrap().iter().all(is_tested) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        entries = queue();
+    }
+    for at in [0, 1, 3] {
+        report(&entries[at]["queue"]["candidate_oid"], "pending");
+    }
+}
+
 /// `alice/handbook`, where changes of the documentation land without a
 /// review: a merge request of `e2e-author` that has landed so for each
 /// project.
@@ -2454,6 +2566,7 @@ fn main() {
     });
     timed("CI of an organization", || seed_ci_org(&server, &git));
     timed("merge queues", || seed_queue(&server, &git));
+    timed("merge queue lanes", || seed_lanes(&server, &git));
     timed("landings", || seed_landings(&server, &git));
     timed("releases", || seed_releases(&server, &git));
     timed("templates", || seed_templates(&server, &git));

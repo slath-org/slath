@@ -6,7 +6,7 @@
 // alice/queue: `main` with a busy queue, and `land/<project>` for the
 // project alone.
 import type { Page } from "@playwright/test";
-import { USERS, expect, expectAccessible, signIn, tapOrClick, test } from "../../fixtures";
+import { USERS, expect, expectAccessible, expectFitsNarrow, signIn, tapOrClick, test } from "../../fixtures";
 
 const line = (page: Page) => page.getByRole("list", { name: "In the order they land" }).getByRole("listitem");
 const box = (page: Page) => page.getByRole("region", { name: "Merge queue", exact: true });
@@ -88,4 +88,46 @@ test("conf_review_18_join_and_leave_the_queue", async ({ page }, info) => {
   await page.goto(first);
   await expect(page.locator("#readiness")).toContainText("1st in the merge queue");
   await expect(line(page)).toHaveCount(1);
+});
+
+test("conf_review_29_changes_to_different_projects_have_lines_of_their_own", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/lanes/merge-queue");
+  const web = page.getByRole("region", { name: "web", exact: true });
+  const api = page.getByRole("region", { name: "api and docs", exact: true });
+  await expect(web.getByRole("listitem")).toHaveText([/Round prices to cents/, /Show prices in euros/]);
+  await expect(api.getByRole("listitem")).toHaveText([/Answer with a request ID/, /Page through long lists/]);
+  await expectAccessible(page);
+  await expectFitsNarrow(page);
+
+  // The third in the queue is the second that matters for its project.
+  await tapOrClick(page, web.getByRole("link", { name: "Show prices in euros" }));
+  await expect(page.locator("#readiness")).toContainText("2nd in the merge queue, for web");
+  await expect(line(page)).toHaveCount(2);
+  await expect(line(page).first()).toContainText("Round prices to cents");
+  await expectAccessible(page);
+
+  // The rule says so, too, and asks for it next to the queue.
+  await page.goto("/alice/lanes/settings/protections");
+  await expect(page.getByText("in a merge queue with a lane per project")).toBeVisible();
+  await tapOrClick(page, page.getByRole("link", { name: "Change rule main" }));
+  const lanes = page.getByLabel("Test changes to different projects independently");
+  await expect(lanes).toBeChecked();
+  await expect(page.getByLabel("Check that reports affected targets")).toHaveValue("");
+  await expectAccessible(page);
+  await expectFitsNarrow(page);
+});
+
+test("conf_ci_15_targets_of_a_build_tool_stand_with_its_check", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  const check = page.getByRole("listitem").filter({ hasText: "build/affected" });
+  // A few are part of the line, more of them fold.
+  await page.goto("/alice/lanes/merge-requests/2");
+  await expect(check).toContainText("affects //api:server, //api:test");
+  await page.goto("/alice/lanes/merge-requests/1");
+  await expect(check.getByText("//e2e:shop")).toBeHidden();
+  await tapOrClick(page, check.locator("summary", { hasText: "Affects 5 targets" }));
+  await expect(check.getByText("//e2e:shop")).toBeVisible();
+  await expectAccessible(page);
+  await expectFitsNarrow(page);
 });

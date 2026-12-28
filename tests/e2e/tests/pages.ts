@@ -62,6 +62,7 @@ export const MIGRATED = [
   "/alice/images/runs/2",
   "/alice/pipeline/merge-requests/1",
   "/alice/queue/merge-queue",
+  "/alice/lanes/merge-queue",
   "/alice/demo/fork",
   "/alice/demo/sync?branch=main",
   "/-/new",
