@@ -7,7 +7,7 @@
 //! for marking user text that has hidden characters.
 
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{FromRequestParts, Request, State};
 use axum::http::{Method, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -20,9 +20,14 @@ use crate::error::AppError;
 
 /// Filters the response for task tokens under content trust.
 pub async fn content_trust(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    let Some(ApiSubject(subject)) = req.extensions().get::<ApiSubject>().cloned() else {
-        return next.run(req).await;
+    let (mut parts, body) = req.into_parts();
+    // Whoever hasn't been identified yet is now: a read that waits lets the
+    // token be checked again each time, and nothing may pass unfiltered.
+    let subject = match ApiSubject::from_request_parts(&mut parts, &state).await {
+        Ok(ApiSubject(subject)) => subject,
+        Err(e) => return e.into_response(),
     };
+    let req = Request::from_parts(parts, body);
     if !matches!(
         &subject,
         Subject::User {
