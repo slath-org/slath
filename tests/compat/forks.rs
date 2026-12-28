@@ -523,6 +523,45 @@ fn a_fork_that_stays_locked_is_deleted_completely() {
     assert_eq!(paths.map(|path| path.exists()), [false, true]);
 }
 
+/// An archived fork is archived when it's unlocked. Restoring a deleted one
+/// doesn't give back what its owner may no longer read.
+#[test]
+fn a_fork_comes_back_as_it_was() {
+    let s = TestServer::start();
+    s.create_user("olga", PASSWORD, true);
+    let alice = token(&s, "alice");
+    let bob = private_fork(&s, &alice, "bob");
+    let state = |is: &str| {
+        eventually(&s, &format!("the fork isn't {is}"), || {
+            s.db.query_one("SELECT state FROM repositories WHERE name = 'hideout'") == is
+        });
+    };
+    let archive = |archived: bool| {
+        let body = Some(json!({"archived": archived}));
+        let r = api(&s, &bob, "PATCH", "/bob/hideout", body);
+        assert_eq!(r.status, 200, "{}", r.body);
+    };
+    archive(true);
+    let_read(&s, &alice, "bob", false);
+    state("locked");
+    let_read(&s, &alice, "bob", true);
+    state("archived");
+
+    archive(false);
+    let [mut as_bob, mut as_olga] = ["bob", "olga"].map(|who| s.login(who, PASSWORD));
+    let danger = "/bob/hideout/settings/danger";
+    let confirm = [("confirm", "bob/hideout")];
+    let r = slath_tests::http::submit(&mut as_bob, danger, danger, &confirm);
+    assert_eq!(r.status, 303, "{}", r.body);
+    let_read(&s, &alice, "bob", false);
+    let id =
+        s.db.query_one("SELECT id::text FROM repositories WHERE name = 'hideout'");
+    let restore = format!("/-/admin/repos/{id}/restore");
+    let r = slath_tests::http::submit(&mut as_olga, "/-/admin/repos", &restore, &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    state("locked");
+}
+
 /// A fork never follows a symlink in the parent's object store (catalogue
 /// C4): if `objects/` holds one (here a tampered `objects/ab` and an
 /// `objects/info/alternates` pointing outside), the fork fails with

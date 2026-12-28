@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repositories SET deleted_at = NULL, updated_at = now(),\n             state = CASE WHEN archived_reason IS NULL THEN 'active' ELSE 'archived' END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "100fca945bc961c2a63cc6b7c1393b991f7f29456e71664f709eda23769cab67"
+}

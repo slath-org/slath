@@ -71,6 +71,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - The name of a deleted repository is free again right away; for a week, a new one couldn't have it.
+- An archived fork is still archived after its owner has lost and regained access to the original; it became writable.
 - A fork whose owner doesn't get access back is deleted completely; its entry stayed and could be unlocked later, without any contents.
 - Names with an ampersand or apostrophe show as they are in menus and hints, such as a saved view's; they showed as `&#38;`.
 - Saving an organization's settings stays on the settings page, which says that they're saved; it led to the organization's repositories.

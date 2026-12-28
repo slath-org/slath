@@ -730,7 +730,7 @@ impl Services {
         if !slath_db::repos::lock_in_state(&mut tx, id, RepoState::Deleting).await? {
             return Err(ServiceError::NotFound);
         }
-        slath_db::repos::set_state(&mut *tx, id, RepoState::Active)
+        slath_db::repos::bring_back(&mut *tx, id)
             .await
             .map_err(|e| match e {
                 slath_db::DbError::Conflict(_) => ServiceError::conflict(
@@ -764,6 +764,13 @@ impl Services {
             serde_json::json!({"name": format!("{}/{}", repo.namespace, repo.name)}),
         )
         .await;
+        // Nobody looked at a fork's access to the original while it was deleted.
+        if let Some(parent) = slath_db::forks::get(&self.pool, id)
+            .await?
+            .and_then(|fork| fork.parent_id)
+        {
+            self.review_forks(parent).await;
+        }
         Ok(())
     }
 

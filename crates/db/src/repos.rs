@@ -491,8 +491,8 @@ pub async fn lock_in_state(
     Ok(held.fetch_optional(tx).await?.is_some())
 }
 
-/// Fails with a conflict on `name` if a deleted one is to come back while
-/// another has its name.
+/// One that's deleted or locked keeps whether it was archived, for
+/// [`bring_back`].
 pub async fn set_state(
     exec: impl PgExecutor<'_>,
     id: RepoId,
@@ -500,12 +500,27 @@ pub async fn set_state(
 ) -> Result<(), DbError> {
     sqlx::query!(
         "UPDATE repositories SET state = $2,
-             archived_reason = CASE WHEN $2 = 'archived' THEN 'user' ELSE NULL END,
+             archived_reason = CASE WHEN $2 = 'archived' THEN 'user'
+                 WHEN $2 IN ('deleting', 'locked') THEN archived_reason END,
              deleted_at = CASE WHEN $2 IN ('deleting', 'locked') THEN now() ELSE NULL END,
              updated_at = now()
          WHERE id = $1",
         id.as_uuid(),
         state_str(state)
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Puts a deleted or locked repository back as it was: archived if somebody
+/// had archived it. Fails with a conflict on `name` if another has its name.
+pub async fn bring_back(exec: impl PgExecutor<'_>, id: RepoId) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE repositories SET deleted_at = NULL, updated_at = now(),
+             state = CASE WHEN archived_reason IS NULL THEN 'active' ELSE 'archived' END
+         WHERE id = $1",
+        id.as_uuid()
     )
     .execute(exec)
     .await

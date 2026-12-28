@@ -582,9 +582,11 @@ impl Services {
             {
                 return Err(JobError::Retry("the fork has just changed".to_owned()));
             }
-            slath_db::repos::set_state(&mut *tx, child, to)
-                .await
-                .map_err(retry)?;
+            match to {
+                RepoState::Locked => slath_db::repos::set_state(&mut *tx, child, to).await,
+                _ => slath_db::repos::bring_back(&mut *tx, child).await,
+            }
+            .map_err(retry)?;
             tx.commit().await.map_err(|e| retry(e.into()))?;
             let target = self.repo_target(&repo).await;
             self.audit(
