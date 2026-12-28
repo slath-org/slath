@@ -30,6 +30,7 @@ use slath_service::{FieldError, ServiceError};
 
 use super::browse::time;
 use super::diff::{DiffQuery, DiffView};
+use super::issue_templates::{self, MistakeRow};
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{MarkupHtml, PageCtx, Time, Who, render};
@@ -628,6 +629,8 @@ struct ComparePage {
     can_create: bool,
     form: CreateForm,
     milestones: Vec<String>,
+    /// What's wrong with the template of the description.
+    mistakes: Vec<MistakeRow>,
     errors: Vec<FieldError>,
 }
 
@@ -885,6 +888,10 @@ async fn compare_page(
         }
     }
     let (_, ms) = state.services.milestones(subject, ns, repo).await?;
+    let mistakes = match &cmp {
+        Some(_) => issue_templates::mistakes_for_merge_requests(state, subject, &a).await?,
+        None => Vec::new(),
+    };
     let status = if errors.is_empty() {
         StatusCode::OK
     } else {
@@ -911,6 +918,7 @@ async fn compare_page(
         target,
         cmp,
         form: form.unwrap_or_default(),
+        mistakes,
         errors,
         ctx,
     };

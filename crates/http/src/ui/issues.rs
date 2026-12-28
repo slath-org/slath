@@ -14,8 +14,10 @@ use slath_markup::refs::RefContext;
 use slath_service::issues::{IssuePerms, NewIssue, TimelineItem};
 use slath_service::labels::FilterInput;
 use slath_service::repos::RepoAccess;
+use slath_service::templates::StartsWith;
 use slath_service::{FieldError, ServiceError};
 
+use super::issue_templates::{Beginning, ChoosePage, MistakeRow, beginning, mistakes};
 use super::repos::RepoHeader;
 use super::settings::error_for;
 use super::{MarkupHtml, PageCtx, Time, render};
@@ -267,6 +269,10 @@ struct NewPage {
     projects: Vec<String>,
     /// The project chosen (from `?project=` or the form).
     project: String,
+    /// The template it starts from, and what the template sets.
+    template: String,
+    starts_with: StartsWith,
+    mistakes: Vec<MistakeRow>,
     errors: Vec<FieldError>,
 }
 
@@ -277,12 +283,14 @@ impl NewPage {
 }
 
 #[derive(Deserialize, Default)]
-struct NewQuery {
+pub(super) struct NewQuery {
     /// The project the issue starts with, as the project's page links.
     #[serde(default)]
-    project: String,
+    pub(super) project: String,
     /// The merge request that it's about, as the merge request's page links.
-    merge_request: Option<i32>,
+    pub(super) merge_request: Option<i32>,
+    /// The template it starts from; empty: none.
+    pub(super) template: Option<String>,
 }
 
 async fn new_page(
@@ -299,14 +307,42 @@ async fn new_page(
     if !a.repo.issues_enabled {
         return Err(AppError::not_found());
     }
+    let found = state.services.templates(&a).await?;
+    let mistakes = mistakes(&state, &s.subject, &a, &found).await?;
+    let header = RepoHeader::load(&state, &a, &s.subject, "issues").await;
+    let about = q
+        .merge_request
+        .map(|number| format!("About !{number}:\n\n"));
+    let (mut title, mut body) = (String::new(), about.unwrap_or_default());
+    let (mut template, mut starts_with) = (String::new(), StartsWith::default());
+    match beginning(&a, &found, &q) {
+        Beginning::Choose(choices) => {
+            return Ok(render(&ChoosePage {
+                ctx,
+                header,
+                choices,
+                mistakes,
+            }));
+        }
+        Beginning::With(from) => {
+            if !from.title.is_empty() {
+                title = format!("{} ", from.title);
+            }
+            body += &from.body;
+            template.clone_from(&from.id);
+            let services = &state.services;
+            starts_with = services.template_starts_with(&s.subject, &a, from).await?;
+        }
+        Beginning::Blank => {}
+    }
     Ok(render(&NewPage {
-        header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+        header,
         ctx,
-        title: String::new(),
-        body: q
-            .merge_request
-            .map(|number| format!("About !{number}:\n\n"))
-            .unwrap_or_default(),
+        title,
+        body,
+        template,
+        starts_with,
+        mistakes,
         projects: state.services.project_names(&a).await,
         project: q.project,
         errors: Vec::new(),
@@ -321,6 +357,8 @@ struct IssueForm {
     body: String,
     #[serde(default)]
     project: String,
+    #[serde(default)]
+    template: String,
 }
 
 async fn create(
@@ -334,7 +372,7 @@ async fn create(
         title: &f.title,
         body: &f.body,
         project: Some(&f.project),
-        template: None,
+        template: Some(&f.template),
     };
     let services = &state.services;
     match services
@@ -349,7 +387,17 @@ async fn create(
                 .services
                 .repo_access(&s.subject, &ns, &repo, Action::RepoRead)
                 .await?;
+            // Without the template, if it's gone since the form was opened.
+            let found = services.templates(&a).await?;
+            let mut starts_with = StartsWith::default();
+            let template = found.issue(&f.template);
+            if let Some(from) = template {
+                starts_with = services.template_starts_with(&s.subject, &a, from).await?;
+            }
             let mut res = render(&NewPage {
+                template: template.map(|from| from.id.clone()).unwrap_or_default(),
+                starts_with,
+                mistakes: Vec::new(),
                 header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
                 ctx,
                 title: f.title,

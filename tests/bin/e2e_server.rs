@@ -2088,6 +2088,64 @@ fn seed_releases(server: &TestServer, git: &GitClient) {
     );
 }
 
+/// A repository whose issues and merge requests start from templates, one
+/// of which is broken.
+fn seed_templates(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "helpdesk", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "issues:write"];
+    let token = slath_tests::http::create_token(&mut alice, "helpdesk", &scopes);
+    let label = json!({"name": "needs triage", "color": "9a6700"});
+    let path = "/api/v1/repos/alice/helpdesk/labels";
+    let r = server
+        .client()
+        .api("POST", path, Some(&token), Some(&label));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let files = [
+        (
+            "issue_templates/1-bug.md",
+            "---\nname: Something doesn't work\nabout: Tell us what happened, and we look into it.\n\
+             title: \"[Bug]\"\nlabels: bug, needs triage\nassignees: alice\n---\n\
+             **What happened?**\n\n\n**What did you expect?**\n\n",
+        ),
+        (
+            "issue_templates/2-idea.md",
+            "---\nname: Idea\nabout: What would make your work easier?\n---\nI would like to…\n",
+        ),
+        (
+            "issue_templates/3-question.md",
+            "---\nabout: Anything else\n---\nI wonder…\n",
+        ),
+        (
+            "issue_templates/config.yml",
+            "contact_links:\n  - name: Report a security problem\n    url: SECURITY.md\n    \
+             about: Not in public, please.\n  - name: Chat with others\n    \
+             url: https://chat.example.org/room\n",
+        ),
+        (
+            "merge_request_template.md",
+            "**Why?**\n\n\n**How can it be tried?**\n",
+        ),
+    ];
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(w.join(".slath/issue_templates")).unwrap();
+    for (name, text) in files {
+        std::fs::write(w.join(".slath").join(name), text).unwrap();
+    }
+    std::fs::write(w.join("SECURITY.md"), "Write to security@example.org.\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Begin with templates"]);
+    git.ok(w, &["switch", "-q", "-c", "topic"]);
+    std::fs::write(w.join("hours.txt"), "9 to 17\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Say when we are there"]);
+    let url = format!("http://git:{token}@{}/alice/helpdesk.git", server.addr);
+    git.ok(w, &["push", "-q", &url, "main", "topic"]);
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -2191,6 +2249,7 @@ fn main() {
     timed("merge queues", || seed_queue(&server, &git));
     timed("landings", || seed_landings(&server, &git));
     timed("releases", || seed_releases(&server, &git));
+    timed("templates", || seed_templates(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

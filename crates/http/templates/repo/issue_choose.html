@@ -1,0 +1,28 @@
+{% extends "repo/layout.html" %}
+{% block title %}New issue · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- call m::path_line() %}{% call m::path_level(ctx, "/" ~ header.namespace ~ "/" ~ header.name ~ "/issues", "Issues") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row"><h1>New issue</h1></div>
+</header>
+{% include "repo/template_mistakes.html" %}
+<ul class="item-list">
+{%- for choice in choices %}
+  <li class="item-row">
+    <div class="item-main">
+      {%- if choice.is_external %}
+      <span class="item-title">{% call c::external(ctx, choice.href, choice.name) %}{% endcall %}</span>
+      {%- else %}
+      <a class="item-title" href="{{ choice.href }}"><bdi>{{ choice.name }}</bdi></a>
+      {%- endif %}
+      {%- if !choice.about.is_empty() %}
+      <p class="item-meta text-secondary"><bdi>{{ choice.about }}</bdi></p>
+      {%- endif %}
+    </div>
+  </li>
+{%- endfor %}
+</ul>
+</div>
+{% endblock %}

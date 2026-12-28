@@ -8,9 +8,13 @@
 <header class="page-head">
   <div class="page-head-row"><h1>New issue</h1></div>
 </header>
+{% include "repo/template_mistakes.html" %}
 <form method="post" action="/{{ header.namespace }}/{{ header.name }}/issues" class="form-layout-wide" novalidate>
 {% include "settings/errors.html" %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- if !template.is_empty() %}
+  <input type="hidden" name="template" value="{{ template }}">
+  {%- endif %}
   {%- call f::field("title", "Title", "", self.error("title").unwrap_or_default()) %}
   <input id="title" name="title" type="text" value="{{ title }}" maxlength="256" required{% call f::described("title", "", self.error("title").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
@@ -28,6 +32,17 @@
     {%- endfor %}
   </select>
   {%- endcall %}
+  {%- endif %}
+  {%- if !starts_with.labels.is_empty() || !starts_with.assignees.is_empty() %}
+  <p class="cluster">
+    <span class="text-secondary">Starts with</span>
+    {%- for l in starts_with.labels %}
+    <span class="label-chip">{% include "repo/label_swatch.html" %}<bdi>{{ l.name }}</bdi></span>
+    {%- endfor %}
+    {%- for u in starts_with.assignees %}
+    {% call p::account(ctx, u) %}{% endcall %}
+    {%- endfor %}
+  </p>
   {%- endif %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Open<span class="visually-hidden"> issue</span></button>{% endcall %}
 </form>

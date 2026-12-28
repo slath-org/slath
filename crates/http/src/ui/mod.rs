@@ -31,6 +31,7 @@ pub mod forks;
 pub mod identicon;
 pub mod import;
 pub mod involvement;
+mod issue_templates;
 pub mod issues;
 mod job_graph;
 pub mod labels;
