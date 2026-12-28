@@ -556,8 +556,8 @@ main > .repo-context {
   font-size: var(--text-lg);
   margin: 0;
 }
-/* A fork's origin, under the title. */
-.repo-fork-of {
+/* What a repository is a fork of, and its latest release. */
+.repo-fact {
   display: flex;
   align-items: center;
   gap: var(--space-1);

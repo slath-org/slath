@@ -155,6 +155,21 @@ pub async fn feed(
     Ok(entry.collect())
 }
 
+/// Which of these tags have a release, and its state.
+pub async fn states(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    tags: &[String],
+) -> Result<Vec<(String, String)>, DbError> {
+    let rows = sqlx::query!(
+        "SELECT tag, state FROM releases WHERE repo_id = $1 AND tag = ANY($2)",
+        repo.as_uuid(),
+        tags
+    );
+    let rows = rows.fetch_all(exec).await?.into_iter();
+    Ok(rows.map(|row| (row.tag, row.state)).collect())
+}
+
 /// Drafts, or all others, the newest first.
 pub async fn page(
     exec: impl PgExecutor<'_>,

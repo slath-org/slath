@@ -21,6 +21,7 @@ use slath_git::browse::{self, PathObject, RefKind, RefPath};
 use slath_git::object::{Blob, EntryKind, ObjectId, TreeEntry};
 use slath_service::ServiceError;
 use slath_service::git_identities::CommitIdent;
+use slath_service::releases::release_path;
 use slath_service::repos::RepoAccess;
 
 use super::repos::{RepoHeader, clone_urls};
@@ -545,6 +546,8 @@ async fn tree_page(
             .with_recent_pushes(state, a, subject)
             .await
             .with_fork_compare(state, a, subject)
+            .await
+            .with_release(state, a)
             .await
     } else {
         RepoHeader::load(state, a, subject, "code").await
@@ -1531,6 +1534,8 @@ struct RefRow {
     subject: String,
     time: Time,
     default: bool,
+    /// The page of a tag's release, and whether that's a draft.
+    release: Option<(String, bool)>,
 }
 
 #[derive(Template)]
@@ -1555,6 +1560,10 @@ impl RefsPage {
     /// The empty list's sentence: "No tags yet."
     fn none_yet(&self) -> String {
         format!("No {} yet.", self.heading.to_lowercase())
+    }
+
+    fn has_releases(&self) -> bool {
+        self.refs.iter().any(|row| row.release.is_some())
     }
 }
 
@@ -1627,6 +1636,13 @@ async fn refs(
     if kind == RefKind::Branch {
         header = header.with_recent_pushes(&state, &a, &subject).await;
     }
+    let releases = if kind == RefKind::Tag {
+        let names: Vec<String> = list.iter().map(|tag| lossy(&tag.name)).collect();
+        let found = state.services.release_states(&subject, &a, &names);
+        found.await?
+    } else {
+        std::collections::HashMap::new()
+    };
     Ok(render(&RefsPage {
         header,
         heading,
@@ -1636,6 +1652,9 @@ async fn refs(
                 filter_error.is_none() && filter.as_ref().is_none_or(|f| f.keeps(&lossy(&r.name)))
             })
             .map(|r| RefRow {
+                release: releases
+                    .get(&lossy(&r.name))
+                    .map(|state| (release_path(&a.repo, &lossy(&r.name)), state == "draft")),
                 default: kind == RefKind::Branch && r.name == a.repo.default_branch.as_bytes(),
                 href: format!(
                     "/{}/{}/tree/{}",

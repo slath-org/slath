@@ -1,0 +1,30 @@
+{% extends "repo/layout.html" %}
+{% block title %}Releases · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name ~ "/releases" %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Releases</h1></div>
+</header>
+{%- if !drafts.is_empty() %}
+<section class="section" aria-labelledby="drafts-title">
+<h2 id="drafts-title">Drafts</h2>
+<ul class="item-list">
+{%- for r in drafts %}{% include "repo/release_row.html" %}{% endfor %}
+</ul>
+</section>
+{%- endif %}
+{%- if releases.is_empty() %}
+{%- call msg::empty("Nothing has been released yet.") %}{% endcall %}
+{%- else %}
+<section class="section" aria-labelledby="published-title">
+<h2 id="published-title"{% if drafts.is_empty() %} class="visually-hidden"{% endif %}>Published</h2>
+<ul class="item-list">
+{%- for r in releases %}{% include "repo/release_row.html" %}{% endfor %}
+</ul>
+</section>
+{%- call l::pager(prev, next) %}{% endcall %}
+{%- endif %}
+</div>
+{% endblock %}

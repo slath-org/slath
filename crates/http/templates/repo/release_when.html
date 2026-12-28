@@ -1,0 +1,4 @@
+{#- Who did what last to a release, and when. -#}
+{% if let Some(w) = r.withdrawn %}withdrawn by {% call p::who(ctx, w.by, false) %}{% endcall %}, {% call c::time(w.at) %}{% endcall %}
+{%- else if let Some(w) = r.published %}published by {% if let Some(run) = r.run %}<a href="/{{ header.namespace }}/{{ header.name }}/runs/{{ run }}">run #{{ run }}</a>{% else %}{% call p::who(ctx, w.by, false) %}{% endcall %}{% endif %}, {% call c::time(w.at) %}{% endcall %}
+{%- else %}prepared by {% call p::who(ctx, r.made.by, false) %}{% endcall %}, {% call c::time(r.made.at) %}{% endcall %}{% endif -%}

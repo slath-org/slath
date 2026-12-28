@@ -1,0 +1,12 @@
+{#- A release in a list. -#}
+<li class="item-row">
+  <span class="item-state text-secondary">{% call m::icon(ctx, r.icon) %}{% endcall %}</span>
+  <div class="item-main">
+    <a class="item-title" href="{{ r.href }}"><bdi>{{ crate::ui::title_html(r.title.as_str()) }}</bdi></a>
+    {%- for badge in r.badges %} <span class="badge">{{ badge }}</span>{% endfor %}
+    <p class="item-meta text-secondary">{% if r.title != r.tag %}<bdi>{{ r.tag }}</bdi> · {% endif %}{% include "repo/release_when.html" %}</p>
+  </div>
+  {%- if r.files > 0 %}
+  <span class="item-count text-secondary">{{ r.files }} file{% if r.files != 1 %}s{% endif %}</span>
+  {%- endif %}
+</li>

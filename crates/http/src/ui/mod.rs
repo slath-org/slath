@@ -46,6 +46,7 @@ pub mod profiles;
 pub mod projects;
 pub mod recovery;
 pub mod registration;
+mod release_pages;
 pub mod releases;
 pub mod repos;
 pub mod search;
@@ -952,6 +953,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(account::router())
         .merge(recovery::router())
         .merge(registration::router())
+        .merge(release_pages::router())
         .merge(releases::router())
         .merge(passkeys::router())
         .merge(oidc::router())

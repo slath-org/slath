@@ -2013,6 +2013,81 @@ fn seed_without_password(server: &TestServer) {
     );
 }
 
+/// alice/tool with releases in every state, and two tags without one for
+/// each browser that runs the tests.
+fn seed_releases(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "tool", "private");
+    assert_eq!(made.status, 303);
+    let token = slath_tests::http::create_token(&mut alice, "tool", &["repo:write"]);
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::write(w.join("README.md"), "# Tool\n\nSorts photos by place.\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Sort photos by place"]);
+    let versions = ["v1.0.0", "v1.1.0", "v1.2.0", "v2.0.0-rc.1", "v2.0.0"];
+    let tries = (0..12).flat_map(|n| [format!("try-{n}"), format!("wrong-{n}")]);
+    for tag in versions.map(str::to_owned).into_iter().chain(tries) {
+        git.ok(w, &["tag", "-am", &format!("Tool {tag}"), &tag]);
+    }
+    let url = format!("http://git:{token}@{}/alice/tool.git", server.addr);
+    git.ok(w, &["push", "-q", "--tags", &url, "main"]);
+
+    let call = |method: &str, path: &str, body: Value| -> Value {
+        let path = format!("/api/v1/repos/alice/tool/releases{path}");
+        let r = server
+            .client()
+            .api(method, &path, Some(&token), Some(&body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r.json()
+    };
+    for (n, tag) in versions.into_iter().enumerate() {
+        let notes = "Photos are sorted **by place** now.\n\n- Folders are named after towns.\n\
+                     - A photo without a place stays where it is.\n\n\
+                     Before you upgrade, run `tool backup`.\n";
+        let made = call(
+            "POST",
+            "",
+            json!({"tag": tag, "title": format!("Tool {}", &tag[1..]), "notes": notes,
+                "prerelease": tag.contains("rc")}),
+        );
+        let id = made["id"].as_str().unwrap();
+        let mut files = Vec::new();
+        for system in [
+            "linux-x86_64.tar.gz",
+            "macos-arm64.tar.gz",
+            "windows-x86_64.zip",
+        ] {
+            let name = format!("tool-{}-{system}", &tag[1..]);
+            let path = format!("/api/v1/repos/alice/tool/releases/{id}/assets/{name}");
+            let auth = format!("Bearer {token}");
+            let content = format!("{name}\n").repeat(40_000 + 9_000 * n);
+            let body = ("application/octet-stream", content.into_bytes());
+            let r = server
+                .client()
+                .request("PUT", &path, &[("authorization", &auth)], Some(body));
+            assert_eq!(r.status, 201, "{}", r.body);
+            files.push(json!({"name": name, "sha256": r.json()["sha256"]}));
+        }
+        // The last one stays a draft.
+        if tag != "v2.0.0" {
+            let seen = json!({ "expected_assets": files });
+            call("POST", &format!("/{id}/publish"), seen);
+        }
+        if tag == "v1.1.0" {
+            let why = json!({"reason": "It moved photos without a place to the trash. Use 1.2.0."});
+            call("POST", &format!("/{id}/withdraw"), why);
+        }
+    }
+    server.db.execute(
+        "UPDATE releases SET published_at = now() - CASE tag WHEN 'v1.0.0' THEN interval '70 days'
+             WHEN 'v1.1.0' THEN interval '31 days' WHEN 'v1.2.0' THEN interval '30 days'
+             ELSE interval '2 days' END
+         WHERE published_at IS NOT NULL",
+    );
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -2115,6 +2190,7 @@ fn main() {
     timed("CI of an organization", || seed_ci_org(&server, &git));
     timed("merge queues", || seed_queue(&server, &git));
     timed("landings", || seed_landings(&server, &git));
+    timed("releases", || seed_releases(&server, &git));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(

@@ -1,0 +1,53 @@
+{% extends "repo/layout.html" %}
+{% block title %}{{ r.title }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+{%- let base = "/" ~ header.namespace ~ "/" ~ header.name %}
+{%- call m::path_line() %}{% call m::path_level(ctx, base ~ "/releases", "Releases") %}{% endcall %}{% endcall %}
+<header class="page-head">
+  <div class="page-head-row">
+    <h1><bdi>{{ crate::ui::title_html(r.title.as_str()) }}</bdi></h1>
+  </div>
+  <p class="page-head-meta">{% for badge in r.badges %}<span class="badge">{{ badge }}</span> {% endfor %}<span>{% if tag_now == TagNow::Same %}<a href="{{ base }}/tree/{{ r.tag_path }}"><bdi>{{ r.tag }}</bdi></a>{% else %}<bdi>{{ r.tag }}</bdi>{% endif %} at {% call c::hash(r.commit, base ~ "/commit/" ~ r.commit) %}{% endcall %}, {% include "repo/release_when.html" %}{% if let Some(at) = r.corrected %} · notes corrected {% call c::time(at) %}{% endcall %}{% endif %}</span></p>
+</header>
+{%- if let Some(reason) = r.reason %}
+{%- call msg::notice("warning") %}<p>Withdrawn: {{ crate::ui::title_html(reason.as_str()) }}</p>{% endcall %}
+{%- endif %}
+{%- if tag_now != TagNow::Same && !r.is_draft %}
+{%- call msg::notice() %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}. This release stays as it was published.</p>{% endcall %}
+{%- else if tag_now != TagNow::Same %}
+{%- call msg::notice("warning") %}<p>The tag is {% if tag_now == TagNow::Gone %}gone{% else %}at another commit now{% endif %}, so this draft can't be published. Put the tag back, or delete the draft and make a new one.</p>{% endcall %}
+{%- else if r.is_draft %}
+{%- call msg::notice() %}<p>Only people who can write see this draft.</p>{% endcall %}
+{%- endif %}
+{%- if let Some(html) = notes %}
+<div class="markdown" hx-ignore>{{ html }}</div>
+{%- endif %}
+<section class="section" aria-labelledby="files-title">
+<h2 id="files-title">Files</h2>
+<ul class="item-list">
+{%- for a in assets %}
+<li class="item-row">
+  <span class="item-state text-secondary">{% call m::icon(ctx, "package") %}{% endcall %}</span>
+  <div class="item-main">
+    {% if let Some(href) = a.href %}<a class="item-title" href="{{ href }}" download="{{ a.name }}"><bdi>{{ a.name }}</bdi></a>{% else %}<span class="item-title"><bdi>{{ a.name }}</bdi></span>{% endif %}
+  </div>
+  <span class="item-count text-secondary">{{ a.size }}</span>
+</li>
+{%- endfor %}
+{%- for (name, end) in [("tar.gz", "tar.gz"), ("ZIP", "zip")] %}
+<li class="item-row">
+  <span class="item-state text-secondary">{% call m::icon(ctx, "file-code") %}{% endcall %}</span>
+  <div class="item-main"><a class="item-title" href="{{ base }}/archive/{{ r.commit }}.{{ end }}" download>Source code ({{ name }})</a></div>
+</li>
+{%- endfor %}
+</ul>
+{%- if !check.is_empty() && !r.is_draft %}
+{%- call d::disclosure(ctx, "Check what you have downloaded") %}
+{% call m::commands(ctx, "check-files", "Command that checks the files", check, "Copy the command") %}{% endcall %}
+{%- endcall %}
+{%- endif %}
+</section>
+</div>
+{% endblock %}

@@ -11,7 +11,7 @@
 //! Bots may prepare a release, but publishing is for people, and for CI
 //! jobs that run nothing but the code of people.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use slath_core::authz::{Action, Subject};
 use slath_core::hidden_chars;
@@ -241,6 +241,27 @@ impl Services {
             return Err(ServiceError::NotFound);
         }
         Ok((a, self.with_its_assets(release).await?))
+    }
+
+    /// The newest published release that isn't a prerelease, without its
+    /// notes and files.
+    pub async fn newest_release(&self, a: &RepoAccess) -> Result<Option<Entry>> {
+        let mut found = db::feed(&self.pool, a.repo.id, false, 1).await?;
+        Ok(found.pop())
+    }
+
+    /// Which of these tags have a release that the subject sees: its state.
+    pub async fn release_states(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        tags: &[String],
+    ) -> Result<HashMap<String, String>> {
+        let mut found = db::states(&self.pool, a.repo.id, tags).await?;
+        if !self.sees_drafts(subject, a).await? {
+            found.retain(|(_, state)| state != "draft");
+        }
+        Ok(found.into_iter().collect())
     }
 
     /// Creates a draft for a tag that's there.

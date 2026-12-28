@@ -9,11 +9,12 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, RepoState, Role, Subject, Visibility};
+use slath_service::releases::release_path;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use slath_service::{FieldError, ServiceError};
 
 use super::settings::error_for;
-use super::{PageCtx, render};
+use super::{PageCtx, Time, render};
 use crate::AppState;
 use crate::auth::{MaybeSession, RequireSession, Sudo};
 use crate::error::AppError;
@@ -115,6 +116,8 @@ pub struct RepoHeader {
     pub description: Option<String>,
     /// The viewer may fork it somewhere other than its own namespace.
     pub can_fork: bool,
+    /// Its latest release: the tag, its page, and when (front page only).
+    pub release: Option<(String, String, Time)>,
     /// A fork's default branch next to the parent's (front page only).
     pub fork_compare: Option<slath_service::forks::BranchCompare>,
     /// The viewer may sync the fork's branches.
@@ -232,6 +235,7 @@ impl RepoHeader {
             fork: None,
             description: a.repo.description.clone().filter(|d| !d.trim().is_empty()),
             can_fork: false,
+            release: None,
             fork_compare: None,
             can_sync: a.can(subject, Action::RepoPush),
             projects: false,
@@ -305,6 +309,20 @@ impl RepoHeader {
                 Ok(c) => self.fork_compare = c,
                 Err(e) => tracing::warn!(error = %e, "comparing a fork with its parent failed"),
             }
+        }
+        self
+    }
+
+    /// Adds the latest release (front page only).
+    pub async fn with_release(mut self, state: &AppState, a: &RepoAccess) -> Self {
+        match state.services.newest_release(a).await {
+            Ok(found) => {
+                self.release = found.map(|newest| {
+                    let href = release_path(&a.repo, &newest.tag);
+                    (newest.tag, href, newest.published_at.into())
+                });
+            }
+            Err(e) => tracing::warn!(error = %e, "looking up the latest release failed"),
         }
         self
     }
