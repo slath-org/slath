@@ -240,7 +240,7 @@ pub struct CiTask {
     /// Why it ended as it did, if no step says it.
     pub message: Option<String>,
     /// `trusted_run` if it's `queued`, but the runners that could take it
-    /// don't take code from outside.
+    /// don't take code from outside. See `…/merge-requests/{n}/run-trusted`.
     pub waits_for: Option<String>,
     pub steps: Vec<CiStep>,
     /// The size of its log so far, in bytes.
@@ -602,9 +602,52 @@ pub async fn approve_run(
     Ok(Json(run.into()))
 }
 
+/// The commit that a person vouches for.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RunTrusted {
+    /// The head you have looked at. If someone has pushed since, nothing
+    /// happens (`409`, `head_moved`).
+    pub expected_head_oid: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct TrustedRuns {
+    /// The numbers of the runs that go on as trusted.
+    pub runs: Vec<i32>,
+}
+
+/// Lets CI run the head of a merge request as if you had pushed it: with
+/// secrets, and on runners that take no code from outside. What has passed
+/// isn't repeated. The newest revision must have a review by someone with
+/// write access who isn't its author (`409`, `not_reviewed`). Another commit
+/// needs a decision of its own. For people only.
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/run-trusted", tag = "ci", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("number" = i32, Path)), request_body = RunTrusted,
+    responses((status = 200, body = TrustedRuns), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
+pub async fn run_trusted(
+    State(state): State<AppState>,
+    ApiUser(s): ApiUser,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<TrustedRuns>, AppError> {
+    let action = slath_core::authz::Action::CiRunTrusted;
+    let body: RunTrusted = super::support::body_for(&state, &s, (&ns, &repo), action, body).await?;
+    let of = (ns.as_str(), repo.as_str(), number);
+    let runs = state
+        .services
+        .run_trusted(&s, of, &body.expected_head_oid)
+        .await?;
+    Ok(Json(TrustedRuns { runs }))
+}
+
 pub fn router() -> Router<AppState> {
     use axum::routing::{get, post};
     Router::new()
+        .route_as(
+            "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/run-trusted",
+            Access::Resource,
+            post(run_trusted),
+        )
         .route_as(
             "/api/v1/repos/{ns}/{repo}/runs",
             Access::Resource,

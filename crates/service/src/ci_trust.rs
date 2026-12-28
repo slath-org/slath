@@ -8,6 +8,9 @@
 //! do to a branch, such as updating it from its target: the code on it is
 //! still that of whoever pushed it.
 //!
+//! For a commit of somebody else, a person can do so as well, once it's
+//! reviewed (see `ci_vouches`).
+//!
 //! What they may do is looked at when the run is created, and again before
 //! a runner gets one of its jobs: that can be much later, and they may have
 //! left meanwhile.
@@ -87,10 +90,27 @@ impl Services {
         Ok(log.await?)
     }
 
-    /// What the code of a run may do now, if it needed no approval: those
-    /// because of whom may have left meanwhile.
+    /// What the code of a run may do now, apart from an approval: those
+    /// because of whom may have left meanwhile, or somebody may have vouched
+    /// for it.
     pub(crate) async fn standing_now(&self, run: RunId) -> Result<Standing> {
-        let Some((repo, people)) = slath_db::ci_tasks::answerable(&self.pool, run).await? else {
+        let answerable = slath_db::ci_tasks::answerable(&self.pool, run).await?;
+        let standing = self.standing_in(answerable).await?;
+        if !standing.is_external() {
+            return Ok(standing);
+        }
+        let vouched = slath_db::ci_vouches::of_run(&self.pool, run).await?;
+        match self
+            .standing_in(vouched.map(|(repo, by)| (repo, vec![by])))
+            .await?
+        {
+            Standing::Trusted(people) => Ok(Standing::Trusted(people)),
+            _ => Ok(standing),
+        }
+    }
+
+    async fn standing_in(&self, answerable: Option<(RepoId, Vec<UserId>)>) -> Result<Standing> {
+        let Some((repo, people)) = answerable else {
             return Ok(Standing::External);
         };
         match slath_db::repos::get(&self.pool, repo).await? {

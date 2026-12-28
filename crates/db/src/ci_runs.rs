@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use serde_json::Value;
-use slath_core::ids::{RepoId, RunId, UserId};
+use slath_core::ids::{MergeRequestId, RepoId, RunId, UserId};
 use sqlx::PgExecutor;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -248,17 +248,20 @@ pub struct Open {
     pub repo_id: RepoId,
     pub workflow_blob_oid: String,
     pub concurrency_group: Option<String>,
+    pub commit_oid: String,
+    pub mr: Option<MergeRequestId>,
+    pub is_external: bool,
     /// Then it has only some of the file's jobs.
     pub is_without_change: bool,
 }
 
-/// A run that runs or waits for its group. Only its state can change
-/// afterwards.
+/// A run that hasn't ended, also if it waits for approval.
 pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT repo_id, workflow_blob_oid, concurrency_group,
+        r#"SELECT repo_id, workflow_blob_oid, concurrency_group, commit_oid, mr_id,
+             trust = 'external' AS "is_external!",
              without_change_of IS NOT NULL AS "is_without_change!" FROM workflow_runs
-         WHERE id = $1 AND state IN ('waiting', 'running')"#,
+         WHERE id = $1 AND finished_at IS NULL"#,
         run.as_uuid()
     )
     .fetch_optional(exec)
@@ -267,6 +270,9 @@ pub async fn open(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>,
         repo_id: RepoId::from_uuid(r.repo_id),
         workflow_blob_oid: r.workflow_blob_oid,
         concurrency_group: r.concurrency_group,
+        commit_oid: r.commit_oid,
+        mr: r.mr_id.map(MergeRequestId::from_uuid),
+        is_external: r.is_external,
         is_without_change: r.is_without_change,
     }))
 }

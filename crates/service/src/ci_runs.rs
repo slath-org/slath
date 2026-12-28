@@ -542,6 +542,7 @@ impl Services {
             let is_of_run = |job: &Job| has.iter().any(|of_run| of_run.key == job.id);
             workflow.jobs.retain(is_of_run);
         }
+        let vouch = self.vouch_for(&open).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if let Some(group) = &open.concurrency_group {
             db::lock_group(&mut tx, open.repo_id, group).await?;
@@ -549,6 +550,14 @@ impl Services {
         let Some(run) = db::lock(&mut tx, id).await? else {
             return Ok(());
         };
+        if let Some(vouch) = vouch
+            && let Some(reported) = self.change_sides(&mut tx, &run, vouch).await?
+        {
+            tx.commit().await.map_err(ServiceError::internal)?;
+            self.ci_news.spread();
+            let of = (Some(run.number), run.commit_oid.as_str());
+            return self.announce(run.repo_id, of, &reported).await;
+        }
         let has_arrived = match (run.state.as_str(), &run.concurrency_group) {
             ("running", _) => true,
             ("waiting", Some(group)) => {

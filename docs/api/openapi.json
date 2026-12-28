@@ -11885,6 +11885,106 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/run-trusted": {
+      "post": {
+        "tags": [
+          "ci"
+        ],
+        "summary": "Lets CI run the head of a merge request as if you had pushed it: with\nsecrets, and on runners that take no code from outside. What has passed\nisn't repeated. The newest revision must have a review by someone with\nwrite access who isn't its author (`409`, `not_reviewed`). Another commit\nneeds a decision of its own. For people only.",
+        "operationId": "run_trusted",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTrusted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedRuns"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "repo:write"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/merge-requests/{number}/stack": {
       "get": {
         "tags": [
@@ -20690,7 +20790,7 @@
               "string",
               "null"
             ],
-            "description": "`trusted_run` if it's `queued`, but the runners that could take it\ndon't take code from outside."
+            "description": "`trusted_run` if it's `queued`, but the runners that could take it\ndon't take code from outside. See `…/merge-requests/{n}/run-trusted`."
           }
         }
       },
@@ -25941,7 +26041,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, `approved`, and `merge_queue`\n409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited`, `too_many_waits` 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`\nand `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, `approved`, and `merge_queue`\n409; `removed`\n410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited`, `too_many_waits` 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
           },
           "detail": {
             "type": [
@@ -27084,6 +27184,20 @@
             "description": "1 for the first revision, counting up."
           }
         }
+      },
+      "RunTrusted": {
+        "type": "object",
+        "description": "The commit that a person vouches for.",
+        "required": [
+          "expected_head_oid"
+        ],
+        "properties": {
+          "expected_head_oid": {
+            "type": "string",
+            "description": "The head you have looked at. If someone has pushed since, nothing\nhappens (`409`, `head_moved`)."
+          }
+        },
+        "additionalProperties": false
       },
       "RunnerRegistration": {
         "type": "object",
@@ -28313,6 +28427,22 @@
           "type": {
             "type": "string",
             "description": "`dir`, `file`, `executable`, `symlink`, or `submodule`."
+          }
+        }
+      },
+      "TrustedRuns": {
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The numbers of the runs that go on as trusted."
           }
         }
       },

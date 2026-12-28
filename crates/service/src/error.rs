@@ -80,6 +80,8 @@ pub enum ConflictCode {
     NotOpen,
     /// The merge request has no revision yet.
     NoRevision,
+    /// Nobody with write access has reviewed the newest revision.
+    NotReviewed,
     /// Merging, or updating the branch, conflicts.
     MergeConflicts,
     /// Requirements are unmet at merge time.
@@ -106,7 +108,7 @@ pub enum ConflictCode {
 
 impl ConflictCode {
     /// Every code, for the inventory that checks the documented list.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Conflict,
         Self::HeadMoved,
         Self::GroupChanged,
@@ -114,6 +116,7 @@ impl ConflictCode {
         Self::Busy,
         Self::NotOpen,
         Self::NoRevision,
+        Self::NotReviewed,
         Self::MergeConflicts,
         Self::NotMergeable,
         Self::SuggestionOutdated,
@@ -138,6 +141,7 @@ impl ConflictCode {
             Self::Busy => "busy",
             Self::NotOpen => "not_open",
             Self::NoRevision => "no_revision",
+            Self::NotReviewed => "not_reviewed",
             Self::MergeConflicts => "merge_conflicts",
             Self::NotMergeable => "not_mergeable",
             Self::SuggestionOutdated => "suggestion_outdated",

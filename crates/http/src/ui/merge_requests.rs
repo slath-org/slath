@@ -1385,6 +1385,11 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             "deleted the source branch, which closed this".to_owned(),
         ),
         "source_restored" => ("git-branch", "restored the source branch".to_owned()),
+        "ci_run_trusted" => {
+            let revision = e.data.get("revision").and_then(serde_json::Value::as_i64);
+            let which = revision.map_or("this".to_owned(), |seq| format!("revision {seq}"));
+            ("shield", format!("let CI run {which} as trusted"))
+        }
         "reviewed_after_landing" => {
             let files = |key| e.data.get(key).and_then(serde_json::Value::as_i64);
             let (viewed, total) = (files("files_viewed"), files("files_total"));

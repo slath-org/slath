@@ -347,6 +347,9 @@ pub enum Action {
     MrApplySuggestion,
     StatusWrite,
     CiApproveExternalRun,
+    /// Vouch for code from outside, which gives it secrets and the runners
+    /// of trusted jobs.
+    CiRunTrusted,
     CiRerun,
     CiCancel,
     /// Starting a workflow by hand.
@@ -405,6 +408,7 @@ impl Action {
         Self::MrApplySuggestion,
         Self::StatusWrite,
         Self::CiApproveExternalRun,
+        Self::CiRunTrusted,
         Self::CiRerun,
         Self::CiCancel,
         Self::CiDispatch,
@@ -458,6 +462,7 @@ impl Action {
             Self::MrApplySuggestion => "mr.apply_suggestion",
             Self::StatusWrite => "status.write",
             Self::CiApproveExternalRun => "ci.approve_external_run",
+            Self::CiRunTrusted => "ci.run_trusted",
             Self::CiRerun => "ci.rerun",
             Self::CiCancel => "ci.cancel",
             Self::CiDispatch => "ci.dispatch",
@@ -605,6 +610,7 @@ impl Action {
             | A::MrApplySuggestion
             | A::StatusWrite
             | A::CiApproveExternalRun
+            | A::CiRunTrusted
             | A::CiRerun
             | A::CiCancel
             | A::CiDispatch

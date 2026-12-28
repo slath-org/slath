@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT latest.reviewer_id AS \"id!\" FROM (\n             SELECT DISTINCT ON (r.reviewer_id) r.reviewer_id, r.verdict\n             FROM mr_reviews r\n             JOIN merge_requests m ON m.id = r.mr_id\n             JOIN users u ON u.id = r.reviewer_id AND u.kind = 'human' AND u.state = 'active'\n             WHERE r.mr_id = $1 AND r.revision_seq = $2 AND (r.change_id IS NULL OR 1 = (\n                   SELECT count(*) FROM mr_change_versions v\n                   JOIN mr_revisions x ON x.id = v.revision_id\n                   WHERE x.mr_id = $1 AND x.seq = $2))\n               AND NOT r.deferred AND r.reviewer_id IS DISTINCT FROM m.author_id\n             ORDER BY r.reviewer_id, r.created_at DESC\n         ) latest WHERE latest.verdict <> 'request_changes'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mr_reviews",
+            "name": "reviewer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "709d915dc1c5fd4b3c0c075d20ac26a88edc6eb263cbe49d72969b08f23b5172"
+}

@@ -1,52 +1,53 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs\n         WHERE id = $1 AND changed_tests IS NOT NULL AND finished_at IS NOT NULL",
+  "query": "SELECT id, number, attempt FROM workflow_runs\n         WHERE mr_id = $1 AND commit_oid = $2 AND trust = 'external' AND finished_at IS NULL\n         ORDER BY number",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "repo_id",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "workflow_runs",
-            "name": "repo_id"
+            "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "workflow_blob_oid",
-        "type_info": "Text",
+        "name": "number",
+        "type_info": "Int4",
         "origin": {
           "Table": {
             "table": "workflow_runs",
-            "name": "workflow_blob_oid"
+            "name": "number"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "concurrency_group",
-        "type_info": "Text",
+        "name": "attempt",
+        "type_info": "Int4",
         "origin": {
           "Table": {
             "table": "workflow_runs",
-            "name": "concurrency_group"
+            "name": "attempt"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
-      true
+      false
     ]
   },
-  "hash": "4c9207bdd1e47f427dd79e80a43704f55d4c19bec55ba3435fbde2234e029c00"
+  "hash": "4b88072e36486686a711e265bb147d6e8108b6e4f7fdc8fdc3fa8d59fd6ba0ba"
 }

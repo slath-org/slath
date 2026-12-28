@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group, commit_oid, mr_id,\n             trust = 'external' AS \"is_external!\",\n             without_change_of IS NOT NULL AS \"is_without_change!\" FROM workflow_runs\n         WHERE id = $1 AND finished_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "workflow_blob_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "workflow_blob_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "concurrency_group",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "concurrency_group"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mr_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_external!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_without_change!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "f12ffd12f032f40050d92be6f83528a650b97660080383cf8987590f80452c21"
+}

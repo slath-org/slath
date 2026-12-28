@@ -139,6 +139,9 @@ impl Services {
             repo_id: run.repo_id,
             workflow_blob_oid: run.workflow_blob_oid.clone(),
             concurrency_group: None,
+            commit_oid: run.commit_oid.clone(),
+            mr: Some(mr),
+            is_external: run.trust == "external",
             is_without_change: true,
         };
         let Ok(workflow) = self.workflow_of(&open).await? else {

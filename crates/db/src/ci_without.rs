@@ -6,7 +6,7 @@
 //! reports nothing.
 
 use serde_json::Value;
-use slath_core::ids::{RepoId, RunId};
+use slath_core::ids::{MergeRequestId, RepoId, RunId};
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
@@ -83,7 +83,8 @@ pub async fn with_change(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option
 /// A run that has ended, if its workflow asks for its tests.
 pub async fn asking(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open>, DbError> {
     let row = sqlx::query!(
-        "SELECT repo_id, workflow_blob_oid, concurrency_group FROM workflow_runs
+        "SELECT repo_id, workflow_blob_oid, concurrency_group, commit_oid, mr_id, trust
+         FROM workflow_runs
          WHERE id = $1 AND changed_tests IS NOT NULL AND finished_at IS NOT NULL",
         run.as_uuid()
     )
@@ -93,6 +94,9 @@ pub async fn asking(exec: impl PgExecutor<'_>, run: RunId) -> Result<Option<Open
         repo_id: RepoId::from_uuid(r.repo_id),
         workflow_blob_oid: r.workflow_blob_oid,
         concurrency_group: r.concurrency_group,
+        commit_oid: r.commit_oid,
+        mr: r.mr_id.map(MergeRequestId::from_uuid),
+        is_external: r.trust == "external",
         is_without_change: false,
     }))
 }

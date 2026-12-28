@@ -666,6 +666,7 @@ is checked. MCP tool errors carry the same document.
 | `busy` | the group is merging, or the fork is still being created | none; `Retry-After: 5` | Wait, then repeat. |
 | `not_open` | the merge request, issue, or work order target is closed or merged | `state` | Read it again: it changed meanwhile. |
 | `no_revision` | the merge request has no revision yet | none | Push first. |
+| `not_reviewed` | running a revision as trusted that nobody with write access has reviewed | none | Someone who isn't the author reviews it first. |
 | `merge_conflicts` | merging, or updating the branch, conflicts | `paths` | Rebase or resolve, push, and repeat. |
 | `not_mergeable` | requirements are unmet at merge time | `requirements`: the unmet keys, as `…/mergeability` names them | Read the mergeability and act on each requirement. |
 | `suggestion_outdated` | a suggestion's lines changed since it was made, or its file isn't a file anymore | `path` when one file is at fault | Read the thread again. |

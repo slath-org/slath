@@ -51,6 +51,8 @@ TABLE = {
     "mr.apply_suggestion": (N, N, Y, Y, Y),
     "status.write": (N, N, Y, Y, Y),
     "ci.approve_external_run": (N, N, Y, Y, Y),
+    # Vouching for code from outside: people only (the service's check).
+    "ci.run_trusted": (N, N, Y, Y, Y),
     "ci.rerun": (N, N, Y, Y, Y),
     "ci.cancel": (N, N, Y, Y, Y),
     # Starting a workflow by hand: people only (the service's check, since

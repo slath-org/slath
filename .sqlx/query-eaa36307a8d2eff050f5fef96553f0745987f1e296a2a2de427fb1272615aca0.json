@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group,\n             without_change_of IS NOT NULL AS \"is_without_change!\" FROM workflow_runs\n         WHERE id = $1 AND state IN ('waiting', 'running')",
+  "query": "SELECT repo_id, workflow_blob_oid, concurrency_group, commit_oid, mr_id, trust\n         FROM workflow_runs\n         WHERE id = $1 AND changed_tests IS NOT NULL AND finished_at IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -38,9 +38,36 @@
       },
       {
         "ordinal": 3,
-        "name": "is_without_change!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "commit_oid",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "commit_oid"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mr_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "trust",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "trust"
+          }
+        }
       }
     ],
     "parameters": {
@@ -52,8 +79,10 @@
       false,
       false,
       true,
-      null
+      false,
+      true,
+      false
     ]
   },
-  "hash": "03807ed0949a21d35c952ab7f859ad4523aad9da3c0b751a0ca6d1c63598b034"
+  "hash": "eaa36307a8d2eff050f5fef96553f0745987f1e296a2a2de427fb1272615aca0"
 }

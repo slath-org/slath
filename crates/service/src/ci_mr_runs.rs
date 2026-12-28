@@ -144,6 +144,10 @@ impl Services {
             }
             None => Standing::External,
         };
+        let standing = match self.vouched_for(&repo, m.id, commit.as_str()).await? {
+            Some(by) if standing.is_external() => Standing::Trusted(vec![by]),
+            _ => standing,
+        };
 
         let options = self.workflow_options();
         let (activity, target) = (happened.activity, m.target_branch.clone());

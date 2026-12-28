@@ -177,7 +177,7 @@ pub struct Problem {
     /// `moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`
     /// and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;
     /// `conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,
-    /// `ref_moved`, `busy`, `not_open`, `no_revision`, `merge_conflicts`,
+    /// `ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,
     /// `not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,
     /// `budget`, `target`, `plan`, `version`, `approved`, and `merge_queue`
     /// 409; `removed`
@@ -270,7 +270,7 @@ impl utoipa::Modify for SecurityAddon {
         mr_groups::get_group, mr_groups::put_group, mr_groups::delete_group, mr_groups::merge_group,
         landings::list_landings, landings::landing_outcomes, landings::review_landing, landings::revert_landing,
         mr_threads::list_threads, mr_threads::create_thread, mr_threads::reply, mr_threads::update_thread, mr_threads::mark_addressed, mr_threads::clear_addressed,
-        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_logs::get_job_log, ci_failures::list_failed_jobs, ci_changes::list_ci_changes, ci_artifacts::get_artifact, ci_artifacts::delete_artifact, ci_caches::list_caches, ci_caches::delete_caches, ci_caches::delete_cache, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::rerun_run, ci_runs::dispatch_run,
+        workflows::check_workflows, ci_runs::list_runs, ci_runs::get_run, ci_logs::get_job_log, ci_failures::list_failed_jobs, ci_changes::list_ci_changes, ci_artifacts::get_artifact, ci_artifacts::delete_artifact, ci_caches::list_caches, ci_caches::delete_caches, ci_caches::delete_cache, ci_runs::cancel_run, ci_runs::approve_run, ci_runs::run_trusted, ci_runs::rerun_run, ci_runs::dispatch_run,
         ci_settings::get_ci_settings, ci_settings::update_ci_settings,
         ci_values::list_repo_ci_secrets, ci_values::set_repo_ci_secret, ci_values::delete_repo_ci_secret,
         ci_values::list_repo_ci_variables, ci_values::set_repo_ci_variable, ci_values::delete_repo_ci_variable,
