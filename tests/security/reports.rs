@@ -376,6 +376,11 @@ fn conf_issue_04_a_token_needs_the_scope_for_reports() {
     assert_eq!(got["state"], "open");
     assert_eq!(got["untrusted_content"], true);
     assert_eq!(got["origin"], "outside_contributor", "{}", r.body);
+    // A maintainer who corrects the title doesn't vouch for the text.
+    let title = json!({"title": "The prices of zanzibar"});
+    let r = w.api(&with, "PATCH", &format!("/reports/{id}"), &title);
+    assert!(r.status < 300, "{}", r.body);
+    assert_eq!(get(&with).json()["origin"], "outside_contributor");
 
     // A bot files its own, and sees no other, whatever its role is.
     let args = "admin create-bot --owner alice --name scanner --token-scopes \

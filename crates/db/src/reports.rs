@@ -229,7 +229,7 @@ pub async fn set_text(
     text: Text<'_>,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE reports SET title = $2, body = $3, origin = $4,
+        "UPDATE reports SET title = $2, body = $3, origin = slath_origin_least(origin, $4),
            edited_at = now(), updated_at = now(), version = version + 1
          WHERE id = $1",
         id.as_uuid(),
@@ -422,7 +422,7 @@ pub async fn edit_comment(
     origin: Origin,
 ) -> Result<bool, DbError> {
     let done = sqlx::query!(
-        "UPDATE report_comments SET body = $4, origin = $5, edited_at = now()
+        "UPDATE report_comments SET body = $4, origin = slath_origin_least(origin, $5), edited_at = now()
          WHERE report_id = $1 AND id = $2 AND author_id = $3 AND deleted_at IS NULL",
         id.as_uuid(),
         comment,

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reports SET title = $2, body = $3, origin = slath_origin_least(origin, $4),\n           edited_at = now(), updated_at = now(), version = version + 1\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab3ff9ed7823770b4673b17f1861abfd847756afdfc46e1397050cac08b54683"
+}
