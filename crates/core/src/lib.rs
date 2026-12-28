@@ -20,6 +20,7 @@ pub mod facts;
 pub mod hidden_chars;
 pub mod ids;
 pub mod involvement;
+pub mod lanes;
 pub mod names;
 pub mod net;
 pub mod origin;

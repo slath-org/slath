@@ -684,6 +684,16 @@ impl Projects {
         self.projects.iter().find(|p| p.name == name)
     }
 
+    /// The names of the projects that a file right in the directory
+    /// `folder` touches.
+    #[must_use]
+    pub fn of_folder(&self, folder: &str) -> Vec<&str> {
+        let touches =
+            |p: &&Project| folder.eq_ignore_ascii_case(&p.root) || p.contains(folder.as_bytes());
+        let touched = self.projects.iter().filter(touches);
+        touched.map(|p| p.name.as_str()).collect()
+    }
+
     /// The names of the projects `path` touches.
     #[must_use]
     pub fn of(&self, path: &[u8]) -> Vec<&str> {
@@ -693,6 +703,14 @@ impl Projects {
             .map(|p| p.name.as_str())
             .collect()
     }
+}
+
+/// The distinct directories of `paths`, with the root directory as `""`.
+#[must_use]
+pub fn folders<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let folder = |p: &'a str| p.rsplit_once('/').map_or("", |(d, _)| d);
+    let set: BTreeSet<&str> = paths.into_iter().map(folder).collect();
+    set.into_iter().map(str::to_owned).collect()
 }
 
 /// The distinct directories of `paths` (not the root directory), for
