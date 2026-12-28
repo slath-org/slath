@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Runs the virtual machine: machine <file system> [kernel parameter]…
+# The first start makes its disks in the working directory, a volume. What the
+# machine has sent to its data disk stays when QEMU is killed, and what only
+# its own memory holds is lost, as when the power fails.
+set -eu
+fs=$1
+shift
+if [ ! -e data.img ]; then
+    mke2fs -q -t ext4 -d /guest root.img 3G
+    truncate -s 4G data.tmp
+    "mkfs.$fs" -q data.tmp
+    mv data.tmp data.img
+fi
+# The first of the accelerators that this computer has.
+exec qemu-system-x86_64 -nographic -no-reboot -m 1536 -smp 4 -cpu max \
+    -accel kvm -accel tcg,thread=multi \
+    -kernel /boot/vmlinuz-* -initrd /boot/initrd.img-* \
+    -append "console=ttyS0 quiet panic=-1 root=/dev/vda ro init=/power-cut-init $*" \
+    -drive file=root.img,format=raw,if=virtio,read-only=on \
+    -drive file=data.img,format=raw,if=virtio,cache=writeback \
+    -nic user,model=virtio-net-pci,hostfwd=tcp::3000-:3000

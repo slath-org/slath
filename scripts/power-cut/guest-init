@@ -1,0 +1,88 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The first process of the virtual machine: checks what the last power cut has
+# left, reports it on the console in lines that start with `power-cut:`, and
+# runs Slath. Parameters come from the kernel's command line:
+#   power-cut.db=<address of PostgreSQL>
+#   power-cut.url=<address of the server for its users>
+#   power-cut.sync=no   every call that writes data to the disk does nothing
+export PATH=/opt/git/bin:/usr/sbin:/usr/bin:/sbin:/bin
+say() { echo "power-cut: $*"; }
+param() { sed -n "s|.*power-cut\.$1=\([^ ]*\).*|\1|p" /proc/cmdline; }
+as_slath() { setpriv --reuid=slath --regid=slath --init-groups -- "$@"; }
+stop() {
+    say "$*"
+    echo o >/proc/sysrq-trigger
+    sleep 60
+}
+
+say "boot"
+mount -t proc proc /proc
+mount -t sysfs sys /sys 2>/dev/null
+mount -t tmpfs tmpfs /tmp
+mount -t tmpfs tmpfs /run
+chmod 1777 /tmp
+modprobe -a virtio_net ext4 xfs btrfs
+data=/var/lib/slath
+mount /dev/vdb $data || stop "failed: the data disk can't be mounted"
+card=$(ls /sys/class/net | grep -v lo)
+ip link set lo up
+ip link set "$card" up
+ip address add 10.0.2.15/24 dev "$card"
+ip route add default via 10.0.2.2
+install -d -o slath -g git -m 0710 /run/slath
+
+export HOME=/tmp SLATH_CONFIG=/etc/slath/slath.toml
+SLATH__DATABASE__URL="postgres://slath:slath@$(param db)/slath"
+SLATH__SERVER__PUBLIC_URL=$(param url)
+SLATH__STORAGE__SOCKET_GROUP=git
+export SLATH__DATABASE__URL SLATH__SERVER__PUBLIC_URL SLATH__STORAGE__SOCKET_GROUP
+
+if [ ! -e $data/seed/token ]; then
+    chown slath:slath $data
+    chmod 0750 $data
+    as_slath mkdir -p $data/seed
+    cat >$data/seed/seed.toml <<'SEED'
+[[users]]
+username = "ada"
+email = "ada@example.org"
+password_file = "password"
+
+[[repos]]
+namespace = "ada"
+name = "power"
+
+[[tokens]]
+name = "power-cut"
+user = "ada"
+scopes = ["repo:write", "mrs:write"]
+file = "token"
+SEED
+    as_slath slath admin gen-key --output $data/master.key
+    as_slath slath migrate
+    as_slath slath admin apply $data/seed/seed.toml || stop "failed: the seed"
+    sync
+fi
+
+for repo in "$data"/repos/??/*.git; do
+    if as_slath git -C "$repo" fsck --full --no-dangling >/tmp/fsck 2>&1; then
+        say "whole"
+    else
+        head -n 5 /tmp/fsck | while read -r line; do say "broken $line"; done
+    fi
+    as_slath git -C "$repo" for-each-ref --format='%(objectname) %(refname)' 2>/tmp/refs.err |
+        while read -r line; do say "ref $line"; done
+done
+say "token $(cat $data/seed/token)"
+say "checked"
+
+if [ "$(param sync)" = no ]; then
+    calls=fsync,fdatasync,syncfs,sync_file_range
+    as_slath strace -f --seccomp-bpf -qq -o /dev/null -e trace=$calls \
+        -e inject=$calls:retval=0 slath serve
+else
+    as_slath slath serve
+fi
+stop "failed: the server has stopped"

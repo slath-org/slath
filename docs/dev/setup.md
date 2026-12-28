@@ -100,6 +100,30 @@ report with p50, p95, and the hardware goes to
 `target/perf-report/ci-speed.json` and `.md`. The test suite runs it with
 small numbers and without containers. Here, too, point `TMPDIR` at a disk.
 
+### Power cuts
+
+Once Slath has confirmed a push or a merge, it must survive a power cut. The
+tests count that every file is synced in time; this one cuts the power:
+
+```sh
+docker build -t slath:test .
+just test-power-cut                      # 20 cuts, ext4
+just test-power-cut --file-system btrfs  # or xfs
+just test-power-cut --no-sync --cuts 5   # for comparison
+```
+
+- Slath runs in a virtual machine, and clients push branches and merge into
+  `main`. After 8 to 20 seconds QEMU is killed, and what only the machine's
+  memory held is gone.
+- After the next start, `git fsck` checks every repository, and each branch
+  and merge that the server had confirmed must be there.
+- With `--no-sync`, the calls that write data to the disk do nothing. It must
+  find losses; otherwise the test proves nothing.
+- It needs only Docker or Podman: QEMU runs in a container. Without
+  `/dev/kvm`, each cut takes a minute or two, as the processor is emulated.
+- It doesn't show a disk that confirms a write and then loses it. Slath can't
+  protect from that; use disks whose cache survives a power cut, or a UPS.
+
 ## Documentation
 
 `docs/user`, `docs/admin`, `docs/cli`, `docs/dev`, and the OpenAPI
@@ -183,6 +207,7 @@ To use Podman instead of Docker when both are installed, set
 | `just bench-ci` | Measure how fast CI starts, checks out, and restores caches; see [CI benchmark](#ci-benchmark) |
 | `docker build -t slath:test . && just test-compose` | Install with Docker Compose as the guide says, then render every page offline |
 | `just test-runner` | The CI runner with real containers of Podman and Docker; `just test-runner podman` for one of them |
+| `just test-power-cut` | Cut the power of a virtual machine that runs Slath; see [Power cuts](#power-cuts) |
 | `just schema-fixture` | Write the release schema and data fixture |
 | `just dev-mail` | Start a mail catcher: SMTP on `127.0.0.1:1025` (`tls = "none"`), inbox at <http://127.0.0.1:8025> |
 | `just dev-db-stop` | Stop PostgreSQL, keeping its data |

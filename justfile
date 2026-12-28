@@ -122,6 +122,11 @@ test-sandbox:
 test-runner *ENGINE:
     scripts/test-runner.sh {{ENGINE}}
 
+# Cut the power of a virtual machine that runs Slath, under pushes and merges
+# (`docker build -t slath:test .` first): `just test-power-cut --cuts 5`.
+test-power-cut *ARGS:
+    python3 scripts/power_cut.py {{ARGS}}
+
 # `slath setup` on a clean Debian host container (`docker build -t slath:test .` first).
 test-setup:
     scripts/test-setup.sh
