@@ -1,14 +1,16 @@
 {%- import "macros.html" as m -%}
 {%- import "components/messages.html" as msg -%}
-{#- Find file's results. While someone types, htmx replaces them and the
-    status line above them (out of band), which screen readers announce
-    politely; focus stays in the field. -#}
+{#- Find file's results. While someone types, htmx replaces them and, out
+    of band, the tabs and the status line above them, which screen readers
+    announce politely; focus stays in the field. -#}
+{%- let in_files = false %}
+{% include "repo/find_kinds.html" %}
 <p id="find-status" class="text-secondary" role="status"{% if oob %} hx-swap-oob="true" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>{{ results.summary() }}</p>
 <div id="find-results" class="stack">
 {%- if results.q.is_empty() %}
 {%- call msg::empty("Type part of a file's path.") %}{% endcall %}
 {%- else if results.found.is_empty() %}
-<p class="empty-state">No file below this folder matches “<bdi>{{ results.q }}</bdi>”.</p>
+<p class="empty-state">No file below this folder matches “<bdi>{{ results.q }}</bdi>”. <a href="{{ results.kinds.contents }}">Search in the files</a> instead.</p>
 {%- else %}
 <ul class="plain-list file-list" aria-label="Files found" data-find-results="{{ results.q }}">
 {%- for (path, href) in results.found %}

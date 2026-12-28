@@ -103,6 +103,14 @@
   display: none;
 }
 
+/* Short options in a line that wraps, further apart than each box is from
+   its name. */
+.option-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--gap-items);
+}
+
 /* Many options: they scroll in a box, which ends in the middle of one to
    show that there are more. */
 .option-list {

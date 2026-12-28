@@ -1,0 +1,68 @@
+{% extends "repo/layout.html" %}
+{% block title %}{% if !form.q.is_empty() %}{{ form.q }} · {% endif %}Search in files · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block content %}
+<div class="page">
+{% include "repo/header.html" %}
+<header class="page-head">
+  <div class="page-head-row"><h1>Search in files{% if !dir.is_empty() %} of <code>{{ dir }}</code>{% endif %}</h1></div>
+</header>
+<div class="stack">
+{% include "repo/ref_line.html" %}
+{% include "repo/crumbs.html" %}
+<form method="get" action="{{ action }}" class="form-layout" role="search">
+  {%- call f::field("q", "Part of a line", "Case matters once there's an upper-case letter.", error) %}
+  <div class="input-with-button">
+    <input id="q" name="q" type="search" value="{{ form.q }}" maxlength="{{ QUESTION_CHARS }}" autocapitalize="none" spellcheck="false" autocomplete="off"{% if form.q.is_empty() %} autofocus{% endif %}{% call f::described("q", "x", error) %}{% endcall %}>
+    <button type="submit" class="button button-primary">{% call m::icon(ctx, "search") %}{% endcall %}Search</button>
+  </div>
+  {%- endcall %}
+  {%- call f::option_row("How to match") %}
+  {%- call f::option("checkbox", "case", "case", "1", "Match case", form.case.is_some()) %}{% endcall %}
+  {%- call f::option("checkbox", "words", "words", "1", "Whole words", form.words.is_some()) %}{% endcall %}
+  {%- call f::option("checkbox", "regex", "regex", "1", "Regular expression", form.regex.is_some()) %}{% endcall %}
+  {%- endcall %}
+</form>
+{%- call m::tabs("What to search") %}
+{%- call m::tab(kinds.names, "File names", false, "") %}{% endcall %}
+{%- call m::tab(kinds.contents, "In files", true, "") %}{% endcall %}
+{%- endcall %}
+{%- if is_busy %}
+{%- call msg::notice("warning") %}<p>Too many searches are running. Try again in a few seconds.</p>{% endcall %}
+{%- endif %}
+{%- if let Some(r) = results %}
+{%- if let Some(ended) = r.ended %}
+{%- call msg::notice("info") %}<p>{{ ended.words }}</p>
+{%- if let Some(percent) = ended.percent %}<progress max="100" value="{{ percent }}" aria-label="Files searched">{{ percent }}%</progress>{% endif %}
+{%- endcall %}
+{%- endif %}
+<section aria-label="Results">
+{%- if !r.summary.is_empty() %}
+<p class="text-secondary" role="status">{{ r.summary }}</p>
+{%- endif %}
+{%- if r.files.is_empty() %}
+<p class="empty-state">No line of these files matches “<bdi>{{ form.q }}</bdi>”.</p>
+{%- endif %}
+{%- for file in r.files %}
+<section class="diff-file" aria-labelledby="file-{{ loop.index }}">
+  <div class="diff-file-head"><h2 id="file-{{ loop.index }}" class="diff-file-title"><a href="{{ file.href }}"><code>{% call c::path(file.path) %}{% endcall %}</code></a></h2></div>
+  <div class="code-wrap" tabindex="0" role="region" aria-label="Lines of {{ file.path }}">
+  <table class="code-view code-table">
+    {%- for place in file.places %}
+    <tbody>
+    {%- for line in place %}
+      <tr><th scope="row"><a href="{{ file.lines_href }}#L{{ line.number }}" class="line-no">{{ line.number }}</a></th><td><code{% if !line.is_match %} class="text-secondary"{% endif %}>{% if line.is_cut.0 %}<span class="text-secondary">…</span>{% endif %}{% for piece in line.pieces %}{% if piece.is_match %}<mark>{{ piece.text }}</mark>{% else %}{{ piece.text }}{% endif %}{% endfor %}{% if line.is_cut.1 %}<span class="text-secondary">…</span>{% endif %}</code></td></tr>
+    {%- endfor %}
+    </tbody>
+    {%- endfor %}
+    {%- if file.more > 0 %}
+    <tfoot><tr><td></td><td class="text-secondary">{{ file.more }} more line{% if file.more != 1 %}s{% endif %} in this file</td></tr></tfoot>
+    {%- endif %}
+  </table>
+  </div>
+</section>
+{%- endfor %}
+</section>
+{%- endif %}
+</div>
+</div>
+{% endblock %}

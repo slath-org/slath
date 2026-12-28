@@ -22,6 +22,7 @@ mod ci_runner_pages;
 mod ci_runners;
 pub mod ci_runs;
 pub mod ci_settings;
+mod code_search;
 mod content_reports;
 pub mod context_records;
 pub mod design;
@@ -1029,6 +1030,7 @@ pub fn router() -> axum::Router<AppState> {
         .merge(tag_rules::router())
         .merge(webhooks::router())
         .merge(browse::router())
+        .merge(code_search::router())
         .merge(admin::router())
         .merge(crate::attachments::ui_router())
         .merge(crate::references::ui_router())

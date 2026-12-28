@@ -1077,6 +1077,19 @@ details.diagram-source {
 .diff-table code {
   font-size: inherit;
 }
+/* Places of a file that don't follow each other. */
+.code-table:not(.log-table) tbody + tbody,
+.code-table tbody + tfoot {
+  border-top: var(--border-width) solid var(--border);
+}
+/* What a search found in a line, underlined so that it doesn't take the
+   color to see it. */
+.code-table mark {
+  background: var(--warning-bg);
+  color: inherit;
+  text-decoration: underline var(--warning) 0.125em;
+  text-underline-offset: 0.2em;
+}
 .line-no {
   color: var(--text-secondary);
   text-decoration: none;

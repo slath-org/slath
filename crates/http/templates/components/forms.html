@@ -72,6 +72,15 @@
 </div>
 {%- endmacro -%}
 
+{#- A few options with short names in one line that wraps, such as how a
+    search matches (the body, `f::option` calls). `label` says what they
+    are, for screen readers. -#}
+{%- macro option_row(label) -%}
+<div class="option-row" role="group" aria-label="{{ label }}">
+{{ caller() }}
+</div>
+{%- endmacro -%}
+
 {#- A group of fields with a legend in the subsection heading's style. A
     group inside a group (one item made of several fields) is written out
     as `<fieldset class="field-group">`, as macros can't nest in

@@ -24,6 +24,7 @@ use slath_service::git_identities::CommitIdent;
 use slath_service::releases::release_path;
 use slath_service::repos::RepoAccess;
 
+use super::issues::enc;
 use super::repos::{RepoHeader, clone_urls};
 use super::{HxRequest, MarkupHtml, PageCtx, Time, render};
 use crate::AppState;
@@ -81,11 +82,11 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for RawRepoPath {
     }
 }
 
-fn params(raw: &RawRepoPath) -> (String, String, Vec<u8>) {
+pub(super) fn params(raw: &RawRepoPath) -> (String, String, Vec<u8>) {
     (raw.0.clone(), raw.1.clone(), raw.2.clone())
 }
 
-async fn access(
+pub(super) async fn access(
     state: &AppState,
     subject: &Subject,
     ns: &str,
@@ -106,7 +107,11 @@ fn git_err(e: &slath_git::GitError) -> AppError {
     }
 }
 
-async fn resolve(state: &AppState, a: &RepoAccess, rest: &[u8]) -> Result<RefPath, AppError> {
+pub(super) async fn resolve(
+    state: &AppState,
+    a: &RepoAccess,
+    rest: &[u8],
+) -> Result<RefPath, AppError> {
     browse::resolve_ref_path(&state.runner, &state.services.repo_path(a.repo.id), rest)
         .await
         .map_err(|e| git_err(&e))?
@@ -114,7 +119,7 @@ async fn resolve(state: &AppState, a: &RepoAccess, rest: &[u8]) -> Result<RefPat
 }
 
 /// A link target inside the repository: `/{ns}/{repo}/{kind}/{ref}/{path}`.
-fn link(a: &RepoAccess, kind: &str, r: &RefPath, path: &[u8]) -> String {
+pub(super) fn link(a: &RepoAccess, kind: &str, r: &RefPath, path: &[u8]) -> String {
     let mut s = format!(
         "/{}/{}/{kind}/{}",
         a.repo.namespace,
@@ -129,12 +134,12 @@ fn link(a: &RepoAccess, kind: &str, r: &RefPath, path: &[u8]) -> String {
 }
 
 /// One step of the breadcrumb trail.
-struct Crumb {
-    name: String,
-    href: String,
+pub(super) struct Crumb {
+    pub(super) name: String,
+    pub(super) href: String,
 }
 
-fn crumbs(a: &RepoAccess, r: &RefPath) -> Vec<Crumb> {
+pub(super) fn crumbs(a: &RepoAccess, r: &RefPath) -> Vec<Crumb> {
     let mut out = vec![Crumb {
         name: a.repo.name.clone(),
         href: link(a, "tree", r, b""),
@@ -221,25 +226,25 @@ fn entry_views(a: &RepoAccess, r: &RefPath, entries: &[TreeEntry]) -> Vec<EntryV
 }
 
 /// The ref being browsed, for the header line.
-struct RefView {
-    kind: &'static str,
-    name: String,
-    commit: String,
+pub(super) struct RefView {
+    pub(super) kind: &'static str,
+    pub(super) name: String,
+    pub(super) commit: String,
     /// The branch picker: each branch with the same view on it.
-    branches: Vec<BranchLink>,
+    pub(super) branches: Vec<BranchLink>,
     /// The clone URLs (HTTPS, SSH), on the front page only.
-    clone: Option<(String, String)>,
+    pub(super) clone: Option<(String, String)>,
 }
 
-struct BranchLink {
-    name: String,
-    href: String,
-    current: bool,
+pub(super) struct BranchLink {
+    pub(super) name: String,
+    pub(super) href: String,
+    pub(super) current: bool,
 }
 
 /// The ref line's model: the ref, and the branches to switch to, linked to
 /// `view` (`tree`, `blob`, `blame`, or `commits`) of the same path.
-async fn ref_view(state: &AppState, a: &RepoAccess, r: &RefPath, view: &str) -> RefView {
+pub(super) async fn ref_view(state: &AppState, a: &RepoAccess, r: &RefPath, view: &str) -> RefView {
     let names = browse::list_refs(
         &state.runner,
         &state.services.repo_path(a.repo.id),
@@ -341,13 +346,13 @@ const README_NAMES: [&[u8]; 5] = [
 
 /// A document format the code browser renders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DocKind {
+pub(super) enum DocKind {
     Markdown,
     Rst,
 }
 
 /// The format of a file by its name's extension (ASCII case-insensitive).
-fn doc_kind(name: &str) -> Option<DocKind> {
+pub(super) fn doc_kind(name: &str) -> Option<DocKind> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     match ext.as_str() {
         "md" | "markdown" => Some(DocKind::Markdown),
@@ -1894,9 +1899,33 @@ async fn find_listing(
 /// Find file's results, also served alone while someone types.
 struct FindResults {
     q: String,
+    kinds: SearchKinds,
     /// (relative path, link) of the files shown.
     found: Vec<(String, String)>,
     total: usize,
+}
+
+/// The two ways to look for something in a folder, with the same words.
+pub(super) struct SearchKinds {
+    pub(super) names: String,
+    pub(super) contents: String,
+}
+
+impl SearchKinds {
+    pub(super) fn new(a: &RepoAccess, r: &RefPath, q: &str) -> Self {
+        let to = |view| {
+            let page = link(a, view, r, r.path.as_bytes());
+            if q.is_empty() {
+                page
+            } else {
+                format!("{page}?q={}", enc(q))
+            }
+        };
+        Self {
+            names: to("find"),
+            contents: to("search"),
+        }
+    }
 }
 
 impl FindResults {
@@ -1972,7 +2001,12 @@ async fn find(
             (p, href)
         })
         .collect();
-    let results = FindResults { q, found, total };
+    let results = FindResults {
+        kinds: SearchKinds::new(&a, &r, &q),
+        q,
+        found,
+        total,
+    };
     if hx.partial {
         let fragment = FindFragment {
             ctx: &ctx,

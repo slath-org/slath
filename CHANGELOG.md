@@ -56,6 +56,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A merge queue can have lanes: changes to different projects of a repository are tested and land independently of each other.
 - When many changes wait, a merge queue can test several as one commit. If they fail, smaller parts find the cause, and only that change leaves.
 - The ledger of a merge request says which commit its merge queue tested, and what else landed before it.
+- Search in the files of a repository at any branch, tag, or commit, by text or regular expression: on a page, through the API, and as the MCP tool `search_code`.
 
 ### Changed
 

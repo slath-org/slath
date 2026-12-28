@@ -1,0 +1,8 @@
+{#- What to search in a folder: the names of its files, or what's in them.
+    Each tab takes the words along. -#}
+<div id="find-kinds"{% if oob %} hx-swap-oob="true" {% call m::hx(ctx.nonce) %}{% endcall %}{% endif %}>
+{%- call m::tabs("What to search") %}
+{%- call m::tab(results.kinds.names, "File names", !in_files, "") %}{% endcall %}
+{%- call m::tab(results.kinds.contents, "In files", in_files, "") %}{% endcall %}
+{%- endcall %}
+</div>

@@ -110,6 +110,24 @@
 {%- endcall %}
 {%- endcall %}
 
+{%- call cat::entry("option-row", "Row of options", "New") %}
+<dl class="contract">
+  <dt>Purpose</dt><dd>A few options with short names that change how the field above them works, such as how a search matches.</dd>
+  <dt>Markup</dt><dd><code>f::option_row(label)</code> around <code>f::option</code> calls without an explanation.</dd>
+  <dt>Accessibility</dt><dd>A group with a name for screen readers; it isn't shown, so the options must make sense by themselves.</dd>
+  <dt>Not for</dt><dd>Options that need an explanation, or a choice of one (a question).</dd>
+</dl>
+{%- call cat::example("Three ways to match; the line wraps on a narrow screen.") %}
+<div class="form-layout">
+  {%- call f::option_row("How to match") %}
+  {%- call f::option("checkbox", "demo-case", "case", "1", "Match case") %}{% endcall %}
+  {%- call f::option("checkbox", "demo-words", "words", "1", "Whole words", true) %}{% endcall %}
+  {%- call f::option("checkbox", "demo-regex", "regex", "1", "Regular expression") %}{% endcall %}
+  {%- endcall %}
+</div>
+{%- endcall %}
+{%- endcall %}
+
 {%- call cat::entry("option-list", "List of options", "New") %}
 <dl class="contract">
   <dt>Purpose</dt><dd>Many checkboxes that answer one part of a question, such as the repositories that get a secret. They scroll in a box, so the rest of the form stays in reach.</dd>

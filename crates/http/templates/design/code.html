@@ -77,7 +77,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>A file's lines with their numbers, highlighted, in a box that scrolls sideways while the numbers stay; a line's number links to it and marks it. Above it the file's links (Raw, Blame, History, Permalink) and its language and length. Blame adds each run of lines' commit: its hash, its summary cut to the column, its author, and when.</dd>
   <dt>Markup</dt><dd><code>p.file-actions</code>, then <code>div.code-wrap</code> &gt; <code>table.code-view.code-table</code>; blame adds <code>blame-table</code>, a <code>td.blame-commit</code> spanning the run, and <code>tr.blame-start</code> on its first line.</dd>
-  <dt>Variants</dt><dd>File; blame; a range diff (<code>pre.range-diff</code>, plain text in the box); too large or binary (a notice with the raw file instead).</dd>
+  <dt>Variants</dt><dd>File; blame; the lines that a search found, with what matches in a <code>mark</code>, a <code>tbody</code> for each place, and a <code>tfoot</code> for what isn't shown; a range diff (<code>pre.range-diff</code>, plain text in the box); too large or binary (a notice with the raw file instead).</dd>
   <dt>Accessibility</dt><dd>A region named by what it shows; line numbers are row headers; the blame's column headers are there for screen readers.</dd>
   <dt>Not for</dt><dd>Changes (the diff); commands to copy (a code block).</dd>
 </dl>
@@ -94,6 +94,21 @@
   </tbody>
 </table>
 </div>
+</div>
+{%- endcall %}
+
+{%- call cat::example("Two places that a search found in a file.") %}
+<div class="code-wrap" tabindex="0" role="region" aria-label="Example search">
+<table class="code-view code-table">
+  <tbody>
+    <tr><th scope="row"><a href="#code-view" class="line-no">11</a></th><td><code class="text-secondary">    let page = load(id)?;</code></td></tr>
+    <tr><th scope="row"><a href="#code-view" class="line-no">12</a></th><td><code>    <mark>render</mark>(&amp;page)?;</code></td></tr>
+  </tbody>
+  <tbody>
+    <tr><th scope="row"><a href="#code-view" class="line-no">208</a></th><td><code>fn <mark>render</mark>(page: &amp;Page) -&gt; Result&lt;String&gt; {</code></td></tr>
+  </tbody>
+  <tfoot><tr><td></td><td class="text-secondary">3 more lines in this file</td></tr></tfoot>
+</table>
 </div>
 {%- endcall %}
 

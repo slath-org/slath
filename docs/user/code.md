@@ -109,6 +109,33 @@ folder, so starting it in a project's folder searches only that
 project. It shows up to 100 files; add a word to narrow it down. Results follow
 as you type; ↓ moves into them, and Enter opens the first.
 
+## Searching in files
+
+**In files**, beside the names on the same page, finds lines in the files
+of the folder and below, on the branch, tag, or commit that you're looking
+at. It looks for exactly what you type, so `stop(now)` needs no escaping.
+**Whole words** leaves out longer words, and **Regular expression** takes
+the [syntax of Rust's `regex`](https://docs.rs/regex/latest/regex/#syntax),
+which has no look-around and no back-references. Upper and lower case are
+the same until you type an upper-case letter; **Match case** always tells
+them apart.
+
+Each line links to its place in the searched commit, so the link stays
+right when the branch moves on. The page shows the first 100 lines that
+match, each with the one before and after it. Files that aren't text are left
+out, and so are very large ones, which the page counts. A regular expression
+isn't tried on lines over 16 KiB, such as those of minified scripts; the page
+counts them, too. If a search ends early, because the repository is huge, the
+page says how far it came: start it in a folder then.
+
+Nobody else learns what you searched for: Slath keeps neither the question
+nor the results, also not in its logs.
+
+Programs use [the API](../api/openapi.json) (`GET
+/api/v1/repos/{owner}/{repo}/search/code`) or, as agents, the tool
+[`search_code`](mcp.md#tools). They can also ask for the lines around each
+match and search only the files of a [project](projects.md).
+
 ## History and blame
 
 **History** on a folder lists the commits that changed something in it;
