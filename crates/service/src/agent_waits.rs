@@ -182,9 +182,7 @@ impl Services {
         number: i32,
     ) -> Result<Watched> {
         let (a, view) = self.work_order(subject, (ns, repo), number).await?;
-        if !a.can(subject, Action::RepoRead) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::RepoRead)?;
         Ok(Watched::WorkOrder(view.order.id))
     }
 

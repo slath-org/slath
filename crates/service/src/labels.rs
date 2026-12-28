@@ -385,9 +385,7 @@ impl Services {
         number: i32,
     ) -> Result<(RepoAccess, slath_db::issues::Issue)> {
         let (a, issue) = self.issue(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::IssueTriage) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::IssueTriage)?;
         Ok((a, issue))
     }
 

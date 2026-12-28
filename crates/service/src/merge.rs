@@ -323,9 +323,7 @@ impl Services {
         input: &MergeInput,
     ) -> Result<MergeRequest> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrMerge) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrMerge)?;
         if self.mr_linked(m.id).await? {
             return Err(ServiceError::conflict(crate::mr_groups::LINKED.into()));
         }
@@ -341,9 +339,7 @@ impl Services {
         (a, m): (&RepoAccess, &MergeRequest),
         input: &MergeInput,
     ) -> Result<Checked> {
-        if !a.can(subject, Action::MrMerge) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, a, Action::MrMerge)?;
         self.check_bot_merge(subject, a, &m.target_branch).await?;
         let user = match subject {
             Subject::User { id, .. } => *id,

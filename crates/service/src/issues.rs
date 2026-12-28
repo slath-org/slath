@@ -424,9 +424,7 @@ impl Services {
         body: &str,
     ) -> Result<Comment> {
         let (a, issue) = self.issue(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::CommentCreate) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::CommentCreate)?;
         self.require_confirmed(subject).await?;
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         self.check_comment(body)?;
@@ -554,9 +552,7 @@ impl Services {
         hidden: bool,
     ) -> Result<()> {
         let (a, _) = self.issue_comment(subject, ns, repo, id).await?;
-        if !a.can(subject, Action::CommentModerate) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::CommentModerate)?;
         slath_db::issues::set_comment_hidden(&self.pool, id, hidden).await?;
         self.audit(
             subject,

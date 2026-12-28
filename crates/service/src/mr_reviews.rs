@@ -586,9 +586,7 @@ impl Services {
         (change, defer_to): (Option<&str>, Option<&str>),
     ) -> Result<Review> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrReview) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrReview)?;
         self.require_confirmed(subject).await?;
         let Subject::User { id: me, .. } = subject else {
             return Err(ServiceError::Unauthenticated);

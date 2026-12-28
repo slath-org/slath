@@ -996,9 +996,7 @@ impl Services {
         if view.order.bot_id != bot {
             return Err(ServiceError::NotFound);
         }
-        if !a.can(subject, Action::WorkOrderClaim) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::WorkOrderClaim)?;
         // An order cut off from its bot or its delegator ends here, before
         // a token is made that would fail on its first use.
         if view.order.state != "open" || !self.order_goes_on(&view.order).await? {
@@ -1602,9 +1600,7 @@ impl Services {
         number: i32,
     ) -> Result<Vec<i32>> {
         let (a, view) = self.work_order(subject, (ns, repo), number).await?;
-        if !a.can(subject, Action::RepoRead) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::RepoRead)?;
         let prefix = format!("refs/heads/{}", branch_prefix(view.order.number));
         Ok(
             slath_db::work_orders::order_mr_numbers(&self.pool, a.repo.id, prefix.as_bytes())
@@ -1693,9 +1689,7 @@ impl Services {
         limit: i64,
     ) -> Result<Vec<(Event, Option<String>)>> {
         let (a, view) = self.work_order(subject, (ns, repo), number).await?;
-        if !a.can(subject, Action::RepoRead) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::RepoRead)?;
         let events = slath_db::work_orders::events(
             &self.pool,
             view.order.id,

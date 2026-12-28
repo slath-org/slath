@@ -41,9 +41,7 @@ impl Services {
         let (a, view) = self.work_order(subject, repo, number).await?;
         // The order's bot may read the order with its claim token alone;
         // that reads no repository content.
-        if !a.can(subject, Action::RepoRead) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::RepoRead)?;
         let order = view.order;
         let base = match order.mr_id {
             Some(id) => {

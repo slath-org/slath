@@ -796,9 +796,7 @@ impl Services {
         a: &RepoAccess,
         settings: &slath_db::context_records::Settings<'_>,
     ) -> Result<()> {
-        if !a.can(subject, Action::RepoSettings) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, a, Action::RepoSettings)?;
         if let Some(d) = settings.detail
             && Detail::parse(d).is_none()
         {

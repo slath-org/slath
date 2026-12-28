@@ -1103,9 +1103,7 @@ impl Services {
         body: &str,
     ) -> Result<slath_db::issues::Comment> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrComment) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrComment)?;
         self.require_confirmed(subject).await?;
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         if body.trim().is_empty() {

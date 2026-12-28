@@ -144,9 +144,7 @@ impl Services {
     ) -> Result<Vec<i32>> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
         let by = person(subject)?;
-        if !a.can(subject, Action::CiRunTrusted) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::CiRunTrusted)?;
         if !self.config.ci.enabled {
             let why = "CI is switched off on this instance.";
             return Err(ServiceError::conflict(why.to_owned()));

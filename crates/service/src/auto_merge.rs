@@ -111,9 +111,7 @@ impl Services {
         expected_head: &str,
     ) -> Result<MergeRequest> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrAutoMerge) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrAutoMerge)?;
         self.check_bot_merge(subject, &a, &m.target_branch).await?;
         let user = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         if self.mr_linked(m.id).await? {

@@ -193,9 +193,7 @@ impl Services {
         number: i32,
     ) -> Result<()> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrApprove) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrApprove)?;
         let me = person(subject)?;
         if m.state != "open" {
             return Err(conflicts::not_open_as(

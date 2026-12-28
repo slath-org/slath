@@ -259,11 +259,10 @@ impl Services {
     ) -> Result<RepoAccess> {
         match self.resolve_repo(subject, namespace, name).await? {
             Resolved::Moved { namespace, name } => Err(ServiceError::Moved { namespace, name }),
-            Resolved::Repo(access) => match authz::check(subject, action, &access.ctx) {
-                Decision::Allow => Ok(*access),
-                Decision::Deny { visible: false } => Err(ServiceError::NotFound),
-                Decision::Deny { visible: true } => Err(ServiceError::Forbidden),
-            },
+            Resolved::Repo(access) => {
+                self.authorize(subject, &access, action)?;
+                Ok(*access)
+            }
         }
     }
 
@@ -278,11 +277,8 @@ impl Services {
             .await?
             .ok_or(ServiceError::NotFound)?;
         let access = self.access_for(subject, repo).await?;
-        match authz::check(subject, action, &access.ctx) {
-            Decision::Allow => Ok(access),
-            Decision::Deny { visible: false } => Err(ServiceError::NotFound),
-            Decision::Deny { visible: true } => Err(ServiceError::Forbidden),
-        }
+        self.authorize(subject, &access, action)?;
+        Ok(access)
     }
 
     /// Namespaces the subject can create repositories in: their own, the

@@ -204,9 +204,7 @@ impl Services {
         number: i32,
     ) -> Result<Vec<PlanView>> {
         let (a, view) = self.work_order(subject, (ns, repo), number).await?;
-        if !a.can(subject, Action::RepoRead) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::RepoRead)?;
         let mut out = Vec::new();
         for p in slath_db::work_orders::plans(&self.pool, view.order.id).await? {
             out.push(self.plan_view(p).await?);
@@ -264,9 +262,7 @@ impl Services {
         let a = self
             .task_clear(subject, a, TaskItem::Order(view.order.id))
             .await?;
-        if !a.can(subject, Action::WorkOrderPlan) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::WorkOrderPlan)?;
         Ok((a, view.order))
     }
 
@@ -438,9 +434,7 @@ impl Services {
             Subject::User { .. } => return Err(ServiceError::Forbidden),
             _ => return Err(ServiceError::Unauthenticated),
         };
-        if !a.can(subject, Action::WorkOrderPlan) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::WorkOrderPlan)?;
         let order = view.order;
         let plans = slath_db::work_orders::plans(&self.pool, order.id).await?;
         let Some(target) = plans.iter().find(|p| p.version == version) else {

@@ -227,9 +227,7 @@ impl Services {
         t: &NewThread,
     ) -> Result<ThreadView> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrComment) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrComment)?;
         self.require_confirmed(subject).await?;
         let author = me(subject)?;
         if t.body.trim().is_empty() {
@@ -539,9 +537,7 @@ impl Services {
         (pending, resolve): (bool, bool),
     ) -> Result<ThreadComment> {
         let (a, m) = self.mr(subject, ns, repo, number).await?;
-        if !a.can(subject, Action::MrComment) {
-            return Err(ServiceError::Forbidden);
-        }
+        self.authorize(subject, &a, Action::MrComment)?;
         self.require_confirmed(subject).await?;
         let author = me(subject)?;
         let t = self.visible_thread(subject, &a, &m, thread).await?;
