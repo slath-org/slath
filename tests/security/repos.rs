@@ -251,6 +251,62 @@ fn conf_git_03_deleted_repository_is_invisible_immediately() {
     assert!(trash.join("HEAD").is_file(), "moved to the trash");
 }
 
+/// The name of a deleted repository is free at once. What gets it has nothing
+/// of the old one, which comes back as long as nobody else has the name.
+#[test]
+fn the_name_of_a_deleted_repository_is_free() {
+    let (s, mut a) = setup();
+    s.create_user("ada", PW, true);
+    let mut ada = s.login("ada", PW);
+    let delete = |a: &mut Client| {
+        let page = "/alice/again/settings/danger";
+        let r = submit(a, page, page, &[("confirm", "alice/again")]);
+        assert_eq!(r.status, 303);
+        assert_eq!(a.get("/alice/again").status, 404);
+    };
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        create_repo(&mut a, "alice", "again", "private");
+        assert_eq!(a.get("/alice/again/issues/1").status, 404);
+        let issue = [("title", "From the one before")];
+        let r = submit(
+            &mut a,
+            "/alice/again/issues/new",
+            "/alice/again/issues",
+            &issue,
+        );
+        assert_eq!(r.status, 303, "{}", r.body);
+        ids.push(s.db.query_one(
+            "SELECT id::text FROM repositories WHERE name = 'again' AND state = 'active'",
+        ));
+        if ids.len() < 3 {
+            delete(&mut a);
+        }
+    }
+    let has_name = || {
+        s.db.query_one("SELECT string_agg(id::text, ' ') FROM repositories WHERE name = 'again' AND state = 'active'")
+    };
+    let mut restore = |id: &str| {
+        let path = format!("/-/admin/repos/{id}/restore");
+        submit(&mut ada, "/-/admin/repos", &path, &[])
+    };
+    let r = restore(&ids[0]);
+    assert_eq!(r.status, 409);
+    assert!(
+        r.body.contains("Another repository has this name now."),
+        "{}",
+        r.body
+    );
+    assert_eq!(has_name(), ids[2]);
+
+    // Its data is still where it was, and it comes back once the name is free.
+    delete(&mut a);
+    assert_eq!(restore(&ids[0]).status, 303);
+    assert_eq!(has_name(), ids[0]);
+    assert_eq!(a.get("/alice/again/issues/1").status, 200);
+    assert_eq!(restore(&ids[1]).status, 409);
+}
+
 #[test]
 fn conf_rbac_01_collaborators_gain_and_lose_access() {
     let (s, mut a) = setup();

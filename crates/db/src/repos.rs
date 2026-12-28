@@ -185,7 +185,8 @@ pub async fn get(exec: impl PgExecutor<'_>, id: RepoId) -> Result<Option<Repo>, 
     Ok(r.map(|r| to_repo!(r)))
 }
 
-/// By namespace and repository name (case-insensitive), in any state.
+/// By namespace and repository name (case-insensitive), in any state but
+/// deleted: the name is free then.
 pub async fn find(
     exec: impl PgExecutor<'_>,
     namespace: &str,
@@ -197,7 +198,7 @@ pub async fn find(
                   r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days,
                   (SELECT o.stalled_after_days FROM organizations o WHERE o.namespace_id = r.namespace_id) AS org_stalled_after_days,
                   r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days
-           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE n.name = $1::citext AND r.name = $2::citext"#,
+           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id WHERE n.name = $1::citext AND r.name = $2::citext AND r.state <> 'deleting'"#,
         namespace,
         name
     )
@@ -490,6 +491,8 @@ pub async fn lock_in_state(
     Ok(held.fetch_optional(tx).await?.is_some())
 }
 
+/// Fails with a conflict on `name` if a deleted one is to come back while
+/// another has its name.
 pub async fn set_state(
     exec: impl PgExecutor<'_>,
     id: RepoId,
@@ -505,7 +508,8 @@ pub async fn set_state(
         state_str(state)
     )
     .execute(exec)
-    .await?;
+    .await
+    .map_err(|e| DbError::from_unique(e, "name"))?;
     Ok(())
 }
 
@@ -552,14 +556,15 @@ pub async fn rename(
     Ok(())
 }
 
-/// True if a repository (in any state) or redirect has this name.
+/// True if a repository that isn't deleted has this name.
 pub async fn name_in_use(
     exec: impl PgExecutor<'_>,
     namespace: NamespaceId,
     name: &str,
 ) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM repositories WHERE namespace_id = $1 AND name = $2::citext) AS "e!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM repositories
+             WHERE namespace_id = $1 AND name = $2::citext AND state <> 'deleting') AS "e!""#,
         namespace.as_uuid(),
         name
     )

@@ -194,6 +194,15 @@ role, so only collaborators, teams, and organization members can push or
 change settings. Raw files and attachments of internal repositories are
 never cached by shared caches.
 
+## Deleted repositories
+
+Repository administrators delete a repository under **Settings → Danger
+zone**. Nobody can open it from then on, and its name is free for another
+one. Slath keeps it for `maintenance.deleted_repo_days` (7 by default);
+until then, a site administrator can restore it under **Administration →
+Repositories**. If another repository has its name by then, rename that one
+first.
+
 ## Forks
 
 Anyone who can read a repository can fork it into their own namespace or

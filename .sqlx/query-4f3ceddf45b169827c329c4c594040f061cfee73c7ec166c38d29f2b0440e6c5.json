@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM repositories WHERE namespace_id = $1 AND name = $2::citext) AS \"e!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM repositories\n             WHERE namespace_id = $1 AND name = $2::citext AND state <> 'deleting') AS \"e!\"",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       null
     ]
   },
-  "hash": "707429b71ae659bf62b1a20e1c175ddd167ed3292bef4b4bacf23c71f218b3a5"
+  "hash": "4f3ceddf45b169827c329c4c594040f061cfee73c7ec166c38d29f2b0440e6c5"
 }

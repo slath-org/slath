@@ -725,20 +725,19 @@ impl Services {
         if repo.state != RepoState::Deleting {
             return Err(ServiceError::NotFound);
         }
-        if slath_db::repos::find(&self.pool, &repo.namespace, &repo.name)
-            .await?
-            .is_some_and(|r| r.id != id && r.state != RepoState::Deleting)
-        {
-            return Err(ServiceError::conflict(
-                "Another repository now uses this name.".to_owned(),
-            ));
-        }
         // Held, so that its data isn't removed meanwhile.
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if !slath_db::repos::lock_in_state(&mut tx, id, RepoState::Deleting).await? {
             return Err(ServiceError::NotFound);
         }
-        slath_db::repos::set_state(&mut *tx, id, RepoState::Active).await?;
+        slath_db::repos::set_state(&mut *tx, id, RepoState::Active)
+            .await
+            .map_err(|e| match e {
+                slath_db::DbError::Conflict(_) => ServiceError::conflict(
+                    "Another repository has this name now. Rename that one first.".to_owned(),
+                ),
+                other => other.into(),
+            })?;
         let live = self.repo_path(id);
         let trash = self.trash_path(id);
         if !live.exists() && trash.exists() {
