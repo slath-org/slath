@@ -14,7 +14,7 @@ use slath_service::releases::release_path;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use slath_service::{FieldError, ServiceError};
 
-use super::settings::error_for;
+use super::settings::{error_for, number_from};
 use super::{PageCtx, Time, render};
 use crate::AppState;
 use crate::auth::{MaybeSession, RequireSession, Sudo};
@@ -587,7 +587,10 @@ struct GeneralSettings<'a> {
     /// Only administrators may allow findings.
     admins_allow: bool,
     /// Days without activity that make a merge request stalled.
-    stalled_after_days: i16,
+    /// Its own value; empty for none.
+    stalled_after_days: String,
+    /// What counts without one, in words.
+    stalled_otherwise: String,
     /// The reminder ages as their field's text (`2, 7`).
     review_reminder_days: String,
     /// The prefix of change sources; empty for none.
@@ -691,12 +694,20 @@ fn general_page<'a>(
     message: Option<&'a str>,
     errors: Vec<FieldError>,
 ) -> GeneralSettings<'a> {
+    let own_days = a.repo.stalled_after_days;
     GeneralSettings {
         push_protection: more.push_protection.as_str(),
         push_protection_minimum: more.push_protection_minimum.as_str(),
         admins_allow: more.admins_allow,
         private_reports: a.repo.private_reports,
-        stalled_after_days: a.repo.stalled_after_days,
+        stalled_after_days: own_days.map_or_else(String::new, |days| days.to_string()),
+        stalled_otherwise: match a.repo.org_stalled_after_days {
+            Some(days) => format!("Leave it empty to use the organization's default ({days})."),
+            None => {
+                let days = slath_db::repos::STALLED_AFTER_DAYS;
+                format!("Leave it empty for the default ({days}).")
+            }
+        },
         review_reminder_days: a
             .repo
             .review_reminder_days
@@ -859,8 +870,7 @@ async fn save_merge_request_settings(
     Form(f): Form<MergeRequestSettingsForm>,
 ) -> Result<Response, AppError> {
     let a = settings_access(&state, &s.subject, &ns, &repo).await?;
-    // Out of range or not a number: the service says what fits.
-    let days = f.stalled_after_days.trim().parse::<i64>().unwrap_or(0);
+    let days = number_from(&f.stalled_after_days);
     let svc = &state.services;
     let saved = match svc.set_mr_stalled_after_days(&s.subject, &a, days).await {
         Ok(()) => match &f.change_source_prefix {
@@ -875,11 +885,7 @@ async fn save_merge_request_settings(
     };
     let saved = match (saved, &f.outside_merge_requests) {
         (Ok(()), Some(takes)) => {
-            // Not a number: the service says what fits.
-            let most = match f.outside_open_max.trim() {
-                "" => None,
-                most => Some(most.parse().unwrap_or(0)),
-            };
+            let most = number_from(&f.outside_open_max);
             svc.set_outside_rules(&s.subject, &a, takes, most).await
         }
         (r, _) => r,

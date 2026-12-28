@@ -36,5 +36,16 @@
     {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> policies</span></button>{% endcall %}
   </form>
 </section>
+<section class="section" aria-labelledby="mr-settings-heading">
+  <h2 id="mr-settings-heading">Merge requests</h2>
+  <form method="post" action="/{{ org }}/-/settings/merge-requests" class="form-layout" novalidate>
+    <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+    {%- let stalled_error = self.error("stalled_after_days").unwrap_or_default() %}
+    {%- call f::field("stalled_after_days", "Stalled after (days)", "For repositories without a number of their own: an open merge request shows under Stalled after this many days without activity, from 1 to 365. Leave it empty for the default (14).", stalled_error, true) %}
+    <input id="stalled_after_days" name="stalled_after_days" type="number" inputmode="numeric" min="1" max="365" value="{{ stalled_after_days }}"{% call f::described("stalled_after_days", "x", stalled_error) %}{% endcall %}>
+    {%- endcall %}
+    {%- call f::buttons() %}<button type="submit" class="button">Save<span class="visually-hidden"> merge request settings</span></button>{% endcall %}
+  </form>
+</section>
 </div>
 {% endblock %}

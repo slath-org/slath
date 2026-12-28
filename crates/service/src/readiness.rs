@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use slath_core::authz::{Action, Subject};
-use slath_core::ids::{MergeRequestId, RepoId};
+use slath_core::ids::{MergeRequestId, OrgId, RepoId};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_readiness as db;
 pub use slath_db::mr_readiness::Readiness;
@@ -250,6 +250,15 @@ pub fn group_order(items: &mut [(MergeRequest, Option<Readiness>)]) {
     });
 }
 
+fn stalled_days(days: i64) -> Result<i16> {
+    let fits = |d: &i16| (1..=STALLED_AFTER_MAX).contains(d);
+    let days = i16::try_from(days).ok().filter(fits);
+    days.ok_or_else(|| {
+        let why = format!("Enter a number of days from 1 to {STALLED_AFTER_MAX}.");
+        ServiceError::invalid("stalled_after_days", "range", why)
+    })
+}
+
 impl Services {
     /// A page of the merge request list as the web UI shows it, in a
     /// view (personal ones need a signed-in subject). Open lists
@@ -269,7 +278,7 @@ impl Services {
     ) -> Result<ListPage> {
         use slath_db::merge_requests as mrs;
         let (a, f) = self.mr_list_filter(subject, ns, repo, filter).await?;
-        let mut o = view.options(subject, a.repo.stalled_after_days)?;
+        let mut o = view.options(subject, a.repo.stalled_after().0)?;
         o.triage &= a.can(subject, Action::MrTriage);
         o.with_context = self.sees_all_context(subject, &a);
         o.touches = self.project_filter(&a, filter.project.as_deref()).await?;
@@ -294,29 +303,42 @@ impl Services {
         })
     }
 
-    /// Sets the repository's stalled time (administrators).
+    /// Sets the repository's stalled time (administrators); `None` leaves it
+    /// to the organization, or to the default.
     pub async fn set_mr_stalled_after_days(
         &self,
         subject: &Subject,
         a: &RepoAccess,
-        days: i64,
+        days: Option<i64>,
     ) -> Result<()> {
         self.authorize(subject, a, Action::RepoSettings)?;
-        let days = i16::try_from(days)
-            .ok()
-            .filter(|d| (1..=STALLED_AFTER_MAX).contains(d))
-            .ok_or_else(|| {
-                ServiceError::invalid(
-                    "stalled_after_days",
-                    "range",
-                    format!("Enter a number of days from 1 to {STALLED_AFTER_MAX}."),
-                )
-            })?;
+        let days = days.map(stalled_days).transpose()?;
         slath_db::repos::set_stalled_after_days(&self.pool, a.repo.id, days).await?;
         self.audit(
             subject,
             "repo.stalled_after",
             crate::audit::Target::repo(*a.repo.id.as_uuid()),
+            serde_json::json!({ "days": days }),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// Sets the stalled time of the organization's repositories that have
+    /// none of their own (owners); `None` leaves them the default.
+    pub async fn set_org_stalled_after_days(
+        &self,
+        subject: &Subject,
+        org: OrgId,
+        days: Option<i64>,
+    ) -> Result<()> {
+        self.require_org_owner(subject, org).await?;
+        let days = days.map(stalled_days).transpose()?;
+        slath_db::orgs::set_stalled_after_days(&self.pool, org, days).await?;
+        self.audit(
+            subject,
+            "org.stalled_after",
+            crate::audit::Target::org(*org.as_uuid()),
             serde_json::json!({ "days": days }),
         )
         .await;

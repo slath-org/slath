@@ -60,6 +60,9 @@ pub struct Repo {
     /// Days without activity after which an open merge request is
     /// stalled (the merge request list's Stalled view).
     pub stalled_after_days: i16,
+    /// Whose value that is: the `repository`'s own, its `organization`'s, or
+    /// the `default`.
+    pub stalled_after_from: String,
     /// Ages in days at which a waiting reviewer and the author get one
     /// reminder each; empty when off.
     pub review_reminder_days: Vec<i16>,
@@ -111,7 +114,8 @@ pub(crate) fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         default_branch: r.default_branch.clone(),
         archived: r.state == RepoState::Archived,
         private_reports: r.private_reports,
-        stalled_after_days: r.stalled_after_days,
+        stalled_after_days: r.stalled_after().0,
+        stalled_after_from: r.stalled_after().1.as_str().to_owned(),
         review_reminder_days: r.review_reminder_days.clone(),
         change_source_prefix: r.change_source_prefix.clone(),
         context_detail: r.context_detail.clone(),
@@ -241,8 +245,11 @@ pub struct UpdateRepo {
     pub archived: Option<bool>,
     /// Whether people can report security problems privately.
     pub private_reports: Option<bool>,
-    /// From 1 to 365.
-    pub stalled_after_days: Option<i64>,
+    /// From 1 to 365; `null` is no value of its own, so its organization's
+    /// counts, or 14.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>, nullable)]
+    pub stalled_after_days: Option<Option<i64>>,
     /// Up to 3 ages in days (1 to 60, ascending) at which a waiting
     /// reviewer and the author get one reminder each; `[]` turns them off.
     pub review_reminder_days: Option<Vec<i16>>,
@@ -283,7 +290,7 @@ pub struct UpdateRepo {
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from one left out (`None`).
-fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+pub(super) fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: serde::Deserialize<'de>,
     D: serde::Deserializer<'de>,

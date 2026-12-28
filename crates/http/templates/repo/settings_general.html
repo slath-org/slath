@@ -63,7 +63,8 @@
 <form method="post" action="{{ base }}/merge-requests" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- let stalled_error = self.error("stalled_after_days").unwrap_or_default() %}
-  {%- call f::field("stalled_after_days", "Stalled after (days)", "An open merge request without a push, comment, review, or edit for this many days shows under Stalled in the list. From 1 to 365.", stalled_error) %}
+  {%- let stalled_hint = "An open merge request without a push, comment, review, or edit for this many days, from 1 to 365, shows under Stalled in the list. {}"|format(stalled_otherwise) %}
+  {%- call f::field("stalled_after_days", "Stalled after (days)", stalled_hint, stalled_error, true) %}
   <input id="stalled_after_days" name="stalled_after_days" type="number" inputmode="numeric" min="1" max="365" value="{{ stalled_after_days }}"{% call f::described("stalled_after_days", "x", stalled_error) %}{% endcall %}>
   {%- endcall %}
   {%- let reminder_error = self.error("review_reminder_days").unwrap_or_default() %}

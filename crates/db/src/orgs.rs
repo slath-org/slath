@@ -43,6 +43,9 @@ pub struct Org {
     pub default_member_role: String,
     /// Members need a second factor to use the organization's repositories.
     pub require_mfa: bool,
+    /// Days without activity that make a merge request stalled, for its
+    /// repositories without a value of their own.
+    pub stalled_after_days: Option<i16>,
     pub created_at: OffsetDateTime,
 }
 
@@ -134,7 +137,7 @@ pub async fn create(
 
 pub async fn get(exec: impl PgExecutor<'_>, id: OrgId) -> Result<Option<Org>, DbError> {
     let r = sqlx::query!(
-        r#"SELECT o.id, o.namespace_id, n.name::text AS "name!", o.display_name, o.description, o.default_member_role, o.require_mfa, o.created_at
+        r#"SELECT o.id, o.namespace_id, n.name::text AS "name!", o.display_name, o.description, o.default_member_role, o.require_mfa, o.stalled_after_days, o.created_at
            FROM organizations o JOIN namespaces n ON n.id = o.namespace_id WHERE o.id = $1"#,
         id.as_uuid()
     )
@@ -148,6 +151,7 @@ pub async fn get(exec: impl PgExecutor<'_>, id: OrgId) -> Result<Option<Org>, Db
         description: r.description,
         default_member_role: r.default_member_role,
         require_mfa: r.require_mfa,
+        stalled_after_days: r.stalled_after_days,
         created_at: r.created_at,
     }))
 }
@@ -298,6 +302,22 @@ pub async fn for_user(
         .collect())
 }
 
+/// Sets the stalled time of repositories without one of their own.
+pub async fn set_stalled_after_days(
+    exec: impl PgExecutor<'_>,
+    id: OrgId,
+    days: Option<i16>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE organizations SET stalled_after_days = $2, updated_at = now() WHERE id = $1",
+        id.as_uuid(),
+        days
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// All organizations, by name.
 pub async fn list_all(
     exec: impl PgExecutor<'_>,
@@ -305,7 +325,7 @@ pub async fn list_all(
     limit: i64,
 ) -> Result<Vec<Org>, DbError> {
     let rows = sqlx::query!(
-        r#"SELECT o.id, o.namespace_id, n.name::text AS "name!", o.display_name, o.description, o.default_member_role, o.require_mfa, o.created_at
+        r#"SELECT o.id, o.namespace_id, n.name::text AS "name!", o.display_name, o.description, o.default_member_role, o.require_mfa, o.stalled_after_days, o.created_at
            FROM organizations o JOIN namespaces n ON n.id = o.namespace_id ORDER BY lower(n.name::text) OFFSET $1 LIMIT $2"#,
         offset,
         limit
@@ -322,6 +342,7 @@ pub async fn list_all(
             description: r.description,
             default_member_role: r.default_member_role,
             require_mfa: r.require_mfa,
+            stalled_after_days: r.stalled_after_days,
             created_at: r.created_at,
         })
         .collect())

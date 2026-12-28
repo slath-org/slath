@@ -356,6 +356,8 @@ struct ListPage {
     views: Vec<View>,
     /// The repository's stalled time in days.
     stalled_days: i16,
+    /// The organization whose value that is.
+    stalled_by: Option<String>,
     /// The filter and order without the view.
     base_query: String,
     /// The branches with a merge queue, and how many wait in each.
@@ -382,15 +384,14 @@ impl ListPage {
     /// A view's name in the menu; Stalled with the repository's time.
     fn view_label(&self, v: &View) -> String {
         match v {
-            View::Stalled => format!(
-                "Stalled ({} {})",
-                self.stalled_days,
-                if self.stalled_days == 1 {
-                    "day"
-                } else {
-                    "days"
+            View::Stalled => {
+                let days = self.stalled_days;
+                let unit = if days == 1 { "day" } else { "days" };
+                match &self.stalled_by {
+                    Some(org) => format!("Stalled ({days} {unit}, set by {org})"),
+                    None => format!("Stalled ({days} {unit})"),
                 }
-            ),
+            }
             v => v.label().to_owned(),
         }
     }
@@ -530,7 +531,9 @@ async fn list_page(
     let filters = format!("{}{in_view}", q.filters());
     let signed_in = matches!(subject, Subject::User { .. });
     let saved = state.services.mr_saved_views(subject, &a).await?;
-    let stalled_days = a.repo.stalled_after_days;
+    let (stalled_days, from) = a.repo.stalled_after();
+    let is_orgs = from == slath_db::repos::StalledFrom::Organization;
+    let stalled_by = is_orgs.then(|| a.repo.namespace.clone());
     let current_query = format!("state={st}{query}");
     let current_saved = saved.iter().find(|v| v.query == current_query).cloned();
     let status = if saving.error.is_some() {
@@ -555,6 +558,7 @@ async fn list_page(
         base_query,
         queued: state.services.merge_queues(&a).await?,
         stalled_days,
+        stalled_by,
         view,
         views: View::ALL
             .into_iter()

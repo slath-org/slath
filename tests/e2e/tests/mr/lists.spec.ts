@@ -102,20 +102,20 @@ test("conf_review_16_the_repository_sets_when_merge_requests_are_stalled", async
   await signIn(page, USERS.alice);
   await page.goto("/alice/demo/settings/general");
   const days = page.getByLabel("Stalled after (days)");
-  await expect(days).toHaveValue(/^\d+$/);
-  const before = await days.inputValue();
+  // Empty: the default holds, and the hint names it.
+  await expect(days).toHaveValue("");
+  await expect(days).toHaveAccessibleDescription(/Leave it empty for the default \(14\)\./);
   await days.fill("0");
   await tapOrClick(page, page.getByRole("button", { name: "Save merge request settings" }));
   await expect(page.getByLabel("Stalled after (days)")).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#stalled_after_days-error")).toHaveText("Enter a number of days from 1 to 365.");
   await expectAccessible(page);
-  await page.getByLabel("Stalled after (days)").fill(before);
+  await page.getByLabel("Stalled after (days)").fill("");
   await tapOrClick(page, page.getByRole("button", { name: "Save merge request settings" }));
   await expect(page.getByText("Merge request settings saved.")).toBeVisible();
   await page.goto("/alice/demo/merge-requests");
   await tapOrClick(page, page.locator("summary", { hasText: "View:" }));
-  const label = before === "1" ? "Stalled (1 day)" : `Stalled (${before} days)`;
-  await expect(page.getByRole("list", { name: "View" }).getByRole("link", { name: label })).toBeVisible();
+  await expect(page.getByRole("list", { name: "View" }).getByRole("link", { name: "Stalled (14 days)" })).toBeVisible();
 });
 
 test("conf_jj_13_the_repository_names_its_change_sources", async ({ page }) => {

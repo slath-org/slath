@@ -315,6 +315,9 @@ any grant takes effect on the next request.
   authentication**. With the requirement, members and collaborators
   without a second factor lose access to the organization's repositories
   until they set one up (public repositories stay readable).
+- **Merge requests** (organization **Settings**): after how many days without
+  activity a merge request counts as stalled, in the repositories that don't
+  set it themselves.
 
 ## Bots
 

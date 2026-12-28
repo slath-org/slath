@@ -25,6 +25,10 @@ pub struct Org {
     pub name: String,
     pub display_name: Option<String>,
     pub description: Option<String>,
+    /// Days without activity after which an open merge request is stalled,
+    /// in repositories without a value of their own; `null` leaves them the
+    /// default, 14.
+    pub stalled_after_days: Option<i16>,
     pub created_at: String,
 }
 
@@ -60,6 +64,7 @@ async fn org_json(state: &AppState, subject: &Subject, id: OrgId) -> Result<Org,
         name: v.org.name,
         display_name: v.org.display_name,
         description: v.org.description,
+        stalled_after_days: v.org.stalled_after_days,
         created_at: crate::ui::Time::from(v.org.created_at).iso,
     })
 }
@@ -125,9 +130,14 @@ pub async fn get_org(
 pub struct UpdateOrg {
     pub display_name: Option<String>,
     pub description: Option<String>,
+    /// From 1 to 365; `null` is none.
+    #[serde(default, deserialize_with = "super::repos::present")]
+    #[schema(value_type = Option<i64>, nullable)]
+    pub stalled_after_days: Option<Option<i64>>,
 }
 
-/// Changes an organization's profile (owners, `user:write`).
+/// Changes an organization's profile and the stalled time of its
+/// repositories (owners, `user:write`).
 #[utoipa::path(patch, path = "/api/v1/orgs/{org}", tag = "orgs", security(("token" = ["user:write"])), params(("org" = String, Path)), request_body = UpdateOrg,
     responses((status = 200, body = Org), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn update_org(
@@ -144,6 +154,12 @@ pub async fn update_org(
         .services
         .update_org(&subject, id, &display, &desc)
         .await?;
+    if let Some(days) = u.stalled_after_days {
+        state
+            .services
+            .set_org_stalled_after_days(&subject, id, days)
+            .await?;
+    }
     Ok(Json(org_json(&state, &subject, id).await?))
 }
 

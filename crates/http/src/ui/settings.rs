@@ -54,6 +54,13 @@ pub(crate) fn field_errors(e: ServiceError) -> Result<Vec<FieldError>, AppError>
     }
 }
 
+/// A number from a field that may be empty. What isn't one becomes 0: the
+/// service says what fits.
+pub(super) fn number_from(text: &str) -> Option<i64> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.parse().unwrap_or(0))
+}
+
 /// The first error message for `field`, for templates.
 pub fn error_for<'a>(errors: &'a [FieldError], field: &str) -> Option<&'a str> {
     errors

@@ -1348,7 +1348,7 @@
         "tags": [
           "orgs"
         ],
-        "summary": "Changes an organization's profile (owners, `user:write`).",
+        "summary": "Changes an organization's profile and the stalled time of its\nrepositories (owners, `user:write`).",
         "operationId": "update_org",
         "parameters": [
           {
@@ -29293,6 +29293,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "stalled_after_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days without activity after which an open merge request is stalled,\nin repositories without a value of their own; `null` leaves them the\ndefault, 14."
           }
         }
       },
@@ -31109,6 +31117,7 @@
           "archived",
           "private_reports",
           "stalled_after_days",
+          "stalled_after_from",
           "review_reminder_days",
           "change_source_prefix",
           "context_detail",
@@ -31224,6 +31233,10 @@
             "type": "integer",
             "format": "int32",
             "description": "Days without activity after which an open merge request is\nstalled (the merge request list's Stalled view)."
+          },
+          "stalled_after_from": {
+            "type": "string",
+            "description": "Whose value that is: the `repository`'s own, its `organization`'s, or\nthe `default`."
           },
           "untrusted_content": {
             "type": "boolean",
@@ -33275,6 +33288,14 @@
               "string",
               "null"
             ]
+          },
+          "stalled_after_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "From 1 to 365; `null` is none."
           }
         }
       },
@@ -33395,7 +33416,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "From 1 to 365."
+            "description": "From 1 to 365; `null` is no value of its own, so its organization's\ncounts, or 14."
           },
           "visibility": {
             "type": [

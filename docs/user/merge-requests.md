@@ -657,9 +657,10 @@ filters:
   to notifications lists them for all repositories).
 - **Mine**: merge requests you opened.
 - **Stalled**: open merge requests without activity (a push, comment,
-  review, or edit) for the repository's stalled time, 14 days unless its
-  administrators set another under **Settings → General → Merge
-  requests**. The menu shows the number of days.
+  review, or edit) for the repository's stalled time. Administrators set it
+  under **Settings → General → Merge requests**. If they leave it empty, the
+  one in the settings of the organization counts, or 14 days. The menu shows
+  the number of days, and whether the organization has set it.
 - **Ready to merge**: open merge requests whose card says they can be
   merged.
 - **AI observed** and **AI claimed**: merge requests with

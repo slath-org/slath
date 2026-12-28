@@ -12,7 +12,7 @@ use slath_db::content_reports::Kind;
 use slath_db::orgs::{NamespaceKind, OrgRole};
 use slath_service::{FieldError, ServiceError};
 
-use super::settings::error_for;
+use super::settings::{error_for, number_from};
 use super::{PageCtx, Time, render};
 use crate::AppState;
 use crate::auth::{MaybeSession, RequireSession};
@@ -428,6 +428,7 @@ struct OrgSettingsPage {
     description: String,
     default_member_role: String,
     require_mfa: bool,
+    stalled_after_days: String,
     errors: Vec<FieldError>,
 }
 
@@ -444,16 +445,17 @@ async fn org_settings(
     Path(org): Path<String>,
 ) -> Result<Response, AppError> {
     let (name, id) = org_of(&state, &org).await?;
-    org_settings_page(&state, ctx, &s.subject, name, id, Vec::new()).await
+    org_settings_page(&state, ctx, &s.subject, (name, id), Vec::new(), |_| {}).await
 }
 
+/// The page, with what somebody has entered put into it by `enter`.
 async fn org_settings_page(
     state: &AppState,
     ctx: PageCtx,
     subject: &slath_core::authz::Subject,
-    name: String,
-    id: slath_core::ids::OrgId,
+    (name, id): (String, slath_core::ids::OrgId),
     errors: Vec<FieldError>,
+    enter: impl FnOnce(&mut OrgSettingsPage),
 ) -> Result<Response, AppError> {
     let view = state.services.org_view(subject, id).await?;
     if !view.can_manage {
@@ -465,7 +467,8 @@ async fn org_settings_page(
     } else {
         StatusCode::UNPROCESSABLE_ENTITY
     };
-    let mut res = render(&OrgSettingsPage {
+    let days = view.org.stalled_after_days;
+    let mut page = OrgSettingsPage {
         ctx,
         org: name,
         has_avatar: avatar_url.ends_with(".png"),
@@ -474,8 +477,11 @@ async fn org_settings_page(
         description: view.org.description.unwrap_or_default(),
         default_member_role: view.org.default_member_role,
         require_mfa: view.org.require_mfa,
+        stalled_after_days: days.map_or_else(String::new, |days| days.to_string()),
         errors,
-    });
+    };
+    enter(&mut page);
+    let mut res = render(&page);
     *res.status_mut() = status;
     Ok(res)
 }
@@ -493,7 +499,7 @@ async fn org_avatar_save(
     let upload = if f.remove { None } else { f.image };
     if !f.remove && upload.is_none() {
         let errors = vec![FieldError::new("avatar", "required", "Choose an image.")];
-        return org_settings_page(&state, ctx, &s.subject, name, id, errors).await;
+        return org_settings_page(&state, ctx, &s.subject, (name, id), errors, |_| {}).await;
     }
     match state
         .services
@@ -507,7 +513,7 @@ async fn org_avatar_save(
         Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(ServiceError::Invalid(errors)) => {
-            org_settings_page(&state, ctx, &s.subject, name, id, errors).await
+            org_settings_page(&state, ctx, &s.subject, (name, id), errors, |_| {}).await
         }
         Err(e) => Err(e.into()),
     }
@@ -537,20 +543,44 @@ async fn org_settings_save(
         Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
         Err(ServiceError::Forbidden) => Err(AppError::not_found()),
         Err(ServiceError::Invalid(errors)) => {
-            let org = state.services.org_view(&s.subject, id).await?.org;
-            let mut res = render(&OrgSettingsPage {
-                ctx,
-                has_avatar: false,
-                avatar_url: state.services.avatar_url(&name).await,
-                org: name,
-                display_name: f.display_name,
-                description: f.description,
-                default_member_role: org.default_member_role,
-                require_mfa: org.require_mfa,
-                errors,
-            });
-            *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
-            Ok(res)
+            let entered = |page: &mut OrgSettingsPage| {
+                page.display_name = f.display_name;
+                page.description = f.description;
+            };
+            org_settings_page(&state, ctx, &s.subject, (name, id), errors, entered).await
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct OrgMergeRequestsForm {
+    #[serde(default)]
+    stalled_after_days: String,
+}
+
+/// `POST /{org}/-/settings/merge-requests`: what holds in the repositories
+/// that don't say it themselves.
+async fn org_merge_requests_save(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    RequireSession(s): RequireSession,
+    Path(org): Path<String>,
+    Form(f): Form<OrgMergeRequestsForm>,
+) -> Result<Response, AppError> {
+    let (name, id) = org_of(&state, &org).await?;
+    let days = number_from(&f.stalled_after_days);
+    let services = &state.services;
+    match services
+        .set_org_stalled_after_days(&s.subject, id, days)
+        .await
+    {
+        Ok(()) => Ok(Redirect::to(&format!("/{name}?status=saved")).into_response()),
+        Err(ServiceError::Forbidden) => Err(AppError::not_found()),
+        Err(ServiceError::Invalid(errors)) => {
+            let entered =
+                |page: &mut OrgSettingsPage| page.stalled_after_days = f.stalled_after_days;
+            org_settings_page(&state, ctx, &s.subject, (name, id), errors, entered).await
         }
         Err(e) => Err(e.into()),
     }
@@ -581,6 +611,11 @@ pub fn router() -> Router<AppState> {
             "/{org}/-/settings",
             Access::Resource,
             get(org_settings).post(org_settings_save),
+        )
+        .route_as(
+            "/{org}/-/settings/merge-requests",
+            Access::Resource,
+            post(org_merge_requests_save),
         )
         .route_as(
             "/{org}/-/settings/avatar",

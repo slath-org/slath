@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days, r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $1 LIMIT $2",
+  "query": "SELECT r.id, r.namespace_id, n.name::text AS \"namespace!\", n.kind AS namespace_kind, r.name::text AS \"name!\",\n                  r.description, r.description_origin, r.visibility, r.default_branch, r.state, r.allow_forking, r.size_bytes,\n                  r.pushed_at, r.deleted_at, r.created_at, r.updated_at, r.issues_enabled, r.private_reports, r.stalled_after_days,\n                  (SELECT o.stalled_after_days FROM organizations o WHERE o.namespace_id = r.namespace_id) AS org_stalled_after_days,\n                  r.change_source_prefix, r.context_detail, r.context_entire_import, r.context_visibility, r.context_retention_days, r.work_order_plan, r.ai_disclosure, r.outside_merge_requests, r.outside_open_max, r.claim_media, r.review_reminder_days\n           FROM repositories r JOIN namespaces n ON n.id = r.namespace_id\n           WHERE r.state <> 'deleting' AND ($2 OR r.state <> 'locked') AND (\n                r.visibility = 'public' OR $2\n                OR (r.visibility = 'internal' AND $1::uuid IS NOT NULL)\n                OR slath_can_read(r.id, $1::uuid))\n           ORDER BY lower(n.name::text), lower(r.name::text) OFFSET $3 LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -204,6 +204,12 @@
       },
       {
         "ordinal": 19,
+        "name": "org_stalled_after_days",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
         "name": "change_source_prefix",
         "type_info": "Text",
         "origin": {
@@ -214,7 +220,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "context_detail",
         "type_info": "Text",
         "origin": {
@@ -225,7 +231,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "context_entire_import",
         "type_info": "Bool",
         "origin": {
@@ -236,7 +242,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "context_visibility",
         "type_info": "Text",
         "origin": {
@@ -247,7 +253,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "context_retention_days",
         "type_info": "Int4",
         "origin": {
@@ -258,7 +264,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "work_order_plan",
         "type_info": "Text",
         "origin": {
@@ -269,7 +275,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "ai_disclosure",
         "type_info": "Text",
         "origin": {
@@ -280,7 +286,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "outside_merge_requests",
         "type_info": "Text",
         "origin": {
@@ -291,7 +297,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "outside_open_max",
         "type_info": "Int2",
         "origin": {
@@ -302,7 +308,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "claim_media",
         "type_info": "Text",
         "origin": {
@@ -313,7 +319,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "review_reminder_days",
         "type_info": "Int2Array",
         "origin": {
@@ -326,6 +332,8 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Bool",
         "Int8",
         "Int8"
       ]
@@ -349,7 +357,8 @@
       false,
       false,
       false,
-      false,
+      true,
+      null,
       false,
       false,
       false,
@@ -363,5 +372,5 @@
       false
     ]
   },
-  "hash": "46412d947b595faaa4410a8a7f4d409fe4b130ef1d4e1f3f068005702f6c9199"
+  "hash": "99b66b5180c78e1ad4d4d0d161232650db014ea9563523830ddcbc061fef1d74"
 }

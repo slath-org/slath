@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id, o.namespace_id, n.name::text AS \"name!\", o.display_name, o.description, o.default_member_role, o.require_mfa, o.created_at\n           FROM organizations o JOIN namespaces n ON n.id = o.namespace_id WHERE o.id = $1",
+  "query": "SELECT o.id, o.namespace_id, n.name::text AS \"name!\", o.display_name, o.description, o.default_member_role, o.require_mfa, o.stalled_after_days, o.created_at\n           FROM organizations o JOIN namespaces n ON n.id = o.namespace_id ORDER BY lower(n.name::text) OFFSET $1 LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,17 @@
       },
       {
         "ordinal": 7,
+        "name": "stalled_after_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "stalled_after_days"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -89,7 +100,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -100,8 +112,9 @@
       true,
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "d6b3906d6e2179ecea1d8081efbf8b204afec00945f51abef66215e46162cf39"
+  "hash": "3fca98659a817c89eb670d69f5befe34d6448458fcf4024069c24dd41cafcefe"
 }

@@ -8,7 +8,8 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use slath_tests::server::PASSWORD;
+use slath_tests::http::{Resp, create_token};
+use slath_tests::server::{PASSWORD, TestServer};
 
 use crate::change_identity::{Ctx, commit_file, seed};
 
@@ -499,6 +500,15 @@ fn conf_review_16_views_list_exactly_the_readable_matching_merge_requests() {
             .query_one("SELECT stalled_after_days::text FROM repositories"),
         "19"
     );
+    // Without a number of its own, it has the default again.
+    let r = slath_tests::http::submit(
+        &mut alice,
+        "/alice/demo/settings/general",
+        "/alice/demo/settings/merge-requests",
+        &[("stalled_after_days", "")],
+    );
+    assert_eq!(r.status, 303, "{}", r.body);
+    assert!(list(&mut alice, "").contains(">Stalled (14 days)<"));
     // The state menu counts the view's merge requests, and links keep it.
     let page = list(&mut alice, "?view=mine");
     assert!(
@@ -533,4 +543,100 @@ fn conf_review_16_views_list_exactly_the_readable_matching_merge_requests() {
     let r = anonymous.get("/alice/demo/merge-requests?view=mine");
     assert_eq!(r.status, 401, "{}", r.body);
     assert!(r.body.contains("Sign in to continue"), "{}", r.body);
+}
+
+/// An organization's stalled time holds in its repositories without one of
+/// their own, from the moment it's set.
+#[test]
+fn conf_review_16_an_organization_sets_the_stalled_time() {
+    let s = TestServer::start();
+    for user in ["olga", "mia", "zoe"] {
+        s.create_user(user, PASSWORD, false);
+    }
+    let (mut olga, mut mia) = (s.login("olga", PASSWORD), s.login("mia", PASSWORD));
+    let scopes = ["repo:write", "user:write"];
+    let owner = create_token(&mut olga, "t", &scopes);
+    let member = create_token(&mut mia, "t", &scopes);
+    let stranger = create_token(&mut s.login("zoe", PASSWORD), "t", &scopes);
+    let mut c = s.client();
+    let mut call = |method: &str, path: &str, token: &str, body: Value| {
+        c.api(method, &format!("/api/v1{path}"), Some(token), Some(&body))
+    };
+    let r = call("POST", "/orgs", &owner, json!({"name": "acme"}));
+    assert_eq!(r.status, 201, "{}", r.body);
+    assert_eq!(r.json()["stalled_after_days"], Value::Null, "{}", r.body);
+    let mia_in = json!({"role": "member"});
+    let r = call("PUT", "/orgs/acme/members/mia", &owner, mia_in);
+    assert!(r.status < 300, "{}", r.body);
+    for (space, name) in [("acme", "shop"), ("olga", "notes")] {
+        let new = json!({"namespace": space, "name": name, "visibility": "public"});
+        let r = call("POST", "/repos", &owner, new);
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
+    let mut set = |path: &str, token: &str, days: Value| {
+        call("PATCH", path, token, json!({ "stalled_after_days": days }))
+    };
+    let counts = |r: Resp| {
+        let repo = r.json();
+        let from = repo["stalled_after_from"].as_str().unwrap().to_owned();
+        (repo["stalled_after_days"].as_i64().unwrap(), from)
+    };
+    let is = |days: i64, from: &str| (days, from.to_owned());
+    let (shop, notes) = ("/repos/acme/shop", "/repos/olga/notes");
+    let none = Value::Null;
+    assert_eq!(counts(set(shop, &owner, none.clone())), is(14, "default"));
+
+    // Owners only.
+    assert_eq!(set("/orgs/acme", &member, json!(30)).status, 403);
+    assert_eq!(set("/orgs/acme", &stranger, json!(30)).status, 403);
+    for wrong in [0, 366] {
+        let r = set("/orgs/acme", &owner, json!(wrong));
+        assert_eq!(r.status, 422, "{}", r.body);
+        assert_eq!(r.json()["errors"][0]["field"], "stalled_after_days");
+    }
+    let r = set("/orgs/acme", &owner, json!(30));
+    assert_eq!(
+        (r.status, r.json()["stalled_after_days"].as_i64()),
+        (200, Some(30))
+    );
+    // It counts at once where nobody has said anything else.
+    assert_eq!(counts(set(notes, &owner, none.clone())), is(14, "default"));
+    assert_eq!(
+        counts(set(shop, &owner, none.clone())),
+        is(30, "organization")
+    );
+    let menu = olga.get("/acme/shop/merge-requests").body;
+    assert!(menu.contains(">Stalled (30 days, set by acme)<"), "{menu}");
+    let page = olga.get("/acme/shop/settings/general").body;
+    assert!(
+        page.contains("the organization&#39;s default (30)"),
+        "{page}"
+    );
+    assert_eq!(counts(set(shop, &owner, json!(7))), is(7, "repository"));
+    let menu = olga.get("/acme/shop/merge-requests").body;
+    assert!(menu.contains(">Stalled (7 days)<"), "{menu}");
+    assert_eq!(
+        counts(set(shop, &owner, none.clone())),
+        is(30, "organization")
+    );
+
+    // The same on the organization's page, which others don't find.
+    let (page, action) = ("/acme/-/settings", "/acme/-/settings/merge-requests");
+    let mut submit = |days: &str| {
+        slath_tests::http::submit(&mut olga, page, action, &[("stalled_after_days", days)])
+    };
+    let r = submit("400");
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("Enter a number of days from 1 to 365."));
+    assert!(r.body.contains(r#"value="400""#), "{}", r.body);
+    assert_eq!(submit("").status, 303);
+    assert_eq!(counts(set(shop, &owner, none)), is(14, "default"));
+    let days = [("stalled_after_days", "5")];
+    let r = slath_tests::http::submit(&mut mia, "/acme/shop/issues", action, &days);
+    assert_eq!(r.status, 404, "{}", r.body);
+    let changes = s.db.query_one(
+        "SELECT string_agg(data ->> 'days', ',' ORDER BY created_at) FROM audit_events
+         WHERE action = 'org.stalled_after'",
+    );
+    assert_eq!(changes, "30");
 }
