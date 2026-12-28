@@ -3,11 +3,12 @@
 //! AI involvement in a merge request: what Slath saw (bots' commits, work
 //! orders, context records) apart from what is claimed (commit trailers).
 
-use axum::extract::{Path, Query, State};
-use axum::{Json, Router};
+use axum::Router;
+use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, Query};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

@@ -7,7 +7,7 @@
 //! Nothing is stored and no model is asked.
 
 use axum::Router;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
@@ -17,6 +17,7 @@ use slath_service::ci_failures::IN_AN_ANSWER;
 use utoipa::ToSchema;
 
 use super::ApiSubject;
+use super::request::Query;
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

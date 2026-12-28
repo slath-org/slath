@@ -3,12 +3,13 @@
 //! Linked merge requests: `…/merge-requests/{n}/group`, an ordered group
 //! of merge requests on this instance that merge together.
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::request::Json;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

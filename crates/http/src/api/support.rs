@@ -262,21 +262,14 @@ pub(crate) async fn body_for<T: serde::de::DeserializeOwned>(
     strict_body(body)
 }
 
-/// Reads a request body into `T`, refusing what it doesn't know: the
-/// bodies of the agents' write tools say which member is wrong (an
-/// unknown one, such as `tool` for `tools`, or one of the wrong type) in
-/// a 422, instead of a bare one or of dropping the member unread.
+/// Reads a request body into `T`, for handlers that check something else
+/// first. The error names the wrong member, as [`super::request`]'s do.
 pub(crate) fn strict_body<T: serde::de::DeserializeOwned>(
     body: serde_json::Value,
 ) -> Result<T, AppError> {
     serde_path_to_error::deserialize(body).map_err(|e| {
-        let path = e.path().to_string();
-        let field = if path == "." { "body".to_owned() } else { path };
-        AppError::validation(vec![crate::error::FieldError {
-            field,
-            code: "invalid".to_owned(),
-            message: format!("This isn't a valid request: {}.", e.inner()),
-        }])
+        let (path, why) = (e.path().to_string(), e.inner().to_string());
+        AppError::validation(vec![super::request::member_error(&path, &why, "body")])
     })
 }
 

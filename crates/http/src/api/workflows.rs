@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/repos/{ns}/{repo}/ci`: CI workflows.
 
+use axum::Router;
 use axum::extract::{Path, State};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_service::workflows::CheckedWorkflow;
 use slath_workflow::Severity;
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::Json;
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

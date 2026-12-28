@@ -3,10 +3,10 @@
 //! `/repos/{ns}/{repo}/merge-requests`: merge requests, their revisions,
 //! and their comments.
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_markup::refs::RefContext;
 use slath_service::issues::TimelineItem;
@@ -15,8 +15,9 @@ use slath_service::merge_requests::{MrTimelineItem, NewMr};
 use slath_service::mr_changes::{Outcome, Rebind};
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, OptionalJson, Query};
 use super::support::{PageParams, page};
-use super::{ApiSubject, ApiUser, OptionalJson};
+use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

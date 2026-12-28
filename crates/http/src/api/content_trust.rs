@@ -6,7 +6,6 @@
 //! same layer, so their results are filtered the same way. The same goes
 //! for marking user text that has hidden characters.
 
-use axum::Json;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{Method, header};
@@ -15,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 use slath_core::authz::{Credential, Subject};
 
 use super::ApiSubject;
+use super::request::Json;
 use crate::AppState;
 use crate::error::AppError;
 

@@ -3,16 +3,17 @@
 //! `/repos/{ns}/{repo}/merge-queue` and `…/merge-requests/{number}/queue`:
 //! changes that land one after the other, each tested as it lands.
 
-use axum::extract::{Path, Query, State};
+use axum::Router;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_service::merge::MergeInput;
 use slath_service::merge_queue::Queued;
 use utoipa::{IntoParams, ToSchema};
 
 use super::merge_requests::{MergeBody, MergeRequest, render};
+use super::request::{Json, Query};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

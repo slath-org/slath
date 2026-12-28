@@ -4,12 +4,13 @@
 //! follow, read from where the work lands, never from a merge request's
 //! own versions.
 
-use axum::extract::{Path, Query, State};
-use axum::{Json, Router};
+use axum::Router;
+use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiSubject;
+use super::request::{Json, Query};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

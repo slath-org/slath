@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/repos/{ns}/{repo}/labels` and `/milestones`.
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::request::Json;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

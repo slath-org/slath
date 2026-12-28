@@ -3,7 +3,7 @@
 //! `…/runs/{number}/jobs/{job}/log.txt`: what a CI job has printed.
 
 use axum::Router;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use serde::Deserialize;
@@ -12,6 +12,7 @@ use slath_service::ci_run_access::RunAt;
 use utoipa::IntoParams;
 
 use super::ApiSubject;
+use super::request::Query;
 use crate::AppState;
 use crate::error::{AppError, FieldError};
 use crate::ranges::Served;

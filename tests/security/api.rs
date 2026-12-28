@@ -673,6 +673,80 @@ fn conf_api_01_pagination_uses_signed_cursors() {
 }
 
 #[test]
+fn conf_api_01_a_refusal_names_what_is_wrong() {
+    let mut e = setup();
+    let auth = format!("Bearer {}", e.alice);
+    let mut send = |method: &str, path: &str, body: Option<(&str, &str)>| {
+        let headers = [("cookie", ""), ("authorization", auth.as_str())];
+        let body = body.map(|(kind, text)| (kind, text.as_bytes().to_vec()));
+        let r =
+            e.c.request(method, &format!("/api/v1{path}"), &headers, body);
+        let errors = r.json()["errors"].as_array().cloned().unwrap_or_default();
+        let of = |k: &str| {
+            errors
+                .first()
+                .map_or("", |e| e[k].as_str().unwrap())
+                .to_owned()
+        };
+        (r.status, of("field"), of("code"), r.body)
+    };
+    const JSON: &str = "application/json";
+    let secret = "/repos/alice/demo/ci/secrets/KEY";
+    for (method, path, body, status, field, code) in [
+        (
+            "POST",
+            "/repos",
+            r#"{"name":"new"}"#,
+            422,
+            "namespace",
+            "required",
+        ),
+        (
+            "POST",
+            "/repos",
+            r#"{"namespace":"alice","name":5}"#,
+            422,
+            "name",
+            "invalid",
+        ),
+        // Never with the value: it may be a secret.
+        ("PUT", secret, r#"{"value":4711}"#, 422, "value", "invalid"),
+        (
+            "PUT",
+            secret,
+            r#"{"values":"4711"}"#,
+            422,
+            "values",
+            "invalid",
+        ),
+    ] {
+        let r = send(method, path, Some((JSON, body)));
+        assert_eq!(
+            (r.0, r.1.as_str(), r.2.as_str()),
+            (status, field, code),
+            "{body}: {}",
+            r.3
+        );
+        assert!(!r.3.contains("4711"), "{}", r.3);
+    }
+    let r = send("GET", "/repos?limit=many", None);
+    assert_eq!(
+        (r.0, r.1.as_str(), r.2.as_str()),
+        (400, "limit", "invalid"),
+        "{}",
+        r.3
+    );
+    let r = send("POST", "/repos", Some((JSON, r#"{"name": }"#)));
+    assert!(r.0 == 400 && r.3.contains("line 1 column 10"), "{}", r.3);
+    let r = send("POST", "/repos", Some(("text/plain", "{}")));
+    assert!(
+        r.0 == 415 && r.3.contains("Content-Type: application/json"),
+        "{}",
+        r.3
+    );
+}
+
+#[test]
 fn conf_api_05_idempotency_keys() {
     let mut e = setup();
     let a = e.alice.clone();

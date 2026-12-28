@@ -3,8 +3,8 @@
 //! `GET …/merge-requests/{n}/iteration`: one call per round of an author
 //! or agent, made of what the individual endpoints return.
 
-use axum::extract::{Path, Query, State};
-use axum::{Json, Router};
+use axum::Router;
+use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -15,6 +15,7 @@ use super::ci_runs::CiOpenRun;
 use super::merge_requests::MergeabilityBody;
 use super::mr_revisions::RevisionBody;
 use super::mr_threads::ThreadBody;
+use super::request::{Json, Query};
 use super::statuses::{CommitStatus, linked};
 use crate::AppState;
 use crate::error::AppError;

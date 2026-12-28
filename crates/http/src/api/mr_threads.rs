@@ -3,13 +3,14 @@
 //! Review threads of merge requests: line comments, replies, pending
 //! comments, and resolving.
 
-use axum::extract::{Path, Query, State};
+use axum::Router;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_service::mr_threads::{NewThread, Position, ThreadView};
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, Query};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

@@ -3,11 +3,11 @@
 //! `/repos/{ns}/{repo}/ci/secrets`, `…/ci/variables`, and the same of
 //! organizations.
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_core::Secret;
 use slath_core::authz::Subject;
@@ -16,6 +16,7 @@ use slath_service::ci_values::{SecretChange, ValueOwner};
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::Json;
 use super::support::strict_body;
 use crate::AppState;
 use crate::error::AppError;

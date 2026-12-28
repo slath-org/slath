@@ -3,10 +3,10 @@
 //! Webhooks of repositories (administrators) and organizations (owners):
 //! managing them, their delivery log, redelivery, and ping.
 
-use axum::extract::{Path, Query, State};
+use axum::Router;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::OrgId;
@@ -15,6 +15,7 @@ use slath_service::webhooks::{Payload, WebhookInput, WebhookOwner};
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::{Json, Query};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

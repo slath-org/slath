@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/orgs`, `/orgs/{org}`, `/orgs/{org}/members`.
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_core::authz::Subject;
 use slath_core::ids::OrgId;
@@ -13,6 +13,7 @@ use slath_db::orgs::{NamespaceKind, OrgRole};
 use slath_service::ServiceError;
 use utoipa::ToSchema;
 
+use super::request::{Json, Query};
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

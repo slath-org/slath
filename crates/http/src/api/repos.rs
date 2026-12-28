@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/repos` and everything under `/repos/{ns}/{repo}`.
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use slath_core::authz::{Action, RepoState, Role, Subject, Visibility};
@@ -17,6 +17,7 @@ use slath_service::protections::CheckInput;
 use slath_service::repos::{NewRepoInput, RepoAccess};
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, Query};
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

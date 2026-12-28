@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use axum::Router;
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::extract::{OriginalUri, Path, State};
 use axum::response::Response;
 use serde::Serialize;
 use slath_service::ci_changes::{
@@ -15,6 +15,7 @@ use slath_service::ci_changes::{
 use utoipa::ToSchema;
 
 use super::ApiSubject;
+use super::request::Query;
 use super::support::{PageParams, page_of};
 use crate::AppState;
 use crate::error::AppError;

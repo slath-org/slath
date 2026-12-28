@@ -3,15 +3,16 @@
 //! `/repos/{ns}/{repo}/landings`: what landed, which of it still waits for
 //! a person's review, and what became of it.
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::mr_landings::Landing;
 use slath_service::outcomes::Tally;
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, Query};
 use super::support::{PageParams, page_of};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

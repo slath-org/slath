@@ -6,13 +6,14 @@
 //! its claim credential, which reads nothing else.
 
 use axum::Router;
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::Query;
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

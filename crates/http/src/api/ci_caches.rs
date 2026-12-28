@@ -3,7 +3,7 @@
 //! `/repos/{ns}/{repo}/ci/caches`: what CI jobs keep for later runs.
 
 use axum::Router;
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
@@ -11,6 +11,7 @@ use slath_db::ci_caches::Entry;
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::Query;
 use super::support::{PageParams, page_of};
 use crate::AppState;
 use crate::error::AppError;

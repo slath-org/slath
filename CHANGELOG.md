@@ -58,6 +58,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.
 - Updates ammonia to 4.2.7 for RUSTSEC-2026-0716; Slath wasn't affected, since it allows none of the tags concerned.
+- The API says which member of a request is missing, unknown, or of the wrong type; before, it often answered only "Validation failed".
 - On phones, values in tables such as the rules of branch protection stay together beside their label instead of breaking apart.
 - On phones less than 390 pixels wide, pages no longer move sideways: the bar at the top fits, and so does the full ID of a commit.
 - Forms that open in place, such as "Limits and review" of a work order, no longer show their labels in the pale color of hints.

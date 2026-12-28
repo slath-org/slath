@@ -4,10 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
@@ -20,6 +20,7 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ci_artifacts::CiArtifact;
+use super::request::{Json, Query};
 use super::support::{PageParams, page_of};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

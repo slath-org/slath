@@ -3,12 +3,13 @@
 //! `/repos/{ns}/{repo}/projects`: the projects of a repository as its
 //! default branch defines them.
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::request::Json;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

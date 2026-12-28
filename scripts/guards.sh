@@ -193,6 +193,16 @@ while IFS= read -r f; do list+=("$f"); done < <(files '*.ts' tests/e2e)
 found="$(matching -lE '\.hover\(' ${list[@]+"${list[@]}"})"
 report e2e-hover "$found" "hovers; use tapOrClick and keyboard instead"
 
+# --- api-request ---------------------------------------------------------------
+# Axum's own extractors answer an unreadable request without saying which
+# member is wrong. mcp.rs only writes answers with Axum's.
+list=()
+while IFS= read -r f; do
+    [[ "$f" == */request.rs || "$f" == */mcp.rs ]] || list+=("$f")
+done < <(files '*.rs' crates/http/src/api)
+found="$(matching -lE '^use axum::(\{.*\bJson\b|Json\b|extract::(\{.*\bQuery\b|Query\b))' ${list[@]+"${list[@]}"})"
+report api-request "$found" "reads requests with Axum's Json or Query; use those of api/request.rs"
+
 # --- weave ---------------------------------------------------------------------
 # Rules, the catalog check, and the allowlist live in check_weave.py.
 if ! python3 "$GUARD_DIR/check_weave.py" "$ROOT"; then

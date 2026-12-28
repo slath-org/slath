@@ -4,14 +4,14 @@
 //! `slath-runner-protocol`, which the runner shares. No account gets in
 //! here, and a runner's credential works nowhere else.
 
+use axum::Router;
 use axum::body::{Body, HttpBody as _};
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderName, HeaderValue, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
 use futures_util::StreamExt as _;
 use slath_db::runners::Runner;
 use slath_runner_protocol::version::{CURRENT, HEADER, Side, check};
@@ -24,6 +24,7 @@ use slath_service::ci_artifacts::write_problem;
 use tokio_util::io::ReaderStream;
 
 use crate::AppState;
+use crate::api::request::{Json, Query};
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 

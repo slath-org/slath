@@ -3,11 +3,11 @@
 //! CI runners as their admins see them. What runners themselves call is in
 //! [`crate::runner_api`].
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_core::authz::Subject;
 use slath_core::ids::RunnerId;
@@ -17,8 +17,9 @@ use slath_service::runner_about;
 use slath_service::runners::{RunnerChange, RunnerScope};
 use utoipa::ToSchema;
 
+use super::ApiUser;
+use super::request::{Json, OptionalJson};
 use super::support::strict_body;
-use super::{ApiUser, OptionalJson};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

@@ -3,13 +3,14 @@
 //! `/repos/{ns}/{repo}/ci/settings`: what a repository's admins decide
 //! about CI.
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::routing::get;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_db::ci_settings::Change;
 use utoipa::ToSchema;
 
+use super::request::Json;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

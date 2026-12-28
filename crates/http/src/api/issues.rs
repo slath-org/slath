@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `/repos/{ns}/{repo}/issues`: issues and their comments.
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slath_markup::refs::RefContext;
 use slath_service::issues::TimelineItem;
 use slath_service::labels::FilterInput;
 use utoipa::{IntoParams, ToSchema};
 
+use super::request::{Json, Query};
 use super::support::{PageParams, page};
 use super::{ApiSubject, ApiUser};
 use crate::AppState;

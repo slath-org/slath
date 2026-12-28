@@ -288,7 +288,7 @@ async fn log_text(
     state: State<AppState>,
     session: MaybeSession,
     path: Path<(String, String, i32, String)>,
-    query: Query<CiLogQuery>,
+    query: crate::api::request::Query<CiLogQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let subject = crate::api::ApiSubject(session.subject());

@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The revisions of a merge request and the interdiff between two of them.
 
-use axum::extract::{Path, Query, State};
+use axum::Router;
+use axum::extract::{Path, State};
 use axum::response::Response;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiSubject;
+use super::request::{Json, Query};
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

@@ -3,14 +3,15 @@
 //! Freezing every bot of an organization or of the instance: their
 //! credentials are refused until unfrozen, and nothing is revoked.
 
+use axum::Router;
 use axum::extract::{Path, State};
-use axum::{Json, Router};
 use serde::Serialize;
 use slath_core::authz::Subject;
 use slath_service::bot_control::FreezeScope;
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::Json;
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};

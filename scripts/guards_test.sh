@@ -137,5 +137,8 @@ expect weave-stale-allowlist fail weave \
 expect e2e-hover fail e2e-hover \
     "mkdir -p tests/e2e/tests && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nawait page.locator(\"a\").hover();\n' > tests/e2e/tests/x.spec.ts"
 
+expect api-request fail api-request \
+    "mkdir -p crates/http/src/api && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nuse axum::extract::{Path, Query};\n' > crates/http/src/api/x.rs"
+
 echo "guards_test: $passed passed, $failed failed"
 ((failed == 0))

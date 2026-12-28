@@ -3,14 +3,15 @@
 //! `/user`, `/user/keys`, `/user/tokens`, `/user/starred`, and the
 //! person's work across repositories (`/user/merge-requests`, `/user/issues`).
 
-use axum::extract::{OriginalUri, Path, Query, State};
+use axum::Router;
+use axum::extract::{OriginalUri, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiUser;
+use super::request::{Json, Query};
 use super::support::{PageParams, page, page_of};
 use crate::AppState;
 use crate::error::AppError;

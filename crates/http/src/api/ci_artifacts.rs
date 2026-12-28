@@ -4,7 +4,7 @@
 //! The run lists them.
 
 use axum::Router;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::Serialize;
@@ -13,6 +13,7 @@ use slath_service::ci_artifacts::Content;
 use utoipa::ToSchema;
 
 use super::ci_runs::AttemptQuery;
+use super::request::Query;
 use super::{ApiSubject, ApiUser};
 use crate::AppState;
 use crate::error::AppError;

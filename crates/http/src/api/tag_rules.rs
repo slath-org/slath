@@ -3,13 +3,14 @@
 //! `/repos/{ns}/{repo}/tag-rules`: who may create, and who may move or
 //! delete, the tags matching a pattern (repository admins).
 
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::ApiUser;
+use super::request::Json;
 use crate::AppState;
 use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
