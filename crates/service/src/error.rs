@@ -120,11 +120,14 @@ pub enum ConflictCode {
     TooManyOpen,
     /// The author of a merge request hasn't disclosed AI involvement yet.
     DisclosureMissing,
+    /// A private report isn't the one any more that somebody wants to
+    /// publish.
+    ReportChanged,
 }
 
 impl ConflictCode {
     /// Every code, for the inventory that checks the documented list.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Conflict,
         Self::HeadMoved,
         Self::GroupChanged,
@@ -149,6 +152,7 @@ impl ConflictCode {
         Self::MembersOnly,
         Self::TooManyOpen,
         Self::DisclosureMissing,
+        Self::ReportChanged,
     ];
 
     /// The problem document's `code`.
@@ -179,6 +183,7 @@ impl ConflictCode {
             Self::MembersOnly => "members_only",
             Self::TooManyOpen => "too_many_open",
             Self::DisclosureMissing => "disclosure_missing",
+            Self::ReportChanged => "report_changed",
         }
     }
 }

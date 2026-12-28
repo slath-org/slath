@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.reporter_id, r.title, r.body, r.origin, r.state, r.state_reason,\n                 r.edited_at, r.created_at, r.updated_at,\n                 (SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id\n                  WHERE u.id = r.reporter_id AND u.state <> 'deleted') AS reporter,\n                 (SELECT i.number FROM issues i WHERE i.id = r.issue_id) AS issue,\n                 (SELECT count(*) FROM report_comments c\n                  WHERE c.report_id = r.id AND c.deleted_at IS NULL) AS \"comments!\"\n               FROM reports r WHERE r.repo_id = $1 AND (r.state = 'open') = $3\n           AND ($2::uuid IS NULL OR r.reporter_id = $2\n                OR EXISTS (SELECT 1 FROM report_people p WHERE p.report_id = r.id AND p.user_id = $2))\n         ORDER BY r.updated_at DESC, r.id OFFSET $4 LIMIT $5",
+  "query": "SELECT r.id, r.reporter_id, r.title, r.body, r.origin, r.state, r.state_reason,\n                 r.edited_at, r.created_at, r.updated_at, r.version,\n                 (SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id\n                  WHERE u.id = r.reporter_id AND u.state <> 'deleted') AS reporter,\n                 (SELECT i.number FROM issues i WHERE i.id = r.issue_id) AS issue,\n                 (SELECT count(*) FROM report_comments c\n                  WHERE c.report_id = r.id AND c.deleted_at IS NULL) AS \"comments!\"\n               FROM reports r WHERE r.repo_id = $1 AND (r.state = 'open') = $3\n           AND ($2::uuid IS NULL OR r.reporter_id = $2\n                OR EXISTS (SELECT 1 FROM report_people p WHERE p.report_id = r.id AND p.user_id = $2))\n         ORDER BY r.updated_at DESC, r.id OFFSET $4 LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -115,18 +115,29 @@
       },
       {
         "ordinal": 10,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "reports",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "reporter",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "issue",
         "type_info": "Int4",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "comments!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -152,10 +163,11 @@
       true,
       false,
       false,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "670745dc1652354292ffb898a055db8f46e0022c3b98a96996dd8dffd6082f40"
+  "hash": "23ca85c75fbad7229c2ff01c739e68f8ff7572b4e9c8d4efbf80ac9eb7fa22b5"
 }

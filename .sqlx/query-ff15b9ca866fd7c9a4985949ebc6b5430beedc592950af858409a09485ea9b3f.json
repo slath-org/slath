@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT state FROM reports WHERE id = $1 FOR UPDATE",
+  "query": "SELECT state, version FROM reports WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -13,6 +13,17 @@
             "name": "state"
           }
         }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "reports",
+            "name": "version"
+          }
+        }
       }
     ],
     "parameters": {
@@ -21,8 +32,9 @@
       ]
     },
     "nullable": [
+      false,
       false
     ]
   },
-  "hash": "e4f6bdb22fd746b22b042eac98d42a18db78e575ad365667c78c0e5a706486e8"
+  "hash": "ff15b9ca866fd7c9a4985949ebc6b5430beedc592950af858409a09485ea9b3f"
 }

@@ -44,7 +44,9 @@ reports.
 ## Publish one
 
 **Publish…** shows first what everybody will be able to read: the texts,
-comments, and files, and who wrote them. The report then becomes an issue
+comments, files, and earlier titles, and who wrote them. If somebody changes
+the report or adds to it meanwhile, nothing is published, and you look again.
+The report then becomes an issue
 with the next number and its whole history. The names of people you added stay
 private, unless they wrote a comment. Comments that were deleted stay deleted.
 
@@ -62,6 +64,16 @@ notifications in the API leaves them out.
 curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"title": "Path traversal in the archive download", "body": "…"}' \
   https://slath.example.org/api/v1/repos/acme/shop/reports
+```
+
+Publishing takes the `version` of the report that you have read, as
+`expected_version`. If there's another one by now, the answer is `409`
+`report_changed`:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"expected_version": 3}' \
+  https://slath.example.org/api/v1/repos/acme/shop/reports/$ID/publish
 ```
 
 A bot can file reports with this scope, for example after a scan. It sees its

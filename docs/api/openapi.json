@@ -17010,6 +17010,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishReport"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -17048,6 +17058,15 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
@@ -29984,7 +30003,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`,\n`blocked` (by the repository's owner), and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, `approved`, `merge_queue`,\n`tag_moved`, `assets_differ`, `members_only`, `too_many_open`, and\n`disclosure_missing` 409; `removed` 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited`, `too_many_waits`, and\n`new_account` (a limit for accounts made lately) 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
+            "description": "Stable machine-readable code; branch on it, not on `detail`. A code\nyou don't know means what its status means. The codes:\n`moved` 301; `bad_request` 400; `unauthenticated` 401; `forbidden`,\n`blocked` (by the repository's owner), and `sudo_required` 403; `not_found` 404; `method_not_allowed` 405;\n`conflict`, `idempotency_in_progress`, `head_moved`, `group_changed`,\n`ref_moved`, `busy`, `not_open`, `no_revision`, `not_reviewed`, `merge_conflicts`,\n`not_mergeable`, `suggestion_outdated`, `accountable`, `ended`,\n`budget`, `target`, `plan`, `version`, `approved`, `merge_queue`,\n`tag_moved`, `assets_differ`, `members_only`, `too_many_open`,\n`disclosure_missing`, and `report_changed` 409; `removed` 410; `payload_too_large` and `too_large` 413; `unsupported_media_type`\n415; `range_not_satisfiable` 416; `validation_failed` and\n`idempotency_key_reused` 422; `rate_limited`, `too_many_waits`, and\n`new_account` (a limit for accounts made lately) 429; `internal` 500;\n`unavailable`, `maintenance`, `computing`, and `busy` 503."
           },
           "detail": {
             "type": [
@@ -30559,6 +30578,20 @@
               "$ref": "#/components/schemas/ExpectedAsset"
             },
             "description": "All files that the draft should have, and an empty list for none."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishReport": {
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The `version` of the report that you have read, with its comments. If\nit's another one by now, the answer is 409 `report_changed`."
           }
         },
         "additionalProperties": false
@@ -31343,6 +31376,7 @@
           "origin",
           "state",
           "comments",
+          "version",
           "created_at",
           "updated_at"
         ],
@@ -31399,6 +31433,11 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Goes up with every change of its texts, comments, and files.\nPublishing takes it."
           }
         }
       },

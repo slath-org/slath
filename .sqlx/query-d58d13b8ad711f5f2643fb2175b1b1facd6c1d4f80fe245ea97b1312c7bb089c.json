@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.reporter_id, r.title, r.body, r.origin, r.state, r.state_reason,\n                 r.edited_at, r.created_at, r.updated_at,\n                 (SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id\n                  WHERE u.id = r.reporter_id AND u.state <> 'deleted') AS reporter,\n                 (SELECT i.number FROM issues i WHERE i.id = r.issue_id) AS issue,\n                 (SELECT count(*) FROM report_comments c\n                  WHERE c.report_id = r.id AND c.deleted_at IS NULL) AS \"comments!\"\n               FROM reports r WHERE r.repo_id = $1 AND r.id = $2",
+  "query": "SELECT r.id, r.reporter_id, r.title, r.body, r.origin, r.state, r.state_reason,\n                 r.edited_at, r.created_at, r.updated_at, r.version,\n                 (SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id\n                  WHERE u.id = r.reporter_id AND u.state <> 'deleted') AS reporter,\n                 (SELECT i.number FROM issues i WHERE i.id = r.issue_id) AS issue,\n                 (SELECT count(*) FROM report_comments c\n                  WHERE c.report_id = r.id AND c.deleted_at IS NULL) AS \"comments!\"\n               FROM reports r WHERE r.repo_id = $1 AND r.id = $2",
   "describe": {
     "columns": [
       {
@@ -115,18 +115,29 @@
       },
       {
         "ordinal": 10,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "reports",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "reporter",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "issue",
         "type_info": "Int4",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "comments!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -149,10 +160,11 @@
       true,
       false,
       false,
+      false,
       null,
       null,
       null
     ]
   },
-  "hash": "6ea4b0fc7c1175e1a48db5f26df19f493008b63b357874d2249f4e17fa351267"
+  "hash": "d58d13b8ad711f5f2643fb2175b1b1facd6c1d4f80fe245ea97b1312c7bb089c"
 }

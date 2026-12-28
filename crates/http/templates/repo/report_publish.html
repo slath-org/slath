@@ -8,6 +8,9 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Publish this report?</h1></div>
 </header>
+{%- if is_changed %}
+{%- call msg::notice("warning") %}<p>Somebody has changed this report or added to it since you looked. <a href="{{ base }}">Read it again</a> before you publish it.</p>{% endcall %}
+{%- endif %}
 <p>It becomes an issue that {{ audience }} can see. This can't be undone.</p>
 <section class="section" aria-labelledby="public-heading">
 <h2 id="public-heading">What will be public</h2>
@@ -15,6 +18,9 @@
   <li>The title and description{% if let Some(a) = reporter %}, by {{ a }}{% endif %}</li>
   <li>{{ comments }} comment{% if comments != 1 %}s{% endif %}{% if !authors.is_empty() %}, by {{ authors }}{% endif %}</li>
   <li>{{ files.len() }} file{% if files.len() != 1 %}s{% endif %}{% if !files.is_empty() %}: {{ files|join(", ") }}{% endif %}</li>
+  {%- if !earlier.is_empty() %}
+  <li>Its earlier title{% if earlier.len() != 1 %}s{% endif %}:{% for title in earlier %} “<bdi>{{ title }}</bdi>”{% if !loop.last %},{% endif %}{% endfor %}</li>
+  {%- endif %}
   <li>When it was closed, reopened, or renamed, and by whom</li>
 </ul>
 {%- if has_people %}
@@ -23,6 +29,7 @@
 </section>
 <form method="post" action="{{ base }}/publish" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  <input type="hidden" name="version" value="{{ version }}">
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Publish as an issue</button><a class="button button-quiet" href="{{ base }}">Cancel</a>{% endcall %}
 </form>
 </div>

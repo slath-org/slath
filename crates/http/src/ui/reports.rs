@@ -15,7 +15,7 @@ use slath_db::reports::{Comment, Event, Report};
 use slath_markup::refs::RefContext;
 use slath_service::reports::{Reason, Seen, report_file_path};
 use slath_service::repos::RepoAccess;
-use slath_service::{FieldError, ServiceError};
+use slath_service::{ConflictCode, FieldError, ServiceError};
 use uuid::Uuid;
 
 use super::repos::RepoHeader;
@@ -745,7 +745,13 @@ struct PublishPage {
     comments: usize,
     authors: String,
     files: Vec<String>,
+    /// Its titles before this one.
+    earlier: Vec<String>,
     has_people: bool,
+    /// The version that this page shows.
+    version: i32,
+    /// Somebody has changed it since the page before this one.
+    is_changed: bool,
 }
 
 /// `GET …/reports/{id}/publish`: what will be public.
@@ -756,8 +762,17 @@ async fn publish_form(
     Path((ns, repo, id)): OneReport,
 ) -> Result<Response, AppError> {
     let id = parsed(&id)?;
+    publish_page((&state, ctx, &s.subject), (&ns, &repo), id, false).await
+}
+
+async fn publish_page(
+    (state, ctx, subject): (&AppState, PageCtx, &Subject),
+    of: (&str, &str),
+    id: ReportId,
+    is_changed: bool,
+) -> Result<Response, AppError> {
     let services = &state.services;
-    let (a, seen) = services.report(&s.subject, (&ns, &repo), id).await?;
+    let (a, seen) = services.report(subject, of, id).await?;
     if !seen.can_manage {
         return Err(AppError::forbidden());
     }
@@ -770,8 +785,15 @@ async fn publish_form(
         .collect();
     authors.sort_unstable();
     authors.dedup();
-    Ok(render(&PublishPage {
-        header: RepoHeader::load(&state, &a, &s.subject, "issues").await,
+    let mut earlier: Vec<String> = Vec::new();
+    for event in whole.events.iter().filter(|e| e.kind == "renamed") {
+        let title = event.data["from"].as_str().unwrap_or_default();
+        if title != seen.report.title && !earlier.iter().any(|t| t == title) {
+            earlier.push(title.to_owned());
+        }
+    }
+    let page = render(&PublishPage {
+        header: RepoHeader::load(state, &a, subject, "issues").await,
         ctx,
         list: list_path(&a),
         base: report_path(&a, id),
@@ -785,8 +807,23 @@ async fn publish_form(
         comments: comments.len(),
         authors: authors.join(", "),
         files: whole.files.into_iter().map(|f| f.filename).collect(),
+        earlier,
         has_people: !whole.people.is_empty(),
-    }))
+        version: seen.report.version,
+        is_changed,
+    });
+    Ok(if is_changed {
+        (StatusCode::CONFLICT, page).into_response()
+    } else {
+        page
+    })
+}
+
+#[derive(Deserialize)]
+struct PublishForm {
+    /// The version that the page has shown.
+    #[serde(default)]
+    version: i32,
 }
 
 /// `POST …/reports/{id}/publish`.
@@ -794,12 +831,20 @@ async fn publish(
     State(state): State<AppState>,
     RequireSession(s): RequireSession,
     Path((ns, repo, id)): OneReport,
-) -> Result<Redirect, AppError> {
+    ctx: PageCtx,
+    Form(form): Form<PublishForm>,
+) -> Result<Response, AppError> {
+    let (of, id) = ((ns.as_str(), repo.as_str()), parsed(&id)?);
     let published = state
         .services
-        .publish_report(&s.subject, (&ns, &repo), parsed(&id)?);
-    let issue = published.await?;
-    Ok(Redirect::to(&format!("/{ns}/{repo}/issues/{issue}")))
+        .publish_report(&s.subject, of, id, form.version);
+    match published.await {
+        Ok(issue) => Ok(Redirect::to(&format!("/{ns}/{repo}/issues/{issue}")).into_response()),
+        Err(ServiceError::Conflict(why)) if why.code == ConflictCode::ReportChanged => {
+            publish_page((&state, ctx, &s.subject), of, id, true).await
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// `POST …/reports/{id}/files`, for the editor.

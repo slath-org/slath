@@ -21,6 +21,9 @@ CREATE TABLE reports (
     edited_at timestamptz NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
+    -- Goes up with every change of its texts, comments, and files, so that
+    -- nobody publishes something else than they have looked at.
+    version integer NOT NULL DEFAULT 1,
     CHECK ((state = 'closed') = (state_reason IS NOT NULL)),
     CHECK (state = 'published' OR issue_id IS NULL)
 );

@@ -110,6 +110,23 @@ impl World {
     }
 }
 
+/// Publishes a report as somebody who has just read what will be public.
+fn publish(c: &mut Client, report: &str) -> Resp {
+    let page = c.get(&format!("{report}/publish")).body;
+    let version = version_on(&page);
+    post(c, report, "/publish", &[("version", &version)])
+}
+
+/// The version of the report that a page is about to publish.
+fn version_on(page: &str) -> String {
+    let field = "name=\"version\" value=\"";
+    let at = page.find(field).unwrap_or_else(|| panic!("{page}")) + field.len();
+    page[at..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect()
+}
+
 /// Posts a form that's on another page than the answer.
 fn post(c: &mut Client, page: &str, form: &str, fields: &[(&str, &str)]) -> Resp {
     submit(c, page, &format!("{page}{form}"), fields)
@@ -506,7 +523,12 @@ fn conf_issue_04_a_published_report_is_an_issue_with_its_history() {
     );
 
     let before = maya.get(&format!("{report}/publish")).body;
-    for said in ["zanzibar.txt", "1 comment,", "everybody can see"] {
+    for said in [
+        "zanzibar.txt",
+        "1 comment,",
+        "everybody can see",
+        "Its earlier title: “<bdi>Prices of zanzibar</bdi>”",
+    ] {
         assert!(before.contains(said), "{said}: {before}");
     }
     assert_eq!(rita.get(&format!("{report}/publish")).status, 403);
@@ -514,7 +536,7 @@ fn conf_issue_04_a_published_report_is_an_issue_with_its_history() {
     let other = w.api(&owner, "POST", "/issues", &json!({"title": "Other"}));
     assert_eq!(other.json()["number"], 1);
     assert_eq!(post(&mut rita, &report, "/publish", &[]).status, 403);
-    let r = post(&mut maya, &report, "/publish", &[]);
+    let r = publish(&mut maya, &report);
     assert_eq!(r.status, 303, "{}", r.body);
     assert_eq!(r.header("location"), Some("/alice/shop/issues/2"));
 
@@ -554,6 +576,66 @@ fn conf_issue_04_a_published_report_is_an_issue_with_its_history() {
     assert_eq!(r.json()["issue"], 2, "{}", r.body);
     assert_eq!(r.json()["title"], "", "{}", r.body);
     assert!(w.audit("report.published").contains("maya"));
+}
+
+#[test]
+fn conf_issue_04_nobody_publishes_what_they_have_not_seen() {
+    let w = World::turned_on("");
+    let (mut rita, mut maya) = (w.web("rita"), w.web("maya"));
+    let token = w.token("rita", &["reports:write"]);
+    let maintainer = w.token("maya", &["reports:write"]);
+    let report = w.filed(&mut rita);
+    let id = report.rsplit('/').next().unwrap();
+    let version = || {
+        let r = w.api(&maintainer, "GET", &format!("/reports/{id}"), &Value::Null);
+        r.json()["version"].as_i64().unwrap()
+    };
+    let to = format!("/reports/{id}/publish");
+    let refused = |body: Value| {
+        let r = w.api(&maintainer, "POST", &to, &body);
+        let code = r.json()["code"].as_str().unwrap_or_default().to_owned();
+        (r.status, code)
+    };
+    assert_eq!(refused(json!({})).0, 422);
+    // Whoever may not publish it learns nothing about its version.
+    let r = w.api(&token, "POST", &to, &json!({"expected_version": 999}));
+    assert_eq!(r.status, 403, "{}", r.body);
+
+    // Everything that would be public counts: comments, their changes and
+    // deletion, files, and the texts.
+    let changed = (409, "report_changed".to_owned());
+    let mut seen = version();
+    let mut check = |what: &str| {
+        let got = refused(json!({"expected_version": seen}));
+        assert_eq!(got, changed, "after {what}");
+        seen = version();
+    };
+    let r = post(&mut rita, &report, "/comments", &[("body", "My key: 1234")]);
+    let comment = r.header("location").unwrap().split_once("#comment-");
+    let comment = format!("/comments/{}", comment.unwrap().1);
+    check("a comment");
+    let at = format!("/reports/{id}{comment}");
+    let r = w.api(&token, "PATCH", &at, &json!({"body": "My key: 5678"}));
+    assert!(r.status < 300, "{}", r.body);
+    check("an edited comment");
+    let r = post(&mut rita, &report, &format!("{comment}/delete"), &[]);
+    assert_eq!(r.status, 303, "{}", r.body);
+    check("a deleted comment");
+    w.file(&token, &report);
+    check("a file");
+
+    // On the site, the page comes again and says so.
+    let page = maya.get(&format!("{report}/publish")).body;
+    let before = version_on(&page);
+    let texts = [("title", "Prices leak"), ("body", "My key: 9999")];
+    assert_eq!(post(&mut rita, &report, "/edit", &texts).status, 303);
+    let r = post(&mut maya, &report, "/publish", &[("version", &before)]);
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert!(r.body.contains("has changed this report"), "{}", r.body);
+    assert_eq!(w.s.client().get("/alice/shop/issues/1").status, 404);
+    let now = version_on(&r.body);
+    let r = post(&mut maya, &report, "/publish", &[("version", &now)]);
+    assert_eq!(r.header("location"), Some("/alice/shop/issues/1"));
 }
 
 #[test]

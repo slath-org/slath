@@ -350,19 +350,26 @@ impl Services {
         body: Option<&str>,
     ) -> Result<()> {
         let (a, user) = self.own_report_comment(subject, of, (id, comment)).await?;
-        let done = match body {
+        let text = match body {
             Some(body) => {
                 self.check_comment(body)?;
-                let origin = self.origin_of(subject, &a.repo).await?;
-                db::edit_comment(&self.pool, (id, comment), user, body, origin).await?
+                Some((body, self.origin_of(subject, &a.repo).await?))
             }
-            None => db::delete_comment(&self.pool, (id, comment), user).await?,
+            None => None,
         };
-        if done {
-            Ok(())
-        } else {
-            Err(ServiceError::NotFound)
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        still_there(&mut tx, id).await?;
+        let done = match text {
+            Some((body, origin)) => {
+                db::edit_comment(&mut *tx, (id, comment), user, body, origin).await?
+            }
+            None => db::delete_comment(&mut *tx, (id, comment), user).await?,
+        };
+        if !done {
+            return Err(ServiceError::NotFound);
         }
+        db::touch(&mut *tx, id).await?;
+        tx.commit().await.map_err(ServiceError::internal)
     }
 
     /// Checks that the subject may add files to a report, before any of an
@@ -407,6 +414,7 @@ impl Services {
             is_animated: ready.animated,
         };
         db::insert_file(&mut *tx, id, user, &file).await?;
+        db::touch(&mut *tx, id).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         Ok((file, ready.warnings))
     }
@@ -546,12 +554,14 @@ impl Services {
     }
 
     /// Makes an issue of a report that everybody sees who can read the
-    /// repository. Returns its number.
+    /// repository. Returns its number. Nobody can take that back, so it takes
+    /// the version that the subject has looked at.
     pub async fn publish_report(
         &self,
         subject: &Subject,
         of: (&str, &str),
         id: ReportId,
+        expected: i32,
     ) -> Result<i32> {
         let (a, by) = self.managed(subject, of, id).await?;
         if !slath_db::repos::issues_enabled(&self.pool, a.repo.id).await? {
@@ -562,7 +572,11 @@ impl Services {
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         // The number first: nobody else waits for a report while they hold it.
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
-        still_there(&mut tx, id).await?;
+        if still_there(&mut tx, id).await? != expected {
+            let why = "Somebody has changed this report or added to it since you looked. \
+                       Look at it again before you publish it.";
+            return Err(ServiceError::coded(ConflictCode::ReportChanged, why));
+        }
         db::publish(&mut tx, a.repo.id, id, number, by).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         let target = Target::new("report", Some(*id.as_uuid())).in_repo(*a.repo.id.as_uuid());
@@ -654,11 +668,12 @@ fn published() -> ServiceError {
     ServiceError::coded(ConflictCode::NotOpen, why)
 }
 
-/// Keeps a report from being published while something is added to it.
-async fn still_there(tx: &mut sqlx::PgConnection, id: ReportId) -> Result<()> {
-    match db::lock(tx, id).await?.as_deref() {
+/// Keeps a report from being published while something is added to it, and
+/// returns its version.
+async fn still_there(tx: &mut sqlx::PgConnection, id: ReportId) -> Result<i32> {
+    match db::lock(tx, id).await? {
         None => Err(ServiceError::NotFound),
-        Some("published") => Err(published()),
-        Some(_) => Ok(()),
+        Some((state, _)) if state == "published" => Err(published()),
+        Some((_, version)) => Ok(version),
     }
 }

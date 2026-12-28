@@ -720,6 +720,7 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
 }'
 ```
 
+| `report_changed` | publishing a private report that somebody has changed or added to | none | Read it again, and send its new `version` as `expected_version`. |
 - **Over MCP:** the tools `write_change_brief` and
   `write_merge_request_brief` take the same JSON as `body`, with the same
   checks and answers ([write tools](mcp.md#write-tools)).

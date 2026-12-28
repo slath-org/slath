@@ -31,6 +31,8 @@ pub struct Report {
     pub edited_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
+    /// Goes up with every change of its texts, comments, and files.
+    pub version: i32,
     /// Without the deleted ones.
     pub comments: i64,
 }
@@ -39,7 +41,7 @@ macro_rules! query_reports {
     ($rest:literal, $($arg:expr),*) => {
         sqlx::query!(
             r#"SELECT r.id, r.reporter_id, r.title, r.body, r.origin, r.state, r.state_reason,
-                 r.edited_at, r.created_at, r.updated_at,
+                 r.edited_at, r.created_at, r.updated_at, r.version,
                  (SELECT n.name::text FROM users u JOIN namespaces n ON n.id = u.namespace_id
                   WHERE u.id = r.reporter_id AND u.state <> 'deleted') AS reporter,
                  (SELECT i.number FROM issues i WHERE i.id = r.issue_id) AS issue,
@@ -66,6 +68,7 @@ macro_rules! report {
             edited_at: $r.edited_at,
             created_at: $r.created_at,
             updated_at: $r.updated_at,
+            version: $r.version,
             comments: $r.comments,
         }
     };
@@ -205,15 +208,19 @@ pub async fn insert(
     Ok(ReportId::from_uuid(id))
 }
 
-/// The state of a report, which nobody else changes until the transaction
-/// ends.
-pub async fn lock(tx: &mut sqlx::PgConnection, id: ReportId) -> Result<Option<String>, DbError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT state FROM reports WHERE id = $1 FOR UPDATE",
+/// The state and version of a report, which nobody else changes until the
+/// transaction ends.
+pub async fn lock(
+    tx: &mut sqlx::PgConnection,
+    id: ReportId,
+) -> Result<Option<(String, i32)>, DbError> {
+    let row = sqlx::query!(
+        "SELECT state, version FROM reports WHERE id = $1 FOR UPDATE",
         id.as_uuid()
     )
     .fetch_optional(tx)
-    .await?)
+    .await?;
+    Ok(row.map(|r| (r.state, r.version)))
 }
 
 pub async fn set_text(
@@ -222,7 +229,8 @@ pub async fn set_text(
     text: Text<'_>,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE reports SET title = $2, body = $3, origin = $4, edited_at = now(), updated_at = now()
+        "UPDATE reports SET title = $2, body = $3, origin = $4,
+           edited_at = now(), updated_at = now(), version = version + 1
          WHERE id = $1",
         id.as_uuid(),
         text.title,
@@ -252,9 +260,10 @@ pub async fn set_closed(
     Ok(())
 }
 
+/// Its comments or files have changed.
 pub async fn touch(exec: impl PgExecutor<'_>, id: ReportId) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE reports SET updated_at = now() WHERE id = $1",
+        "UPDATE reports SET updated_at = now(), version = version + 1 WHERE id = $1",
         id.as_uuid()
     )
     .execute(exec)

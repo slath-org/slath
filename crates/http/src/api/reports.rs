@@ -48,6 +48,9 @@ pub struct ReportJson {
     /// Null if the account is gone.
     pub reporter: Option<String>,
     pub comments: i64,
+    /// Goes up with every change of its texts, comments, and files.
+    /// Publishing takes it.
+    pub version: i32,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -70,6 +73,7 @@ impl From<Report> for ReportJson {
             issue: report.issue,
             reporter: report.reporter,
             comments: report.comments,
+            version: report.version,
             created_at: Time::from(report.created_at).iso,
             updated_at: Time::from(report.updated_at).iso,
         }
@@ -420,18 +424,29 @@ pub struct PublishedReport {
     pub issue: i32,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublishReport {
+    /// The `version` of the report that you have read, with its comments. If
+    /// it's another one by now, the answer is 409 `report_changed`.
+    pub expected_version: i32,
+}
+
 /// Publishes a report as an issue, with its comments, files, and history,
 /// for maintainers. It can't be undone.
-#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/reports/{id}/publish", tag = "reports", security(("token" = ["reports:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)),
-    responses((status = 200, body = PublishedReport), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
+#[utoipa::path(post, path = "/api/v1/repos/{ns}/{repo}/reports/{id}/publish", tag = "reports", security(("token" = ["reports:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path)), request_body = PublishReport,
+    responses((status = 200, body = PublishedReport), (status = 401, body = super::Problem), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem), (status = 422, body = super::Problem)))]
 pub async fn publish_report(
     State(state): State<AppState>,
     ApiUser(s): ApiUser,
     Path((ns, repo, id)): Path<(String, String, String)>,
+    Json(body): Json<serde_json::Value>,
 ) -> Result<Json<PublishedReport>, AppError> {
+    let of = (ns.as_str(), repo.as_str());
+    let (id, body): (_, PublishReport) = body_of(&state, &s, (of, &id), body).await?;
     let published = state
         .services
-        .publish_report(&s, (&ns, &repo), parsed(&id)?);
+        .publish_report(&s, of, id, body.expected_version);
     let issue = published.await?;
     Ok(Json(PublishedReport { issue }))
 }
