@@ -13,6 +13,7 @@ use slath_core::Secret;
 use slath_core::authz::{RepoState, Subject, UserState};
 use slath_service::{FieldError, ServiceError};
 
+use super::issues::enc;
 use super::settings::error_for;
 use super::{PageCtx, Time, render};
 use crate::AppState;
@@ -388,6 +389,32 @@ struct AuditPage {
     org: Option<String>,
     page: usize,
     next: bool,
+}
+
+impl AuditPage {
+    /// Page `number` with the same filters.
+    fn page_href(&self, number: usize) -> String {
+        let (action, actor) = (enc(&self.action), enc(&self.actor));
+        format!("?action={action}&actor={actor}&page={number}")
+    }
+
+    /// The page with newer entries; empty on the first.
+    fn newer(&self) -> String {
+        if self.page > 1 {
+            self.page_href(self.page - 1)
+        } else {
+            String::new()
+        }
+    }
+
+    /// The page with older entries; empty on the last.
+    fn older(&self) -> String {
+        if self.next {
+            self.page_href(self.page + 1)
+        } else {
+            String::new()
+        }
+    }
 }
 
 #[derive(Deserialize, Default)]

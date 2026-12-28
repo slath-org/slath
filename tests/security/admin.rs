@@ -358,6 +358,35 @@ fn admins_create_users_and_restore_deleted_repositories() {
     assert_eq!(r.get("/-/admin/health").status, 200);
 }
 
+/// The links to older and newer entries keep the filter: what follows in
+/// them is one address, not text that was escaped twice.
+#[test]
+fn conf_rbac_03_the_audit_log_goes_on_with_the_same_filter() {
+    let s = TestServer::start_with(&[]);
+    s.create_user("ada", PW, true);
+    let mut r = s.login("ada", PW);
+    s.db.execute(
+        "INSERT INTO audit_events (id, action, target_kind, data, created_at)
+         SELECT gen_random_uuid(), 'x&y.' || n, 'site', '{}', now() - n * interval '1 minute'
+         FROM generate_series(1, 101) n",
+    );
+    let link = |page: &str, rel: &str| {
+        let (before, _) = page.split_once(&format!(r#"" rel="{rel}""#))?;
+        let (_, href) = before.rsplit_once(r#"href=""#)?;
+        Some(href.replace("&#38;", "&"))
+    };
+    let first = r.get("/-/admin/audit?action=x%26y.").body;
+    assert!(first.contains("x&#38;y.1<") && !first.contains("x&#38;y.101<"));
+    assert_eq!(link(&first, "prev"), None);
+    let older = link(&first, "next").unwrap();
+    assert_eq!(older, "?action=x%26y.&actor=&page=2");
+    let last = r.get(&format!("/-/admin/audit{older}")).body;
+    assert!(last.contains("x&#38;y.101<") && !last.contains("x&#38;y.1<"));
+    assert_eq!(link(&last, "next"), None);
+    let newer = link(&last, "prev").unwrap();
+    assert_eq!(newer, "?action=x%26y.&actor=&page=1");
+}
+
 #[test]
 fn conf_rbac_03_org_owners_see_their_organizations_audit_log_only() {
     let s = TestServer::start_with(&[]);
