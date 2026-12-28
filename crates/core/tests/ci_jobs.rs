@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! CI jobs in `authz::check`: with its token, a job reads its own
-//! repository, pushes to it, and reports statuses there if its workflow
-//! allows that, and does nothing else. For any other repository it's nobody,
+//! repository, pushes to it, makes releases, and reports statuses there if
+//! its workflow allows that, and does nothing else. For any other repository it's nobody,
 //! or a reader if it has actions. Checked over every action, visibility, and
 //! state.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
@@ -42,7 +42,12 @@ fn conf_sec_02_a_job_acts_only_in_its_repository() {
                     let expected = match action {
                         _ if !is_there => Decision::Deny { visible: false },
                         Action::RepoRead => Decision::Allow,
-                        Action::StatusWrite | Action::RepoPush if state == RepoState::Active => {
+                        Action::StatusWrite
+                        | Action::RepoPush
+                        | Action::ReleaseWrite
+                        | Action::ReleasePublish
+                            if state == RepoState::Active =>
+                        {
                             Decision::Allow
                         }
                         _ => Decision::Deny { visible: true },

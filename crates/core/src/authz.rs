@@ -283,7 +283,13 @@ pub enum Subject {
 }
 
 /// What a CI job may do at all, whatever its workflow says.
-pub const JOB_ACTIONS: &[Action] = &[Action::RepoRead, Action::StatusWrite, Action::RepoPush];
+pub const JOB_ACTIONS: &[Action] = &[
+    Action::RepoRead,
+    Action::StatusWrite,
+    Action::RepoPush,
+    Action::ReleaseWrite,
+    Action::ReleasePublish,
+];
 
 impl Subject {
     /// Whether the credential covers `scope`: always for sessions, SSH
@@ -316,6 +322,12 @@ pub enum Action {
     RepoPushProtected,
     RepoPushMaintainerEdit,
     TagMoveOrDelete,
+    /// Prepare a release: a draft with its files.
+    ReleaseWrite,
+    /// Publish a release, or correct its notes afterwards.
+    ReleasePublish,
+    /// Withdraw a published release, which removes its files.
+    ReleaseWithdraw,
     IssueCreate,
     CommentCreate,
     IssueEditOwn,
@@ -385,6 +397,9 @@ impl Action {
         Self::RepoPushProtected,
         Self::RepoPushMaintainerEdit,
         Self::TagMoveOrDelete,
+        Self::ReleaseWrite,
+        Self::ReleasePublish,
+        Self::ReleaseWithdraw,
         Self::IssueCreate,
         Self::CommentCreate,
         Self::IssueEditOwn,
@@ -439,6 +454,9 @@ impl Action {
             Self::RepoPushProtected => "repo.push_protected",
             Self::RepoPushMaintainerEdit => "repo.push_maintainer_edit",
             Self::TagMoveOrDelete => "tag.move_or_delete",
+            Self::ReleaseWrite => "release.write",
+            Self::ReleasePublish => "release.publish",
+            Self::ReleaseWithdraw => "release.withdraw",
             Self::IssueCreate => "issue.create",
             Self::CommentCreate => "comment.create",
             Self::IssueEditOwn => "issue.edit_own",
@@ -599,6 +617,8 @@ impl Action {
             A::RepoPush
             | A::RepoPushProtected
             | A::RepoPushMaintainerEdit
+            | A::ReleaseWrite
+            | A::ReleasePublish
             | A::IssueTriage
             | A::MrCreate
             | A::MrCreateByPush
@@ -617,9 +637,11 @@ impl Action {
             | A::WorkOrderCreate
             | A::WorkOrderStop
             | A::WorkOrderPlan => Needs::Role(Role::Write),
-            A::TagMoveOrDelete | A::CommentModerate | A::LabelsManage | A::MilestonesManage => {
-                Needs::Role(Role::Maintain)
-            }
+            A::TagMoveOrDelete
+            | A::ReleaseWithdraw
+            | A::CommentModerate
+            | A::LabelsManage
+            | A::MilestonesManage => Needs::Role(Role::Maintain),
             A::AttachmentRemove
             | A::ProtectionManage
             | A::WebhooksManage
