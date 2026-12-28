@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 
 use slath_core::authz::{Action, Subject};
+use slath_core::ids::UserId;
 use slath_db::merge_requests::MergeRequest;
 use slath_git::ObjectId;
 use slath_git::args::RefName;
@@ -44,7 +45,7 @@ pub struct MergeInput {
 
 /// A merge that may happen.
 pub(crate) struct Checked {
-    pub user: slath_core::ids::UserId,
+    pub user: UserId,
     pub strategy: String,
     /// Only the stack's changes up to there.
     pub prefix: Option<crate::partial_landing::Prefix>,
@@ -73,7 +74,7 @@ pub(crate) fn policy_detail(
 pub(crate) async fn record_accountable(
     tx: &mut sqlx::PgConnection,
     m: &MergeRequest,
-    actor: Option<slath_core::ids::UserId>,
+    actor: Option<UserId>,
     acc: &crate::accountable::Accountable,
     detail: &mut serde_json::Value,
 ) -> Result<()> {
@@ -126,7 +127,7 @@ pub(crate) fn owner_overrides(mb: &crate::mr_reviews::Mergeability) -> serde_jso
 pub(crate) async fn record_review(
     tx: &mut sqlx::PgConnection,
     m: &MergeRequest,
-    actor: slath_core::ids::UserId,
+    actor: UserId,
     mb: &crate::mr_reviews::Mergeability,
     (before, after): (&ObjectId, &ObjectId),
     detail: &mut serde_json::Value,
@@ -224,7 +225,7 @@ impl Services {
     }
 
     /// The commit identity of a user (see [`Self::identity`]).
-    pub(crate) async fn identity_of(&self, id: slath_core::ids::UserId) -> Result<String> {
+    pub(crate) async fn identity_of(&self, id: UserId) -> Result<String> {
         let u = slath_db::users::get(&self.pool, id)
             .await?
             .ok_or(ServiceError::NotFound)?;
@@ -406,15 +407,12 @@ impl Services {
         input: &MergeInput,
         built: Option<&Built>,
     ) -> Result<MergeRequest> {
-        let Checked {
-            user,
-            strategy,
-            prefix,
-            mb,
-        } = self.check_merge(subject, (&a, &m), input).await?;
-        if let Some(p) = &prefix {
+        let checked = self.check_merge(subject, (&a, &m), input).await?;
+        let (user, strategy) = (checked.user, checked.strategy.as_str());
+        if let Some(p) = &checked.prefix {
+            let how = (strategy, &checked.mb);
             return self
-                .land_prefix(subject, (&a, &m), p, (&strategy, &mb), (input, built), user)
+                .land_prefix(subject, (&a, &m), p, how, (input, built), user)
                 .await;
         }
         let committer = self.identity(subject).await?;
@@ -450,7 +448,7 @@ impl Services {
                     self.build(
                         &a,
                         &m,
-                        (&strategy, &t, &head),
+                        (strategy, &t, &head),
                         &committer,
                         &ids,
                         input.commit_message.as_deref(),
@@ -476,17 +474,50 @@ impl Services {
                 "The target branch kept moving while merging; try again.",
             ));
         };
-        slath_db::merge_requests::set_merged(
-            &mut *tx,
-            m.id,
+        let mut detail =
+            Self::record_merge(&mut tx, &m, &checked, (&ids, &signatures), (&old, &result)).await?;
+        if let Some(built) = built {
+            built.landed(&mut tx, (&m, user), &mut detail).await?;
+        }
+        Self::record_merged(&mut tx, &m, user, &detail).await?;
+        tx.commit().await.map_err(internal)?;
+        self.record_push(
+            a.repo.id,
             Some(user),
-            &strategy,
-            result.as_str(),
+            slath_db::refs::Cause::Vouched,
+            &[slath_git::ipc::RefUpdate {
+                name: target.as_bytes().to_vec(),
+                old: old.as_str().to_owned(),
+                new: result.as_str().to_owned(),
+            }],
         )
         .await?;
+        self.after_merge(subject, (&a, &m), &checked, input, &result)
+            .await;
+        slath_db::merge_requests::get_by_id(&self.pool, m.id)
+            .await?
+            .ok_or(ServiceError::NotFound)
+    }
+
+    /// Records that a merge request has landed whole, in the transaction
+    /// that has moved the branch over `result`. Returns the details for its
+    /// [event](Self::record_merged).
+    pub(crate) async fn record_merge(
+        tx: &mut sqlx::PgConnection,
+        m: &MergeRequest,
+        checked: &Checked,
+        (ids, signatures): (&HashMap<String, String>, &[(String, String)]),
+        (old, result): (&ObjectId, &ObjectId),
+    ) -> Result<serde_json::Value> {
+        let Checked {
+            user, strategy, mb, ..
+        } = checked;
+        let user = *user;
+        slath_db::merge_requests::set_merged(&mut *tx, m.id, Some(user), strategy, result.as_str())
+            .await?;
         slath_db::mr_changes::set_merged(&mut *tx, m.id, m.revisions).await?;
-        Self::record_policy(&mut tx, &m, user, &mb.by_policy).await?;
-        for (old_c, new_c) in &signatures {
+        Self::record_policy(&mut *tx, m, user, &mb.by_policy).await?;
+        for (old_c, new_c) in signatures {
             slath_db::mr_ledger::append(
                 &mut *tx,
                 m.id,
@@ -506,51 +537,60 @@ impl Services {
             serde_json::json!({"strategy": strategy, "oid": result.as_str(), "target": m.target_branch}),
             &mb.by_policy,
         );
-        record_accountable(&mut tx, &m, Some(user), &mb.accountable, &mut detail).await?;
-        record_review(&mut tx, &m, user, &mb, (&old, &result), &mut detail).await?;
-        if let Some(built) = built {
-            built.landed(&mut tx, (&m, user), &mut detail).await?;
-        }
+        record_accountable(&mut *tx, m, Some(user), &mb.accountable, &mut detail).await?;
+        record_review(&mut *tx, m, user, mb, (old, result), &mut detail).await?;
+        Ok(detail)
+    }
+
+    pub(crate) async fn record_merged(
+        tx: &mut sqlx::PgConnection,
+        m: &MergeRequest,
+        user: UserId,
+        detail: &serde_json::Value,
+    ) -> Result<()> {
         slath_db::issues::insert_event(
-            &mut *tx,
-            a.repo.id,
+            tx,
+            m.repo_id,
             "merge_request",
             *m.id.as_uuid(),
             Some(user),
             "merged",
-            &detail,
+            detail,
         )
         .await?;
-        tx.commit().await.map_err(internal)?;
-        self.record_push(
-            a.repo.id,
-            Some(user),
-            slath_db::refs::Cause::Vouched,
-            &[slath_git::ipc::RefUpdate {
-                name: target.as_bytes().to_vec(),
-                old: old.as_str().to_owned(),
-                new: result.as_str().to_owned(),
-            }],
-        )
-        .await?;
+        Ok(())
+    }
+
+    /// What follows once a merge request has landed whole.
+    pub(crate) async fn after_merge(
+        &self,
+        subject: &Subject,
+        (a, m): (&RepoAccess, &MergeRequest),
+        checked: &Checked,
+        input: &MergeInput,
+        result: &ObjectId,
+    ) {
         self.sync_mr_branch_by_id(m.id).await;
-        if input.delete_source.unwrap_or(m.delete_source_on_merge) {
-            self.delete_source(subject, &a, &m, &head).await;
+        if input.delete_source.unwrap_or(m.delete_source_on_merge)
+            && let Ok(head) = oid(&input.expected_head_oid)
+        {
+            self.delete_source(subject, a, m, &head).await;
         }
-        self.notify_mr(Some(user), &m, crate::notifications::MrActivity::Merged)
-            .await;
+        self.notify_mr(
+            Some(checked.user),
+            m,
+            crate::notifications::MrActivity::Merged,
+        )
+        .await;
         self.audit(
             subject,
             "mr.merge",
             crate::audit::Target::new("merge_request", Some(*m.id.as_uuid()))
                 .in_repo(*a.repo.id.as_uuid()),
-            serde_json::json!({"number": m.number, "strategy": strategy, "oid": result.as_str()}),
+            serde_json::json!({"number": m.number, "strategy": checked.strategy, "oid": result.as_str()}),
         )
         .await;
-        self.audit_owner_overrides(subject, &a, &m, &mb).await;
-        slath_db::merge_requests::get_by_id(&self.pool, m.id)
-            .await?
-            .ok_or(ServiceError::NotFound)
+        self.audit_owner_overrides(subject, a, m, &checked.mb).await;
     }
 
     /// Audits a merge whose owners requirement an override team's member
