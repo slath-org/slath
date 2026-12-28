@@ -153,6 +153,35 @@ fn topic(c: &Ctx, w: &Path) -> (i64, String) {
 }
 
 #[test]
+fn conf_review_16_the_list_knows_when_an_approver_is_blocked() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    seed(&c, d.path());
+    let w = d.path().join("w");
+    c.clone(&w);
+    let (n, _) = topic(&c, &w);
+    protect(&c, json!({"pattern": "main", "required_approvals": 1}));
+    let bob = bob(&c);
+    let path = format!("/api/v1/repos/alice/demo/merge-requests/{n}/reviews");
+    let approve = json!({"verdict": "approve"});
+    let r = c.s.client().api("POST", &path, Some(&bob), Some(&approve));
+    assert_eq!(r.status, 201, "{}", r.body);
+    shows(&c, n, "done", "Ready to merge");
+
+    let mut alice = c.s.login("alice", PASSWORD);
+    let alice = create_token(&mut alice, "blocks", &["user:write"]);
+    let block = |method: &str| {
+        let path = "/api/v1/user/blocks/bob";
+        let r = c.s.client().api(method, path, Some(&alice), None);
+        assert!(r.status < 300, "{}", r.body);
+    };
+    block("PUT");
+    shows(&c, n, "waiting", "Approval required");
+    block("DELETE");
+    shows(&c, n, "done", "Ready to merge");
+}
+
+#[test]
 fn conf_review_16_the_list_shows_the_cards_readiness_after_every_change() {
     let c = Ctx::start();
     let d = tempfile::tempdir().unwrap();

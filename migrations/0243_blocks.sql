@@ -30,4 +30,20 @@ LANGUAGE sql STABLE AS $$
     )
 $$;
 
+-- The approval of somebody who only reads doesn't count, so the lists of merge
+-- requests show another readiness from then on.
+CREATE FUNCTION slath_readiness_by_namespace() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    ns uuid := COALESCE(NEW.namespace_id, OLD.namespace_id);
+BEGIN
+    PERFORM slath_readiness_bump(ARRAY(
+        SELECT m.id FROM merge_requests m JOIN repositories r ON r.id = m.repo_id
+        WHERE r.namespace_id = ns AND m.state = 'open'));
+    RETURN NULL;
+END;
+$$;
+CREATE TRIGGER blocks_readiness AFTER INSERT OR DELETE ON blocks
+    FOR EACH ROW EXECUTE FUNCTION slath_readiness_by_namespace();
+
 UPDATE schema_info SET version = 243;
