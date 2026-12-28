@@ -268,6 +268,8 @@ pub(crate) fn token_scopes(permissions: Permissions) -> Vec<String> {
         statuses,
         issues,
         merge_requests,
+        // It's for other services, so it says nothing about this one.
+        id_token: _,
     } = permissions;
     let scopes = [
         (contents != Access::None, Scope::RepoRead),

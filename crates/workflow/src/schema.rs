@@ -296,11 +296,11 @@ pub static PERMISSIONS: Place = Place {
         yes("issues", "Issues"),
         yes("pull-requests", "Merge requests"),
         yes("merge-requests", "The same as `pull-requests`"),
-        no("checks", "use `statuses`"),
-        no(
+        yes(
             "id-token",
-            "signing in to other services with the run's identity comes later",
+            "`write` lets the job sign in to other services; `write-all` doesn't include it",
         ),
+        no("checks", "use `statuses`"),
         no("packages", "Slath has no packages"),
         no("pages", "Slath has no pages"),
         no("deployments", "Slath has no deployments"),

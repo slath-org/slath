@@ -90,13 +90,15 @@ pub struct CiJobSide {
     pub variables: Option<BTreeSet<String>>,
 }
 
-/// Each is `none`, `read`, or `write`.
+/// Each is `none`, `read`, or `write`. With `id_token`, the job can sign in to
+/// other services as this repository.
 #[derive(Serialize, ToSchema)]
 pub struct CiJobPermissions {
     pub contents: &'static str,
     pub statuses: &'static str,
     pub issues: &'static str,
     pub merge_requests: &'static str,
+    pub id_token: &'static str,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -190,6 +192,7 @@ impl From<Permissions> for CiJobPermissions {
             statuses: name(of.statuses),
             issues: name(of.issues),
             merge_requests: name(of.merge_requests),
+            id_token: if of.id_token { "write" } else { "none" },
         }
     }
 }

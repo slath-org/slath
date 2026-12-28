@@ -440,8 +440,8 @@ fn conf_ci_05_settings_every_mistake_is_reported_where_it_is() {
         ),
         ("services: {db: {}}", "4:20: error: a service needs `image`"),
         (
-            "permissions: {id-token: write}",
-            "4:19: error: `id-token` isn't supported",
+            "permissions: {id-token: read}",
+            "4:29: error: `id-token` must be `write` or `none`",
         ),
         (
             "permissions: {contents: all}",

@@ -79,6 +79,9 @@ pub struct Permissions {
     pub statuses: Access,
     pub issues: Access,
     pub merge_requests: Access,
+    /// Whether the job can prove to other services what it is. It's never
+    /// included in others.
+    pub id_token: bool,
 }
 
 /// Without `permissions` in the workflow.
@@ -99,6 +102,7 @@ impl Permissions {
             statuses: access,
             issues: access,
             merge_requests: access,
+            id_token: false,
         }
     }
 
@@ -122,6 +126,13 @@ impl Permissions {
             let message = "`pull-requests` and `merge-requests` are the same; keep one";
             reader.error(node.at, message);
         }
+        let id_token = fields.get("id-token").is_some_and(|node| {
+            let text = node.scalar().map(|s| s.text.as_str());
+            if !matches!(text, Some("write" | "none")) {
+                reader.error(node.at, "`id-token` must be `write` or `none`");
+            }
+            text == Some("write")
+        });
         let mut access = |name| {
             let Some(node) = fields.get(name) else {
                 return Access::None;
@@ -142,6 +153,7 @@ impl Permissions {
             statuses: access("statuses"),
             issues: access("issues"),
             merge_requests: access("pull-requests").max(access("merge-requests")),
+            id_token,
         })
     }
 }

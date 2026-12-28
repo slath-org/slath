@@ -145,7 +145,7 @@ fn is_fine(workflow: &Preview) -> bool {
     jobs.is_ok_and(|jobs| !jobs.iter().any(fails))
 }
 
-fn permissions(of: Permissions) -> [(&'static str, &'static str); 4] {
+fn permissions(of: Permissions) -> [(&'static str, &'static str); 5] {
     let name = |access| match access {
         Access::None => "none",
         Access::Read => "read",
@@ -156,5 +156,6 @@ fn permissions(of: Permissions) -> [(&'static str, &'static str); 4] {
         ("statuses", name(of.statuses)),
         ("issues", name(of.issues)),
         ("merge_requests", name(of.merge_requests)),
+        ("id_token", if of.id_token { "write" } else { "none" }),
     ]
 }

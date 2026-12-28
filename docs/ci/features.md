@@ -397,11 +397,11 @@ Not supported:
 | `issues` | Issues |
 | `pull-requests` | Merge requests |
 | `merge-requests` | The same as `pull-requests` |
+| `id-token` | `write` lets the job sign in to other services; `write-all` doesn't include it |
 
 Not supported:
 
 - `checks`: use `statuses`
-- `id-token`: signing in to other services with the run's identity comes later
 - `packages`: Slath has no packages
 - `pages`: Slath has no pages
 - `deployments`: Slath has no deployments

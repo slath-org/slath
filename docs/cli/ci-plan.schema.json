@@ -388,12 +388,13 @@
     },
     "permissions": {
       "type": "object",
-      "description": "What its token may do.",
+      "description": "What its token may do. With `id_token`, the job can sign in to other services as this repository.",
       "required": [
         "contents",
         "statuses",
         "issues",
-        "merge_requests"
+        "merge_requests",
+        "id_token"
       ],
       "additionalProperties": false,
       "properties": {
@@ -422,6 +423,12 @@
           "enum": [
             "none",
             "read",
+            "write"
+          ]
+        },
+        "id_token": {
+          "enum": [
+            "none",
             "write"
           ]
         }

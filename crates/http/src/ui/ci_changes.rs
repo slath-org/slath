@@ -332,9 +332,16 @@ fn permissions(
         None => (NEW, name, word(new).to_owned()),
     });
     // That a new job may do less than usual is no news.
-    changes
+    let mut changes: Vec<_> = changes
         .filter(|(mark, _, how)| *mark != NEW || how != "none")
-        .collect()
+        .collect();
+    let elsewhere = match (before.is_some_and(|before| before.id_token), after.id_token) {
+        (false, true) => Some((NEW, "to sign in to other services")),
+        (true, false) => Some((GONE, "to sign in to other services")),
+        _ => None,
+    };
+    changes.extend(elsewhere.map(|(mark, how)| (mark, "id-token", how.to_owned())));
+    changes
 }
 
 type Names = Option<BTreeSet<String>>;
@@ -437,7 +444,10 @@ mod tests {
         };
         let deploy = Side {
             secrets: None,
-            permissions: may(Access::Write, Access::None),
+            permissions: Permissions {
+                id_token: true,
+                ..may(Access::Write, Access::None)
+            },
             variables: names(&["URL"]),
             ..side(20, &["test"])
         };
@@ -465,7 +475,8 @@ mod tests {
         of.settings = vec!["env".to_owned()];
         let expected = [
             "Permissions: Changed contents read \u{2192} write test; \
-             Changed statuses write \u{2192} none test; New contents write deploy",
+             Changed statuses write \u{2192} none test; New contents write deploy; \
+             New id-token to sign in to other services deploy",
             "Secrets: New KEY test; Removed OLD test; New any (the name is computed) deploy",
             "Starts on: New pull_request; Changed push any \u{2192} {branches: main}",
             "Runners: Changed linux, gpu (was linux) test",

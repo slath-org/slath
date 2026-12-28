@@ -19910,15 +19910,19 @@
       },
       "CiJobPermissions": {
         "type": "object",
-        "description": "Each is `none`, `read`, or `write`.",
+        "description": "Each is `none`, `read`, or `write`. With `id_token`, the job can sign in to\nother services as this repository.",
         "required": [
           "contents",
           "statuses",
           "issues",
-          "merge_requests"
+          "merge_requests",
+          "id_token"
         ],
         "properties": {
           "contents": {
+            "type": "string"
+          },
+          "id_token": {
             "type": "string"
           },
           "issues": {

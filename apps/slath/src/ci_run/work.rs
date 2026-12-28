@@ -17,7 +17,7 @@ use slath_runner_lib::log::Log;
 use slath_runner_lib::steps::{Machine, SharedLog, Stop, lock};
 use slath_runner_lib::store::Local;
 use slath_runner_protocol::report::{Answer, End, Report, Then};
-use slath_runner_protocol::{Limits, Secret, Task, Trust};
+use slath_runner_protocol::{Identity, Limits, Secret, Task, Trust};
 use slath_workflow::Options;
 use slath_workflow::plan::Outcome;
 use tokio::signal::unix::{SignalKind, signal};
@@ -29,6 +29,8 @@ use super::show::Show;
 const NEWS: Duration = Duration::from_millis(100);
 
 const MIB: u64 = 1024 * 1024;
+
+const NO_IDENTITY: &str = "This job asks for an identity (`id-token: write`). Only a server can give it one, so steps that need it fail here.";
 
 /// Everything that jobs need of this machine.
 pub struct Tools {
@@ -156,6 +158,7 @@ fn task(id: String, started: Started, workflow: &Workflow, secrets: &Secrets) ->
     let named = job.and_then(|job| job.secrets.as_ref());
     let is_named = |name: &String| named.is_none_or(|named| named.contains(name));
     let minutes = started.timeout_minutes.unwrap_or(TIMEOUT_MINUTES);
+    let wants_identity = job.is_some_and(|job| job.permissions.id_token);
     Task {
         id,
         trust: Trust::Trusted,
@@ -168,7 +171,9 @@ fn task(id: String, started: Started, workflow: &Workflow, secrets: &Secrets) ->
         contexts: started.contexts,
         // There's no server that would take one.
         token: Secret::new(""),
-        identity: None,
+        identity: wants_identity.then(|| Identity::Refused {
+            why: NO_IDENTITY.to_owned(),
+        }),
         limits: Limits {
             seconds: u64::from(minutes) * 60,
             log_bytes: 64 * MIB,
