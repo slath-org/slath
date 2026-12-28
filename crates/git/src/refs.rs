@@ -17,7 +17,7 @@
 
 use std::path::Path;
 
-use slath_core::ids::{MergeRequestId, RunId};
+use slath_core::ids::{MergeRequestId, ReleaseId, RunId};
 
 use crate::args::RefName;
 use crate::error::GitError;
@@ -44,6 +44,12 @@ pub fn mr_revision_pin(mr: MergeRequestId, seq: u32) -> RefName {
 #[must_use]
 pub fn ci_run_pin(run: RunId) -> RefName {
     reserved(format!("refs/slath/ci/{}", run.as_uuid()))
+}
+
+/// The pin of what the tag of a release pointed to.
+#[must_use]
+pub fn release_pin(release: ReleaseId) -> RefName {
+    reserved(format!("refs/slath/releases/{}", release.as_uuid()))
 }
 
 /// The latest fetched head of a merge request from a fork.

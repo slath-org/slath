@@ -104,11 +104,15 @@ pub enum ConflictCode {
     Approved,
     /// Changes to this branch land through its merge queue.
     MergeQueue,
+    /// The tag of a release is gone, or points elsewhere than it did.
+    TagMoved,
+    /// A release has other files than the caller means to publish.
+    AssetsDiffer,
 }
 
 impl ConflictCode {
     /// Every code, for the inventory that checks the documented list.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Conflict,
         Self::HeadMoved,
         Self::GroupChanged,
@@ -128,6 +132,8 @@ impl ConflictCode {
         Self::Version,
         Self::Approved,
         Self::MergeQueue,
+        Self::TagMoved,
+        Self::AssetsDiffer,
     ];
 
     /// The problem document's `code`.
@@ -153,6 +159,8 @@ impl ConflictCode {
             Self::Version => "version",
             Self::Approved => "approved",
             Self::MergeQueue => "merge_queue",
+            Self::TagMoved => "tag_moved",
+            Self::AssetsDiffer => "assets_differ",
         }
     }
 }

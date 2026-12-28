@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE release_assets SET blob_sha256 = NULL WHERE release_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54cf9056b9a630f37032db6847e0abfa536d48bf25fe4f0f11f1d66966c20e59"
+}

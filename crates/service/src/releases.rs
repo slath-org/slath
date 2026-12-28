@@ -11,23 +11,29 @@
 //! Bots may prepare a release, but publishing is for people, and for CI
 //! jobs that run nothing but the code of people.
 
+use std::collections::BTreeSet;
+
 use slath_core::authz::{Action, Subject};
 use slath_core::hidden_chars;
 use slath_core::ids::{ReleaseId, UserId};
 use slath_db::releases::{self as db, Asset, NewRelease, Release, Texts};
+use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::browse::{TagTarget, find_tag};
+use slath_git::refs::{RefUpdateError, release_pin, update_cas};
 
-use crate::Services;
 use crate::accountable::person;
 use crate::audit::Target;
 use crate::blobs::{BlobStore, BlobWriter, Staged, valid_sha256};
 use crate::error::{Result, ServiceError};
 use crate::issues::check_title;
 use crate::repos::RepoAccess;
+use crate::{ConflictCode, Services};
 
 /// Characters in the name of a file.
 const MAX_NAME: usize = 200;
+/// Characters in the reason for withdrawing a release.
+const MAX_REASON: usize = 1000;
 
 /// What a new release says.
 #[derive(Debug, Clone)]
@@ -52,6 +58,17 @@ pub struct ReleaseChange {
 pub enum Which<'a> {
     Id(ReleaseId),
     Tag(&'a str),
+    /// The newest one that isn't a prerelease.
+    Latest,
+}
+
+/// What somebody has seen of a draft that they publish.
+#[derive(Debug, Clone, Copy)]
+pub enum Seen<'a> {
+    /// The names and digests of its files.
+    Files(&'a [(String, String)]),
+    /// Its version.
+    Version(i32),
 }
 
 /// A release with its files.
@@ -175,6 +192,7 @@ impl Services {
         let release = match which {
             Which::Id(id) => db::get(&self.pool, a.repo.id, id).await?,
             Which::Tag(tag) => db::of_tag(&self.pool, a.repo.id, tag).await?,
+            Which::Latest => db::latest(&self.pool, a.repo.id).await?,
         };
         let release = release.ok_or(ServiceError::NotFound)?;
         if release.state == "draft" && !self.sees_drafts(subject, &a).await? {
@@ -422,6 +440,132 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)
     }
 
+    /// Publishes a draft, if it's what the caller has seen.
+    pub async fn publish_release(
+        &self,
+        subject: &Subject,
+        of: (&str, &str),
+        id: ReleaseId,
+        seen: Seen<'_>,
+    ) -> Result<Released> {
+        let (a, who) = self
+            .release_access(subject, of, Action::ReleasePublish)
+            .await?;
+        self.require_confirmed(subject).await?;
+        let draft = db::get(&self.pool, a.repo.id, id).await?;
+        let draft = draft.ok_or(ServiceError::NotFound)?;
+        needs_draft(&draft.state)?;
+        let tag = self.tag_target(&a, &draft.tag).await?;
+        let Some(tag) = tag.filter(|tag| tag.object.as_str() == draft.tag_oid) else {
+            return Err(ServiceError::coded(
+                ConflictCode::TagMoved,
+                "The tag is gone or points elsewhere since this draft was made. \
+                 Put it back, or make a new draft.",
+            ));
+        };
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let (state, version) = db::lock(&mut *tx, a.repo.id, id)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        needs_draft(&state)?;
+        let assets = db::assets(&mut *tx, &[id]).await?;
+        if !is_as_seen(seen, version, &assets) {
+            return Err(ServiceError::coded(
+                ConflictCode::AssetsDiffer,
+                "The draft has changed since you looked. Look at it again before you publish it.",
+            ));
+        }
+        db::publish(&mut *tx, id, who.user, who.run).await?;
+        self.pin_release(&a, id, &tag.object).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let files: Vec<_> = assets
+            .iter()
+            .map(|asset| serde_json::json!({ "name": asset.name, "sha256": asset.sha256 }))
+            .collect();
+        let what = serde_json::json!({
+            "tag": draft.tag, "commit": draft.commit_oid, "files": files, "run": who.run,
+        });
+        self.audit_release(subject, &a, (id, "release.published"), what)
+            .await;
+        let release = db::get(&self.pool, a.repo.id, id).await?;
+        let release = release.ok_or(ServiceError::NotFound)?;
+        Ok(Released { release, assets })
+    }
+
+    /// Creates a release without files and publishes it. If its tag moves
+    /// just then, it stays a draft.
+    pub async fn release_at_once(
+        &self,
+        subject: &Subject,
+        of: (&str, &str),
+        new: &ReleaseInput,
+    ) -> Result<Released> {
+        self.release_access(subject, of, Action::ReleasePublish)
+            .await?;
+        let made = self.create_release(subject, of, new).await?;
+        self.publish_release(subject, of, made.release.id, Seen::Files(&[]))
+            .await
+    }
+
+    /// Keeps what the tag points to, also when somebody deletes the tag. If
+    /// it was done before, publishing has failed after that.
+    async fn pin_release(&self, a: &RepoAccess, id: ReleaseId, object: &ObjectId) -> Result<()> {
+        let dir = self.repo_path(a.repo.id);
+        let pin = release_pin(id);
+        match update_cas(&self.runner, &dir, &pin, Some(object), None).await {
+            Err(RefUpdateError::Conflict { current }) if current.as_ref() == Some(object) => Ok(()),
+            done => done.map_err(ServiceError::internal),
+        }
+    }
+
+    /// Withdraws a published release, which removes its files.
+    pub async fn withdraw_release(
+        &self,
+        subject: &Subject,
+        of: (&str, &str),
+        id: ReleaseId,
+        reason: &str,
+    ) -> Result<Released> {
+        let (a, _) = self
+            .release_access(subject, of, Action::ReleaseWithdraw)
+            .await?;
+        let by = person(subject)?;
+        let reason = reason.trim();
+        if reason.is_empty() {
+            let why = "Say why, for those who use it.";
+            return Err(ServiceError::invalid("reason", "required", why));
+        }
+        if reason.chars().count() > MAX_REASON || reason.chars().any(char::is_control) {
+            let why = format!("Use at most {MAX_REASON} characters, without line breaks.");
+            return Err(ServiceError::invalid("reason", "invalid", why));
+        }
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let (state, _) = db::lock(&mut *tx, a.repo.id, id)
+            .await?
+            .ok_or(ServiceError::NotFound)?;
+        match state.as_str() {
+            "published" => {}
+            "withdrawn" => return Err(is_withdrawn()),
+            _ => {
+                let why = "It's a draft, which can be deleted.";
+                return Err(ServiceError::conflict(why.to_owned()));
+            }
+        }
+        let assets = db::assets(&mut *tx, &[id]).await?;
+        db::withdraw(&mut tx, id, by, reason).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
+        let files: BTreeSet<String> = assets.into_iter().map(|asset| asset.sha256).collect();
+        for sha in files {
+            self.drop_unused(&sha).await?;
+        }
+        let release = db::get(&self.pool, a.repo.id, id).await?;
+        let release = release.ok_or(ServiceError::NotFound)?;
+        let what = serde_json::json!({ "tag": release.tag, "reason": reason });
+        self.audit_release(subject, &a, (id, "release.withdrawn"), what)
+            .await;
+        self.with_its_assets(release).await
+    }
+
     async fn audit_release(
         &self,
         subject: &Subject,
@@ -460,6 +604,22 @@ fn is_withdrawn() -> ServiceError {
     ServiceError::conflict("The release is withdrawn.".to_owned())
 }
 
+fn is_as_seen(seen: Seen<'_>, version: i32, assets: &[Asset]) -> bool {
+    match seen {
+        Seen::Version(seen) => seen == version,
+        Seen::Files(files) => {
+            let seen: BTreeSet<(&str, String)> = files
+                .iter()
+                .map(|(name, sha)| (name.as_str(), sha.to_ascii_lowercase()))
+                .collect();
+            let there = assets
+                .iter()
+                .map(|asset| (asset.name.as_str(), asset.sha256.clone()));
+            seen == there.collect()
+        }
+    }
+}
+
 /// What's wrong with the name of a file, which is a part of its address and
 /// has to work as a name on any system.
 fn problem_with_name(name: &str) -> Option<&'static str> {
@@ -474,5 +634,67 @@ fn problem_with_name(name: &str) -> Option<&'static str> {
         Some("Its name can't contain invisible characters or any of \" : < > | * ? \\ /")
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asset(name: &str, sha256: &str) -> Asset {
+        Asset {
+            release: ReleaseId::new(),
+            name: name.to_owned(),
+            sha256: sha256.to_owned(),
+            size: 1,
+            is_kept: true,
+        }
+    }
+
+    #[test]
+    fn conf_release_01_names_work_on_any_system() {
+        for good in ["slath-0.5.0.tar.gz", "SHA256SUMS", "Größe 1.txt", "a"] {
+            assert_eq!(problem_with_name(good), None, "{good}");
+        }
+        for bad in [
+            "",
+            " a",
+            "a ",
+            ".",
+            "..",
+            ".env",
+            "a/b",
+            "a\\b",
+            "a\nb",
+            "a:b",
+            "a\u{202e}b",
+        ] {
+            assert!(problem_with_name(bad).is_some(), "{bad:?}");
+        }
+        assert!(problem_with_name(&"ä".repeat(MAX_NAME)).is_none());
+        assert!(problem_with_name(&"a".repeat(MAX_NAME + 1)).is_some());
+    }
+
+    #[test]
+    fn conf_release_01_only_what_was_seen_is_published() {
+        let there = [asset("a", "0a"), asset("b", "0b")];
+        let files = |files: &[(&str, &str)]| -> Vec<(String, String)> {
+            let files = files.iter();
+            files
+                .map(|(n, s)| ((*n).to_owned(), (*s).to_owned()))
+                .collect()
+        };
+        for (seen, is_it) in [
+            (files(&[("b", "0B"), ("a", "0a")]), true),
+            (files(&[("a", "0a")]), false),
+            (files(&[("a", "0a"), ("b", "0c")]), false),
+            (files(&[("a", "0a"), ("b", "0b"), ("c", "0c")]), false),
+            (files(&[]), false),
+        ] {
+            assert_eq!(is_as_seen(Seen::Files(&seen), 3, &there), is_it, "{seen:?}");
+        }
+        assert!(is_as_seen(Seen::Files(&[]), 3, &[]));
+        assert!(is_as_seen(Seen::Version(3), 3, &there));
+        assert!(!is_as_seen(Seen::Version(2), 3, &there));
     }
 }

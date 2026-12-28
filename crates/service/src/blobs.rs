@@ -323,6 +323,17 @@ impl Services {
         Ok(sha)
     }
 
+    /// Deletes a blob at once if nothing uses it anymore.
+    pub(crate) async fn drop_unused(&self, sha256: &str) -> Result<()> {
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        slath_db::blobs::lock_blob(&mut tx, sha256).await?;
+        if slath_db::blobs::delete_if_unused(&mut tx, sha256).await? {
+            let removed = self.blobs.remove(sha256).await;
+            removed.map_err(ServiceError::internal)?;
+        }
+        tx.commit().await.map_err(ServiceError::internal)
+    }
+
     /// Deletes blobs unused for longer than the grace period, and files no
     /// row refers to that are older than it. Run periodically.
     pub async fn collect_blobs(&self) -> Result<Collected> {

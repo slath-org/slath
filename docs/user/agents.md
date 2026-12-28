@@ -678,6 +678,8 @@ is checked. MCP tool errors carry the same document.
 | `version` | approving a plan version that isn't the newest | `newest_version` | Read the plans and approve the newest. |
 | `approved` | the plan version is approved already | none | Nothing: it's done. |
 | `merge_queue` | merging directly into a branch that has a merge queue | none | Add it with `POST …/merge-requests/{n}/queue` and the same body. |
+| `tag_moved` | publishing a release whose tag is gone, or points elsewhere than when its draft was made | none | Ask a person: somebody moved the tag. |
+| `assets_differ` | publishing a release with other files than you expect | none | Read the draft again and compare its files with yours. |
 
 Any other `409` has the code `conflict`, and so does a code you don't
 know yet: treat it as a conflict and read its `detail`.

@@ -106,6 +106,17 @@ pub async fn of_tag(
     Ok(row.fetch_optional(exec).await?.map(|r| release!(r)))
 }
 
+/// The newest published release that isn't a prerelease.
+pub async fn latest(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Option<Release>, DbError> {
+    let row = query_releases!(
+        "WHERE r.repo_id = $1 AND r.state = 'published' AND NOT r.is_prerelease
+           AND (r.state = 'draft') = false
+         ORDER BY coalesce(r.published_at, r.created_at) DESC, r.id DESC LIMIT 1",
+        repo.as_uuid()
+    );
+    Ok(row.fetch_optional(exec).await?.map(|r| release!(r)))
+}
+
 /// Drafts, or all others, the newest first.
 pub async fn page(
     exec: impl PgExecutor<'_>,
@@ -228,6 +239,52 @@ pub async fn update(
         by.map(|id| *id.as_uuid())
     )
     .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Publishes a draft for a person, or for the job of a run.
+pub async fn publish(
+    exec: impl PgExecutor<'_>,
+    id: ReleaseId,
+    by: Option<UserId>,
+    run: Option<i32>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE releases SET state = 'published', published_at = now(), published_by = $2,
+             published_run = $3
+         WHERE id = $1 AND state = 'draft'",
+        id.as_uuid(),
+        by.map(|id| *id.as_uuid()),
+        run
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
+/// Withdraws a published release. Its files are let go of.
+pub async fn withdraw(
+    conn: &mut sqlx::PgConnection,
+    id: ReleaseId,
+    by: UserId,
+    reason: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE releases SET state = 'withdrawn', withdrawn_at = now(), withdrawn_by = $2,
+             withdrawn_reason = $3
+         WHERE id = $1 AND state = 'published'",
+        id.as_uuid(),
+        by.as_uuid(),
+        reason
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "UPDATE release_assets SET blob_sha256 = NULL WHERE release_id = $1",
+        id.as_uuid()
+    )
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }
