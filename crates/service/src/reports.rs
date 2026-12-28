@@ -256,6 +256,7 @@ impl Services {
         let id = db::insert(&self.pool, a.repo.id, user, text).await?;
         let report = db::get(&self.pool, a.repo.id, id).await?;
         let report = report.ok_or(ServiceError::NotFound)?;
+        self.notify_report(user, &a, id).await;
         Ok(report)
     }
 
@@ -326,6 +327,7 @@ impl Services {
         let comment = db::insert_comment(&mut *tx, id, user, body, origin).await?;
         db::touch(&mut *tx, id).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.notify_report(user, &a, id).await;
         Ok(comment)
     }
 
@@ -444,7 +446,7 @@ impl Services {
         id: ReportId,
         reason: Option<Reason>,
     ) -> Result<()> {
-        let (_, seen) = self.changeable(subject, of, id).await?;
+        let (a, seen) = self.changeable(subject, of, id).await?;
         let is_withdrawal = match reason {
             Some(reason) => reason == Reason::Withdrawn,
             None => seen.report.state_reason.as_deref() == Some(Reason::Withdrawn.as_str()),
@@ -473,6 +475,7 @@ impl Services {
         };
         db::insert_event(&mut *tx, id, user, kind, &data).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
+        self.notify_report(user, &a, id).await;
         Ok(())
     }
 
@@ -505,6 +508,7 @@ impl Services {
         tx.commit().await.map_err(ServiceError::internal)?;
         self.audit_report(subject, &a, id, "report.person_added", user.id)
             .await;
+        self.notify_report(by, &a, id).await;
         Ok(())
     }
 

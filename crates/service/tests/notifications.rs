@@ -39,7 +39,7 @@ async fn inbox(svc: &Services, who: &Subject) -> Vec<(String, String, bool)> {
         .into_iter()
         .map(|i| {
             (
-                format!("{}#{}", i.repo, i.number),
+                format!("{}#{}", i.repo, i.number.unwrap()),
                 i.notification.reason,
                 i.notification.unread,
             )

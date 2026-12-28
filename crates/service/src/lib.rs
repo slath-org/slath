@@ -117,6 +117,7 @@ pub mod recovery;
 pub mod references;
 pub mod registration;
 pub mod releases;
+mod report_notices;
 pub mod reports;
 pub mod repos;
 pub mod revert;

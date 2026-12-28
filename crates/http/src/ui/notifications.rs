@@ -29,6 +29,7 @@ fn reason_text(r: &str) -> &'static str {
         "author" => "You opened it",
         "commented" => "You took part",
         "state_change" => "State changed",
+        "security_report" => "Private report",
         _ => "You're watching",
     }
 }
@@ -56,15 +57,18 @@ fn row(i: InboxItem) -> Row {
         (true, "merged") => ("git-merge", "merged"),
         (true, _) => ("git-pull-request-closed", "closed"),
     };
-    let (page, mark) = if mr {
-        ("merge-requests", '!')
-    } else {
-        ("issues", '#')
+    let (href, reference) = match i.number {
+        Some(n) if mr => (format!("merge-requests/{n}"), format!("{}!{n}", i.repo)),
+        Some(n) => (format!("issues/{n}"), format!("{}#{n}", i.repo)),
+        None => (
+            format!("reports/{}", i.notification.subject_id),
+            i.repo.clone(),
+        ),
     };
     Row {
         id: i.notification.id.to_string(),
-        href: format!("/{}/{page}/{}", i.repo, i.number),
-        reference: format!("{}{mark}{}", i.repo, i.number),
+        href: format!("/{}/{href}", i.repo),
+        reference,
         title: i.title,
         icon,
         state,
@@ -358,7 +362,8 @@ pub struct NotificationQuery {
     pub page: Option<i64>,
 }
 
-/// Your notifications, newest first; things you can no longer read are left out.
+/// Your notifications, newest first; things you can no longer read are left
+/// out, and so are private reports, which need a token scope of their own.
 #[utoipa::path(get, path = "/api/v1/notifications", tag = "user", security(("token" = ["user:read"])), params(NotificationQuery),
     responses((status = 200, body = NotificationList), (status = 401, body = crate::api::Problem), (status = 403, body = crate::api::Problem)))]
 pub async fn api_list(
@@ -374,13 +379,14 @@ pub async fn api_list(
     Ok(Json(NotificationList {
         items: items
             .into_iter()
-            .map(|i| NotificationJson {
+            .filter_map(|i| Some((i.number?, i)))
+            .map(|(number, i)| NotificationJson {
                 untrusted_content: true,
                 origin: i.origin.into(),
                 id: i.notification.id.to_string(),
                 repository: i.repo,
                 subject_type: i.notification.subject_kind,
-                number: i.number,
+                number,
                 title: i.title,
                 state: i.state,
                 reason: i.notification.reason,

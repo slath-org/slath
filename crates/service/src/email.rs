@@ -55,6 +55,9 @@ pub struct ReadCheck {
     /// About a merge request (else an issue).
     #[serde(default)]
     pub merge_request: bool,
+    /// About this private report.
+    #[serde(default)]
+    pub report: Option<uuid::Uuid>,
 }
 
 /// Parameters of every email template.
@@ -171,22 +174,27 @@ impl Services {
         let email: Email = serde_json::from_slice(plain.expose())
             .map_err(|e| JobError::Permanent(format!("invalid message: {e}")))?;
         if let Some(c) = email.read_check
-            && !self
-                .user_can_read(
-                    slath_core::ids::UserId::from_uuid(c.user),
-                    slath_core::ids::RepoId::from_uuid(c.repo),
-                    if c.merge_request {
-                        "merge_request"
-                    } else {
-                        "issue"
-                    },
-                )
-                .await
+            && !self.may_still_read(&c).await
         {
             // Access was lost after the notification was queued.
             return Ok(());
         }
         self.deliver(&email, id).await
+    }
+
+    async fn may_still_read(&self, c: &ReadCheck) -> bool {
+        let user = slath_core::ids::UserId::from_uuid(c.user);
+        let repo = slath_core::ids::RepoId::from_uuid(c.repo);
+        if let Some(id) = c.report {
+            let id = slath_core::ids::ReportId::from_uuid(id);
+            return self.report_for(user, repo, id).await.is_some();
+        }
+        let kind = if c.merge_request {
+            "merge_request"
+        } else {
+            "issue"
+        };
+        self.user_can_read(user, repo, kind).await
     }
 
     /// Sends one message now (the job handler, and the CLI's test).

@@ -220,7 +220,8 @@ pub enum Subscription {
 pub struct InboxItem {
     pub notification: Notification,
     pub repo: String,
-    pub number: i32,
+    /// `None` for a private report, whose ID is the notification's subject.
+    pub number: Option<i32>,
     pub title: String,
     /// The title's origin label.
     pub origin: slath_core::origin::Origin,
@@ -331,7 +332,7 @@ impl Services {
         .await;
     }
 
-    async fn queue_fanout(&self, payload: serde_json::Value) {
+    pub(crate) async fn queue_fanout(&self, payload: serde_json::Value) {
         let job = slath_db::jobs::NewJob::new("default", NOTIFY_FANOUT, payload)
             .dedupe_key(format!("{NOTIFY_FANOUT}:{}", uuid::Uuid::now_v7()));
         if let Err(e) = slath_db::jobs::enqueue(&self.pool, &job).await {
@@ -368,8 +369,10 @@ impl Services {
 
     /// The `notify.fanout` job.
     pub async fn run_fanout(&self, job: &LeasedJob) -> std::result::Result<(), JobError> {
-        if job.payload.get("kind").and_then(serde_json::Value::as_str) == Some("merge_request") {
-            return self.run_mr_fanout(job).await;
+        match job.payload.get("kind").and_then(serde_json::Value::as_str) {
+            Some("merge_request") => return self.run_mr_fanout(job).await,
+            Some("report") => return self.run_report_fanout(job).await,
+            _ => {}
         }
         let uuid_of = |k: &str| payload_uuid(&job.payload, k);
         let bad = |k: &str| JobError::Permanent(format!("payload has no valid {k}"));
@@ -894,6 +897,7 @@ impl Services {
                     user: *user.as_uuid(),
                     repo: *repo_id.as_uuid(),
                     merge_request: d.kind == "merge_request",
+                    report: None,
                 }),
             };
             if let Err(e) = self.queue_email(&email).await {
@@ -1217,6 +1221,10 @@ impl Services {
             else {
                 continue;
             };
+            if n.subject_kind == "report" {
+                out.extend(self.report_in_inbox(subject, &a, n).await);
+                continue;
+            }
             let Some((repo, number)) = self.thread_number(&n.subject_kind, n.subject_id).await?
             else {
                 continue;
@@ -1238,7 +1246,7 @@ impl Services {
             };
             out.push(InboxItem {
                 repo: format!("{}/{}", a.repo.namespace, a.repo.name),
-                number,
+                number: Some(number),
                 title,
                 origin,
                 state,
