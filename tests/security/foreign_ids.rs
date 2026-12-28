@@ -16,14 +16,14 @@ use slath_tests::http::{Client, Resp, create_repo, create_token, csrf_token, mul
 use slath_tests::server::{GitClient, PASSWORD, TestServer};
 use slath_tests::sshd::keygen;
 
-const SCOPES: [&str; 3] = ["repo:write", "mrs:write", "issues:write"];
+const SCOPES: [&str; 4] = ["repo:write", "mrs:write", "issues:write", "reports:write"];
 
 /// An ID that nothing has.
 const NEVER: &str = "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6";
 
 /// Every kind of thing that a route takes the ID of, and some that none
 /// does.
-const KINDS: [&str; 21] = [
+const KINDS: [&str; 24] = [
     "attachments",
     "branch_protections",
     "ci_caches",
@@ -39,6 +39,9 @@ const KINDS: [&str; 21] = [
     "mr_thread_comments",
     "mr_threads",
     "releases",
+    "report_comments",
+    "report_files",
+    "reports",
     "runners",
     "secret_rejections",
     "ssh_keys",
@@ -197,15 +200,26 @@ fn seed(
         "summary": {"intent": secret, "outcome": "Done", "open_items": []}});
     call("POST", "/context-records", record);
 
-    let (kind, body) = multipart(&[("file", Some("x.txt"), secret.as_bytes())]);
-    let auth = format!("Bearer {token}");
-    let r = s.client().request(
+    call("PATCH", "", json!({"private_reports": true}));
+    let report = call("POST", "/reports", json!({"title": secret, "body": secret}));
+    let report = format!("/reports/{}", report["id"].as_str().unwrap());
+    call(
         "POST",
-        &format!("/api/v1/repos/{who}/{repo}/attachments"),
-        &[("authorization", &auth)],
-        Some((&kind, body)),
+        &format!("{report}/comments"),
+        json!({"body": secret}),
     );
-    assert_eq!(r.status, 201, "{}", r.body);
+
+    for to in ["/attachments", &format!("{report}/files")] {
+        let (kind, body) = multipart(&[("file", Some("x.txt"), secret.as_bytes())]);
+        let auth = format!("Bearer {token}");
+        let r = s.client().request(
+            "POST",
+            &format!("/api/v1/repos/{who}/{repo}{to}"),
+            &[("authorization", &auth)],
+            Some((&kind, body)),
+        );
+        assert_eq!(r.status, 201, "{}", r.body);
+    }
     let list = format!("/{who}/{repo}/merge-requests");
     let r = submit(
         web,
@@ -358,6 +372,33 @@ fn difference(got: &(u16, String), missing: &(u16, String)) -> String {
     )
 }
 
+/// The IDs of what has things with IDs of their own.
+struct Outer {
+    hook: String,
+    report: String,
+}
+
+impl Outer {
+    fn among(ids: &[(String, String)]) -> Self {
+        let first = |kind: &str| ids.iter().find(|(t, _)| t == kind).unwrap().1.clone();
+        Self {
+            hook: first("webhooks"),
+            report: first("reports"),
+        }
+    }
+
+    /// The one that `template` names before the ID it's asked for.
+    fn of(&self, template: &str) -> Option<&str> {
+        if template.contains("{delivery}") {
+            Some(&self.hook)
+        } else if template.contains("{comment}") || template.contains("{file}") {
+            Some(&self.report)
+        } else {
+            None
+        }
+    }
+}
+
 /// mallory, who sends IDs to the routes of their own repository.
 struct Caller<'a> {
     s: &'a TestServer,
@@ -384,13 +425,10 @@ impl<'a> Caller<'a> {
         }
     }
 
-    /// What `template` answers for `id`; a delivery's is below `hook`.
-    fn ask(&mut self, method: &str, template: &str, hook: &str, id: &str) -> (u16, String) {
-        let outer = if template.contains("{delivery}") {
-            hook
-        } else {
-            id
-        };
+    /// What `template` answers for `id`, which can be of something below
+    /// `outer`.
+    fn ask(&mut self, method: &str, template: &str, outer: &Outer, id: &str) -> (u16, String) {
+        let outer = outer.of(template).unwrap_or(id);
         let path = template
             .replace("{ns}", "mallory")
             .replace("{repo}", "pub")
@@ -405,6 +443,8 @@ impl<'a> Caller<'a> {
             )
             .replace("{id}", outer)
             .replace("{delivery}", id)
+            .replace("{comment}", id)
+            .replace("{file}", id)
             .replace("{name}", "x.txt")
             .replace("{op}", "delete");
         assert!(!path.contains('{'), "{template}");
@@ -461,9 +501,7 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
         found
     };
     let (foreign, own) = (ids("alice", 1), ids("mallory", 9));
-    let hook =
-        |of: &[(String, String)]| of.iter().find(|(t, _)| t == "webhooks").unwrap().1.clone();
-    let (foreign_hook, own_hook) = (hook(&foreign), hook(&own));
+    let (outer_foreign, outer_own) = (Outer::among(&foreign), Outer::among(&own));
     let before = stored(&w.s, "alice");
     let mut templates: Vec<&str> = route_table()
         .into_iter()
@@ -477,13 +515,14 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
         let parts: Vec<_> = templates
             .chunks(templates.len().div_ceil(4))
             .map(|part| {
-                let (w, foreign, own_hook, foreign_hook) = (&w, &foreign, &own_hook, &foreign_hook);
+                let (w, foreign) = (&w, &foreign);
+                let (outer_own, outer_foreign) = (&outer_own, &outer_foreign);
                 t.spawn(move || {
                     let mut c = Caller::new(w);
                     let mut failures = Vec::new();
                     for template in part {
                         for method in methods(template) {
-                            let missing = c.ask(method, template, own_hook, NEVER);
+                            let missing = c.ask(method, template, outer_own, NEVER);
                             assert!(
                                 missing.0 != 429 && missing.0 < 500,
                                 "{method} {template}: {missing:?}"
@@ -491,8 +530,8 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
                             // A route without this method doesn't look at IDs.
                             let some = if missing.0 == 405 { 1 } else { foreign.len() };
                             for (table, id) in foreign.iter().take(some) {
-                                let mut check = |hook: &str| {
-                                    let got = c.ask(method, template, hook, id);
+                                let mut check = |outer: &Outer| {
+                                    let got = c.ask(method, template, outer, id);
                                     if got != missing {
                                         failures.push(format!(
                                             "{method} {template} with an ID of {table}: {}",
@@ -500,9 +539,9 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
                                         ));
                                     }
                                 };
-                                check(own_hook);
-                                if template.contains("{delivery}") {
-                                    check(foreign_hook);
+                                check(outer_own);
+                                if outer_own.of(template).is_some() {
+                                    check(outer_foreign);
                                 }
                             }
                         }
@@ -518,19 +557,19 @@ fn conf_rbac_02_foreign_ids_show_and_change_nothing() {
 
     // With an ID of their own repository, each route answers otherwise, so
     // it was the ID that the answers above are about. Deletions come last,
-    // after what only removes a part.
-    let removes = |t: &str| t.contains("remove");
+    // after what only removes a part or turns a thing into another.
+    let removes = |t: &str| t.contains("remove") || t.ends_with("/reports/{id}/publish");
     let deletes = |t: &str| t.contains("delete") || t.contains("{op}");
     templates.sort_by_key(|t| (deletes(t), removes(t)));
     let mut c = Caller::new(&w);
     let (mut late, mut same) = (Vec::new(), Vec::new());
     let mut differs = |template: &str, methods: &[&str]| {
         methods.iter().any(|method| {
-            let missing = c.ask(method, template, &own_hook, NEVER);
+            let missing = c.ask(method, template, &outer_own, NEVER);
             missing.0 != 405
                 && own
                     .iter()
-                    .any(|(_, id)| c.ask(method, template, &own_hook, id) != missing)
+                    .any(|(_, id)| c.ask(method, template, &outer_own, id) != missing)
         })
     };
     for template in templates {

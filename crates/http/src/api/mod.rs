@@ -35,6 +35,7 @@ pub mod mr_threads;
 pub mod orgs;
 pub mod projects;
 pub mod releases;
+pub mod reports;
 pub mod repos;
 pub mod request;
 pub mod runners;
@@ -259,6 +260,10 @@ impl utoipa::Modify for SecurityAddon {
         releases::list_releases, releases::create_release, releases::get_release, releases::latest_release, releases::release_of_tag,
         releases::update_release, releases::delete_release, releases::put_asset, releases::get_asset, releases::delete_asset,
         releases::publish_release, releases::withdraw_release,
+        reports::list_reports, reports::create_report, reports::get_report, reports::update_report,
+        reports::list_report_comments, reports::create_report_comment, reports::update_report_comment, reports::delete_report_comment,
+        reports::list_report_people, reports::add_report_person, reports::remove_report_person,
+        reports::add_report_file, reports::get_report_file, reports::publish_report,
         issues::list_issues, issues::create_issue, issues::get_issue, issues::update_issue,
         issues::list_comments, issues::create_comment, issues::update_comment, issues::delete_comment,
         merge_requests::list_mrs, merge_requests::create_mr, merge_requests::get_mr, merge_requests::get_mr_diff, merge_requests::get_mr_patch, merge_requests::update_mr,
@@ -297,7 +302,7 @@ impl utoipa::Modify for SecurityAddon {
     ),
     components(schemas(Problem, ProblemField)),
     modifiers(&SecurityAddon),
-    tags((name = "meta"), (name = "user"), (name = "bots"), (name = "orgs"), (name = "repos"), (name = "releases"), (name = "issues"), (name = "merge requests"), (name = "statuses"), (name = "webhooks"), (name = "work orders"), (name = "ci"))
+    tags((name = "meta"), (name = "user"), (name = "bots"), (name = "orgs"), (name = "repos"), (name = "releases"), (name = "issues"), (name = "reports"), (name = "merge requests"), (name = "statuses"), (name = "webhooks"), (name = "work orders"), (name = "ci"))
 )]
 pub struct ApiDoc;
 
@@ -328,6 +333,7 @@ pub fn router() -> Router<AppState> {
         .merge(tag_rules::router())
         .merge(templates::router())
         .merge(releases::router())
+        .merge(reports::router())
         .merge(issues::router())
         .merge(merge_requests::router())
         .merge(statuses::router())

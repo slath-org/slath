@@ -54,6 +54,9 @@ pub struct Repo {
     pub visibility: String,
     pub default_branch: String,
     pub archived: bool,
+    /// Whether people can report security problems privately, at
+    /// `…/reports`.
+    pub private_reports: bool,
     /// Days without activity after which an open merge request is
     /// stalled (the merge request list's Stalled view).
     pub stalled_after_days: i16,
@@ -100,6 +103,7 @@ pub(crate) fn repo_json(state: &AppState, r: &slath_db::repos::Repo) -> Repo {
         visibility: slath_db::repos::visibility_str(r.visibility).to_owned(),
         default_branch: r.default_branch.clone(),
         archived: r.state == RepoState::Archived,
+        private_reports: r.private_reports,
         stalled_after_days: r.stalled_after_days,
         review_reminder_days: r.review_reminder_days.clone(),
         change_source_prefix: r.change_source_prefix.clone(),
@@ -226,6 +230,8 @@ pub struct UpdateRepo {
     /// A new name; the old one keeps redirecting readers.
     pub name: Option<String>,
     pub archived: Option<bool>,
+    /// Whether people can report security problems privately.
+    pub private_reports: Option<bool>,
     /// From 1 to 365.
     pub stalled_after_days: Option<i64>,
     /// Up to 3 ages in days (1 to 60, ascending) at which a waiting
@@ -297,6 +303,9 @@ pub async fn update_repo(
             .default_branch
             .unwrap_or_else(|| a.repo.default_branch.clone());
         svc.update_repo_settings(&subject, &a, &d, &b).await?;
+    }
+    if let Some(on) = u.private_reports {
+        svc.set_private_reports(&subject, (&ns, &repo), on).await?;
     }
     if let Some(days) = u.stalled_after_days {
         svc.set_mr_stalled_after_days(&subject, &a, days).await?;

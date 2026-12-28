@@ -41,6 +41,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The template for merge requests always comes from the default branch, not from the target branch.
 - Releases have pages: prepare notes and files for a tag, then publish them. The front page of a repository shows the latest release.
 - The documentation shows how a workflow publishes a release when you push a tag, without a stored token.
+- Private reports have an API and a token scope of their own, `reports:write`, so agents with other tokens never read them.
 
 ### Changed
 
