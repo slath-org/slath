@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! OpenID Connect sign-in (AUTH-01, AUTH-04) against a mock provider:
+//! OpenID Connect sign-in against a mock provider:
 //! every token check, single-use states bound to the browser, linking only
 //! from a signed-in session, no linking by email, second factors still
 //! required, disabled accounts stay disabled, and no remote pictures.

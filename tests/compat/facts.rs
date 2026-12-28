@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Facts (AGENT-14, D-40): on a fixture corpus, the facts of a revision and
+//! Facts: on a fixture corpus, the facts of a revision and
 //! of each change version are exact, the mergeability data carries them,
 //! and Git-made, jj-made, and mixed stacks give the same facts.
 

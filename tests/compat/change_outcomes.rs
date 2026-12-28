@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What each revision does to a stack's changes, with real jj and Git
-//! clients (JJ-06): squashed, split, abandoned, returned, and reordered
+//! clients: squashed, split, abandoned, returned, and reordered
 //! changes get explicit outcomes, identities are never merged, and a thread
 //! on a removed change's lines is never shown on other code.
 

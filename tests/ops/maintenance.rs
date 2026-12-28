@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Repository maintenance: the geometric strategy after pushes, full
-//! repacks on their schedule (GIT-13), size and health accounting, soft
+//! repacks on their schedule, size and health accounting, soft
 //! quota.
 
 use std::path::Path;

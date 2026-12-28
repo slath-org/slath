@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Syntax highlighting in diffs (A11Y-01, DESIGN-01): commit and merge
+//! Syntax highlighting in diffs: commit and merge
 //! request diffs are highlighted like file views, from each side's whole
 //! file, so a line inside a comment that starts above the hunk reads as a
 //! comment; the character emphasis stays on top; files past

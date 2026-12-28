@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Suggestions (REVIEW-09): applying one or several makes the specified
+//! Suggestions: applying one or several makes the specified
 //! commit on the source branch, through compare-and-swap; outdated,
 //! overlapping, and secret-bearing suggestions are refused with a reason.
 

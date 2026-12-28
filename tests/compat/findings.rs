@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Findings (AGENT-02): line annotations on commit statuses are checked
+//! Findings: line annotations on commit statuses are checked
 //! against the commit and stored with their status. They become threads
 //! only on the open merge request revisions of the same repository whose
 //! head is the annotated commit, resolve when a later status of the same

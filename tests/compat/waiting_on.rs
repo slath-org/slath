@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Waiting on, and review reminders (REVIEW-26): the mergeability API and
+//! Waiting on, and review reminders: the mergeability API and
 //! the readiness card name whom a merge request waits on and since when;
 //! one reminder per age reaches the reviewer and the author, never twice,
 //! and never anyone who can't read the repository.

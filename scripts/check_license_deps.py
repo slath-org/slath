@@ -4,7 +4,7 @@
 """Fail if an Apache-2.0 workspace crate depends on an AGPL workspace crate.
 
 Relicensing AGPL code needs every contributor's consent, so permissively licensed
-crates (client SDKs, runner protocol, the v1.x runner) must never link AGPL code.
+crates (client SDKs, the runner and its protocol) must never link AGPL code.
 Checks normal and build dependencies transitively; dev-dependencies are exempt
 because they don't end up in the distributed artifact.
 

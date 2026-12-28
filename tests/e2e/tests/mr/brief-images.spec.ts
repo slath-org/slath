@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Images in brief items (AGENT-27): an effect's author attaches a
+// Images in brief items: an effect's author attaches a
 // screenshot, by keyboard on desktop and by touch, describes it, marks it
 // as After, and readers see it under After with its text alternative.
 // Checked by axe in both themes.

@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The M2 surfaces across all their entry points (RBAC-01, RBAC-02,
-//! ISSUE-02, SEC-04): a private organization repository's issues, labels,
-//! attachments, search hits, reference suggestions, and notifications are
-//! available to a team member and to nobody else, and stop the moment the
-//! team grant goes away; titles, bodies, labels, milestones, and comments
-//! never render as markup.
+//! Issues and all that belongs to them, on every surface: those of a private
+//! repository of an organization, with labels, attachments, search hits,
+//! reference suggestions, and notifications, are available to a team member
+//! and to nobody else, and stop the moment the team grant goes away; titles,
+//! bodies, labels, milestones, and comments never render as markup.
 
 use slath_tests::http::{Client, Resp, create_repo, create_token, multipart, submit};
 use slath_tests::server::{PASSWORD, TestServer};
@@ -78,7 +77,7 @@ fn assert_nothing(p: &Probe, who: &str) {
 }
 
 #[test]
-fn conf_rbac_01_m2_surfaces_follow_team_access() {
+fn conf_rbac_01_issue_surfaces_follow_team_access() {
     let s = TestServer::start_with(&[]);
     for u in ["alice", "bob", "mallory"] {
         s.create_user(u, PASSWORD, false);

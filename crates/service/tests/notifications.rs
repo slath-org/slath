@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Notifications (ISSUE-02): who hears about what, never the actor, never
+//! Notifications: who hears about what, never the actor, never
 //! anyone who can't read the repository, and hidden once access is lost.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

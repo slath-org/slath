@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Server-side merges (REVIEW-05, GIT-05): headers and authors survive a
+//! Server-side merges: headers and authors survive a
 //! rebase byte for byte, signatures are dropped, Git-made commits gain
 //! their change ID (and jj sees the UI's IDs), every strategy, conflicts,
 //! stale heads, and concurrent target updates.
@@ -455,7 +455,7 @@ fn squash_messages_are_scanned_for_secrets() {
 }
 
 /// Repositories that hold secrets on purpose: merge and squash messages
-/// honor the allowlist's fingerprints (SEC-08).
+/// honor the allowlist's fingerprints.
 #[test]
 fn conf_sec_08_intentional_secrets_a_squash_message_quoting_an_allowlisted_fingerprint_merges() {
     let c = Ctx::start();

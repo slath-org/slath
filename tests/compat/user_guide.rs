@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The user guides' commands work (JJ-05, JJ-11, D-44): every named block
+//! The user guides' commands work: every named block
 //! (```` ```sh git <step> ````, ```` ```sh jj <step> ````) in
 //! `docs/user/merge-requests.md`, `docs/user/stacks.md`, and
 //! `docs/user/forks.md` runs here against a test server, in the guide's

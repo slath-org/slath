@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The merge request list (spec: Review lists): open merge requests grouped
+// The merge request list: open merge requests grouped
 // by their readiness headline, in every browser cell. Other scenarios add
 // merge requests to the shared server meanwhile, so the checks hold for
 // any mix of groups.

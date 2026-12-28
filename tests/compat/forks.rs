@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Forks (GIT-10): only branches and tags are copied, with the parent's
+//! Forks: only branches and tags are copied, with the parent's
 //! packs hardlinked; the fork stands alone when its parent is
 //! garbage-collected or deleted; objects only the parent's deleted refs
 //! reached (loose or in a cruft pack) can't be fetched from the fork; and a

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The upgrade matrix (OPS-03): for every published release since the
+//! The upgrade matrix: for every published release since the
 //! upgrade baseline 0.3.0 (the 0.1/0.2 previews aren't sources), populate an
 //! instance with that release's binary, upgrade it with this one, and check
 //! that nothing was lost and everything still works. Also: the old binary

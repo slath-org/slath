@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The opt-in update check: no request unless enabled (SEC-07), and the
+//! The opt-in update check: no request unless enabled, and the
 //! answer shown to site administrators only.
 
 use std::io::{BufRead, BufReader, Write};

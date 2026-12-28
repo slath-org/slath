@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every `slath admin` command's `--output json` (OPS-08) matches its
+//! Every `slath admin` command's `--output json` matches its
 //! schema in docs/cli/, on success and on failure.
 
 use serde_json::Value;

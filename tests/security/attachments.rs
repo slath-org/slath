@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Attachments and avatars (ISSUE-02, SEC-04): active content is only ever
+//! Attachments and avatars: active content is only ever
 //! a download, private repositories' attachments are missing for everyone
 //! else, IDs don't work across repositories, uploads need CSRF protection,
 //! and avatars lose their metadata.

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Merge request lifecycle (REVIEW-01) through Git and the API: the push
+//! Merge request lifecycle through Git and the API: the push
 //! hint, creation, shared numbers, one open MR per source and target,
 //! revisions from pushes, drafts, and closing when the source goes away.
 

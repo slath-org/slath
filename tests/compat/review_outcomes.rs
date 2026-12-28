@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Review outcomes (REVIEW-34): Slath sees in Git what becomes of a change
+//! Review outcomes: Slath sees in Git what becomes of a change
 //! after it has landed, and counts it per review tier. Nothing that it finds
 //! changes what a merge request needs.
 

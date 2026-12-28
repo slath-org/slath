@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Notifications over HTTP and email (ISSUE-02): the inbox, the API with
+//! Notifications over HTTP and email: the inbox, the API with
 //! its scopes, threaded emails with an unsubscribe link that works without
 //! a session, no email to someone who lost access, and merge requests
 //! (no review requests from drafts).

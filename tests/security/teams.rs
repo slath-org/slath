@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Teams and organization policies (RBAC-01): team grants, the effective
+//! Teams and organization policies: team grants, the effective
 //! role as the highest grant, immediate revocation, the organization MFA
 //! requirement, and teams staying within their organization.
 

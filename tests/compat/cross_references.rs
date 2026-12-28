@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! References between issues and merge requests (ISSUE-02): `#n` links to
+//! References between issues and merge requests: `#n` links to
 //! either, each records "mentioned this in" in what it points at once, and
 //! a mention from a private repository shows only to its readers.
 

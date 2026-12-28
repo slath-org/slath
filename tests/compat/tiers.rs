@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Review tiers (REVIEW-20): each change of what would land gets the first
+//! Review tiers: each change of what would land gets the first
 //! tier in the protection's list that matches its own diff, and needs that
 //! tier's approvals; the merge request's tier is the most demanding of its
 //! changes'. Git-made, jj-made, and mixed stacks get the same tiers.

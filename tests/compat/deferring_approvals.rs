@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Approvals that defer (REVIEW-19): an approval that leaves the decision
+//! Approvals that defer: an approval that leaves the decision
 //! to a user or a team never counts toward requirements, shows as the
 //! reviewer's claim, and asks whom it names for a review.
 

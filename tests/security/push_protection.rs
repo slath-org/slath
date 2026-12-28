@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Push protection (SEC-08): secrets are rejected before they enter a
+//! Push protection: secrets are rejected before they enter a
 //! repository, and nothing of a rejected push becomes visible.
 
 use std::path::Path;

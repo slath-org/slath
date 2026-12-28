@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Partial landing (REVIEW-08): merging a stack's changes up to one of
+//! Partial landing: merging a stack's changes up to one of
 //! them lands exactly that prefix, with every strategy; the merge request
 //! stays open with the rest as a new revision based on the new target, and
 //! the rest keeps its change IDs, for Git-made and jj-made stacks.

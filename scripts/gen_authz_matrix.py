@@ -212,7 +212,7 @@ ROLES = ["read", "write", "maintain", "admin"]
 
 
 def expected_role(collab, team, org, ns_owner, site_admin, mfa_unmet, blocked):
-    """The effective role, transcribed from spec/04 "Roles" (and org
+    """The effective role, as the product defines the roles (and org
     require_mfa from "MFA"): site admins are admins everywhere; a user who
     doesn't meet the organization's MFA requirement has no grants on its
     repositories; otherwise the highest of all grants. For whoever the

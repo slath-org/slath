@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Two-factor authentication (AUTH-02, AUTH-03): TOTP enrollment, the
+//! Two-factor authentication: TOTP enrollment, the
 //! sign-in code step, replay and drift rules, recovery codes, sudo with a
 //! second factor, removal, the administrator requirement, and the reset.
 

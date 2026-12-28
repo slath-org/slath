@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! "Your work", the start page of signed-in people (RBAC-01): it lists
+//! "Your work", the start page of signed-in people: it lists
 //! only what the viewer can read now. Losing access to a repository takes
 //! its assigned issues, its star, and the visit off the page and the
 //! side menu's switcher; signed-out

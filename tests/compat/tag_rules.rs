@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Tag rules (GIT-12): who may create matching tags and who may move or
+//! Tag rules: who may create matching tags and who may move or
 //! delete them, by role or team, and immutable tags, for `git push` and
 //! `jj git push` alike. Rejections name the rule.
 

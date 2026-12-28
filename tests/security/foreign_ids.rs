@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! IDs of another repository (RBAC-02): on every route that takes an ID,
+//! IDs of another repository: on every route that takes an ID,
 //! the ID of something in a repository the person can't read answers as one
 //! that never existed, and changes nothing. The same holds for a review
 //! thread or comment of another merge request in the same repository.

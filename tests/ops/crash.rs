@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Crash and restart (OPS-04): the server is killed with SIGKILL during a
+//! Crash and restart: the server is killed with SIGKILL during a
 //! push, issue creation, a running job, and an upload, then started again.
 //! Nothing half-done becomes visible, refs are never corrupted, the
 //! reconciler repairs the derived ref snapshot, and interrupted jobs run

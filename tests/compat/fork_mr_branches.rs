@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Fork merge requests as branches (JJ-12, D-44): the target shows each
+//! Fork merge requests as branches: the target shows each
 //! open fork merge request as `mr/<n>`, only to those involved; nobody
 //! pushes branches under `mr/`; closing removes it.
 

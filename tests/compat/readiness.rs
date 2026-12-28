@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The readiness snapshot behind merge request lists (REVIEW-16): the open
+//! The readiness snapshot behind merge request lists: the open
 //! list groups each merge request under what its readiness card shows, after every kind of
 //! change that affects it; the snapshot is rebuildable, `fsck` finds and
 //! repairs a wrong one, and it never allows a merge.

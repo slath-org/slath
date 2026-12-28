@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Attached images (SEC-09): the editor says the metadata was removed and
+// Attached images: the editor says the metadata was removed and
 // warns about what looked like a secret in it; the uploader removes an
 // image through its confirmation page, and the issue then says who
 // removed it. Keyboard, mouse, and touch in both themes, checked by axe.

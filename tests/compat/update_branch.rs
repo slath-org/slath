@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Update branch (REVIEW-09): the server merges the target into a merge
+//! Update branch: the server merges the target into a merge
 //! request's branch or rebases the branch onto it, and the new head becomes
 //! a revision. Rebased commits keep their change IDs for Git and jj alike;
 //! the source's branch protection applies; on a fork, target writers may

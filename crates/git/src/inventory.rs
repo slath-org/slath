@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The inventory of a diff (D-54 item 1): every file in exactly one class,
+//! The inventory of a diff: every file in exactly one class,
 //! and every hunk of a file with content in one class where that can be
 //! decided, deterministically from the diff itself. Classes other than
 //! changed content are folded in diff views and always listed with their

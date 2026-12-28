@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Times in the viewer's zone (A11Y-01, D-35): the same instant reads the
+//! Times in the viewer's zone: the same instant reads the
 //! same on pages, in emails, and (converted from UTC) in the API; the zone
 //! is chosen from the bundled database; dates without a time, such as a
 //! milestone's due date, are the same calendar date in every zone.

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Conditional required checks (REVIEW-28): a required context limited to
+//! Conditional required checks: a required context limited to
 //! projects, path classes, or globs is required exactly when what would
 //! land touches them, as the default branch defines them; otherwise the
 //! merge box says why it isn't. Git-made, jj-made, and mixed stacks get

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Webhooks: repositories and organizations send events to URLs of their
-//! choice, signed with a shared secret (spec: webhooks).
+//! choice, signed with a shared secret.
 //!
 //! An event becomes one delivery per webhook that wants it, if the
 //! webhook's principal can read the repository at that moment. Each

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Path classes (REVIEW-15): classes come only from `.slath/paths.toml` on
+//! Path classes: classes come only from `.slath/paths.toml` on
 //! the default branch and from the built-in set, they're facts per change
 //! version that Git-made, jj-made, and mixed stacks share, and invalid
 //! entries are reported rather than ignored.

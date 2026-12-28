@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Consent to publish a less visible source (REVIEW-37): it lasts as long
+//! Consent to publish a less visible source: it lasts as long
 //! as whoever gave it can push to the source. After that, what is pushed
 //! there doesn't reach the target, not even as an object, until someone who
 //! can push there agrees again. A source that becomes less visible later

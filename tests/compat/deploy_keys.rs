@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Deploy keys over a real sshd (RBAC-01): a read-only key clones its
+//! Deploy keys over a real sshd: a read-only key clones its
 //! repository and can't push; a write key pushes as branch protection
 //! allows; neither reaches any other repository, public ones and forks
 //! included, and a removed key stops working. A key in use by a person is

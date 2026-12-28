@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `slath admin apply` (OPS-08): a declarative bootstrap that's idempotent
+//! `slath admin apply`: a declarative bootstrap that's idempotent
 //! and leaves an agent with a working, repository-restricted bot token.
 
 use std::os::unix::fs::PermissionsExt;

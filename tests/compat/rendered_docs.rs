@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Rendered documents in the file view (GIT-15): `.md` and `.rst` files
+//! Rendered documents in the file view: `.md` and `.rst` files
 //! offer Rendered and Source, Rendered first, sanitized alike, with
 //! relative links from the file's folder; `README.rst` renders in its
 //! folder, after `README.md`. Mermaid blocks in documents become diagram

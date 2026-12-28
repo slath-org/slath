@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! AI involvement (AGENT-20): what Slath saw (a bot's push, a work order's
+//! AI involvement: what Slath saw (a bot's push, a work order's
 //! task token, commits Slath wrote for a bot) and what is claimed (commit
 //! trailers) are kept apart, are exact on a fixed corpus, and are the same
 //! for Git-made, jj-made, and mixed stacks. A link in a trailer is never

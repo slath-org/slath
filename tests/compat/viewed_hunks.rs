@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Hunk checkpoints (REVIEW-17): hunks marked viewed stay viewed in a new
+//! Hunk checkpoints: hunks marked viewed stay viewed in a new
 //! revision only while their changed lines are unchanged, whichever tool
 //! made the revisions (Git, jj, or both).
 

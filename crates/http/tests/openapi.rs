@@ -78,7 +78,7 @@ const TEXT_FIELDS: &[&str] = &[
     "text",
 ];
 
-/// Free-text fields without origin labels, and why (spec: origin labels).
+/// Free-text fields without origin labels, and why.
 const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
     (
         "CiFailedJob",

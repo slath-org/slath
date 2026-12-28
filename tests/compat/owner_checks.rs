@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Owner validation and coverage (REVIEW-25): owner files are checked on
+//! Owner validation and coverage: owner files are checked on
 //! the Owners page and where a merge request changes them; unowned
 //! folders, stale owners, and suggestions from history are listed; and a
 //! `CODEOWNERS` file converts into a merge request with owner files.

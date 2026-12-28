@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `slath upgrade` (OPS-07): the dry run changes nothing, failing preflight
+//! `slath upgrade`: the dry run changes nothing, failing preflight
 //! aborts before any change, a crash at any step is finished by running it
 //! again, and the pre-upgrade backup restores.
 
@@ -378,7 +378,7 @@ fn conf_ops_07_maintenance_mode_is_read_only() {
     git.ok(work.path(), &["clone", "-q", &s.url(&DEMO), "clone"]);
 }
 
-/// Updating by restart (OPS-10): starting the new binary on an older
+/// Updating by restart: starting the new binary on an older
 /// database runs the preflight, takes the pre-upgrade backup, keeps the
 /// newest two, and migrates.
 #[test]

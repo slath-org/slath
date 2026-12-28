@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Merge requests from forks (REVIEW-06): a non-member forks a public
+//! Merge requests from forks: a non-member forks a public
 //! repository, pushes, and opens a merge request against the parent. The
 //! parent holds nothing of the fork until then; afterwards it fetches only
 //! the source branch's history, a revision per fork push, and merges like a

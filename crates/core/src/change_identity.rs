@@ -245,8 +245,8 @@ pub const CREATION_FACTOR: u64 = 60;
 /// more, the remaining commits become new changes.
 pub const MAX_PAIRINGS: usize = 10_000;
 
-/// Matches the commits of a new revision to changes (spec: change identity
-/// assignment). `bound` maps the merge request's aliases to their changes;
+/// Matches the commits of a new revision to changes. `bound` maps the merge
+/// request's aliases to their changes;
 /// `previous` are the changes of the previous revision.
 pub fn assign<K>(
     commits: &[Commit],

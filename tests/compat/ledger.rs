@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The review continuity ledger (REVIEW-12) with Git and jj rewrites: each
+//! The review continuity ledger with Git and jj rewrites: each
 //! binding with its state and reason, approvals carried or stale with
 //! theirs, statuses stale after the head moves, target moves, unresolved
 //! bindings that block merge, and signatures removed by a rebase merge

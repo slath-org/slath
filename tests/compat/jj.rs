@@ -400,7 +400,7 @@ fn jj_conflicted_commits_are_marked_and_not_pushed() {
     }
 }
 
-/// Push protection (SEC-08) works for jj, which runs no client hooks: the
+/// Push protection works for jj, which runs no client hooks: the
 /// push is rejected with the finding and nothing reaches the server.
 #[test]
 fn conf_sec_08_jj_pushes_with_secrets_are_rejected() {

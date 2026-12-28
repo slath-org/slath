@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Search (RBAC-01, ISSUE-02): private matches never appear for people who
+//! Search: private matches never appear for people who
 //! can't read them, and pages stay full because filtering happens in SQL.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

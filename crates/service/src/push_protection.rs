@@ -184,7 +184,7 @@ impl Services {
         Ok(())
     }
 
-    /// Push protection for a fork MR's fetch (D-53): scans what fetching
+    /// Push protection for a fork MR's fetch: scans what fetching
     /// `head` from `source` would add to the target, with the target's
     /// mode, allowlist, and allowances. In `block` mode, blocking findings
     /// or an incomplete scan hold the head back: it's recorded on the merge

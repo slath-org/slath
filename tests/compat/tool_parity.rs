@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! One UI for Git and jj (JJ-11, D-44): the same merge request made with
+//! One UI for Git and jj: the same merge request made with
 //! Git and with jj renders the same pages apart from command blocks, and
 //! command blocks follow the viewer's tool: their setting, else what their
 //! pushes came from, else Git (switchable on the page at any time).

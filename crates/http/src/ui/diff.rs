@@ -66,7 +66,7 @@ pub struct SplitRow {
     pub right: Cell,
 }
 
-/// A link that shows hidden unchanged lines (spec: hidden lines).
+/// A link that shows hidden unchanged lines.
 pub struct Expander {
     /// "12 unchanged lines", "20 more lines".
     pub label: String,
@@ -100,7 +100,7 @@ pub struct HunkView {
     pub below: Vec<LineView>,
     pub above_rows: Vec<SplitRow>,
     pub below_rows: Vec<SplitRow>,
-    /// Its key (spec: viewed hunks).
+    /// Its key.
     pub key: String,
     /// Merge request diffs: the viewer marked it viewed.
     pub viewed: bool,
@@ -1129,8 +1129,8 @@ pub fn view(
             let plain_note = highlights
                 .get(f.path())
                 .and_then(|sides| apply_highlights(&mut hunks, sides));
-            // Hidden lines expand where the new side was read (spec:
-            // hidden lines); the ranges hold only for the file shown alone.
+            // Hidden lines expand where the new side was read; the ranges
+            // hold only for the file shown alone.
             let mut expand_end = Vec::new();
             if let (false, Some(Sides::Lines { new, .. })) = (
                 hunks.is_empty() || matches!(f.status, Status::Added | Status::Deleted),

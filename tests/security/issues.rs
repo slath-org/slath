@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Issues (ISSUE-01, ISSUE-02): permissions per role, timeline events,
+//! Issues: permissions per role, timeline events,
 //! numbering, references that reveal nothing to those who can't read the
 //! target, and cross-repository mentions shown only to readers of the
 //! source.

@@ -621,7 +621,7 @@ fn conf_ops_02_restore_needs_an_empty_target() {
     assert!(stderr.contains("not empty"), "{stderr}");
 }
 
-/// Scheduled backups (OPS-12): with the day shortened to two seconds, they
+/// Scheduled backups: with the day shortened to two seconds, they
 /// run while pushes happen, retention keeps the newest `keep`, the newest
 /// restores, and a failure is reported.
 #[test]

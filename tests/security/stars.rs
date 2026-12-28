@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Stars (RBAC-01, API-01): starring needs read access (404 otherwise,
+//! Stars: starring needs read access (404 otherwise,
 //! 401 anonymously, 403 for a token without `user:write`); stars are
 //! private to their owner; like every token reaching a private
 //! repository, a token also needs `repo:read` for it; a starred repository the person lost access to

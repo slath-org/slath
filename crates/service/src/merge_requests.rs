@@ -8,8 +8,9 @@
 //! repository in its fork network. A fork's branch reaches the target only
 //! through `mr.fetch`, which copies exactly the source's history into the
 //! reserved ref `refs/slath/mr/<id>/incoming`; until an MR exists the
-//! target holds nothing of the fork. Numbers are shared with issues. Permissions follow the matrix (spec/04): `mr.create` opens,
-//! authors edit and close their own, `mr.triage` edits and closes any.
+//! target holds nothing of the fork. Numbers are shared with issues.
+//! Permissions follow the matrix: `mr.create` opens, authors edit and close
+//! their own, `mr.triage` edits and closes any.
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
@@ -1656,8 +1657,8 @@ impl Services {
     }
 
     /// The `remote:` lines after a push: for each pushed branch other than
-    /// the default, how the push changed its open merge requests (spec:
-    /// push feedback), or a link to create one.
+    /// the default, how the push changed its open merge requests, or a link
+    /// to create one.
     pub async fn push_hints(
         &self,
         repo: RepoId,

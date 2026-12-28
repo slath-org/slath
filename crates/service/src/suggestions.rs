@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Applying suggestions (spec: comments, batched reviews, suggestions;
-//! D-44): a ```` ```suggestion ```` block in a line comment replaces the
-//! commented lines. One or several suggestions are applied together on the
-//! server, the same way for everyone, Git or jj:
+//! Applying suggestions: a ```` ```suggestion ```` block in a line comment
+//! replaces the commented lines. One or several suggestions are applied
+//! together on the server, the same way for everyone, Git or jj:
 //!
 //! - as a new commit on top of the stack, whose author is the suggester
 //!   (the applier when several people suggested), whose committer is the
@@ -423,7 +422,7 @@ impl Services {
 
     /// Folds each suggestion into the commit that introduced its lines and
     /// rebases the commits after it, keeping their authors, messages, and
-    /// change IDs (D-38); the committer is the applier, and a folded
+    /// change IDs; the committer is the applier, and a folded
     /// commit gains a `Co-authored-by` trailer per suggester. The result
     /// must equal applying them on top (`all`), or nothing is written.
     async fn fold_suggestions(

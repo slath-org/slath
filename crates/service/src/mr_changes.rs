@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Changes of merge requests: binding each commit of a new revision to a
-//! change (spec: change identity assignment), the stack as the UI and API
+//! change, the stack as the UI and API
 //! show it, and rebinding a commit by hand (resolve, split, join).
 
 use std::collections::{HashMap, HashSet};
@@ -1211,7 +1211,7 @@ impl Services {
         .map_err(ServiceError::internal)
     }
 
-    /// Two versions of a change compared (spec: change interdiff). With
+    /// Two versions of a change compared. With
     /// the same parent, exact; otherwise as patches, or with `tree` as a
     /// tree diff including the rebase.
     pub async fn mr_version_interdiff(
@@ -1298,8 +1298,8 @@ impl Services {
         ))
     }
 
-    /// Two revisions compared with `git range-diff` (spec: revision
-    /// interdiff): heuristic, since it pairs commits by similarity.
+    /// Two revisions compared with `git range-diff`: heuristic, since it
+    /// pairs commits by similarity.
     /// `None` if either revision is unknown or has no merge base.
     pub async fn mr_revision_interdiff(
         &self,

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Conformance for the agent sandbox (OPS-08), following its compose.yml
+# Conformance for the agent sandbox, following its compose.yml
 # with an image built beforehand (`docker build -t slath:test .`, or
 # SLATH_IMAGE): one `up` yields a bot token in secrets/bot-token, mode
 # 0600, that clones the seeded repository, pushes a branch, and opens a

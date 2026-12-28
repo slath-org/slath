@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Every merge request flow for a Git-made, a jj-made, and a mixed stack
-//! (JJ-11, D-44): open from the push link, update, review, apply a
+//! Every merge request flow for a Git-made, a jj-made, and a mixed stack:
+//! open from the push link, update, review, apply a
 //! suggestion as a commit and folded, update the branch, and merge with
 //! each strategy or by pushing the target (with jj for the jj-made stack,
 //! with Git otherwise). Each step's push output, API responses, and pages

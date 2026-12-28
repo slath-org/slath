@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Which tool's commands the UI shows (D-44): Git and jj get the same
+//! Which tool's commands the UI shows: Git and jj get the same
 //! pages; only command blocks (checkout, resolving conflicts, catching up
 //! after a server-side change) differ. A user's setting decides; on
 //! "automatic", their recent pushes do: jj writes a `change-id` header

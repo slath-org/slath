@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! People leaving (AUTH-09): losing write access, however it goes, stops
+//! People leaving: losing write access, however it goes, stops
 //! the work orders that depend on the person and leaves the merge requests
 //! they answered for without anyone accountable, until a writer takes
 //! over. Organization bots keep working.

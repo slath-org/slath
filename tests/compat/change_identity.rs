@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Change identity in merge requests with real Git and jj clients: rewrites
-//! keep their change (JJ-02), content pairing (JJ-03), mixed Git and jj
-//! teams without setup (JJ-09), and hostile or conflicting IDs (JJ-10).
+//! keep their change, content pairing, mixed Git and jj
+//! teams without setup, and hostile or conflicting IDs.
 
 use std::io::Write;
 use std::path::Path;

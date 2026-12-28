@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Signing in with real OpenID providers (AUTH-01): Dex and Keycloak in
+//! Signing in with real OpenID providers: Dex and Keycloak in
 //! containers, a person signing in through the provider's own login form,
 //! and Slath creating and signing in the account. These pull and start
 //! container images, so they are ignored by default; the nightly workflow

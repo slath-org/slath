@@ -3,7 +3,7 @@
 //! Reviews of merge requests: verdicts on a revision, reviewer requests
 //! (users and teams) with the "review requests" inbox, which approvals
 //! still count after new revisions, and the requirements a merge request
-//! must meet before it can be merged (spec: verdicts and requirements).
+//! must meet before it can be merged.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -171,7 +171,7 @@ pub struct ApprovalCoverage {
     pub hunks: Option<(usize, usize)>,
 }
 
-/// The coverage of the counting approvals (spec: approval coverage).
+/// The coverage of the counting approvals.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Coverage {
     pub approvals: Vec<ApprovalCoverage>,

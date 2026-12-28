@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Power loss (OPS-14): every object file that a push or an operation on
+//! Power loss: every object file that a push or an operation on
 //! the server writes is synced to disk before the ref that needs it moves,
 //! and so is the ref. The server runs Git through a wrapper that turns on
 //! Git's own trace, which counts the files each process syncs; the tests

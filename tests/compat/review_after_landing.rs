@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Review after landing (REVIEW-23): what landed with less than the full
+//! Review after landing: what landed with less than the full
 //! review is listed until a person other than those who answer for it has
 //! looked at it, and never holds anything up.
 

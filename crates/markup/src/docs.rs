@@ -1002,7 +1002,7 @@ mod tests {
             &listed(vec![
                 src(
                     "user/a.md",
-                    "# A\n\n[x](missing.md) [y](b.md#nope) [z](#nowhere) [w](../../ROADMAP.md)\n",
+                    "# A\n\n[x](missing.md) [y](b.md#nope) [z](#nowhere) [w](../../PLAN.md)\n",
                 ),
                 src("user/b.md", "# B\n"),
                 src("user/untitled.md", "no heading\n"),

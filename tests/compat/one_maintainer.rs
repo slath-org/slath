@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The one-maintainer policy (REVIEW-32): a protection setting under which
+//! The one-maintainer policy: a protection setting under which
 //! the only person with write access can review their own merge requests,
 //! in place of approvals they could never get. People turn it on; bots
 //! can't.

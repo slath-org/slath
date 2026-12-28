@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Issue numbering under concurrency (ISSUE-01).
+//! Issue numbering under concurrency.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

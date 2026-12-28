@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Stopping and re-enabling bots: a stop suspends the bot and removes its
 //! tokens and SSH keys at once, so nothing it holds keeps working; only a
-//! stopped bot can be re-enabled, and then without credentials
-//! (spec/04 bot accounts).
+//! stopped bot can be re-enabled, and then without credentials.
 
 use slath_core::authz::{Credential, Scope, Subject, UserKind, UserState};
 use slath_core::ids::UserId;
@@ -409,7 +408,7 @@ impl Services {
     }
 }
 
-/// What a bot's managers see of it (spec/04 bot accounts, overview).
+/// What a bot's managers see of it.
 #[derive(Debug, Clone)]
 pub struct BotOverview {
     pub bot: Bot,

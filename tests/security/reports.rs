@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Private reports of security problems (ISSUE-04): who sees one, on every
+//! Private reports of security problems: who sees one, on every
 //! surface, and what becomes of one that's published.
 
 use std::time::{Duration, Instant};

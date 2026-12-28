@@ -3,7 +3,7 @@
 //! Issues: creation with shared numbers, editing, closing, comments, the
 //! timeline, and Markdown with references resolved for each viewer.
 //!
-//! Permissions follow the matrix (spec/04): any signed-in reader opens
+//! Permissions follow the matrix: any signed-in reader opens
 //! issues and comments; authors edit and close their own; `issue.triage`
 //! (write) edits and closes any; `comment.moderate` (maintain) hides and
 //! deletes others' comments. A reference to another issue records a

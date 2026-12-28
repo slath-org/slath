@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Merge when ready (REVIEW-09): it merges exactly once, as whoever set it,
+//! Merge when ready: it merges exactly once, as whoever set it,
 //! when the last requirement is met; a revision pushed by anyone else
 //! cancels it and the setter hears about it; their own pushes don't. Only
-//! the commit that the setter has seen merges (REVIEW-38).
+//! the commit that the setter has seen merges.
 
 use std::path::Path;
 

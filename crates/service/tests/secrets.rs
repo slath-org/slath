@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Secrets at rest (SEC-06): row binding and master key rotation.
+//! Secrets at rest: row binding and master key rotation.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

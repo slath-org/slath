@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Diff inventory (DIFF-02, D-54): on a fixture with every kind of change,
+//! Diff inventory: on a fixture with every kind of change,
 //! each file of a revision and of each change version is in exactly one
 //! class, limits are named, files past the file limit are counted, and
 //! Git-made, jj-made, and mixed stacks give the same inventory.

@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The M3 surfaces against the authorization matrix (RBAC-01, RBAC-02,
-//! REVIEW-04, REVIEW-06): every merge request action, commit statuses,
-//! webhooks, and forks, through the API for every role, visibility, and
-//! repository state, and for every token scope. Allowed means the request
-//! got past authorization (a stale head still answers 409); denied means
-//! 404 where the repository is invisible and 403 where it's visible. An
-//! approval is allowed when it counts: anyone who can review may submit
-//! one, but only writers' approvals count. Write scopes don't include
-//! reading, so each scope is probed together with `repo:read`.
+//! Merge requests against the authorization matrix: every merge request
+//! action, commit statuses, webhooks, and forks, through the API for every
+//! role, visibility, and repository state, and for every token scope.
+//! Allowed means the request got past authorization (a stale head still
+//! answers 409); denied means 404 where the repository is invisible and 403
+//! where it's visible. An approval is allowed when it counts: anyone who can
+//! review may submit one, but only writers' approvals count. Write scopes
+//! don't include reading, so each scope is probed together with `repo:read`.
 //!
-//! And stored XSS through the content M3 shows (SEC-04): commit messages,
+//! And stored XSS through what their pages show: commit messages,
 //! ref names, file paths in diffs, suggestion blocks, merge request
 //! titles, descriptions, review comments, and statuses.
 
@@ -20,7 +19,7 @@ use serde_json::{Value, json};
 use slath_tests::http::{Client, create_token, submit};
 use slath_tests::server::{GitClient, PASSWORD, TestRepo, TestServer};
 
-use crate::m2_surfaces::assert_inert;
+use crate::issue_surfaces::assert_inert;
 
 const PROJ: TestRepo = TestRepo {
     namespace: "alice",
@@ -388,7 +387,7 @@ fn assert_escaped(body: &str, what: &str) {
     }
 }
 
-/// Stored XSS through what M3 shows from Git and from people: commit
+/// Stored XSS through what these pages show from Git and from people: commit
 /// messages, ref names, file paths in diffs, suggestion blocks, merge
 /// request titles and descriptions, review and thread comments, and
 /// status contexts, descriptions, and links.

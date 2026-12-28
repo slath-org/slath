@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Saved views of the merge request list (REVIEW-16): per user and
+//! Saved views of the merge request list: per user and
 //! repository, only query strings the list writes, at most the configured
 //! number, never visible to or deletable by anyone else, and never more
 //! than a link: opening one lists what its owner can read then.

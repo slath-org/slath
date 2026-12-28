@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Email verification and password reset (AUTH-03): single-use tokens with
+//! Email verification and password reset: single-use tokens with
 //! a TTL, identical answers for known and unknown addresses, sessions
 //! revoked on reset, and the second factor still required.
 

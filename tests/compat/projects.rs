@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Projects inside a repository (REVIEW-27): named directories from
+//! Projects inside a repository: named directories from
 //! `.slath/projects.toml` and the workspace manifests on the default
 //! branch, detected ones labeled as such, invalid entries reported, and
 //! only readers see them.

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Waiting on (REVIEW-26): the readiness card names whom a merge request
+// Waiting on: the readiness card names whom a merge request
 // waits on, how long in words, and a bar against the last reminder age;
 // past it the chip is marked overdue. The e2e server seeds "Waiting
 // fixture", waiting on e2e-rhea for 9 days and e2e-sam for 3.

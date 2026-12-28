@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The merge request UX items (spec: UX requirements) as scenarios, in
+// The merge request UX items as scenarios, in
 // every browser cell (mouse and touch, light and dark), each with a stack
 // of two changes made with Git, one made with jj, and a mixed one (Git
 // under jj). The UI states must be the same for all three apart from
-// names and IDs (JJ-11). The e2e server seeds `ux/<project>/<kind>` and
+// names and IDs. The e2e server seeds `ux/<project>/<kind>` and
 // `ux/<project>/conflict`, and "Performance fixture" (50 files, 200
 // comments).
 import type { Page } from "@playwright/test";

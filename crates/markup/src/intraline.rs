@@ -43,7 +43,7 @@ pub trait Refiner {
     fn refine(&self, old: &[&str], new: &[&str], bounds: &Bounds) -> Vec<(usize, usize, Refined)>;
 }
 
-/// Grapheme-level refinement (spec: character-aware diffs).
+/// Grapheme-level refinement.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CharacterRefiner;
 

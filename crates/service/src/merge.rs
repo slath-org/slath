@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Merging merge requests on the server (spec: merge; D-12): fast-forward,
+//! Merging merge requests on the server: fast-forward,
 //! rebase, merge commit, and squash, built without a worktree. Rewritten
 //! commits keep their headers and author, lose their signatures, and carry
-//! their change's display ID (D-38). The target moves only by
+//! their change's display ID. The target moves only by
 //! compare-and-swap, retried a few times when someone pushes meanwhile.
 
 use std::collections::HashMap;

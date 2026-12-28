@@ -3,7 +3,7 @@
 //! Findings as review threads: a status's line annotations become threads
 //! on each open merge request revision of the same repository whose head is
 //! the annotated commit, and a later status of the same context resolves
-//! the ones it no longer reports (spec/07 commit statuses).
+//! the ones it no longer reports.
 
 use std::collections::{HashMap, HashSet};
 

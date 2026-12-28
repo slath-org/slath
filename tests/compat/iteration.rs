@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The iteration loop (AGENT-03): `…/iteration` returns exactly what the
+//! The iteration loop: `…/iteration` returns exactly what the
 //! individual endpoints return for the same revision (revisions, interdiff,
 //! statuses, threads, mergeability), with the same authorization and
 //! within its limits; and those individual parts on their own.

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The instance logo (A11Y-01, SEC-04): site administrators replace the
+//! The instance logo: site administrators replace the
 //! bundled logo for each theme; every page's header and favicon follow,
 //! and a reset brings the bundled logo back. SVGs that could script,
 //! handle events, or load anything else are refused; PNGs are re-encoded.

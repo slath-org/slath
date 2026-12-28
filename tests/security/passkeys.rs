@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Passkeys (AUTH-02): registration and use as a second factor, for
+//! Passkeys: registration and use as a second factor, for
 //! passwordless sign-in, and for sudo; origin, RP ID, user verification,
 //! and single-use ceremonies are enforced.
 

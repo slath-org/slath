@@ -115,7 +115,7 @@ After the workflow:
   for verifying (`gh release edit vX.Y.Z --notes-file …`).
 - Download the run's JUnit artifacts (`gh run download <run>`) and check
   the milestone's conformance gate with `python3
-  scripts/conformance_report.py --cases docs/CONFORMANCE.md --junit … --gate
+  scripts/conformance_report.py --cases CASES.md --junit … --gate
   M<n>`, one `--junit` per `junit-*/junit.xml` (the cases file isn't in
   the repository, so CI can't).
 - The website takes its screenshots of the release from the published

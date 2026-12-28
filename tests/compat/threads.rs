@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Review threads (REVIEW-02): an unchanged line carries forward to its
+//! Review threads: an unchanged line carries forward to its
 //! new position, a changed line makes the thread outdated (never shown on
 //! a guessed line), pending comments stay private until the review is
 //! submitted, and resolving feeds the resolved-threads requirement.

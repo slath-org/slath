@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Owners per area (REVIEW-24): `OWNERS.toml` files on the default branch
+//! Owners per area: `OWNERS.toml` files on the default branch
 //! name who owns each area, and protection can require an approval from
 //! the owners of every area a merge request touches.
 

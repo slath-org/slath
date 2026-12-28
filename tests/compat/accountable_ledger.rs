@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Who answered for a merge request is recorded when it merges (REVIEW-21):
+//! Who answered for a merge request is recorded when it merges:
 //! the ledger entry `accountable` and the merged event, for merges in
 //! Slath and for merges by pushing the target.
 

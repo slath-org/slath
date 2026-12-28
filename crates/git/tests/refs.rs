@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Server-side ref writes: compare-and-swap updates and merge request pins
-//! (GIT-09). They need a system Git at `/usr/bin/git` (or `$SLATH_TEST_GIT`).
+//! Server-side ref writes: compare-and-swap updates and merge request pins.
+//! They need a system Git at `/usr/bin/git` (or `$SLATH_TEST_GIT`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;

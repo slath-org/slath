@@ -296,7 +296,7 @@ pub struct Comment {
     pub subject_id: uuid::Uuid,
     pub author_id: Option<UserId>,
     pub author: Option<String>,
-    /// The author is a bot account (its words are claims, D-47).
+    /// The author is a bot account (its words are claims).
     pub author_bot: bool,
     pub body: String,
     /// Who wrote the body (origin labels).

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Search over HTTP (RBAC-01, ISSUE-02): the page and the API return only
+//! Search over HTTP: the page and the API return only
 //! what the caller can read; a token without repo:read searches like an
 //! anonymous visitor.
 

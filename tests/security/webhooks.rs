@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Webhooks (API-02, API-07): deliveries are signed with a timestamp,
+//! Webhooks: deliveries are signed with a timestamp,
 //! retried with a stable delivery ID, bounded, checked against the address
 //! policy at every attempt, and only carry what the webhook's principal can
 //! read; set to IDs only, they carry no text at all.
@@ -917,7 +917,7 @@ fn conf_sec_04_ssrf_webhook_redirects_not_followed() {
     assert_eq!(*hits.lock().unwrap(), 0, "the redirect was followed");
 }
 
-/// Placed in every text field of the API-07 fixture.
+/// Placed in every text field of the fixture.
 const MARK: &str = "zqmarkerqz";
 
 /// Every `api_url` in `v`, at any depth.

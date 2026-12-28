@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `slath setup` on a clean host (OPS-10, SEC-01): a Debian container with
+//! `slath setup` on a clean host: a Debian container with
 //! PostgreSQL and OpenSSH from the distribution plays the host
 //! (tests/ops/setup-host, built by `scripts/test-setup.sh`). `--check`
-//! changes nothing, setup yields a working instance (the OPS-01 flow), a
-//! rerun changes nothing, and damaged permissions are repaired.
+//! changes nothing, setup yields a working instance, a rerun changes nothing,
+//! and damaged permissions are repaired.
 
 use std::process::Command;
 
@@ -165,7 +165,7 @@ fn conf_ops_10_setup_installs_reruns_cleanly_and_repairs() {
         assert!(modes.contains(want), "{want}: {modes}");
     }
 
-    // SEC-01: the SSH login reads nothing of Slath's.
+    // The SSH login reads nothing of Slath's.
     for path in [
         "/etc/slath/master.key",
         "/etc/slath/db-url",
@@ -188,7 +188,7 @@ fn conf_ops_10_setup_installs_reruns_cleanly_and_repairs() {
             .any(|g| g == "slath")
     );
 
-    // Start what systemd would start, then the OPS-01 flow.
+    // Start what systemd would start, then use the instance.
     host.ok(
         "install -d -o slath -g slath -m 0700 /run/slath && mkdir -p /run/sshd && ssh-keygen -A",
     );

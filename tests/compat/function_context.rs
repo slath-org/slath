@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Function context in diffs (DIFF-03): hunk headers name the enclosing
+//! Function context in diffs: hunk headers name the enclosing
 //! function by Git's built-in drivers, for the languages the instance
 //! maps and as the default branch's `.gitattributes` says; a merge
 //! request's own attributes change nothing until merged, and no attribute

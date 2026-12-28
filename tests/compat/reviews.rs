@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Reviews and requirements (REVIEW-01): who may approve, approvals that
+//! Reviews and requirements: who may approve, approvals that
 //! survive a pure rebase and go stale after a content change, requests
-//! for changes, drafts, and the review requests inbox. Approval coverage
-//! (REVIEW-14): what an approver had viewed, snapshot at approval.
+//! for changes, drafts, and the review requests inbox. Approval coverage:
+//! what an approver had viewed, snapshot at approval.
 
 use serde_json::{Value, json};
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};

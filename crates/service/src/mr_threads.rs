@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Review threads (spec: comments, batched reviews, suggestions): threads
-//! anchored to lines of an immutable diff, comments that stay pending until
-//! the review is submitted, resolving, and where a thread is in the current
-//! revision: carried forward only when its lines are unchanged, otherwise
-//! outdated (REVIEW-02).
+//! Review threads, anchored to lines of an immutable diff: comments that stay
+//! pending until the review is submitted, resolving, and where a thread is in
+//! the current revision: carried forward only when its lines are unchanged,
+//! otherwise outdated.
 
 use sha2::{Digest, Sha256};
 use slath_core::authz::{Action, Subject};
@@ -989,7 +988,7 @@ impl Services {
     }
 
     /// Marks a file of the current head, or one hunk of it, viewed or not
-    /// viewed (spec: viewed hunks). A file's mark also marks `hunks` (the
+    /// viewed. A file's mark also marks `hunks` (the
     /// keys of its hunks in the diff shown); unmarking a hunk also clears
     /// its file's mark.
     pub async fn set_viewed(

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Removing attachments (SEC-09): the uploader and repository admins can,
+//! Removing attachments: the uploader and repository admins can,
 //! others who can read get 403 and the rest 404; the bytes are gone at
 //! once on every surface, a tombstone with digest, uploader, remover, and
 //! time stays, pages show who removed it, and the removal is audited.

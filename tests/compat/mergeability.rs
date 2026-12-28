@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The mergeability API, the merge box, and the merge itself agree
-//! (REVIEW-10): over random branch protection settings and merge request
+//! The mergeability API, the merge box, and the merge itself agree:
+//! over random branch protection settings and merge request
 //! states, each case's unmet requirements match what the settings and the
 //! state say, the merge box shows each requirement's reason and offers
 //! merging exactly when the API says it's mergeable, and merging succeeds

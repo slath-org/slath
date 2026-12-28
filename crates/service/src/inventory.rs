@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Diff inventories (D-54 item 1) for merge request revisions, change
+//! Diff inventories for merge request revisions, change
 //! versions, and commits: every file in exactly one class, with the limits
 //! named and the files left out counted. The same function serves the API
 //! and the diff views, so they agree.

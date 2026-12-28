@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `slath doctor` (OPS-11): a healthy instance has no problems, and each
+//! `slath doctor`: a healthy instance has no problems, and each
 //! injected fault yields its stable code and a fix, in text and in JSON
 //! that matches docs/cli/doctor.schema.json.
 

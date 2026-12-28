@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Commit statuses: reports on a commit by an authenticated reporter
 //! (evidence class "reported": Slath knows who reported it, not that the
-//! check ran), and which reports satisfy a merge request's required checks
-//! (spec/07 commit statuses, spec/05 verdicts and requirements).
+//! check ran), and which reports satisfy a merge request's required checks.
 
 use std::fmt::Write as _;
 
@@ -603,7 +602,7 @@ impl Services {
     }
 
     /// One requirement per required check: its latest status from a
-    /// reporter who counts, on the commit that will land (spec/05).
+    /// reporter who counts, on the commit that will land.
     pub(crate) async fn check_requirements(
         &self,
         m: &MergeRequest,

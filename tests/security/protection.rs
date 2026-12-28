@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Branch protection (GIT-05): force pushes (whose objects are still in
+//! Branch protection: force pushes (whose objects are still in
 //! quarantine) and deletions are refused, `push_role` limits direct pushes
 //! (`nobody` refuses all), merge requests can be required with an audited
 //! admin bypass, and a refused push changes no ref and no database state.

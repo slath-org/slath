@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Image attachments lose their metadata (SEC-09): a secret in any kind of
+//! Image attachments lose their metadata: a secret in any kind of
 //! metadata refuses the upload, everything not needed to show the image is
 //! gone from the served bytes, animated images are only downloads, and
 //! images over the pixel limit are refused.

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Importing repositories (GIT-06, SEC-04): all branches, tags, and
+//! Importing repositories: all branches, tags, and
 //! objects arrive; unsupported schemes, internal addresses, and option
 //! injection are refused before Git runs; redirects aren't followed; and
 //! credentials don't stay behind.
@@ -297,7 +297,7 @@ fn conf_git_06_imports_leave_the_branches_of_merge_requests_alone() {
 }
 
 /// Imported history is scanned for secrets but not rejected: it exists
-/// elsewhere already (SEC-08, report-only).
+/// elsewhere already (report-only).
 #[test]
 fn conf_sec_08_imports_report_secrets_without_rejecting() {
     let (src, d) = source("basic");
@@ -336,7 +336,7 @@ fn conf_sec_08_imports_report_secrets_without_rejecting() {
 }
 
 /// An import whose default branch allowlists its fixtures reports them as
-/// allowed by the repository, not as secrets to revoke (SEC-08).
+/// allowed by the repository, not as secrets to revoke.
 #[test]
 fn conf_sec_08_intentional_secrets_an_allowlisted_import_reports_nothing_to_revoke() {
     let (src, d) = source("basic");

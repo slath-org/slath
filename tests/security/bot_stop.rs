@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Stopping bots (AGENT-01): a stop takes effect at once (tokens, SSH keys,
+//! Stopping bots: a stop takes effect at once (tokens, SSH keys,
 //! and pushes), only a bot's managers and site administrators can stop and
 //! re-enable it, re-enabling brings no credentials back, and both are
-//! audited. Freezing (AGENT-10): every credential of the frozen bots fails
+//! audited. Freezing: every credential of the frozen bots fails
 //! until unfrozen, nothing is revoked, and only organization owners and
 //! site administrators can freeze.
 

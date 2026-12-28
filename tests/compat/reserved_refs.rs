@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Reserved refs (GIT-09): merge request heads are advertised read-only,
+//! Reserved refs: merge request heads are advertised read-only,
 //! internal refs are hidden, and the reconciler keeps revision pins.
 
 use slath_tests::server::{DEMO, GitClient, TestServer};

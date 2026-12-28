@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Maintenance for large repositories (GIT-13): partial clones by
+//! Maintenance for large repositories: partial clones by
 //! `blob:none`, `blob:limit`, and `tree:0` work; `sparse:oid`, which makes
 //! the server read a blob the client names, is refused.
 

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Background migrations (OPS-07): interrupted batches leave no trace and
+//! Background migrations: interrupted batches leave no trace and
 //! resume from the persisted cursor, so every item is processed exactly once.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

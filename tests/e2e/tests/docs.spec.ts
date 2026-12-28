@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The documentation in the binary (DOCS-01): served at /-/docs/ to
+// The documentation in the binary: served at /-/docs/ to
 // everyone, from the instance alone, accessible in every theme and on a
 // phone; the footer's Help leads there.
 import { expect, expectAccessible, test } from "../fixtures";

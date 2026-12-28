@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Conflicts recorded by jj (JJ-07): commits made by real jj that hold a
+//! Conflicts recorded by jj: commits made by real jj that hold a
 //! conflict are shown as conflicted, never as a clean tree, by either
 //! signal (the `jj:trees` header or the `.jjconflict-*` tree entries), and
 //! they block merging until a push resolves them.

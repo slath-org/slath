@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Install conformance (OPS-01) against a running installation: the
+//! Install conformance against a running installation: the
 //! deploy/compose stack started by `scripts/test-compose.sh`, or a host set
 //! up by `slath setup` (tests/ops/setup.rs). The administrator is created
 //! with the CLI first.

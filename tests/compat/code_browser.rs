@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The code browser for monorepos (GIT-11): every directory renders its
+//! The code browser for monorepos: every directory renders its
 //! README with links into its own folder; tree views show the commit that
 //! last changed each entry, as `git log -1 -- <entry>` says, from a cache
 //! that reconciling drops; path history is the same with and without

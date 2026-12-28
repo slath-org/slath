@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Linked merge requests (AGENT-07): merge requests in several
+//! Linked merge requests: merge requests in several
 //! repositories grouped to merge together. Linking needs the edit right on
 //! every member, people see only the members they can read, and a linked
 //! merge request merges only with its group.

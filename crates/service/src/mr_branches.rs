@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Fork merge requests as branches (D-44 item 4): the target repository
+//! Fork merge requests as branches: the target repository
 //! shows each open fork merge request as the branch `mr/<n>` at its current
 //! head, so Git and jj can check it out, and push edits to it, without
 //! adding the fork as a remote. The server writes these branches; nobody
@@ -9,7 +9,7 @@
 //! They're hidden from fetches except for the people involved: requested
 //! reviewers, assignees, and whoever chose "Check out", and for pushes the
 //! people who may edit the merge request as maintainers. That's fetch
-//! hygiene, not confidentiality (D-50): everything in the target is
+//! hygiene, not confidentiality: everything in the target is
 //! readable by everyone who can read it.
 //!
 //! A push to `mr/<n>` is an edit by a maintainer: allowed while the merge

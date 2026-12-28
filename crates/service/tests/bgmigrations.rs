@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Features that depend on a background migration degrade visibly until it
-//! has finished (OPS-07).
+//! has finished.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

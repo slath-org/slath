@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The accountable person's review of a bot's work (REVIEW-32): offered
+//! The accountable person's review of a bot's work: offered
 //! only for versions a bot made, never an approval, counted only while
 //! the reviewed patch stays, and asked for by review tiers.
 

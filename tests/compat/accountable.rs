@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The accountable person (REVIEW-21): every merge request has one person
+//! The accountable person: every merge request has one person
 //! who answers for it, whose approval never counts for it. An
 //! organization's bot has nobody until a writer takes responsibility, and
 //! a handover waits for the new person to accept.
