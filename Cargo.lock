@@ -4294,6 +4294,7 @@ version = "0.4.1"
 dependencies = [
  "serde_json",
  "sha2",
+ "slath-core",
  "slath-runner-protocol",
  "slath-workflow",
  "time",

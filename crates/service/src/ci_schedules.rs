@@ -145,6 +145,7 @@ impl Services {
             return Ok(());
         }
         let files = self.workflow_files(repo, &commit).await?;
+        let affected = self.affected(repo, &files, None).await?;
         let options = self.workflow_options();
         let wanted = cron.to_owned();
         let find = move || starts(files, &options, &Event::Schedule { cron: &wanted });
@@ -186,6 +187,7 @@ impl Services {
             github,
             inputs: Object::default(),
             changed_tests: None,
+            affected,
         };
         self.start_run(&trigger, start).await?;
         Ok(())

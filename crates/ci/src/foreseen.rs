@@ -10,7 +10,7 @@ use slath_workflow::expr::{Object, Value};
 use crate::github::{
     Dispatch, Head, MergeGroup, MergeRequest, Place, Push, Scheduled, Side, of_run,
 };
-use crate::own::{own, slath};
+use crate::own::{Affected, own, slath};
 
 /// What there is to know about an event beside the event itself.
 #[derive(Debug, Clone, Copy)]
@@ -24,6 +24,8 @@ pub struct Facts<'a> {
     pub merge_request: Proposed<'a>,
     /// The test files that the merge request adds or changes.
     pub changed_tests: &'a [&'a str],
+    /// The projects and path classes that the change touches.
+    pub affected: &'a Affected,
     /// The path of the workflow's file, and what the server calls it.
     pub workflow: (&'a str, &'a str),
     /// The ID of the run and its number.
@@ -43,7 +45,7 @@ pub struct Proposed<'a> {
 }
 
 /// Stands for everything that nobody can know yet.
-fn guess(text: &str, number: i32, is_so: bool) -> Facts<'_> {
+fn guess<'a>(text: &'a str, number: i32, is_so: bool, affected: &'a Affected) -> Facts<'a> {
     Facts {
         place: Place {
             server: text,
@@ -69,6 +71,7 @@ fn guess(text: &str, number: i32, is_so: bool) -> Facts<'_> {
             repository: text,
         },
         changed_tests: if is_so { &["a test"] } else { &[] },
+        affected,
         workflow: (text, text),
         run: (text, number),
     }
@@ -88,7 +91,13 @@ pub fn contexts(
     // apart.
     let nothing = Object::default();
     let guess = |text, number, is_so| {
-        let facts = guess(text, number, is_so);
+        let touched = Affected {
+            projects: vec!["a project".to_owned()],
+            classes: vec!["a class".to_owned()],
+            paths: Some(1),
+        };
+        let affected = if is_so { touched } else { Affected::default() };
+        let facts = guess(text, number, is_so, &affected);
         let github = github(event, branch, &facts, &nothing);
         (slath(&github, &own_of(event, &facts)), github)
     };
@@ -128,7 +137,7 @@ fn own_of(event: &Event<'_>, facts: &Facts<'_>) -> Object {
         Event::MergeRequest { .. } => facts.changed_tests,
         _ => &[],
     };
-    own(false, tests)
+    own(false, tests, Some(facts.affected))
 }
 
 fn named<const N: usize>(contexts: [(&str, Object); N]) -> BTreeMap<String, Value> {
@@ -148,6 +157,7 @@ fn github(event: &Event<'_>, branch: Option<&str>, facts: &Facts<'_>, inputs: &O
         workflow: (path, name),
         run: (id, number),
         changed_tests: _,
+        affected: _,
     } = *facts;
     let branch = branch.unwrap_or(commit);
     let full_ref = match event {
@@ -252,7 +262,12 @@ mod tests {
 
     #[test]
     fn conf_ci_21_of_a_local_run_everything_is_known() {
-        let mut facts = guess("a fact", 7, false);
+        let affected = Affected {
+            projects: vec!["web".to_owned()],
+            classes: vec!["docs".to_owned()],
+            paths: Some(3),
+        };
+        let mut facts = guess("a fact", 7, false, &affected);
         facts.workflow = (".slath/workflows/ci.yml", "Checks");
         facts.place.owner = "acme";
         facts.changed_tests = &["tests/a.rs"];
@@ -280,6 +295,10 @@ mod tests {
                 vec![]
             });
             assert_eq!(own.remove("changed_tests").unwrap(), tests);
+            let touched = serde_json::json!({
+                "projects": ["web"], "classes": ["docs"], "paths_count": 3, "known": true,
+            });
+            assert_eq!(own.remove("affected").unwrap(), touched);
             assert_eq!(slath, *github);
             let request = &github["event"]["pull_request"];
             let number = request["number"].as_f64().map(|n| n.to_string());
@@ -318,6 +337,11 @@ mod tests {
             ("slath.sha == 'a'", "slath.sha"),
             ("slath.without_change", "no"),
             ("join(slath.changed_tests) == ''", "yes"),
+            (
+                "contains(slath.affected.projects, 'web')",
+                "slath.affected.projects",
+            ),
+            ("slath.affected.known", "slath.affected.known"),
             ("github.actor != 'bot'", "github.actor"),
             ("github.event.created", "github.event.created"),
             ("github.repository == 'a/b'", "github.repository"),

@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use slath_ci::github::{Dispatch, Place};
+use slath_ci::own::Affected;
 use slath_ci::start::{File, Start, starts};
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::repos::Repo;
@@ -168,7 +169,7 @@ impl Services {
         let repo = &a.repo;
         let named = self.named_ref(repo, request.ref_name.as_deref()).await?;
         let (ref_name, commit) = (&named.name, &named.commit);
-        let start = self
+        let (start, affected) = self
             .workflow_to_start(repo, commit, &request.workflow)
             .await?;
         let inputs = match &start.workflow {
@@ -224,6 +225,7 @@ impl Services {
             github,
             inputs,
             changed_tests: None,
+            affected,
         };
         let number = self.start_run(&trigger, start).await?;
         let number = number.ok_or_else(|| ServiceError::internal("the run exists already"))?;
@@ -237,7 +239,7 @@ impl Services {
         repo: &Repo,
         commit: &ObjectId,
         workflow: &str,
-    ) -> Result<Start> {
+    ) -> Result<(Start, Option<Affected>)> {
         let refuse = |code, message| ServiceError::invalid("workflow", code, message);
         let files = self.workflow_files(repo, commit).await?;
         let is_named = |path: &str| {
@@ -250,12 +252,15 @@ impl Services {
         let Some(path) = path.cloned() else {
             return Err(refuse("not_found", "This commit has no such workflow."));
         };
+        let affected = self.affected(repo, &files, None).await?;
         let mut started = self.starts_by_hand(files).await?.into_iter();
-        started.find(|start| start.path == path).ok_or_else(|| {
+        let start = started.find(|start| start.path == path);
+        let start = start.ok_or_else(|| {
             let message = "This workflow can't be started by hand: \
                            its `on` has no `workflow_dispatch`.";
             refuse("not_startable", message)
-        })
+        })?;
+        Ok((start, affected))
     }
 }
 

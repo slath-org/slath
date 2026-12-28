@@ -415,3 +415,22 @@ fn conf_review_18_slaths_ci_tests_the_queue() {
     settled(&q.w.s);
     assert_eq!(q.head_of("main"), landing);
 }
+
+#[test]
+fn conf_ci_15_a_queued_commit_counts_with_what_is_ahead_of_it() {
+    use crate::ci_affected::{FILES, told};
+    let config = "[ci]\nenabled = true\n";
+    let q = Queue::start(config, "ci", &FILES);
+    let (web, api) = (q.open("web", "apps/web/c"), q.open("api", "services/api/c"));
+    q.add(web);
+    let projects = |told: &Value| told["projects"].clone();
+    assert_eq!(projects(&told(&q.w.s)), json!(["web"]));
+    // If all of it lands, `main` differs by both.
+    q.add(api);
+    assert_eq!(projects(&told(&q.w.s)), json!(["api", "web"]));
+    let event = q.w.s.db.query_one(
+        "SELECT string_agg(event, ' ' ORDER BY number DESC) FROM
+             (SELECT * FROM workflow_runs ORDER BY number DESC LIMIT 1) r",
+    );
+    assert_eq!(event, "merge_group");
+}

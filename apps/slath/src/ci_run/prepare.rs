@@ -10,9 +10,13 @@ use std::path::{Path, PathBuf};
 use slath_ci::foreseen::{Facts, Proposed, contexts_here};
 use slath_ci::github::{Head, Place};
 use slath_ci::here::{Run, keep};
+use slath_ci::own::Affected;
 use slath_ci::preview::{self, Preview};
 use slath_ci::start::{Start, starts};
 use slath_core::path_classes::{self, PathClasses};
+use slath_core::projects::{self, Detected, Projects, Tree};
+use slath_git::Runner;
+use slath_git::browse::tree_files;
 use slath_git::checkout::Checkout;
 use slath_runner_lib::env_file;
 use slath_runner_protocol::Secret;
@@ -67,7 +71,7 @@ pub async fn prepare(asked: &Asked, space: &Path) -> Result<Prepared, String> {
     let started = situation.happens(|event, _| starts(files, &options, event));
     let started = choose(started, asked)?;
 
-    let known = Known::of(&checkout, &situation, space).await?;
+    let known = Known::of(&git, &checkout, &situation, space).await?;
     let tests: Vec<&str> = known.changed_tests.iter().map(String::as_str).collect();
     let mut workflows = Vec::new();
     let mut notes = BTreeSet::new();
@@ -225,6 +229,24 @@ fn read_secrets(path: &Path) -> Result<Secrets, String> {
     Ok(values.into_iter().map(secret).collect())
 }
 
+/// As the server does it, but with the checkout's own projects and classes.
+/// `files` are the paths of all its files.
+fn affected(root: &Path, files: &[Vec<u8>], situation: &Situation) -> Affected {
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).ok();
+    let workspaces = Detected::ALL.into_iter();
+    let workspaces = workspaces.filter_map(|kind| Some((kind, read(kind.workspace_file())?)));
+    let workspaces: Vec<(Detected, String)> = workspaces.collect();
+    let workspaces = workspaces.iter().map(|(kind, text)| (*kind, text.as_str()));
+    let tree = Tree {
+        workspaces: workspaces.collect(),
+        files,
+        cut: false,
+    };
+    let projects = Projects::build(read(projects::FILE).as_deref(), &tree);
+    let classes = PathClasses::parse(read(path_classes::FILE).as_deref());
+    Affected::new(&projects, &classes, situation.changed.as_deref())
+}
+
 /// The changed files that are there and that the server takes for tests.
 fn changed_tests(root: &Path, situation: &Situation) -> Vec<String> {
     let classes = std::fs::read_to_string(root.join(path_classes::FILE)).ok();
@@ -247,10 +269,12 @@ struct Known {
     base: String,
     head: slath_git::browse::HeadCommit,
     changed_tests: Vec<String>,
+    affected: Affected,
 }
 
 impl Known {
     async fn of(
+        git: &Runner,
         checkout: &Checkout<'_>,
         situation: &Situation,
         space: &Path,
@@ -282,6 +306,8 @@ impl Known {
         let pushed = on_server(situation.branch.as_deref()).await?;
         let base = on_server(situation.target.as_deref()).await?;
         let default = checkout.default_branch(branch).await.map_err(failed)?;
+        let files = tree_files(git, &directory, &snapshot.commit).await;
+        let files: Vec<Vec<u8>> = files.map_err(failed)?.into_iter().map(|f| f.path).collect();
         // The one that a push would bring, not the snapshot of the files.
         let head = snapshot.head.unwrap_or(snapshot.commit);
         let head = checkout.about(&head).await.ok().flatten();
@@ -295,6 +321,7 @@ impl Known {
             base: base.unwrap_or(nothing),
             head: head.unwrap_or_default(),
             changed_tests: changed_tests(&checkout.root, situation),
+            affected: affected(&checkout.root, &files, situation),
         })
     }
 
@@ -329,6 +356,7 @@ impl Known {
                 repository: &self.place.full_name,
             },
             changed_tests,
+            affected: &self.affected,
             workflow,
             run: ("0", 1),
         }
@@ -450,6 +478,30 @@ mod tests {
         let own = "[tests]\npaths = [\"checks/**\"]\n";
         std::fs::write(root.path().join(path_classes::FILE), own).unwrap();
         assert_eq!(changed_tests(root.path(), &situation), ["checks/b.rs"]);
+    }
+
+    #[test]
+    fn conf_ci_15_a_local_run_finds_projects_as_the_server_does() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".slath")).unwrap();
+        let write = |file: &str, text: &str| std::fs::write(root.path().join(file), text).unwrap();
+        write(
+            projects::FILE,
+            "[web]\nroot = \"apps/web\"\n[api]\nroot = \"services/api\"\n",
+        );
+        write(path_classes::FILE, "[manuals]\npaths = [\"docs/**\"]\n");
+        let files = ["apps/web/a.ts", "services/api/b.rs", "docs/c.md"];
+        let files = files.map(|path| path.as_bytes().to_vec());
+        let mut situation = Situation::default();
+        let nobody_knows = affected(root.path(), &files, &situation);
+        assert_eq!(nobody_knows.projects, ["api", "web"]);
+        assert!(nobody_knows.classes.contains(&"manuals".to_owned()));
+        assert_eq!(nobody_knows.paths, None);
+        situation.changed = Some(vec!["docs/c.md".to_owned(), "apps/web/a.ts".to_owned()]);
+        let found = affected(root.path(), &files, &situation);
+        assert_eq!(found.projects, ["web"]);
+        assert_eq!(found.paths, Some(2));
+        assert!(found.classes.contains(&"manuals".to_owned()));
     }
 
     #[test]

@@ -58,6 +58,55 @@ push:
 
 You need write access.
 
+## Only what a change touches
+
+In a repository with several [projects](../user/projects.md), a workflow can
+ask which of them a change touches. Slath has compared the change already, so
+no job fetches the whole history to find out:
+
+```yaml
+name: Check
+on: [push, pull_request]
+jobs:
+  web:
+    if: contains(slath.affected.projects, 'web')
+    runs-on: linux
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -C apps/web test
+  each:
+    if: join(slath.affected.projects) != ''
+    strategy:
+      matrix:
+        project: ${{ slath.affected.projects }}
+    runs-on: linux
+    env:
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: make "$PROJECT"
+```
+
+| Value | What it is |
+|---|---|
+| `slath.affected.projects` | The names of the projects with a changed file |
+| `slath.affected.classes` | The names of the [path classes](../user/merge-requests.md#path-classes) with one |
+| `slath.affected.paths_count` | How many paths differ; a moved file counts twice |
+| `slath.affected.known` | Whether there was something to compare |
+
+- **What's compared:** for a merge request its whole change, as in its facts;
+  for a push the commits before and after it, and for a new branch those since
+  it left the default branch; in the merge queue all that would land up to
+  this commit.
+- **Projects and classes come from the default branch,** so a merge request
+  can't take itself out of one.
+- **If there's nothing to compare,** as for a schedule, a tag, or a run started
+  by hand, all projects and classes are listed. A job then runs once too often
+  instead of missing something.
+- **A job that's left out reports `skipped`.** If the branch rules need its
+  check, let them need it
+  [only for some projects](../user/merge-requests.md#checks-for-one-part-of-a-repository).
+
 ## See why it failed
 
 1. Select the failed check in the merge request, or the run in the list.

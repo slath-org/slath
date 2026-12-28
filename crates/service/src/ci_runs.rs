@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use slath_ci::context::file_context;
 use slath_ci::github;
 use slath_ci::group::{Other, Place, arrive};
-use slath_ci::own::{own, slath};
+use slath_ci::own::{Affected, own, slath};
 use slath_ci::progress::{Next, Passed, Progress, Skipped, TIMEOUT_MINUTES};
 use slath_ci::settle::{Ended, settle};
 use slath_ci::start::{File, Start, starts, workflow};
@@ -168,6 +168,7 @@ impl Services {
         }
         db::note_workflows(&self.pool, repo.id).await?;
         let changed = self.changed_files(&repo, update, &commit, &files).await;
+        let affected = self.affected(&repo, &files, changed.as_deref()).await?;
         let head = (repo.id, update.name.as_slice());
         let standing = self.standing_of_head(&repo, head, &update.new).await?;
         let actor = self.ci_actor(pusher).await?;
@@ -235,6 +236,7 @@ impl Services {
             github,
             inputs: Object::default(),
             changed_tests: None,
+            affected,
         };
         self.start_all(&trigger, started).await
     }
@@ -292,7 +294,8 @@ impl Services {
         contexts.insert("github".to_owned(), trigger.github.clone().into());
         contexts.insert("inputs".to_owned(), trigger.inputs.clone().into());
         let tests = trigger.changed_tests.as_ref();
-        let own = own(false, tests.map_or(&[], |tests| tests.names.as_slice()));
+        let tests = tests.map_or(&[][..], |tests| tests.names.as_slice());
+        let own = own(false, tests, trigger.affected.as_ref());
         contexts.insert("slath".to_owned(), own.into());
         let (repo, is_external) = (trigger.repo.id, trigger.is_external());
         let vars = slath_db::ci_values::variables_for(&self.pool, repo, is_external).await?;
@@ -303,7 +306,8 @@ impl Services {
 
     /// The files that a push changed, if a workflow asks for them and they
     /// can be told. A new branch is compared with the place where it left
-    /// the default branch, or each one would start all workflows.
+    /// the default branch, or each one would start all workflows. A tag has
+    /// nothing to compare with.
     async fn changed_files(
         &self,
         repo: &Repo,
@@ -311,7 +315,7 @@ impl Services {
         commit: &ObjectId,
         files: &[File],
     ) -> Option<Vec<String>> {
-        if !asks_for_paths(files) {
+        if !asks_for_paths(files) || update.name.starts_with(b"refs/tags/") {
             return None;
         }
         let dir = self.repo_path(repo.id);
@@ -961,6 +965,8 @@ pub(crate) struct Trigger<'a> {
     /// The test files that the merge request adds or changes, if a workflow
     /// asks for them.
     pub changed_tests: Option<ChangedTests>,
+    /// What the change touches, if a workflow asks for it.
+    pub affected: Option<Affected>,
 }
 
 impl Trigger<'_> {
@@ -973,7 +979,9 @@ impl Trigger<'_> {
 /// Whether a workflow may depend on which files changed. Finding out costs
 /// time, so it's only done for those.
 pub(crate) fn asks_for_paths(files: &[File]) -> bool {
-    let asks = |file: &File| file.text.as_ref().is_ok_and(|text| text.contains("paths"));
+    let words = ["paths", "affected"];
+    let asks = |text: &String| words.iter().any(|word| text.contains(word));
+    let asks = |file: &File| file.text.as_ref().is_ok_and(asks);
     files.iter().any(asks)
 }
 

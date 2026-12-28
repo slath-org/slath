@@ -6,7 +6,7 @@
 use slath_ci::github::{self, MergeRequest as Request, Side};
 use slath_ci::start::starts;
 use slath_core::authz::RepoState;
-use slath_core::ids::{MergeRequestId, UserId};
+use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use slath_db::jobs::{LeasedJob, NewJob};
 use slath_db::merge_requests::{MergeRequest, Revision};
 use slath_db::worker::JobError;
@@ -139,6 +139,7 @@ impl Services {
         } else {
             None
         };
+        let affected = self.affected(&repo, &files, changed.as_deref()).await?;
         let changed_tests = if asks_for_tests(&files) {
             let files = self.changed_tests(&repo, revision).await?;
             files.map(|files| self.names_of_tests(&files))
@@ -222,6 +223,7 @@ impl Services {
             github,
             inputs: Object::default(),
             changed_tests,
+            affected,
         };
         self.start_all(&trigger, started).await
     }
@@ -234,14 +236,24 @@ impl Services {
         commit: &ObjectId,
     ) -> Option<Vec<String>> {
         let base = ObjectId::parse(revision.merge_base_oid.as_deref()?).ok()?;
-        let dir = self.repo_path(m.repo_id);
-        match browse::changed_paths(&self.runner, &dir, Some(&base), commit).await {
+        self.files_between(m.repo_id, &base, commit).await
+    }
+
+    /// The files that differ between two commits, if they can be told.
+    pub(crate) async fn files_between(
+        &self,
+        repo: RepoId,
+        base: &ObjectId,
+        commit: &ObjectId,
+    ) -> Option<Vec<String>> {
+        let dir = self.repo_path(repo);
+        match browse::changed_paths(&self.runner, &dir, Some(base), commit).await {
             Ok(paths) => {
                 let text = |path: &Vec<u8>| String::from_utf8_lossy(path).into_owned();
                 Some(paths.iter().map(text).collect())
             }
             Err(e) => {
-                tracing::warn!(error = %e, mr = %m.id, "listing the files of a merge request failed");
+                tracing::warn!(error = %e, repo = %repo, "listing the changed files failed");
                 None
             }
         }

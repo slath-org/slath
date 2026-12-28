@@ -21,6 +21,7 @@ mod change_outcomes;
 mod change_reviews;
 mod change_sources;
 mod ci_actions;
+mod ci_affected;
 mod ci_again;
 mod ci_agents;
 mod ci_approvals;

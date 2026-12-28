@@ -96,6 +96,7 @@ and in the list a notice says so.
 Branch protection can require a check only for merge requests that touch
 a project: `ci/web when web` in its **Required status checks** (see
 [Checks for one part of a repository](merge-requests.md#checks-for-one-part-of-a-repository)).
+CI workflows can [run only what a change touches](../ci/runs.md#only-what-a-change-touches).
 
 ## Watching a project
 

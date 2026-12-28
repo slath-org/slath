@@ -91,7 +91,11 @@ fn generated() -> String {
     place(&mut out, &ACTION_RUNS);
     out.push_str(
         "## Expressions\n\nWhat `${{ }}` can use depends on its place. `slath` holds the \
-         same as `github`, and two values of its own:\n\n\
+         same as `github`, and three values of its own:\n\n\
+         - `slath.affected`: what a change touches, compared by Slath: `projects` and \
+         `classes` (lists of names), `paths_count`, and `known`. If there's nothing to \
+         compare with, `known` is `false`, and the lists have all projects and path \
+         classes.\n\
          - `slath.changed_tests`: the paths of the test files that a merge request adds or \
          changes, as a list. Tests are the files of the path class `tests` if the repository \
          has one, or else those that look like tests.\n\

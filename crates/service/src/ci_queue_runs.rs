@@ -16,14 +16,16 @@ use slath_db::ci_runs as db;
 use slath_db::jobs::{LeasedJob, NewJob};
 use slath_db::merge_queue::Candidate;
 use slath_db::worker::JobError;
-use slath_git::browse;
+use slath_git::args::RefName;
+use slath_git::refs::read;
+use slath_git::{ObjectId, browse};
 use slath_workflow::event::Event;
 use slath_workflow::expr::Object;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::Services;
-use crate::ci_runs::{Trigger, WORKFLOW_TRIGGER, continue_later, end};
+use crate::ci_runs::{Trigger, WORKFLOW_TRIGGER, asks_for_paths, continue_later, end};
 use crate::error::{Result, ServiceError};
 
 /// The job that starts the workflows for a candidate, which goes into the
@@ -101,6 +103,12 @@ impl Services {
         if files.is_empty() {
             return Ok(());
         }
+        let changed = if asks_for_paths(&files) {
+            self.files_of_candidate(repo.id, branch, &commit).await
+        } else {
+            None
+        };
+        let affected = self.affected(&repo, &files, changed.as_deref()).await?;
         let (options, target) = (self.workflow_options(), branch.to_owned());
         let find = move || starts(files, &options, &Event::MergeGroup { target: &target });
         let started = self.render_document(find).await?;
@@ -141,8 +149,23 @@ impl Services {
             github,
             inputs: Object::default(),
             changed_tests: None,
+            affected,
         };
         self.start_all(&trigger, started).await
+    }
+
+    /// The files that differ from the target branch as it is, so the changes
+    /// ahead of the candidate count, too: it's their tests with this one.
+    async fn files_of_candidate(
+        &self,
+        repo: RepoId,
+        branch: &str,
+        commit: &ObjectId,
+    ) -> Option<Vec<String>> {
+        let target = RefName::branch(branch.as_bytes()).ok()?;
+        let dir = self.repo_path(repo);
+        let target = read(&self.runner, &dir, &target).await.ok().flatten()?;
+        self.files_between(repo, &target, commit).await
     }
 
     /// Stops the runs that test a commit that won't land.
