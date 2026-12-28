@@ -298,6 +298,29 @@ test("conf_ci_12_a_run_of_a_bot_says_what_it_waits_for", async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("conf_ci_17_a_run_says_that_it_needs_a_persons_word", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  await page.goto("/alice/images/runs/1");
+  const notice = page.getByRole("note").filter({ hasText: "trusted" });
+  const button = page.getByRole("button", { name: "Run trusted" });
+  await expect(notice).toContainText("1 job can only run on a machine for trusted code.");
+  await expect(notice).toContainText("Review revision 1 first.");
+  await expect(button).toHaveCount(0);
+  await expectAccessible(page);
+  await tapOrClick(page, notice.getByRole("link", { name: "Review" }));
+  await expect(page).toHaveURL("/alice/images/merge-requests/1/changes");
+
+  // The merge request says it where one looks for what's missing.
+  await page.goto("/alice/images/merge-requests/1");
+  await expect(page.getByText("Needs a trusted run").first()).toBeVisible();
+
+  // Once it's reviewed, a person decides with what they give away in view.
+  await page.goto("/alice/images/runs/2");
+  await expect(notice).toContainText("revision 1 gets the secret REGISTRY_KEY.");
+  await expect(button).toBeVisible();
+  await expectAccessible(page);
+});
+
 test("conf_ci_04_a_check_of_a_commit_leads_to_its_job", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/ci/runs/1");

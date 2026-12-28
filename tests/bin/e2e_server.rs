@@ -1583,6 +1583,80 @@ fn seed_ci_bots(server: &TestServer, git: &GitClient) {
     }
 }
 
+/// alice/images, where images are built on a machine that takes no code from
+/// outside. A bot has opened two merge requests, whose runs are approved.
+/// Someone has reviewed the second one.
+fn seed_ci_trusted(server: &TestServer, git: &GitClient) {
+    let mut alice = server.login("alice", PASSWORD);
+    let made = slath_tests::http::create_repo(&mut alice, "alice", "images", "private");
+    assert_eq!(made.status, 303);
+    let scopes = ["repo:write", "mrs:write"];
+    let token = slath_tests::http::create_token(&mut alice, "images", &scopes);
+    let args = "admin create-bot --owner alice --name e2e-packer --repo alice/images \
+                --token-scopes repo:write,mrs:write --output json";
+    let (ok, out, err) = server.slath(&args.split_whitespace().collect::<Vec<_>>(), None);
+    assert!(ok, "{out}{err}");
+    let bot: Value = serde_json::from_str(&out).unwrap();
+    let bot = bot["token"].as_str().unwrap();
+    let call = |who: &str, method: &str, path: &str, body: Value| {
+        let path = format!("/api/v1/repos/alice/images{path}");
+        let r = server.client().api(method, &path, Some(who), Some(&body));
+        assert!(r.status < 300, "{path}: {}", r.body);
+    };
+    let write = json!({"role": "write"});
+    call(&token, "PUT", "/collaborators/e2e-packer", write);
+    let secret = json!({"value": "not a real key"});
+    call(&token, "PUT", "/ci/secrets/REGISTRY_KEY", secret);
+    let runner = CiRunner::register(server, &token, "repos/alice/images", "tests-1");
+    CiRunner::register(server, &token, "repos/alice/images", "images-1");
+    server.db.execute(
+        "UPDATE runners r SET accepts_external = r.name = 'tests-1',
+             mode = CASE r.name WHEN 'images-1' THEN 'host' ELSE r.mode END,
+             labels = CASE r.name WHEN 'images-1' THEN '{docker}' ELSE r.labels END
+         FROM repositories p WHERE p.id = r.repo_id AND p.name = 'images'",
+    );
+
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    let push = |token: &str, about: &str, branch: &str| {
+        git.ok(w, &["add", "-A"]);
+        git.ok(w, &["commit", "-q", "-m", about]);
+        let url = format!("http://git:{token}@{}/alice/images.git", server.addr);
+        git.ok(w, &["push", "-q", &url, &format!("HEAD:{branch}")]);
+    };
+    let workflows = w.join(".slath/workflows");
+    std::fs::create_dir_all(&workflows).unwrap();
+    let workflow = "name: Images\non: pull_request\njobs:\n  \
+        test:\n    runs-on: linux\n    steps: [{run: make test}]\n  \
+        image:\n    runs-on: docker\n    steps:\n      \
+        - run: make image\n        env: {KEY: '${{ secrets.REGISTRY_KEY }}'}\n";
+    std::fs::write(workflows.join("images.yml"), workflow).unwrap();
+    push(&token, "Build images", "main");
+    let waits = "SELECT count(*)::text FROM workflow_runs r JOIN repositories p ON p.id = r.repo_id
+                 WHERE p.name = 'images' AND r.state = 'awaiting_approval'";
+    for (number, about) in [(1, "Start faster"), (2, "Use a smaller image")] {
+        std::fs::write(w.join("Dockerfile"), format!("# {about}\n")).unwrap();
+        let branch = format!("agent/{number}");
+        push(bot, about, &branch);
+        let open = json!({"title": about, "source_branch": branch, "target_branch": "main"});
+        call(bot, "POST", "/merge-requests", open);
+        let start = std::time::Instant::now();
+        while server.db.query_one(waits) != "1" {
+            assert!(start.elapsed().as_secs() < 30, "no run waits for approval");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let approve = format!("/runs/{number}/approve");
+        call(&token, "POST", &approve, json!({}));
+        let steps = json!([{"step": 0, "state": {"finished":
+            {"started_ms": 0, "took_ms": 9_000, "outcome": "success"}}}]);
+        let passed = [(0, "test result: ok. 12 passed")];
+        runner.work("test", (&passed, &[]), &steps, Some(true));
+    }
+    let review = json!({"verdict": "comment", "body": "The image is half as large now."});
+    call(&token, "POST", "/merge-requests/2/reviews", review);
+}
+
 /// alice/pipeline with a merge request that changes its workflows in every
 /// way: one has other jobs, one is new, one is gone, and one has an error.
 fn seed_ci_changes(server: &TestServer, git: &GitClient) {
@@ -2035,6 +2109,9 @@ fn main() {
     timed("CI again", || seed_ci_again(&server, &git));
     timed("changes of CI", || seed_ci_changes(&server, &git));
     timed("CI of bots", || seed_ci_bots(&server, &git));
+    timed("CI on machines for trusted code", || {
+        seed_ci_trusted(&server, &git);
+    });
     timed("CI of an organization", || seed_ci_org(&server, &git));
     timed("merge queues", || seed_queue(&server, &git));
     timed("landings", || seed_landings(&server, &git));

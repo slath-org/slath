@@ -8,10 +8,12 @@
 //! for a revision that somebody has reviewed, and counts for its head and
 //! the runs of its merge request, nothing else.
 
+use slath_ci::preview;
+use slath_ci::start::Start;
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::{MergeRequestId, UserId};
 use slath_db::ci_attempts::{self as attempts, NEWEST, NewAttempt};
-use slath_db::ci_runs::{self, Run};
+use slath_db::ci_runs::{self, Run, RunInfo};
 use slath_db::ci_vouches as db;
 use slath_db::merge_requests::MergeRequest;
 use slath_db::repos::Repo;
@@ -20,9 +22,11 @@ use slath_db::statuses::{CiStatus, report_ci};
 use crate::accountable::person;
 use crate::audit::Target;
 use crate::ci_again::{Again, failed, no_more, owned, refresh};
-use crate::ci_runs::{continue_later, end, settle_jobs};
+use crate::ci_run_access::RunDetails;
+use crate::ci_runs::{contexts_of, continue_later, end, settle_jobs};
 use crate::conflicts::{head_moved, no_revision, not_open};
 use crate::error::{Result, ServiceError};
+use crate::repos::RepoAccess;
 use crate::{ConflictCode, Services};
 
 /// Why the jobs end that no runner has when a run changes sides.
@@ -35,7 +39,100 @@ pub(crate) struct Vouch {
     variables: Vec<(String, String)>,
 }
 
+/// Jobs that wait for somebody to vouch for the code of their run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeedsTrust {
+    pub jobs: usize,
+    /// The number of the merge request, and the run's revision of it.
+    pub mr: i32,
+    pub revision: i32,
+    pub head: String,
+    pub way: WayToTrust,
+}
+
+/// What the viewer can do about them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WayToTrust {
+    /// Nothing: it's for people with write access.
+    OfOthers,
+    /// Nothing anymore: the merge request has another head, or has ended.
+    Outdated,
+    /// Somebody has to review the revision first.
+    Review,
+    /// Run it, which gives the code what it asks for.
+    Run {
+        /// Their names. `*` is one whose name it computes.
+        secrets: Vec<String>,
+        /// Whether it can sign in to other services as the repository.
+        signs_in: bool,
+    },
+}
+
 impl Services {
+    /// The jobs of a run that need a trusted run, and what the viewer can
+    /// do; nothing if there are none.
+    pub async fn needs_trust(
+        &self,
+        (a, subject): (&RepoAccess, &Subject),
+        details: &RunDetails,
+    ) -> Result<Option<NeedsTrust>> {
+        let tasks = details.jobs.iter().flat_map(|(_, tasks)| tasks);
+        let jobs = tasks.filter(|task| task.needs_trust).count();
+        let run = &details.run;
+        if jobs == 0 || run.finished_at.is_some() {
+            return Ok(None);
+        }
+        let Some((mr, revision, contexts)) = db::subject_of(&self.pool, run.id).await? else {
+            return Ok(None);
+        };
+        let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, mr).await? else {
+            return Ok(None);
+        };
+        let is_newest = m.state == "open" && m.head_oid.as_ref() == Some(&run.commit_oid);
+        let may_run = person(subject).is_ok() && a.can(subject, Action::CiRunTrusted);
+        let way = if !is_newest {
+            WayToTrust::Outdated
+        } else if !may_run {
+            WayToTrust::OfOthers
+        } else if !self.is_reviewed(&a.repo, &m).await? {
+            WayToTrust::Review
+        } else {
+            self.what_it_gets(run, contexts).await?
+        };
+        Ok(Some(NeedsTrust {
+            jobs,
+            mr: m.number,
+            revision,
+            head: run.commit_oid.clone(),
+            way,
+        }))
+    }
+
+    /// What a run gets once it's trusted.
+    async fn what_it_gets(&self, run: &RunInfo, contexts: serde_json::Value) -> Result<WayToTrust> {
+        let Some(open) = ci_runs::open(&self.pool, run.id).await? else {
+            return Ok(WayToTrust::Outdated);
+        };
+        let start = Start {
+            path: run.workflow_path.clone(),
+            blob: open.workflow_blob_oid.clone(),
+            name: run.workflow_name.clone(),
+            workflow: self.workflow_of(&open).await?,
+            is_left_out: false,
+            is_changed: false,
+        };
+        let of = (run.number, run.attempt);
+        let contexts = contexts_of(contexts, &run.workflow_name, run.id, of)?;
+        self.render_in_place(|| {
+            let preview = preview::of(&start, &contexts);
+            WayToTrust::Run {
+                secrets: preview.secrets(),
+                signs_in: preview.wants_identity(),
+            }
+        })
+        .await
+    }
+
     /// Lets CI run the head of a merge request as trusted. `expected` is the
     /// head that the person has seen. Returns the numbers of the runs that
     /// go on as trusted.

@@ -102,22 +102,32 @@ impl Preview {
     #[must_use]
     pub fn secrets(&self) -> Vec<String> {
         let mut names = BTreeSet::new();
-        for job in self.result.iter().flatten() {
-            let can_run = match &job.fate {
-                Fate::Runs(_) | Fate::RunsSomehow { .. } | Fate::MayRun { .. } => true,
-                Fate::Skipped {
-                    runs_after_failure, ..
-                } => *runs_after_failure,
-                Fate::Fails(_) => false,
-            };
+        for job in self.jobs_that_can_run() {
             match &job.secrets {
-                _ if !can_run => {}
                 Some(secrets) => names.extend(secrets.iter().cloned()),
                 None => _ = names.insert(ANY_SECRET.to_owned()),
             }
         }
         names.remove("GITHUB_TOKEN");
         names.into_iter().collect()
+    }
+
+    /// Whether one of its jobs may sign in to other services.
+    #[must_use]
+    pub fn wants_identity(&self) -> bool {
+        self.jobs_that_can_run().any(|job| job.permissions.id_token)
+    }
+
+    /// Without those that the event can't start.
+    fn jobs_that_can_run(&self) -> impl Iterator<Item = &JobPreview> {
+        let jobs = self.result.iter().flatten();
+        jobs.filter(|job| match &job.fate {
+            Fate::Runs(_) | Fate::RunsSomehow { .. } | Fate::MayRun { .. } => true,
+            Fate::Skipped {
+                runs_after_failure, ..
+            } => *runs_after_failure,
+            Fate::Fails(_) => false,
+        })
     }
 }
 

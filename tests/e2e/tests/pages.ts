@@ -46,6 +46,7 @@ export const MIGRATED = [
   "/alice/ci/runs/5", // it goes on
   "/alice/again/runs/1",
   "/alice/again/runs/1?attempt=1",
+  "/alice/images/runs/2",
   "/alice/pipeline/merge-requests/1",
   "/alice/queue/merge-queue",
   "/alice/demo/fork",

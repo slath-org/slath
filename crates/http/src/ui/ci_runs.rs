@@ -18,6 +18,7 @@ use slath_service::Services;
 use slath_service::ci_again::Again;
 use slath_service::ci_run_access::{RUN_STATES, RunAt, RunDetails, RunQuery, task_id};
 use slath_service::ci_times::{Left, Times};
+use slath_service::ci_vouches::{NeedsTrust, WayToTrust};
 use slath_service::repos::RepoAccess;
 use time::OffsetDateTime;
 
@@ -478,6 +479,9 @@ struct RunView {
     /// and some of its jobs wait for one, so someone may let it use others.
     can_free: bool,
     approved: Option<(Option<Who>, Time)>,
+    /// Jobs that wait for somebody to vouch for the code, and the page of
+    /// the merge request.
+    needs_trust: Option<(NeedsTrust, String)>,
     /// The run with the change, if this is one without it, or the other way
     /// round: which one it is, its number, and its page.
     counterpart: Option<(&'static str, i32, String)>,
@@ -564,7 +568,7 @@ fn job_rows(
 fn run_view(
     services: &Services,
     (a, subject): (&RepoAccess, &Subject),
-    details: RunDetails,
+    (details, needs_trust): (RunDetails, Option<NeedsTrust>),
     subjects: &HashMap<String, String>,
 ) -> RunView {
     let now = OffsetDateTime::now_utc();
@@ -637,6 +641,11 @@ fn run_view(
             && a.can(subject, Action::CiCancel),
         can_approve: run.state == "awaiting_approval" && may_approve,
         withheld: run.withheld_secrets.clone(),
+        needs_trust: needs_trust.map(|needs| {
+            let (repo, number) = (&a.repo, needs.mr);
+            let page = format!("/{}/{}/merge-requests/{number}", repo.namespace, repo.name);
+            (needs, page)
+        }),
         counterpart: match (run.with_change, run.without_change) {
             (Some(number), _) => Some(("With", number)),
             (None, number) => number.map(|number| ("Without", number)),
@@ -688,6 +697,8 @@ async fn run(
         true => HashMap::new(),
         false => services.run_subjects(&[&details.run]).await,
     };
+    let needs_trust = services.needs_trust((&a, &subject), &details).await?;
+    let details = (details, needs_trust);
     let run = run_view(services, (&a, &subject), details, &subjects);
     if hx.partial {
         let live = RunLive {
@@ -745,6 +756,25 @@ async fn approve(
     Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
 }
 
+/// What the page has shown of the merge request.
+#[derive(Deserialize)]
+struct TrustForm {
+    merge_request: i32,
+    head: String,
+}
+
+async fn trust(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((ns, repo, number)): Path<(String, String, i32)>,
+    Form(form): Form<TrustForm>,
+) -> Result<Response, AppError> {
+    let of = (ns.as_str(), repo.as_str(), form.merge_request);
+    let services = &state.services;
+    services.run_trusted(&s.subject, of, &form.head).await?;
+    Ok(Redirect::to(&format!("/{ns}/{repo}/runs/{number}")).into_response())
+}
+
 #[derive(Deserialize)]
 struct RerunForm {
     jobs: JobsAgain,
@@ -777,6 +807,11 @@ pub fn router() -> Router<AppState> {
             "/{ns}/{repo}/runs/{number}/approve",
             Access::Resource,
             post(approve),
+        )
+        .route_as(
+            "/{ns}/{repo}/runs/{number}/trust",
+            Access::Resource,
+            post(trust),
         )
         .route_as(
             "/{ns}/{repo}/runs/{number}/rerun",

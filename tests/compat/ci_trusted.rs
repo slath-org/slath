@@ -4,8 +4,8 @@
 //! so while they wait, and run once a person vouches for the commit.
 
 use serde_json::{Value, json};
-use slath_tests::http::Resp;
-use slath_tests::server::GitClient;
+use slath_tests::http::{Resp, submit};
+use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
@@ -309,6 +309,42 @@ fn conf_ci_17_the_word_of_who_has_left_does_not_count() {
     let r = o.w.api(&o.w.alice, "POST", "/runs/1/rerun", again);
     assert_eq!(r.status, 200, "{}", r.body);
     assert!(o.jobs().contains("image queued trusted 3"), "{}", o.jobs());
+}
+
+#[test]
+fn conf_ci_17_the_page_of_a_run_offers_it_with_what_it_hands_over() {
+    let o = Outside::start();
+    o.approve();
+    let page = "/alice/demo/runs/1";
+    let trust = format!("{page}/trust");
+    let login = |who: &str| o.w.s.login(who, PASSWORD);
+    let (mut bob, mut carol) = (login("bob"), login("carol"));
+    let body = carol.get(page).body;
+    assert!(body.contains("Someone with write access can run revision 1 as trusted."));
+    let body = bob.get(page).body;
+    assert!(body.contains("Review revision 1 first."), "{body}");
+    assert!(body.contains("href=\"/alice/demo/merge-requests/2/changes\""));
+    assert!(!body.contains(&trust));
+    let checks = bob.get("/alice/demo/merge-requests/2").body;
+    assert!(checks.contains("Needs a trusted run"), "{checks}");
+
+    o.review(&o.w.bob, "comment");
+    let body = bob.get(page).body;
+    assert!(body.contains("the secret <code>KEY</code>"), "{body}");
+    assert!(!carol.get(page).body.contains(&trust));
+    let head = o.head();
+    let form = [("merge_request", "2"), ("head", head.as_str())];
+    // Nor does a request from another site.
+    assert_eq!(bob.post_form(&trust, &form).status, 403);
+    assert_eq!(submit(&mut carol, page, &trust, &form).status, 403);
+    assert_eq!(o.run(), "running external 1");
+    let r = submit(&mut bob, page, &trust, &form);
+    assert_eq!((r.status, r.header("location")), (303, Some(page)));
+    settled(&o.w.s);
+    assert_eq!(o.run(), "running trusted 2");
+    assert!(!bob.get(page).body.contains("for trusted code"));
+    let told = bob.get("/alice/demo/merge-requests/2").body;
+    assert!(told.contains("let CI run revision 1 as trusted"), "{told}");
 }
 
 #[test]

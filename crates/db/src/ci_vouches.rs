@@ -64,6 +64,26 @@ pub async fn of_run(
     }))
 }
 
+/// The merge request of a run with its revision, and the run's contexts.
+pub async fn subject_of(
+    exec: impl PgExecutor<'_>,
+    run: RunId,
+) -> Result<Option<(MergeRequestId, i32, serde_json::Value)>, DbError> {
+    let row = sqlx::query!(
+        r#"SELECT mr_id AS "mr!", revision AS "revision!", contexts FROM workflow_runs
+           WHERE id = $1 AND mr_id IS NOT NULL AND revision IS NOT NULL"#,
+        run.as_uuid()
+    );
+    let row = row.fetch_optional(exec).await?;
+    Ok(row.map(|row| {
+        (
+            MergeRequestId::from_uuid(row.mr),
+            row.revision,
+            row.contexts,
+        )
+    }))
+}
+
 /// The runs of a merge request for a commit that haven't ended and aren't
 /// trusted, with their numbers and how often they have been tried.
 pub async fn external_runs(

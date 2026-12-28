@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mr_id AS \"mr!\", revision AS \"revision!\", contexts FROM workflow_runs\n           WHERE id = $1 AND mr_id IS NOT NULL AND revision IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mr!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "mr_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "revision!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "contexts",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "contexts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9029b55a038c25b1376bb785e763310378d96b1ee5e9072a301e709550cdd8ab"
+}
