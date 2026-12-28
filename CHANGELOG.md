@@ -47,6 +47,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Accounts that strangers have made lately can open only so many issues, merge requests, comments, and repositories a day (`limits.new_account_*`).
 - On servers where anybody can make an account, people can report spam and abuse to the administrators, who get a list of what was reported.
 - You can block accounts, and organizations can, too: they can only read in your repositories, and you hear nothing from them.
+- Administrators can hide everything a suspended account has written, and show it again later.
 
 ### Changed
 

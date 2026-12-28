@@ -269,7 +269,10 @@ async fn list(
         ctx,
         section: "reported",
         is_resolved,
-        message: (q.status == "resolved").then_some("Report resolved."),
+        message: match q.status.as_str() {
+            "resolved" => Some("Report resolved."),
+            other => super::admin::status_message(Some(other)),
+        },
         rows: things.into_iter().map(Into::into).collect(),
         prev: to(page - 1, page > 1),
         next: to(page + 1, has_more),

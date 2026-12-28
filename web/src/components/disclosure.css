@@ -79,6 +79,30 @@ details.reply-box[open] > summary {
   inset-inline-end: auto;
 }
 
+/* A table scrolls sideways, which would cut off the menu of its last row:
+   the panel hangs on its button instead, outside the table. Browsers that
+   can't do that let the table spill over while a menu is open. */
+@supports (position-area: block-end) {
+  .table-wrap .menu {
+    anchor-scope: --menu;
+  }
+  .table-wrap .menu > summary {
+    anchor-name: --menu;
+  }
+  .table-wrap .menu-panel {
+    position: fixed;
+    inset: auto;
+    position-anchor: --menu;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+  }
+}
+@supports not (position-area: block-end) {
+  .table-wrap:has(.menu[open]) {
+    overflow: visible;
+  }
+}
+
 /* While the reply box is open, resolving is its form's checkbox. */
 :has(> details.reply-box[open]) > .reply-resolve {
   display: none;

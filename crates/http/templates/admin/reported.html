@@ -21,6 +21,19 @@
 <article class="frame" aria-labelledby="reported-{{ row.id }}">
   <h2 id="reported-{{ row.id }}" class="frame-heading"><a href="{{ row.path }}"><bdi>{{ crate::ui::title_html(row.title.as_str()) }}</bdi></a></h2>
   <p class="text-secondary">{{ row.noun|capitalize }}{% if let Some(name) = row.author %}{% if row.noun != "account" %} by{% endif %} {% call p::account(ctx, name) %}{% endcall %}{% if row.is_suspended %} <span class="badge">Suspended</span>{% endif %}{% endif %}</p>
+  {%- if let Some(name) = row.author %}
+  {%- if row.resolved.is_none() && !row.is_suspended %}
+  {%- call d::menu(ctx, "Suspend", "", true, "", name) %}
+  {%- for (op, label) in [("suspend", "Suspend, keep what they wrote"), ("suspend-and-hide", "Suspend and hide everything they wrote")] %}
+    <form method="post" action="/-/admin/users/{{ name }}/{{ op }}">
+      <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+      <input type="hidden" name="back" value="reported">
+      <button type="submit" class="button button-quiet menu-item">{{ label }}</button>
+    </form>
+  {%- endfor %}
+  {%- endcall %}
+  {%- endif %}
+  {%- endif %}
   {%- if !row.body.is_empty() %}
   <div class="reported-text" role="group" aria-label="Text" tabindex="0"><bdi>{{ row.body }}</bdi></div>
   {%- endif %}

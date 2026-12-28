@@ -28,11 +28,13 @@ struct ListQuery {
     status: Option<String>,
 }
 
-fn status_message(s: Option<&str>) -> Option<&'static str> {
+pub(super) fn status_message(s: Option<&str>) -> Option<&'static str> {
     Some(match s? {
         "created" => "User created.",
         "suspended" => "User suspended. Their sessions and tokens were revoked.",
         "unsuspended" => "User reactivated.",
+        "hidden" => "The account is suspended, and what it wrote is hidden.",
+        "shown" => "What the account wrote is shown again.",
         "admin-granted" => "Site administration granted.",
         "admin-revoked" => "Site administration revoked.",
         "restored" => "Repository restored.",
@@ -52,6 +54,8 @@ struct UserRow {
     email: String,
     admin: bool,
     suspended: bool,
+    /// What they wrote is hidden.
+    hidden: bool,
     created: Time,
 }
 
@@ -96,6 +100,7 @@ async fn users_page(
         email,
         password,
     } = draft;
+    let hidden = state.services.hidden_accounts(subject).await?;
     let users = state
         .services
         .admin_users(subject, 0, 1000)
@@ -103,6 +108,7 @@ async fn users_page(
         .into_iter()
         .map(|u| UserRow {
             suspended: u.state == UserState::Suspended,
+            hidden: hidden.contains(&u.id),
             name: u.name,
             display_name: u.display_name,
             email: u.email.unwrap_or_default(),
@@ -210,10 +216,18 @@ async fn create_user(
     }
 }
 
+#[derive(Default, Deserialize)]
+struct BackForm {
+    /// The list the button is in, if not that of the accounts.
+    #[serde(default)]
+    back: String,
+}
+
 async fn user_action(
     State(state): State<AppState>,
     Sudo(s): Sudo,
     Path((name, op)): Path<(String, String)>,
+    Form(f): Form<BackForm>,
 ) -> Result<Response, AppError> {
     let svc = &state.services;
     let status = match op.as_str() {
@@ -225,6 +239,17 @@ async fn user_action(
             .admin_set_suspended(&s.subject, true, &name, false)
             .await
             .map(|()| "unsuspended"),
+        "suspend-and-hide" => {
+            svc.admin_set_suspended(&s.subject, true, &name, true)
+                .await?;
+            svc.admin_set_hidden(&s.subject, true, &name, true)
+                .await
+                .map(|()| "hidden")
+        }
+        "show" => svc
+            .admin_set_hidden(&s.subject, true, &name, false)
+            .await
+            .map(|()| "shown"),
         "grant-admin" => svc
             .admin_set_admin(&s.subject, true, &name, true)
             .await
@@ -235,7 +260,11 @@ async fn user_action(
             .map(|()| "admin-revoked"),
         _ => return Err(AppError::not_found()),
     }?;
-    Ok(Redirect::to(&format!("/-/admin/users?status={status}")).into_response())
+    let list = match f.back.as_str() {
+        "reported" => "reported",
+        _ => "users",
+    };
+    Ok(Redirect::to(&format!("/-/admin/{list}?status={status}")).into_response())
 }
 
 struct OrgRow {

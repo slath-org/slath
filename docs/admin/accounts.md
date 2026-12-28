@@ -160,6 +160,27 @@ that existed before Slath 0.5.
 Everybody can also [block accounts](../user/settings.md#blocking-somebody) for
 their own repositories, and organizations for theirs.
 
+### Suspending, and hiding what somebody wrote
+
+Suspending an account keeps what it has written, because most suspended
+accounts belong to people who have left. For spam and abuse, choose "Suspend
+and hide everything they wrote", next to a report or under **Administration →
+Users**. You can do that later, too. For the account and its bots:
+
+- Titles and texts of issues, comments, and reviews become "Hidden by an
+  administrator", for administrators as well. Open issues are closed.
+- Merge requests that didn't land are closed and can't be found any more. Those
+  that landed stay, without their texts.
+- Approvals and requests for changes no longer count.
+- The account's page, picture, and attachments are gone, and its repositories
+  become private.
+
+"Show what they wrote" brings the texts back, and so does reactivating the
+account. What was closed stays closed. If the account is deleted, its hidden
+texts are deleted, too. The history of a repository never changes: if something
+bad was merged, revert it. A commit that somebody pushed to a merge request
+stays readable for those who know its ID. Both choices are in the audit log.
+
 ## Two-factor authentication
 
 Users turn on two-factor authentication under **Settings → Security**: they

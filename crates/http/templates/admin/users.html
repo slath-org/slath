@@ -26,7 +26,7 @@
     <tr>
       <td data-label="User">{% call p::account(ctx, u.name) %}{% endcall %}{% if let Some(d) = u.display_name %} <span class="text-secondary">{{ d }}</span>{% endif %}</td>
       <td data-label="Email"><bdi>{{ u.email }}</bdi></td>
-      <td data-label="State">{% if u.suspended %}Suspended{% else %}Active{% endif %}{% if u.admin %} <span class="badge">Admin</span>{% endif %}</td>
+      <td data-label="State">{% if u.hidden %}Suspended and hidden{% else if u.suspended %}Suspended{% else %}Active{% endif %}{% if u.admin %} <span class="badge">Admin</span>{% endif %}</td>
       <td data-label="Joined">{% call c::time(u.created) %}{% endcall %}</td>
       <td class="table-actions">
         <div class="cluster">
@@ -34,10 +34,16 @@
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
           <button type="submit" class="button">{% if u.suspended %}Reactivate{% else %}Suspend{% endif %}<span class="visually-hidden"> {{ u.name }}</span></button>
         </form>
-        <form method="post" action="/-/admin/users/{{ u.name }}/{% if u.admin %}revoke-admin{% else %}grant-admin{% endif %}" class="inline-form">
+        {%- call d::menu(ctx, "More actions", "", false, "", u.name) %}
+        <form method="post" action="/-/admin/users/{{ u.name }}/{% if u.admin %}revoke-admin{% else %}grant-admin{% endif %}">
           <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-          <button type="submit" class="button">{% if u.admin %}Revoke admin{% else %}Make admin{% endif %}<span class="visually-hidden"> {{ u.name }}</span></button>
+          <button type="submit" class="button button-quiet menu-item">{% if u.admin %}Revoke admin{% else %}Make admin{% endif %}</button>
         </form>
+        <form method="post" action="/-/admin/users/{{ u.name }}/{% if u.hidden %}show{% else %}suspend-and-hide{% endif %}">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <button type="submit" class="button button-quiet menu-item">{% if u.hidden %}Show what they wrote{% else if u.suspended %}Hide everything they wrote{% else %}Suspend and hide everything they wrote{% endif %}</button>
+        </form>
+        {%- endcall %}
         </div>
       </td>
     </tr>

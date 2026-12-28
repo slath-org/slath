@@ -23,6 +23,7 @@ mod emails;
 mod foreign_ids;
 mod git;
 mod headers;
+mod hidden_content;
 mod issues;
 mod keys;
 mod logos;
