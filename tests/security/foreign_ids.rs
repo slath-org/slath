@@ -23,7 +23,7 @@ const NEVER: &str = "0192f1a2-3b4c-7d5e-8f60-718293a4b5c6";
 
 /// Every kind of thing that a route takes the ID of, and some that none
 /// does.
-const KINDS: [&str; 20] = [
+const KINDS: [&str; 21] = [
     "attachments",
     "branch_protections",
     "ci_caches",
@@ -38,6 +38,7 @@ const KINDS: [&str; 20] = [
     "mr_saved_views",
     "mr_thread_comments",
     "mr_threads",
+    "releases",
     "runners",
     "secret_rejections",
     "ssh_keys",
@@ -88,6 +89,7 @@ impl World {
                 commit(branch, &format!("{who} {branch}\n"));
                 git.ok(&w, &["push", "-q", &url, branch]);
             }
+            git.ok(&w, &["push", "-q", &url, "main:refs/tags/v1"]);
             // A push that's refused for a secret leaves its findings.
             git.ok(&w, &["switch", "-q", "-c", "leak", "main"]);
             let (_, secret) = slath_core::secret_scan::samples()
@@ -171,6 +173,7 @@ fn seed(
         call("POST", "/protections", json!({"pattern": pattern}));
         call("POST", "/tag-rules", json!({"pattern": pattern}));
     }
+    call("POST", "/releases", json!({"tag": "v1", "notes": secret}));
     for key in keys {
         call("POST", "/keys", json!({"title": secret, "key": key}));
     }

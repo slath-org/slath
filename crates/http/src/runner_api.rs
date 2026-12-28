@@ -137,12 +137,12 @@ async fn upload(
 }
 
 /// The size of what's coming, which is checked before anything is read.
-fn announced(body: &Body) -> Result<u64, AppError> {
+pub(crate) fn announced(body: &Body) -> Result<u64, AppError> {
     let size = body.size_hint().exact();
     size.ok_or_else(|| AppError::bad_request("It needs a `Content-Length`."))
 }
 
-async fn receive(mut writer: BlobWriter, body: Body) -> Result<Staged, AppError> {
+pub(crate) async fn receive(mut writer: BlobWriter, body: Body) -> Result<Staged, AppError> {
     let mut parts = body.into_data_stream();
     while let Some(part) = parts.next().await {
         let part = part.map_err(|_| AppError::bad_request("The upload was interrupted."))?;

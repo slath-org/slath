@@ -102,6 +102,7 @@ mod people_leaving;
 mod projects;
 mod readiness;
 mod ref_names;
+mod releases;
 mod rendered_docs;
 mod reserved_refs;
 mod review_after_landing;
