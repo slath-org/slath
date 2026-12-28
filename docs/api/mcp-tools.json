@@ -306,6 +306,73 @@
       "annotations": {
         "readOnlyHint": true
       },
+      "description": "Finds lines in the files of a branch, tag, or commit, like `git grep`: a\ntext or a regular expression. The files are in the order of their paths,\nwith at most 50 lines each. If `stopped` isn't null, the search ended\nearly, and there can be more matches: narrow it down with `path` or\n`project`. Everybody has one search at a time (429 for more).\n\nRuns `GET /api/v1/repos/{ns}/{repo}/search/code`; the result is its response.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "case": {
+            "description": "`smart` (the default: case matters if `q` has an upper-case letter),\n`sensitive`, or `insensitive`.",
+            "enum": [
+              "smart",
+              "sensitive",
+              "insensitive"
+            ],
+            "type": "string"
+          },
+          "context": {
+            "description": "Lines to add before and after each match: 0 (the default) to 5.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "description": "Most lines to find (default 100, at most 1,000 unless the server\nsays otherwise).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ns": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Only this file, or the files below this directory.",
+            "type": "string"
+          },
+          "project": {
+            "description": "Only the files of this project of the default branch.",
+            "type": "string"
+          },
+          "q": {
+            "description": "What to look for within one line: at most 1,000 characters.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "Branch, tag, or commit ID (default: the default branch).",
+            "type": "string"
+          },
+          "regex": {
+            "description": "`q` is a regular expression in the syntax of Rust's `regex` crate\n(no look-around, no back-references), and not the text itself.",
+            "type": "boolean"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "whole_words": {
+            "description": "`q` isn't part of a longer word.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ns",
+          "repo",
+          "q"
+        ],
+        "type": "object"
+      },
+      "name": "search_code"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
       "description": "A repository's issues, newest first.\n\nRuns `GET /api/v1/repos/{ns}/{repo}/issues`; the result is its response.",
       "inputSchema": {
         "additionalProperties": false,

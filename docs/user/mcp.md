@@ -258,6 +258,7 @@ instance offers from what it uses anyway:
 | `list_repos`, `get_repo`, `search_repos` | Repositories you can see |
 | `list_branches`, `list_tags`, `list_commits`, `get_commit` | Refs and history |
 | `get_tree`, `get_blob` | A directory or a file at a branch, tag, or commit |
+| `search_code` | Lines of the files at a branch, tag, or commit, by text or regular expression, with their numbers ([searching in files](code.md#searching-in-files)); cheaper than reading whole files to find a place |
 | `get_commit_diff` | A commit's diff as plain text |
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |

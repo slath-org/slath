@@ -17917,6 +17917,167 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/search/code": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "Finds lines in the files of a branch, tag, or commit, like `git grep`: a\ntext or a regular expression. The files are in the order of their paths,\nwith at most 50 lines each. If `stopped` isn't null, the search ended\nearly, and there can be more matches: narrow it down with `path` or\n`project`. Everybody has one search at a time (429 for more).",
+        "operationId": "search_code",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "What to look for within one line: at most 1,000 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "description": "Branch, tag, or commit ID (default: the default branch).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Only this file, or the files below this directory.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "Only the files of this project of the default branch.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "regex",
+            "in": "query",
+            "description": "`q` is a regular expression in the syntax of Rust's `regex` crate\n(no look-around, no back-references), and not the text itself.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "description": "`smart` (the default: case matters if `q` has an upper-case letter),\n`sensitive`, or `insensitive`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "smart",
+                "sensitive",
+                "insensitive"
+              ]
+            }
+          },
+          {
+            "name": "whole_words",
+            "in": "query",
+            "description": "`q` isn't part of a longer word.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "description": "Lines to add before and after each match: 0 (the default) to 5.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Most lines to find (default 100, at most 1,000 unless the server\nsays otherwise).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeResults"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/sensitive-paths": {
       "get": {
         "tags": [
@@ -24505,6 +24666,134 @@
           },
           "ssh": {
             "type": "string"
+          }
+        }
+      },
+      "CodeFile": {
+        "type": "object",
+        "description": "The lines found in a file.",
+        "required": [
+          "path",
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeLine"
+            }
+          },
+          "more_lines": {
+            "type": "integer",
+            "description": "How many more of its lines match. Missing if these are all.",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeLine": {
+        "type": "object",
+        "description": "A line of a file.",
+        "required": [
+          "number",
+          "text"
+        ],
+        "properties": {
+          "column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The character of the line at which its first match starts, from 1.\nMissing if the line is only near one that matches.",
+            "minimum": 0
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "`true` if `text` is only a part of the line, otherwise missing."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "From 1.",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "description": "The line, or 400 bytes of it around its first match."
+          }
+        }
+      },
+      "CodeResults": {
+        "type": "object",
+        "description": "What a search has found.",
+        "required": [
+          "commit",
+          "files",
+          "lines",
+          "searched_files",
+          "binary_files",
+          "too_large_files"
+        ],
+        "properties": {
+          "all_files": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "binary_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files left out: those that aren't text, and larger ones than the\nserver searches.",
+            "minimum": 0
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit whose files were searched."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
+            "description": "By path."
+          },
+          "lines": {
+            "type": "integer",
+            "description": "How many of the lines in `files` match.",
+            "minimum": 0
+          },
+          "long_lines": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines over 16 KiB in the searched files, which a regular expression\nisn't tried on. Missing if there are none.",
+            "minimum": 0
+          },
+          "searched_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The files searched, out of `all_files` (null if there are too many\nto count).",
+            "minimum": 0
+          },
+          "stopped": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoppedAt",
+                "description": "Why there can be more matches than these. Null if everything was\nsearched."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "too_large_files": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -31887,6 +32176,15 @@
             "format": "int32"
           }
         }
+      },
+      "StoppedAt": {
+        "type": "string",
+        "description": "What ended a search early.",
+        "enum": [
+          "time",
+          "bytes",
+          "lines"
+        ]
       },
       "SuggestedOwnerBody": {
         "type": "object",

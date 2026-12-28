@@ -224,6 +224,11 @@ fn calls(f: &Fixture) -> Vec<(&'static str, Value, String)> {
             format!("{r}/blob/topic?path=topic.txt"),
         ),
         (
+            "search_code",
+            repo(json!({"q": "proj"})),
+            format!("{r}/search/code?q=proj"),
+        ),
+        (
             "list_issues",
             repo(json!({"state": "all"})),
             format!("{r}/issues?state=all"),

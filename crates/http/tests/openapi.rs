@@ -110,6 +110,7 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "description",
         "a push protection rule's description, from the built-in or the operator's rule set",
     ),
+    ("CodeLine", "text", "Git content: a line of a file"),
     (
         "CommitDetail",
         "message",

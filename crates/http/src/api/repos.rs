@@ -205,7 +205,7 @@ pub async fn create_repo(
     Ok((StatusCode::CREATED, [(header::LOCATION, loc)], Json(r)).into_response())
 }
 
-async fn access(
+pub(super) async fn access(
     state: &AppState,
     subject: &Subject,
     ns: &str,

@@ -19,6 +19,7 @@ pub mod ci_logs;
 pub mod ci_runs;
 pub mod ci_settings;
 pub mod ci_values;
+pub mod code_search;
 pub mod content_trust;
 pub mod context_records;
 pub mod instructions;
@@ -258,6 +259,7 @@ impl utoipa::Modify for SecurityAddon {
         blocks::list_blocks, blocks::put_block, blocks::delete_block, blocks::list_org_blocks, blocks::put_org_block, blocks::delete_org_block,
         outside::accept_mr, outside::list_trusted, outside::put_trusted, outside::delete_trusted,
         outside::list_org_trusted, outside::put_org_trusted, outside::delete_org_trusted,
+        code_search::search_code,
         repos::list_repos, repos::create_repo, repos::get_repo, repos::update_repo, repos::delete_repo,
         repos::create_fork, repos::get_fork, repos::sync_fork,
         repos::list_branches, repos::list_tags, repos::list_commits, repos::get_commit, repos::get_commit_diff, repos::get_commit_patch, repos::get_tree, repos::get_blob,
@@ -338,6 +340,7 @@ pub fn router() -> Router<AppState> {
         .merge(outside::router())
         .merge(orgs::router())
         .merge(repos::router())
+        .merge(code_search::router())
         .merge(projects::router())
         .merge(tag_rules::router())
         .merge(templates::router())

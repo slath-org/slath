@@ -46,6 +46,7 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("get_commit_diff", "get_commit_diff"),
     ("get_tree", "get_tree"),
     ("get_blob", "get_blob"),
+    ("search_code", "search_code"),
     ("list_issues", "list_issues"),
     ("get_issue", "get_issue"),
     ("list_issue_comments", "list_comments"),
