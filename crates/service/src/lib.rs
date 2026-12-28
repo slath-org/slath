@@ -58,6 +58,7 @@ mod ci_trust;
 pub mod ci_values;
 pub mod ci_vouches;
 mod ci_without;
+pub mod code_search;
 mod conflicts;
 pub mod content_reports;
 pub mod context_records;
@@ -227,6 +228,7 @@ pub struct Services {
     /// How long the jobs of runs that go on usually take.
     pub times_cache: Arc<ci_times::TimesCache>,
     pub changes_cache: Arc<ci_changes::ChangesCache>,
+    code_searches: Arc<code_search::Turns>,
     /// The subjects of the commits in lists of runs.
     pub run_subjects: Arc<ci_open_runs::Subjects>,
 }
@@ -361,6 +363,7 @@ impl Services {
             templates_cache: Arc::default(),
             times_cache: Arc::default(),
             changes_cache: Arc::default(),
+            code_searches: Arc::new(code_search::Turns::new(config.limits.code_searches)),
             run_subjects: Arc::default(),
             scan_rules,
             pool,

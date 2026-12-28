@@ -120,6 +120,23 @@ they're computed again). A folder that takes longer than
 `[limits] tree_last_change_timeout` (2 s) is finished in the background
 while the page says so.
 
+**Searching in files.** A search reads the files of one commit, with at
+most four processes of Git, and keeps nothing afterwards. It stops at these
+limits, and says so:
+
+```toml
+[limits]
+code_search_time = "10s"
+code_search_bytes = "2GiB"          # read by one search
+code_search_file_bytes = "1MiB"     # larger files are left out
+code_search_lines = 1000            # found by one search
+code_searches = 4                   # at the same time
+```
+
+Everybody has one search at a time, and visitors without an account get at
+most half of `code_searches` together. Others wait for up to two seconds
+and are then asked to try again.
+
 **Diagrams.** Mermaid diagrams in Markdown and reStructuredText
 documents are drawn by the server when a document is shown (in
 milliseconds for ordinary diagrams), with merman's limits for shared

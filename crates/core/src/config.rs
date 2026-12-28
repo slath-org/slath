@@ -495,6 +495,17 @@ pub struct Limits {
     pub status_annotation_max_bytes: Bytes,
     /// Affected targets per commit status.
     pub status_targets: usize,
+    /// How long one search in the files of a commit may take, how much it
+    /// may read, and how many lines it finds. It returns what it has when
+    /// it reaches one of these.
+    pub code_search_time: Dur,
+    pub code_search_bytes: Bytes,
+    pub code_search_lines: usize,
+    /// Larger files aren't searched.
+    pub code_search_file_bytes: Bytes,
+    /// Searches in files at the same time. Everybody has one of them, and
+    /// visitors without an account at most half of them together.
+    pub code_searches: usize,
     /// The longest interdiff a merge request iteration response carries;
     /// the plain-text interdiff serves longer ones.
     pub iteration_interdiff_max_bytes: Bytes,
@@ -687,6 +698,11 @@ impl Default for Limits {
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
             status_targets: 500,
+            code_search_time: Dur::secs(10),
+            code_search_bytes: Bytes(2048 * MIB),
+            code_search_lines: 1000,
+            code_search_file_bytes: Bytes(MIB),
+            code_searches: 4,
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
             agent_wait: Dur::secs(50),
             agent_waits_per_user: 20,
