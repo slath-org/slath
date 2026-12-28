@@ -7,7 +7,7 @@
     <input type="hidden" name="state" value="{{ state }}">
     {%- if q.sort_updated() %}<input type="hidden" name="sort" value="updated">{% endif %}
     {%- if !q.view.is_empty() %}<input type="hidden" name="view" value="{{ q.view }}">{% endif %}
-    {%- let labels_hint %}Separate labels with commas; {{ noun }} must have all of them.{% endlet %}
+    {%- let labels_hint = "Separate labels with commas; {} must have all of them."|format(noun) %}
     {%- call f::field("f-labels", "Labels", labels_hint) %}
     <input id="f-labels" name="labels" type="text" value="{{ q.labels }}" autocapitalize="none" spellcheck="false" data-names="labels" autocomplete="off"{% call f::described("f-labels", "x", "") %}{% endcall %}>
     {%- endcall %}

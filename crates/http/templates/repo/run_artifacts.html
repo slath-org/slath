@@ -14,7 +14,7 @@
   </div>
   <span class="item-count text-secondary">{{ a.size }}</span>
   {%- if run.can_delete %}
-  {%- let label %}Delete {{ a.name }}{% endlet %}
+  {%- let label = "Delete {}"|format(a.name) %}
   {#- It stays open while the run goes on and this part is replaced. -#}
   <div hx-morph-skip {% call m::hx(ctx.nonce) %}{% endcall %}>
   {%- call d::menu(ctx, label, "trash-2") %}

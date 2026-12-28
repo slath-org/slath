@@ -10,7 +10,7 @@
   <div class="item-main">
   {%- if s.repos.is_empty() %}<span class="item-title"><code>{{ s.name }}</code></span>
   {%- else %}<a class="item-title" href="{{ v.base }}/values/secrets/{{ s.name }}"><code>{{ s.name }}</code></a>{% endif %}<p class="item-meta text-secondary">{% if !s.repos.is_empty() %}{{ s.repos }} · set{% else %}Set{% endif %} {% call c::time(s.updated) %}{% endcall %}</p></div>
-  {%- let label %}Delete {{ s.name }}{% endlet %}
+  {%- let label = "Delete {}"|format(s.name) %}
   {%- call d::menu(ctx, label, "trash-2") %}
   <form method="post" action="{{ v.base }}/values/secrets/{{ s.name }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-quiet menu-item">Delete for good</button></form>
   {%- endcall %}
@@ -45,7 +45,7 @@
 {%- for x in values.variables %}
 <li class="item-row">
   <div class="item-main"><span class="item-title"><code>{{ x.name }}</code></span><p class="item-meta text-secondary"><code>{% call c::cut(x.value) %}{% endcall %}</code>{% if x.is_external %} · also for runs from outside{% endif %} · set {% call c::time(x.updated) %}{% endcall %}</p></div>
-  {%- let label %}Delete {{ x.name }}{% endlet %}
+  {%- let label = "Delete {}"|format(x.name) %}
   {%- call d::menu(ctx, label, "trash-2") %}
   <form method="post" action="{{ v.base }}/values/variables/{{ x.name }}/delete"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><button type="submit" class="button button-quiet menu-item">Delete for good</button></form>
   {%- endcall %}

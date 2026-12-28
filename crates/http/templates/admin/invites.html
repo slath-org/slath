@@ -6,7 +6,7 @@
 </header>
 {%- if let Some(link) = link %}
 <div class="stack">
-{%- let invite_saved %}Invitation created. Send this link to the person you're inviting; it's shown only once and works for {{ days }} days.{% endlet %}
+{%- let invite_saved = "Invitation created. Send this link to the person you're inviting; it's shown only once and works for {} days."|format(days) %}
 {%- call msg::saved(invite_saved) %}{% endcall %}
 {%- call f::copy_value(ctx, "invite-link", "Invitation link", link, "Copy the invitation link") %}{% endcall %}
 </div>

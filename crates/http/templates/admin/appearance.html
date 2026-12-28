@@ -18,7 +18,7 @@
 <form method="post" action="/-/admin/appearance" enctype="multipart/form-data" class="form-layout" novalidate>
 {%- call msg::error_summary() %}{% endcall %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- let logo_hint %}SVG, PNG, or WebP, at most {{ max_kib }} KiB; a square image fits best. An SVG may only draw: scripts, styles sheets, links, and references to other files are refused. PNG and WebP images are stored again as PNG, at most 512 pixels wide.{% endlet %}
+  {%- let logo_hint = "SVG, PNG, or WebP, at most {} KiB; a square image fits best. An SVG may only draw: scripts, styles sheets, links, and references to other files are refused. PNG and WebP images are stored again as PNG, at most 512 pixels wide."|format(max_kib) %}
   {#- The format applies to both files: said once (Weave rule 73). #}
   {%- call f::field_group("Upload a new logo") %}
   <p class="hint" id="logo-hint">{{ logo_hint }}</p>

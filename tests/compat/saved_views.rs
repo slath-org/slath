@@ -72,6 +72,12 @@ fn conf_review_16_saved_views_are_per_user_and_bounded() {
             "AI claimed"
         ]
     );
+    // The menu names it as its owner wrote it.
+    let list = "/alice/demo/merge-requests?state=all&labels=bug";
+    save(&mut alice, list, "Bugs & more", "state=all&labels=bug");
+    let body = alice.get(list).body;
+    assert!(body.contains("</span> Bugs &#38; more<svg"), "{body}");
+    s.db.execute("DELETE FROM mr_saved_views WHERE name = 'Bugs & more'");
     // The default list offers no saving; another list does.
     assert!(!alice.get(LIST).body.contains("Save this view"));
     assert!(

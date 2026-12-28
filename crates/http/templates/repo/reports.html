@@ -22,7 +22,7 @@
 {%- endcall %}
 </div>
 {%- if reports.is_empty() %}
-{%- let nothing %}No {{ state }} reports.{% endlet %}
+{%- let nothing = "No {} reports."|format(state) %}
 {%- call msg::empty(nothing) %}{% endcall %}
 {%- else %}
 <ul class="item-list">

@@ -179,7 +179,8 @@
 <section class="section" aria-labelledby="sensitive-paths">
 <h2 id="sensitive-paths">Sensitive paths</h2>
 <p>Bots can't change these files on any branch: pushes and suggestions that would are refused. On protected branches, a merge request that changes them needs an approval by a maintainer. Names match regardless of upper and lower case.</p>
-{%- let paths_summary %}Built-in paths ({{ sensitive_defaults.len() }}){% if !sensitive_instance.is_empty() %} and paths of this instance ({{ sensitive_instance.len() }}){% endif %}{% endlet %}
+{%- decl paths_summary %}
+{%- if sensitive_instance.is_empty() %}{% let paths_summary = "Built-in paths ({})"|format(sensitive_defaults.len()) %}{% else %}{% let paths_summary = "Built-in paths ({}) and paths of this instance ({})"|format(sensitive_defaults.len(), sensitive_instance.len()) %}{% endif %}
 {%- call d::disclosure(ctx, paths_summary) %}
   <ul class="plain-list" aria-label="Built-in paths">
   {%- for sp in sensitive_defaults %}

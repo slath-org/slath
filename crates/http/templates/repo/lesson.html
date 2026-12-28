@@ -20,7 +20,8 @@
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   <input type="hidden" name="path" value="{{ file.path }}">
   <input type="hidden" name="base_blob" value="{{ file.blob.as_deref().unwrap_or_default() }}">
-  {%- let text_hint %}{% if file.blob.is_some() %}As it is on {{ form.target_branch }}.{% else %}A new file on {{ form.target_branch }}.{% endif %}{% endlet %}
+  {%- let file_words %}{% if file.blob.is_some() %}As it is{% else %}A new file{% endif %}{% endlet %}
+  {%- let text_hint = "{} on {}."|format(file_words, form.target_branch) %}
   {%- call f::field("text", file.path, text_hint, self.error("text").unwrap_or_default()) %}
   <textarea id="text" name="text" rows="16" autocomplete="off" spellcheck="false"{% call f::described("text", text_hint, self.error("text").unwrap_or_default()) %}{% endcall %}>{{ text }}</textarea>
   {%- endcall %}

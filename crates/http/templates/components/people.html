@@ -74,7 +74,8 @@
     Every name, after `label` ("Reviewers") when given, is the group's
     tooltip and the same text for screen readers, so it's read once. -#}
 {%- macro avatar_group(ctx, names, label = "") -%}
-{%- let group_names %}{% if !label.is_empty() %}{{ label }}: {% endif %}{{ names|join(", ") }}{% endlet -%}
+{%- let colon %}{% if !label.is_empty() %}: {% endif %}{% endlet -%}
+{%- let group_names = "{}{}{}"|format(label, colon, names|join(", ")) -%}
 <span class="avatar-group" data-tip="{{ group_names }}">
   {%- for n in names.iter().take(3) %}{% call avatar(ctx, n) %}{% endcall %}{% endfor -%}
   {%- if names.len() > 3 %}<span class="avatar-group-more" aria-hidden="true">+{{ names.len() - 3 }}</span>{% endif -%}
@@ -92,7 +93,9 @@
   {% call picture(ctx, name, url, "profile-avatar-image", 64) %}{% endcall %}
   <form method="post" action="{{ action }}" enctype="multipart/form-data" class="form-layout" novalidate>
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-    {%- let hint %}PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata, such as its location.{% if !has_avatar %} Without one, an avatar is generated {{ fallback }}.{% endif %}{% endlet %}
+    {%- decl without %}
+    {%- if has_avatar %}{% let without = String::new() %}{% else %}{% let without = " Without one, an avatar is generated {}."|format(fallback) %}{% endif %}
+    {%- let hint = "PNG, JPEG, or WebP. It is cropped to a square and stored without its metadata, such as its location.{}"|format(without) %}
     {%- call f::field("avatar", "Image", hint, error) %}
     <input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp"{% call f::described("avatar", "x", error) %}{% endcall %}>
     {%- endcall %}

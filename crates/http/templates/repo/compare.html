@@ -99,11 +99,11 @@
   {%- endcall %}
   {%- call f::option("checkbox", "draft", "draft", "1", "Create as draft", form.draft.is_some(), "A draft can't be merged, and no reviews are requested until you mark it as ready.") %}{% endcall %}
   {%- if !source_repo.is_empty() %}
-  {%- let edits_hint %}People who can write to {{ here }} can push to {{ source }} in {{ source_repo }} while this merge request is open.{% endlet %}
+  {%- let edits_hint = "People who can write to {} can push to {} in {} while this merge request is open."|format(here, source, source_repo) %}
   {%- call f::option("checkbox", "allow_maintainer_edits", "allow_maintainer_edits", "1", "Allow edits by maintainers", form.allow_maintainer_edits.is_some(), edits_hint) %}{% endcall %}
   {%- endif %}
   {%- if cp.publishes_source %}
-  {%- let publish_hint %}{{ source_repo }} is less visible than {{ here }}. Everyone who can read {{ here }} will be able to read this merge request's commits.{% endlet %}
+  {%- let publish_hint = "{} is less visible than {}. Everyone who can read {} will be able to read this merge request's commits."|format(source_repo, here, here) %}
   {%- call f::question("publish_source", "Commits from a less visible repository", "", self.error("publish_source").unwrap_or_default()) %}
   {%- call f::option("checkbox", "publish_source-1", "publish_source", "1", "Make these commits readable here", form.publish_source.is_some(), publish_hint) %}{% endcall %}
   {%- endcall %}

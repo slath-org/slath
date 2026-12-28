@@ -79,6 +79,15 @@ struct JobView {
     is_whole: bool,
 }
 
+impl JobView {
+    /// What's shown of the log, as in the address: a step's number, or `all`.
+    fn choice(&self) -> String {
+        let shown = self.steps.iter().filter(|s| s.is_shown && !self.is_whole);
+        let mut numbers = shown.map(|s| s.number.to_string());
+        numbers.next().unwrap_or_else(|| "all".to_owned())
+    }
+}
+
 #[derive(Template)]
 #[template(path = "repo/run_job.html")]
 struct JobPage {

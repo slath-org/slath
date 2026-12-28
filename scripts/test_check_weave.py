@@ -15,6 +15,13 @@ def rules(text):
 
 
 class TemplateRules(unittest.TestCase):
+    def test_a_text_block_escapes_its_values_twice(self):
+        for bad in ("{%- let x %}Delete {{ a.name }}{% endlet %}", "{% let x %}{% if y %}{{ y }}{% endif %}{%- endlet -%}"):
+            self.assertEqual(rules(bad), ["text-block"], bad)
+        for ok in ("{%- let x %}{% if y %}It's open.{% endif %}{% endlet %}", "{% let x %}?q={{ q|urlencode }}{% endlet %}",
+                   '{%- let x = "Delete {}"|format(a.name) %}{{ x }}{% let y %}No{% endlet %}'):
+            self.assertEqual(rules(ok), [], ok)
+
     def test_disclosures_need_the_component(self):
         self.assertEqual(rules("<details><summary>More</summary></details>"), ["details-indicator"])
         self.assertEqual(rules('<details class="issue-filters"><summary>Filter</summary></details>'), ["details-indicator"])

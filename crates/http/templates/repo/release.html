@@ -42,7 +42,7 @@
   </div>
   <span class="item-count text-secondary">{{ a.size }}</span>
   {%- if r.is_draft && can_edit %}
-  {%- let label %}Remove {{ a.name }}{% endlet %}
+  {%- let label = "Remove {}"|format(a.name) %}
   {%- call d::menu(ctx, label, "trash-2") %}
   <form method="post" action="{{ base }}/releases/{{ r.id }}/files/remove"><input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}"><input type="hidden" name="name" value="{{ a.name }}"><button type="submit" class="button button-quiet menu-item">Remove for good</button></form>
   {%- endcall %}

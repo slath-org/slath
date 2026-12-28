@@ -45,7 +45,8 @@
 </div>
 <form method="post" action="{{ base }}/push-protection" class="form-layout" novalidate>
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
-  {%- let pp_hint %}{% if push_protection_minimum != "off" %}This server applies at least {{ push_protection_minimum }} to every repository.{% endif %}{% endlet %}
+  {%- decl pp_hint %}
+  {%- if push_protection_minimum == "off" %}{% let pp_hint = String::new() %}{% else %}{% let pp_hint = "This server applies at least {} to every repository."|format(push_protection_minimum) %}{% endif %}
   {%- call f::question("push_protection", "When a push contains a secret", pp_hint) %}
   {#- Findings are allowed from a rejected push's link, so who may allow
       them matters only while pushes are blocked (Weave rule 74). #}

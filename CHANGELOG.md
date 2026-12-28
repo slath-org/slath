@@ -68,6 +68,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Names with an ampersand or apostrophe show as they are in menus and hints, such as a saved view's; they showed as `&#38;`.
 - Saving an organization's settings stays on the settings page, which says that they're saved; it led to the organization's repositories.
 - "Older entries" in the audit log leads to older entries again; it showed the first page once more.
 - The history of a file with a name such as `[id].tsx` shows only its own commits, and no longer those of files that match the name as a pattern.

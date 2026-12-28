@@ -77,7 +77,7 @@
   {%- endif %}
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- let confirm_error = error.unwrap_or_default() %}
-  {%- let confirm_label %}Type {{ name }} to confirm{% endlet %}
+  {%- let confirm_label = "Type {} to confirm"|format(name) %}
   {%- call f::field("confirm", confirm_label, "", confirm_error) %}
   <input id="confirm" name="confirm" type="text" required autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("confirm", "", confirm_error) %}{% endcall %}>
   {%- endcall %}

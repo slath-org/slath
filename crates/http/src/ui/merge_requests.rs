@@ -396,6 +396,38 @@ impl ListPage {
         }
     }
 
+    /// The name of the list shown: a saved view's, or its view's.
+    fn list_label(&self) -> String {
+        match &self.current_saved {
+            Some(saved) => saved.name.clone(),
+            None => self.view_label(&self.view),
+        }
+    }
+
+    /// What an empty list says.
+    fn empty_text(&self) -> String {
+        let text = match (&self.view, self.state.as_str()) {
+            _ if self.filtered => "No merge requests match these filters.",
+            (View::AfterLanding, _) => "Nothing that landed waits for a review.",
+            (View::Triage, _) => "Nothing from outside waits for a look.",
+            (View::ReviewRequests, _) => "Nothing in this repository waits for your review.",
+            (View::Mine, "open") => "No merge requests of yours are open.",
+            (View::Mine, "all") => "No merge requests of yours yet.",
+            (View::Mine, state) => return format!("No merge requests of yours are {state}."),
+            (View::Stalled, _) => {
+                let days = self.stalled_days;
+                let unit = if days == 1 { "day" } else { "days" };
+                return format!("No open merge request has gone {days} {unit} without activity.");
+            }
+            (View::Ready, _) => "No merge request is ready to merge.",
+            (_, "merged") => "No merged merge requests.",
+            (_, "closed") => "No closed merge requests.",
+            (_, "all") => "No merge requests yet.",
+            _ => "No open merge requests.",
+        };
+        text.to_owned()
+    }
+
     /// How many merge requests a view has, where that says whether to open
     /// it.
     fn view_count(&self, v: &View) -> String {

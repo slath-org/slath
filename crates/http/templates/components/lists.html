@@ -37,7 +37,7 @@
     row that isn't folded itself. -#}
 {%- macro check_targets(ctx, st) -%}
   {%- if st.targets.len() > 3 %}
-  {%- let affects %}Affects {{ st.targets.len() }} targets{% endlet %}
+  {%- let affects = "Affects {} targets"|format(st.targets.len()) %}
   <div>
   {%- call d::disclosure(ctx, affects) %}
   <ul>{% for t in st.targets.iter() %}<li><bdi><code>{{ t }}</code></bdi></li>{% endfor %}</ul>

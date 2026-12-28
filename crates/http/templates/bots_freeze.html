@@ -12,7 +12,7 @@
   </form>
 {%- endcall %}
 {%- else %}
-{%- let freeze_title %}Freeze {{ freeze.scope|lower }}{% endlet %}
+{%- let freeze_title = "Freeze {}"|format(freeze.scope|lower) %}
 {%- call f::danger("freeze-title", freeze_title, "Pauses them at once, for example during an incident: their tokens and SSH keys are refused and their pushes rejected until you unfreeze them. Nothing is revoked.") %}
 <form method="post" action="{{ freeze_action }}" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">

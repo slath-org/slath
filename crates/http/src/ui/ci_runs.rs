@@ -318,6 +318,14 @@ struct RunsPage {
     next: Option<String>,
 }
 
+impl RunsPage {
+    /// The word for the chosen state.
+    fn state_word(&self) -> &'static str {
+        let found = self.states.iter().find(|(name, _)| *name == self.state);
+        found.map_or("All", |(_, word)| word)
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct RunsQuery {
     #[serde(default)]

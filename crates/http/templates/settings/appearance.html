@@ -44,7 +44,8 @@
   </select>
   <p class="hint" data-zone-hint aria-live="polite" hidden></p>
   {%- endcall %}
-  {%- let auto_hint %}{% if let Some(dt) = detected %}{{ dt }}, from your recent pushes.{% else %}From your pushes; Git until then.{% endif %}{% endlet %}
+  {%- decl auto_hint %}
+  {%- if let Some(dt) = detected %}{% let auto_hint = "{}, from your recent pushes."|format(dt) %}{% else %}{% let auto_hint = "From your pushes; Git until then."|format %}{% endif %}
   {%- call f::question("tool", "Commands for", "Where pages show commands (checking out, resolving conflicts), they show them for this tool. Everything else looks the same either way.") %}
   {%- call f::option("radio", "tool-auto", "tool", "auto", "Automatic", tool == "auto", auto_hint) %}{% endcall %}
   {%- call f::option("radio", "tool-git", "tool", "git", "Git", tool == "git") %}{% endcall %}

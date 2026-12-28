@@ -43,6 +43,10 @@ CSS rules (web/src, every file but the tokens):
   mono-ligatures     a rule that sets the code face (var(--font-mono)) turns
                      ligatures off in the same rule, so code reads as typed
 
+  text-block         a value inside {% let x %}…{% endlet %} is escaped there,
+                     and again where the text is shown ("&amp;amp;"): build
+                     such a text with the format filter or in Rust
+
 Catalog rules:
   catalog-class      every class a page template uses is shown in the design
                      catalog (crates/http/templates/design, the component
@@ -64,6 +68,8 @@ from pathlib import Path
 
 TEMPLATES = Path("crates/http/templates")
 ALLOWLIST = Path("scripts/weave-allowlist.txt")
+VALUE = re.compile(r"{{.*?}}", re.S)
+LET_BLOCK = re.compile(r"{%-?\s*let (\w+)\s*-?%}(.*?){%-?\s*endlet", re.S)
 EXPR = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.S)
 
 # Where each catalog entry shows up in page templates: markup or macro calls.
@@ -136,6 +142,11 @@ def check_template(path: str, text: str) -> list[tuple[str, str]]:
         fields = len(re.findall(r'class="field[ "]', inner)) + len(re.findall(r"f::field\(", inner))
         if fields >= 2:
             out.append(("field-group", f"{path}:{line_of(text, m.start())}: a fieldset with {fields} fields isn't a group of fields"))
+    for m in LET_BLOCK.finditer(text):
+        for value in VALUE.findall(m.group(2)):
+            # What's percent-encoded has nothing left to escape.
+            if not value.rstrip("}- ").endswith("|urlencode"):
+                out.append(("text-block", f"{path}:{line_of(text, m.start())}: {value} in the text `{m.group(1)}` is escaped twice; use |format"))
     for m in re.finditer(r"\sstyle=", plain):
         out.append(("inline-style", f"{path}:{line_of(text, m.start())}: style attribute"))
     for m in re.finditer("\u2019", text):

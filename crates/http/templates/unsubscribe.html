@@ -9,7 +9,8 @@
   {%- endif %}
 </header>
 {%- if done %}
-{%- let unsub_done %}You won't get notifications about {% if let Some(t) = target %}{{ t }}{% else %}this thread{% endif %} anymore.{% endlet %}
+{%- decl unsub_done %}
+{%- if let Some(t) = target %}{% let unsub_done = "You won't get notifications about {} anymore."|format(t) %}{% else %}{% let unsub_done = "You won't get notifications about this thread anymore."|format %}{% endif %}
 {%- call msg::saved(unsub_done) %}{% endcall %}
 {%- else %}
 <form method="post" action="/-/unsubscribe/{{ token }}" class="form-layout">

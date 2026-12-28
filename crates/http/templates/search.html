@@ -9,7 +9,8 @@
 </header>
 <div class="stack">
 <form method="get" action="/-/search" class="form-layout" role="search">
-  {%- let label %}Search {% if !repo.is_empty() %}issues in {{ repo }}{% else %}{{ what }}{% endif %}{% endlet %}
+  {%- decl label %}
+  {%- if repo.is_empty() %}{% let label = "Search {}"|format(what) %}{% else %}{% let label = "Search issues in {}"|format(repo) %}{% endif %}
   {%- let hint %}{% if kind == "repos" %}Part of a name or description.{% else %}Words, "exact phrases", -excluded words, or alternatives with or.{% endif %}{% endlet %}
   {%- call f::field("q", label, hint) %}
   <div class="input-with-button">
