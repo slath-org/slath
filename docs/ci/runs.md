@@ -107,6 +107,9 @@ jobs:
   check, let them need it
   [only for some projects](../user/merge-requests.md#checks-for-one-part-of-a-repository).
 
+A build tool that knows which targets depend on a change can
+[report them with its check](../user/merge-requests.md#statuses-and-required-checks).
+
 ## See why it failed
 
 1. Select the failed check in the merge request, or the run in the list.

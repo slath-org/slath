@@ -46,6 +46,10 @@ pub struct CommitStatus {
     pub created_at: String,
     /// Its line annotations (findings), in the order reported.
     pub annotations: Vec<StatusAnnotation>,
+    /// The targets of a build tool that the commit affects, in the tool's
+    /// names. Reported, never observed: Slath doesn't check them. `null` if
+    /// the status says nothing about them.
+    pub affected_targets: Option<Vec<String>>,
 }
 
 /// Where a status of Slath's own CI comes from.
@@ -95,6 +99,7 @@ impl From<slath_db::statuses::Status> for CommitStatus {
                 _ => "account",
             },
             evidence: if s.is_ci { "observed" } else { "reported" },
+            affected_targets: s.affected_targets,
             created_at: crate::ui::Time::from(s.created_at).iso,
             annotations: s
                 .annotations
@@ -148,6 +153,10 @@ pub struct NewStatus {
     /// show them as threads.
     #[serde(default)]
     pub annotations: Vec<NewAnnotation>,
+    /// The targets of a build tool that the commit affects, such as
+    /// `//web:app`: at most `limits.status_targets` (500 by default) names
+    /// of up to 200 characters. An empty list says that nothing is affected.
+    pub affected_targets: Option<Vec<String>>,
 }
 
 /// A line annotation to report.
@@ -192,6 +201,7 @@ pub async fn create_status(
                 context: b.context,
                 description: b.description,
                 target_url: b.target_url,
+                affected_targets: b.affected_targets,
                 annotations: b
                     .annotations
                     .into_iter()

@@ -1161,6 +1161,20 @@ error names it (`annotations[3].line_start`). Annotations are returned
 with their status and sent in the `status` webhook. The limits are
 `limits.status_annotations` and `limits.status_annotation_max_bytes`.
 
+A build tool that knows more than paths can say which of its targets the
+commit affects, in its own names:
+
+```json
+{"state": "success", "context": "build/affected",
+ "affected_targets": ["//web:app", "//web:test"]}
+```
+
+They stand with the check that reported them: Slath doesn't verify them, and
+no rule counts them. An empty list says that nothing is affected. The limit is
+`limits.status_targets` (500). Which [projects](projects.md) a change touches,
+Slath finds out itself; [workflows](../ci/runs.md#only-what-a-change-touches)
+can use that.
+
 ### Changes in CI
 
 If a merge request changes the [workflows](../ci/features.md) of Slath's

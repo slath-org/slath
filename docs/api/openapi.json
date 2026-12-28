@@ -24707,6 +24707,16 @@
           "annotations"
         ],
         "properties": {
+          "affected_targets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The targets of a build tool that the commit affects, in the tool's\nnames. Reported, never observed: Slath doesn't check them. `null` if\nthe status says nothing about them."
+          },
           "annotations": {
             "type": "array",
             "items": {
@@ -28397,6 +28407,16 @@
         "type": "object",
         "description": "Every field is optional in the JSON so that authorization runs before\nvalidation.",
         "properties": {
+          "affected_targets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The targets of a build tool that the commit affects, such as\n`//web:app`: at most `limits.status_targets` (500 by default) names\nof up to 200 characters. An empty list says that nothing is affected."
+          },
           "annotations": {
             "type": "array",
             "items": {

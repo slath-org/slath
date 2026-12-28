@@ -29,6 +29,8 @@ pub struct StatusInput {
     pub description: Option<String>,
     pub target_url: Option<String>,
     pub annotations: Vec<AnnotationInput>,
+    /// None if it says nothing about them.
+    pub affected_targets: Option<Vec<String>>,
 }
 
 /// A line annotation as reported; every field is checked.
@@ -53,6 +55,40 @@ pub const CATEGORIES: [&str; 8] = [
     "docs",
     "other",
 ];
+
+/// The most characters the name of a target may have.
+const MAX_TARGET: usize = 200;
+
+/// The names of targets, each once.
+fn check_targets(targets: &[String], max: usize) -> Result<Vec<String>> {
+    let refuse = |field: &str, code, message: String| {
+        Err(ServiceError::invalid(
+            &format!("affected_targets{field}"),
+            code,
+            message,
+        ))
+    };
+    if targets.len() > max {
+        let message = format!("Report at most {max} targets per status (limits.status_targets).");
+        return refuse("", "too_many", message);
+    }
+    let mut names: Vec<String> = Vec::with_capacity(targets.len());
+    let mut seen = std::collections::HashSet::new();
+    for (i, name) in targets.iter().enumerate() {
+        let is_short = (1..=MAX_TARGET).contains(&name.chars().count());
+        if !is_short || name.trim() != name || name.chars().any(char::is_control) {
+            let message = format!(
+                "Use 1 to {MAX_TARGET} characters, without control characters and without \
+                 spaces around them."
+            );
+            return refuse(&format!("[{i}]"), "invalid", message);
+        }
+        if seen.insert(name) {
+            names.push(name.clone());
+        }
+    }
+    Ok(names)
+}
 
 /// The most lines one annotation may span.
 const MAX_LINES: i32 = 500;
@@ -342,6 +378,9 @@ impl Services {
             .enumerate()
             .map(|(i, a)| check_annotation(i, a, max_bytes))
             .collect::<Result<Vec<_>>>()?;
+        let most = self.config.limits.status_targets;
+        let targets = s.affected_targets.as_deref();
+        let targets = targets.map(|t| check_targets(t, most)).transpose()?;
         // Only full commit IDs of this repository.
         let oid = ObjectId::parse(oid).map_err(|_| ServiceError::NotFound)?;
         let kind = self
@@ -379,6 +418,7 @@ impl Services {
                 target_url,
                 reporter,
                 annotations: &annotations,
+                affected_targets: targets.as_deref(),
             },
         )
         .await?;
@@ -419,6 +459,7 @@ impl Services {
                 "origin": origin.as_str(),
                 "target_url": target_url,
                 "annotations": annotations.iter().map(annotation_json).collect::<Vec<_>>(),
+                "affected_targets": targets,
                 "api_url": format!(
                     "{}/api/v1/repos/{}/{}/commits/{}/statuses",
                     self.config.server.public_url.origin().trim_end_matches('/'),
@@ -884,6 +925,22 @@ mod tests {
     }
 
     #[test]
+    fn conf_ci_15_targets_have_plain_names_and_a_limit() {
+        let of = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|&n| n.to_owned()).collect();
+            check_targets(&names, 3)
+        };
+        assert_eq!(of(&["//b", "//a", "//b"]).unwrap(), ["//b", "//a"]);
+        assert!(of(&[]).unwrap().is_empty());
+        assert!(of(&["1", "2", "3", "4"]).is_err());
+        let long = "a".repeat(MAX_TARGET + 1);
+        for bad in ["", " a", "a ", "a\nb", long.as_str()] {
+            assert!(of(&["ok", bad]).is_err(), "{bad:?}");
+        }
+        assert!(of(&[&long[1..]]).is_ok());
+    }
+
+    #[test]
     fn conf_ci_01_nobody_hides_what_slaths_own_ci_reported() {
         let report = |context: &str, state: &str, event: Option<&str>| Status {
             id: uuid::Uuid::now_v7(),
@@ -903,6 +960,7 @@ mod tests {
             origin: slath_core::origin::Origin::Bot,
             created_at: time::OffsetDateTime::UNIX_EPOCH,
             annotations: Vec::new(),
+            affected_targets: None,
         };
         let status = |context: &str, state: &str, is_ci: bool| {
             report(context, state, is_ci.then_some("push"))

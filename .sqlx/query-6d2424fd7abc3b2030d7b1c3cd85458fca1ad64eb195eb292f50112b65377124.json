@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at, t.states AS \"tries?\"\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           LEFT JOIN LATERAL (\n               SELECT array_agg(j.state ORDER BY j.run_attempt) AS states FROM ci_jobs j\n               WHERE j.run_id = r.id AND j.context = s.context AND j.replaced_in IS NOT NULL\n           ) t ON true\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
+  "query": "SELECT s.id, s.commit_oid, s.context, s.state, s.description, s.target_url,\n                  s.creator_kind = 'ci' AS \"is_ci!\", s.ci_event, r.number AS \"run?\", s.ci_job,\n                  s.after_failure,\n                  s.creator_kind = 'token' AS \"is_by_job!\",\n                  CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,\n                  n.name::text AS reporter, s.origin, s.created_at, t.states AS \"tries?\",\n                  s.affected_targets\n           FROM commit_statuses s\n           LEFT JOIN users u\n               ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'\n           LEFT JOIN namespaces n ON n.id = u.namespace_id\n           LEFT JOIN workflow_runs r ON r.repo_id = s.repo_id AND r.number = s.ci_run\n           LEFT JOIN LATERAL (\n               SELECT array_agg(j.state ORDER BY j.run_attempt) AS states FROM ci_jobs j\n               WHERE j.run_id = r.id AND j.context = s.context AND j.replaced_in IS NOT NULL\n           ) t ON true\n           WHERE s.repo_id = $1 AND s.commit_oid = $2\n           ORDER BY s.created_at DESC, s.id DESC",
   "describe": {
     "columns": [
       {
@@ -164,6 +164,17 @@
         "name": "tries?",
         "type_info": "TextArray",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "affected_targets",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "commit_statuses",
+            "name": "affected_targets"
+          }
+        }
       }
     ],
     "parameters": {
@@ -189,8 +200,9 @@
       null,
       false,
       false,
-      null
+      null,
+      true
     ]
   },
-  "hash": "85ebba90660417ed6d2a49a68692df9159c265de4e3cdf80e1df891697a1c1bc"
+  "hash": "6d2424fd7abc3b2030d7b1c3cd85458fca1ad64eb195eb292f50112b65377124"
 }

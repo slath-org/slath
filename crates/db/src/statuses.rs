@@ -38,6 +38,9 @@ pub struct Status {
     pub created_at: time::OffsetDateTime,
     /// Its line annotations, in the order reported.
     pub annotations: Vec<Annotation>,
+    /// The targets of a build tool that the commit affects, as reported.
+    /// None if it says nothing about that.
+    pub affected_targets: Option<Vec<String>>,
 }
 
 /// The run of Slath's own CI that reported a status.
@@ -99,6 +102,7 @@ pub struct NewStatus<'a> {
     /// The reporter's origin, for the description and annotations.
     pub origin: Origin,
     pub annotations: &'a [Annotation],
+    pub affected_targets: Option<&'a [String]>,
 }
 
 /// Records a status and its annotations.
@@ -113,8 +117,8 @@ pub async fn insert(
     };
     sqlx::query!(
         "INSERT INTO commit_statuses (id, repo_id, commit_oid, context, state, description, target_url,
-             creator_kind, creator_id, origin)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             creator_kind, creator_id, origin, affected_targets)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         id,
         s.repo.as_uuid(),
         s.commit_oid,
@@ -124,7 +128,8 @@ pub async fn insert(
         s.target_url,
         kind,
         reporter,
-        s.origin.as_str()
+        s.origin.as_str(),
+        s.affected_targets
     )
     .execute(&mut *conn)
     .await?;
@@ -330,7 +335,8 @@ pub async fn for_commit(
                   s.after_failure,
                   s.creator_kind = 'token' AS "is_by_job!",
                   CASE WHEN s.creator_kind = 'user' THEN s.creator_id END AS reporter_id,
-                  n.name::text AS reporter, s.origin, s.created_at, t.states AS "tries?"
+                  n.name::text AS reporter, s.origin, s.created_at, t.states AS "tries?",
+                  s.affected_targets
            FROM commit_statuses s
            LEFT JOIN users u
                ON u.id = s.creator_id AND s.creator_kind = 'user' AND u.state <> 'deleted'
@@ -375,6 +381,7 @@ pub async fn for_commit(
         .into_iter()
         .map(|r| Status {
             annotations: annotations.remove(&r.id).unwrap_or_default(),
+            affected_targets: r.affected_targets,
             id: r.id,
             commit_oid: r.commit_oid,
             context: r.context,

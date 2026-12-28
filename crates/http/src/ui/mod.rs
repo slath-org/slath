@@ -1066,6 +1066,7 @@ mod tests {
             origin: slath_core::origin::Origin::Anonymous,
             created_at: time::OffsetDateTime::UNIX_EPOCH,
             annotations: Vec::new(),
+            affected_targets: None,
         }
     }
 

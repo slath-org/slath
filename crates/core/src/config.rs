@@ -490,6 +490,8 @@ pub struct Limits {
     pub status_annotations: usize,
     /// The longest message of one annotation.
     pub status_annotation_max_bytes: Bytes,
+    /// Affected targets per commit status.
+    pub status_targets: usize,
     /// The longest interdiff a merge request iteration response carries;
     /// the plain-text interdiff serves longer ones.
     pub iteration_interdiff_max_bytes: Bytes,
@@ -680,6 +682,7 @@ impl Default for Limits {
             ci_variable_bytes: Bytes(4 * 1024),
             status_annotations: 50,
             status_annotation_max_bytes: Bytes(4096),
+            status_targets: 500,
             iteration_interdiff_max_bytes: Bytes(1024 * 1024),
             agent_wait: Dur::secs(50),
             agent_waits_per_user: 20,

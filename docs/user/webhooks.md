@@ -47,7 +47,7 @@ The same is available in the API under
 | `merge_queue` | the [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`): report the required checks on `candidate.commit`, which is also at `candidate.ref` |
 | `issue` | an issue is `opened`, `closed`, `reopened`, or `assigned` |
 | `issue_comment` | someone comments on an issue |
-| `status` | a check reports a status on a commit (`action`: the state; the `status` object includes its `annotations`) |
+| `status` | a check reports a status on a commit (`action`: the state; the `status` object includes its `annotations` and `affected_targets`) |
 | `fork` | someone forks the repository |
 | `repo` | the repository is `created`, `renamed`, `deleted`, or changes `visibility` |
 | `work_order` | a [work order](agents.md#work-orders-delegating-one-task) is `created`, `claimed`, `planned` (a plan version was submitted), `plan_approved`, or `ended` (the `work_order` object says why in `end_reason`, and names the approved plan's version in `approved_plan`) |
