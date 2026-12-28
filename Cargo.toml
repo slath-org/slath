@@ -31,6 +31,8 @@ argon2 = "0.6"
 askama = { version = "0.16", default-features = false, features = ["derive", "std", "urlencode"] }
 async-compression = { version = "0.4", features = ["gzip", "tokio"] }
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "matched-path", "multipart", "original-uri", "query", "tokio", "tracing"] }
+# For making RSA keys, which ring can't. rustls brings it along anyway.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23"
 comrak = { version = "1.4", default-features = false }
 clap = { version = "4.6", features = ["derive"] }
