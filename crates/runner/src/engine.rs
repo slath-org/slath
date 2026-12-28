@@ -16,6 +16,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -652,14 +653,19 @@ pub(crate) fn output(
     let mut child = command.spawn().map_err(|e| Error::Program(program, e))?;
     let to = child.stdin.take();
     let (output, errors) = (child.stdout.take(), child.stderr.take());
+    let (is_open, is_closed) = sync_channel::<()>(0);
     thread::scope(|scope| {
         scope.spawn(move || {
             // If it doesn't read all, it has ended and says why.
             let _ = to.map(|mut to| to.write_all(input));
         });
-        let output = scope.spawn(move || output.map(keep).unwrap_or_default());
+        let output = scope.spawn(move || {
+            // Gone when all is read.
+            let _is_open = is_open;
+            output.map(keep).unwrap_or_default()
+        });
         let errors = scope.spawn(move || errors.map(keep).unwrap_or_default());
-        let ended = wait(&mut child, until, &what);
+        let ended = wait(&mut child, &is_closed, until, &what);
         let output = output.join().unwrap_or_default();
         let errors = errors.join().unwrap_or_default();
         Ok(if ended? {
@@ -711,22 +717,33 @@ pub(crate) fn soon(cancelled: &AtomicBool) -> Until<'_> {
 }
 
 /// Waits for the end, and returns whether it went well.
-fn wait(child: &mut Child, until: Until<'_>, what: &str) -> Result<bool, Error> {
-    loop {
+fn wait(
+    child: &mut Child,
+    is_closed: &Receiver<()>,
+    until: Until<'_>,
+    what: &str,
+) -> Result<bool, Error> {
+    let why = loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status.success());
         }
-        if let Err(e) = pause(LOOK, until) {
-            // With what it has started, which could keep its output open.
-            let _ = rustix::process::kill_process_group(Pid::from_child(child), Signal::KILL);
-            child.kill()?;
-            child.wait()?;
-            return Err(match e {
-                Error::TooLong(_) => Error::TooLong(what.to_owned()),
-                other => other,
-            });
+        if until.cancelled.load(Ordering::Relaxed) {
+            break Error::Cancelled;
         }
-    }
+        if Instant::now() >= until.deadline {
+            break Error::TooLong(what.to_owned());
+        }
+        // A program ends right after its output, so there's no need to look
+        // for that only now and then.
+        if is_closed.recv_timeout(LOOK) == Err(RecvTimeoutError::Disconnected) {
+            thread::sleep(Duration::from_millis(1));
+        }
+    };
+    // With what it has started, which could keep its output open.
+    let _ = rustix::process::kill_process_group(Pid::from_child(child), Signal::KILL);
+    child.kill()?;
+    child.wait()?;
+    Err(why)
 }
 
 pub(crate) fn pause(time: Duration, until: Until<'_>) -> Result<(), Error> {
