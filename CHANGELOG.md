@@ -70,6 +70,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- A fork whose owner doesn't get access back is deleted completely; its entry stayed and could be unlocked later, without any contents.
 - Names with an ampersand or apostrophe show as they are in menus and hints, such as a saved view's; they showed as `&#38;`.
 - Saving an organization's settings stays on the settings page, which says that they're saved; it led to the organization's repositories.
 - "Older entries" in the audit log leads to older entries again; it showed the first page once more.

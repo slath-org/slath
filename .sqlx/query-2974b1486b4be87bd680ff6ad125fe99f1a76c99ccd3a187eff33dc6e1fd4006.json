@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM repositories WHERE id = $1 AND state IN ('deleting', 'locked')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2974b1486b4be87bd680ff6ad125fe99f1a76c99ccd3a187eff33dc6e1fd4006"
+}

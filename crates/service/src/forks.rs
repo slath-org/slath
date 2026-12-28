@@ -575,9 +575,17 @@ impl Services {
                 (RepoState::Active | RepoState::Archived, false) => RepoState::Locked,
                 _ => continue,
             };
-            slath_db::repos::set_state(&self.pool, child, to)
+            let mut tx = self.pool.begin().await.map_err(|e| retry(e.into()))?;
+            if !slath_db::repos::lock_in_state(&mut tx, child, repo.state)
+                .await
+                .map_err(retry)?
+            {
+                return Err(JobError::Retry("the fork has just changed".to_owned()));
+            }
+            slath_db::repos::set_state(&mut *tx, child, to)
                 .await
                 .map_err(retry)?;
+            tx.commit().await.map_err(|e| retry(e.into()))?;
             let target = self.repo_target(&repo).await;
             self.audit(
                 &Subject::System,

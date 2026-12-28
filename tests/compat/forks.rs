@@ -462,6 +462,67 @@ fn a_locked_fork_is_in_no_list() {
     assert_eq!(listed(false), ([true; 4], true));
 }
 
+fn let_read(s: &TestServer, alice: &str, who: &str, may: bool) {
+    let path = format!("/alice/demo/collaborators/{who}");
+    let r = match may {
+        true => api(s, alice, "PUT", &path, Some(json!({"role": "read"}))),
+        false => api(s, alice, "DELETE", &path, None),
+    };
+    assert!(r.status < 300, "{}", r.body);
+}
+
+/// Creates `who`, who forks Alice's private repository as `hideout`.
+fn private_fork(s: &TestServer, alice: &str, who: &str) -> String {
+    s.create_user(who, PASSWORD, false);
+    let_read(s, alice, who, true);
+    let own = token(s, who);
+    let body = Some(json!({"namespace": who, "name": "hideout"}));
+    let r = api(s, &own, "POST", "/alice/demo/forks", body);
+    assert_eq!(r.status, 202, "{}", r.body);
+    wait_done(s, &own, &format!("/{who}/hideout/fork"));
+    own
+}
+
+/// A fork whose owner doesn't get access back goes after as many days as a
+/// deleted repository, with all that Slath knows about it: what's left could
+/// be unlocked later and would be a repository without any contents.
+#[test]
+fn a_fork_that_stays_locked_is_deleted_completely() {
+    let mut s = TestServer::start();
+    let alice = token(&s, "alice");
+    for who in ["bob", "carol"] {
+        private_fork(&s, &alice, who);
+        let_read(&s, &alice, who, false);
+    }
+    let forks = |s: &TestServer, what: &str| {
+        s.db.query_one(&format!(
+            "SELECT {what} FROM repositories r JOIN namespaces n ON n.id = r.namespace_id
+             WHERE r.name = 'hideout'"
+        ))
+    };
+    eventually(&s, "the forks aren't locked", || {
+        forks(&s, "string_agg(r.state, ' ')") == "locked locked"
+    });
+    let paths = ["bob", "carol"].map(|namespace| {
+        s.repo_path(&TestRepo {
+            namespace,
+            name: "hideout",
+        })
+    });
+    assert!(paths.iter().all(|path| path.join("HEAD").exists()));
+    // Bob's for longer than the seven days, Carol's for less.
+    s.db.execute(
+        "UPDATE repositories r SET deleted_at = now() - CASE n.name
+             WHEN 'bob' THEN interval '8 days' ELSE interval '6 days' END
+         FROM namespaces n WHERE n.id = r.namespace_id AND r.name = 'hideout'",
+    );
+    s.start_again(&slath_tests::server::slath_bin()).unwrap();
+    eventually(&s, "the old fork is still there", || {
+        forks(&s, "string_agg(n.name, ' ')") == "carol"
+    });
+    assert_eq!(paths.map(|path| path.exists()), [false, true]);
+}
+
 /// A fork never follows a symlink in the parent's object store (catalogue
 /// C4): if `objects/` holds one (here a tampered `objects/ab` and an
 /// `objects/info/alternates` pointing outside), the fork fails with

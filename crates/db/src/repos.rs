@@ -466,17 +466,35 @@ pub async fn set_visibility(
     Ok(())
 }
 
+const fn state_str(state: RepoState) -> &'static str {
+    match state {
+        RepoState::Active => "active",
+        RepoState::Archived => "archived",
+        RepoState::Deleting => "deleting",
+        RepoState::Locked => "locked",
+    }
+}
+
+/// Holds a repository until `tx` ends. `false` if it's in another state than
+/// `state` by now.
+pub async fn lock_in_state(
+    tx: &mut sqlx::PgConnection,
+    id: RepoId,
+    state: RepoState,
+) -> Result<bool, DbError> {
+    let held = sqlx::query_scalar!(
+        "SELECT id FROM repositories WHERE id = $1 AND state = $2 FOR UPDATE",
+        id.as_uuid(),
+        state_str(state)
+    );
+    Ok(held.fetch_optional(tx).await?.is_some())
+}
+
 pub async fn set_state(
     exec: impl PgExecutor<'_>,
     id: RepoId,
     state: RepoState,
 ) -> Result<(), DbError> {
-    let s = match state {
-        RepoState::Active => "active",
-        RepoState::Archived => "archived",
-        RepoState::Deleting => "deleting",
-        RepoState::Locked => "locked",
-    };
     sqlx::query!(
         "UPDATE repositories SET state = $2,
              archived_reason = CASE WHEN $2 = 'archived' THEN 'user' ELSE NULL END,
@@ -484,7 +502,7 @@ pub async fn set_state(
              updated_at = now()
          WHERE id = $1",
         id.as_uuid(),
-        s
+        state_str(state)
     )
     .execute(exec)
     .await?;
@@ -627,10 +645,26 @@ pub async fn deleted_before(
     Ok(rows.into_iter().map(RepoId::from_uuid).collect())
 }
 
+/// Holds one that [`deleted_before`] has found until `tx` ends. `false` if it
+/// has been restored or unlocked since.
+pub async fn lock_expired(
+    tx: &mut sqlx::PgConnection,
+    id: RepoId,
+    cutoff: OffsetDateTime,
+) -> Result<bool, DbError> {
+    let held = sqlx::query_scalar!(
+        "SELECT id FROM repositories
+         WHERE id = $1 AND state IN ('deleting', 'locked') AND deleted_at < $2 FOR UPDATE",
+        id.as_uuid(),
+        cutoff
+    );
+    Ok(held.fetch_optional(tx).await?.is_some())
+}
+
 /// Removes a purged repository's rows (Git data is gone already).
 pub async fn purge(exec: impl PgExecutor<'_>, id: RepoId) -> Result<(), DbError> {
     sqlx::query!(
-        "DELETE FROM repositories WHERE id = $1 AND state = 'deleting'",
+        "DELETE FROM repositories WHERE id = $1 AND state IN ('deleting', 'locked')",
         id.as_uuid()
     )
     .execute(exec)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Background job handlers and periodic maintenance.
 
+use slath_core::authz::RepoState;
 use slath_core::ids::RepoId;
 use slath_db::jobs::LeasedJob;
 use slath_db::worker::{JobError, WorkerPool};
@@ -298,19 +299,21 @@ impl Services {
     }
 
     async fn trash_repo(&self, id: RepoId) -> Result<(), JobError> {
+        let retry = |e: &dyn std::fmt::Display| JobError::Retry(e.to_string());
         let live = self.repo_path(id);
         let trash = self.trash_path(id);
-        if !live.exists() {
+        // Held, so that nobody restores it while its data moves.
+        let mut tx = self.pool.begin().await.map_err(|e| retry(&e))?;
+        let is_deleted = slath_db::repos::lock_in_state(&mut tx, id, RepoState::Deleting);
+        if !is_deleted.await.map_err(|e| retry(&e))? || !live.exists() {
             return Ok(());
         }
         if let Some(p) = trash.parent() {
-            tokio::fs::create_dir_all(p)
-                .await
-                .map_err(|e| JobError::Retry(e.to_string()))?;
+            tokio::fs::create_dir_all(p).await.map_err(|e| retry(&e))?;
         }
         tokio::fs::rename(&live, &trash)
             .await
-            .map_err(|e| JobError::Retry(e.to_string()))
+            .map_err(|e| retry(&e))
     }
 
     /// Deletes stored idempotency results older than their 24 hours, so a
@@ -320,21 +323,42 @@ impl Services {
         Ok(slath_db::idempotency::purge(&self.pool).await?)
     }
 
-    /// Purges repositories whose trash retention has passed. Run periodically.
+    /// Purges repositories whose trash retention has passed, and forks that
+    /// have been locked for as long. Run periodically. One that fails doesn't
+    /// keep the others.
     pub async fn purge_deleted_repos(&self) -> Result<usize, crate::ServiceError> {
         let days = i64::from(self.config.maintenance.deleted_repo_days);
         let cutoff = OffsetDateTime::now_utc() - time::Duration::days(days);
-        let ids = slath_db::repos::deleted_before(&self.pool, cutoff).await?;
-        for id in &ids {
-            for p in [self.trash_path(*id), self.repo_path(*id)] {
-                if p.exists() {
-                    tokio::fs::remove_dir_all(&p)
-                        .await
-                        .map_err(crate::ServiceError::internal)?;
-                }
+        let mut purged = 0;
+        for id in slath_db::repos::deleted_before(&self.pool, cutoff).await? {
+            match self.purge_repo(id, cutoff).await {
+                Ok(is_gone) => purged += usize::from(is_gone),
+                Err(e) => tracing::warn!(error = %e, repo = %id, "purging a repository failed"),
             }
-            slath_db::repos::purge(&self.pool, *id).await?;
         }
-        Ok(ids.len())
+        Ok(purged)
+    }
+
+    /// `false` if somebody got it back in the meantime.
+    async fn purge_repo(
+        &self,
+        id: RepoId,
+        cutoff: OffsetDateTime,
+    ) -> Result<bool, crate::ServiceError> {
+        let internal = crate::ServiceError::internal;
+        let mut tx = self.pool.begin().await.map_err(internal)?;
+        if !slath_db::repos::lock_expired(&mut tx, id, cutoff).await? {
+            return Ok(false);
+        }
+        for p in [self.trash_path(id), self.repo_path(id)] {
+            if p.exists() {
+                tokio::fs::remove_dir_all(&p)
+                    .await
+                    .map_err(crate::ServiceError::internal)?;
+            }
+        }
+        slath_db::repos::purge(&mut *tx, id).await?;
+        tx.commit().await.map_err(internal)?;
+        Ok(true)
     }
 }

@@ -733,6 +733,12 @@ impl Services {
                 "Another repository now uses this name.".to_owned(),
             ));
         }
+        // Held, so that its data isn't removed meanwhile.
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        if !slath_db::repos::lock_in_state(&mut tx, id, RepoState::Deleting).await? {
+            return Err(ServiceError::NotFound);
+        }
+        slath_db::repos::set_state(&mut *tx, id, RepoState::Active).await?;
         let live = self.repo_path(id);
         let trash = self.trash_path(id);
         if !live.exists() && trash.exists() {
@@ -750,7 +756,7 @@ impl Services {
                 "The repository's data is gone.".to_owned(),
             ));
         }
-        slath_db::repos::set_state(&self.pool, id, RepoState::Active).await?;
+        tx.commit().await.map_err(ServiceError::internal)?;
         let target = self.repo_target(&repo).await;
         self.audit(
             subject,
