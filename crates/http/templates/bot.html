@@ -222,17 +222,67 @@
 </section>
 </div>
 </section>
+{%- if ctx.ci %}
+
+<section class="section" aria-labelledby="workflows-heading">
+<h2 id="workflows-heading">CI workflows</h2>
+<p>Jobs of these workflows can claim this bot's work orders without a token. That works only in runs of the default branch, and what they claim ends with the job.</p>
+<div class="stack-groups">
+{%- if workflows.is_empty() %}
+{%- call msg::empty("This bot has no workflows.") %}{% endcall %}
+{%- else %}
+<div class="table-wrap" tabindex="0" role="region" aria-labelledby="workflows-caption">
+<table class="table table-records">
+  <caption id="workflows-caption" class="visually-hidden">CI workflows of {{ bot.name }}</caption>
+  <thead>
+    <tr><th scope="col">Repository</th><th scope="col">File</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+  </thead>
+  <tbody>
+  {%- for w in workflows %}
+    <tr>
+      <td data-label="Repository"><a href="/{{ w.repo }}">{{ w.repo }}</a></td>
+      <td data-label="File"><code>{{ w.path }}</code></td>
+      <td data-label="Added">{% call c::time(w.created) %}{% endcall %}</td>
+      <td data-label="Last used">{% if let Some(u) = w.last_used %}{% call c::time(u) %}{% endcall %}{% else %}Never{% endif %}</td>
+      <td class="table-actions">
+        <form method="post" action="/-/bots/{{ bot.name }}/workflows/{{ w.id }}/delete" class="inline-form">
+          <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+          <button type="submit" class="button">Remove<span class="visually-hidden"> {{ w.path }} of {{ w.repo }}</span></button>
+        </form>
+      </td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+{%- endif %}
+<section class="subsection" aria-labelledby="add-workflow-heading">
+<h3 id="add-workflow-heading">New workflow</h3>
+<form method="post" action="/-/bots/{{ bot.name }}/workflows" class="form-layout" novalidate>
+  <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
+  {%- call f::field("repo", "Repository", "As namespace/name. The bot needs write access there.", self.error("repo").unwrap_or_default()) %}
+  <input id="repo" name="repo" type="text" value="{{ workflow.repo }}" required autocapitalize="none" spellcheck="false"{% call f::described("repo", "x", self.error("repo").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::field("path", "File", "In .slath/workflows, for example agent.yml.", self.error("path").unwrap_or_default()) %}
+  <input id="path" name="path" type="text" value="{{ workflow.path }}" required autocapitalize="none" spellcheck="false"{% call f::described("path", "x", self.error("path").unwrap_or_default()) %}{% endcall %}>
+  {%- endcall %}
+  {%- call f::buttons() %}<button type="submit" class="button">Add<span class="visually-hidden"> workflow</span></button>{% endcall %}
+</form>
+</section>
+</div>
+</section>
+{%- endif %}
 {%- if let Some(st) = bot.stopped_at %}
 <section class="section" aria-labelledby="start-title">
   <h2 id="start-title">Re-enable this bot</h2>
-  <p>It was stopped {% call c::time(st) %}{% endcall %}. Re-enabled, it has no tokens or SSH keys: add new ones above.</p>
+  <p>It was stopped {% call c::time(st) %}{% endcall %}. Re-enabled, it has no tokens, SSH keys, or workflows: add new ones above.</p>
   <form method="post" action="/-/bots/{{ bot.name }}/start" class="form-layout">
     <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
     {%- call f::buttons() %}<button type="submit" class="button">Re-enable<span class="visually-hidden"> bot</span></button>{% endcall %}
   </form>
 </section>
 {%- else if bot.active %}
-{%- call f::danger("stop-title", "Stop this bot", "Stops it at once: its tokens are revoked, its SSH keys removed, and its pushes refused. Its merge requests, comments, and memberships stay. You can re-enable it later with new credentials.") %}
+{%- call f::danger("stop-title", "Stop this bot", "Stops it at once: its tokens are revoked, its SSH keys and workflows removed, and its pushes refused. Its merge requests, comments, and memberships stay. You can re-enable it later with new credentials.") %}
 <form method="post" action="/-/bots/{{ bot.name }}/stop" class="form-layout">
   <input type="hidden" name="_csrf" value="{{ ctx.csrf_token() }}">
   {%- call f::buttons() %}<button type="submit" class="button button-danger">Stop bot</button>{% endcall %}

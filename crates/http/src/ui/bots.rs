@@ -35,6 +35,8 @@ fn message(s: Option<&str>) -> Option<&'static str> {
         "token-revoked" => "Token revoked.",
         "key-added" => "SSH key added.",
         "key-removed" => "SSH key removed.",
+        "workflow-added" => "Workflow added. Its jobs can claim this bot's work orders now.",
+        "workflow-removed" => "Workflow removed. Its jobs can't claim anything anymore.",
         "profile-saved" => "Profile saved.",
         "work-orders-saved" => "Work order setting saved.",
         "avatar-saved" => "Avatar saved.",
@@ -383,6 +385,15 @@ struct KeyView {
     last_used: Option<Time>,
 }
 
+/// A workflow whose jobs may claim the bot's work orders.
+struct WorkflowView {
+    id: String,
+    repo: String,
+    path: String,
+    created: Time,
+    last_used: Option<Time>,
+}
+
 /// The new-token form as submitted (kept after errors).
 #[derive(Default)]
 struct TokenForm {
@@ -410,6 +421,9 @@ struct BotPage {
     display_value: String,
     tokens: Vec<TokenView>,
     keys: Vec<KeyView>,
+    workflows: Vec<WorkflowView>,
+    /// The form for another one, as submitted.
+    workflow: WorkflowForm,
     message: Option<&'static str>,
     errors: Vec<FieldError>,
     /// A token that was just created, shown once.
@@ -448,6 +462,7 @@ struct BotExtras {
     token: TokenForm,
     key_title: String,
     key: String,
+    workflow: WorkflowForm,
 }
 
 async fn bot_page(
@@ -509,6 +524,17 @@ async fn bot_page(
             last_used: k.last_used_at.map(Into::into),
         })
         .collect();
+    let workflows = state
+        .services
+        .list_bot_workflows(subject, &bot.name)
+        .await?;
+    let workflows = workflows.into_iter().map(|w| WorkflowView {
+        id: w.id.to_string(),
+        repo: w.repo,
+        path: w.path,
+        created: w.created_at.into(),
+        last_used: w.last_used_at.map(Into::into),
+    });
     let (default_days, max_days) = state.services.bot_token_days();
     let chosen = x.token.expires.unwrap_or(default_days);
     let fresh = x.token.scopes.is_empty() && x.errors.is_empty();
@@ -558,6 +584,8 @@ async fn bot_page(
         bot: BotView::new(state, overview),
         tokens,
         keys,
+        workflows: workflows.collect(),
+        workflow: x.workflow,
         message: x.message,
         errors: x.errors,
         created: x.created,
@@ -716,6 +744,53 @@ async fn remove_key(
         .await
         .map_err(hide)?;
     Ok(Redirect::to(&format!("/-/bots/{name}?status=key-removed")).into_response())
+}
+
+#[derive(Deserialize, Default)]
+struct WorkflowForm {
+    #[serde(default)]
+    repo: String,
+    #[serde(default)]
+    path: String,
+}
+
+async fn add_workflow(
+    State(state): State<AppState>,
+    ctx: PageCtx,
+    Sudo(session): Sudo,
+    Path(name): Path<String>,
+    Form(workflow): Form<WorkflowForm>,
+) -> Result<Response, AppError> {
+    let services = &state.services;
+    let which = (&*workflow.repo, &*workflow.path);
+    match services.add_bot_workflow(&session, &name, which).await {
+        Ok(()) => Ok(to_workflows(&name, "workflow-added")),
+        Err(ServiceError::Invalid(errors)) => {
+            let x = BotExtras {
+                errors,
+                workflow,
+                ..BotExtras::default()
+            };
+            bot_page(&state, ctx, &session.subject, &name, x).await
+        }
+        Err(e) => Err(hide(e)),
+    }
+}
+
+async fn remove_workflow(
+    State(state): State<AppState>,
+    RequireSession(s): RequireSession,
+    Path((name, id)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let id = id.parse().map_err(|_| AppError::not_found())?;
+    let removed = state.services.remove_bot_workflow(&s.subject, &name, id);
+    removed.await.map_err(hide)?;
+    Ok(to_workflows(&name, "workflow-removed"))
+}
+
+fn to_workflows(name: &str, status: &str) -> Response {
+    let to = format!("/-/bots/{name}?status={status}#workflows-heading");
+    Redirect::to(&to).into_response()
 }
 
 #[derive(Deserialize)]
@@ -998,6 +1073,16 @@ pub fn router() -> Router<AppState> {
             "/-/bots/{name}/keys/{id}/delete",
             Access::Resource,
             post(remove_key),
+        )
+        .route_as(
+            "/-/bots/{name}/workflows",
+            Access::Resource,
+            post(add_workflow),
+        )
+        .route_as(
+            "/-/bots/{name}/workflows/{id}/delete",
+            Access::Resource,
+            post(remove_workflow),
         )
         .route_as("/-/bots/{name}/stop", Access::Resource, post(stop))
         .route_as("/-/bots/{name}/start", Access::Resource, post(start))

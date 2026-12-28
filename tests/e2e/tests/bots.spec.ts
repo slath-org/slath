@@ -49,6 +49,38 @@ test("conf_a11y_01_create_a_bot_and_give_it_a_token", async ({ page }) => {
   await expectAccessible(page);
 });
 
+test("conf_ci_19_a_bot_trusts_a_workflow", async ({ page }) => {
+  await signIn(page, USERS.alice);
+  const bot = `flow-${test.info().project.name}`.replace(/[^a-z0-9-]/gi, "-").slice(0, 39).toLowerCase();
+  await page.goto("/-/settings/bots");
+  await page.getByLabel("Username").fill(bot);
+  await tapOrClick(page, page.getByRole("button", { name: "Create bot" }));
+  const workflows = page.getByRole("region", { name: "CI workflows", exact: true });
+  await expect(workflows).toContainText("This bot has no workflows.");
+
+  // Both fields say what's wrong with them, and keep what was entered.
+  await workflows.getByLabel("Repository").fill("alice/nowhere");
+  await workflows.getByLabel("File").fill("agent");
+  await tapOrClick(page, page.getByRole("button", { name: "Add workflow" }));
+  await expect(workflows.getByLabel("Repository")).toHaveAttribute("aria-invalid", "true");
+  await expect(workflows.getByLabel("File")).toHaveAttribute("aria-invalid", "true");
+  await expect(workflows.getByLabel("File")).toHaveValue("agent");
+  await expectAccessible(page);
+
+  await workflows.getByLabel("Repository").fill(`${USERS.alice.name}/demo`);
+  await workflows.getByLabel("File").fill("agent.yml");
+  await tapOrClick(page, page.getByRole("button", { name: "Add workflow" }));
+  await expectConfirmed(page);
+  const list = page.getByRole("table", { name: `CI workflows of ${bot}` });
+  await expect(list).toContainText(".slath/workflows/agent.yml");
+  await expect(list).toContainText("Never");
+  await expectAccessible(page);
+
+  await tapOrClick(page, list.getByRole("button", { name: /^Remove/ }));
+  await expectConfirmed(page);
+  await expect(workflows).toContainText("This bot has no workflows.");
+});
+
 test("conf_agent_01_stop_and_re_enable_a_bot", async ({ page }) => {
   await signIn(page, USERS.alice);
   const bot = `stop-${test.info().project.name}`.replace(/[^a-z0-9-]/gi, "-").slice(0, 39).toLowerCase();
