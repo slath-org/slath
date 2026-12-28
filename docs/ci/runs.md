@@ -166,6 +166,10 @@ The merge request gets a check of its own for the answer:
 - **Waiting for approval:** nobody with write access has vouched for the
   code. Read the changes, then select **Approve and run**. The code still
   gets no secrets ([whose code runs where](security.md)).
+- **Needs a trusted run:** its runners take no code from outside. Someone
+  with write access can
+  [run it as trusted](security.md#running-code-from-outside-as-trusted) after a
+  review.
 - **Waiting for a runner:** see
   [A job doesn't start](runner-operation.md#a-job-doesnt-start).
 
@@ -187,6 +191,7 @@ server can [change that](server.md#settings).
 | Run it again | `POST …/runs/<number>/rerun` with `{"jobs": "failed"}` or `"all"` |
 | Cancel it | `POST …/runs/<number>/cancel` |
 | Approve it | `POST …/runs/<number>/approve` |
+| Run a reviewed merge request as trusted | `POST …/merge-requests/<number>/run-trusted` with `{"expected_head_oid": "<commit>"}` |
 | Read a job's log | `GET …/runs/<number>/jobs/<job>/log.txt` |
 | Get an artifact | `GET …/runs/<number>/artifacts/<name>` |
 

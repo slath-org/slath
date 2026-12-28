@@ -58,10 +58,53 @@ Slath asks who pushed a commit, not who opened the merge request.
   the changes to workflows and scripts first: a merge request
   [shows what they change](features.md#seeing-what-would-run).
 - An approval doesn't make code trusted. The job still gets no secrets and
-  can't write anything.
+  can't write anything. [Running it as trusted](#running-code-from-outside-as-trusted)
+  does.
 - When someone loses access while a job waits, the job doesn't start.
 - `pull_request_target` and `workflow_run` don't exist in Slath. On GitHub,
   they run code from outside with secrets.
+
+### Running code from outside as trusted
+
+Some jobs can't run with an approval alone: they read a secret, or the only
+runners for them take no code from outside, such as a machine that builds
+images. A job of the second kind waits and says "Needs a trusted run". Once
+you've read the changes, you can vouch for them, as if you had pushed them
+yourself.
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 40, "padding": 12}}}%%
+flowchart LR
+    accTitle: Two decisions about code from outside
+    accDescr: Code from outside waits. After you approve it, its jobs run on runners for code from outside, without secrets. After somebody has reviewed the revision and you run it as trusted, the jobs that are left run on all runners, with secrets.
+    classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
+    classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
+
+    Push("Code from outside"):::client
+    Out("Runners for code from outside,<br/>no secrets"):::server
+    In("All runners,<br/>with secrets"):::server
+
+    Push -->|"Approve and run"| Out
+    Push -->|"reviewed, then Run trusted"| In
+    Out -->|"reviewed, then Run trusted"| In
+
+    linkStyle default stroke:#6F8F7F,stroke-width:1.5px
+```
+
+- **Somebody has to review the revision first:** a person with write access
+  who isn't its author. It can be you. A review that asks for changes doesn't
+  count.
+- **Then select Run trusted** on the run's page. It names the secrets that the
+  code reads.
+- What has passed already isn't repeated. The jobs that are left become a new
+  attempt of the same run.
+- **It counts for this commit in this merge request.** The next push starts
+  from the beginning. If you lose write access, jobs that still wait don't
+  start.
+- Putting the change into the merge queue, or pushing it to a branch of the
+  repository yourself, has the same effect: you vouch for it.
+
+It's on record in the merge request and in the audit log.
 
 ### Code of bots
 
