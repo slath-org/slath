@@ -16,6 +16,7 @@ mod blocks;
 mod bot_stop;
 mod bots;
 mod browse;
+mod content_reports;
 mod costs;
 mod email;
 mod emails;
