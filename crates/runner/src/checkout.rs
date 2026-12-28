@@ -15,6 +15,7 @@ use slath_runner_protocol::{Secret, Trust};
 use slath_workflow::expr::Object;
 
 use crate::engine::Until;
+use crate::files::Files;
 use crate::git::{Error, Git, Run, header, is_commit, is_name};
 use crate::place::Place;
 use crate::state::Pairs;
@@ -154,13 +155,22 @@ impl Git {
             let refs = request.refs(&commit, name, "refs/remotes/origin");
             run.fetch(tree, &url, request.depth, &refs)?;
         }
-        check_out(&run, tree, &commit, name)?;
+        set_head(&run, tree, &commit, name)?;
+        run.git(tree, &["read-tree", &commit])?;
+        let files = Files::of(&run, tree)?;
+        let needs_git = files.are_changed(&run, tree)?;
+        if needs_git {
+            run.git(tree, &["reset", "--quiet", "--hard"])?;
+        }
         configure(tree, request, of)?;
         let to = match request.path.as_str() {
             "" => workspace.to_owned(),
             path => format!("{workspace}/{path}"),
         };
         place.unpack(tree, &to, until)?;
+        if !needs_git {
+            files.write(&run, tree, place, &to)?;
+        }
 
         let short = commit.get(..12).unwrap_or(&commit);
         let name = name.map(short_name);
@@ -222,13 +232,9 @@ impl Request {
     }
 }
 
-/// Writes the files, on a branch of the same name if it's one.
-fn check_out(
-    run: &Run<'_>,
-    tree: &Path,
-    commit: &str,
-    full_ref: Option<&str>,
-) -> Result<(), Error> {
+/// Lets the repository be at the commit, on a branch of the same name if
+/// it's one.
+fn set_head(run: &Run<'_>, tree: &Path, commit: &str, full_ref: Option<&str>) -> Result<(), Error> {
     let branch = full_ref.and_then(|name| name.strip_prefix("refs/heads/"));
     if let Some(branch) = branch {
         let remote = format!("refs/remotes/origin/{branch}");
@@ -242,14 +248,18 @@ fn check_out(
             tree,
             &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
         )?;
-        run.git(tree, &["reset", "--quiet", "--hard"])?;
     } else {
         let known = full_ref.and_then(|name| name.strip_prefix("refs/merge-requests/"));
         if let Some(name) = known {
             let remote = format!("refs/remotes/merge-requests/{name}");
             run.git(tree, &["update-ref", &remote, commit])?;
         }
-        run.git(tree, &["checkout", "--quiet", "--detach", commit])?;
+        // `git status` tells from the message where it is.
+        let why = format!("checkout: moving from main to {commit}");
+        run.git(
+            tree,
+            &["update-ref", "--no-deref", "-m", &why, "HEAD", commit],
+        )?;
     }
     Ok(())
 }

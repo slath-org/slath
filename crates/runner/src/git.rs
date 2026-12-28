@@ -5,6 +5,7 @@
 //! It takes nothing from the machine's configuration, runs no hooks, and
 //! talks only to the server that the runner is registered at.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -94,6 +95,28 @@ impl Run<'_> {
         arguments: &[&str],
         input: &[u8],
     ) -> Result<String, Error> {
+        let command = self.command(directory, arguments);
+        output(command, input, self.until)?.map_err(|errors| failed(&errors))
+    }
+
+    /// Runs Git, and gives `read` what it prints as it comes.
+    pub fn stream<T: Send>(
+        &self,
+        directory: &Path,
+        arguments: &[&str],
+        input: &[u8],
+        read: impl FnOnce(&mut dyn Read) -> Result<T, Error> + Send,
+    ) -> Result<T, Error> {
+        let command = self.command(directory, arguments);
+        match engine::stream(command, input, self.until, read)? {
+            // Git then fails since nobody reads on.
+            (Err(Error::Place(e)), _) => Err(e.into()),
+            (_, Some(errors)) => Err(failed(&errors)),
+            (read, None) => read,
+        }
+    }
+
+    fn command(&self, directory: &Path, arguments: &[&str]) -> Command {
         let mut settings = vec![
             ("core.hooksPath".to_owned(), "/dev/null".to_owned()),
             ("init.templateDir".to_owned(), String::new()),
@@ -137,6 +160,7 @@ impl Run<'_> {
             .env("HOME", "/dev/null")
             .env("LC_ALL", "C")
             .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_TERMINAL_PROMPT", "0")
             // Not in the command line, which everybody on the machine sees.
@@ -148,19 +172,7 @@ impl Run<'_> {
             command.env(format!("GIT_CONFIG_KEY_{n}"), key);
             command.env(format!("GIT_CONFIG_VALUE_{n}"), value);
         }
-        output(command, input, self.until)?.map_err(|errors| {
-            let lines = errors.lines().map(str::trim);
-            let is_reason =
-                |line: &&str| line.starts_with("fatal: ") || line.starts_with("error: ");
-            let why = lines
-                .clone()
-                .find(is_reason)
-                .or_else(|| lines.clone().next_back());
-            Error::Said(format!(
-                "Git couldn't do it: {}",
-                why.unwrap_or("it says nothing")
-            ))
-        })
+        command
     }
 
     /// Makes a repository that can have this commit.
@@ -240,6 +252,18 @@ impl Run<'_> {
             .zip(name)
             .ok_or_else(|| Error::Said("The repository is empty.".to_owned()))
     }
+}
+
+/// What's wrong, from all that Git says about it.
+fn failed(errors: &str) -> Error {
+    let lines = errors.lines().map(str::trim);
+    let is_reason = |line: &&str| line.starts_with("fatal: ") || line.starts_with("error: ");
+    let why = lines.clone().find(is_reason);
+    let why = why.or_else(|| lines.clone().next_back());
+    Error::Said(format!(
+        "Git couldn't do it: {}",
+        why.unwrap_or("it says nothing")
+    ))
 }
 
 /// The token as Git sends it.

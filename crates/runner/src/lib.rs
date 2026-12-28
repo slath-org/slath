@@ -13,6 +13,7 @@ mod copies;
 mod datagrams;
 pub mod engine;
 pub mod env_file;
+mod files;
 pub mod git;
 pub mod hash;
 pub mod inside;

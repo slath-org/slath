@@ -206,6 +206,87 @@ fn conf_ci_10_a_checkout_is_the_commit_of_the_run() {
 }
 
 #[test]
+fn conf_ci_10_a_checkout_has_the_files_as_git_writes_them() {
+    let w = World::new();
+    let from = w.path("one");
+    let (work, expected) = (w.path("work"), w.path("expected"));
+    let write = |path: &str, content: &str| {
+        let path = from.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    for path in ["c-x", "c.x", "c/d.x", "c/d/e/f", "c/g/h", "z/$Id$"] {
+        write(path, &format!("{path}\n$Id$\nü\n"));
+    }
+    // A submodule stays empty.
+    std::fs::create_dir(from.join("c/other")).unwrap();
+    let other = format!("160000,{},c/other", "1".repeat(40));
+    git(&from, &["update-index", "--add", "--cacheinfo", &other]);
+
+    let is_same = || {
+        let commit = w.push("one");
+        w.check_out(&commit, "refs/heads/main", json!({})).unwrap();
+        assert_eq!(git(&work, &["status", "--porcelain"]), "");
+        let server = w.path("server/a/one.git");
+        let _ = std::fs::remove_dir_all(&expected);
+        let to = expected.to_str().unwrap();
+        git(&from, &["clone", "-q", server.to_str().unwrap(), to]);
+        let mut diff = Command::new("diff");
+        diff.args(["-r", "--no-dereference", "-x", ".git"]);
+        let diff = diff.arg(&expected).arg(&work).output().unwrap();
+        assert!(diff.status.success(), "{diff:?}");
+    };
+    let read = |path: &str| std::fs::read(work.join(path)).unwrap();
+    is_same();
+    assert!(work.join("c/other").is_dir());
+    assert_eq!(read("c.x"), "c.x\n$Id$\nü\n".as_bytes());
+    // Attributes that change nothing, and then some that do.
+    write(".gitattributes", "* text=auto\n*.x eol=lf\n");
+    is_same();
+    assert_eq!(read("c.x"), "c.x\n$Id$\nü\n".as_bytes());
+    write("c/.gitattributes", "d.x eol=crlf\nh ident\n");
+    is_same();
+    assert_eq!(read("c/d.x"), "c/d.x\r\n$Id$\r\nü\r\n".as_bytes());
+    assert!(read("c/g/h").starts_with(b"c/g/h\n$Id: "));
+    write("c/.gitattributes", "");
+    write(".gitattributes", "c-x working-tree-encoding=latin1\n");
+    std::fs::write(from.join("c-x"), b"\xfc\n").unwrap();
+    is_same();
+    assert_eq!(read("c-x"), b"\xfc\n");
+    assert_eq!(git(&work, &["show", "HEAD:c-x"]), "ü");
+}
+
+#[test]
+fn conf_ci_04_a_checkout_writes_nothing_beside_it() {
+    let w = World::new();
+    let from = w.path("one");
+    let blob = git(&from, &["rev-parse", "HEAD:a"]);
+    // As nobody makes them by accident: Git itself refuses such names.
+    let tree = |mode: &str, kind: &str, id: &str, name: &str| {
+        let input = w.path("tree");
+        std::fs::write(&input, format!("{mode} {kind} {id}\t{name}\n")).unwrap();
+        let mut command = Command::new("git");
+        command.args(["mktree"]).current_dir(&from);
+        let output = command.stdin(std::fs::File::open(input).unwrap());
+        let output = output.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    let inner = tree("100644", "blob", &blob, "config");
+    for name in ["..", ".git", ".GIT"] {
+        let outer = tree("040000", "tree", &inner, name);
+        let commit = git(&from, &["commit-tree", "-m", "odd", &outer]);
+        let to = format!("+{commit}:refs/heads/odd");
+        git(&from, &["push", "-q", "origin", &to]);
+        let error = w.check_out(&commit, "refs/heads/odd", json!({}));
+        let error = error.unwrap_err();
+        assert!(error.contains("invalid path"), "{name}: {error}");
+        assert!(!w.path("config").exists());
+        assert_eq!(std::fs::read_dir(w.path("work")).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn conf_ci_10_a_checkout_that_fails_disturbs_nothing_after_it() {
     let w = World::new();
     // More than goes to the helper at once, also when Git has packed it.

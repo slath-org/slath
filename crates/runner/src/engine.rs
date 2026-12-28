@@ -13,6 +13,7 @@ use std::fmt;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -641,10 +642,22 @@ impl Engine {
 /// Runs a program and returns what it prints. The inner error is what it
 /// says if it fails.
 pub(crate) fn output(
-    mut command: Command,
+    command: Command,
     input: &[u8],
     until: Until<'_>,
 ) -> Result<Result<String, String>, Error> {
+    let (output, errors) = stream(command, input, until, |from| keep(from))?;
+    Ok(errors.map_or_else(|| Ok(output.trim_end().to_owned()), Err))
+}
+
+/// Runs a program and gives `read` what it prints as it comes. Returns what
+/// `read` does, and what the program says if it fails.
+pub(crate) fn stream<T: Send>(
+    mut command: Command,
+    input: &[u8],
+    until: Until<'_>,
+    read: impl FnOnce(&mut dyn Read) -> T + Send,
+) -> Result<(T, Option<String>), Error> {
     let program = command.get_program().display().to_string();
     let first = command.get_args().next().unwrap_or_default();
     let what = format!("{program} {}", first.display());
@@ -660,19 +673,18 @@ pub(crate) fn output(
             let _ = to.map(|mut to| to.write_all(input));
         });
         let output = scope.spawn(move || {
-            // Gone when all is read.
+            // Closed when all is read, or when `read` has had enough.
             let _is_open = is_open;
-            output.map(keep).unwrap_or_default()
+            match output {
+                Some(mut output) => read(&mut output),
+                None => read(&mut io::empty()),
+            }
         });
         let errors = scope.spawn(move || errors.map(keep).unwrap_or_default());
         let ended = wait(&mut child, &is_closed, until, &what);
-        let output = output.join().unwrap_or_default();
+        let output = output.join().unwrap_or_else(|e| resume_unwind(e));
         let errors = errors.join().unwrap_or_default();
-        Ok(if ended? {
-            Ok(output.trim_end().to_owned())
-        } else {
-            Err(errors)
-        })
+        Ok((output, (!ended?).then_some(errors)))
     })
 }
 
