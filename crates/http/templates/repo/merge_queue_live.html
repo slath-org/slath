@@ -2,9 +2,21 @@
 {%- import "components/messages.html" as msg -%}
 {#- The queue asks for itself again: entries land, and others join. -#}
 <div id="queue-live" class="stack" hx-get="{{ live.href }}" hx-trigger="every 5s" hx-target="this" hx-swap="outerMorph" {% call m::hx(ctx.nonce) %}{% endcall %}>
-{%- if !live.line.rows.is_empty() %}
-{%- let line = live.line %}
+{%- if !live.lines.is_empty() %}
+{%- if live.lines.len() > 1 %}
+<div class="queue-lines">
+{%- for line in live.lines %}
+<section class="section" aria-labelledby="line-{{ loop.index }}">
+  <h2 id="line-{{ loop.index }}"><bdi>{{ line.touches }}</bdi></h2>
+  {% include "repo/queue_line.html" %}
+</section>
+{%- endfor %}
+</div>
+{%- else %}
+{%- for line in live.lines %}
 {% include "repo/queue_line.html" %}
+{%- endfor %}
+{%- endif %}
 {%- if live.more > 0 %}
 <p class="text-secondary">{{ live.more }} more behind them.</p>
 {%- endif %}

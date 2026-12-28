@@ -4,6 +4,8 @@
 //! place in it for the merge box. Both draw it as what it is, a line of
 //! changes on top of the branch.
 
+use std::collections::BTreeSet;
+
 use askama::Template;
 use axum::Router;
 use axum::extract::{Form, Path, Query, State};
@@ -16,7 +18,7 @@ use slath_db::merge_requests::MergeRequest;
 use slath_db::statuses::Status;
 use slath_service::ci_open_runs::OpenRun;
 use slath_service::ci_times::Left;
-use slath_service::merge_queue::Queued;
+use slath_service::merge_queue::{Queue, Queued};
 use slath_service::repos::RepoAccess;
 use slath_service::{FieldError, ServiceError};
 
@@ -33,6 +35,8 @@ use crate::routes::{Access, RouteExt};
 
 /// How many of those ahead the merge box shows.
 const AHEAD: usize = 2;
+/// How many projects of a line are named.
+const NAMED: usize = 3;
 
 /// An entry as a node of the line.
 pub(super) struct QueueRow {
@@ -102,6 +106,9 @@ fn longest(runs: &[OpenRun]) -> String {
 /// The entries of a queue on top of their branch, next to land first.
 pub(super) struct QueueLine {
     pub branch: String,
+    /// What the changes of this line touch, if there are others: "web and
+    /// api".
+    pub touches: String,
     /// How many of the first aren't shown.
     pub hidden: usize,
     pub rows: Vec<QueueRow>,
@@ -110,8 +117,9 @@ pub(super) struct QueueLine {
 /// A merge request's place in its queue.
 pub(super) struct QueuePlace {
     pub line: QueueLine,
-    /// "2nd".
-    pub nth: String,
+    /// "2nd in the merge queue", or with lanes "2nd in the merge queue, for
+    /// web".
+    pub headline: String,
     pub length: usize,
     /// It can't be tested before one ahead has landed or left.
     pub waits: bool,
@@ -147,6 +155,49 @@ fn nth(n: usize) -> String {
         _ => "th",
     };
     format!("{n}{end}")
+}
+
+/// The projects of a line in words. Whatever is in all lanes makes them one.
+fn touches(entries: &[&Queued]) -> String {
+    let lanes = entries.iter().filter_map(|q| q.lanes.as_ref());
+    if lanes.clone().any(|lanes| lanes.all) {
+        return "All projects".to_owned();
+    }
+    let names: BTreeSet<&str> = lanes
+        .flat_map(|lanes| lanes.projects.iter().map(String::as_str))
+        .collect();
+    let names: Vec<&str> = names.into_iter().collect();
+    match names.as_slice() {
+        [] => "No files".to_owned(),
+        [one] => (*one).to_owned(),
+        [some @ .., last] if some.len() < NAMED => format!("{} and {last}", some.join(", ")),
+        some => {
+            let (shown, more) = some.split_at(NAMED);
+            format!("{} and {} more", shown.join(", "), more.len())
+        }
+    }
+}
+
+/// The parts of a queue that have nothing to do with each other, as the
+/// places of their entries: whoever waits for somebody is in one with them.
+fn lines(entries: &[(Queued, About)]) -> Vec<Vec<usize>> {
+    let mut lines: Vec<Vec<usize>> = Vec::new();
+    for (at, (queued, _)) in entries.iter().enumerate() {
+        let waits_for = |i: &usize| match &queued.lanes {
+            Some(lanes) => lanes.behind.contains(&entries[*i].1.number),
+            None => true,
+        };
+        let (mut own, others): (Vec<_>, Vec<_>) = lines
+            .into_iter()
+            .partition(|line| line.iter().any(waits_for));
+        lines = others;
+        let mut line: Vec<usize> = own.drain(..).flatten().collect();
+        line.push(at);
+        line.sort_unstable();
+        lines.push(line);
+    }
+    lines.sort_unstable();
+    lines
 }
 
 fn queue_href(base: &str, branch: &str) -> String {
@@ -196,10 +247,14 @@ pub(super) async fn place(
     let mut queue = services
         .merge_queue(subject, (ns, repo), Some(branch))
         .await?;
-    let own_at = own.position - 1;
-    let from = own_at.saturating_sub(AHEAD);
+    let ahead = own.ahead();
     // Empty if it's so far back that the queue's page doesn't show it.
-    queue.entries.truncate(own_at + 1);
+    queue.entries.truncate(own.position);
+    if let Some(lanes) = &own.lanes {
+        let is_near = |number: i32| number == m.number || lanes.behind.contains(&number);
+        queue.entries.retain(|(_, about)| is_near(about.number));
+    }
+    let from = ahead.saturating_sub(AHEAD);
     let near = queue.entries.get(from..).unwrap_or_default();
     let mut rows = rows(state, subject, a, near).await?;
     for row in &mut rows {
@@ -207,15 +262,25 @@ pub(super) async fn place(
     }
     let mut own_row = rows.iter().filter(|row| row.current);
     Ok(Some(QueuePlace {
-        nth: nth(own.position),
+        headline: match &own.lanes {
+            Some(lanes) if !lanes.all => {
+                format!(
+                    "{} in the merge queue, for {}",
+                    nth(ahead + 1),
+                    touches(&[&own])
+                )
+            }
+            _ => format!("{} in the merge queue", nth(ahead + 1)),
+        },
         // The first one leaves then.
-        has_failed: own_at > 0 && own_row.any(|row| row.tone == "blocking"),
+        has_failed: ahead > 0 && own_row.any(|row| row.tone == "blocking"),
         waits: own.candidate.is_none() && own.entry.waits_for.is_some(),
         length: own.length,
         href: queue_href(&format!("/{ns}/{repo}"), branch),
         may_leave: services.may_leave_queue(subject, a, &own.entry),
         line: QueueLine {
             branch: own.entry.target_branch,
+            touches: String::new(),
             hidden: from,
             rows,
         },
@@ -223,9 +288,13 @@ pub(super) async fn place(
 }
 
 struct QueueLive {
+    branch: String,
+    /// Changes to different projects don't wait for each other.
+    has_lanes: bool,
     /// The page's own address, to ask again.
     href: String,
-    line: QueueLine,
+    /// One, or with lanes one for each part that waits for nobody outside.
+    lines: Vec<QueueLine>,
     /// How many wait behind those shown.
     more: usize,
     /// How long an entry may wait for its checks, in words; empty without a
@@ -253,6 +322,27 @@ struct QueuePage {
 #[derive(Deserialize)]
 struct QueueQuery {
     branch: Option<String>,
+}
+
+/// The rows of a queue in their lines.
+fn drawn(queue: &Queue, rows: Vec<QueueRow>) -> Vec<QueueLine> {
+    let lines = lines(&queue.entries);
+    let has_more = lines.len() > 1;
+    let mut rows: Vec<Option<QueueRow>> = rows.into_iter().map(Some).collect();
+    let line = |places: Vec<usize>| {
+        let entries: Vec<&Queued> = places.iter().map(|&i| &queue.entries[i].0).collect();
+        QueueLine {
+            branch: queue.branch.clone(),
+            touches: if has_more {
+                touches(&entries)
+            } else {
+                String::new()
+            },
+            hidden: 0,
+            rows: places.iter().filter_map(|&i| rows[i].take()).collect(),
+        }
+    };
+    lines.into_iter().map(line).collect()
 }
 
 fn wait_words(minutes: i32) -> String {
@@ -284,11 +374,9 @@ async fn queue_page(
         href: queue_href(&base, &queue.branch),
         more: queue.length.saturating_sub(queue.entries.len()),
         wait: queue.minutes.map(wait_words).unwrap_or_default(),
-        line: QueueLine {
-            rows: rows(&state, &subject, &a, &queue.entries).await?,
-            branch: queue.branch,
-            hidden: 0,
-        },
+        lines: drawn(&queue, rows(&state, &subject, &a, &queue.entries).await?),
+        has_lanes: queue.entries.iter().any(|(q, _)| q.lanes.is_some()),
+        branch: queue.branch,
     };
     if hx.partial {
         let live = QueueLivePage {
@@ -393,6 +481,81 @@ mod tests {
         );
     }
 
+    /// An entry with this number that is in the lanes of `projects`, all of
+    /// them without any, and waits for `behind`.
+    fn entry(number: i32, projects: &[&str], behind: &[i32]) -> (Queued, About) {
+        use slath_service::merge_queue::InLanes;
+        let entry = slath_db::merge_queue::Entry {
+            mr_id: uuid::Uuid::nil(),
+            repo_id: uuid::Uuid::nil(),
+            target_branch: "main".to_owned(),
+            place: number.into(),
+            added_by: uuid::Uuid::nil(),
+            added_at: time::OffsetDateTime::UNIX_EPOCH,
+            head_oid: String::new(),
+            strategy: "squash".to_owned(),
+            commit_message: None,
+            delete_source: None,
+            upto_change: None,
+            waits_for: None,
+            refused_on: None,
+            folders: None,
+            plan: None,
+        };
+        let queued = Queued {
+            entry,
+            position: 1,
+            length: 1,
+            candidate: None,
+            lanes: Some(InLanes {
+                all: projects.is_empty(),
+                projects: projects.iter().map(|&p| p.to_owned()).collect(),
+                targets: 0,
+                behind: behind.to_vec(),
+            }),
+        };
+        let about = About {
+            mr_id: uuid::Uuid::nil(),
+            number,
+            title: "Add it".to_owned(),
+            origin: slath_core::origin::Origin::Member,
+            author: None,
+            added_by: "alice".to_owned(),
+        };
+        (queued, about)
+    }
+
+    #[test]
+    fn conf_review_29_those_who_wait_for_each_other_are_one_line() {
+        let entries = [
+            entry(1, &["web"], &[]),
+            entry(2, &["api"], &[]),
+            entry(3, &["web"], &[1]),
+            entry(4, &["docs"], &[]),
+        ];
+        assert_eq!(lines(&entries), [vec![0, 2], vec![1], vec![3]]);
+        // One that waits for two lines makes them one.
+        let mut joined = entries.to_vec();
+        joined.push(entry(5, &["web", "api"], &[1, 2, 3]));
+        assert_eq!(lines(&joined), [vec![0, 1, 2, 4], vec![3]]);
+        // Without lanes everything is.
+        for (queued, _) in &mut joined {
+            queued.lanes = None;
+        }
+        assert_eq!(lines(&joined), [vec![0, 1, 2, 3, 4]]);
+    }
+
+    #[test]
+    fn conf_review_29_a_line_is_named_after_its_projects() {
+        let name = |entries: &[&[&str]]| {
+            let entries: Vec<_> = entries.iter().map(|p| entry(1, p, &[])).collect();
+            touches(&entries.iter().map(|(queued, _)| queued).collect::<Vec<_>>())
+        };
+        assert_eq!(name(&[&["web"], &["web"]]), "web");
+        assert_eq!(name(&[&["web"], &["docs", "api"]]), "api, docs and web");
+        assert_eq!(name(&[&["a", "b", "c", "d", "e"]]), "a, b, c and 2 more");
+        assert_eq!(name(&[&["web"], &[]]), "All projects");
+    }
     #[test]
     fn a_branch_name_is_escaped_in_the_address() {
         assert_eq!(

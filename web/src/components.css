@@ -2263,6 +2263,17 @@ h1 > bdi code,
   padding: 0;
   list-style: none;
 }
+/* The independent lines of a merge queue: side by side where they fit. */
+.queue-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-6) var(--space-5);
+  align-items: start;
+}
+.queue-lines > .section {
+  min-width: 0;
+  margin: 0;
+}
 .change-graph ol {
   margin: 0;
   padding: 0;

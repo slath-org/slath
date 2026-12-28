@@ -53,6 +53,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Members can close a merge request with a reason, such as spam or a duplicate; its author reads it, and only a member can reopen it.
 - CI workflows can ask which projects and path classes a change touches (`slath.affected`), without fetching the history.
 - A build tool can report which of its targets a commit affects with its check; the merge request shows them there.
+- A merge queue can have lanes: changes to different projects of a repository are tested and land independently of each other.
+- The ledger of a merge request says which commit its merge queue tested, and what else landed before it.
 
 ### Changed
 

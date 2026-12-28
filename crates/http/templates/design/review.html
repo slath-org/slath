@@ -386,6 +386,29 @@ Links are underlined.</p>
   </ol>
 </div>
 {%- endcall %}
+{%- call cat::example("A merge queue whose changes to different projects don't wait for each other: <code>div.queue-lines</code> with a section for each line.") %}
+<div class="queue-lines">
+  <section class="section" aria-labelledby="demo-line-1">
+    <h2 id="demo-line-1">web</h2>
+    <div class="change-graph change-graph-wide">
+      <p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Onto </span><code>main</code></span></span></p>
+      <ol aria-label="Example line for web, in the order they land">
+        <li class="graph-node">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Round prices to cents</a></p><p class="graph-meta">{% call m::status_text(ctx, "waiting", "1 of 3 checks running") %}{% endcall %}<span>!12 · added by alice 5 minutes ago</span></p></div></li>
+        <li class="graph-node">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Show prices in euros</a></p><p class="graph-meta">{% call m::status_text(ctx, "unknown", "Not tested yet") %}{% endcall %}<span>!15 · added by bob 4 minutes ago</span></p></div></li>
+      </ol>
+    </div>
+  </section>
+  <section class="section" aria-labelledby="demo-line-2">
+    <h2 id="demo-line-2">api and docs</h2>
+    <div class="change-graph change-graph-wide">
+      <p class="graph-node">{% call m::graph_mark(ctx, "base") %}{% endcall %}<span class="graph-body"><span><span class="visually-hidden">Onto </span><code>main</code></span></span></p>
+      <ol aria-label="Example line for api and docs, in the order they land">
+        <li class="graph-node">{% call m::graph_mark(ctx, "change") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Answer with a request ID</a></p><p class="graph-meta">{% call m::status_text(ctx, "done", "3 checks passed") %}{% endcall %}<span>!9 · added by alice 1 minute ago</span></p></div></li>
+      </ol>
+    </div>
+  </section>
+</div>
+{%- endcall %}
 {%- call cat::example("A change's versions, the second shown: commits joined by dashed revision links, then the picker that compares any two.") %}
 <ol class="change-graph graph-versions" aria-label="Example versions">
   <li class="graph-node">{% call m::graph_mark(ctx, "commit") %}{% endcall %}<div class="graph-body"><p><a class="graph-title" href="#stack">Version 1</a></p><p class="graph-meta"><span>{% call m::graph_pip(ctx, "checks", "blocking", "1 of 2 checks failing") %}{% endcall %} Revision 1 · {% call p::git_identity(ctx, "Alice Example", "alice") %}{% endcall %} · yesterday · <code>a1e62f5c7d0b</code> · 1 file, +20 −0</span></p><p class="graph-meta">First version. <a href="#stack">Compare with version 2</a></p></div></li>

@@ -1,5 +1,5 @@
 {% extends "repo/layout.html" %}
-{% block title %}Merge queue of {{ live.line.branch }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
+{% block title %}Merge queue of {{ live.branch }} · {{ header.namespace }}/{{ header.name }}{% endblock %}
 {% block content %}
 {%- let list = "/" ~ header.namespace ~ "/" ~ header.name ~ "/merge-requests" %}
 <div class="page">
@@ -8,15 +8,15 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Merge queue</h1></div>
   {%- if !live.wait.is_empty() %}
-  <p class="page-head-meta">Changes land one after the other, each tested on top of those ahead. One without a result after {{ live.wait }} leaves. <a href="/-/docs/user/merge-requests.html#merge-queue">How it works</a></p>
+  <p class="page-head-meta">{% if live.has_lanes %}Changes to the same project land one after the other, each tested on top of those ahead. Others don't wait for them.{% else %}Changes land one after the other, each tested on top of those ahead.{% endif %} One without a result after {{ live.wait }} leaves. <a href="/-/docs/user/merge-requests.html#merge-queue">How it works</a></p>
   {%- endif %}
 </header>
 <div class="stack" id="list-view">
 {%- if queues.len() > 1 %}
 <div class="cluster">
-{%- call m::view_menu(ctx, "Branch", live.line.branch, "list-view") %}
+{%- call m::view_menu(ctx, "Branch", live.branch, "list-view") %}
 {%- for (branch, href, waiting) in queues %}
-{%- call m::view_item(href, branch, *branch == live.line.branch, waiting.to_string()) %}{% endcall %}
+{%- call m::view_item(href, branch, *branch == live.branch, waiting.to_string()) %}{% endcall %}
 {%- endfor %}
 {%- endcall %}
 </div>

@@ -1059,6 +1059,49 @@ In the API, `POST …/merge-requests/{n}/queue` takes the same body as
 their place as `queue`, with the commit that's tested as `candidate_oid`.
 Merging directly answers `409` with the code `merge_queue`.
 
+### Lanes for projects
+
+In a repository with several [projects](projects.md), a change to one of
+them has no reason to wait for the tests of another. With **Test changes to
+different projects independently**, a change waits only for those ahead of it
+that share a project with it, and for the ones that those wait for:
+
+```mermaid
+flowchart TB
+    accTitle: A merge queue with lanes
+    accDescr: Four merge requests wait to land on main. Numbers 12 and 15 change the project web, so 15 is tested on top of 12. Number 9 changes the project api and is tested on main alone. Number 20 changes both projects, so it is tested on top of 15 and 9 together.
+    main["main"] --> a["!12 web"]
+    a --> b["!15 web"]
+    main --> c["!9 api"]
+    b --> d["!20 web and api"]
+    c --> d
+```
+
+- **Projects are seen from the paths** of the change, as in its facts. A
+  change to a file outside every project waits for all, and all behind it
+  wait for that change. So do changes to the files that define projects.
+- **What lands can differ from what was tested, but only elsewhere.** If
+  `!9` lands while `!12` is tested, Slath puts `!12` on top of it and
+  compares the result with the tested commit. Files may differ only in
+  projects that `!12` doesn't touch; otherwise it's tested again. The
+  timeline then names the tested commit and what landed in between.
+- **A push to the branch** starts all tests again, as in any queue.
+- **Up to 20 changes** are tested at the same time
+  (`limits.merge_queue_lane_candidates`), of which at most five wait for each
+  other.
+
+Paths don't show that one project uses another. If your build tool knows,
+let it [report the affected targets](#statuses-and-required-checks) with a
+check on the head of each merge request, and name that check under **Check
+that reports affected targets**. Changes that affect the same target then
+wait for each other, too, and one without such a report waits for all. The
+reports can only add such ties: two changes to one project always wait for
+each other.
+
+In the API these are `merge_queue_lanes` and `merge_queue_targets` of a
+branch rule. The `queue` of a merge request has `lanes`, with its projects
+and the merge requests that it waits for.
+
 ## Updating the branch
 
 When the target has commits the branch doesn't, the merge box offers

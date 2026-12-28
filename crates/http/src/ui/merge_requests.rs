@@ -1352,6 +1352,35 @@ fn fold_events(items: Vec<TimelineView>, since_at: &mut Option<usize>) -> Vec<Ti
     out
 }
 
+/// What was tested in the merge queue, if other projects have landed between
+/// that and the merge.
+fn tested_words(data: &serde_json::Value) -> String {
+    let Some(tested) = data.get("tested") else {
+        return String::new();
+    };
+    let list = tested.get("others").and_then(serde_json::Value::as_array);
+    let numbers = list
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_i64);
+    let mut others: Vec<String> = numbers.map(|n| format!("!{n}")).collect();
+    match tested.get("more").and_then(serde_json::Value::as_u64) {
+        Some(more) if more > 0 => others.push(format!("{more} more")),
+        _ => {}
+    }
+    let Some(last) = others.pop() else {
+        return String::new();
+    };
+    let commit = tested.get("tested_oid").and_then(serde_json::Value::as_str);
+    let commit = short(commit.unwrap_or_default());
+    let others = if others.is_empty() {
+        last
+    } else {
+        format!("{} and {last}", others.join(", "))
+    };
+    format!(", tested as {commit} before {others} landed in other projects")
+}
+
 fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
     let str_of = |k: &str| {
         e.data
@@ -1385,7 +1414,7 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             "git-merge",
             "merged this under the one-maintainer policy".to_owned(),
         ),
-        "merged" => ("git-merge", "merged this".to_owned()),
+        "merged" => ("git-merge", format!("merged this{}", tested_words(&e.data))),
         "changes_landed" => {
             let ids: Vec<String> = e
                 .data
@@ -1409,13 +1438,14 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
                 // Landed in Slath, with a strategy; else by a push.
                 match e.data.get("strategy").and_then(serde_json::Value::as_str) {
                     Some(how) => format!(
-                        "landed {what} into {target} ({}{}); the rest is still open",
+                        "landed {what} into {target} ({}{}){}; the rest is still open",
                         strategy_label(how).to_lowercase(),
                         if str_of("policy") == "one_maintainer" {
                             ", under the one-maintainer policy"
                         } else {
                             ""
-                        }
+                        },
+                        tested_words(&e.data)
                     ),
                     None => format!("pushed {what} to {target}; the rest is still open"),
                 },
@@ -1943,7 +1973,7 @@ impl Card {
     /// instead of merging.
     fn queued(&mut self, has_queue: bool, place: Option<&super::merge_queue::QueuePlace>) {
         if let Some(place) = place {
-            self.headline = format!("{} in the merge queue", place.nth);
+            self.headline = place.headline.clone();
             self.reason = place.reason();
             self.tone = "waiting";
             self.action = None;
