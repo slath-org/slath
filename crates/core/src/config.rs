@@ -449,6 +449,9 @@ pub struct Limits {
     /// One artifact of a CI job.
     pub ci_artifact_bytes: Bytes,
     pub ci_artifacts_per_run: usize,
+    /// One file of a release.
+    pub release_asset_bytes: Bytes,
+    pub release_assets: usize,
     /// How often a run can be started, the first time included.
     pub ci_attempts_per_run: usize,
     /// The changes at the front of a merge queue that are tested at once.
@@ -629,6 +632,8 @@ impl Default for Limits {
             ci_output_bytes: Bytes(1024 * 1024),
             ci_artifact_bytes: Bytes(1024 * MIB),
             ci_artifacts_per_run: 500,
+            release_asset_bytes: Bytes(2048 * MIB),
+            release_assets: 100,
             ci_attempts_per_run: 20,
             merge_queue_candidates: 5,
             ci_cache_bytes: Bytes(2048 * MIB),

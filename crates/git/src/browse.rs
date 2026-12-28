@@ -111,6 +111,48 @@ pub async fn list_refs(
     Ok(refs)
 }
 
+/// What a tag points to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagTarget {
+    /// An object of its own if it's annotated.
+    pub object: ObjectId,
+    pub commit: ObjectId,
+}
+
+/// The tag with exactly this full name, if it leads to a commit.
+pub async fn find_tag(
+    runner: &Runner,
+    git_dir: &Path,
+    name: &RefName,
+) -> Result<Option<TagTarget>, GitError> {
+    let format = "%(refname)%00%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)";
+    let out = runner
+        .repo(git_dir)
+        .args(["for-each-ref", &format!("--format={format}")])
+        .arg_bytes(name.as_bytes())
+        .run()
+        .await?;
+    // It also lists what's below the name, as below a folder.
+    let tag = out.stdout.split(|&b| b == b'\n').find_map(|line| {
+        let fields: Vec<&[u8]> = line.split(|&b| b == 0).collect();
+        let &[found, object, kind, peeled, peeled_kind] = fields.as_slice() else {
+            return None;
+        };
+        let commit = match (kind, peeled_kind) {
+            (b"commit", _) => object,
+            (_, b"commit") => peeled,
+            _ => return None,
+        };
+        (found == name.as_bytes()).then_some((object, commit))
+    });
+    Ok(tag.and_then(|(object, commit)| {
+        Some(TagTarget {
+            object: ObjectId::parse(object).ok()?,
+            commit: ObjectId::parse(commit).ok()?,
+        })
+    }))
+}
+
 /// The commit a full ref (or object ID) points to, or `None`.
 pub async fn resolve_commit(
     runner: &Runner,

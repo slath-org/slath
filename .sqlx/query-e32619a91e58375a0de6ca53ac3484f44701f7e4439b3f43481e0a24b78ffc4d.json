@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO release_assets (id, release_id, name, sha256, size_bytes, blob_sha256)\n         VALUES ($1, $2, $3, $4, $5, $4) ON CONFLICT (release_id, lower(name)) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e32619a91e58375a0de6ca53ac3484f44701f7e4439b3f43481e0a24b78ffc4d"
+}

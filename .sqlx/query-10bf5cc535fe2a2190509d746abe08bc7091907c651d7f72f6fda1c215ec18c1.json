@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE releases SET title = $2, notes = $3,\n             origin = CASE WHEN title IS DISTINCT FROM $2 OR notes IS DISTINCT FROM $3\n                 THEN slath_origin_least(origin, $4) ELSE origin END,\n             is_prerelease = CASE WHEN state = 'draft' THEN $5 ELSE is_prerelease END,\n             version = version + 1,\n             corrected_at = CASE WHEN state = 'draft' THEN NULL ELSE now() END,\n             corrected_by = CASE WHEN state = 'draft' THEN NULL ELSE $6::uuid END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10bf5cc535fe2a2190509d746abe08bc7091907c651d7f72f6fda1c215ec18c1"
+}

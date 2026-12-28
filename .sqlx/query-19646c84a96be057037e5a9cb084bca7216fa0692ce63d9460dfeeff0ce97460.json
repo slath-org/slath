@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO releases (id, repo_id, tag, tag_oid, commit_oid, title, notes, origin,\n             is_prerelease, state, author_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10)\n         ON CONFLICT (repo_id, tag) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19646c84a96be057037e5a9cb084bca7216fa0692ce63d9460dfeeff0ce97460"
+}

@@ -98,6 +98,8 @@ id_type!(
     RunId,
     /// A machine that runs CI jobs.
     RunnerId,
+    /// A release of a repository.
+    ReleaseId,
 );
 
 #[cfg(test)]

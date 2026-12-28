@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.number, r.vouched_by IS NOT NULL AND NOT EXISTS (\n                 SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id\n                 WHERE u.kind IS DISTINCT FROM 'human') AS \"is_of_people!\"\n           FROM ci_jobs j JOIN workflow_runs r ON r.id = j.run_id\n           WHERE j.id = $1 AND j.state = 'running'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_runs",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_of_people!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ce8e2668d4be2b2be84acb3c6a9da4715e6888a5e0b9a560effb65fc1923e206"
+}
