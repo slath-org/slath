@@ -1017,8 +1017,28 @@ fn principals(s: &TestServer, alice: &mut Client) -> Vec<(&'static str, String, 
             ));
             tokens.push((role, "token-other:repo:write".to_owned(), other));
         }
+        // Somebody else with the same role, whom the owner has blocked.
+        let blocked = format!("{name}-blocked");
+        s.create_user(&blocked, PASSWORD, false);
+        if *role != "none" {
+            let r = submit(
+                alice,
+                "/alice/proj/settings/access",
+                "/alice/proj/settings/access",
+                &[("username", &blocked), ("role", role)],
+            );
+            assert_eq!(r.status, 303, "{blocked}: {}", r.body);
+        }
+        let mut web = s.login(&blocked, PASSWORD);
+        let all = create_token(&mut web, "all", &["repo:write", "mrs:write", "user:read"]);
+        tokens.push((role, "session-blocked".to_owned(), all));
     }
-
+    s.db.execute(
+        "INSERT INTO blocks (namespace_id, user_id)
+         SELECT owner.id, u.id FROM namespaces owner, users u
+         JOIN namespaces n ON n.id = u.namespace_id
+         WHERE owner.name = 'alice' AND n.name LIKE '%-blocked'",
+    );
     tokens
 }
 

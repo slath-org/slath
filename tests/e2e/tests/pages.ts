@@ -94,6 +94,9 @@ export const MIGRATED = [
   "/-/settings/keys",
   "/-/settings/tokens",
   "/-/settings/bots",
+  "/-/settings/blocked",
+  "/e2e-spam", // whom alice has blocked
+  "/e2e-outsider",
   "/-/settings/delete",
   "/alice/demo/settings/general",
   "/alice/demo/settings/access",
@@ -112,6 +115,7 @@ export const MIGRATED = [
   "org:/-/teams",
   "org:/-/teams/core",
   "org:/-/bots",
+  "org:/-/blocked",
   "org:/-/webhooks",
   "org:/-/ci",
   "org:/-/runs",

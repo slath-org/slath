@@ -12,6 +12,7 @@ mod attachment_removal;
 mod attachments;
 mod attention;
 mod auth;
+mod blocks;
 mod bot_stop;
 mod bots;
 mod browse;

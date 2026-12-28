@@ -2224,6 +2224,31 @@ fn seed_reports(server: &TestServer) {
     call(&owner, "POST", &comments, said);
 }
 
+/// Two accounts that alice has blocked, one of them with a note.
+fn seed_blocks(server: &TestServer) {
+    let mut alice = server.login("alice", PASSWORD);
+    let page = "/-/settings/blocked";
+    let notes = ["", "Copies the same advertisement into every issue"];
+    for (name, note) in ["e2e-loud", "e2e-spam"].into_iter().zip(notes) {
+        server.create_user(name, PASSWORD, false);
+        if name == "e2e-spam" {
+            // Why it's blocked, and what gets reported.
+            let mut spam = server.login(name, PASSWORD);
+            let scopes = ["repo:read", "issues:write"];
+            let token = slath_tests::http::create_token(&mut spam, "spam", &scopes);
+            let body = "Look here: https://watches.example\n".repeat(12);
+            let issue = json!({"title": "Cheap watches!", "body": body});
+            let path = "/api/v1/repos/alice/safe/issues";
+            let mut api = server.client();
+            let r = api.api("POST", path, Some(&token), Some(&issue));
+            assert_eq!(r.status, 201, "{}", r.body);
+        }
+        let fields = [("username", name), ("note", note)];
+        let r = slath_tests::http::submit(&mut alice, page, page, &fields);
+        assert_eq!(r.status, 303, "{}", r.body);
+    }
+}
+
 fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
     let start = std::time::Instant::now();
     let r = f();
@@ -2329,6 +2354,7 @@ fn main() {
     timed("releases", || seed_releases(&server, &git));
     timed("templates", || seed_templates(&server, &git));
     timed("private reports", || seed_reports(&server));
+    timed("blocks", || seed_blocks(&server));
     // The browser tests sign in as alice with this password.
     assert_eq!(PASSWORD, "slath test password");
     eprintln!(
