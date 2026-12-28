@@ -291,7 +291,10 @@ pub static CONCURRENCY: Place = Place {
 pub static PERMISSIONS: Place = Place {
     name: "permissions",
     keys: &[
-        yes("contents", "Commits, branches, and tags; `read` if missing"),
+        yes(
+            "contents",
+            "Commits, branches, tags, and releases; `read` if missing",
+        ),
         yes("statuses", "Statuses of commits; `write` if missing"),
         yes("issues", "Issues"),
         yes("pull-requests", "Merge requests"),

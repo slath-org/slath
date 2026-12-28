@@ -22,7 +22,7 @@ directory, readable only by the Slath user:
 | `repos/<id>.git/` | Refs and objects of every repository |
 | `repos/<id>.refs` | The refs of a repository that uses Git's reftable ref format, one `<object ID> <ref name>` line each |
 | `trash/<id>.git/` | The same for deleted repositories that aren't purged yet |
-| `blobs/<aa>/<sha256>` | Attachments, uploaded avatars, and logos, named by their SHA-256 |
+| `blobs/<aa>/<sha256>` | Attachments, files of releases, uploaded avatars, and logos, named by their SHA-256 |
 | `ci/logs/<run>/<job>.log`, `.index` | What CI jobs have printed, for as long as their runs are kept |
 
 Artifacts and caches of CI jobs aren't in backups: they can be large, are kept
@@ -37,8 +37,9 @@ reconciles the database with the refs it finds. Attachment and avatar files
 are copied after the snapshot; unused files are only deleted after
 `limits.blob_grace_period` (24 hours by default), so every file the snapshot
 refers to is still there. The exception is an attachment removed by its
-uploader or a repository admin: its file is deleted at once, so a backup
-taken during the removal may hold the attachment without its bytes.
+uploader or a repository admin, and the files of a release that is
+withdrawn: they are deleted at once, so a backup taken just then may list
+them without their bytes.
 
 **Backup formats.** A backup whose repositories all use Git's files ref
 format, Slath's default, is format 1, which every release since 0.3.0

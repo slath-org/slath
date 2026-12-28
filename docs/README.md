@@ -53,6 +53,7 @@ read them in this order, or follow **Next** at the end of each page.
 - [Stacks](user/stacks.md): merge requests of several changes.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
 - [Projects](user/projects.md): the parts of a monorepo.
+- [Releases](user/releases.md): giving a tag notes and files to download.
 
 ## Automate
 
@@ -68,6 +69,8 @@ read them in this order, or follow **Next** at the end of each page.
   proves to another service what it is.
 - [Running agents as CI jobs](ci/agents.md): on your own runners, without
   storing a token of their bot.
+- [Releasing from CI](ci/releases.md): building and publishing files when
+  you push a tag.
 - [Security of CI](ci/security.md): whose code runs where, and what a
   container doesn't protect you from.
 - [How Slath's CI compares](ci/comparison.md): to GitHub Actions and other

@@ -11,6 +11,7 @@ use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::ci_artifacts::hash;
 use crate::ci_runs::{clone, commit, settled};
+use crate::ci_slath_runner::{Machine, logs, states};
 use crate::ci_tasks::{next, register};
 use crate::fork_merge_requests::eventually;
 use crate::work_orders::{World, url_with};
@@ -404,6 +405,47 @@ fn conf_release_01_jobs_release_only_the_code_of_people() {
     let test = job("test");
     assert_eq!(r.create(&test, &json!({"tag": "v2"})).status, 403);
     assert_eq!(r.status(&test, "/releases/latest"), 200);
+}
+
+#[test]
+fn conf_release_01_the_workflow_of_the_guide_publishes_a_tag() {
+    let r = Releases::start();
+    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/ci/releases.md");
+    let guide = std::fs::read_to_string(guide).unwrap();
+    let (_, workflow) = guide.split_once("```yaml\n").unwrap();
+    let (workflow, _) = workflow.split_once("```").unwrap();
+    let build = "mkdir dist\necho \"$GITHUB_REF_NAME\" > dist/tool.txt\necho more > dist/a+b.txt\n";
+    let files = [
+        (".slath/workflows/release.yml", workflow),
+        ("build.sh", &format!("#!/bin/sh\n{build}")),
+    ];
+    commit(&r.git, &r.dir, &files);
+    r.git
+        .ok(&r.dir, &["update-index", "--chmod=+x", "build.sh"]);
+    r.git.ok(&r.dir, &["commit", "-q", "--amend", "--no-edit"]);
+    r.git.ok(&r.dir, &["tag", "v3"]);
+    let mut machine = Machine::new(&r.w, 1, &[]);
+    machine.start();
+    r.git
+        .ok(&r.dir, &["push", "-q", "origin", "HEAD:main", "v3"]);
+    machine.until("the job has ended", || {
+        ["release success", "release failure"].contains(&states(&r.w.s).as_str())
+    });
+    assert_eq!(states(&r.w.s), "release success", "{}", logs(&r.w.s));
+    let seen = r.w.api(&r.w.carol, "GET", "/releases/latest", None).json();
+    assert_eq!(
+        (&seen["tag"], &seen["published_run"]),
+        (&json!("v3"), &json!(1))
+    );
+    let names: Vec<_> = seen["assets"].as_array().unwrap().iter().collect();
+    let has = |name: &str, content: &str| {
+        let is_it = |asset: &&Value| asset["name"] == name && asset["sha256"] == sha256(content);
+        names.iter().any(&is_it)
+    };
+    assert!(
+        has("tool.txt", "v3\n") && has("a+b.txt", "more\n"),
+        "{seen}"
+    );
 }
 
 #[test]

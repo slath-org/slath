@@ -392,7 +392,7 @@ Not supported:
 
 | Key | Meaning |
 | --- | --- |
-| `contents` | Commits, branches, and tags; `read` if missing |
+| `contents` | Commits, branches, tags, and releases; `read` if missing |
 | `statuses` | Statuses of commits; `write` if missing |
 | `issues` | Issues |
 | `pull-requests` | Merge requests |

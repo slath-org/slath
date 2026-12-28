@@ -116,7 +116,9 @@ impl Machine {
 
 /// The states of all jobs, in order.
 pub(crate) fn states(s: &TestServer) -> String {
-    s.db.query_one("SELECT string_agg(name || ' ' || state, ', ' ORDER BY id) FROM ci_jobs")
+    s.db.query_one(
+        "SELECT coalesce(string_agg(name || ' ' || state, ', ' ORDER BY id), '') FROM ci_jobs",
+    )
 }
 
 /// Everything in the logs of all jobs.

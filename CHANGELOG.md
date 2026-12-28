@@ -37,6 +37,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Releases through the API: prepare a tag's notes and files as a draft, then publish them for good. Bots and CI jobs can prepare one, too.
 - Files of releases have addresses that never lead to another file. `releases/feed.json` lists the releases for programs that look for updates.
 - Releases have pages: prepare notes and files for a tag, then publish them. The front page of a repository shows the latest release.
+- The documentation shows how a workflow publishes a release when you push a tag, without a stored token.
 
 ### Changed
 
