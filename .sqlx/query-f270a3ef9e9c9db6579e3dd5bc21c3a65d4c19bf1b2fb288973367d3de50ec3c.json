@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests SET hidden = true\n         WHERE state = 'closed' AND NOT hidden AND id IN (\n             SELECT target_id FROM hidden_content WHERE user_id = $1 AND kind = 'merge_request')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f270a3ef9e9c9db6579e3dd5bc21c3a65d4c19bf1b2fb288973367d3de50ec3c"
+}

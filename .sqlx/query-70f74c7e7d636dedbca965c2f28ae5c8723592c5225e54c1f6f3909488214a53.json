@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'event', e.id, $1, e.data FROM timeline_events e\n             WHERE e.kind = 'renamed' AND (e.actor_id = ANY($2)\n                OR e.subject_id IN (SELECT id FROM issues WHERE author_id = ANY($2)\n                                    UNION ALL\n                                    SELECT id FROM merge_requests WHERE author_id = ANY($2)))\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE timeline_events SET data = data || jsonb_build_object('from', $3::text, 'to', $3::text)\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70f74c7e7d636dedbca965c2f28ae5c8723592c5225e54c1f6f3909488214a53"
+}

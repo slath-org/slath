@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM users WHERE id = $1\n         UNION SELECT id FROM users\n         WHERE kind = 'bot' AND bot_owner_kind = 'user' AND bot_owner_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5dbf2b2fdc6c8cd1ba3e6c950954b20e06a0126b38af3dc663d511a7d8335fe4"
+}

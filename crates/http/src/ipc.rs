@@ -432,6 +432,8 @@ struct SshGrant {
     hook_token: Option<HookToken>,
     /// The `mr/<n>` branches this subject sees.
     shown: Vec<u32>,
+    /// The merge requests whose refs nobody sees.
+    withheld: Vec<u32>,
 }
 
 /// How long `ssh-serve` has to pass its descriptors after the go-ahead.
@@ -490,7 +492,7 @@ async fn ssh_session(
         grant.service,
         req.git_protocol,
         hooks.as_ref(),
-        &grant.shown,
+        (&grant.shown, &grant.withheld),
         stdio,
     )
     .await;
@@ -564,6 +566,11 @@ async fn authorize_ssh(ctx: &IpcContext, req: &SshRequest<'_>) -> Result<SshGran
         Err(slath_service::ServiceError::NotFound | slath_service::ServiceError::Forbidden) => {
             return Err(Box::new(Response::deny(NOT_FOUND)));
         }
+        Err(slath_service::ServiceError::Blocked) => {
+            return Err(Box::new(Response::deny(
+                "slath: the owner of this repository has blocked you, so you can't push to it",
+            )));
+        }
         Err(e) => {
             tracing::error!(error = %e, "ssh authorization failed");
             return Err(Box::new(Response::deny("slath: internal error")));
@@ -573,6 +580,13 @@ async fn authorize_ssh(ctx: &IpcContext, req: &SshRequest<'_>) -> Result<SshGran
         .services
         .shown_mr_branches(&subject, access.repo.id, service.is_write())
         .await;
+    let withheld = match ctx.services.hidden_mrs(access.repo.id).await {
+        Ok(numbers) => numbers,
+        Err(e) => {
+            tracing::error!(error = %e, "reading hidden merge requests failed");
+            return Err(Box::new(Response::deny("slath: internal error")));
+        }
+    };
     let hook_token = if service.is_write() {
         let grant = PushGrant {
             subject,
@@ -594,6 +608,7 @@ async fn authorize_ssh(ctx: &IpcContext, req: &SshRequest<'_>) -> Result<SshGran
         git_dir: ctx.services.repo_path(access.repo.id),
         hook_token,
         shown,
+        withheld,
     })
 }
 

@@ -237,7 +237,7 @@ pub async fn get(
                   (SELECT count(*)::int FROM mr_revisions v WHERE v.mr_id = m.id) AS "revisions!"
            FROM merge_requests m LEFT JOIN users u ON u.id = m.author_id AND u.state <> 'deleted'
            LEFT JOIN namespaces n ON n.id = u.namespace_id
-           WHERE m.repo_id = $1 AND m.number = $2"#,
+           WHERE m.repo_id = $1 AND m.number = $2 AND NOT m.hidden"#,
         repo.as_uuid(),
         number
     )
@@ -326,7 +326,7 @@ pub async fn list(
            LEFT JOIN namespaces n ON n.id = u.namespace_id
            LEFT JOIN mr_readiness r ON r.mr_id = m.id
              AND r.built_generation = r.generation AND r.built_format = $11
-           WHERE m.repo_id = $1
+           WHERE m.repo_id = $1 AND NOT m.hidden
              AND ($2::uuid IS NULL OR m.author_id = $2)
              AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM mr_assignees a WHERE a.mr_id = m.id AND a.user_id = $3))
              AND (SELECT count(*) FROM mr_labels l WHERE l.mr_id = m.id AND l.label_id = ANY($4)) = cardinality($4)
@@ -514,7 +514,7 @@ pub async fn counts(
                   count(*) FILTER (WHERE m.state = 'merged') AS "merged!",
                   count(*) FILTER (WHERE m.state = 'closed') AS "closed!"
            FROM merge_requests m
-           WHERE m.repo_id = $1
+           WHERE m.repo_id = $1 AND NOT m.hidden
              AND ($2::uuid IS NULL OR m.author_id = $2)
              AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM mr_assignees a WHERE a.mr_id = m.id AND a.user_id = $3))
              AND (SELECT count(*) FROM mr_labels l WHERE l.mr_id = m.id AND l.label_id = ANY($4)) = cardinality($4)

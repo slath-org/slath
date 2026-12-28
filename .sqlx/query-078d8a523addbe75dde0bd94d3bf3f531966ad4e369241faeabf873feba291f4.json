@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'account', id, $1, jsonb_build_object('name', display_name)\n             FROM users WHERE id = ANY($2)\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE users SET display_name = NULL, hidden_at = now(), updated_at = now()\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "078d8a523addbe75dde0bd94d3bf3f531966ad4e369241faeabf873feba291f4"
+}

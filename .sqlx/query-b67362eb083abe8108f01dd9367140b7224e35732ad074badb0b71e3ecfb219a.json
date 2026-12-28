@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'issue', id, $1, jsonb_build_object('title', title, 'text', body)\n             FROM issues WHERE author_id = ANY($2)\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE issues SET title = $3, body = $3,\n                state_reason = CASE WHEN state = 'open' THEN 'not_planned' ELSE state_reason END,\n                closed_at = CASE WHEN state = 'open' THEN now() ELSE closed_at END,\n                state = 'closed'\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b67362eb083abe8108f01dd9367140b7224e35732ad074badb0b71e3ecfb219a"
+}

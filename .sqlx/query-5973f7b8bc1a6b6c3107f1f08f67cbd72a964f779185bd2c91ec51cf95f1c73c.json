@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'merge_request', id, $1, jsonb_build_object('title', title, 'text', description)\n             FROM merge_requests WHERE author_id = ANY($2)\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE merge_requests SET title = $3, description = $3 FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5973f7b8bc1a6b6c3107f1f08f67cbd72a964f779185bd2c91ec51cf95f1c73c"
+}

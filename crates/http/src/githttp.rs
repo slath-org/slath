@@ -128,6 +128,8 @@ enum Denied {
     NotFound,
     /// The user can read the repository but not push to it.
     Forbidden,
+    /// The owner has blocked the user, who can still read.
+    Blocked,
     /// The repository is visible, but the token's scopes don't let it
     /// read code (a token for issues only, or a bot's claim token).
     ReadForbidden,
@@ -147,6 +149,11 @@ impl IntoResponse for Denied {
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
                 "you don't have permission to push to this repository\n",
+            )
+                .into_response(),
+            Self::Blocked => (
+                StatusCode::FORBIDDEN,
+                "the owner of this repository has blocked you, so you can't push to it\n",
             )
                 .into_response(),
             Self::ReadForbidden => (
@@ -232,6 +239,7 @@ async fn authorize(
             Err(Denied::Unauthorized)
         }
         Err(ServiceError::NotFound) => Err(Denied::NotFound),
+        Err(ServiceError::Blocked) => Err(Denied::Blocked),
         Err(ServiceError::Forbidden)
             if write
                 && state
@@ -272,14 +280,12 @@ async fn visible_refs(
         .services
         .shown_mr_branches(subject, access.repo.id, service.is_write())
         .await;
+    let mut withheld = state.services.hidden_mrs(access.repo.id).await?;
     let Some(trust) = state.services.content_trust_filter(subject).await? else {
-        return Ok((shown, Vec::new(), true));
+        return Ok((shown, withheld, true));
     };
-    let withheld = trust
-        .withheld_mrs
-        .keys()
-        .filter_map(|n| u32::try_from(*n).ok())
-        .collect();
+    let untrusted = trust.withheld_mrs.keys();
+    withheld.extend(untrusted.filter_map(|n| u32::try_from(*n).ok()));
     Ok((shown, withheld, false))
 }
 

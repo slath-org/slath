@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE issues i SET\n                title = CASE WHEN i.title = $2 THEN h.content->>'title' ELSE i.title END,\n                body = CASE WHEN i.body = $2 THEN h.content->>'text' ELSE i.body END\n         FROM hidden_content h WHERE h.user_id = $1 AND h.kind = 'issue' AND h.target_id = i.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05b35e232993c108383f88da64319138ca38d7935f3a63b87d8a72cb65686ddf"
+}

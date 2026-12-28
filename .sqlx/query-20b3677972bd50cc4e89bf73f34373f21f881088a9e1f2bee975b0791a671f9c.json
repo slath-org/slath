@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old AS (\n             INSERT INTO hidden_content (kind, target_id, user_id, content)\n             SELECT 'review', id, $1, jsonb_build_object('text', body, 'verdict', verdict)\n             FROM mr_reviews WHERE reviewer_id = ANY($2)\n             ON CONFLICT DO NOTHING RETURNING target_id)\n         UPDATE mr_reviews SET body = $3,\n                verdict = CASE WHEN deferred THEN verdict ELSE 'comment' END\n         FROM old WHERE id = target_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20b3677972bd50cc4e89bf73f34373f21f881088a9e1f2bee975b0791a671f9c"
+}

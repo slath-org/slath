@@ -153,6 +153,7 @@ impl Services {
         }
         slath_db::blobs::set_user_avatar(&mut tx, u.id, None).await?;
         slath_db::blocks::forget(&mut *tx, u.id).await?;
+        slath_db::hidden_content::forget(&mut *tx, u.id).await?;
         if !slath_db::account_deletion::anonymize(&mut tx, u.id).await? {
             return Err(ServiceError::NotFound);
         }

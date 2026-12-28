@@ -166,17 +166,18 @@ pub async fn spawn_http_rpc(
 }
 
 /// Spawns a full-duplex `upload-pack`/`receive-pack` for SSH, attached to
-/// the SSH channel's stdin, stdout, and stderr.
+/// the SSH channel's stdin, stdout, and stderr. `refs`: the merge requests
+/// whose branch `mr/<n>` shows, and those that show no refs at all.
 pub async fn spawn_ssh(
     runner: &Runner,
     git_dir: &Path,
     service: Service,
     git_protocol: Option<&str>,
     hooks: Option<&HookEnv<'_>>,
-    shown: &[u32],
+    refs: (&[u32], &[u32]),
     stdio: [OwnedFd; 3],
 ) -> Result<GitChild, GitError> {
-    invocation(runner, git_dir, service, git_protocol, hooks, (shown, &[]))
+    invocation(runner, git_dir, service, git_protocol, hooks, refs)
         .arg(git_dir)
         .spawn_attached(stdio)
         .await

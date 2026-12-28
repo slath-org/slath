@@ -60,6 +60,14 @@ impl Services {
             .collect()
     }
 
+    /// The merge requests whose refs a transport request shows to nobody.
+    /// If they aren't known, the request fails.
+    pub async fn hidden_mrs(&self, repo: RepoId) -> Result<Vec<u32>> {
+        let numbers = slath_db::hidden_content::merge_requests(&self.pool, repo).await?;
+        let number = |n: i32| u32::try_from(n).ok();
+        Ok(numbers.into_iter().filter_map(number).collect())
+    }
+
     /// Puts the branch `mr/<n>` of a fork merge request where it belongs:
     /// at its head while it's open, gone otherwise. Same-repository merge
     /// requests have none. Failures only cost the branch until next time.

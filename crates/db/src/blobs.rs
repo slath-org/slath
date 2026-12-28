@@ -100,7 +100,8 @@ pub async fn insert_attachment(
     Ok(id)
 }
 
-/// An attachment of a repository (`None` if it belongs to another one).
+/// An attachment of a repository (`None` if it belongs to another one, or
+/// was hidden with the account that uploaded it).
 pub async fn get_attachment(
     exec: impl PgExecutor<'_>,
     repo: RepoId,
@@ -109,7 +110,8 @@ pub async fn get_attachment(
     Ok(attachments(exec, repo, &[id]).await?.pop())
 }
 
-/// The attachments of a repository with these IDs (others are left out).
+/// The attachments of a repository with these IDs (others, and hidden ones,
+/// are left out).
 pub async fn attachments(
     exec: impl PgExecutor<'_>,
     repo: RepoId,
@@ -118,7 +120,9 @@ pub async fn attachments(
     let rows = sqlx::query!(
         "SELECT id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes,
                 animated, created_at, removed_at, removed_by, removed_sha256
-           FROM attachments WHERE id = ANY($1) AND repo_id = $2",
+           FROM attachments a WHERE id = ANY($1) AND repo_id = $2
+            AND NOT EXISTS (SELECT 1 FROM users u
+                            WHERE u.id = a.uploader_id AND u.hidden_at IS NOT NULL)",
         ids,
         repo.as_uuid()
     )

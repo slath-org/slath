@@ -84,6 +84,9 @@ pub async fn profile(
     let avatar_url = state.services.avatar_url(&name).await;
     match kind {
         NamespaceKind::User(id) => {
+            if state.services.is_hidden_from(&subject, id).await? {
+                return Err(AppError::not_found());
+            }
             let user = slath_db::users::get(&state.pool, id)
                 .await
                 .map_err(|e| AppError::internal(&e))?

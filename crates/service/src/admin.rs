@@ -4,7 +4,7 @@
 //! with a browser session; everyone else gets "not found". Changes need
 //! sudo mode and are audited.
 
-use slath_core::authz::{Credential, Subject, UserState};
+use slath_core::authz::{Credential, Subject, UserKind, UserState};
 use slath_core::ids::UserId;
 use slath_db::orgs::NamespaceKind;
 
@@ -92,6 +92,9 @@ impl Services {
         slath_db::users::set_state(&mut *tx, user, !suspended).await?;
         // The person's bots are suspended and reactivated with them; their
         // credentials stay and fail while the bot is suspended.
+        if !suspended {
+            slath_db::hidden_content::show(&mut tx, user).await?;
+        }
         let bots = if suspended {
             slath_db::sessions::delete_all_for_user(&mut *tx, user, None).await?;
             slath_db::tokens::revoke_all_for_user(&mut *tx, user).await?;
@@ -113,6 +116,82 @@ impl Services {
         )
         .await;
         Ok(())
+    }
+
+    /// Hides everything that a suspended account and its bots have written,
+    /// closes what they have open, and makes their repositories private; or
+    /// shows it again. Reactivating the account shows it, too.
+    pub async fn admin_set_hidden(
+        &self,
+        subject: &Subject,
+        sudo: bool,
+        name: &str,
+        hidden: bool,
+    ) -> Result<()> {
+        self.require_site_admin(subject)?;
+        if !sudo {
+            return Err(ServiceError::SudoRequired);
+        }
+        let user = self.admin_target(name).await?;
+        Self::not_self(subject, user)?;
+        let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
+        let account = slath_db::users::get(&mut *tx, user).await?;
+        let account = account.ok_or(ServiceError::NotFound)?;
+        if account.kind == UserKind::Bot {
+            return Err(ServiceError::conflict(
+                "What a bot has written is hidden with its owner's.".to_owned(),
+            ));
+        }
+        if hidden && account.state != UserState::Suspended {
+            return Err(ServiceError::conflict(
+                "Suspend the account first.".to_owned(),
+            ));
+        }
+        let things = if hidden {
+            slath_db::blobs::set_user_avatar(&mut tx, user, None).await?;
+            slath_db::hidden_content::hide(&mut tx, user).await?
+        } else {
+            slath_db::hidden_content::show(&mut tx, user).await?
+        };
+        tx.commit().await.map_err(ServiceError::internal)?;
+        self.avatar_index.invalidate();
+        if hidden {
+            // Once their texts are gone, so that the notices don't say them.
+            for (ns, repo, n) in
+                slath_db::hidden_content::open_merge_requests(&self.pool, user).await?
+            {
+                if let Err(e) = self.set_mr_open(subject, &ns, &repo, n, false).await {
+                    tracing::warn!(error = %e, "closing !{n} of a hidden account failed");
+                }
+            }
+            slath_db::hidden_content::hide_closed(&self.pool, user).await?;
+        }
+        let action = if hidden {
+            "admin.user.hide"
+        } else {
+            "admin.user.show"
+        };
+        self.audit(
+            subject,
+            action,
+            Target::new("user", Some(*user.as_uuid())),
+            serde_json::json!({"username": name, "things": things}),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// The accounts whose content is hidden (site administrators).
+    pub async fn hidden_accounts(&self, subject: &Subject) -> Result<Vec<UserId>> {
+        self.require_site_admin(subject)?;
+        Ok(slath_db::hidden_content::accounts(&self.pool).await?)
+    }
+
+    /// Whether everybody but administrators should find no page of the
+    /// account.
+    pub async fn is_hidden_from(&self, subject: &Subject, user: UserId) -> Result<bool> {
+        Ok(self.require_site_admin(subject).is_err()
+            && slath_db::hidden_content::is_hidden(&self.pool, user).await?)
     }
 
     /// Grants or revokes site administration.

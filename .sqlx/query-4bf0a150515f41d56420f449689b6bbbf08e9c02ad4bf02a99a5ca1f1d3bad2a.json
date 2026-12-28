@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE timeline_events e SET data = h.content\n         FROM hidden_content h WHERE h.user_id = $1 AND h.kind = 'event' AND h.target_id = e.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bf0a150515f41d56420f449689b6bbbf08e9c02ad4bf02a99a5ca1f1d3bad2a"
+}

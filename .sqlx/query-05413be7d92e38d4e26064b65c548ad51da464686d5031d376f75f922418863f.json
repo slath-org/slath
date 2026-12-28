@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE comments c SET body = h.content->>'text'\n         FROM hidden_content h\n         WHERE h.user_id = $1 AND h.kind = 'comment' AND h.target_id = c.id AND c.body = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05413be7d92e38d4e26064b65c548ad51da464686d5031d376f75f922418863f"
+}

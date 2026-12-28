@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mr_reviews r SET body = h.content->>'text', verdict = h.content->>'verdict'\n         FROM hidden_content h\n         WHERE h.user_id = $1 AND h.kind = 'review' AND h.target_id = r.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b46005b9604c513055769864600598ec3c0f92b0f89821670be47ecdebad57a0"
+}

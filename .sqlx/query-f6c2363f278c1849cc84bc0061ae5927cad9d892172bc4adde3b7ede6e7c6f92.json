@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users u SET display_name = coalesce(u.display_name, h.content->>'name'),\n                hidden_at = NULL, updated_at = now()\n         FROM hidden_content h WHERE h.user_id = $1 AND h.kind = 'account' AND h.target_id = u.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6c2363f278c1849cc84bc0061ae5927cad9d892172bc4adde3b7ede6e7c6f92"
+}

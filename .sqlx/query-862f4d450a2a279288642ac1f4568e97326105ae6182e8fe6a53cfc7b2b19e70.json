@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE merge_requests m SET hidden = false,\n                title = CASE WHEN m.title = $2 THEN h.content->>'title' ELSE m.title END,\n                description = CASE WHEN m.description = $2 THEN h.content->>'text'\n                                   ELSE m.description END\n         FROM hidden_content h\n         WHERE h.user_id = $1 AND h.kind = 'merge_request' AND h.target_id = m.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "862f4d450a2a279288642ac1f4568e97326105ae6182e8fe6a53cfc7b2b19e70"
+}

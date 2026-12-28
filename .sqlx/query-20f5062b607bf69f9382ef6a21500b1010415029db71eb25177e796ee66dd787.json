@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes,\n                animated, created_at, removed_at, removed_by, removed_sha256\n           FROM attachments WHERE id = ANY($1) AND repo_id = $2",
+  "query": "SELECT id, repo_id, uploader_id, blob_sha256, filename, content_type, size_bytes,\n                animated, created_at, removed_at, removed_by, removed_sha256\n           FROM attachments a WHERE id = ANY($1) AND repo_id = $2\n            AND NOT EXISTS (SELECT 1 FROM users u\n                            WHERE u.id = a.uploader_id AND u.hidden_at IS NOT NULL)",
   "describe": {
     "columns": [
       {
@@ -157,5 +157,5 @@
       true
     ]
   },
-  "hash": "efb3f7b02a260dd298ac277b7b9407f4c922390cd5d5399ea6e26fcfcfb0129f"
+  "hash": "20f5062b607bf69f9382ef6a21500b1010415029db71eb25177e796ee66dd787"
 }
