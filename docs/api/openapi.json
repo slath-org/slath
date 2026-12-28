@@ -20684,6 +20684,13 @@
             "items": {
               "$ref": "#/components/schemas/CiStep"
             }
+          },
+          "waits_for": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`trusted_run` if it's `queued`, but the runners that could take it\ndon't take code from outside."
           }
         }
       },

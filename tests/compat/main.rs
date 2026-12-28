@@ -52,6 +52,7 @@ mod ci_settings_pages;
 mod ci_slath_runner;
 mod ci_tasks;
 mod ci_tokens;
+mod ci_trusted;
 mod ci_values;
 mod ci_vouching;
 mod ci_without_change;

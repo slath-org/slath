@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\", j.state,\n               s.status AS \"status!\", CASE WHEN s.status = 'success' AND EXISTS (\n                   SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context\n                     AND e.replaced_in IS NOT NULL AND e.state <> 'success')\n               THEN j.run_attempt END AS passed_on,\n               CASE WHEN j.finished_at IS NOT NULL AND s.status <> 'success'\n               THEN left(regexp_replace(j.message, '[[:cntrl:]]+', ' ', 'g'), 1000) END AS why",
+  "query": "UPDATE ci_jobs j SET reported = s.status\n           FROM (SELECT id, CASE WHEN state = 'queued' AND trust = 'external'\n                           AND ci_job_needs_trust(id) THEN 'needs_trust'\n                       WHEN finished_at IS NULL THEN 'pending'\n                       WHEN state IN ('success', 'failure') THEN state\n                       ELSE 'error' END AS status\n                 FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s\n           WHERE j.id = s.id AND j.reported IS DISTINCT FROM s.status\n           RETURNING j.context, j.key, j.position, j.matrix IS NOT NULL AS \"has_matrix!\", j.state,\n               s.status AS \"status!\", CASE WHEN s.status = 'success' AND EXISTS (\n                   SELECT 1 FROM ci_jobs e WHERE e.run_id = j.run_id AND e.context = j.context\n                     AND e.replaced_in IS NOT NULL AND e.state <> 'success')\n               THEN j.run_attempt END AS passed_on,\n               CASE WHEN j.finished_at IS NOT NULL AND s.status <> 'success'\n               THEN left(regexp_replace(j.message, '[[:cntrl:]]+', ' ', 'g'), 1000) END AS why",
   "describe": {
     "columns": [
       {
@@ -88,5 +88,5 @@
       null
     ]
   },
-  "hash": "4ed350fdda4e20510107a1ea226af5cdb25da7ff4c47ba57d3e53e8cbc663933"
+  "hash": "93e7476fe67285d7a8bac68627c005e1a41b857bee762f07c59fc1c3e22ff2a1"
 }

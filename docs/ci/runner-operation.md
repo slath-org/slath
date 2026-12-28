@@ -58,6 +58,7 @@ flowchart LR
 | --- | --- |
 | Waiting for a runner | Look at the CI settings. If the labels are named there, no runner has them, or those that do get no jobs. Otherwise all places are in use. |
 | Waiting for approval | Someone with write access looks at the changes and approves them. |
+| Needs a trusted run | The runners with its labels take no code from outside. Let one of them take such code if it uses containers, or read the changes and push the commit to a branch of the repository yourself. |
 | Waiting for other jobs | It `needs` them, or another run of its `concurrency` group comes first. |
 
 ## Taking a machine out of service

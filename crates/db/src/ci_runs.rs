@@ -926,6 +926,8 @@ pub struct TaskInfo {
     pub state: String,
     /// Why it ended as it did, if no step says it.
     pub message: Option<String>,
+    /// It waits, since the machines for it take no code from outside.
+    pub needs_trust: bool,
     pub step_names: Vec<String>,
     /// As its runner reports them; empty before.
     pub steps: Value,
@@ -948,7 +950,9 @@ pub async fn task_infos(
         TaskInfo,
         r#"SELECT key, position, matrix IS NOT NULL AS "has_matrix!", matrix::text AS matrix, name,
              context, labels, state, message, step_names, steps, log_size, run_attempt, queued_at,
-             started_at, finished_at
+             started_at, finished_at,
+             CASE WHEN state = 'queued' AND trust = 'external' THEN ci_job_needs_trust(id)
+                 ELSE false END AS "needs_trust!"
          FROM ci_jobs
          WHERE run_id = $1 AND run_attempt <= $2 AND (replaced_in IS NULL OR replaced_in > $2)
          ORDER BY position"#,

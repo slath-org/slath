@@ -13,6 +13,7 @@ use serde::Deserialize;
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_db::ci_attempts::AttemptInfo;
 use slath_db::ci_runs::{JobInfo, RunInfo, TaskInfo};
+use slath_db::statuses::NEEDS_TRUST;
 use slath_service::Services;
 use slath_service::ci_again::Again;
 use slath_service::ci_run_access::{RUN_STATES, RunAt, RunDetails, RunQuery, task_id};
@@ -549,6 +550,7 @@ fn job_rows(
                 }),
                 reason: match task.message {
                     Some(why) => why,
+                    None if task.needs_trust => NEEDS_TRUST.to_owned(),
                     None if is_new => String::new(),
                     None => format!("From attempt {}", task.run_attempt),
                 },

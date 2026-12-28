@@ -198,6 +198,10 @@ impl Services {
             return Ok(None);
         }
         let job = db::assigned(&mut *tx, id).await?;
+        if job.said_needs_trust {
+            // A new runner takes such code after all: its check says so.
+            continue_later(&mut tx, job.run_id).await?;
+        }
         let trust = match job.trust.as_str() {
             "trusted" => Trust::Trusted,
             _ => Trust::External,

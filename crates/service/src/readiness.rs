@@ -45,6 +45,10 @@ pub fn checks_state(statuses: &[Status]) -> Option<(&'static str, String)> {
     let checks = if total == 1 { "check" } else { "checks" };
     Some(if failed > 0 {
         ("blocking", format!("{failed} of {total} {checks} failed"))
+    } else if pending > 0 && statuses.iter().filter(|s| s.needs_trust()).count() == pending {
+        let need = if pending == 1 { "needs" } else { "need" };
+        let what = format!("{pending} of {total} {checks} {need} a trusted run");
+        ("waiting", what)
     } else if pending > 0 {
         ("waiting", format!("{pending} of {total} {checks} running"))
     } else if total == 1 {

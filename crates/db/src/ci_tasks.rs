@@ -262,12 +262,15 @@ pub struct Assigned {
     pub wants_identity: bool,
     /// Whether only people have had a part in its code, no bots.
     pub is_of_people: bool,
+    /// Whether its check says that it can't run without a trusted run.
+    pub said_needs_trust: bool,
 }
 
 pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, DbError> {
     let row = sqlx::query!(
         r#"SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,
              j.payload, j.trust, j.timeout_minutes, j.wants_identity,
+             j.reported IS NOT DISTINCT FROM 'needs_trust' AS "said_needs_trust!",
              r.vouched_by IS NOT NULL AND NOT EXISTS (
                  SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id
                  WHERE u.kind IS DISTINCT FROM 'human') AS "is_of_people!",
@@ -300,6 +303,7 @@ pub async fn assigned(exec: impl PgExecutor<'_>, job: Uuid) -> Result<Assigned, 
         timeout_minutes: row.timeout_minutes,
         wants_identity: row.wants_identity,
         is_of_people: row.is_of_people,
+        said_needs_trust: row.said_needs_trust,
     })
 }
 

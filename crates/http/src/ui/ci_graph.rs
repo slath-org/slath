@@ -122,6 +122,7 @@ mod tests {
             labels: Vec::new(),
             state: state.to_owned(),
             message: None,
+            needs_trust: false,
             step_names: Vec::new(),
             steps: serde_json::Value::Null,
             log_size: 0,

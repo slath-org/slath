@@ -369,6 +369,7 @@ mod tests {
             labels: Vec::new(),
             state: "running".to_owned(),
             message: None,
+            needs_trust: false,
             step_names: ["one", "two", "three"].map(str::to_owned).to_vec(),
             steps: json!([
                 {"finished": {"started_ms": 500, "took_ms": 1500, "outcome": "ignored_failure"}},

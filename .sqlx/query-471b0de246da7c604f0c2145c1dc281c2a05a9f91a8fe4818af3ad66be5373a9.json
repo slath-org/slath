@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,\n             j.payload, j.trust, j.timeout_minutes, j.wants_identity,\n             r.vouched_by IS NOT NULL AND NOT EXISTS (\n                 SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id\n                 WHERE u.kind IS DISTINCT FROM 'human') AS \"is_of_people!\",\n             (SELECT coalesce(jsonb_object_agg(n.key,\n                  jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')\n              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)\n                AND n.replaced_in IS NULL) AS \"needs!\"\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key\n             AND w.run_attempt = j.run_attempt\n         WHERE j.id = $1",
+  "query": "SELECT j.repo_id, j.run_id, r.number, j.run_attempt, r.workflow_name, r.contexts, j.key, j.matrix, j.strategy,\n             j.payload, j.trust, j.timeout_minutes, j.wants_identity,\n             j.reported IS NOT DISTINCT FROM 'needs_trust' AS \"said_needs_trust!\",\n             r.vouched_by IS NOT NULL AND NOT EXISTS (\n                 SELECT FROM unnest(r.vouched_by) AS v (id) LEFT JOIN users u ON u.id = v.id\n                 WHERE u.kind IS DISTINCT FROM 'human') AS \"is_of_people!\",\n             (SELECT coalesce(jsonb_object_agg(n.key,\n                  jsonb_build_object('result', n.outcome, 'outputs', n.outputs)), '{}')\n              FROM workflow_jobs n WHERE n.run_id = j.run_id AND n.key = ANY(w.needs)\n                AND n.replaced_in IS NULL) AS \"needs!\"\n         FROM ci_jobs j\n         JOIN workflow_runs r ON r.id = j.run_id\n         JOIN workflow_jobs w ON w.run_id = j.run_id AND w.key = j.key\n             AND w.run_attempt = j.run_attempt\n         WHERE j.id = $1",
   "describe": {
     "columns": [
       {
@@ -148,12 +148,18 @@
       },
       {
         "ordinal": 13,
-        "name": "is_of_people!",
+        "name": "said_needs_trust!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
         "ordinal": 14,
+        "name": "is_of_people!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
         "name": "needs!",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -179,8 +185,9 @@
       false,
       false,
       null,
+      null,
       null
     ]
   },
-  "hash": "6517819fe1b0249d9e0584fdbd4b424937f08bc67bb754ccc2082203db702f5c"
+  "hash": "471b0de246da7c604f0c2145c1dc281c2a05a9f91a8fe4818af3ad66be5373a9"
 }

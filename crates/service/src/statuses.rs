@@ -665,6 +665,13 @@ impl Services {
                         fix: None,
                     }
                 }
+                Some(s) if s.needs_trust() => Requirement {
+                    key: "statuses",
+                    state: "pending",
+                    tone: "waiting",
+                    reason: format!("{ctx} needs a trusted run{under}."),
+                    fix: Some("Review the changes, then run them as trusted".to_owned()),
+                },
                 Some(s) if s.state == "pending" => Requirement {
                     key: "statuses",
                     state: "pending",

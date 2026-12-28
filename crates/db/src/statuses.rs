@@ -48,6 +48,14 @@ pub struct StatusRun {
     pub job: Option<String>,
 }
 
+impl Status {
+    /// Whether it's a job that waits for someone to vouch for the code.
+    #[must_use]
+    pub fn needs_trust(&self) -> bool {
+        self.is_ci && self.state == "pending" && self.description.as_deref() == Some(NEEDS_TRUST)
+    }
+}
+
 impl StatusRun {
     /// Its page, below that of the repository.
     pub fn path(&self) -> String {
@@ -161,6 +169,9 @@ pub struct CiStatus {
     pub after_failure: bool,
 }
 
+/// What a job says that waits for someone to vouch for the code.
+pub const NEEDS_TRUST: &str = "Needs a trusted run";
+
 /// Reports the jobs of a CI run whose state has changed since the last
 /// time, with the reason if one couldn't run or was stopped. The caller
 /// holds the run.
@@ -170,7 +181,9 @@ pub async fn report_ci(
 ) -> Result<Vec<CiStatus>, DbError> {
     let changed = sqlx::query!(
         r#"UPDATE ci_jobs j SET reported = s.status
-           FROM (SELECT id, CASE WHEN finished_at IS NULL THEN 'pending'
+           FROM (SELECT id, CASE WHEN state = 'queued' AND trust = 'external'
+                           AND ci_job_needs_trust(id) THEN 'needs_trust'
+                       WHEN finished_at IS NULL THEN 'pending'
                        WHEN state IN ('success', 'failure') THEN state
                        ELSE 'error' END AS status
                  FROM ci_jobs WHERE run_id = $1 AND replaced_in IS NULL) s
@@ -188,7 +201,8 @@ pub async fn report_ci(
     .await?;
     let statuses: Vec<CiStatus> = changed
         .into_iter()
-        .map(|job| CiStatus {
+        .map(|job| (job.status == "needs_trust", job))
+        .map(|(needs_trust, job)| CiStatus {
             context: job.context,
             job: Some(crate::ci_runs::job_id(
                 (&job.key, job.position),
@@ -196,11 +210,16 @@ pub async fn report_ci(
             )),
             description: match job.passed_on {
                 Some(attempt) => Some(format!("Passed on attempt {attempt}")),
+                None if needs_trust => Some(NEEDS_TRUST.to_owned()),
                 None => job
                     .why
                     .or_else(|| (job.state == "cancelled").then(|| "Cancelled".to_owned())),
             },
-            state: job.status,
+            state: if needs_trust {
+                "pending".to_owned()
+            } else {
+                job.status
+            },
             after_failure: false,
         })
         .collect();

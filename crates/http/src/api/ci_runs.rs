@@ -239,6 +239,9 @@ pub struct CiTask {
     pub state: String,
     /// Why it ended as it did, if no step says it.
     pub message: Option<String>,
+    /// `trusted_run` if it's `queued`, but the runners that could take it
+    /// don't take code from outside.
+    pub waits_for: Option<String>,
     pub steps: Vec<CiStep>,
     /// The size of its log so far, in bytes.
     pub log_bytes: i64,
@@ -345,6 +348,7 @@ impl CiJob {
             estimate: times.of_job(&task, now).map(|job| job.left.into()),
             steps: steps_of(&task).into_iter().enumerate().map(step).collect(),
             message: task.message,
+            waits_for: task.needs_trust.then(|| "trusted_run".to_owned()),
             log_bytes: task.log_size,
             attempt: task.run_attempt,
             name: task.name,
