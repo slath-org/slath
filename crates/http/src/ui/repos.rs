@@ -1775,6 +1775,9 @@ struct RuleValues {
     ready_waits_for_checks: bool,
     merge_queue: bool,
     merge_queue_minutes: String,
+    merge_queue_lanes: bool,
+    /// `build/affected by build-bot`, as typed.
+    merge_queue_targets: String,
 }
 
 /// How long an entry of the merge queue waits for its checks at most,
@@ -1810,6 +1813,8 @@ impl Default for RuleValues {
             ready_waits_for_checks: true,
             merge_queue: false,
             merge_queue_minutes: MERGE_QUEUE_MINUTES.to_owned(),
+            merge_queue_lanes: false,
+            merge_queue_targets: String::new(),
         }
     }
 }
@@ -1823,6 +1828,7 @@ impl RuleValues {
         bots: &str,
         classes: &[String],
         (tiers, proposed_tier, owners_override): (&str, &str, &str),
+        queue_targets: &str,
     ) -> Self {
         Self {
             editing: Some(r.pattern.clone()),
@@ -1853,6 +1859,8 @@ impl RuleValues {
             merge_queue_minutes: r
                 .merge_queue_minutes
                 .map_or(MERGE_QUEUE_MINUTES.to_owned(), |m| m.to_string()),
+            merge_queue_lanes: r.merge_queue_lanes,
+            merge_queue_targets: queue_targets.to_owned(),
         }
     }
 
@@ -1885,6 +1893,8 @@ impl RuleValues {
             ready_waits_for_checks: f.ready_waits_for_checks.is_some(),
             merge_queue: f.merge_queue.is_some(),
             merge_queue_minutes: f.merge_queue_minutes.clone(),
+            merge_queue_lanes: f.merge_queue_lanes.is_some(),
+            merge_queue_targets: f.merge_queue_targets.clone(),
         }
     }
 
@@ -1950,6 +1960,7 @@ async fn protections_page(
     let mut tier_names: Vec<String> = Vec::new();
     let mut proposers: Vec<String> = Vec::new();
     let mut override_names: Vec<String> = Vec::new();
+    let mut queue_targets: Vec<String> = Vec::new();
     for r in &rules {
         override_names.push(
             state
@@ -1973,12 +1984,13 @@ async fn protections_page(
                 .join(", "),
         );
         tier_lines.push(slath_core::tiers::format(&tiers));
-        let proposer = state.services.proposer_names(r).await?;
-        proposers.push(match proposer {
+        let as_typed = |check: Option<(String, Vec<String>)>| match check {
             Some((context, by)) if by.is_empty() => context,
             Some((context, by)) => format!("{context} by {}", by.join(", ")),
             None => String::new(),
-        });
+        };
+        proposers.push(as_typed(state.services.proposer_names(r).await?));
+        queue_targets.push(as_typed(state.services.queue_target_names(r).await?));
         class_lines.push(
             state
                 .services
@@ -2022,6 +2034,7 @@ async fn protections_page(
                     &bot_mergers[i],
                     &class_lines[i],
                     (&tier_lines[i], &proposers[i], &override_names[i]),
+                    &queue_targets[i],
                 )
             })
             .unwrap_or_default(),
@@ -2134,6 +2147,10 @@ struct RuleForm {
     merge_queue: Option<String>,
     #[serde(default)]
     merge_queue_minutes: String,
+    merge_queue_lanes: Option<String>,
+    /// The check that reports affected targets.
+    #[serde(default)]
+    merge_queue_targets: String,
 }
 
 /// Parses the required checks field: one per line, `context`, optionally
@@ -2260,6 +2277,10 @@ async fn save_protection(
                     };
                     given.parse().unwrap_or(-1)
                 }),
+                merge_queue_lanes: f.merge_queue.is_some() && f.merge_queue_lanes.is_some(),
+                merge_queue_targets: parse_required_checks(&f.merge_queue_targets)
+                    .pop()
+                    .filter(|_| f.merge_queue.is_some()),
                 bot_merge_allowlist: f
                     .bot_merge_allowlist
                     .split(|c: char| c == ',' || c.is_whitespace())

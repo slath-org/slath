@@ -64,6 +64,11 @@ pub struct Protection {
     /// Changes land through the merge queue, where an entry may wait so
     /// long for its checks.
     pub merge_queue_minutes: Option<i32>,
+    /// Changes to different projects don't wait for each other there.
+    pub merge_queue_lanes: bool,
+    /// The status whose reported targets make them wait, too:
+    /// `{context, reporters}`, with reporters as user IDs.
+    pub merge_queue_targets: Option<serde_json::Value>,
     pub created_at: OffsetDateTime,
 }
 
@@ -95,6 +100,8 @@ pub struct NewProtection<'a> {
     pub require_owners: bool,
     pub owners_override: Option<uuid::Uuid>,
     pub merge_queue_minutes: Option<i32>,
+    pub merge_queue_lanes: bool,
+    pub merge_queue_targets: Option<&'a serde_json::Value>,
 }
 
 pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protection>, DbError> {
@@ -106,7 +113,8 @@ pub async fn list(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Vec<Protect
                 statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,
                 ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,
                 class_rules, tiers, require_owners, owners_override, status_applies_to,
-                status_skipped_ok, merge_queue_minutes, proposed_tier, created_at
+                status_skipped_ok, merge_queue_minutes, merge_queue_lanes, merge_queue_targets,
+                proposed_tier, created_at
          FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
         repo.as_uuid()
     )
@@ -127,9 +135,10 @@ pub async fn upsert(
              bots_count_as_approvers, required_status_contexts, statuses_on_head_ok, status_reporters,
              dismiss_approvals_on_new_revision, bot_merge_allowlist, ready_waits_for_checks, single_maintainer,
              fact_rules, require_viewed_files, class_rules, tiers, require_owners, owners_override,
-             status_applies_to, status_skipped_ok, merge_queue_minutes, proposed_tier)
+             status_applies_to, status_skipped_ok, merge_queue_minutes, proposed_tier,
+             merge_queue_lanes, merge_queue_targets)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
-             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
+             $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
          ON CONFLICT (repo_id, pattern) DO UPDATE SET block_force_push = EXCLUDED.block_force_push,
              block_deletion = EXCLUDED.block_deletion, require_mr = EXCLUDED.require_mr,
              push_role = EXCLUDED.push_role, required_approvals = EXCLUDED.required_approvals,
@@ -153,7 +162,9 @@ pub async fn upsert(
              status_applies_to = EXCLUDED.status_applies_to,
              status_skipped_ok = EXCLUDED.status_skipped_ok,
              merge_queue_minutes = EXCLUDED.merge_queue_minutes,
-             proposed_tier = EXCLUDED.proposed_tier
+             proposed_tier = EXCLUDED.proposed_tier,
+             merge_queue_lanes = EXCLUDED.merge_queue_lanes,
+             merge_queue_targets = EXCLUDED.merge_queue_targets
          RETURNING id",
         uuid::Uuid::now_v7(),
         repo.as_uuid(),
@@ -183,7 +194,9 @@ pub async fn upsert(
         p.status_applies_to,
         p.status_skipped_ok,
         p.merge_queue_minutes,
-        p.proposed_tier
+        p.proposed_tier,
+        p.merge_queue_lanes,
+        p.merge_queue_targets
     )
     .fetch_one(exec)
     .await?;

@@ -34,6 +34,12 @@ pub struct Entry {
     /// on.
     pub waits_for: Option<String>,
     pub refused_on: Option<String>,
+    /// The directories with a changed file, `""` for the root; `None` if
+    /// they aren't known.
+    pub folders: Option<Vec<String>>,
+    /// With lanes, those that it's in and the entries that it waits for, as
+    /// the service has left it.
+    pub plan: Option<serde_json::Value>,
 }
 
 pub struct NewEntry<'a> {

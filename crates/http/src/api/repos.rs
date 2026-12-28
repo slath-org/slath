@@ -1074,6 +1074,13 @@ pub struct ProtectionRule {
     /// Changes land one after the other through the merge queue, where an
     /// entry may wait this many minutes for its checks; null: no queue.
     pub merge_queue_minutes: Option<i32>,
+    /// Changes to different projects are tested and land independently
+    /// there, so what lands can differ from what was tested by other
+    /// projects.
+    pub merge_queue_lanes: bool,
+    /// The status whose `affected_targets` make changes wait for each other
+    /// as well; null for none.
+    pub merge_queue_targets: Option<QueueTargetsBody>,
 }
 
 /// A review tier, or the `standard` marker (a name and nothing else).
@@ -1238,6 +1245,17 @@ pub struct ProposedTierBody {
     pub reporters: Vec<String>,
 }
 
+/// A status that a build tool reports on the head of a merge request, with
+/// the targets that it affects. It has to be `success`.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct QueueTargetsBody {
+    pub context: String,
+    /// Names of the users or bots whose reports count; empty: anyone's who
+    /// may report statuses, but never the author's or their bots'.
+    #[serde(default)]
+    pub reporters: Vec<String>,
+}
+
 impl ProtectionRule {
     async fn load(
         state: &AppState,
@@ -1262,6 +1280,9 @@ impl ProtectionRule {
         let proposed_tier = state.services.proposer_names(&p).await?;
         let proposed_tier =
             proposed_tier.map(|(context, reporters)| ProposedTierBody { context, reporters });
+        let targets = state.services.queue_target_names(&p).await?;
+        let merge_queue_targets =
+            targets.map(|(context, reporters)| QueueTargetsBody { context, reporters });
         let owners_override = state.services.owners_override_name(&p).await?;
         let status_applies_to = slath_service::protections::applies_to_of(&p)
             .into_iter()
@@ -1275,6 +1296,7 @@ impl ProtectionRule {
             tiers,
             proposed_tier,
             owners_override,
+            merge_queue_targets,
             ..p.into()
         })
     }
@@ -1300,6 +1322,8 @@ impl From<slath_db::protections::Protection> for ProtectionRule {
             require_owners: p.require_owners,
             owners_override: None,
             merge_queue_minutes: p.merge_queue_minutes,
+            merge_queue_lanes: p.merge_queue_lanes,
+            merge_queue_targets: None,
             id: p.id.to_string(),
             pattern: p.pattern,
             block_force_push: p.block_force_push,
@@ -1842,6 +1866,18 @@ pub struct PostProtection {
     /// one required check (422 `merge_queue_minutes`).
     #[serde(default)]
     pub merge_queue_minutes: Option<i32>,
+    /// Changes to different projects (`GET …/projects`) don't wait for each
+    /// other: each is tested with those ahead of it that share a project,
+    /// and lands if what has landed besides touches none of its projects.
+    /// A change outside every project waits for all. Without a queue it's
+    /// 422 `merge_queue_lanes`.
+    #[serde(default)]
+    pub merge_queue_lanes: bool,
+    /// The status whose `affected_targets` make changes wait for each other
+    /// as well, for projects that depend on others. A change without such a
+    /// report waits for all. Problems are 422 `merge_queue_targets`.
+    #[serde(default)]
+    pub merge_queue_targets: Option<QueueTargetsBody>,
 }
 
 const fn one() -> i32 {
@@ -1935,6 +1971,12 @@ pub async fn post_protection(
                 require_owners: p.require_owners,
                 owners_override: p.owners_override.unwrap_or_default(),
                 merge_queue_minutes: p.merge_queue_minutes,
+                merge_queue_lanes: p.merge_queue_lanes,
+                merge_queue_targets: p.merge_queue_targets.map(|check| CheckInput {
+                    context: check.context,
+                    reporters: check.reporters,
+                    ..CheckInput::default()
+                }),
             },
         )
         .await?;

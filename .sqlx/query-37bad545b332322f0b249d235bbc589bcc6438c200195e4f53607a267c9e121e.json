@@ -145,6 +145,28 @@
             "name": "refused_on"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "folders",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_entries",
+            "name": "folders"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "plan",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "merge_queue_entries",
+            "name": "plan"
+          }
+        }
       }
     ],
     "parameters": {
@@ -162,6 +184,8 @@
       false,
       false,
       false,
+      true,
+      true,
       true,
       true,
       true,

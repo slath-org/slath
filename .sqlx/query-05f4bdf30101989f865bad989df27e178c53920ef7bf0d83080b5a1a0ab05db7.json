@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, require_owners, owners_override, status_applies_to,\n                status_skipped_ok, merge_queue_minutes, proposed_tier, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
+  "query": "SELECT id, pattern, block_force_push, block_deletion, require_mr, push_role,\n                required_approvals, dismiss_stale_approvals, require_resolved_threads,\n                require_up_to_date, bots_count_as_approvers, required_status_contexts,\n                statuses_on_head_ok, status_reporters, dismiss_approvals_on_new_revision, bot_merge_allowlist,\n                ready_waits_for_checks, single_maintainer, fact_rules, require_viewed_files,\n                class_rules, tiers, require_owners, owners_override, status_applies_to,\n                status_skipped_ok, merge_queue_minutes, merge_queue_lanes, merge_queue_targets,\n                proposed_tier, created_at\n         FROM branch_protections WHERE repo_id = $1 ORDER BY pattern",
   "describe": {
     "columns": [
       {
@@ -302,6 +302,28 @@
       },
       {
         "ordinal": 27,
+        "name": "merge_queue_lanes",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "merge_queue_lanes"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "merge_queue_targets",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "branch_protections",
+            "name": "merge_queue_targets"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
         "name": "proposed_tier",
         "type_info": "Jsonb",
         "origin": {
@@ -312,7 +334,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 30,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -356,9 +378,11 @@
       false,
       false,
       true,
+      false,
+      true,
       true,
       false
     ]
   },
-  "hash": "036957df7c35a7a7db7ca2b8e7227c01a90e9b3802ef471c7fb427b2788228d6"
+  "hash": "05f4bdf30101989f865bad989df27e178c53920ef7bf0d83080b5a1a0ab05db7"
 }

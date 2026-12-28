@@ -118,13 +118,29 @@ pub fn tiers_of(p: &Protection) -> Vec<slath_core::tiers::Tier> {
 /// reporters as the rule stores them.
 #[must_use]
 pub fn proposer_of(p: &Protection) -> Option<(String, Vec<String>)> {
+    stored_check(p.proposed_tier.as_ref())
+}
+
+/// A context with its reporters as a rule stores them.
+fn stored_check(stored: Option<&serde_json::Value>) -> Option<(String, Vec<String>)> {
     #[derive(serde::Deserialize)]
     struct Stored {
         context: String,
         reporters: Vec<String>,
     }
-    let stored: Stored = serde_json::from_value(p.proposed_tier.clone()?).ok()?;
+    let stored: Stored = serde_json::from_value(stored?.clone()).ok()?;
     Some((stored.context, stored.reporters))
+}
+
+/// The check of [`stored_check`] for those who look at its reports.
+fn reported_by((context, reporters): (String, Vec<String>)) -> RequiredCheck {
+    RequiredCheck {
+        context,
+        reporters: Reporters::from_stored(reporters.iter().map(String::as_str)),
+        applies_to: None,
+        skipped_ok: false,
+        why: None,
+    }
 }
 
 /// The settings that apply to one branch (all matching rules combined).
@@ -181,6 +197,11 @@ pub struct Effective {
     /// Any rule's: changes land through the merge queue, where an entry
     /// may wait this long (in minutes) for its checks.
     pub merge_queue: Option<i32>,
+    /// Every matching rule with a queue has lanes: changes to different
+    /// projects don't wait for each other there.
+    pub merge_queue_lanes: bool,
+    /// Every rule's checks whose reported targets make them wait, too.
+    pub merge_queue_targets: Vec<RequiredCheck>,
 }
 
 /// The facts a protection rule can make need an approval by a person.
@@ -310,6 +331,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
         bots_count_as_approvers: true,
         statuses_on_head_ok: true,
         single_maintainer: true,
+        merge_queue_lanes: true,
         ..Effective::default()
     };
     let mut bots: Option<Vec<UserId>> = None;
@@ -344,6 +366,11 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        if r.merge_queue_minutes.is_some() {
+            e.merge_queue_lanes &= r.merge_queue_lanes;
+            let targets = stored_check(r.merge_queue_targets.as_ref()).map(reported_by);
+            e.merge_queue_targets.extend(targets);
+        }
         overrides = Some(match overrides {
             None => r.owners_override,
             Some(o) => o.filter(|t| r.owners_override == Some(*t)),
@@ -353,13 +380,7 @@ pub fn effective(rules: &[Protection], branch: &[u8]) -> Effective {
             e.tier_rules.push(r.pattern.clone());
             if e.tiers.is_empty() {
                 e.tiers = tiers;
-                e.proposed_tier = proposer_of(r).map(|(context, reporters)| RequiredCheck {
-                    context,
-                    reporters: Reporters::from_stored(reporters.iter().map(String::as_str)),
-                    applies_to: None,
-                    skipped_ok: false,
-                    why: None,
-                });
+                e.proposed_tier = proposer_of(r).map(reported_by);
             }
         }
         for c in class_rules_of(r) {
@@ -484,6 +505,11 @@ pub struct RuleInput {
     /// Changes land through the merge queue, where an entry may wait this
     /// many minutes for its checks.
     pub merge_queue_minutes: Option<i32>,
+    /// Changes to different projects don't wait for each other there.
+    pub merge_queue_lanes: bool,
+    /// The check whose affected targets make them wait, too. Only its
+    /// context and reporters matter.
+    pub merge_queue_targets: Option<CheckInput>,
 }
 
 /// How long an entry of a merge queue may wait for its checks.
@@ -700,7 +726,14 @@ impl Services {
             .await?;
         let tiers_json = serde_json::to_value(&tiers).map_err(ServiceError::internal)?;
         let proposed_tier = match &r.proposed_tier {
-            Some(check) => Some(self.check_proposer(check, !tiers.is_empty()).await?),
+            Some(check) => {
+                let stored = self.check_reported("proposed_tier", check).await?;
+                if tiers.is_empty() {
+                    let why = "Add review tiers first: the check proposes one of them.";
+                    return Err(ServiceError::invalid("proposed_tier", "needs_tiers", why));
+                }
+                Some(stored)
+            }
             None => None,
         };
         let owners_override = match r.owners_override.trim().trim_start_matches('@') {
@@ -721,6 +754,29 @@ impl Services {
                 );
             }
         }
+        if r.merge_queue_lanes && r.merge_queue_minutes.is_none() {
+            let why = "Lanes belong to a merge queue: switch it on.";
+            return Err(ServiceError::invalid(
+                "merge_queue_lanes",
+                "needs_queue",
+                why,
+            ));
+        }
+        let merge_queue_targets = match &r.merge_queue_targets {
+            Some(check) => {
+                let stored = self.check_reported("merge_queue_targets", check).await?;
+                if !r.merge_queue_lanes {
+                    let why = "Without lanes all changes wait for each other already.";
+                    return Err(ServiceError::invalid(
+                        "merge_queue_targets",
+                        "needs_lanes",
+                        why,
+                    ));
+                }
+                Some(stored)
+            }
+            None => None,
+        };
         slath_db::protections::upsert(
             &self.pool,
             a.repo.id,
@@ -752,6 +808,8 @@ impl Services {
                 require_owners: r.require_owners,
                 owners_override,
                 merge_queue_minutes: r.merge_queue_minutes,
+                merge_queue_lanes: r.merge_queue_lanes,
+                merge_queue_targets: merge_queue_targets.as_ref(),
             },
         )
         .await?;
@@ -787,6 +845,8 @@ impl Services {
                 "require_owners": r.require_owners,
                 "owners_override": owners_override,
                 "merge_queue_minutes": r.merge_queue_minutes,
+                "merge_queue_lanes": r.merge_queue_lanes,
+                "merge_queue_targets": merge_queue_targets,
             }),
         )
         .await;
@@ -880,22 +940,19 @@ impl Services {
         Ok(out)
     }
 
-    /// Checks what proposes a tier, and gives it as the rule stores it.
-    async fn check_proposer(
+    /// Checks a status whose reports say more than whether it passed, and
+    /// gives it as the rule stores it.
+    async fn check_reported(
         &self,
+        field: &'static str,
         input: &CheckInput,
-        has_tiers: bool,
     ) -> Result<serde_json::Value> {
-        let invalid = |code, m: String| ServiceError::invalid("proposed_tier", code, m);
+        let invalid = |code, m: String| ServiceError::invalid(field, code, m);
         let context = input.context.trim();
         if !valid_context(context) {
             let why =
                 "isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -";
             return Err(invalid("invalid", format!("“{context}” {why}")));
-        }
-        if !has_tiers {
-            let why = "Add review tiers first: the check proposes one of them.";
-            return Err(invalid("needs_tiers", why.to_owned()));
         }
         let mut reporters = Vec::new();
         for name in &input.reporters {
@@ -910,7 +967,23 @@ impl Services {
 
     /// What proposes one of a rule's tiers, with reporters by name.
     pub async fn proposer_names(&self, p: &Protection) -> Result<Option<(String, Vec<String>)>> {
-        let Some((context, stored)) = proposer_of(p) else {
+        self.check_names(p.proposed_tier.as_ref()).await
+    }
+
+    /// What reports the affected targets for the lanes of a rule's merge
+    /// queue, with reporters by name.
+    pub async fn queue_target_names(
+        &self,
+        p: &Protection,
+    ) -> Result<Option<(String, Vec<String>)>> {
+        self.check_names(p.merge_queue_targets.as_ref()).await
+    }
+
+    async fn check_names(
+        &self,
+        stored: Option<&serde_json::Value>,
+    ) -> Result<Option<(String, Vec<String>)>> {
+        let Some((context, stored)) = stored_check(stored) else {
             return Ok(None);
         };
         let names = self.names_of_reporters(stored.iter().map(String::as_str));
@@ -1161,6 +1234,8 @@ mod tests {
             bot_merge_allowlist: Vec::new(),
             ready_waits_for_checks: true,
             merge_queue_minutes: None,
+            merge_queue_lanes: false,
+            merge_queue_targets: None,
             single_maintainer: false,
             fact_rules: Vec::new(),
             require_viewed_files: false,
