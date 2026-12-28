@@ -819,7 +819,7 @@ impl Services {
     }
 
     /// Bumps the inbox row of everyone in `who` and emails them, skipping
-    /// the actor, anyone ignoring the thread (or the repository, except for
+    /// the actor, anyone who has blocked them or ignores the thread (or the repository, except for
     /// reasons aimed at them), and anyone who can't read it now.
     async fn deliver_notifications(
         &self,
@@ -850,8 +850,12 @@ impl Services {
             .trim_end_matches('/')
             .to_owned();
         let url = format!("{base}/{ns}/{name}/{}", d.path);
+        let blocked_by = self.people_who_blocked(d.actor).await.map_err(retry)?;
         for (user, reason) in who.0 {
-            if Some(user) == d.actor || ignoring_thread.contains(&user) {
+            if Some(user) == d.actor
+                || ignoring_thread.contains(&user)
+                || blocked_by.contains(&user)
+            {
                 continue;
             }
             if ignoring_repo.contains(&user) && !AIMED.contains(&reason) {

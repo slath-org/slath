@@ -22,6 +22,7 @@ pub mod auto_merge;
 pub mod avatars;
 pub mod bgmigrations;
 pub mod blobs;
+pub mod blocks;
 pub mod bot_control;
 pub mod bot_workflows;
 pub mod bots;

@@ -497,6 +497,8 @@ impl Services {
         }
         let reviewers = self.readers(&a, "reviewers", &m.reviewers).await?;
         let assignees = self.readers(&a, "assignees", &m.assignees).await?;
+        self.check_may_ask(subject, "reviewers", &reviewers).await?;
+        self.check_may_ask(subject, "assignees", &assignees).await?;
         let labels = if m.labels.is_empty() {
             Vec::new()
         } else {
@@ -1230,6 +1232,14 @@ impl Services {
         let Some(source_repo) = m.source_repo_id.filter(|_| m.state == "open") else {
             return Ok(None);
         };
+        // In their fork a blocked account still pushes, but not in here.
+        if source_repo != m.repo_id
+            && self
+                .is_blocked_at(m.repo_id, pusher.or(m.author_id))
+                .await?
+        {
+            return Ok(None);
+        }
         let source = RefName::parse(m.source_ref.clone())
             .map_err(|_| ServiceError::internal("bad source ref"))?;
         let head = if source_repo == m.repo_id {

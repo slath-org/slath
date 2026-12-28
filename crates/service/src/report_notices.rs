@@ -50,8 +50,9 @@ impl Services {
         let repo = RepoId::from_uuid(id("repo_id")?);
         let report = ReportId::from_uuid(id("report_id")?);
         let actor = UserId::from_uuid(id("actor_id")?);
+        let blocked_by = self.people_who_blocked(Some(actor)).await.map_err(retry)?;
         for user in self.report_audience(repo, report).await? {
-            if user != actor {
+            if user != actor && !blocked_by.contains(&user) {
                 self.tell_about_report(user, repo, report).await?;
             }
         }

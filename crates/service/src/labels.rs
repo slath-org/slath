@@ -535,6 +535,9 @@ impl Services {
             ids.push((u, shown));
         }
         let current = slath_db::labels::assignees(&self.pool, &[issue.id]).await?;
+        let is_new = |user: &UserId| !current.iter().any(|(_, now, _)| now == user);
+        let new: Vec<UserId> = ids.iter().map(|(user, _)| *user).filter(is_new).collect();
+        self.check_may_ask(subject, "assignees", &new).await?;
         let mut changed = false;
         let mut added = Vec::new();
         for (u, name) in &ids {

@@ -257,6 +257,7 @@ impl Services {
         if !self.may_be_accountable(&a, target.id).await? {
             return Err(not());
         }
+        self.check_may_ask(subject, "to", &[target.id]).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         if !slath_db::merge_requests::set_accountable_offer(&mut *tx, m.id, Some(target.id), None)
             .await?

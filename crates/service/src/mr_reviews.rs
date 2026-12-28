@@ -650,6 +650,9 @@ impl Services {
             Some(d) => Some(self.defer_target(&a, &m, *me, d).await?),
             None => None,
         };
+        if let Some((db::DeferTo::User(to), _)) = &defer {
+            self.check_may_ask(subject, "defer_to", &[*to]).await?;
+        }
         // An approval's coverage: the files of the revision's (or the
         // change's) diff the approver viewed, as they are in it. A
         // deferring approval counts for nothing, so it takes none.
@@ -1147,6 +1150,9 @@ impl Services {
             teams.push((self.repo_team(&a, "reviewers", t).await?, t.clone()));
         }
         let before = db::requested(&self.pool, m.id).await?;
+        let is_new = |user: &UserId| !before.iter().any(|now| now.user == Some(*user));
+        let new: Vec<UserId> = users.iter().copied().filter(is_new).collect();
+        self.check_may_ask(subject, "reviewers", &new).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let event = |kind: &'static str, who: String| (kind, serde_json::json!({"user": who}));
         let mut events = Vec::new();
