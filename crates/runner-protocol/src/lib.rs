@@ -27,8 +27,8 @@ pub use runner::{
 };
 pub use secret::Secret;
 pub use task::{
-    Action, Container, Health, Job, Limits, Port, Service, Shell, Source, Step, Task, Trust,
-    Variable,
+    Action, Container, Health, Identity, Job, Limits, Port, Service, Shell, Source, Step, Task,
+    Trust, Variable,
 };
 
 /// Where the server answers runners.

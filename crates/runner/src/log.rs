@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use slath_runner_protocol::report::{Answer, End, Outbox, Outcome, Report, RowsLost, StepState};
-use slath_runner_protocol::{Limits, Task};
+use slath_runner_protocol::{Identity, Limits, Task};
 use slath_workflow::expr::Value;
 
 use crate::command::{Annotation, Command, Level, Reader};
@@ -45,6 +45,15 @@ impl Log {
             step: None,
         };
         log.masker.add([task.token.expose()]);
+        match &task.identity {
+            None => {}
+            Some(Identity::Given { token, .. }) => {
+                log.masker.add([token.expose()]);
+                // Whoever finds one in the log could use it for minutes.
+                log.masker.hide_signed_tokens();
+            }
+            Some(Identity::Refused { why }) => log.say(why),
+        }
         let mut short = Vec::new();
         for (name, secret) in &task.secrets {
             if !secret.expose().trim().is_empty() && !log.masker.add([secret.expose()]) {

@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use slath_runner_protocol::report::{End, JobResult, Outcome};
-use slath_runner_protocol::{Action, FoundAction, Shell, Source, Step, Task, WantedAction};
+use slath_runner_protocol::{
+    Action, FoundAction, Identity, Shell, Source, Step, Task, WantedAction,
+};
 use slath_workflow::expr::{Object, Value};
 
 use crate::actions::Post;
@@ -307,6 +309,11 @@ impl Work<'_> {
         for (name, value) in self.runner().iter() {
             let name = format!("RUNNER_{}", name.to_ascii_uppercase());
             set(env, &name, &value.to_text());
+        }
+        // Tools that sign or that sign in elsewhere look for these.
+        if let Some(Identity::Given { url, token }) = &self.task.identity {
+            set(env, "ACTIONS_ID_TOKEN_REQUEST_URL", url);
+            set(env, "ACTIONS_ID_TOKEN_REQUEST_TOKEN", token.expose());
         }
     }
 

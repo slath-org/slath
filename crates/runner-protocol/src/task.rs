@@ -38,11 +38,25 @@ pub struct Task {
     /// For Git and the API, as far as the job's `permissions` go. It ends
     /// with the job.
     pub token: Secret,
+    /// Only if the workflow asks for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<Identity>,
     pub limits: Limits,
     /// Inputs that an action runs as a script, as action and input. The
     /// runner reads the files of actions by the same rules as the server
     /// reads workflows.
     pub script_inputs: Vec<(String, String)>,
+}
+
+/// Whether the job can prove to other services what it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Identity {
+    /// A `GET` request of this URL with the token as its credential returns
+    /// one. `&audience=` and a name can be added to the URL.
+    Given { url: String, token: Secret },
+    /// Why it can't, as a sentence for its log.
+    Refused { why: String },
 }
 
 /// What a job may use; more ends it or is cut off.

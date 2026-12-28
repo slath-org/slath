@@ -188,6 +188,7 @@ pub fn try_out(engine: &Engine, limits: &Limits, helper: &Path) -> Result<Durati
         contexts: BTreeMap::new(),
         secrets: BTreeMap::new(),
         token: Secret::new("there-is-none"),
+        identity: None,
         limits: slath_runner_protocol::Limits {
             seconds: 60,
             log_bytes: 1024 * 1024,

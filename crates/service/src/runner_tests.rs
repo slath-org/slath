@@ -137,6 +137,7 @@ impl Services {
             contexts: BTreeMap::new(),
             secrets: BTreeMap::new(),
             token: Secret::new(token.expose().as_str()),
+            identity: None,
             limits: Limits {
                 seconds: SECONDS,
                 log_bytes: LOG_BYTES,

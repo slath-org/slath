@@ -237,6 +237,7 @@ impl Services {
             contexts: contexts(job)?,
             secrets,
             token: Secret::new(token.expose().as_str()),
+            identity: None,
             limits,
             script_inputs: self.workflow_options().script_inputs,
         };

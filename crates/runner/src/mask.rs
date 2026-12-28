@@ -25,6 +25,7 @@ const HIDDEN: &str = "***";
 pub struct Masker {
     patterns: BTreeSet<String>,
     search: Option<AhoCorasick>,
+    hides_signed_tokens: bool,
 }
 
 impl fmt::Debug for Masker {
@@ -58,23 +59,35 @@ impl Masker {
         all
     }
 
+    /// From now on also hides everything that has the form of a signed
+    /// token, since the job can get some that nobody here has seen before.
+    pub fn hide_signed_tokens(&mut self) {
+        self.hides_signed_tokens = true;
+    }
+
     /// A line of the log without the secrets in it.
     #[must_use]
     pub fn mask(&self, line: &str) -> String {
-        let Some(search) = &self.search else {
-            // Better no log than one with secrets.
-            let hides = !self.patterns.is_empty();
-            return if hides { HIDDEN } else { line }.to_owned();
-        };
         // All matches count, also those that overlap, so that no end of a
         // secret is left over.
+        let mut found: Vec<(usize, usize)> = match &self.search {
+            Some(search) => {
+                let found = search.find_overlapping_iter(line);
+                found.map(|m| (m.start(), m.end())).collect()
+            }
+            None if self.patterns.is_empty() => Vec::new(),
+            // Better no log than one with secrets.
+            None => return HIDDEN.to_owned(),
+        };
+        if self.hides_signed_tokens {
+            found.extend(signed_tokens(line));
+        }
+        found.sort_unstable();
         let mut hidden: Vec<(usize, usize)> = Vec::new();
-        let mut found: Vec<_> = search.find_overlapping_iter(line).collect();
-        found.sort_unstable_by_key(|m| m.start());
-        for m in found {
+        for (start, end) in found {
             match hidden.last_mut() {
-                Some((_, end)) if m.start() <= *end => *end = m.end().max(*end),
-                _ => hidden.push((m.start(), m.end())),
+                Some((_, last)) if start <= *last => *last = end.max(*last),
+                _ => hidden.push((start, end)),
             }
         }
         let mut masked = String::with_capacity(line.len());
@@ -87,6 +100,24 @@ impl Masker {
         masked.push_str(&line[from..]);
         masked
     }
+}
+
+/// Where a line has JSON Web Tokens: a header and claims, both Base64 of
+/// JSON objects, and a signature.
+fn signed_tokens(line: &str) -> impl Iterator<Item = (usize, usize)> {
+    const OBJECT: &str = "eyJ";
+    let length = |text: &str| {
+        let is_part = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        text.bytes().take_while(|b| is_part(*b)).count()
+    };
+    line.match_indices(OBJECT).filter_map(move |(start, _)| {
+        let header = start + length(&line[start..]);
+        let claims = line[header..].strip_prefix('.')?;
+        let claims = claims.starts_with(OBJECT).then(|| length(claims))?;
+        let signature = line[header + 1 + claims..].strip_prefix('.')?;
+        let end = header + claims + 2 + length(signature);
+        Some((start, end))
+    })
 }
 
 /// How a line of a secret may appear: as it is, in a URL, in JSON, and in
@@ -187,6 +218,28 @@ mod tests {
                 let expected = format!("{}***{}", &encoded[..first], &encoded[last..]);
                 prop_assert_eq!(m.mask(&encoded), expected);
             }
+        }
+    }
+
+    #[test]
+    fn conf_ci_16_signed_tokens_are_hidden_if_the_job_can_get_some() {
+        let token = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJyZXBvIn0.c2ln-bmF0_dXJl";
+        let line = format!("curl -H 'x: {token}' ?t={token}&a=1");
+        let mut masker = Masker::default();
+        assert_eq!(masker.mask(&line), line);
+        masker.hide_signed_tokens();
+        assert_eq!(masker.mask(&line), "curl -H 'x: ***' ?t=***&a=1");
+        masker.add(["hunter22"]);
+        assert_eq!(masker.mask(&format!("hunter22 {token}")), "*** ***");
+        // Neither of these is one.
+        for line in [
+            "eyJhbGciOiJSUzI1NiJ9",
+            "eyJhbGciOiJSUzI1NiJ9.",
+            "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJyZXBvIn0",
+            "eyJhbGciOiJSUzI1NiJ9.c2ln.c2ln",
+            "x.y.z eyJ ä.eyJ",
+        ] {
+            assert_eq!(masker.mask(line), line);
         }
     }
 }

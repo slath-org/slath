@@ -168,6 +168,7 @@ fn task(id: String, started: Started, workflow: &Workflow, secrets: &Secrets) ->
         contexts: started.contexts,
         // There's no server that would take one.
         token: Secret::new(""),
+        identity: None,
         limits: Limits {
             seconds: u64::from(minutes) * 60,
             log_bytes: 64 * MIB,

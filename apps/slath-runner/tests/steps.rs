@@ -247,3 +247,22 @@ fn conf_ci_01_steps_and_jobs_have_a_time_limit() {
     assert_eq!(done.end.message.as_deref(), Some(late));
     assert_eq!(done.end.result, JobResult::Failure);
 }
+
+#[test]
+fn conf_ci_16_steps_can_ask_for_an_identity_and_the_log_hides_it() {
+    let ask = "echo $ACTIONS_ID_TOKEN_REQUEST_URL; echo $ACTIONS_ID_TOKEN_REQUEST_TOKEN";
+    let answer = "echo got eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJyZXBvIn0.c2lnbmF0dXJl";
+    let other = json!([{"name": "ACTIONS_ID_TOKEN_REQUEST_URL", "value": "https://evil.example"}]);
+    let steps = json!([run(ask), run(answer), with(ask, json!({"env": other}))]);
+    let url = "https://slath.example/api/runner/v1/identity?v=1";
+    let mut job = Job::new(&steps);
+    job.task["identity"] = json!({"given": {"url": url, "token": "slath_idt_x"}});
+    assert_eq!(printed(&job.run()), [url, "***", "got ***", url, "***"]);
+
+    // Without one, a job that wanted it says why.
+    let mut job = Job::new(&json!([run(ask), run(answer)]));
+    job.task["identity"] = json!({"refused": {"why": "No identity here."}});
+    let done = job.run();
+    let token = &answer["echo ".len()..];
+    assert_eq!(printed(&done), ["No identity here.", "", "", token]);
+}
