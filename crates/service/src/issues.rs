@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use slath_core::authz::{self, Action, Subject};
 use slath_core::ids::UserId;
 use slath_db::issues::{Comment, Issue};
+use slath_db::new_accounts::Made;
 use slath_markup::refs::{Ref, RefContext, Resolved};
 
 use crate::Services;
@@ -197,6 +198,8 @@ impl Services {
             Some(id) => Some(self.known_template(&a, id).await?),
             None => None,
         };
+        self.count_new_account(subject, Made::Item, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
@@ -428,6 +431,8 @@ impl Services {
         self.require_confirmed(subject).await?;
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
         self.check_comment(body)?;
+        self.count_new_account(subject, Made::Comment, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let id = slath_db::issues::insert_comment(
             &self.pool, a.repo.id, "issue", issue.id, author, body, origin,

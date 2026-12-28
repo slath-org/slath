@@ -14,6 +14,7 @@
 use slath_core::authz::{Action, Subject, UserKind};
 use slath_core::ids::{MergeRequestId, RepoId, UserId};
 use slath_db::merge_requests::{MergeRequest, NewMergeRequest, NewRevision, Revision};
+use slath_db::new_accounts::Made;
 use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::browse::LogEntry;
@@ -535,6 +536,8 @@ impl Services {
             ),
         };
         let delete_default = slath_db::repos::mr_settings(&self.pool, a.repo.id).await?.1;
+        self.count_new_account(subject, Made::Item, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
@@ -1118,6 +1121,8 @@ impl Services {
             ));
         }
         self.check_body("body", body)?;
+        self.count_new_account(subject, Made::Comment, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let id = slath_db::issues::insert_comment(
             &self.pool,

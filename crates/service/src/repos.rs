@@ -15,6 +15,7 @@ use slath_core::authz::{
 };
 use slath_core::ids::{RepoId, UserId};
 use slath_core::names::RepoName;
+use slath_db::new_accounts::Made;
 use slath_db::orgs::NamespaceKind;
 use slath_db::repos::Repo;
 use slath_git::args::RefName;
@@ -391,6 +392,8 @@ impl Services {
         if !errors.is_empty() {
             return Err(ServiceError::Invalid(errors));
         }
+        self.count_new_account(subject, Made::Repository, None)
+            .await?;
         let id = RepoId::new();
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         slath_db::repos::insert(

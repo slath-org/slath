@@ -15,6 +15,7 @@ use slath_core::Secret;
 use slath_core::authz::{Subject, UserState};
 use slath_core::config::Registration;
 use slath_core::ids::UserId;
+use slath_db::new_accounts::MadeBy;
 use time::OffsetDateTime;
 
 use crate::Services;
@@ -137,7 +138,11 @@ impl Services {
             Err(e) => return Err(e),
         };
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let id = insert_account(&mut tx, &checked).await?;
+        let made_by = match &gate {
+            Gate::Open => MadeBy::Open,
+            Gate::Invited(_) => MadeBy::Invite,
+        };
+        let id = insert_account(&mut tx, &checked, made_by).await?;
         let mut confirmed = false;
         if let Gate::Invited(_) = &gate {
             let t = r.invite.as_deref().unwrap_or_default();

@@ -689,6 +689,11 @@ A `403` with the code `blocked` means that the owner of the repository has
 Nothing you change in the request helps: stop, and tell the person you work
 for.
 
+A `429` with the code `new_account` means that the account, or the person
+whose bot you are, was made lately, and has opened or written as much in a day
+as such an account may in projects of others. `Retry-After` says when there's
+room again.
+
 ## Briefs: what a change is for
 
 A brief says what one version of a change is for, what it changes, how it

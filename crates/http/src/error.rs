@@ -269,6 +269,12 @@ impl From<slath_service::ServiceError> for AppError {
                     .collect(),
             ),
             S::RateLimited { retry_after } => Self::rate_limited(retry_after),
+            S::NewAccount(limit) => {
+                let status = StatusCode::TOO_MANY_REQUESTS;
+                let mut e = Self::with_code(status, "new_account", "New account");
+                e.0.retry_after = Some(limit.retry_after);
+                e.detail(limit.to_string())
+            }
             S::Unavailable => Self::unavailable(),
             S::Computing(_) => {
                 let mut e = Self::with_code(

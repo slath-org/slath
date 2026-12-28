@@ -11,6 +11,7 @@ use slath_core::authz::{Action, Subject};
 use slath_core::ids::UserId;
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_threads::{self as db, Anchor, Thread, ThreadComment};
+use slath_db::new_accounts::Made;
 use slath_git::ObjectId;
 
 use crate::Services;
@@ -258,6 +259,8 @@ impl Services {
             (Some(path), None) => self.anchor(&m, seq, t, path).await?,
             (None, Some((id, item))) => self.brief_anchor(&m, *id, *item).await?,
         };
+        self.count_new_account(subject, Made::Comment, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let id = db::insert_thread(&mut *tx, m.id, seq, &anchor, author).await?;
@@ -555,6 +558,8 @@ impl Services {
         if resolve {
             Self::may_resolve(subject, &a, &m, &t)?;
         }
+        self.count_new_account(subject, Made::Comment, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         let id = db::insert_comment(

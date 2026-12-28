@@ -142,6 +142,21 @@ provider has both `allow_registration` and `open_to_anyone`. On such a server:
   default). A resolved report is deleted after `limits.content_report_days`
   (90 by default), with its copy.
 
+An account that a stranger has made counts as new for `limits.new_account_days`
+(3 by default; 0 turns this off). Meanwhile, it can make within a day:
+
+| Setting | Default | What |
+|---|---|---|
+| `limits.new_account_items_per_day` | 10 | issues and merge requests together |
+| `limits.new_account_comments_per_day` | 50 | comments and reviews |
+| `limits.new_account_repositories_per_day` | 10 | repositories, with forks and imports |
+
+What its bots make counts, too. Issues, merge requests, and comments don't
+count in repositories where the account has a role, such as its own. The limits
+never hold for accounts that you have made, that an invitation has brought, or
+that came through a provider without `open_to_anyone`, and not for accounts
+that existed before Slath 0.5.
+
 Everybody can also [block accounts](../user/settings.md#blocking-somebody) for
 their own repositories, and organizations for theirs.
 

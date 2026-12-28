@@ -55,6 +55,9 @@ pub enum ServiceError {
     Invalid(Vec<FieldError>),
     #[error("rate limited")]
     RateLimited { retry_after: u64 },
+    /// The account is new, and has made as many of something as it may.
+    #[error("{0}")]
+    NewAccount(crate::new_accounts::NewAccountLimit),
     #[error("unavailable")]
     Unavailable,
     /// The feature depends on a background migration that hasn't finished.

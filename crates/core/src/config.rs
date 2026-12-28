@@ -571,6 +571,15 @@ pub struct Limits {
     /// Days after which a report to the administrators that they have
     /// resolved is deleted, with its copy of what was reported.
     pub content_report_days: u32,
+    /// Days for which an account that a stranger has made counts as new, and
+    /// can make only the following within a day; 0 turns this off. Issues,
+    /// merge requests, and comments count where the account has no role.
+    pub new_account_days: u32,
+    /// Issues and merge requests together.
+    pub new_account_items_per_day: u32,
+    pub new_account_comments_per_day: u32,
+    /// Forks and imports, too.
+    pub new_account_repositories_per_day: u32,
     /// Owner files (`OWNERS.toml`) read from a default branch; past it, the
     /// owners requirement fails closed.
     pub owner_files_max: usize,
@@ -705,6 +714,10 @@ impl Default for Limits {
             reports_per_day: 10,
             content_reports_per_day: 20,
             content_report_days: 90,
+            new_account_days: 3,
+            new_account_items_per_day: 10,
+            new_account_comments_per_day: 50,
+            new_account_repositories_per_day: 10,
             owner_files_max: 10_000,
             owner_requests_per_revision: 20,
             instructions_max_bytes: Bytes(256 * 1024),

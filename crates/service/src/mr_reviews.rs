@@ -12,6 +12,7 @@ use slath_core::authz::{Action, Subject, UserKind};
 use slath_core::ids::{MergeRequestId, UserId};
 use slath_db::merge_requests::MergeRequest;
 use slath_db::mr_reviews::{self as db, Review};
+use slath_db::new_accounts::Made;
 use slath_git::ObjectId;
 
 use crate::Services;
@@ -663,6 +664,8 @@ impl Services {
         } else {
             None
         };
+        self.count_new_account(subject, Made::Comment, Some(&a))
+            .await?;
         let origin = self.origin_of(subject, &a.repo).await?;
         // Pending replies may resolve their threads: those the reviewer
         // may still resolve now, and that are still open.

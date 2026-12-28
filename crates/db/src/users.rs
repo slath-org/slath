@@ -19,6 +19,7 @@ pub struct NewUser<'a> {
     /// PHC string; `None` for accounts that can't sign in with a password.
     pub password_hash: Option<&'a str>,
     pub is_admin: bool,
+    pub made_by: crate::new_accounts::MadeBy,
 }
 
 /// A user as most of the application sees it.
@@ -83,8 +84,9 @@ pub async fn create(tx: &mut sqlx::PgConnection, u: &NewUser<'_>) -> Result<User
     .await
     .map_err(|e| DbError::from_unique(e, "name"))?;
     sqlx::query!(
-        "INSERT INTO users (id, namespace_id, display_name, email, email_verified, password_hash, is_admin)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO users (id, namespace_id, display_name, email, email_verified, password_hash,
+                            is_admin, made_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         id.as_uuid(),
         ns.as_uuid(),
         u.display_name,
@@ -92,6 +94,7 @@ pub async fn create(tx: &mut sqlx::PgConnection, u: &NewUser<'_>) -> Result<User
         u.email_verified,
         u.password_hash,
         u.is_admin,
+        u.made_by.as_str(),
     )
     .execute(&mut *tx)
     .await

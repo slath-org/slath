@@ -7,6 +7,7 @@ use slath_core::Secret;
 use slath_core::authz::{Subject, UserKind, UserState};
 use slath_core::ids::UserId;
 use slath_core::names::{NameError, NamespaceName};
+use slath_db::new_accounts::MadeBy;
 
 use crate::Services;
 use crate::error::{FieldError, Result, ServiceError};
@@ -126,6 +127,7 @@ pub(crate) async fn check_account(a: NewAccount) -> Result<CheckedAccount> {
 pub(crate) async fn insert_account(
     tx: &mut sqlx::PgConnection,
     a: &CheckedAccount,
+    made_by: MadeBy,
 ) -> Result<UserId> {
     slath_db::users::create(
         tx,
@@ -136,6 +138,7 @@ pub(crate) async fn insert_account(
             display_name: a.display_name.as_deref(),
             password_hash: a.password_hash.as_deref(),
             is_admin: a.is_admin,
+            made_by,
         },
     )
     .await
@@ -165,7 +168,7 @@ impl Services {
         }
         let checked = check_account(a).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let id = insert_account(&mut tx, &checked).await?;
+        let id = insert_account(&mut tx, &checked, MadeBy::Admin).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
         self.after_account_created(subject, id, &checked).await;
         Ok(id)

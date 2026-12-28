@@ -167,13 +167,15 @@ impl Services {
     }
 
     /// Deletes the reports that were resolved long ago, and tells the
-    /// administrators of those that came in while no email was due. Run
+    /// administrators of those that came in while no email was due. Forgets
+    /// what new accounts have made, once it no longer counts. Run
     /// periodically.
     pub async fn sweep_content_reports(&self) -> Result<u64> {
         let days = i64::from(self.config.limits.content_report_days);
         let before = OffsetDateTime::now_utc() - Duration::days(days);
         let forgotten = db::forget_resolved(&self.pool, before).await?;
         self.mail_about_content_reports().await?;
+        slath_db::new_accounts::forget(&self.pool).await?;
         Ok(forgotten)
     }
 }

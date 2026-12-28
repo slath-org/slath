@@ -175,6 +175,7 @@ async fn name_lookups_are_case_insensitive(pool: PgPool) {
             display_name: None,
             password_hash: None,
             is_admin: false,
+            made_by: slath_db::new_accounts::MadeBy::Admin,
         },
     )
     .await
@@ -207,6 +208,7 @@ async fn name_lookups_are_case_insensitive(pool: PgPool) {
             display_name: None,
             password_hash: None,
             is_admin: false,
+            made_by: slath_db::new_accounts::MadeBy::Admin,
         },
     )
     .await;

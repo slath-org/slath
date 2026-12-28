@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM new_account_use WHERE at < now() - interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "34a187518866d462c69739fe6c76ac31e3392b87048b4b532cd1fe0cbe45133d"
+}

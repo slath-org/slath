@@ -97,6 +97,7 @@ pub mod mr_groups;
 pub mod mr_reviews;
 pub mod mr_threads;
 pub mod net;
+pub mod new_accounts;
 pub mod notifications;
 pub mod oidc;
 pub mod one_maintainer;

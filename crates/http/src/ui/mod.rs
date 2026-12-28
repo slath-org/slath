@@ -837,7 +837,7 @@ fn error_words(info: &ErrorInfo) -> (&str, Option<&str>) {
             Some("This page is for signed-in accounts."),
         ),
         StatusCode::FORBIDDEN => ("Not allowed", info.detail.as_deref()),
-        StatusCode::TOO_MANY_REQUESTS => {
+        StatusCode::TOO_MANY_REQUESTS if info.detail.is_none() => {
             ("Too many requests", Some("Wait a moment, then try again."))
         }
         StatusCode::INTERNAL_SERVER_ERROR => (

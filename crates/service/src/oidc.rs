@@ -26,6 +26,7 @@ use slath_core::Secret;
 use slath_core::authz::{Credential, Subject, UserKind, UserState};
 use slath_core::config::OidcProvider;
 use slath_core::ids::UserId;
+use slath_db::new_accounts::MadeBy;
 use slath_db::sessions::AuthLevel;
 use time::OffsetDateTime;
 
@@ -590,7 +591,12 @@ impl Services {
         })
         .await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let id = crate::accounts::insert_account(&mut tx, &checked).await?;
+        let made_by = if p.open_to_anyone {
+            MadeBy::Open
+        } else {
+            MadeBy::Provider
+        };
+        let id = crate::accounts::insert_account(&mut tx, &checked, made_by).await?;
         slath_db::oidc::link(
             &mut *tx,
             &pending.issuer,

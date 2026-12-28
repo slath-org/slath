@@ -30,6 +30,7 @@ mod m2_surfaces;
 mod m3_surfaces;
 mod mcp;
 mod mfa;
+mod new_accounts;
 mod notifications;
 mod oidc;
 mod orgs;
