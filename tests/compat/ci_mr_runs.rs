@@ -232,10 +232,10 @@ fn conf_ci_08_a_click_does_not_vouch_for_code() {
     assert_eq!(new(), ["Both push trusted"]);
 }
 
-/// Dave, who may only read alice/demo, opens a merge request that adds a
-/// workflow, from the branch `topic` of a fork. `dir` has it checked out.
-/// Returns Dave's token and the address of the fork.
-pub(crate) fn open_from_fork(
+/// Dave, who may only read alice/demo, pushes a workflow to the branch
+/// `topic` of a fork. `dir` has it checked out. Returns Dave's token and the
+/// address of the fork.
+pub(crate) fn push_to_fork(
     w: &World,
     git: &GitClient,
     dir: &Path,
@@ -252,6 +252,17 @@ pub(crate) fn open_from_fork(
     commit(git, dir, &[(".slath/workflows/check.yml", workflow)]);
     let of_dave = http_url(&w.s, &dave, "dave/demo");
     git.ok(dir, &["push", "-q", &of_dave, "topic"]);
+    (dave, of_dave)
+}
+
+/// [`push_to_fork`], and Dave opens a merge request from it.
+pub(crate) fn open_from_fork(
+    w: &World,
+    git: &GitClient,
+    dir: &Path,
+    workflow: &str,
+) -> (String, String) {
+    let (dave, of_dave) = push_to_fork(w, git, dir, workflow);
     let body = json!({"title": "Add x", "source_repo": "dave/demo", "source_branch": "topic"});
     open(w, &dave, body);
     settled(&w.s);

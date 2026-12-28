@@ -907,6 +907,63 @@ fn seed_outside_contribution(server: &TestServer, git: &GitClient) {
     assert_eq!(r.status, 201, "{}", r.body);
 }
 
+/// alice/open-door (public), where a member looks at merge requests from
+/// outside first, and `e2e-passerby`'s fork of it with a branch for each
+/// project of the browser tests, `for-<project>`.
+fn seed_triage(server: &TestServer, git: &GitClient) {
+    server.create_user("e2e-passerby", PASSWORD, false);
+    let mut api = server.client();
+    let token_of = |user: &str| {
+        let mut c = server.login(user, PASSWORD);
+        slath_tests::http::create_token(&mut c, "triage", &["repo:write", "mrs:write"])
+    };
+    let (alice, passerby) = (token_of("alice"), token_of("e2e-passerby"));
+    let mut call = |method: &str, path: &str, token: &str, body: Option<serde_json::Value>| {
+        let r = api.api(method, path, Some(token), body.as_ref());
+        assert!(r.status < 300, "{path}: {}", r.body);
+        r
+    };
+    let new =
+        serde_json::json!({"namespace": "alice", "name": "open-door", "visibility": "public"});
+    call("POST", "/api/v1/repos", &alice, Some(new));
+    let work = tempfile::tempdir().unwrap();
+    let w = work.path();
+    let url = |token: &str, repo: &str| format!("http://git:{token}@{}/{repo}.git", server.addr);
+    git.ok(w, &["init", "-q", "-b", "main"]);
+    std::fs::write(w.join("README.md"), "# Open door\n").unwrap();
+    git.ok(w, &["add", "-A"]);
+    git.ok(w, &["commit", "-q", "-m", "Initial commit"]);
+    git.ok(w, &["push", "-q", &url(&alice, "alice/open-door"), "main"]);
+    let settings = serde_json::json!({"outside_merge_requests": "triage"});
+    let repo = "/api/v1/repos/alice/open-door";
+    call("PATCH", repo, &alice, Some(settings));
+    let fork = serde_json::json!({"namespace": "e2e-passerby"});
+    call("POST", &format!("{repo}/forks"), &passerby, Some(fork));
+    let start = std::time::Instant::now();
+    let state = "/api/v1/repos/e2e-passerby/open-door/fork";
+    while call("GET", state, &passerby, None).json()["state"] != "done" {
+        assert!(start.elapsed().as_secs() < 60, "no fork\n{}", server.log());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let mut branches = Vec::new();
+    for engine in ["chromium", "firefox", "webkit"] {
+        for scheme in ["light", "dark"] {
+            for device in ["desktop", "touch"] {
+                let branch = format!("for-{engine}-{scheme}-{device}");
+                git.ok(w, &["switch", "-q", "-c", &branch, "main"]);
+                std::fs::write(w.join("idea.md"), format!("An idea for {branch}.\n")).unwrap();
+                git.ok(w, &["add", "-A"]);
+                git.ok(w, &["commit", "-q", "-m", "Add an idea"]);
+                branches.push(branch);
+            }
+        }
+    }
+    let to = url(&passerby, "e2e-passerby/open-door");
+    let mut push = vec!["push", "-q", to.as_str()];
+    push.extend(branches.iter().map(String::as_str));
+    git.ok(w, &push);
+}
+
 /// "Consent fixture": a merge request to alice/contrib from the private
 /// e2e-org/contrib that `e2e-outsider` opened and agreed to publish. They
 /// lost access since, so what alice pushed there isn't taken over.
@@ -2380,6 +2437,7 @@ fn main() {
         seed_outside_contribution(&server, &git)
     });
     timed("ended consent", || seed_ended_consent(&server, &git));
+    timed("triage", || seed_triage(&server, &git));
     timed("facts", || seed_facts(&server, &git, w, &url));
     timed("projects", || seed_projects(&server, &git));
     timed("org bot fixture", || {
