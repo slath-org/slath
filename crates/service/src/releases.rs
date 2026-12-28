@@ -16,13 +16,15 @@ use std::collections::BTreeSet;
 use slath_core::authz::{Action, Subject};
 use slath_core::hidden_chars;
 use slath_core::ids::{ReleaseId, UserId};
-use slath_db::releases::{self as db, Asset, NewRelease, Release, Texts};
+use slath_db::releases::{self as db, Asset, Entry, NewRelease, Release, Texts};
+use slath_db::repos::Repo;
 use slath_git::ObjectId;
 use slath_git::args::RefName;
 use slath_git::browse::{TagTarget, find_tag};
 use slath_git::refs::{RefUpdateError, release_pin, update_cas};
 
 use crate::accountable::person;
+use crate::attachments::percent_encode;
 use crate::audit::Target;
 use crate::blobs::{BlobStore, BlobWriter, Staged, valid_sha256};
 use crate::error::{Result, ServiceError};
@@ -32,6 +34,8 @@ use crate::{ConflictCode, Services};
 
 /// Characters in the name of a file.
 const MAX_NAME: usize = 200;
+/// The newest releases that are in a feed.
+const FEED: i64 = 100;
 /// Characters in the reason for withdrawing a release.
 const MAX_REASON: usize = 1000;
 
@@ -58,6 +62,8 @@ pub struct ReleaseChange {
 pub enum Which<'a> {
     Id(ReleaseId),
     Tag(&'a str),
+    /// The one of a tag, unless it's a draft.
+    Published(&'a str),
     /// The newest one that isn't a prerelease.
     Latest,
 }
@@ -84,6 +90,38 @@ pub struct AssetInput {
     pub name: String,
     /// What it has to be, if the caller knows.
     pub sha256: Option<String>,
+}
+
+/// The content of a file.
+#[derive(Debug)]
+pub enum AssetContent {
+    There { file: tokio::fs::File, asset: Asset },
+    Withdrawn,
+}
+
+/// The address of a release's page.
+#[must_use]
+pub fn release_path(repo: &Repo, tag: &str) -> String {
+    let tag: Vec<String> = tag.split('/').map(percent_encode).collect();
+    format!(
+        "/{}/{}/releases/tag/{}",
+        repo.namespace,
+        repo.name,
+        tag.join("/")
+    )
+}
+
+/// The address of a file, which never gives another one.
+#[must_use]
+pub fn asset_path(repo: &Repo, tag: &str, name: &str) -> String {
+    let tag: Vec<String> = tag.split('/').map(percent_encode).collect();
+    format!(
+        "/{}/{}/releases/download/{}/{}",
+        repo.namespace,
+        repo.name,
+        tag.join("/"),
+        percent_encode(name)
+    )
 }
 
 /// Who does something with a release: a person or bot, or the job of a run
@@ -192,6 +230,10 @@ impl Services {
         let release = match which {
             Which::Id(id) => db::get(&self.pool, a.repo.id, id).await?,
             Which::Tag(tag) => db::of_tag(&self.pool, a.repo.id, tag).await?,
+            Which::Published(tag) => {
+                let found = db::of_tag(&self.pool, a.repo.id, tag).await?;
+                found.filter(|release| release.state != "draft")
+            }
             Which::Latest => db::latest(&self.pool, a.repo.id).await?,
         };
         let release = release.ok_or(ServiceError::NotFound)?;
@@ -438,6 +480,50 @@ impl Services {
             return Err(ServiceError::NotFound);
         }
         tx.commit().await.map_err(ServiceError::internal)
+    }
+
+    /// The content of a file.
+    pub async fn asset_content(
+        &self,
+        subject: &Subject,
+        of: (&str, &str),
+        which: Which<'_>,
+        name: &str,
+    ) -> Result<(RepoAccess, AssetContent)> {
+        let (a, found) = self.release(subject, of, which).await?;
+        let mut assets = found.assets.into_iter();
+        let asset = assets.find(|asset| asset.name == name);
+        let asset = asset.ok_or(ServiceError::NotFound)?;
+        if !asset.is_kept {
+            return Ok((a, AssetContent::Withdrawn));
+        }
+        let file = self.blobs.open(&asset.sha256).await;
+        let file = file.map_err(ServiceError::internal)?;
+        let file = file.ok_or_else(|| ServiceError::internal("the file of a release is gone"))?;
+        Ok((a, AssetContent::There { file, asset }))
+    }
+
+    /// The newest published releases and their files, for programs that look
+    /// for updates.
+    pub async fn release_feed(
+        &self,
+        subject: &Subject,
+        (ns, repo): (&str, &str),
+        prereleases: bool,
+    ) -> Result<(RepoAccess, Vec<(Entry, Vec<Asset>)>)> {
+        let a = self
+            .repo_access(subject, ns, repo, Action::RepoRead)
+            .await?;
+        let entries = db::feed(&self.pool, a.repo.id, prereleases, FEED).await?;
+        let ids: Vec<ReleaseId> = entries.iter().map(|entry| entry.id).collect();
+        let mut assets = db::assets(&self.pool, &ids).await?;
+        let with = entries.into_iter().map(|entry| {
+            let its = assets.extract_if(.., |asset| asset.release == entry.id);
+            let its = its.collect();
+            (entry, its)
+        });
+        let with = with.collect();
+        Ok((a, with))
     }
 
     /// Publishes a draft, if it's what the caller has seen.

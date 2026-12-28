@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Files that are read in parts: what a CI job has printed or kept.
+//! Files that are read in parts: what a CI job has printed or kept, and what
+//! belongs to a release.
 
 use std::io::SeekFrom;
 use std::ops::Range;
@@ -29,13 +30,29 @@ pub struct Served {
     pub download: Option<String>,
     /// Of the repository.
     pub visibility: Visibility,
+    /// The SHA-256 of the file, if it's known and all of it is served.
+    pub digest: Option<String>,
 }
 
 impl Served {
     pub async fn respond(self, headers: &HeaderMap) -> Result<Response, AppError> {
-        let range = headers
-            .get(header::RANGE)
-            .and_then(|range| range.to_str().ok());
+        let value = |name| headers.get(name).and_then(|value| value.to_str().ok());
+        let tag = self.digest.map(|digest| format!("\"{digest}\""));
+        let cache = match self.visibility {
+            Visibility::Public => "no-cache",
+            _ => "private, no-store",
+        };
+        if let (Some(tag), Some(known)) = (&tag, value(header::IF_NONE_MATCH))
+            && has_tag(known, tag)
+        {
+            let mut res = StatusCode::NOT_MODIFIED.into_response();
+            set(&mut res, header::ETAG, tag)?;
+            set(&mut res, header::CACHE_CONTROL, cache)?;
+            return Ok(res);
+        }
+        // Whoever has the first part of another file starts again.
+        let is_same = value(header::IF_RANGE).is_none_or(|of| Some(of) == tag.as_deref());
+        let range = value(header::RANGE).filter(|_| is_same);
         let size = self.bytes.end - self.bytes.start;
         let (status, part) = match range.map_or(Wanted::All, |range| wanted(range, size)) {
             Wanted::All => (StatusCode::OK, 0..size),
@@ -67,10 +84,9 @@ impl Served {
             set(&mut res, header::CONTENT_RANGE, &place)?;
         }
         set(&mut res, header::CONTENT_LENGTH, &count.to_string())?;
-        let cache = match self.visibility {
-            Visibility::Public => "no-cache",
-            _ => "private, no-store",
-        };
+        if let Some(tag) = &tag {
+            set(&mut res, header::ETAG, tag)?;
+        }
         for (name, value) in [
             (header::CONTENT_TYPE, self.content_type),
             (header::ACCEPT_RANGES, "bytes"),
@@ -91,6 +107,12 @@ impl Served {
         }
         Ok(res)
     }
+}
+
+/// Whether an `If-None-Match` header names this tag.
+fn has_tag(known: &str, tag: &str) -> bool {
+    let mut known = known.split(',').map(str::trim);
+    known.any(|known| known == "*" || known.strip_prefix("W/").unwrap_or(known) == tag)
 }
 
 fn set(res: &mut Response, name: header::HeaderName, value: &str) -> Result<(), AppError> {

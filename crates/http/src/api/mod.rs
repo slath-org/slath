@@ -256,7 +256,7 @@ impl utoipa::Modify for SecurityAddon {
         repos::list_protections, repos::post_protection, repos::delete_protection, tag_rules::list_tag_rules, tag_rules::post_tag_rule, tag_rules::delete_tag_rule, repos::get_sensitive_paths, repos::put_sensitive_paths, repos::get_path_classes, projects::list_projects, projects::get_project, projects::watch_project, projects::unwatch_project, repos::get_owners, repos::propose_owners,
         repos::list_deploy_keys, repos::add_deploy_key, repos::remove_deploy_key,
         releases::list_releases, releases::create_release, releases::get_release, releases::latest_release, releases::release_of_tag,
-        releases::update_release, releases::delete_release, releases::put_asset, releases::delete_asset,
+        releases::update_release, releases::delete_release, releases::put_asset, releases::get_asset, releases::delete_asset,
         releases::publish_release, releases::withdraw_release,
         issues::list_issues, issues::create_issue, issues::get_issue, issues::update_issue,
         issues::list_comments, issues::create_comment, issues::update_comment, issues::delete_comment,

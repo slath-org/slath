@@ -6,7 +6,7 @@
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::{StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,7 @@ use crate::error::AppError;
 use crate::routes::{Access, RouteExt};
 use crate::runner_api::{announced, receive};
 use crate::ui::Time;
+use crate::ui::releases::send;
 
 /// A tag with notes and files.
 #[derive(Serialize, ToSchema)]
@@ -62,6 +63,7 @@ pub struct ReleaseJson {
 /// A file of a release.
 #[derive(Serialize, ToSchema)]
 pub struct ReleaseAsset {
+    /// Its content is at `…/releases/{id}/assets/{name}`.
     pub name: String,
     pub size: i64,
     pub sha256: String,
@@ -341,6 +343,22 @@ pub async fn put_asset(
     Ok((StatusCode::CREATED, Json(asset.into())))
 }
 
+/// The content of a file. `Range` gets a part of it, and its SHA-256 is its
+/// `ETag`. Once the release is withdrawn, it's `410`.
+#[utoipa::path(get, path = "/api/v1/repos/{ns}/{repo}/releases/{id}/assets/{name}", tag = "releases", security((), ("token" = ["repo:read"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path), ("name" = String, Path)),
+    responses((status = 200, content_type = "application/octet-stream"), (status = 206, content_type = "application/octet-stream"), (status = 304), (status = 404, body = super::Problem), (status = 410, body = super::Problem), (status = 416, body = super::Problem)))]
+pub async fn get_asset(
+    State(state): State<AppState>,
+    ApiSubject(s): ApiSubject,
+    Path((ns, repo, id, name)): Path<(String, String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let which = Which::Id(parsed(&id)?);
+    let services = &state.services;
+    let found = services.asset_content(&s, (&ns, &repo), which, &name);
+    send(found.await?, &headers).await
+}
+
 /// Removes a file from a draft.
 #[utoipa::path(delete, path = "/api/v1/repos/{ns}/{repo}/releases/{id}/assets/{name}", tag = "releases", security(("token" = ["repo:write"])), params(("ns" = String, Path), ("repo" = String, Path), ("id" = String, Path), ("name" = String, Path)),
     responses((status = 204), (status = 403, body = super::Problem), (status = 404, body = super::Problem), (status = 409, body = super::Problem)))]
@@ -453,6 +471,7 @@ pub fn router() -> Router<AppState> {
             Access::Resource,
             put(put_asset)
                 .layer(DefaultBodyLimit::disable())
+                .get(get_asset)
                 .delete(delete_asset),
         )
         .route_as(

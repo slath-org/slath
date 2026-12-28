@@ -65,6 +65,7 @@ pub async fn download(content: Content, headers: &HeaderMap) -> Result<Response,
         download: Some(saved_as(&content.artifact)),
         file: Some(content.file),
         visibility: content.visibility,
+        digest: None,
     };
     served.respond(headers).await
 }

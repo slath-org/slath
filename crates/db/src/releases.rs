@@ -117,6 +117,44 @@ pub async fn latest(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<Option<Re
     Ok(row.fetch_optional(exec).await?.map(|r| release!(r)))
 }
 
+/// What a feed says of a published release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub id: ReleaseId,
+    pub tag: String,
+    pub title: String,
+    pub is_prerelease: bool,
+    pub published_at: OffsetDateTime,
+}
+
+/// The published releases, the newest first.
+pub async fn feed(
+    exec: impl PgExecutor<'_>,
+    repo: RepoId,
+    prereleases: bool,
+    limit: i64,
+) -> Result<Vec<Entry>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT id, tag, title, is_prerelease, published_at AS "published_at!"
+           FROM releases
+           WHERE repo_id = $1 AND (state = 'draft') = false AND state = 'published'
+             AND ($2 OR NOT is_prerelease)
+           ORDER BY coalesce(published_at, created_at) DESC, id DESC LIMIT $3"#,
+        repo.as_uuid(),
+        prereleases,
+        limit
+    );
+    let rows = rows.fetch_all(exec).await?.into_iter();
+    let entry = rows.map(|row| Entry {
+        id: ReleaseId::from_uuid(row.id),
+        tag: row.tag,
+        title: row.title,
+        is_prerelease: row.is_prerelease,
+        published_at: row.published_at,
+    });
+    Ok(entry.collect())
+}
+
 /// Drafts, or all others, the newest first.
 pub async fn page(
     exec: impl PgExecutor<'_>,

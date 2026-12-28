@@ -70,6 +70,7 @@ pub async fn get_job_log(
         content_type: "text/plain; charset=utf-8",
         download: None,
         visibility: log.visibility,
+        digest: None,
     };
     log.respond(&headers).await
 }

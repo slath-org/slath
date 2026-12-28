@@ -35,6 +35,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - An agent can run as a CI job and claim its bot's work orders without a stored token: add the workflow on the bot's page.
 - A CI job of an outside contribution that needs a trusted machine says so, and after a review you can run it as trusted: "Run trusted" on its page.
 - Releases through the API: prepare a tag's notes and files as a draft, then publish them for good. Bots and CI jobs can prepare one, too.
+- Files of releases have addresses that never lead to another file. `releases/feed.json` lists the releases for programs that look for updates.
 
 ### Changed
 

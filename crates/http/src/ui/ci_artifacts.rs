@@ -143,6 +143,7 @@ async fn preview(
         file: Some(found.file),
         download: None,
         visibility: found.visibility,
+        digest: None,
     };
     served.respond(&headers).await
 }

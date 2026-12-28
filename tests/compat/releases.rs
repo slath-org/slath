@@ -7,11 +7,12 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use slath_tests::http::Resp;
-use slath_tests::server::{DEMO, GitClient};
+use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::ci_artifacts::hash;
 use crate::ci_runs::{clone, commit, settled};
 use crate::ci_tasks::{next, register};
+use crate::fork_merge_requests::eventually;
 use crate::work_orders::{World, url_with};
 
 pub(crate) const CONFIG: &str = "[ci]\nenabled = true\n\
@@ -403,4 +404,147 @@ fn conf_release_01_jobs_release_only_the_code_of_people() {
     let test = job("test");
     assert_eq!(r.create(&test, &json!({"tag": "v2"})).status, 403);
     assert_eq!(r.status(&test, "/releases/latest"), 200);
+}
+
+#[test]
+fn conf_release_01_an_address_never_gives_another_file() {
+    let r = Releases::start();
+    let (alice, bob) = (&r.w.alice, &r.w.bob);
+    let head = r.git.ok(&r.dir, &["rev-parse", "HEAD"]);
+    let url = url_with(&r.w, alice);
+    let to = format!("{}:refs/tags/tool/v1", head.trim());
+    r.git.ok(&r.dir, &["push", "-q", &url, &to]);
+    let draft = r.draft(bob, "tool/v1");
+    assert_eq!(r.add(bob, &draft, "a%20tool.tar", "a tool").status, 201);
+    let page = "/alice/demo/releases/download/tool/v1/a%20tool.tar";
+    let (mut web, mut carol) = (r.w.s.client(), r.w.s.login("carol", PASSWORD));
+    let api = format!("/api/v1/repos/alice/demo{draft}/assets/a%20tool.tar");
+    let of = |who: &str| r.w.s.client().api("GET", &api, Some(who), None);
+
+    // Only those who prepare it get the file of a draft, from the API.
+    let mut bobs = r.w.s.login("bob", PASSWORD);
+    assert_eq!((bobs.get(page).status, of(bob).status), (404, 200));
+    assert_eq!((carol.get(page).status, of(&r.w.carol).status), (404, 404));
+    let files = [("a tool.tar", "a tool")];
+    assert_eq!(r.publish(bob, &draft, &files).status, 200);
+
+    // Its visibility is that of the repository.
+    assert_eq!(web.get(page).status, 404);
+    let got = carol.get(page);
+    assert_eq!((got.status, got.body.as_str()), (200, "a tool"));
+    assert_eq!(got.header("cache-control"), Some("private, no-store"));
+    let body = Some(json!({"visibility": "public"}));
+    assert_eq!(r.w.api(alice, "PATCH", "", body).status, 200);
+    let got = web.get(page);
+    assert_eq!((got.status, got.body.as_str()), (200, "a tool"));
+    let tag = format!("\"{}\"", sha256("a tool"));
+    for (name, value) in [
+        ("content-type", "application/octet-stream"),
+        ("x-content-type-options", "nosniff"),
+        ("etag", &tag),
+        (
+            "content-disposition",
+            "attachment; filename=\"a tool.tar\"; filename*=UTF-8''a%20tool.tar",
+        ),
+    ] {
+        assert_eq!(got.header(name), Some(value), "{name}");
+    }
+
+    // A download goes on where it stopped, if it's still the same file.
+    let mut part = |headers: &[(&str, &str)]| {
+        let got = web.get_with(page, headers);
+        (got.status, got.body)
+    };
+    let rest = ("range", "bytes=2-");
+    assert_eq!(part(&[rest]), (206, "tool".to_owned()));
+    assert_eq!(part(&[rest, ("if-range", &tag)]), (206, "tool".to_owned()));
+    assert_eq!(
+        part(&[rest, ("if-range", "\"0\"")]),
+        (200, "a tool".to_owned())
+    );
+    assert_eq!(part(&[("if-none-match", &tag)]), (304, String::new()));
+
+    // The address stays when the repository gets another name.
+    let body = Some(json!({"name": "renamed"}));
+    let moved = r.w.api(alice, "PATCH", "", body);
+    assert_eq!(moved.status, 200, "{}", moved.body);
+    let got = web.get(page);
+    let to = page.replace("demo", "renamed");
+    assert_eq!(
+        (got.status, got.header("location")),
+        (301, Some(to.as_str()))
+    );
+    assert_eq!(web.get(&to).body, "a tool");
+    let withdraw = format!("/api/v1/repos/alice/renamed{draft}/withdraw");
+    let body = json!({"reason": "Wrong"});
+    let was = web.api("POST", &withdraw, Some(alice), Some(&body));
+    assert_eq!(was.status, 200, "{}", was.body);
+    assert_eq!(web.get(&to).status, 410);
+}
+
+/// Another server that asks this one for updates finds the newest release.
+#[test]
+fn conf_release_01_the_feed_tells_about_updates() {
+    let r = Releases::start();
+    let (alice, bob) = (&r.w.alice, &r.w.bob);
+    let url = url_with(&r.w, alice);
+    for tag in ["v99.0.0", "v99.1.0", "v99.2.0", "v99.3.0", "v99.4.0-rc.1"] {
+        r.git.ok(
+            &r.dir,
+            &["push", "-q", &url, &format!("HEAD:refs/tags/{tag}")],
+        );
+    }
+    let publish = |tag: &str, prerelease: bool| {
+        let body = json!({"tag": tag, "notes": "Secretly long", "prerelease": prerelease,
+            "publish": true});
+        let was = r.create(bob, &body);
+        assert_eq!(was.status, 201, "{}", was.body);
+        format!("/releases/{}", was.json()["id"].as_str().unwrap())
+    };
+    publish("v99.0.0", false);
+    let draft = r.draft(bob, "v99.1.0");
+    assert_eq!(r.add(bob, &draft, "tool.tar", "a tool").status, 201);
+    assert_eq!(
+        r.publish(bob, &draft, &[("tool.tar", "a tool")]).status,
+        200
+    );
+    r.draft(bob, "v99.3.0");
+    let wrong = publish("v99.2.0", false);
+    assert_eq!(r.withdraw(alice, &wrong, "Wrong").status, 200);
+    publish("v99.4.0-rc.1", true);
+
+    let page = "/alice/demo/releases/feed.json";
+    let mut web = r.w.s.client();
+    assert_eq!(web.get(page).status, 404);
+    let body = Some(json!({"visibility": "public"}));
+    assert_eq!(r.w.api(alice, "PATCH", "", body).status, 200);
+    let tags = |feed: &Resp| -> Vec<String> {
+        let feed = feed.json();
+        let tags = feed.as_array().unwrap().iter();
+        tags.map(|release| release["tag_name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let feed = web.get(page);
+    assert_eq!(tags(&feed), ["v99.1.0", "v99.0.0"]);
+    assert!(!feed.body.contains("Secretly"), "{}", feed.body);
+    let all = web.get(&format!("{page}?prereleases=true"));
+    assert_eq!(tags(&all), ["v99.4.0-rc.1", "v99.1.0", "v99.0.0"]);
+    let first = feed.json()[0].clone();
+    let base = r.w.s.base();
+    let base = base.trim_end_matches('/');
+    assert_eq!(
+        first["assets"][0],
+        json!({"name": "tool.tar", "size": 6, "digest": format!("sha256:{}", sha256("a tool")),
+            "browser_download_url":
+                format!("{base}/alice/demo/releases/download/v99.1.0/tool.tar")})
+    );
+
+    let config = format!("[upgrade]\ncheck_for_updates = true\nfeed_url = \"{base}{page}\"\n");
+    let other = TestServer::start_full(&[], &config);
+    other.create_user("boss", PASSWORD, true);
+    let mut boss = other.login("boss", PASSWORD);
+    eventually(&other, "it finds no update", || {
+        let page = boss.get("/-/admin/upgrades").body;
+        page.contains("Slath 99.1.0 is available")
+    });
 }
