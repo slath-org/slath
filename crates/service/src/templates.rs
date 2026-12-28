@@ -11,10 +11,12 @@ use std::sync::{Arc, Mutex};
 
 use slath_core::authz::{Action, Subject};
 use slath_core::ids::RepoId;
+use slath_db::labels::Label;
 use slath_db::repos::Repo;
 use slath_git::args::RefName;
 use slath_git::object::Blob;
 use slath_git::{ObjectId, ObjectReader, browse};
+use uuid::Uuid;
 
 pub use read::{ContactLink, IssueConfig, IssueTemplate, LinkTo, Mistake};
 
@@ -107,6 +109,13 @@ fn file_href(repo: &Repo, path: &str) -> String {
     let branch = encoded(&repo.default_branch);
     let (ns, name) = (&repo.namespace, &repo.name);
     format!("/{ns}/{name}/blob/{branch}/{}", encoded(path))
+}
+
+/// What a template gives an issue besides its text.
+#[derive(Debug, Default)]
+pub struct StartsWith {
+    pub labels: Vec<Label>,
+    pub assignees: Vec<String>,
 }
 
 impl Services {
@@ -240,5 +249,56 @@ impl Services {
             }
         }
         Ok(mistakes)
+    }
+
+    /// The labels and assignees that a template gives an issue of this
+    /// author: those that exist, if the author could set them.
+    pub async fn template_starts_with(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        template: &IssueTemplate,
+    ) -> Result<StartsWith> {
+        if !a.can(subject, Action::IssueTriage) {
+            return Ok(StartsWith::default());
+        }
+        let labels = &template.labels;
+        let labels = slath_db::labels::labels_by_name(&self.pool, a.repo.id, labels).await?;
+        let mut assignees = Vec::new();
+        for name in template.assignees.iter().take(crate::labels::MAX_ASSIGNEES) {
+            let name = name.trim_start_matches('@');
+            let one = [name.to_owned()];
+            if self.readers(a, "assignees", &one).await.is_ok() {
+                assignees.extend(one);
+            }
+        }
+        Ok(StartsWith { labels, assignees })
+    }
+
+    /// The template with this ID, for an issue that's being opened.
+    pub(crate) async fn known_template(&self, a: &RepoAccess, id: &str) -> Result<IssueTemplate> {
+        let found = self.templates_of(&a.repo).await?;
+        found.issue(id).cloned().ok_or_else(|| {
+            let why = "The default branch has no template with this ID.";
+            ServiceError::invalid("template", "not_found", why)
+        })
+    }
+
+    /// Gives a new issue what its template has besides the text.
+    pub(crate) async fn start_from_template(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        (id, number): (Uuid, i32),
+        template: &IssueTemplate,
+    ) -> Result<()> {
+        let with = self.template_starts_with(subject, a, template).await?;
+        self.add_labels(subject, a, id, &with.labels).await?;
+        if !with.assignees.is_empty() {
+            let (ns, repo) = (&a.repo.namespace, &a.repo.name);
+            self.set_issue_assignees(subject, ns, repo, number, &with.assignees)
+                .await?;
+        }
+        Ok(())
     }
 }

@@ -201,6 +201,9 @@ pub struct NewIssue {
     pub body: String,
     /// A project of the repository; the issue starts with its labels.
     pub project: Option<String>,
+    /// The `id` of an issue template (`…/templates`). It sets its labels
+    /// and assignees if you may set them; the texts are yours.
+    pub template: Option<String>,
 }
 
 /// Opens an issue.
@@ -212,9 +215,15 @@ pub async fn create_issue(
     Path((ns, repo)): Path<(String, String)>,
     Json(b): Json<NewIssue>,
 ) -> Result<(StatusCode, Json<Issue>), AppError> {
+    let new = slath_service::issues::NewIssue {
+        title: &b.title,
+        body: &b.body,
+        project: b.project.as_deref(),
+        template: b.template.as_deref(),
+    };
     let i = state
         .services
-        .create_issue_in(&s, &ns, &repo, &b.title, &b.body, b.project.as_deref())
+        .create_issue_in(&s, (&ns, &repo), &new)
         .await?;
     let ctx = RefContext {
         ns: ns.clone(),
@@ -224,13 +233,15 @@ pub async fn create_issue(
         .services
         .render_markdown(&s, Some(&ctx), &i.body)
         .await?;
-    // A project gives it labels from the start. Only its labels are read:
-    // a new issue has no assignees or milestone, and creating needs no
-    // scope to read the repository's milestones.
+    // A project and a template give it labels from the start, a template
+    // assignees, too. A new issue has no milestone, and creating needs no
+    // scope to read those of the repository.
     let mut meta = state.services.issue_meta(&[i.id]).await?;
-    let labels = meta.labels.remove(&i.id).unwrap_or_default();
+    let id = i.id;
+    let labels = meta.labels.remove(&id).unwrap_or_default();
     let mut j = issue_json(i, html);
     j.labels = labels.into_iter().map(|l| l.name).collect();
+    j.assignees = meta.assignees.remove(&id).unwrap_or_default();
     Ok((StatusCode::CREATED, Json(j)))
 }
 

@@ -70,6 +70,16 @@ fn subject_user(subject: &Subject) -> Option<UserId> {
     }
 }
 
+/// What an issue is opened with.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NewIssue<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    pub project: Option<&'a str>,
+    /// The ID of the template that the author has started from.
+    pub template: Option<&'a str>,
+}
+
 pub(crate) fn check_title(title: &str) -> Result<String> {
     let t = title.trim();
     if t.is_empty() {
@@ -142,30 +152,37 @@ impl Services {
         title: &str,
         body: &str,
     ) -> Result<Issue> {
-        self.create_issue_in(subject, ns, repo, title, body, None)
-            .await
+        let new = NewIssue {
+            title,
+            body,
+            ..NewIssue::default()
+        };
+        self.create_issue_in(subject, (ns, repo), &new).await
     }
 
     /// Opens an issue that names `project` (a project of the default
     /// branch now; 422 `project` otherwise), with that project's labels.
+    /// A template adds the labels and assignees that the author may set; its
+    /// text is up to the author.
     pub async fn create_issue_in(
         &self,
         subject: &Subject,
-        ns: &str,
-        repo: &str,
-        title: &str,
-        body: &str,
-        project: Option<&str>,
+        (ns, repo): (&str, &str),
+        new: &NewIssue<'_>,
     ) -> Result<Issue> {
         let a = self
             .issues_access(subject, ns, repo, Action::IssueCreate)
             .await?;
         self.require_confirmed(subject).await?;
         let author = subject_user(subject).ok_or(ServiceError::Unauthenticated)?;
-        let title = check_title(title)?;
+        let (title, body) = (check_title(new.title)?, new.body);
         self.check_body("body", body)?;
-        let project = match project.map(str::trim).filter(|p| !p.is_empty()) {
+        let project = match new.project.map(str::trim).filter(|p| !p.is_empty()) {
             Some(p) => Some(self.known_project(&a, p).await?),
+            None => None,
+        };
+        let template = match new.template.filter(|id| !id.is_empty()) {
+            Some(id) => Some(self.known_template(&a, id).await?),
             None => None,
         };
         let origin = self.origin_of(subject, &a.repo).await?;
@@ -173,12 +190,18 @@ impl Services {
         let number = slath_db::issues::next_number(&mut tx, a.repo.id).await?;
         slath_db::issues::insert(&mut tx, a.repo.id, number, author, &title, body, origin).await?;
         tx.commit().await.map_err(ServiceError::internal)?;
-        if let Some(p) = &project {
+        if project.is_some() || template.is_some() {
             let id = slath_db::issues::get(&self.pool, a.repo.id, number)
                 .await?
                 .ok_or(ServiceError::NotFound)?
                 .id;
-            self.start_issue_project(subject, &a, id, p).await?;
+            if let Some(p) = &project {
+                self.start_issue_project(subject, &a, id, p).await?;
+            }
+            if let Some(template) = &template {
+                self.start_from_template(subject, &a, (id, number), template)
+                    .await?;
+            }
         }
         let issue = slath_db::issues::get(&self.pool, a.repo.id, number)
             .await?

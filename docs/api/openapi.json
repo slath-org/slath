@@ -16725,6 +16725,61 @@
         ]
       }
     },
+    "/api/v1/repos/{ns}/{repo}/templates": {
+      "get": {
+        "tags": [
+          "repos"
+        ],
+        "summary": "The templates for issues and merge requests on the default branch.",
+        "operationId": "get_templates",
+        "parameters": [
+          {
+            "name": "ns",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "token": [
+              "repo:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/repos/{ns}/{repo}/tree/{ref}": {
       "get": {
         "tags": [
@@ -22348,6 +22403,26 @@
           }
         }
       },
+      "ContactLinkBody": {
+        "type": "object",
+        "description": "Another place to go instead of opening an issue.",
+        "required": [
+          "name",
+          "about",
+          "url"
+        ],
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "ContextRecordBody": {
         "type": "object",
         "description": "A record. `summary`, `transcript`, `artifacts`, and `redactions` come\nonly with a single record. A deleted record is a tombstone: `deleted`\nis set, and nothing the agent claimed remains (`agent` is null, and\nthere's no summary, transcript, artifacts, or redactions).",
@@ -24160,6 +24235,53 @@
           }
         }
       },
+      "IssueTemplateBody": {
+        "type": "object",
+        "description": "What a new issue can start from.",
+        "required": [
+          "id",
+          "name",
+          "about",
+          "title",
+          "body",
+          "labels",
+          "assignees"
+        ],
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Set by Slath if the author may set them."
+          },
+          "body": {
+            "type": "string",
+            "description": "The description to fill in, Markdown."
+          },
+          "id": {
+            "type": "string",
+            "description": "The name of its file without `.md`; `template` when opening an issue."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Set by Slath if the author may set them."
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "What the title starts with."
+          }
+        }
+      },
       "IterationBody": {
         "type": "object",
         "description": "What the next round needs.",
@@ -25514,6 +25636,13 @@
               "null"
             ],
             "description": "A project of the repository; the issue starts with its labels."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `id` of an issue template (`…/templates`). It sets its labels\nand assignees if you may set them; the texts are yours."
           },
           "title": {
             "type": "string"
@@ -29053,6 +29182,87 @@
               "type": "string"
             },
             "description": "Teams (`org/team`) whose members may also do what the roles allow\nto anyone."
+          }
+        }
+      },
+      "TemplateProblemBody": {
+        "type": "object",
+        "description": "Something in a template's file that doesn't work as written.",
+        "required": [
+          "file",
+          "message",
+          "fatal"
+        ],
+        "properties": {
+          "fatal": {
+            "type": "boolean",
+            "description": "Whether the file isn't used because of it."
+          },
+          "file": {
+            "type": "string",
+            "description": "The path of the file on the default branch."
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TemplatesBody": {
+        "type": "object",
+        "required": [
+          "untrusted_content",
+          "origin",
+          "issues",
+          "blank_issues",
+          "links",
+          "problems"
+        ],
+        "properties": {
+          "blank_issues": {
+            "type": "boolean",
+            "description": "Whether the page for new issues offers a blank one. The API takes\nany issue."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTemplateBody"
+            },
+            "description": "By file name."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactLinkBody"
+            }
+          },
+          "merge_request": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description to fill in for a merge request, Markdown; null if\nthere's no template."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TextOrigin",
+            "description": "Someone with write access has put them on the default branch."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateProblemBody"
+            },
+            "description": "What's wrong with the files; empty for those who can't push."
+          },
+          "untrusted_content": {
+            "type": "boolean",
+            "description": "Always true: the texts are from the repository."
           }
         }
       },

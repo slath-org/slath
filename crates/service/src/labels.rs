@@ -706,7 +706,18 @@ impl Services {
         };
         slath_db::issues::set_project(&self.pool, issue, Some(&p.name)).await?;
         let found = slath_db::labels::labels_by_name(&self.pool, a.repo.id, &p.labels).await?;
-        for l in &found {
+        self.add_labels(subject, a, issue, &found).await
+    }
+
+    /// Adds labels of the repository to a new issue.
+    pub(crate) async fn add_labels(
+        &self,
+        subject: &Subject,
+        a: &RepoAccess,
+        issue: uuid::Uuid,
+        labels: &[Label],
+    ) -> Result<()> {
+        for l in labels {
             if slath_db::labels::add_issue_label(&self.pool, issue, l.id).await? {
                 self.event(
                     a,

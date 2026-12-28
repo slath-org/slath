@@ -131,6 +131,21 @@ const NOT_USER_TEXT: &[(&str, &str, &str)] = &[
         "nested in CommitStatus, which carries the markers",
     ),
     (
+        "IssueTemplateBody",
+        "title",
+        "nested in TemplatesBody, which carries the markers",
+    ),
+    (
+        "IssueTemplateBody",
+        "body",
+        "nested in TemplatesBody, which carries the markers",
+    ),
+    (
+        "TemplateProblemBody",
+        "message",
+        "Slath's own wording about a template's file, which is Git content",
+    ),
+    (
         "BriefItemBody",
         "text",
         "nested in BriefBody, which carries the markers",

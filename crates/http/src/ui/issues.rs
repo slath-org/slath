@@ -11,7 +11,7 @@ use axum::{Form, Router};
 use serde::Deserialize;
 use slath_core::authz::{Action, Subject};
 use slath_markup::refs::RefContext;
-use slath_service::issues::{IssuePerms, TimelineItem};
+use slath_service::issues::{IssuePerms, NewIssue, TimelineItem};
 use slath_service::labels::FilterInput;
 use slath_service::repos::RepoAccess;
 use slath_service::{FieldError, ServiceError};
@@ -330,16 +330,15 @@ async fn create(
     Path((ns, repo)): Path<(String, String)>,
     Form(f): Form<IssueForm>,
 ) -> Result<Response, AppError> {
-    match state
-        .services
-        .create_issue_in(
-            &s.subject,
-            &ns,
-            &repo,
-            &f.title,
-            &f.body,
-            Some(f.project.as_str()),
-        )
+    let new = NewIssue {
+        title: &f.title,
+        body: &f.body,
+        project: Some(&f.project),
+        template: None,
+    };
+    let services = &state.services;
+    match services
+        .create_issue_in(&s.subject, (&ns, &repo), &new)
         .await
     {
         Ok(issue) => {
