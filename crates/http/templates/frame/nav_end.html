@@ -38,6 +38,6 @@
           <button type="submit" class="button">Apply</button>
         </form>
       </details>
-      <a href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a>
+      <a href="{{ ctx.sign_in_href() }}" rel="nofollow">Sign in</a>
     {%- endif %}
     </div>

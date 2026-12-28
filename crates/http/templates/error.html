@@ -13,7 +13,7 @@
 <div class="stack-groups">
 <div class="cluster">
   {%- if offer_sign_in %}
-  <a class="button button-primary" href="/-/login?next={{ ctx.here|urlencode }}">Sign in</a>
+  <a class="button button-primary" href="{{ ctx.sign_in_href() }}" rel="nofollow">Sign in</a>
   {%- endif %}
   <a class="button" href="/">Go to the start page</a>
 </div>

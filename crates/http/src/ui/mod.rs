@@ -318,6 +318,12 @@ impl PageCtx {
         }
     }
 
+    /// Where "Sign in" leads.
+    #[must_use]
+    pub fn sign_in_href(&self) -> String {
+        sign_in_href(&self.here)
+    }
+
     /// The top bar's review request count as shown ("" for none).
     #[must_use]
     pub fn review_count(&self) -> String {
@@ -433,6 +439,34 @@ impl<S: Send + Sync> FromRequestParts<S> for HxRequest {
                 .is_none_or(|v| v.as_bytes() == b"partial");
         Ok(Self { htmx, partial })
     }
+}
+
+/// The login page's address on the page `here`, to come back to it. Nothing
+/// leads back to the pages for signing in and up: each click there would
+/// make the address longer, without an end for a crawler.
+fn sign_in_href(here: &str) -> String {
+    const ENTRANCES: [&str; 4] = [
+        "/-/login/",
+        "/-/register",
+        "/-/password/",
+        "/-/verify-email",
+    ];
+    // As short and readable as it can be.
+    const PLAIN: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+        .remove(b'/')
+        .remove(b'-')
+        .remove(b'.')
+        .remove(b'_')
+        .remove(b'~');
+    let path = here.split('?').next().unwrap_or_default();
+    if path == "/-/login" {
+        return here.to_owned();
+    }
+    if ENTRANCES.iter().any(|e| path.starts_with(e)) {
+        return "/-/login".to_owned();
+    }
+    let next = percent_encoding::utf8_percent_encode(here, PLAIN);
+    format!("/-/login?next={next}")
 }
 
 /// HTML produced by `slath-markup` (sanitized Markdown, escaped and
@@ -1052,6 +1086,24 @@ mod tests {
     use slath_db::statuses::Status;
 
     use super::*;
+
+    #[test]
+    fn signing_in_leads_back_but_never_to_itself() {
+        for (here, href) in [
+            (
+                "/alice/my-repo/a_b.rs?tab=1&n=ü",
+                "/-/login?next=/alice/my-repo/a_b.rs%3Ftab%3D1%26n%3D%C3%BC",
+            ),
+            ("/-/login", "/-/login"),
+            ("/-/login?next=/alice", "/-/login?next=/alice"),
+            ("/-/login/two-factor?next=/alice", "/-/login"),
+            ("/-/register", "/-/login"),
+            ("/-/password/reset", "/-/login"),
+            ("/-/verify-email?token=x", "/-/login"),
+        ] {
+            assert_eq!(sign_in_href(here), href, "{here}");
+        }
+    }
 
     fn status(state: &str, tries: &[&str]) -> Status {
         Status {
