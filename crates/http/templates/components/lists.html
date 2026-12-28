@@ -2,6 +2,7 @@
 {%- import "macros.html" as m -%}
 {%- import "components/controls.html" as c -%}
 {%- import "components/people.html" as p -%}
+{%- import "components/disclosure.html" as d -%}
 
 {#- More results: previous and next page as buttons below the list. An
     empty href leaves that button out. -#}
@@ -24,7 +25,23 @@
 {%- macro tries(ctx, states) %}<span class="tries"><span class="visually-hidden">Attempts:{% for s in states.iter() %} {{ s.word }}{% if !loop.last %},{% endif %}{% endfor %}</span>{% for s in states.iter() %}<span class="tone-{{ s.tone }}" aria-hidden="true">{% call m::icon(ctx, s.icon) %}{% endcall %}</span>{% endfor %}</span>{% endmacro -%}
 
 {#- A check of a commit in a `plain-list`: its state, who reported it, and
-    when; the name leads to the job of Slath's own CI. -#}
+    when; the name leads to the job of Slath's own CI. The targets that a
+    build tool names as affected stand there if they're few; the body is
+    for more of them, `check_targets`. -#}
 {%- macro check_row(ctx, st) %}
-  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<span><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if !st.tries.is_empty() %} {% call tries(ctx, st.tries) %}{% endcall %}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}</span></span></li>
+  <li class="tone-{{ st.tone }}">{% call m::tone_icon(ctx, st.tone) %}{% endcall %}<div><strong>{% if let Some(j) = st.job %}<a href="{{ j }}">{{ st.context }}</a>{% else %}{{ st.context }}{% endif %}</strong>: {{ st.state }}{% if let Some(d) = st.description %} – {{ crate::ui::title_html(d.as_str()) }}{% endif %}{% if !st.tries.is_empty() %} {% call tries(ctx, st.tries) %}{% endcall %}{% endif %}{% if let Some(u) = st.url %} ({% call c::external(ctx, u, "details") %}{% endcall %}){% endif %}<br><span class="item-meta text-secondary">Reported by {% call p::who(ctx, st.reporter, false) %}{% endcall %}, {% call c::time(st.time) %}{% endcall %}{% if (1..=3).contains(&st.targets.len()) %}; affects {% for t in st.targets.iter() %}<bdi><code>{{ t }}</code></bdi>{% if !loop.last %}, {% endif %}{% endfor %}{% endif %}</span>
+{{ caller() }}</div></li>
+{%- endmacro -%}
+
+{#- The targets that a check names as affected, folded: for the body of a
+    row that isn't folded itself. -#}
+{%- macro check_targets(ctx, st) -%}
+  {%- if st.targets.len() > 3 %}
+  {%- let affects %}Affects {{ st.targets.len() }} targets{% endlet %}
+  <div>
+  {%- call d::disclosure(ctx, affects) %}
+  <ul>{% for t in st.targets.iter() %}<li><bdi><code>{{ t }}</code></bdi></li>{% endfor %}</ul>
+  {%- endcall %}
+  </div>
+  {%- endif %}
 {%- endmacro -%}

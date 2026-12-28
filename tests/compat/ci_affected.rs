@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! What a change touches, for CI: the projects and path classes that Slath
-//! finds, in `slath.affected`.
+//! finds, in `slath.affected`, and the targets that a build tool reports.
 
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use slath_tests::server::{GitClient, TestServer};
+use slath_tests::http::create_token;
+use slath_tests::server::{GitClient, PASSWORD, TestServer};
 
 use crate::ci_mr_runs::{MR, open};
 use crate::ci_runs::{CONFIG, clone, commit, settled};
@@ -190,4 +191,67 @@ fn conf_ci_15_a_merge_request_gets_what_its_facts_say() {
     );
     assert!(again.status < 300, "{}", again.body);
     assert_eq!(self::told(&p.w.s), before);
+}
+
+#[test]
+fn conf_ci_15_targets_are_shown_as_reported() {
+    let p = Parts::start();
+    let head = p.branch("topic", &[("apps/web/a", "x\n")]);
+    open(
+        &p.w,
+        &p.w.bob,
+        json!({"title": "A", "source_branch": "topic"}),
+    );
+    let mut alice = p.w.s.login("alice", PASSWORD);
+    let token = create_token(&mut alice, "build", &["statuses:write"]);
+    let path = format!("/statuses/{head}");
+    let report = |more: Value| {
+        let mut body = json!({"context": "build/affected", "state": "success"});
+        let more = more.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(more);
+        p.w.api(&token, "POST", &path, Some(body))
+    };
+    let targets = json!([
+        "//web:app",
+        "//web:test",
+        "//web:lint",
+        "//web:app",
+        "//e2e:all"
+    ]);
+    let r = report(json!({"affected_targets": targets}));
+    assert_eq!(r.status, 201, "{}", r.body);
+    let once = json!(["//web:app", "//web:test", "//web:lint", "//e2e:all"]);
+    assert_eq!(r.json()["affected_targets"], once);
+    let newest = || {
+        let path = format!("/commits/{head}/statuses");
+        let all = p.w.api(&p.w.carol, "GET", &path, None).json();
+        let all = all.as_array().unwrap().iter();
+        all.clone()
+            .find(|s| s["context"] == "build/affected")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(newest()["affected_targets"], once);
+    assert_eq!(newest()["evidence"], "reported");
+    // They stand with their check, and never among what Slath has found.
+    let facts = p.w.api(&p.w.bob, "GET", &format!("{MR}/facts"), None);
+    assert!(!facts.body.contains("//web"), "{}", facts.body);
+    let page = alice.get(&format!("/alice/demo{MR}")).body;
+    assert!(page.contains("Affects 4 targets"), "{page}");
+    assert!(page.contains("//e2e:all"), "{page}");
+
+    // The newest report counts, also if it says nothing about them.
+    assert_eq!(report(json!({"affected_targets": []})).status, 201);
+    assert_eq!(newest()["affected_targets"], json!([]));
+    assert_eq!(report(json!({})).status, 201);
+    assert_eq!(newest()["affected_targets"], Value::Null);
+    for (wrong, field) in [
+        (json!([""]), "affected_targets[0]"),
+        (json!(["ok", "a\nb"]), "affected_targets[1]"),
+        (json!(vec!["x"; 501]), "affected_targets"),
+    ] {
+        let r = report(json!({"affected_targets": wrong}));
+        assert_eq!(r.status, 422, "{}", r.body);
+        assert_eq!(r.json()["errors"][0]["field"], field, "{}", r.body);
+    }
 }

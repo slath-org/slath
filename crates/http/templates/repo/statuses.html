@@ -2,7 +2,7 @@
 {%- if crate::ui::StatusRow::any_open(statuses) %}
 <ul class="plain-list">
 {%- for st in statuses if !st.is_skipped() %}
-{%- call l::check_row(ctx, st) %}{% endcall %}
+{%- call l::check_row(ctx, st) %}{% call l::check_targets(ctx, st) %}{% endcall %}{% endcall %}
 {%- endfor %}
 </ul>
 {%- endif %}

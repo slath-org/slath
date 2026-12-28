@@ -52,6 +52,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A repository can limit how many merge requests one person from outside has open, or take them from members and trusted contributors only.
 - Members can close a merge request with a reason, such as spam or a duplicate; its author reads it, and only a member can reopen it.
 - CI workflows can ask which projects and path classes a change touches (`slath.affected`), without fetching the history.
+- A build tool can report which of its targets a commit affects with its check; the merge request shows them there.
 
 ### Changed
 

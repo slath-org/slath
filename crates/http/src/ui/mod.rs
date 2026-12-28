@@ -543,6 +543,8 @@ pub struct StatusRow {
     pub job: Option<String>,
     pub url: Option<String>,
     pub time: Time,
+    /// The targets of a build tool that it says are affected.
+    pub targets: Vec<String>,
 }
 
 impl From<&slath_db::statuses::Status> for Who {
@@ -606,6 +608,7 @@ impl StatusRow {
             job: s.run.map(|run| format!("{base}{}", run.path())),
             url: s.target_url,
             time: s.created_at.into(),
+            targets: s.affected_targets.unwrap_or_default(),
         }
     }
 }
