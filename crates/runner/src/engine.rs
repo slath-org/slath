@@ -699,7 +699,9 @@ fn archive(helper: &[u8], runner: &str) -> Vec<u8> {
     let runner = &runner[runner.len().saturating_sub(31)..];
     let mut all = Vec::with_capacity(helper.len() + 4 * BLOCK + END_OF_ARCHIVE);
     for (name, kind, mode, content) in [
-        ("./", '5', 0o1777, [].as_slice()),
+        // Podman 5.6 and older ones take the mode from this name only, not from
+        // `./`. Without it, jobs without rights can't make a folder there.
+        ("/", '5', 0o1777, [].as_slice()),
         (HELPER, '0', 0o755, helper),
     ] {
         let size = content.len();
@@ -959,7 +961,7 @@ mod tests {
                 format!("{rights} {owner} {size} {}", words.next_back().unwrap())
             });
             let expected = [
-                "drwxrwxrwt 0/0 0 ./".to_owned(),
+                "drwxrwxrwt 0/0 0 /".to_owned(),
                 format!("-rwxr-xr-x 0/0 {size} slath-runner"),
             ];
             assert_eq!(lines.collect::<Vec<_>>(), expected);
