@@ -145,7 +145,8 @@ mod tests {
         let mut answer = [0; 8];
         let size = one.recv(&mut answer).unwrap();
         assert_eq!(&answer[..size], b"one");
-        let large = vec![7; 20_000];
+        // As large as macOS sends them.
+        let large = vec![7; 9_000];
         assert_eq!(ask(&one, &large), large);
         // More than are remembered: the newest are always heard.
         for n in 0..MOST_SENDERS + 50 {

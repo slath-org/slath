@@ -68,12 +68,14 @@ impl Job {
     }
 
     pub fn run(self) -> Done {
-        let root = tempfile::tempdir().unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        // On macOS, it's behind a symbolic link.
+        let root = directory.path().canonicalize().unwrap();
         for name in ["work", "temp", "home"] {
-            std::fs::create_dir(root.path().join(name)).unwrap();
+            std::fs::create_dir(root.join(name)).unwrap();
         }
         for (path, text) in &self.files {
-            write(&root.path().join("work").join(path), text);
+            write(&root.join("work").join(path), text);
         }
         let mut helper = Command::new(built::runner_bin())
             .arg("inside")
@@ -99,7 +101,7 @@ impl Job {
         };
         let git = Git {
             server: self.server,
-            directory: root.path().join("git"),
+            directory: root.join("git"),
             ca_file: None,
             keeps_copies: false,
         };
@@ -122,7 +124,7 @@ impl Job {
                 store: self.store.as_deref(),
                 helper: built::runner_bin(),
                 services: vec![("db".to_owned(), vec![(5432, 5433)])],
-                root: root.path().to_str().unwrap().to_owned(),
+                root: root.to_str().unwrap().to_owned(),
                 stop: &stop,
                 deadline: start + self.limit,
             };
@@ -140,7 +142,7 @@ impl Job {
             },
             other => format!("{other:?}"),
         };
-        let root = root.path().to_str().unwrap();
+        let root = root.to_str().unwrap();
         Done {
             end,
             log: report

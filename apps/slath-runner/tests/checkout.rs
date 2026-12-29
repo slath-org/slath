@@ -163,7 +163,12 @@ impl World {
 fn conf_ci_10_a_checkout_is_the_commit_of_the_run() {
     let w = World::new();
     let from = w.path("one");
-    let odd = std::ffi::OsStr::from_bytes(b"od\xffd \n");
+    // Files on a Mac can't have names that aren't UTF-8.
+    let odd: &[u8] = match cfg!(target_os = "macos") {
+        true => b"od\xc3\xbfd \n",
+        false => b"od\xffd \n",
+    };
+    let odd = std::ffi::OsStr::from_bytes(odd);
     std::fs::create_dir(from.join("b")).unwrap();
     std::fs::write(from.join("b").join(odd), "odd").unwrap();
     let large: Vec<u8> = (0..9_000_000_u32).map(|n| (n % 251) as u8).collect();

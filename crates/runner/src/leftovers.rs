@@ -303,8 +303,19 @@ mod tests {
         from_ps("").iter().any(|p| p.id == id && !p.has_ended)
     }
 
+    /// It ends every program that its process has started, and so those of
+    /// tests beside it. That's why it runs in a process of its own.
     #[test]
     fn signs_find_what_has_lost_its_parent() {
+        if std::env::var_os("SLATH_TEST_ALONE").is_none() {
+            let name = "leftovers::tests::signs_find_what_has_lost_its_parent";
+            let mut alone = Command::new(std::env::current_exe().unwrap());
+            alone.args(["--exact", name]).env("SLATH_TEST_ALONE", "1");
+            let output = alone.output().unwrap();
+            let said = String::from_utf8_lossy(&output.stdout);
+            assert!(said.contains(" 1 passed; 0 failed"), "{said}");
+            return;
+        }
         let leftovers = Leftovers::by_signs();
         let other = Leftovers::by_signs();
         // One stays in the group, the other gets a session of its own. Perl
