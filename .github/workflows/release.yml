@@ -219,7 +219,7 @@ jobs:
         run: scripts/install-git-ppa.sh
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: just,cargo-nextest
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -342,7 +342,7 @@ jobs:
           path: artifacts
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -386,7 +386,7 @@ jobs:
           path: artifacts
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest
       - name: Run scripts/test-setup.sh with the built image
@@ -479,7 +479,7 @@ jobs:
         run: scripts/install-git-ppa.sh
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest
       - name: Upgrade from the published binaries of earlier releases
