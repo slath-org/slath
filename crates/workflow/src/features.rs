@@ -151,6 +151,10 @@ fn conf_ci_05_the_guides_examples_are_good_workflows() {
         let text = std::fs::read_to_string(&page).unwrap();
         for block in text.split("```yaml\n").skip(1) {
             let (example, _) = block.split_once("```").unwrap();
+            // Examples in a list are indented.
+            let indent = example.len() - example.trim_start_matches(' ').len();
+            let lines = example.lines().map(|l| l.get(indent..).unwrap_or(""));
+            let example = &lines.collect::<Vec<_>>().join("\n");
             if !example.lines().any(|line| line == "jobs:") {
                 continue;
             }

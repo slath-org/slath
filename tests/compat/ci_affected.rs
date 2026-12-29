@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use slath_tests::http::create_token;
+use slath_tests::http::{create_token, submit};
 use slath_tests::server::{GitClient, PASSWORD, TestServer};
 
 use crate::ci_mr_runs::{MR, open};
@@ -254,4 +254,96 @@ fn conf_ci_15_targets_are_shown_as_reported() {
         assert_eq!(r.status, 422, "{}", r.body);
         assert_eq!(r.json()["errors"][0]["field"], field, "{}", r.body);
     }
+}
+
+/// The first block of `kind` in a part of a guide, without its indentation.
+fn example(part: &str, kind: &str) -> String {
+    let (_, block) = part.split_once(&format!("```{kind}\n")).unwrap();
+    let (block, _) = block.split_once("```").unwrap();
+    let indent = block.len() - block.trim_start_matches(' ').len();
+    let lines = block.lines().map(|l| l.get(indent..).unwrap_or(""));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn conf_ci_05_new_reference_images_need_a_person_as_the_guide_says() {
+    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/ci/runs.md");
+    let guide = std::fs::read_to_string(guide).unwrap();
+    let (_, part) = guide.split_once("\n## Compare screenshots\n").unwrap();
+    let field = |name: &str| {
+        let (_, row) = part.split_once(&format!("| **{name}** | `")).unwrap();
+        row.split_once('`').unwrap().0.to_owned()
+    };
+    let p = Parts::start();
+    p.git.ok(&p.dir, &["switch", "-q", "main"]);
+    let files = [
+        (".slath/paths.toml", &*example(part, "toml")),
+        (".slath/workflows/visual.yml", &*example(part, "yaml")),
+        ("apps/web/tests/screenshots/start.png", "old"),
+    ];
+    commit(&p.git, &p.dir, &files);
+    p.push("main");
+    let member = json!({"role": "write"});
+    let r =
+        p.w.api(&p.w.alice, "PUT", "/collaborators/carol", Some(member));
+    assert!(r.status < 300, "{}", r.body);
+    let approvers = field("Path classes that need certain approvers");
+    let approvers = approvers.replace("alice, acme/design", "carol");
+    let page = "/alice/demo/settings/protections";
+    let rule = [
+        ("pattern", "main"),
+        ("push_role", "maintain"),
+        ("required_approvals", "0"),
+        ("required_checks", &*field("Required status checks")),
+        ("class_rules", &*approvers),
+    ];
+    let mut alice = p.w.s.login("alice", PASSWORD);
+    let r = submit(&mut alice, page, page, &rule);
+    assert_eq!(r.status, 303, "{}", r.body);
+
+    // What the merge box says about the check and the class.
+    let says = |branch: &str| {
+        let body = json!({"title": "x", "source_branch": branch, "target_branch": "main"});
+        let r = p.w.api(&p.w.bob, "POST", "/merge-requests", Some(body));
+        assert_eq!(r.status, 201, "{}", r.body);
+        settled(&p.w.s);
+        let path = format!("/merge-requests/{}/mergeability", r.json()["number"]);
+        let all = p.w.api(&p.w.bob, "GET", &path, None).json();
+        let all = all["requirements"].as_array().unwrap().iter();
+        let ours =
+            all.filter(|r| ["statuses", "path_classes"].contains(&r["key"].as_str().unwrap()));
+        ours.map(|r| {
+            format!(
+                "{}: {}",
+                r["state"].as_str().unwrap(),
+                r["reason"].as_str().unwrap()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+    };
+    p.branch("page", &[("apps/web/a", "b")]);
+    let page = says("page");
+    assert!(
+        page.contains("ci/Visual/compare: pending, reported by Slath"),
+        "{page}"
+    );
+    assert!(!page.contains("visual-baselines"), "{page}");
+    for (branch, file) in [
+        ("image", "apps/web/tests/screenshots/start.png"),
+        ("settings", "apps/web/tests/visual.config.ts"),
+    ] {
+        p.branch(branch, &[(file, "new")]);
+        let image = says(branch);
+        assert!(image.contains("ci/Visual/compare: pending"), "{image}");
+        assert!(
+            image.contains("unmet: ") && image.contains("visual-baselines"),
+            "{image}"
+        );
+        assert!(image.contains("carol"), "{image}");
+    }
+    p.branch("other", &[("services/api/b", "c")]);
+    let other = says("other");
+    assert!(other.contains("ci/Visual/compare: not required"), "{other}");
+    assert!(!other.contains("visual-baselines"), "{other}");
 }

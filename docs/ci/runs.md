@@ -213,6 +213,88 @@ The merge request gets a check of its own for the answer:
 - It's for workflows in `.slath/workflows/`. GitHub refuses files with this
   key.
 
+## Compare screenshots
+
+Visual tests compare how pages look with reference images in the
+repository. Whoever changes such an image decides what counts as right, and
+an agent can do that just to make a test pass. So let a person decide on
+new reference images:
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
+flowchart LR
+    accTitle: What happens when a page looks different
+    accDescr: A job compares a page with its reference image. If they're alike, the check succeeds. If they differ, it fails. If the difference is a mistake, the author corrects the page, and the job runs again. If it's intended, the author changes the reference image, and a person named in the branch rule has to approve that.
+    classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
+    classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
+
+    Compare("The job compares<br/>page and image"):::server
+    Good("The check<br/>succeeds"):::client
+    Fix("The author corrects<br/>the page"):::client
+    Change("The author changes<br/>the image"):::client
+    Person("A named person<br/>approves it"):::server
+
+    Compare -->|alike| Good
+    Compare -->|a mistake| Fix
+    Compare -->|intended| Change
+    Fix -->|runs again| Compare
+    Change --> Person
+
+    linkStyle default stroke:#6F8F7F,stroke-width:1.5px
+```
+
+1. Name the files in `.slath/paths.toml` on the default branch, as
+   [path classes](../user/merge-requests.md#path-classes). The settings of
+   the tests belong to the images, since they say how much may differ:
+
+   ```toml
+   [ui]
+   paths = ["apps/web/**"]
+
+   [visual-baselines]
+   paths = ["apps/web/tests/screenshots/**", "apps/web/tests/visual.config.*"]
+   description = "Is each new image what the page should look like?"
+   ```
+
+2. Add a workflow that compares them and keeps the differences:
+
+   ```yaml
+   name: Visual
+   on: pull_request
+   jobs:
+     compare:
+       if: contains(slath.affected.classes, 'ui')
+       runs-on: linux
+       steps:
+         - uses: actions/checkout@v7
+         - run: make -C apps/web visual-test
+         - uses: actions/upload-artifact@v7
+           if: failure()
+           with:
+             name: differences
+             path: apps/web/tests/differences.png
+   ```
+
+   One picture with all differences is best: the run's page shows it, so
+   nobody has to download anything.
+
+3. In the rule for the branch, under **Settings → Branch protection**:
+
+   | Field | Write |
+   | --- | --- |
+   | **Required status checks** | `ci/Visual/compare by slath when ui` |
+   | **Path classes that need certain approvers** | `visual-baselines by alice, acme/design` |
+
+- **Nobody approves their own images,** and approvals of bots don't count.
+  Under the one-maintainer policy, your own review counts once you have
+  viewed every file.
+- **`by slath` counts only what Slath's own CI saw,** not a check of the same
+  name that somebody reported.
+- **Taking the job out of the workflow needs a maintainer:** workflows and
+  `.slath/` are [sensitive paths](../user/bots.md#sensitive-paths). What the
+  job runs is a file like any other, here the `Makefile` and the tests. Add
+  them to the class, too, if nobody should weaken them unnoticed.
+
 ## If it doesn't start
 
 - **Waiting for approval:** nobody with write access has vouched for the
@@ -229,9 +311,10 @@ The merge request gets a check of its own for the answer:
 
 What a job uploads with
 [`actions/upload-artifact`](features.md#actionsupload-artifact) is on the
-run's page. Images are shown right there. Artifacts are kept for 30 days,
-or for less if the workflow says so; runs and logs for 90. The admin of the
-server can [change that](server.md#settings).
+run's page. If it's a single PNG or JPEG file, the page shows it. Several
+files are one archive to download. Artifacts are kept for 30 days, or for
+less if the workflow says so; runs and logs for 90. The admin of the server
+can [change that](server.md#settings).
 
 ## From the API
 
