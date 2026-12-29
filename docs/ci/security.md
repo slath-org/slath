@@ -193,7 +193,9 @@ its hardware. They can do all that the runner's user can, and what they
 leave behind stays. Such a runner never gets code from outside: the server
 doesn't offer it, and the runner refuses it.
 
-Use a machine and a user that have no other purpose.
+Use a machine and a user that have no other purpose. On a Mac, this is the
+only way, and a few programs can
+[go on running](runner-setup.md#on-a-mac) after their job.
 
 ## Scripts and actions
 

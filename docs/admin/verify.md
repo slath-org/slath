@@ -35,7 +35,7 @@ gh attestation verify "oci://ghcr.io/slath-org/slath:$v" --repo slath-org/slath 
 ```
 
 For a machine that runs CI jobs, take `slath-runner-$v-x86_64-linux`
-instead, or `aarch64` for ARM64.
+instead, with `aarch64` for ARM64, and with `macos` for a Mac.
 
 Check `--source-ref` against the version you meant to install: a signature
 of an older release is valid too.

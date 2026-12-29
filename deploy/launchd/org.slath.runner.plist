@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  The CI runner on a Mac, as a service of the user who is signed in.
+  Install as ~/Library/LaunchAgents/org.slath.runner.plist, then:
+    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/org.slath.runner.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.slath.runner</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec /usr/local/bin/slath-runner run 2>>"$HOME/Library/Logs/slath-runner.log"</string>
+  </array>
+  <!-- Where jobs find tools; the first one is Homebrew's. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- After an error it starts again. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <!-- Jobs that run are ended and reported first. -->
+  <key>ExitTimeOut</key>
+  <integer>60</integer>
+  <!-- Without this, macOS slows jobs down in favor of other programs. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+</dict>
+</plist>

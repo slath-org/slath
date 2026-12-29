@@ -129,7 +129,7 @@ Other runners fit less:
   actions.
 
 This has a price. Gitea Runner has years of use behind it, and Slath's has
-not. It starts on Linux and macOS only, and a hole in its isolation is
+not. It runs on Linux and macOS only, and a hole in its isolation is
 ours to find and fix. To keep it small, it leaves out what the others
 support but Slath doesn't need, and GitHub's own tests for expressions run
 against it with every change.

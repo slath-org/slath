@@ -16,14 +16,15 @@ so it needs no open port, and it can stand behind a firewall.
   [does once](server.md).
 - **A machine of its own,** never the one of your Slath server. A virtual
   machine is fine.
-- **Linux** on x86-64 or ARM64.
-- **Git,** and **Podman or Docker** if jobs run in containers. Podman
-  without root's rights is the safest choice.
+- **Linux** on x86-64 or ARM64, or a **[Mac](#on-a-mac)** with Apple's
+  processor.
+- **Git,** and on Linux **Podman or Docker** if jobs run in containers.
+  Podman without root's rights is the safest choice.
 - **`slath-runner`,** one program without other files:
 
   ```sh
   v=0.5.0
-  name="slath-runner-$v-$(uname -m)-linux"
+  name="slath-runner-$v-$(uname -m)-linux"   # on a Mac: slath-runner-$v-aarch64-macos
   curl -fLO "https://github.com/slath-org/slath/releases/download/v$v/$name"
   sudo install -m 0755 "$name" /usr/local/bin/slath-runner
   ```
@@ -63,7 +64,7 @@ runners get your secrets. So don't send it around.
 
 | | In containers | Directly on the machine |
 | --- | --- | --- |
-| Chosen with | nothing, it's the usual way | `--host` |
+| Chosen with | nothing, it's the usual way on Linux | `--host`, the only way on a Mac |
 | Each job gets | a new container and an empty folder | an empty folder |
 | Tools come from | the image that the workflow names | the machine |
 | What a job leaves behind | is removed | stays, outside its folder |
@@ -76,8 +77,8 @@ A runner can't change this later. Register it again instead.
 ## Labels
 
 A job names labels in `runs-on` and goes to a runner that has all of them.
-Each runner has its system and architecture, such as `linux` and `x86_64`,
-and `self-hosted`. Give it more with `--label`:
+Each runner has its system and architecture, such as `linux` and `x64`,
+and `self-hosted`. A Mac has `macos` and `arm64`. Give it more with `--label`:
 
 ```sh
 slath-runner register https://git.example.org --token slath_reg_… --label gpu
@@ -129,6 +130,72 @@ WantedBy=default.target
 systemctl --user enable --now slath-runner
 sudo loginctl enable-linger "$USER"   # also when nobody is signed in
 ```
+
+## On a Mac
+
+Jobs run [directly on the machine](#containers-or-the-machine-itself), with
+the tools that are installed there. So take a Mac, and a user on it, that
+have no other purpose.
+
+1. Install Git, for example with `xcode-select --install`. If there's no
+   `/usr/local/bin` for the runner yet, create it with
+   `sudo mkdir -p /usr/local/bin`.
+2. Set the runner up as [above](#set-it-up), with `--host`.
+3. Make it a service of the user. Save this as
+   `~/Library/LaunchAgents/org.slath.runner.plist`, and start it:
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key>
+     <string>org.slath.runner</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/bin/sh</string>
+       <string>-c</string>
+       <string>exec /usr/local/bin/slath-runner run 2>>"$HOME/Library/Logs/slath-runner.log"</string>
+     </array>
+     <!-- Where jobs find tools; the first one is Homebrew's. -->
+     <key>EnvironmentVariables</key>
+     <dict>
+       <key>PATH</key>
+       <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+     </dict>
+     <key>RunAtLoad</key>
+     <true/>
+     <!-- After an error it starts again. -->
+     <key>KeepAlive</key>
+     <dict>
+       <key>SuccessfulExit</key>
+       <false/>
+     </dict>
+     <key>ThrottleInterval</key>
+     <integer>30</integer>
+     <!-- Jobs that run are ended and reported first. -->
+     <key>ExitTimeOut</key>
+     <integer>60</integer>
+     <!-- Without this, macOS slows jobs down in favor of other programs. -->
+     <key>ProcessType</key>
+     <string>Interactive</string>
+   </dict>
+   </plist>
+   ```
+
+   ```sh
+   launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/org.slath.runner.plist
+   ```
+
+It works while the user is signed in, so that jobs can also test apps with
+windows. Switch on automatic login if the Mac should go on by itself after a
+restart. To stop the runner, use
+`launchctl bootout "gui/$(id -u)/org.slath.runner"`.
+
+When a job ends, the runner ends what the job has left running. It finds
+that by its parent, its group, or a mark in its environment. A few programs
+of macOS itself lose all three when they go to the background, such as
+`ssh-agent`. End those in a last step with `if: always()`.
 
 ## Where its files are
 

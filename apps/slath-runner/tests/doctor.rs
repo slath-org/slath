@@ -183,4 +183,10 @@ fn conf_docs_01_the_guide_has_the_service_as_it_is() {
     let service = include_str!("../../../deploy/systemd/slath-runner.service");
     let (_, settings) = service.split_once("[Unit]").unwrap();
     assert!(guide.contains(&format!("[Unit]{settings}```")));
+
+    // The one for macOS is part of a list there.
+    let service = include_str!("../../../deploy/launchd/org.slath.runner.plist");
+    let (_, settings) = service.split_once("<!DOCTYPE").unwrap();
+    let settings = settings.trim_end().replace('\n', "\n   ");
+    assert!(guide.contains(&format!("<!DOCTYPE{settings}\n   ```")));
 }
