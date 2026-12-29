@@ -16,10 +16,11 @@ use slath_runner_protocol::report::JobResult;
 
 use common::{Job, run, with, write};
 
-/// What Node.js, and so the folders for tools, and Go call this machine.
-const ARCH: (&str, &str) = match std::env::consts::ARCH.as_bytes() {
-    b"aarch64" => ("arm64", "arm64"),
-    _ => ("x64", "amd64"),
+/// What Node.js, and so the folders for most tools, Go, and the folder for
+/// Java call this machine.
+const ARCH: (&str, &str, &str) = match std::env::consts::ARCH.as_bytes() {
+    b"aarch64" => ("arm64", "arm64", "aarch64"),
+    _ => ("x64", "amd64", "x64"),
 };
 
 /// A tool that only tells its version, in the way that Go does.
@@ -70,7 +71,7 @@ fn conf_ci_10_published_actions_find_the_tools_of_an_image() {
     let own = node.parent().and_then(Path::parent).unwrap();
     std::os::unix::fs::symlink(own, at.join(ARCH.0)).unwrap();
     let java = "Java_Temurin-Hotspot_jdk/25.0.1-8";
-    let java = format!("{java}/{}", ARCH.0);
+    let java = format!("{java}/{}", ARCH.2);
     write(&tools.path().join(&java).join("bin/java"), "");
     write(&tools.path().join(format!("{java}.complete")), "");
 
