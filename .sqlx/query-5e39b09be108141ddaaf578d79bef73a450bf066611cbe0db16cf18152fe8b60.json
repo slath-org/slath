@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT default_branch FROM repositories\n         WHERE visibility = 'public' AND state NOT IN ('deleting', 'locked')\n         GROUP BY default_branch ORDER BY count(*) DESC, default_branch LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "default_branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repositories",
+            "name": "default_branch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e39b09be108141ddaaf578d79bef73a450bf066611cbe0db16cf18152fe8b60"
+}

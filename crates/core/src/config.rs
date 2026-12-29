@@ -73,6 +73,9 @@ pub struct Server {
     /// Prometheus listener; empty disables it.
     #[serde(default = "default_metrics_listen")]
     pub metrics_listen: String,
+    /// What `/robots.txt` says to crawlers, in place of Slath's own rules.
+    #[serde(default)]
+    pub robots_file: Option<PathBuf>,
 }
 
 fn default_listen() -> SocketAddr {

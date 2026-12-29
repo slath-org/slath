@@ -59,6 +59,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The ledger of a merge request says which commit its merge queue tested, and what else landed before it.
 - Search in the files of a repository at any branch, tag, or commit, by text or regular expression: on a page, through the API, and as the MCP tool `search_code`.
 - Organizations can set after how many days a merge request counts as stalled, for all their repositories that don't set it themselves.
+- `/robots.txt` lets search engines read repositories, issues, and releases, and keeps crawlers out of old versions, blame, and archives; `server.robots_file` replaces it.
 
 ### Changed
 

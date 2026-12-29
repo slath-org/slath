@@ -194,6 +194,31 @@ role, so only collaborators, teams, and organization members can push or
 change settings. Raw files and attachments of internal repositories are
 never cached by shared caches.
 
+## Search engines
+
+Search engines and other crawlers follow every link, and a forge has a page
+for every version of every file. `/robots.txt` tells them what to read:
+
+| | |
+| --- | --- |
+| May be read | Repositories, issues, merge requests, releases, and the files of default branches |
+| Left out | Other branches, history, blame, diffs, archives, search, CI runs, and everything about accounts |
+
+While no repository is public, it asks them to stay away altogether, so a
+private instance isn't found through its sign-in page.
+
+These are requests that well-behaved crawlers follow. They protect nothing:
+what nobody should read belongs in a private repository.
+
+For rules of your own, for example to keep out a certain crawler, name a
+file in the [configuration](install.md#configuration). It replaces Slath's
+rules, and changes to it count at once:
+
+```toml
+[server]
+robots_file = "/etc/slath/robots.txt"
+```
+
 ## Deleted repositories
 
 Repository administrators delete a repository under **Settings → Danger

@@ -49,7 +49,7 @@ fn conf_sec_01_every_route_has_an_access_marker() {
 }
 
 /// Fills a route template for the private target (or the missing twin).
-fn concrete(template: &str, missing: bool, head: &str) -> String {
+pub(crate) fn concrete(template: &str, missing: bool, head: &str) -> String {
     let mut out = Vec::new();
     for seg in template.split('/') {
         let v = match seg {

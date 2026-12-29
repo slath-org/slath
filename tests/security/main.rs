@@ -48,6 +48,7 @@ mod references;
 mod registration;
 mod reports;
 mod repos;
+mod robots;
 mod routes;
 mod search;
 mod sensitive_paths;

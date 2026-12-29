@@ -19,6 +19,7 @@ pub mod middleware;
 pub mod plain;
 mod ranges;
 pub mod references;
+mod robots;
 pub mod routes;
 pub mod runner_api;
 pub mod ui;
@@ -145,6 +146,7 @@ pub fn router(state: AppState) -> axum::Router {
         .merge(githttp::router())
         .merge(probes())
         .merge(identity::router())
+        .merge(robots::router())
         .merge(docs::router())
         .merge(api)
         .merge(runners)

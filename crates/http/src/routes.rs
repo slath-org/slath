@@ -70,6 +70,7 @@ pub fn route_table() -> Vec<(&'static str, Access)> {
     let _ = crate::githttp::router();
     let _ = crate::runner_api::router(&slath_core::config::Limits::default());
     let _ = crate::probes();
+    let _ = crate::robots::router();
     let _ = crate::metrics::router(std::sync::Arc::default());
     REGISTRY
         .lock()

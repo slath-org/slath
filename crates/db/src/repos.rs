@@ -338,6 +338,21 @@ pub async fn list_visible_in_namespace(
     Ok(rows.into_iter().map(|r| to_repo!(r)).collect())
 }
 
+/// The names of the default branches of repositories that anyone can read,
+/// the most common first.
+pub async fn public_default_branches(
+    exec: impl PgExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<String>, DbError> {
+    let names = sqlx::query_scalar!(
+        "SELECT default_branch FROM repositories
+         WHERE visibility = 'public' AND state NOT IN ('deleting', 'locked')
+         GROUP BY default_branch ORDER BY count(*) DESC, default_branch LIMIT $1",
+        limit
+    );
+    Ok(names.fetch_all(exec).await?)
+}
+
 /// Recently active public repositories (the explore page).
 /// The most recently pushed repositories `viewer` may read by their own
 /// access: public ones, internal ones when signed in, and those they have

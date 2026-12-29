@@ -929,6 +929,13 @@ impl Services {
 }
 
 impl Services {
+    /// The names of the default branches of public repositories, the most
+    /// common first. None if there are no such repositories.
+    pub async fn public_default_branches(&self, limit: usize) -> Result<Vec<String>> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(slath_db::repos::public_default_branches(&self.pool, limit).await?)
+    }
+
     /// The explore page's repositories: the most recently pushed ones the
     /// subject may read by their own access (public, internal when signed
     /// in, and those they have a role on), never by site administration.
