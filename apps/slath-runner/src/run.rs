@@ -33,7 +33,11 @@ pub fn run(config: &Path) -> Result<(), String> {
     let helper = std::env::current_exe().map_err(|e| format!("where is this program? {e}"))?;
     let (way, containers) = match identity.mode {
         Mode::Host => {
-            let directory = config.state_dir.join("jobs");
+            // Without symbolic links, since a program that asks where it is
+            // gets a path without them, and compares it with the job's.
+            let state = config.state_dir.canonicalize();
+            let state = state.map_err(|e| format!("{}: {e}", config.state_dir.display()))?;
+            let directory = state.join("jobs");
             (Way::Host { directory, helper }, None)
         }
         Mode::Container => {

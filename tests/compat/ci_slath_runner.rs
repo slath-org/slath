@@ -40,7 +40,10 @@ impl Machine {
     /// Registers it for alice/demo.
     pub(crate) fn new(w: &World, jobs: u32, options: &[&str]) -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let state = directory.path().join("state");
+        // Behind a symbolic link, as `/var` and `/tmp` are on macOS.
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(directory.path(), &link).unwrap();
+        let state = link.join("state");
         let config = format!("jobs = {jobs}\nstate_dir = {state:?}\n");
         std::fs::write(directory.path().join("config.toml"), config).unwrap();
         let machine = Self {
@@ -152,6 +155,7 @@ jobs:
     outputs: {name: \"${{ steps.make.outputs.name }}\"}
     steps:
       - {id: make, run: \"echo name=thing-$GITHUB_RUN_NUMBER >> $GITHUB_OUTPUT; echo key $KEY\"}
+      - run: test \"$(pwd -P)\" = \"$GITHUB_WORKSPACE\"
   test:
     needs: build
     runs-on: linux
