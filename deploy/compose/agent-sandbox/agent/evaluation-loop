@@ -38,6 +38,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -88,7 +89,9 @@ class Checkout:
             self.run(self.jj, "git", "fetch")
             self.run(self.jj, "new", head)
         if restore:
-            self.run("sh", "-c", restore[self.tool])
+            # One command with quoted names, so it needs no shell.
+            _, *rest = shlex.split(restore[self.tool])
+            self.run(self.jj if self.tool == "jj" else "git", *rest)
 
     def end(self, head, restore, branch, message):
         """Commits what the agent changed since `head` and pushes it; `False`

@@ -6,6 +6,7 @@
 //! branch's instructions, and is done only when Slath's CI is.
 
 use std::io::{BufRead, BufReader};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -154,6 +155,15 @@ fn run(tool: &str, jj: Option<(&Jj, &Path)>) {
         .stderr(Stdio::piped());
     if let Some((_, bin)) = jj {
         c.arg("--jj").arg(bin);
+        // Nothing may take the one from the path instead.
+        let other = work.join("other");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("jj"), "#!/bin/sh\necho wrong jj >&2; exit 1\n").unwrap();
+        std::fs::set_permissions(other.join("jj"), PermissionsExt::from_mode(0o755)).unwrap();
+        let path = c.get_envs().find(|(name, _)| *name == "PATH");
+        let path = path.and_then(|(_, value)| value).unwrap();
+        let all = std::iter::once(other).chain(std::env::split_paths(path));
+        c.env("PATH", std::env::join_paths(all).unwrap());
     }
     let mut child = c.spawn().unwrap();
     let mut steps: Vec<Value> = Vec::new();
