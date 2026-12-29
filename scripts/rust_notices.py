@@ -25,7 +25,11 @@ ROOT = Path(__file__).resolve().parent.parent
 LICENSES = ROOT / "LICENSES"
 TARGETS = {
     "slath": ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"],
-    "slath-runner": ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"],
+    "slath-runner": [
+        "x86_64-unknown-linux-musl",
+        "aarch64-unknown-linux-musl",
+        "aarch64-apple-darwin",
+    ],
 }
 NOTICE = re.compile(r"(UN)?LICEN[CS]E|COPYING|COPYRIGHT|NOTICE|AUTHORS$", re.IGNORECASE)
 # Not text of a license, although its name begins like one.

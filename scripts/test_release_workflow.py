@@ -32,7 +32,7 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertEqual(needs(jobs["publish"]), ["gate"])
         gate = jobs["gate"]
         self.assertEqual(gate.get("if"), "always()")
-        self.assertEqual(set(needs(gate)), {"preconditions", "build", *QUALIFY})
+        self.assertEqual(set(needs(gate)), {"preconditions", "build", "runner-macos", *QUALIFY})
         # Skipped and cancelled count as failures, not only "failure".
         self.assertIn('all(.[]; .result == "success")', scripts(gate))
         # Every job except the final two is required by the gate.
@@ -78,6 +78,20 @@ class ReleaseWorkflow(unittest.TestCase):
         publish = scripts(jobs["publish"])
         for arch in arches:
             self.assertIn(f"../artifacts/runner-{arch}/slath-runner-{arch}.sha256", publish)
+
+    def test_conf_ops_09_the_runner_for_macos_is_tested_as_it_is_published(self):
+        jobs = load()
+        self.assertEqual(needs(jobs["runner-macos"]), ["preconditions"])
+        steps = [s.get("run", "") for s in jobs["runner-macos"]["steps"]]
+        [build] = [i for i, run in enumerate(steps) if "cargo build" in run]
+        [test] = [i for i, run in enumerate(steps) if "cargo test" in run]
+        self.assertLess(build, test)
+        self.assertIn("SLATH_RUNNER_BIN=", steps[test])
+        # The tests build one, too, but don't touch the one to publish.
+        self.assertIn("shasum -a 256 -c slath-runner-macos.sha256", steps[test])
+        publish = scripts(jobs["publish"])
+        self.assertIn("artifacts/runner-macos/slath-*-macos dist/", publish)
+        self.assertIn("../artifacts/runner-macos/slath-runner-macos.sha256", publish)
 
     def test_a_release_has_the_licenses_of_what_the_binaries_contain(self):
         jobs = load()

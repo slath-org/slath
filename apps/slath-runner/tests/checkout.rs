@@ -20,6 +20,8 @@ use slath_runner_protocol::{Secret, Trust};
 use slath_workflow::expr::{self, Object};
 use tempfile::TempDir;
 
+#[path = "common/built.rs"]
+mod built;
 #[path = "common/repository.rs"]
 mod repository;
 
@@ -61,7 +63,7 @@ impl World {
         for name in ["work", "temp", "home"] {
             std::fs::create_dir(root.join(name)).unwrap();
         }
-        let mut helper = Command::new(env!("CARGO_BIN_EXE_slath-runner"))
+        let mut helper = Command::new(built::runner_bin())
             .arg("inside")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

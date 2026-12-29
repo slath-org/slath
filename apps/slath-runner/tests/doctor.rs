@@ -4,11 +4,15 @@
 //! that works it's tested in `engine.rs`.
 #![allow(clippy::unwrap_used)]
 
+#[path = "common/built.rs"]
+mod built;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
 use serde_json::{Value, json};
+use slath_runner_lib::config::HAS_CONTAINERS;
 
 /// A machine whose only programs are Git and what's in `bin`.
 struct Machine(tempfile::TempDir);
@@ -49,7 +53,7 @@ impl Machine {
 
     /// The findings as `code status`, and all that it prints.
     fn examine(&self) -> (Vec<String>, Value) {
-        let mut doctor = Command::new(env!("CARGO_BIN_EXE_slath-runner"));
+        let mut doctor = Command::new(built::runner_bin());
         doctor.arg("--config").arg(self.path("config.toml"));
         doctor.args(["doctor", "--output", "json"]);
         let output = doctor.env("PATH", self.path("bin")).output().unwrap();
@@ -86,12 +90,16 @@ fn doctor_says_what_is_missing() {
         "limits.memory ok",
         "engine.works fail",
     ];
-    assert_eq!(checks, expected);
-    let why = all["checks"][4]["detail"].as_str().unwrap();
-    assert!(
-        why.contains("Podman: ") && why.contains("Docker: "),
-        "{why}"
-    );
+    if HAS_CONTAINERS {
+        assert_eq!(checks, expected);
+        let why = all["checks"][4]["detail"].as_str().unwrap();
+        assert!(
+            why.contains("Podman: ") && why.contains("Docker: "),
+            "{why}"
+        );
+    } else {
+        assert_eq!(checks, expected[..3]);
+    }
 
     std::fs::remove_file(machine.path("bin/git")).unwrap();
     assert!(machine.examine().0.contains(&"git.works fail".to_owned()));
@@ -127,6 +135,7 @@ fn doctor_finds_a_credential_that_others_can_read() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "jobs run without containers")]
 fn doctor_looks_at_the_engine() {
     let machine = Machine::new("jobs = 3\n[container]\nmemory_mib = 1000000000\n");
     // A daemon that runs as root.

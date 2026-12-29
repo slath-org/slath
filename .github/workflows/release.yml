@@ -7,6 +7,7 @@
 #   preconditions  upgrade notes; the required nightly workflows are green
 #   build          image per architecture (pushed by digest only), the
 #                  binary copied out of it, and slath-runner, with SHA-256
+#   runner-macos   slath-runner for a Mac, built and tested there
 #   tests, e2e, compose, setup, runner, upgrade-matrix
 #                  run on the downloaded artifacts; nothing builds slath again
 #   gate           fails unless every job above succeeded; writes the report
@@ -152,6 +153,38 @@ jobs:
         with:
           name: runner-${{ matrix.arch }}
           path: runner/
+          retention-days: 30
+
+  runner-macos:
+    name: slath-runner for macOS, built and tested
+    needs: preconditions
+    # The oldest one that GitHub has, so that nothing newer is needed.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Build it once
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cargo build --locked --release -p slath-runner
+          mkdir out
+          name="slath-runner-${TAG#v}-aarch64-macos"
+          cp target/release/slath-runner "out/$name"
+          (cd out && shasum -a 256 "$name" > slath-runner-macos.sha256)
+      - name: Test what was built
+        run: |
+          export SLATH_RUNNER_BIN="$PWD/$(ls out/slath-runner-*-macos)"
+          cargo test --locked --no-fail-fast -p slath-runner-lib -p slath-runner
+          (cd out && shasum -a 256 -c slath-runner-macos.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-macos
+          path: out/
           retention-days: 30
 
   tests:
@@ -469,7 +502,7 @@ jobs:
 
   gate:
     name: gate and report
-    needs: [preconditions, build, tests, e2e, compose, setup, runner, upgrade-matrix]
+    needs: [preconditions, build, runner-macos, tests, e2e, compose, setup, runner, upgrade-matrix]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -494,7 +527,7 @@ jobs:
         run: |
           v="${TAG#v}"
           args=()
-          for f in artifacts/{build,runner}-*/slath-*-linux; do args+=(--artifact "$f"); done
+          for f in artifacts/{build,runner}-*/slath-*-linux artifacts/runner-macos/slath-*-macos; do args+=(--artifact "$f"); done
           for a in x86_64 aarch64; do
             args+=(--image "$IMAGE@$(cat artifacts/build-$a/image-$a.digest) ($a)")
             args+=(--image-size "$a=artifacts/build-$a/image-$a.size.json")
@@ -544,8 +577,8 @@ jobs:
         run: |
           v="${TAG#v}"
           mkdir dist
-          cp artifacts/{build,runner}-*/slath-*-linux dist/
-          # They cover the crates of both architectures.
+          cp artifacts/{build,runner}-*/slath-*-linux artifacts/runner-macos/slath-*-macos dist/
+          # They cover the crates of all systems.
           cp artifacts/{build,runner}-x86_64/slath-*-licenses.txt dist/
           tar -czf "dist/slath-docs-$v.tar.gz" -C docs-site .
           tar -czf "dist/slath-compose-$v.tar.gz" -C deploy compose/compose.yml compose/Caddyfile compose/postgres-init.sh compose/.env.example compose/agent-sandbox/compose.yml compose/agent-sandbox/seed.toml compose/agent-sandbox/seed.sh compose/agent-sandbox/secrets/.gitignore compose/agent-sandbox/agent
@@ -554,6 +587,7 @@ jobs:
                                    ../artifacts/build-aarch64/slath-aarch64.sha256 \
                                    ../artifacts/runner-x86_64/slath-runner-x86_64.sha256 \
                                    ../artifacts/runner-aarch64/slath-runner-aarch64.sha256 \
+                                   ../artifacts/runner-macos/slath-runner-macos.sha256 \
              && sha256sum slath-* > SHA256SUMS)
       - name: Sign the files (Sigstore, build provenance)
         id: attest-files

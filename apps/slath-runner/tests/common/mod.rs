@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Whole jobs, with the helper on this machine.
 
+mod built;
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -73,7 +75,7 @@ impl Job {
         for (path, text) in &self.files {
             write(&root.path().join("work").join(path), text);
         }
-        let mut helper = Command::new(env!("CARGO_BIN_EXE_slath-runner"))
+        let mut helper = Command::new(built::runner_bin())
             .arg("inside")
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -118,7 +120,7 @@ impl Job {
                 machine: &machine,
                 git: &git,
                 store: self.store.as_deref(),
-                helper: env!("CARGO_BIN_EXE_slath-runner").to_owned(),
+                helper: built::runner_bin(),
                 services: vec![("db".to_owned(), vec![(5432, 5433)])],
                 root: root.path().to_str().unwrap().to_owned(),
                 stop: &stop,

@@ -19,8 +19,10 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
    `slath` binary copied out of it with its SHA-256. The binary is built
    on Debian trixie and needs glibc 2.41 or newer. `slath-runner` is built
    from the same Dockerfile (stage `runner`) as one static program with
-   musl, so it needs nothing from the machine or a job's image.
-3. **Qualify** on those artifacts: the test suite (with the pinned jj
+   musl, so it needs nothing from the machine or a job's image. For a Mac
+   with Apple's processor, a job of its own (`runner-macos`) builds it on
+   macOS and runs the runner's tests with exactly that program.
+3. **Qualify** on the other artifacts: the test suite (with the pinned jj
    versions, plus the helper scripts' tests, among them the checks of
    this workflow, as `junit-scripts`) and the browser tests in three shards, with `SLATH_BIN` set
    to the downloaded binary; `scripts/test-compose.sh` and

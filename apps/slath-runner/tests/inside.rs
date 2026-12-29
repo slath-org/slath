@@ -4,6 +4,9 @@
 //! running.
 #![allow(clippy::unwrap_used)]
 
+#[path = "common/built.rs"]
+mod built;
+
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -19,7 +22,7 @@ struct Helper {
 
 impl Helper {
     fn start() -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_slath-runner"));
+        let mut command = Command::new(built::runner_bin());
         command.arg("inside").env("OF_HELPER", "1");
         let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut process = command.spawn().unwrap();
