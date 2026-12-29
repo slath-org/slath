@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::json;
+use slath_core::ids::RepoId;
 use slath_db::jobs::{self, FailOutcome, NewJob};
 use slath_db::worker::{JobError, WorkerPool, WorkerPoolConfig};
 use sqlx::PgPool;
@@ -360,4 +361,46 @@ async fn unknown_kind_and_handler_errors_are_recorded(pool: PgPool) {
     }
     stop_tx.send(true).unwrap();
     handle.await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_postponed_job_loses_no_attempt(pool: PgPool) {
+    let job = NewJob::new("default", "x", json!({}));
+    let id = jobs::enqueue(&pool, &job).await.unwrap().unwrap();
+    let lease = || jobs::lease(&pool, "default", "w", LEASE);
+    lease().await.unwrap().unwrap();
+    assert!(!jobs::postpone(&pool, id, "other", LEASE).await.unwrap());
+    assert!(jobs::postpone(&pool, id, "w", LEASE).await.unwrap());
+    assert_eq!(state(&pool, id).await, ("ready".to_owned(), 0));
+    assert!(lease().await.unwrap().is_none(), "it's not due yet");
+    make_due(&pool, id).await;
+    assert_eq!(lease().await.unwrap().unwrap().attempts, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn older_jobs_of_a_repository_are_found_until_they_end(pool: PgPool) {
+    let (one, two) = (RepoId::new(), RepoId::new());
+    let job = |repo: RepoId| NewJob::new("default", "x", json!({"repo_id": repo.to_string()}));
+    let mut ids = Vec::new();
+    for repo in [one, one, two] {
+        ids.push(jobs::enqueue(&pool, &job(repo)).await.unwrap().unwrap());
+    }
+    let has = |kind: &'static str, repos: Vec<RepoId>, than: i64| {
+        let pool = pool.clone();
+        async move {
+            jobs::has_older(&pool, "default", kind, &repos, than)
+                .await
+                .unwrap()
+        }
+    };
+    assert!(!has("x", vec![one], ids[0]).await, "itself isn't older");
+    assert!(has("x", vec![one], ids[1]).await);
+    assert!(!has("y", vec![one], ids[1]).await);
+    assert!(!has("x", vec![two], ids[2]).await);
+    assert!(has("x", vec![two, one], ids[2]).await);
+    // One that runs counts, one that has ended doesn't.
+    jobs::lease(&pool, "default", "w", LEASE).await.unwrap();
+    assert!(has("x", vec![one], ids[1]).await);
+    jobs::complete(&pool, ids[0], "w").await.unwrap();
+    assert!(!has("x", vec![one], ids[1]).await);
 }

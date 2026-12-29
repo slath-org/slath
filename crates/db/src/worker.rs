@@ -29,6 +29,10 @@ pub enum JobError {
     /// Don't retry; the job goes straight to `dead`.
     #[error("{0}")]
     Permanent(String),
+    /// It isn't its turn yet: try again after this time. That's no failure,
+    /// so it uses up no attempt.
+    #[error("not yet")]
+    Later(Duration),
 }
 
 pub type JobFuture = Pin<Box<dyn Future<Output = Result<(), JobError>> + Send>>;
@@ -249,6 +253,9 @@ impl Worker {
                     tracing::warn!(job = id, "completed after losing the lease");
                 }
             }),
+            Err(JobError::Later(after)) => jobs::postpone(&self.pool, id, &self.id, *after)
+                .await
+                .map(|ok| tracing::debug!(job = id, ok, "job postponed")),
             Err(e) => {
                 let permanent = matches!(e, JobError::Permanent(_));
                 jobs::fail(&self.pool, id, &self.id, &e.to_string(), permanent)

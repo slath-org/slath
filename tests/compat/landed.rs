@@ -170,6 +170,46 @@ fn conf_review_07_merge_commit_pushed_with_the_source_deleted() {
 }
 
 #[test]
+fn conf_review_07_the_source_is_deleted_before_its_landing_is_handled() {
+    let c = Ctx::start();
+    let d = tempfile::tempdir().unwrap();
+    let w = d.path().join("w");
+    seed(&c, &w);
+    c.git.ok(&w, &["switch", "-q", "-c", "topic", "main"]);
+    commit(&c, &w, "a.txt", "a\n", "Add a");
+    c.push(&w, &["topic"]);
+    let n = c.open_mr("topic");
+    let is_idle = "SELECT count(*)::text FROM jobs WHERE state IN ('ready', 'running')
+                    AND kind = 'ref.updated'";
+    let start = Instant::now();
+    while c.s.db.query_one(is_idle) != "0" {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // The job of the next push starts late, as if the server was busy, but
+    // the one after it doesn't.
+    c.s.db.execute(
+        "CREATE FUNCTION late() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+           IF NOT EXISTS (SELECT 1 FROM jobs WHERE kind = 'ref.updated' AND state = 'ready')
+           THEN NEW.run_at := now() + interval '3 seconds'; END IF;
+           RETURN NEW; END $$;
+         CREATE TRIGGER late BEFORE INSERT ON jobs FOR EACH ROW
+           WHEN (NEW.kind = 'ref.updated') EXECUTE FUNCTION late();",
+    );
+    commit(&c, &w, "b.txt", "b\n", "Add b");
+    let head = c.git.ok(&w, &["rev-parse", "HEAD"]).trim().to_owned();
+    c.git.ok(&w, &["switch", "-q", "main"]);
+    c.git.ok(
+        &w,
+        &["merge", "-q", "--no-ff", "-m", "Merge topic", "topic"],
+    );
+    c.push(&w, &["topic", "main"]);
+    c.push(&w, &[":topic"]);
+    let m = c.wait_state(n, "merged");
+    assert_eq!((&m["head_oid"], &m["revisions"]), (&json!(head), &json!(2)));
+}
+
+#[test]
 fn conf_review_07_target_and_source_deleted_in_one_push() {
     let c = Ctx::start();
     let d = tempfile::tempdir().unwrap();

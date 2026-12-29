@@ -1273,7 +1273,18 @@ impl Services {
     /// revision's head: pins it, updates `refs/merge-requests/<n>/head`, and
     /// adds the timeline entry. Returns the new revision's number.
     pub async fn sync_mr(&self, id: MergeRequestId, pusher: Option<UserId>) -> Result<Option<i32>> {
-        self.sync_mr_inner(id, pusher, false).await
+        self.sync_mr_inner(id, pusher, None, false).await
+    }
+
+    /// [`Self::sync_mr`] after a push that moved the source to `pushed`,
+    /// which counts if the branch is gone again by now.
+    pub(crate) async fn sync_pushed_mr(
+        &self,
+        id: MergeRequestId,
+        pusher: Option<UserId>,
+        pushed: Option<ObjectId>,
+    ) -> Result<Option<i32>> {
+        self.sync_mr_inner(id, pusher, pushed, false).await
     }
 
     /// Records a new revision even if the head stayed: after part of the
@@ -1283,7 +1294,7 @@ impl Services {
         id: MergeRequestId,
         pusher: Option<UserId>,
     ) -> Result<Option<i32>> {
-        self.sync_mr_inner(id, pusher, true).await
+        self.sync_mr_inner(id, pusher, None, true).await
     }
 
     /// Whether a merge request takes no commits from its fork. A blocked
@@ -1310,6 +1321,7 @@ impl Services {
         &self,
         id: MergeRequestId,
         pusher: Option<UserId>,
+        pushed: Option<ObjectId>,
         force: bool,
     ) -> Result<Option<i32>> {
         let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
@@ -1324,7 +1336,7 @@ impl Services {
         let source = RefName::parse(m.source_ref.clone())
             .map_err(|_| ServiceError::internal("bad source ref"))?;
         let head = if source_repo == m.repo_id {
-            self.branch_head(source_repo, &source).await?
+            self.branch_head(source_repo, &source).await?.or(pushed)
         } else {
             self.fetch_mr_source(&m, source_repo, &source).await?
         };
@@ -1603,6 +1615,31 @@ impl Services {
         Ok(())
     }
 
+    /// Whether a push deletes the source of an open merge request while an
+    /// older push is still being handled. That one may have landed the merge
+    /// request, which is then merged and not closed.
+    async fn deletes_too_early(
+        &self,
+        job: i64,
+        repo: RepoId,
+        updates: &[slath_git::ipc::RefUpdate],
+    ) -> Result<bool> {
+        let mut repos = Vec::new();
+        for u in updates {
+            if u.new.bytes().all(|b| b == b'0') {
+                let open =
+                    slath_db::merge_requests::open_by_source(&self.pool, repo, &u.name).await?;
+                repos.extend(open.into_iter().map(|(_, target, _)| target));
+            }
+        }
+        if repos.is_empty() {
+            return Ok(false);
+        }
+        repos.push(repo);
+        let kind = crate::jobs::REF_UPDATED;
+        Ok(slath_db::jobs::has_older(&self.pool, "default", kind, &repos, job).await?)
+    }
+
     /// The `ref.updated` job.
     pub(crate) async fn run_ref_updated(
         &self,
@@ -1627,6 +1664,10 @@ impl Services {
         else {
             return Ok(());
         };
+        let is_early = self.deletes_too_early(job.id, repo, &updates).await;
+        if is_early.map_err(|e| JobError::Retry(e.to_string()))? {
+            return Err(JobError::Later(std::time::Duration::from_secs(1)));
+        }
         self.land_after_push(repo, pusher, &updates)
             .await
             .map_err(|e| JobError::Retry(e.to_string()))?;

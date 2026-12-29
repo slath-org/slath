@@ -11,6 +11,7 @@
 
 use std::time::Duration;
 
+use slath_core::ids::RepoId;
 use sqlx::PgExecutor;
 use sqlx::postgres::types::PgInterval;
 use time::OffsetDateTime;
@@ -206,6 +207,55 @@ pub async fn complete(pool: &sqlx::PgPool, id: i64, worker_id: &str) -> Result<b
     .execute(pool)
     .await?;
     Ok(r.rows_affected() == 1)
+}
+
+/// Gives a job back for later, as if nobody had tried it. Returns false if
+/// the worker no longer held the lease.
+pub async fn postpone(
+    pool: &sqlx::PgPool,
+    id: i64,
+    worker_id: &str,
+    after: Duration,
+) -> Result<bool, DbError> {
+    let r = sqlx::query!(
+        "UPDATE jobs SET state = 'ready', run_at = now() + $3, attempts = attempts - 1,
+                locked_by = NULL, locked_until = NULL
+         WHERE id = $1 AND state = 'running' AND locked_by = $2",
+        id,
+        worker_id,
+        interval(after),
+    )
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Whether `queue` has a job of `kind` for one of `repos` that is older than
+/// the job `than` and hasn't ended yet. One that has failed for a quarter of
+/// an hour doesn't count, so nothing waits for it forever.
+pub async fn has_older(
+    pool: &sqlx::PgPool,
+    queue: &str,
+    kind: &str,
+    repos: &[RepoId],
+    than: i64,
+) -> Result<bool, DbError> {
+    let repos: Vec<String> = repos.iter().map(ToString::to_string).collect();
+    let has = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM jobs
+                WHERE queue = $1 AND state IN ('ready', 'running') AND kind = $2
+                  AND payload->>'repo_id' = ANY($3) AND id < $4
+                  AND created_at > now() - interval '15 minutes'
+           ) AS "has!""#,
+        queue,
+        kind,
+        &repos,
+        than,
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(has)
 }
 
 /// Records a failed attempt: retry with backoff, or `dead` if this was the

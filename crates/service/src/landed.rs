@@ -69,9 +69,12 @@ impl Services {
                 };
                 // The source may have moved in the same push: its revision
                 // comes first, so what lands is what the merge request shows.
-                let moved = before.source_repo_id == Some(repo)
-                    && updates.iter().any(|s| s.name == before.source_ref);
-                self.sync_mr(id, if moved { pusher } else { None }).await?;
+                let moved = updates
+                    .iter()
+                    .find(|s| before.source_repo_id == Some(repo) && s.name == before.source_ref);
+                let pushed = moved.filter(|s| !s.new.bytes().all(|b| b == b'0'));
+                let pushed = pushed.and_then(|s| ObjectId::parse(&s.new).ok());
+                self.sync_pushed_mr(id, moved.and(pusher), pushed).await?;
                 let Some(m) = slath_db::merge_requests::get_by_id(&self.pool, id).await? else {
                     continue;
                 };
