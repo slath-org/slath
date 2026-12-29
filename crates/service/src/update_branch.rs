@@ -365,18 +365,27 @@ impl Services {
             }
             Err(e) => return Err(internal(e)),
         }
-        self.record_push(
-            w.src,
-            Some(user),
-            slath_db::refs::Cause::Relayed,
-            &[slath_git::ipc::RefUpdate {
-                name: m.source_ref.clone(),
-                old: w.head.as_str().to_owned(),
-                new: new.as_str().to_owned(),
-            }],
-        )
-        .await?;
-        self.sync_mr(m.id, Some(user)).await?;
+        // From here on, the branch has moved, whatever happens to the rest.
+        // The reconciler finds a push that wasn't recorded, and the push's
+        // job makes the revision if it's missing.
+        let push = self
+            .record_push(
+                w.src,
+                Some(user),
+                slath_db::refs::Cause::Relayed,
+                &[slath_git::ipc::RefUpdate {
+                    name: m.source_ref.clone(),
+                    old: w.head.as_str().to_owned(),
+                    new: new.as_str().to_owned(),
+                }],
+            )
+            .await;
+        if let Err(e) = push {
+            tracing::error!(error = %e, repo = %w.src, "recording a push failed");
+        }
+        if let Err(e) = self.sync_mr(m.id, Some(user)).await {
+            tracing::warn!(error = %e, mr = %m.id, "recording a revision failed for now");
+        }
         Ok(())
     }
 

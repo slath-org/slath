@@ -243,6 +243,13 @@ fn conf_jj_12_maintainer_edits_through_mr_branches_with_git_and_jj() {
     );
     git.ok(&c, &["switch", "-q", &mr_branch]);
     let edit = commit(&git, &c, "carol.txt");
+    // The new revision can't be recorded at first. Her edit arrives anyway,
+    // and the revision follows.
+    let id = s.db.query_one("SELECT id::text FROM merge_requests");
+    let in_the_way = format!("refs/slath/mr/{id}/r2/in-the-way");
+    let in_the_way = s.repo_path(&DEMO).join(in_the_way);
+    std::fs::create_dir_all(&in_the_way).unwrap();
+    std::fs::write(in_the_way.join("a.lock"), "").unwrap();
     let out = git
         .cmd(&c)
         .args(["push", &carol_url, &mr_branch])
@@ -255,6 +262,7 @@ fn conf_jj_12_maintainer_edits_through_mr_branches_with_git_and_jj() {
         "{err}"
     );
     assert_eq!(fork_head(), edit, "the fork's branch moved");
+    std::fs::remove_dir_all(in_the_way.parent().unwrap()).unwrap();
     eventually(&s, "no revision from the edit", || {
         api(&s, &bob, "GET", &path, None).json()["head_oid"] == edit.as_str()
     });

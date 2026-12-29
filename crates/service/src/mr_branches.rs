@@ -261,8 +261,12 @@ impl Services {
                 if let Ok(Some(m)) = slath_db::merge_requests::get_by_id(&self.pool, m.id).await {
                     self.sync_mr_branch(&m).await;
                 }
+                let why = match e {
+                    ServiceError::Conflict(_) => "the fork's branch moved meanwhile",
+                    _ => "the fork's branch couldn't be updated",
+                };
                 Some(format!(
-                    "slath: mr/{n}: the fork's branch moved meanwhile, so this push didn't reach it; fetch and try again"
+                    "slath: mr/{n}: {why}, so this push didn't reach it; fetch and try again"
                 ))
             }
         }
