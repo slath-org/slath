@@ -10,8 +10,16 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Added
 
+- Slath runs CI: workflows in the syntax of GitHub Actions start with a push, a merge request, on a schedule, or by hand, and each job reports a check.
+- CI is off until an administrator switches it on (`[ci] enabled = true`) and adds a runner; the documentation shows how.
+- Jobs run on machines of your own with `slath-runner`, one program for Linux and Macs: in containers with Podman or Docker, or on the machine itself.
+- The page of a run shows which job needs which, how long each waited and ran, and logs while they're written. Failed jobs can run again without a new commit.
+- Code from people who can't write to a repository runs in CI only after an approval, which gives it no secrets.
+- CI jobs can keep files for people and later jobs, cache what they download, and use secrets and variables of the repository or organization.
+- Workflows take actions from mirrors on your own server, which `slath admin actions-mirror sync` fills, so jobs work without the internet.
+- Settings show what each runner does, how long jobs wait for one, and which jobs none can take.
 - The agent sandbox has an example of an agent that evaluates its own merge request, reports what it finds, and fixes it until CI passes.
-- `slath ci lint` checks CI workflows without a server and shows each problem in its line; running workflows comes later.
+- `slath ci lint` checks CI workflows without a server and shows each problem in its line.
 - `slath ci lint --fix` moves expressions such as `${{ github.head_ref }}` out of scripts and into variables, so they can't run as code.
 - `slath ci plan` shows which CI jobs a push or merge request would run, and what changes in the workflows, before it happens.
 - A merge request that changes CI workflows shows what: jobs, permissions, secrets, runners, and triggers, before and after; also in the API and MCP.
