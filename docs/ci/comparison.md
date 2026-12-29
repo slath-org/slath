@@ -52,8 +52,8 @@ with its line.
 | Version of an action | Tag, branch, or commit, or a lockfile | Full commit ID |
 | Where actions come from | github.com | Repositories on your instance |
 | Checkout, cache, artifacts | Actions that run on Node.js | Part of the runner |
-| `pull_request_target`, `workflow_run` | Available, with warnings | Not available |
-| Changes from forks | No secrets, read-only token | The same, and someone with write access approves each version first, unless the repository lets known contributors start them |
+| `pull_request_target`, `workflow_run` | Available, with warnings; the first is blocked in public repositories unless a policy allows it | Not available |
+| Changes from forks | No secrets, read-only token, and an approval for people who contribute for the first time | The same, and someone with write access approves each version first, unless the repository lets known contributors start them |
 | Signing in to other services | With an identity (OpenID Connect) | [The same](identities.md), but never for code of bots, and `write-all` doesn't include it |
 | Token without `permissions` | Depends on the repository's or organization's setting | Reads the code, writes statuses |
 | Trying a workflow before you push | With tools of others | [`slath ci plan`](features.md#seeing-what-would-run) and [`slath ci run`](features.md#running-jobs-on-your-own-machine), with the server's own code |
@@ -75,9 +75,9 @@ runs by moving a tag.
 These systems differ in their idea more than in single features.
 
 - **Gitea Actions and Forgejo Actions** also read GitHub's syntax and are
-  the closest relatives. Gitea
-  [aims at compatibility](https://docs.gitea.com/usage/actions/comparison/),
-  Forgejo at being
+  the closest relatives. Gitea can
+  [reuse most of GitHub's workflows](https://docs.gitea.com/usage/actions/overview/),
+  Forgejo wants to be
   [familiar, not compatible](https://forgejo.org/docs/latest/user/actions/github-actions/).
   Forgejo ignores some keys, such as `permissions`. Slath refuses what it
   doesn't support: a workflow either does what it says or doesn't start.
@@ -86,7 +86,7 @@ These systems differ in their idea more than in single features.
   many [executors](https://docs.gitlab.com/runner/executors/), from a shell
   to Kubernetes. Slath has two, a container and the machine itself, and
   the server knows which one a runner uses.
-- **Woodpecker** makes
+- **Woodpecker** usually makes
   [every step a container](https://woodpecker-ci.org/docs/usage/workflow-syntax),
   and a plugin is an image. That's simple and works with any language. In
   Slath, as on GitHub, the steps of a job share one container, so a tool
@@ -96,7 +96,8 @@ These systems differ in their idea more than in single features.
   from repositories and plugins. Slath's server reads workflows as data.
 - **Dagger and other build tools** describe a build as a program that runs
   the same everywhere. They aren't an alternative to CI but fit inside: a
-  step can start them. Those that start containers themselves need a runner
+  step can start them. Those that start containers themselves need an
+  engine elsewhere or a runner
   [without containers](security.md#runners-without-containers), since a job
   never gets the socket of the container engine.
 

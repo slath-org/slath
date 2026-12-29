@@ -62,7 +62,7 @@ Slath asks who pushed a commit, not who opened the merge request.
   does.
 - When someone loses access while a job waits, the job doesn't start.
 - `pull_request_target` and `workflow_run` don't exist in Slath. On GitHub,
-  they run code from outside with secrets.
+  workflows with them can run code from outside with secrets.
 
 ### Running code from outside as trusted
 
