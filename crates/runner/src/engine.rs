@@ -946,7 +946,9 @@ mod tests {
         }
     }
 
+    // It reads the archive with options that only GNU's tar has.
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "jobs run without containers")]
     fn the_helper_becomes_an_archive() {
         for size in [0, 1, 512, 513] {
             let archive = archive(&vec![b'x'; size], "test-1");

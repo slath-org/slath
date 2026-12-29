@@ -106,8 +106,10 @@ mod tests {
         assert!(!storage.is_full());
         storage.reserve_bytes = u64::MAX;
         assert!(storage.is_full());
-        // It has no blocks, so nobody can tell.
-        storage.path = "/proc".into();
-        assert!(!storage.is_full());
+        // It has no blocks, so nobody can tell. Other systems don't have it.
+        if cfg!(target_os = "linux") {
+            storage.path = "/proc".into();
+            assert!(!storage.is_full());
+        }
     }
 }
