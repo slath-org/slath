@@ -7,7 +7,8 @@
   upgrade-notes/X.Y.Z.toml (the 0.1/0.2 previews have none);
 - every notes file has the required keys and a version matching its name;
 - with --tag vX.Y.Z (the release workflow): that release's notes exist and
-  its schema_version matches REQUIRED_SCHEMA in crates/db/src/lib.rs.
+  its schema_version matches REQUIRED_SCHEMA in crates/db/src/lib.rs, and
+  no guide says anymore that something "comes with the next release".
 
 The binary parses the same files strictly (apps/slath/src/upgrade_notes.rs).
 
@@ -21,6 +22,7 @@ from pathlib import Path
 
 TAG = re.compile(r"^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$")
 REQUIRED = {"version", "schema_version", "min_upgrade_from"}
+COMING = re.compile(r"\bcomes?[\s>]+with[\s>]+the[\s>]+next[\s>]+release\b")
 SEVERITIES = {"required", "recommended"}
 BASELINE = (0, 3, 0)
 
@@ -62,6 +64,17 @@ def required_schema(root: Path) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def still_coming(root: Path) -> list[str]:
+    """The places in the guides that call something a part of the next release."""
+    found = []
+    for page in sorted(root.glob("docs/**/*.md")):
+        text = page.read_text(encoding="utf-8")
+        for m in COMING.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            found.append(f'{page.relative_to(root)}:{line} still says "comes with the next release"')
+    return found
+
+
 def check(root: Path, tag: str | None = None, release_tags: list[str] | None = None) -> list[str]:
     notes = root / "upgrade-notes"
     errors = []
@@ -84,6 +97,7 @@ def check(root: Path, tag: str | None = None, release_tags: list[str] | None = N
             data = tomllib.loads(f.read_text(encoding="utf-8"))
             if data.get("schema_version") != required_schema(root):
                 errors.append(f"{f.name}: schema_version must equal REQUIRED_SCHEMA ({required_schema(root)})")
+        errors += still_coming(root)
     return sorted(set(errors))
 
 

@@ -9,7 +9,8 @@ A release is built once and qualified on exactly what was built. Pushing a
 tag `vX.Y.Z` runs `.github/workflows/release.yml`:
 
 1. **Preconditions:** `upgrade-notes/X.Y.Z.toml` exists and matches
-   `REQUIRED_SCHEMA`, and the newest finished runs on `main` of the nightly
+   `REQUIRED_SCHEMA`, no guide still promises something for the next
+   release, and the newest finished runs on `main` of the nightly
    workflows (upgrade matrix, OIDC providers, Git/jj matrix, runner matrix)
    are green. A run started by hand under **Actions** counts like a
    scheduled one, for example when a new nightly hasn't run on its schedule

@@ -44,6 +44,19 @@ class UpgradeNotes(unittest.TestCase):
         d = self.tree({"0.4.0.toml": GOOD.format(v="0.4.0").replace("= 109", "= 108")})
         self.assertTrue(any("REQUIRED_SCHEMA" in e for e in check(d, tag="v0.4.0", release_tags=[])))
 
+    def test_a_release_describes_itself(self):
+        d = self.tree({"0.4.0.toml": GOOD.format(v="0.4.0")})
+        (d / "docs/ci").mkdir(parents=True)
+        page = d / "docs/ci/runs.md"
+        page.write_text("# Runs\n\n> Runs come with the\n> next release.\n\nThis blocks the next release.\n")
+        self.assertEqual(check(d, release_tags=[]), [])
+        self.assertEqual(
+            check(d, tag="v0.4.0", release_tags=[]),
+            ['docs/ci/runs.md:3 still says "comes with the next release"'],
+        )
+        page.write_text("# Runs\n")
+        self.assertEqual(check(d, tag="v0.4.0", release_tags=[]), [])
+
     def test_bad_files(self):
         d = self.tree({
             "0.3.0.toml": 'version = "0.3.1"\nschema_version = 101\nmin_upgrade_from = "0.3.0"\n',
