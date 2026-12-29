@@ -31,6 +31,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  # All tests with everything for a debugger need more than the smallest
+  # machines have.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   runner:
@@ -82,6 +85,9 @@ jobs:
       # namespaces. The published actions are tested in one without a network.
       - name: Allow namespaces for everybody
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install pinned jj versions
+        if: matrix.mode == 'host'
+        run: just tools
       - name: Everything about CI, with jobs on the machine itself
         if: matrix.mode == 'host'
         run: cargo nextest run --locked --profile ci --workspace -E 'test(/conf_ci_/)'

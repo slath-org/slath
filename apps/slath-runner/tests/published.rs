@@ -16,16 +16,22 @@ use slath_runner_protocol::report::JobResult;
 
 use common::{Job, run, with, write};
 
+/// What Node.js, and so the folders for tools, and Go call this machine.
+const ARCH: (&str, &str) = match std::env::consts::ARCH.as_bytes() {
+    b"aarch64" => ("arm64", "arm64"),
+    _ => ("x64", "amd64"),
+};
+
 /// A tool that only tells its version, in the way that Go does.
 fn tool(tools: &Path, name: &str, version: &str, says: &str) {
     let at = tools.join(name).join(version);
-    let program = at.join("x64/bin").join(name.to_ascii_lowercase());
+    let program = at.join(ARCH.0).join("bin").join(name.to_ascii_lowercase());
     let script = format!("#!/bin/sh\n[ \"$1\" = env ] && echo {{}} || echo {says}\n");
     write(&program, &script);
     let program = program.to_str().unwrap();
     let made = Command::new("chmod").args(["+x", program]).status();
     assert!(made.unwrap().success());
-    write(&at.join("x64.complete"), "");
+    write(&at.join(format!("{}.complete", ARCH.0)), "");
 }
 
 fn uses(name: &str, inputs: &[(&str, &str)]) -> Value {
@@ -49,7 +55,7 @@ fn conf_ci_10_published_actions_find_the_tools_of_an_image() {
             tools.path(),
             name,
             version,
-            &format!("{name} version {name}{version} linux/amd64"),
+            &format!("{name} version {name}{version} linux/{}", ARCH.1),
         );
     }
     // The real one, since the action tries out whether it works.
@@ -60,13 +66,13 @@ fn conf_ci_10_published_actions_find_the_tools_of_an_image() {
         .path()
         .join("node")
         .join(version.trim().trim_start_matches('v'));
-    write(&at.join("x64.complete"), "");
+    write(&at.join(format!("{}.complete", ARCH.0)), "");
     let own = node.parent().and_then(Path::parent).unwrap();
-    std::os::unix::fs::symlink(own, at.join("x64")).unwrap();
+    std::os::unix::fs::symlink(own, at.join(ARCH.0)).unwrap();
     let java = "Java_Temurin-Hotspot_jdk/25.0.1-8";
-    let program = tools.path().join(java).join("x64/bin/java");
-    write(&program, "");
-    write(&tools.path().join(java).join("x64.complete"), "");
+    let java = format!("{java}/{}", ARCH.0);
+    write(&tools.path().join(&java).join("bin/java"), "");
+    write(&tools.path().join(format!("{java}.complete")), "");
 
     let start = format!(
         "cp -r {}/* .; dirname {} >> $GITHUB_PATH",
@@ -91,11 +97,11 @@ fn conf_ci_10_published_actions_find_the_tools_of_an_image() {
     let log = done.log.join("\n");
     assert_eq!(done.end.result, JobResult::Success, "{log}");
     let expected = [
-        &format!("{}/x64/bin/node", at.to_str().unwrap()),
+        &format!("{}/{}/bin/node", at.to_str().unwrap(), ARCH.0),
         version.trim(),
-        "go version go1.27.1 linux/amd64",
-        "Python version Python3.14.1 linux/amd64",
-        &format!("{java}/x64"),
+        &format!("go version go1.27.1 linux/{}", ARCH.1),
+        &format!("Python version Python3.14.1 linux/{}", ARCH.1),
+        &java,
     ];
     assert!(log.contains(&expected.join("\n")), "{log}");
 }
