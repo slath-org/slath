@@ -49,6 +49,16 @@ const DURABLE: [&str; 4] = [
     "core.fsyncMethod=fsync",
 ];
 
+/// How long Git waits while somebody else writes the same ref. A write is
+/// synced, which takes longer on a slow disk than the 100 ms that Git waits
+/// by itself. Whoever came second then failed, although nothing was wrong.
+const PATIENT: [&str; 4] = [
+    "-c",
+    "core.filesRefLockTimeout=10000",
+    "-c",
+    "core.packedRefsTimeout=10000",
+];
+
 /// `core.fsync` for a command that writes very many refs, each of which is
 /// a file: they're packed into one afterwards, which is synced.
 pub(crate) const REFS_LATER: (&str, &str) = ("core.fsync", "loose-object");
@@ -510,6 +520,7 @@ impl Invocation {
         cmd.arg("-c").arg(hooks_arg);
         cmd.args(["-c", "core.fsmonitor=false", "-c", "protocol.allow=never"]);
         cmd.args(DURABLE);
+        cmd.args(PATIENT);
         cmd.args(&self.args);
         cmd.process_group(0).kill_on_drop(true);
         cmd

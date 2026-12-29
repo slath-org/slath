@@ -451,3 +451,29 @@ async fn a_link_finds_the_longest_branch_then_a_tag() {
         assert_eq!(look(text).await, None, "{text}");
     }
 }
+
+#[tokio::test]
+async fn a_ref_that_somebody_else_writes_is_waited_for() {
+    let f = fixture().await;
+    let (one, two) = (commit(&f, "1", None).await, commit(&f, "2", None).await);
+    let name = RefName::parse("refs/slath/mr/a/r1").unwrap();
+    let lock = f.repo.join("refs/slath/mr/a/r1.lock");
+    std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    std::fs::write(&lock, "").unwrap();
+    let other = std::thread::spawn({
+        let (lock, to) = (lock.clone(), f.repo.join("refs/slath/mr/a/r1"));
+        let line = format!("{}\n", one.as_str());
+        move || {
+            std::thread::sleep(Duration::from_millis(600));
+            std::fs::write(&lock, line).unwrap();
+            std::fs::rename(lock, to).unwrap();
+        }
+    });
+    // It finds what the other one has written, instead of failing.
+    let result = refs::update_cas(&f.runner, &f.repo, &name, Some(&two), None).await;
+    other.join().unwrap();
+    assert!(
+        matches!(&result, Err(RefUpdateError::Conflict { current: Some(c) }) if *c == one),
+        "{result:?}"
+    );
+}

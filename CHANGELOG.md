@@ -107,6 +107,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The branch menu above files is part of its line again; browsers took it out, since it was inside a paragraph.
 - Switching to a branch without the file one looks at says so and offers the nearest folder and the branch menu, instead of "Page not found".
 - Counts of one no longer come with a plural, such as "1 comments" in lists or "1 secret(s) found" after a push.
+- Two updates of the same branch or merge request at the same moment wait for each other; on slow disks, one of them could fail.
 
 ## [0.4.1] - 2026-12-22
 
