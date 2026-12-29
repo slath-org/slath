@@ -14,7 +14,7 @@ default: check
 # Every check, the quick ones first so a slip fails within a minute. The
 # tests run to the end and show every failure; `just test-failed` then
 # reruns only those.
-check: tools-check fmt-check tokens-check guards py-test upgrade-notes asset-licenses license-deps css-lint workflows deny web bundle-size clippy api-check test sqlx-check
+check: tools-check fmt-check tokens-check guards py-test upgrade-notes asset-licenses license-deps rust-notices css-lint workflows deny web bundle-size clippy api-check test sqlx-check
 
 # Regenerate web/src/tokens.css from web/src/tokens.json.
 tokens:
@@ -178,6 +178,12 @@ deny:
 # Apache-2.0 crates must not depend on AGPL crates.
 license-deps:
     python3 scripts/check_license_deps.py
+
+# Every Rust crate in the binaries has a license text that a release can
+# pass on.
+rust-notices:
+    python3 scripts/rust_notices.py slath
+    python3 scripts/rust_notices.py slath-runner
 
 # The committed OpenAPI document and MCP tool list match the code. Set
 # SLATH_UPDATE_SNAPSHOTS=1 to regenerate docs/api/openapi.json and

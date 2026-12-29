@@ -79,6 +79,21 @@ class ReleaseWorkflow(unittest.TestCase):
         for arch in arches:
             self.assertIn(f"../artifacts/runner-{arch}/slath-runner-{arch}.sha256", publish)
 
+    def test_a_release_has_the_licenses_of_what_the_binaries_contain(self):
+        jobs = load()
+        build = scripts(jobs["build"])
+        self.assertIn("/usr/share/doc/slath/RUST-CRATES.txt", build)
+        self.assertIn("slath-runner-licenses.txt", build)
+        steps = [s.get("run", "") for s in jobs["publish"]["steps"]]
+        [collect] = [run for run in steps if "sha256sum slath-* > SHA256SUMS" in run]
+        copied = collect.index("cp artifacts/{build,runner}-x86_64/slath-*-licenses.txt dist/")
+        # Listed and signed like the binaries.
+        self.assertLess(copied, collect.index("SHA256SUMS"))
+        dockerfile = (WORKFLOW.parent.parent.parent / "Dockerfile").read_text(encoding="utf-8")
+        for program in ("slath", "slath-runner"):
+            self.assertIn(f"rust_notices.py {program} --out", dockerfile)
+        self.assertIn("COPY --from=build /out/RUST-CRATES.txt /usr/share/doc/slath/", dockerfile)
+
     def test_conf_supply_03_signing_is_verified_before_anything_is_published(self):
         publish = load()["publish"]
         self.assertEqual(publish["permissions"].get("id-token"), "write")

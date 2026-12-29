@@ -8,7 +8,8 @@
 #
 #   docker build -t slath .
 #
-# The stage `runner` has only slath-runner, for machines that run CI jobs:
+# The stage `runner` has only slath-runner, for machines that run CI jobs, and
+# the licenses of what it contains:
 #
 #   docker buildx build --target runner --output type=local,dest=target/runner .
 
@@ -42,6 +43,9 @@ RUN scripts/install-git.sh "$GIT_VERSION" /opt/git \
 
 # --- slath ----------------------------------------------------------------------
 FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 COPY --from=web /src/web/dist web/dist
@@ -49,7 +53,8 @@ ENV SQLX_OFFLINE=true CARGO_TERM_COLOR=never
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p slath --bin slath \
-    && install -D -m 0755 target/release/slath /out/slath
+    && install -D -m 0755 target/release/slath /out/slath \
+    && python3 scripts/rust_notices.py slath --out /out/RUST-CRATES.txt
 
 # --- slath-runner ---------------------------------------------------------------
 # One program without other files, for any distribution. It also runs inside of
@@ -57,7 +62,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # of the machine's own C library to look up a name.
 FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS runner-build
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends musl-tools \
+    && apt-get install -y --no-install-recommends musl-tools python3 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
@@ -67,10 +72,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     target="$(uname -m)-unknown-linux-musl" \
     && rustup target add "$target" \
     && cargo build --release --locked --target "$target" -p slath-runner \
-    && install -D -m 0755 "target/$target/release/slath-runner" /out/slath-runner
+    && install -D -m 0755 "target/$target/release/slath-runner" /out/slath-runner \
+    && python3 scripts/rust_notices.py slath-runner --out /out/slath-runner-licenses.txt
 
 FROM scratch AS runner
-COPY --from=runner-build /out/slath-runner /
+COPY --from=runner-build /out/ /
 
 # --- runtime --------------------------------------------------------------------
 FROM docker.io/library/debian:${DEBIAN}-slim
@@ -100,6 +106,7 @@ COPY deploy/sshd/slath.conf /etc/ssh/sshd_config.d/slath.conf
 COPY deploy/docker/sshd-entrypoint.sh /usr/local/lib/slath/sshd-entrypoint
 COPY LICENSES/ /usr/share/doc/slath/LICENSES/
 COPY THIRD-PARTY-NOTICES.md /usr/share/doc/slath/
+COPY --from=build /out/RUST-CRATES.txt /usr/share/doc/slath/
 # Set here, not in slath.toml, so a mounted configuration keeps it.
 ENV SLATH_CONFIG=/etc/slath/slath.toml SLATH__STORAGE__SOCKET_GROUP=git
 VOLUME ["/var/lib/slath", "/run/slath"]

@@ -7,6 +7,19 @@ served by the Slath instance itself; the UI loads nothing from elsewhere.
 `scripts/check_asset_licenses.py` (part of `just check`) fails when a bundled
 file or runtime dependency is missing from this list.
 
+Two more kinds of components come with a release:
+
+- **Rust crates** in `slath` and `slath-runner`: their license texts are in
+  `slath-<version>-licenses.txt` and `slath-runner-<version>-licenses.txt`
+  beside the binaries, and in the image in
+  `/usr/share/doc/slath/RUST-CRATES.txt`.
+- **Git** in the image: GPL-2.0-only, with the text in
+  `/opt/git/share/licenses/git/COPYING`. It's built without changes from
+  `https://www.kernel.org/pub/software/scm/git/`; the version and checksum
+  are in `tests/compat/versions.toml`, and `scripts/install-git.sh` builds it.
+  The image's other programs are Debian packages, with their licenses in
+  `/usr/share/doc/<package>/copyright`.
+
 | Component | Version | License | Copyright | Bundled files | Source |
 |---|---|---|---|---|---|
 | Source Sans 3 | 3.052R | OFL-1.1 ([text](LICENSES/OFL-1.1.txt)) | Copyright 2010–2023 Adobe (http://www.adobe.com/), with Reserved Font Name "Source". | `SourceSans3-Upright.woff2`, `SourceSans3-Italic.woff2` (Adobe's variable WOFF2 files, unmodified) | https://github.com/adobe-fonts/source-sans/releases/tag/3.052R |

@@ -46,6 +46,12 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
    only its own tag and is marked as a pre-release) and the GitHub
    release is created with the files, the signature bundle, and the
    report. Users verify as in `docs/admin/verify.md`.
+   The licenses of the Rust crates in both programs are files of the
+   release, too (`slath-X.Y.Z-licenses.txt` and
+   `slath-runner-X.Y.Z-licenses.txt`). `scripts/rust_notices.py` makes them
+   while the binaries are built. `just check` runs it, so a new dependency
+   without a license text fails there: add the text of its license to
+   `LICENSES/`.
 6. **Documentation:** the publish job builds the release's documentation
    with the built image (`slath docs build --published`) and attaches it
    as `slath-docs-X.Y.Z.tar.gz`, listed in `SHA256SUMS` and signed like

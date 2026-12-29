@@ -109,6 +109,7 @@ jobs:
           docker pull "$ref"
           id=$(docker create "$ref")
           docker cp "$id:/usr/bin/slath" "out/slath-${TAG#v}-$ARCH-linux"
+          docker cp "$id:/usr/share/doc/slath/RUST-CRATES.txt" "out/slath-${TAG#v}-licenses.txt"
           docker rm "$id"
           cp digest "out/image-$ARCH.digest"
           (cd out && sha256sum "slath-${TAG#v}-$ARCH-linux" > "slath-$ARCH.sha256")
@@ -140,6 +141,7 @@ jobs:
             --output type=local,dest=runner .
           cd runner
           mv slath-runner "slath-runner-${TAG#v}-$ARCH-linux"
+          mv slath-runner-licenses.txt "slath-runner-${TAG#v}-licenses.txt"
           sha256sum "slath-runner-${TAG#v}-$ARCH-linux" > "slath-runner-$ARCH.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -543,6 +545,8 @@ jobs:
           v="${TAG#v}"
           mkdir dist
           cp artifacts/{build,runner}-*/slath-*-linux dist/
+          # They cover the crates of both architectures.
+          cp artifacts/{build,runner}-x86_64/slath-*-licenses.txt dist/
           tar -czf "dist/slath-docs-$v.tar.gz" -C docs-site .
           tar -czf "dist/slath-compose-$v.tar.gz" -C deploy compose/compose.yml compose/Caddyfile compose/postgres-init.sh compose/.env.example compose/agent-sandbox/compose.yml compose/agent-sandbox/seed.toml compose/agent-sandbox/seed.sh compose/agent-sandbox/secrets/.gitignore compose/agent-sandbox/agent
           # The binaries to publish are the ones the build job hashed.

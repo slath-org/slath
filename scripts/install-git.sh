@@ -61,4 +61,6 @@ make -C "$tmp/git-$version" -j"$(nproc)" prefix="$prefix" \
     tail -40 "$tmp/build.log" >&2
     exit 1
 }
+# Whoever passes this Git on, as Slath's image does, passes on its license.
+install -D -m 0644 "$tmp/git-$version/COPYING" "$prefix/share/licenses/git/COPYING"
 echo "$prefix/bin/git"
