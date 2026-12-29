@@ -30,9 +30,11 @@ fi
 
 server_out="$(mktemp)"
 coproc SERVER { exec "${CARGO_TARGET_DIR:-target}/debug/slath-e2e-server" >"$server_out"; }
+# Bash forgets both once the server has ended by itself.
+server_pid=$SERVER_PID server_in=${SERVER[1]}
 cleanup() {
-    exec {SERVER[1]}>&- 2>/dev/null || true
-    wait "$SERVER_PID" 2>/dev/null || true
+    exec {server_in}>&- 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
     rm -f "$server_out"
 }
 trap cleanup EXIT
@@ -40,6 +42,7 @@ trap cleanup EXIT
 for _ in $(seq 1 1800); do
     url="$(sed -nE 's/^SLATH_E2E_URL=(.*)$/\1/p' "$server_out")"
     [[ -n "$url" ]] && break
+    kill -0 "$server_pid" 2>/dev/null || break
     sleep 0.1
 done
 [[ -n "${url:-}" ]] || { echo "e2e: server did not start" >&2; exit 1; }

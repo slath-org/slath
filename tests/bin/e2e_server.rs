@@ -1624,7 +1624,7 @@ fn seed_ci_bots(server: &TestServer, git: &GitClient) {
     std::fs::write(w.join("parse.txt"), "Read each line once.\n").unwrap();
     let bot_token = bot["token"].as_str().unwrap();
     push(bot_token, "Read each line once", "agent/faster");
-    let states = "SELECT string_agg(r.state, ' ' ORDER BY r.number)
+    let states = "SELECT coalesce(string_agg(r.state, ' ' ORDER BY r.number), 'none yet')
                   FROM workflow_runs r JOIN repositories p ON p.id = r.repo_id
                   WHERE p.name = 'robots'";
     let start = std::time::Instant::now();
