@@ -23,6 +23,7 @@ use rustix::process::{Pid, Signal};
 
 use crate::datagrams;
 use crate::hash::hash_files;
+use crate::leftovers::Leftovers;
 use crate::wire::{Entry, EntryKind, MAX_LINE, Order, Said, receive, send};
 
 /// A longer line is cut in pieces.
@@ -40,11 +41,7 @@ type Shared<T> = Arc<Mutex<T>>;
 /// Works on the orders until the last one, or until they stop coming since
 /// the runner is gone. Then it ends everything that it has started.
 pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Result<()> {
-    // What a program leaves running becomes a child of this process, not of
-    // the machine's first one, so that it can be found. In a container this
-    // is the first one.
-    #[cfg(target_os = "linux")]
-    let _ = rustix::process::set_child_subreaper(Some(rustix::process::getpid()));
+    let leftovers = Leftovers::new();
     let answers: Shared<_> = Arc::new(Mutex::new(answers));
     let running: Shared<HashMap<u32, Pid>> = Shared::default();
     say(
@@ -71,9 +68,14 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
                 let mut command = Command::new(program);
                 command.args(arguments).env_clear().envs(env);
                 command.current_dir(directory);
-                reap(&running);
+                leftovers.mark(&mut command);
+                let still: Vec<Pid> = lock(&running).values().copied().collect();
+                leftovers.tidy(&still);
                 match start(id, command, &answers, &running) {
-                    Ok(()) => continue,
+                    Ok(group) => {
+                        leftovers.has_started(group);
+                        continue;
+                    }
                     Err(e) => Said::NotStarted {
                         id,
                         why: match e.kind() {
@@ -154,7 +156,7 @@ pub fn work(orders: impl Read, answers: impl Write + Send + 'static) -> io::Resu
             break Err(e);
         }
     };
-    end_all();
+    leftovers.end_all();
     result
 }
 
@@ -328,7 +330,7 @@ fn start<W: Write + Send + 'static>(
     mut command: Command,
     answers: &Shared<W>,
     running: &Shared<HashMap<u32, Pid>>,
-) -> io::Result<()> {
+) -> io::Result<Pid> {
     // Errors go where the rest goes, so that the order stays.
     let (output, input) = io::pipe()?;
     command.stdin(Stdio::null()).process_group(0);
@@ -361,11 +363,10 @@ fn start<W: Write + Send + 'static>(
         }
     })?;
     let child = command.spawn()?;
-    if let Some(group) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
-        lock(running).insert(id, group);
-    }
+    let group = Pid::from_child(&child);
+    lock(running).insert(id, group);
     let _ = started.send(child);
-    Ok(())
+    Ok(group)
 }
 
 /// Passes on what a program prints until it has ended.
@@ -428,88 +429,4 @@ fn stop(id: u32, group: Pid, grace: Duration, running: &Shared<HashMap<u32, Pid>
         thread::sleep(LOOK);
     }
     let _ = rustix::process::kill_process_group(group, Signal::KILL);
-}
-
-/// Kills everything that this process has started, directly or not. Since a
-/// process can start others meanwhile, it goes on until there are none.
-fn end_all() {
-    for _ in 0..500 {
-        let all = descendants();
-        if all.is_empty() {
-            return;
-        }
-        for process in all {
-            let _ = rustix::process::kill_process(process, Signal::KILL);
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Lets go of what programs have left running and that has ended since.
-/// Until then it counts as a process, and there's a limit for those.
-fn reap(running: &Shared<HashMap<u32, Pid>>) {
-    let me = rustix::process::getpid().as_raw_nonzero().get();
-    let mine: Vec<i32> = lock(running)
-        .values()
-        .map(|p| p.as_raw_nonzero().get())
-        .collect();
-    for process in processes().iter().filter(|p| p.parent == me && p.has_ended) {
-        if !mine.contains(&process.id)
-            && let Some(id) = Pid::from_raw(process.id)
-        {
-            let _ = rustix::process::waitpid(Some(id), rustix::process::WaitOptions::NOHANG);
-        }
-    }
-}
-
-struct Process {
-    id: i32,
-    parent: i32,
-    has_ended: bool,
-}
-
-#[cfg(target_os = "linux")]
-fn processes() -> Vec<Process> {
-    let mut found = Vec::new();
-    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
-    for process in all {
-        let Ok(id) = process.file_name().to_string_lossy().parse::<i32>() else {
-            continue;
-        };
-        let Ok(stat) = std::fs::read_to_string(process.path().join("stat")) else {
-            continue;
-        };
-        // The name before it can contain anything, also parentheses.
-        let Some((_, after_name)) = stat.rsplit_once(") ") else {
-            continue;
-        };
-        let mut fields = after_name.split(' ');
-        let state = fields.next();
-        let parent = fields.next().and_then(|parent| parent.parse().ok());
-        if let (Some(state), Some(parent)) = (state, parent) {
-            let has_ended = matches!(state, "Z" | "X");
-            found.push(Process {
-                id,
-                parent,
-                has_ended,
-            });
-        }
-    }
-    found
-}
-
-/// Every process below this one that hasn't ended.
-fn descendants() -> Vec<Pid> {
-    let all = processes();
-    let mut found = Vec::new();
-    let mut next = vec![rustix::process::getpid().as_raw_nonzero().get()];
-    while let Some(parent) = next.pop() {
-        for process in all.iter().filter(|process| process.parent == parent) {
-            next.push(process.id);
-            if !process.has_ended {
-                found.extend(Pid::from_raw(process.id));
-            }
-        }
-    }
-    found
 }

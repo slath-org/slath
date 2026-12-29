@@ -18,6 +18,7 @@ pub mod git;
 pub mod hash;
 pub mod inside;
 pub mod job;
+mod leftovers;
 pub mod log;
 pub mod mask;
 pub mod pack;

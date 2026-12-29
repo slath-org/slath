@@ -15,5 +15,6 @@ git-spawn crates/runner/src/engine.rs  # the CI runner, on a machine of its own,
 git-spawn crates/runner/src/inside.rs  # the CI runner's helper runs a job's steps where the job runs
 git-spawn crates/runner/src/git.rs  # the CI runner fetches repositories on its own machine, with a fixed environment and without hooks
 git-spawn crates/runner/src/job.rs  # the CI runner starts its helper for a job on the machine itself
+git-spawn crates/runner/src/leftovers.rs  # on macOS, the CI runner's helper asks `ps` what a job has left running
 no-shell crates/runner/src/engine.rs  # a service's health check, in the shell of the service's container
 no-shell crates/runner/src/steps.rs  # the CI runner runs a step's script in the shell it asks for, where the job runs

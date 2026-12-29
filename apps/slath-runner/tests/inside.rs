@@ -94,8 +94,9 @@ impl Helper {
 /// Whether a process still runs. What the helper leaves behind when it goes
 /// isn't its child anymore, so somebody else has to let go of it.
 fn runs(id: &str) -> bool {
-    let stat = std::fs::read_to_string(format!("/proc/{id}/stat"));
-    stat.is_ok_and(|stat| !stat.contains(") Z "))
+    let ps = Command::new("ps").args(["-o", "stat=", "-p", id]).output();
+    let state = String::from_utf8(ps.unwrap().stdout).unwrap();
+    !state.trim().is_empty() && !state.starts_with('Z')
 }
 
 #[test]
@@ -103,6 +104,11 @@ fn conf_ci_10_a_program_runs_with_its_variables_only() {
     let mut helper = Helper::start();
     let (lines, code) =
         helper.run("env | grep -v ^_= | grep -v ^SHLVL= | cut -d= -f1 | sort; pwd; exit 3");
+    // The mark by which the helper finds its processes, where it needs one.
+    let lines: Vec<_> = lines
+        .into_iter()
+        .filter(|l| l != "SLATH_JOB_PROCESS")
+        .collect();
     assert_eq!(
         (lines, code),
         (vec!["PATH".into(), "PWD".into(), "/".into()], Some(3))
@@ -195,7 +201,8 @@ fn conf_ci_01_a_program_is_asked_to_stop_and_then_killed() {
 fn conf_ci_09_nothing_of_a_job_runs_on_without_the_runner() {
     let mut helper = Helper::start();
     // One that has left its group and its parent, as a server does.
-    let script = "setsid sh -c 'echo $$; exec sleep 60' & sleep 0.2";
+    let script = "perl -MPOSIX -e '$| = 1; exit if fork; POSIX::setsid(); \
+        print \"$$\\n\"; sleep 60'; sleep 0.2";
     let (lines, _) = helper.run(script);
     helper.shell(2, "echo $$; sleep 60");
     let Said::Printed { line: other, .. } = helper.answer() else {

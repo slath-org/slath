@@ -202,7 +202,11 @@ impl From<EngineName> for Kind {
     }
 }
 
-/// The machine's memory in bytes.
+/// Whether jobs can run in containers here. The runner puts itself into
+/// them, and they are Linux on every machine.
+pub const HAS_CONTAINERS: bool = cfg!(target_os = "linux");
+
+/// The machine's memory in bytes, where jobs can run in containers.
 pub fn machine_memory() -> u64 {
     let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let line = info.lines().find_map(|line| line.strip_prefix("MemTotal:"));

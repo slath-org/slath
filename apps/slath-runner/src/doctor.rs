@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use serde_json::{Value, json};
 use slath_runner_lib::client::{self, Server};
-use slath_runner_lib::config::{Config, Identity, machine_memory};
+use slath_runner_lib::config::{Config, HAS_CONTAINERS, Identity, machine_memory};
 use slath_runner_lib::space::{self, GIB};
 use slath_runner_lib::{engine, git, job};
 use slath_runner_protocol::{Check, CheckStatus, Checks, Mode};
@@ -151,7 +151,7 @@ fn examine(path: &Path, found: &mut Findings) -> Option<Server> {
         ),
     }
     let mut storage = vec![config.state_dir.clone()];
-    if identity.as_ref().is_some_and(|i| i.mode == Mode::Host) {
+    if !HAS_CONTAINERS || identity.as_ref().is_some_and(|i| i.mode == Mode::Host) {
         if rustix::process::getuid().is_root() {
             found.warn(
                 "host.user",

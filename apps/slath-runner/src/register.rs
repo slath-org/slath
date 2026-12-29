@@ -7,7 +7,7 @@ use std::path::Path;
 
 use clap::Args;
 use slath_runner_lib::client::Server;
-use slath_runner_lib::config::{Config, Identity};
+use slath_runner_lib::config::{Config, HAS_CONTAINERS, Identity};
 use slath_runner_lib::steps::Machine;
 use slath_runner_protocol::{Mode, Register, Secret};
 
@@ -34,6 +34,13 @@ pub struct Arguments {
 }
 
 pub fn register(config: &Path, arguments: Arguments) -> Result<(), String> {
+    if !arguments.host && !HAS_CONTAINERS {
+        return Err(
+            "here, jobs run on the machine itself, not in containers. Nothing keeps them \
+             from it. If it has no other purpose, add `--host`."
+                .to_owned(),
+        );
+    }
     let config = Config::read(config).map_err(|e| e.to_string())?;
     let server = connect(&config, &arguments.server)?;
     // The token works once, so everything else has to be right before.
