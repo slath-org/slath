@@ -29,7 +29,7 @@ With **Most open ones per person from outside**, you also limit how many one
 person can have open at the same time. Their bots count, too.
 
 You can also ask people from outside to [say how much AI has
-helped](merge-requests.md#ai-involvement) before their work is merged.
+helped](reviewing.md#how-much-ai-has-helped) before their work is merged.
 
 ## Triage
 

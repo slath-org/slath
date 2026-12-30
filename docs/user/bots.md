@@ -185,8 +185,8 @@ suggestion to these files. The audit log records each push that was refused.
 
 People can still push changes to these files. On a protected branch, however, a
 merge request that changes one needs an approval by a person with the Maintain
-role ([Reviews](merge-requests.md#reviews)), and approvals by bots never count
-for that.
+role ([What an approval counts for](reviewing.md#what-an-approval-counts-for)),
+and approvals by bots never count for that.
 
 ## Iterating merge requests
 
@@ -345,5 +345,5 @@ Some things are only for people, whatever role a bot has:
 - It can't resolve or reopen a review thread that a person has started. It can
   mark the thread as addressed
   (`PUT …/merge-requests/{n}/threads/{id}/addressed`), and then a person
-  decides ([Reviews](merge-requests.md#reviews)). Threads that bots have
-  started, it can resolve.
+  decides ([Commenting on lines](reviewing.md#commenting-on-lines)). Threads
+  that bots have started, it can resolve.

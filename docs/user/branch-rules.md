@@ -62,9 +62,9 @@ flowchart TD
 ## Merging into a protected branch
 
 The other settings decide when a merge request can be merged. Its page shows
-each of them as a requirement, with what's still missing. The exact rules for
-counting are in the guide on [merge requests](merge-requests.md); here is what
-you can choose.
+each of them as a requirement, with what's still missing.
+[Reviewing](reviewing.md#what-an-approval-counts-for) explains when an approval
+counts; here is what you can choose.
 
 ### Approvals
 
@@ -88,7 +88,7 @@ access. Their own review then counts in place of an approval. People count who
 have access as a collaborator, through a team, or as an owner of the
 organization, but bots and the server's administrators don't. As soon as a
 second person gets write access, the normal rules apply again ([Working
-alone](merge-requests.md#working-alone)).
+alone](reviewing.md#working-alone)).
 
 ### Checks
 
