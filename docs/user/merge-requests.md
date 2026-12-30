@@ -371,11 +371,11 @@ change doesn't offer it, as that change's brief already says the same. Saving
 again keeps the earlier text as an edit. A new version starts without a brief.
 Comparing two versions also shows **Brief changed** when their briefs differ,
 with each item marked new, updated, or removed. Agents write briefs through the
-API ([briefs](agents.md#briefs-what-a-change-is-for)). Anyone who may comment
-can **Comment** on one item of the brief, right under it; the thread shows in
-the conversation with the item quoted and counts like any other thread. It
-stays with the item while newer briefs keep it word for word; once one changes
-or drops it, the thread is marked **On an earlier brief**.
+API ([briefs](briefs.md#briefs)). Anyone who may comment can **Comment** on one
+item of the brief, right under it; the thread shows in the conversation with
+the item quoted and counts like any other thread. It stays with the item while
+newer briefs keep it word for word; once one changes or drops it, the thread is
+marked **On an earlier brief**.
 
 Beside the change (below it on narrow screens), **Checks** lists the
 statuses reported for the shown version's commit, each with who reported
@@ -1732,9 +1732,8 @@ kind, and it's the same whether the changes were made with Git or jj.
   token.
 - **Written by Slath for a bot:** commits Slath wrote when a bot asked it
   to, for example to apply suggestions or update the branch.
-- **Context records:** how many [context
-  records](agents.md#context-records-how-a-change-was-made) bound to the merge
-  request you can see.
+- **Context records:** how many [context records](briefs.md#context-records)
+  bound to the merge request you can see.
 
 Commits that came in before Slath 0.4.0 show their bot, but not the work
 order or whether Slath wrote them.

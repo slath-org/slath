@@ -116,7 +116,7 @@ const ENTIRE_BRANCH: &[u8] = b"refs/heads/entire/checkpoints/v1";
 /// Where a push of agent context refs is pointed instead: the API, and
 /// this instance's guide for uploading Entire checkpoints.
 fn context_hint(public_url: &slath_core::config::PublicUrl) -> String {
-    let guide = public_url.join("/-/docs/user/agents.html#uploading-entire-checkpoints");
+    let guide = public_url.join("/-/docs/user/briefs.html#uploading-entire-checkpoints");
     format!(
         "agent context isn't kept in Git here; upload it with \
          POST /api/v1/repos/<ns>/<repo>/context-records (Entire checkpoints: \

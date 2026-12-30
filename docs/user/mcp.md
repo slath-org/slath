@@ -275,9 +275,9 @@ instance offers from what it uses anyway:
 | `list_failed_ci_jobs` | Why CI jobs failed on a commit: the step, its exit code, and the last lines of its log |
 | `list_merge_request_ci_changes` | What a merge request changes in the CI workflows: jobs, triggers, runners, permissions, and secrets, before and after |
 | `get_ci_job_log` | The log of a CI job, or only its last lines (`tail`) or one step (`step`) |
-| `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
-| `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |
-| `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)) |
+| `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](briefs.md#briefs)) |
+| `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](briefs.md#briefs)) |
+| `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](briefs.md#context-records)) |
 | `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](work-orders.md)) |
 
 The arguments are the operation's path and query parameters, such as
@@ -291,8 +291,8 @@ existing ones keep their names and parameters.
 
 | Tool | What it does | Token needs |
 |---|---|---|
-| `upload_context_record` | Uploads a [context record](agents.md#context-records-how-a-change-was-made) (`POST …/context-records`) | `repo:write` and push access |
-| `write_change_brief` | Writes a version's [brief](agents.md#briefs-what-a-change-is-for) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
+| `upload_context_record` | Uploads a [context record](briefs.md#context-records) (`POST …/context-records`) | `repo:write` and push access |
+| `write_change_brief` | Writes a version's [brief](briefs.md#briefs) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
 | `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
 | `claim_work_order` | Claims a [work order](work-orders.md) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
 | `submit_work_order_plan` | Submits a version of a work order's [plan](work-orders.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |

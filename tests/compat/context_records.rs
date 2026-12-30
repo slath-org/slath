@@ -801,9 +801,9 @@ fn conf_agent_16_context_refs_are_refused_with_a_hint() {
     assert!(no);
     assert!(err.contains("import/entire"), "{err}");
     // It names this instance's guide, and the guide has that section.
-    let guide = "/-/docs/user/agents.html#uploading-entire-checkpoints";
+    let guide = "/-/docs/user/briefs.html#uploading-entire-checkpoints";
     assert!(err.contains(&format!("{}{guide}", w.s.base())), "{err}");
-    let page = w.s.client().get("/-/docs/user/agents.html");
+    let page = w.s.client().get("/-/docs/user/briefs.html");
     assert_eq!(page.status, 200);
     assert!(
         page.body.contains("id=\"uploading-entire-checkpoints\""),
@@ -811,7 +811,7 @@ fn conf_agent_16_context_refs_are_refused_with_a_hint() {
     );
 }
 
-/// The agents guide's Entire upload runs as written, with Git, jq, and
+/// The guide's Entire upload runs as written, with Git, jq, and
 /// curl, and uploads every session of the newest checkpoint.
 #[test]
 fn conf_agent_26_the_guides_entire_upload_works() {
@@ -824,7 +824,7 @@ fn conf_agent_26_the_guides_entire_upload_works() {
     );
     assert_eq!(r.status, 200, "{}", r.body);
     let guide = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/user/agents.md"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/user/briefs.md"),
     )
     .unwrap();
     let block: String = guide

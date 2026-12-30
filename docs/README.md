@@ -100,6 +100,8 @@ read them in this order, or follow **Next** at the end of each page.
   should be allowed to do.
 - [Work orders](user/work-orders.md): giving a bot one task, and seeing its plan
   before it writes code.
+- [Briefs and context records](user/briefs.md): what an agent tells its
+  reviewers about a change.
 - [Connecting agents over MCP](user/mcp.md): Claude Code, Codex, and other
   MCP clients.
 
