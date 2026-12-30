@@ -144,7 +144,7 @@ the API, and shows them on its pages like this: `[U+E0069]`.
 - If your agent reviews code, let it report a status with annotations. They
   become threads next to the lines, and are resolved when a later report
   doesn't contain them anymore ([Findings in the
-  review](merge-requests.md#findings-in-the-review)).
+  review](checks.md#findings-in-the-review)).
 
 ## An agent that checks its own work
 

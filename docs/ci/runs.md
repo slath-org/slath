@@ -110,10 +110,10 @@ something.
 
 Jobs that are left out this way report `skipped`. If your branch rules require
 the check of such a job, you can require it [only for some
-projects](../user/merge-requests.md#checks-for-one-part-of-a-repository).
+projects](../user/checks.md#checks-for-one-part-of-a-repository).
 
 If your build tool knows which targets depend on a change, it can [report them
-with its check](../user/merge-requests.md#statuses-and-required-checks).
+with its check](../user/checks.md).
 
 ## Finding out why a run failed
 

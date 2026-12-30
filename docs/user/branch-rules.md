@@ -110,7 +110,7 @@ ci/web or skipped by ci-bot when web, docs/**
   somebody reported.
 - `when` requires the check only if a merge request changes one of these
   projects, path classes, or files ([Checks for one part of a
-  repository](merge-requests.md#checks-for-one-part-of-a-repository)).
+  repository](checks.md#checks-for-one-part-of-a-repository)).
 
 What the author of a merge request or one of their bots reports never counts.
 Otherwise somebody could confirm their own work. The only exception is the

@@ -80,7 +80,7 @@ you can narrow the list of merge requests to one of them.
 This also saves time, because not everything has to be tested for every change.
 A rule for a branch can ask for a check only if a certain project is touched,
 with `ci/web when web` ([Checks for one part of a
-repository](merge-requests.md#checks-for-one-part-of-a-repository)), and your
+repository](checks.md#checks-for-one-part-of-a-repository)), and your
 CI can [run only what a change
 touches](../ci/runs.md#only-what-a-change-touches).
 

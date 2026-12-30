@@ -84,7 +84,7 @@ It lists new and removed jobs and triggers. For each job that has changed, it
 shows the runner, the permissions of the token, and the secrets and variables,
 before and after your change. Comments and layout are ignored. You can compare
 with another branch or commit if you add `--base REVISION`. Merge requests
-[show the same](../user/merge-requests.md#changes-in-ci) on their page.
+[show the same](../user/checks.md#changes-in-ci) on their page.
 
 There are some options for special cases:
 
