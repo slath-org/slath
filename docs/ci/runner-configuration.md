@@ -5,13 +5,15 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Configuring a runner
 
-A runner works without a configuration. To change how many jobs it takes or
-what each may use, write a file on its machine and start the runner again.
+You don't have to configure a runner. If you want to change how many jobs it
+runs at once, or how much memory and processor time they get, create a
+configuration file on its machine and restart the runner.
 
 > Runners come with the next release, which this page describes.
 
-The file is `/etc/slath-runner/config.toml`, or
-`~/.config/slath-runner/config.toml` if there's no `/etc/slath-runner`:
+The file is `/etc/slath-runner/config.toml`. If the folder `/etc/slath-runner`
+doesn't exist, the runner uses `~/.config/slath-runner/config.toml` instead.
+Here's an example:
 
 ```toml
 # Up to 4 jobs at once, each with 2 processors and 4 GiB of memory
@@ -23,61 +25,62 @@ cpus = 2
 memory_mib = 4096
 ```
 
-The page of the runner in the CI settings shows what counts. Nobody can
-change it there: whoever takes over the server must not get into your
-machines.
+You can see a runner's settings on its page in the CI settings, but you can't
+change them there. This is on purpose: if someone takes over your Slath
+server, they shouldn't get control over your runners' machines as well.
 
 ## Settings
 
-A name that isn't here is an error, so a typing mistake never goes
-unnoticed.
+If the file contains a setting that the runner doesn't know, the runner
+reports an error, so you'll notice typing mistakes right away.
 
-| Setting | What it does | Without it |
+| Setting | What it does | Default |
 | --- | --- | --- |
-| `jobs` | How many jobs run at once | 1 |
-| `state_dir` | Where the credential, copies of repositories, and the folders of jobs are | `/var/lib/slath-runner` or `~/.local/state/slath-runner` |
-| `ca_file` | A file with certificates (PEM) to trust instead of the usual ones, for a server with one of your own | The public ones that browsers trust |
+| `jobs` | Number of jobs that run at the same time | 1 |
+| `state_dir` | Folder for the runner's credential, its copies of repositories, and the files of jobs | `/var/lib/slath-runner` or `~/.local/state/slath-runner` |
+| `ca_file` | File with certificates (PEM) to trust instead of the usual ones, if your server uses a certificate from your own authority | The public authorities that browsers trust |
 
 ### `[container]`
 
-| Setting | What it does | Without it |
+| Setting | What it does | Default |
 | --- | --- | --- |
-| `engine` | `podman` or `docker` | The first that's there, in this order |
-| `image` | For jobs whose workflow names none | `debian:13` |
-| `memory_mib` | Memory of each container, in MiB | 90% of the machine's, divided by `jobs` |
-| `cpus` | Processors of each container, such as `1.5` | All |
-| `processes` | How many processes a container can have | 4096 |
-| `disk_mib` | What all containers of a job can write together, in MiB | 20480 |
-| `may_change_users` | Lets programs in a container become another user there | `true` |
-| `may_build_images` | Lets jobs build container images, which includes `may_change_users`; only with rootless Podman | `false` |
+| `engine` | `podman` or `docker` | Podman if it's installed, otherwise Docker |
+| `image` | Image for jobs whose workflow doesn't name one | `debian:13` |
+| `memory_mib` | Memory for each container, in MiB | 90% of the machine's memory, divided by `jobs` |
+| `cpus` | Number of processors for each container, for example `1.5` | All |
+| `processes` | Maximum number of processes in a container | 4096 |
+| `disk_mib` | How much all containers of a job can write in total, in MiB | 20480 |
+| `may_change_users` | Allows programs in a container to switch to another user inside it | `true` |
+| `may_build_images` | Allows jobs to build container images. This includes `may_change_users` and only works with rootless Podman | `false` |
 
 ## Installing packages in a job
 
-`apt-get install` and most databases change users while they work. So
-containers get five of the rights that Podman and Docker usually give all
-of them. If your jobs use images that already have what they need, take
-these rights away:
+`apt-get install` and most databases switch to another user while they work.
+To make this possible, containers get five of the privileges that Podman and
+Docker give to every container by default. If your images already contain
+everything your jobs need, you can turn this off:
 
 ```toml
 [container]
 may_change_users = false
 ```
 
-If a service then ends because it can't change users, the log says so.
+If a service then fails because it can't switch users, you'll find a message
+about it in the log.
 
 ## Building images in a job
 
-A job can build a container image without the engine's socket and without a
-privileged container. Allow it on a runner that uses Podman without root's
-rights:
+Jobs can build container images without a privileged container and without
+access to Podman or Docker on the machine. This only works on runners that use
+rootless Podman, and you have to allow it first:
 
 ```toml
 [container]
 may_build_images = true
 ```
 
-The job itself runs in the image of [Buildah](https://buildah.io), which
-reads the same `Dockerfile` as Docker:
+The job runs in the image of [Buildah](https://buildah.io), which can read the
+same `Dockerfile` as Docker:
 
 ```yaml
 on:
@@ -99,21 +102,27 @@ jobs:
           PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
 ```
 
-- **What the steps of the `Dockerfile` can reach:** the internet and your
-  network, as every job. They run as users that exist only for the build, so
-  they can read neither the files of the job nor the variables of its
-  programs. They do see the command lines, so give a password as above, and
-  only to the step that needs it.
-- **Faster builds:** with `--layers`, `--cache-from "$IMAGE/cache"`, and
-  `--cache-to "$IMAGE/cache"`, your registry keeps the layers. The job then
-  has to sign in before it builds.
-- **For ARM and x86-64:** build on a runner of each kind, and join the two
-  with `buildah manifest`.
-- **To try it on your own machine:** `slath ci run --may-build-images`.
+The steps in your `Dockerfile` can reach the internet and your network, just
+like any other job. They run as separate users that only exist during the
+build, so they can't read the job's files or the environment variables of its
+programs. But they can see the command lines of these programs. That's why the
+example passes the password through standard input, and only to the step that
+needs it.
 
-What containers get in addition is two rights inside of their own world of
-users: one to set up the users of the image, and one to change the root
-folder. Services of a job don't get them.
+Some more tips:
+
+- Your registry can store the layers to speed up later builds. Add
+  `--layers`, `--cache-from "$IMAGE/cache"`, and `--cache-to "$IMAGE/cache"`
+  to the build, and sign in to the registry before it.
+- If your image should work on both ARM and x86-64, build it on one runner of
+  each kind and combine the results with `buildah manifest`.
+- You can try out such a job on your own machine with
+  `slath ci run --may-build-images`.
+
+With this setting, containers get two additional privileges: one for setting
+up the users of the image, and one for changing the root folder. They only
+apply inside the container's own user namespace and don't give a job more
+rights on the machine. The services of a job don't get them.
 
 ## How many jobs?
 
@@ -137,17 +146,20 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The CI settings show how long jobs waited in the last 24 hours. If they
-wait although the machine has room, raise `jobs`. Otherwise, add a runner.
+The CI settings show how long jobs had to wait for a runner in the last 24
+hours. If they're waiting even though the machine has processors and memory to
+spare, increase `jobs`. If the machine is already busy, add another runner.
 
-Without other settings, jobs share the memory evenly. They may all use every
-processor, which is fine as long as they aren't busy at the same time.
+By default, the memory is divided evenly between the jobs, but every job can
+use all processors. This works well unless all of them are busy at the same
+time.
 
-## Another firewall for Podman
+## Using Podman without nftables
 
-Podman's networks need the kernel's modules for nftables. If the machine
-doesn't have them, `slath-runner doctor` says so. Load them, or choose
-another way in `~/.config/containers/containers.conf`:
+Podman needs the kernel modules for nftables to set up its networks.
+`slath-runner doctor` tells you if they're missing on your machine. In that
+case, either load them or switch Podman to iptables in
+`~/.config/containers/containers.conf`:
 
 ```toml
 [network]

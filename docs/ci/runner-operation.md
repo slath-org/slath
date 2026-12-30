@@ -5,35 +5,36 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Operating runners
 
-How to see whether your runners are well, and what to do if a job doesn't
-start.
+This page explains how to check on your runners, what to do if a job doesn't
+start, and how to update a runner or take it out of service.
 
 > Runners come with the next release, which this page describes.
 
-## At a glance
+## Checking on your runners
 
-The CI settings of a repository, an organization, or the server show:
+You'll find an overview in the CI settings of a repository, an organization,
+or the server. If there are jobs that can't start, they're at the top,
+together with the labels they're waiting for. You need to do something about
+these, since they won't start by themselves.
 
-- **Jobs that can't start,** first, with the labels they wait for. They
-  never start by themselves.
-- **How long jobs waited** for a runner in the last 24 hours, by the hour.
-- **Each runner** with its state and its places for jobs. The filled ones
-  are in use.
+Below that, you can see how long jobs had to wait for a runner in each of the
+last 24 hours, followed by your runners. For each one, you can see its state
+and how many jobs it can run at once. The places that are in use are filled.
 
 ![The runners of an organization: 64 jobs waited 5 seconds, the longest 54, with a bar for each hour, and below that the runners build-1 with four free places and build-2 with two.](images/runners-light.webp "An organization's runners")
 
-Select a runner to see when it worked on what, how it's set up, and what
-its last check found. Jobs that ran at the same time are above each other;
-point at one or tap it to see its name.
+Select a runner to see its latest jobs, its settings, and the results of its
+last check. In the timeline, jobs that ran at the same time are shown above
+each other. Point at a job or tap it to see its name.
 
 ![The runner build-1, which is ready: its jobs of the last day on a line of time, one of them red, and the newest ones as a list with how long they took.](images/runner-light.webp "What a runner did")
 
-## The way of a job
+## What happens to a job
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
 flowchart LR
-    accTitle: The way of a job
+    accTitle: What happens to a job
     accDescr: A push makes a run. Its jobs wait for a runner with their labels that has a free place. The runner makes a container, runs the steps, reports the log and the result, and removes everything.
     classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
@@ -54,84 +55,91 @@ flowchart LR
 
 ## How fast it is
 
-Measured 20 times each, with the server and the runner on one machine and
-jobs in containers of Podman:
+We measured each of these 20 times. The server and the runner were on the same
+machine, and the jobs ran in Podman containers.
 
-| What | Half of them within | 95% within |
+| | Median | 95% within |
 | --- | ---: | ---: |
 | From a push to the first step of its job | 0.41 s | 0.46 s |
 | Checkout of 100 files | 0.14 s | 0.15 s |
 | Checkout of 20,000 files | 3.6 s | 3.7 s |
 | Restoring a cache of 500 MiB | 2.3 s | 2.4 s |
 
-The machine is a laptop with an AMD Ryzen 7 4800H, 32 GB of memory, and
-Btrfs on an SSD. Most of the time until the first step goes into making the
-container. An image that isn't on the machine yet comes on top of that, and
-so does the network between the server and the runner. Runners keep a copy of
-each repository, so that later checkouts fetch only what's new. What takes
-long in a checkout is writing the files: a faster disk helps the most.
+We used a laptop with an AMD Ryzen 7 4800H, 32 GB of memory, and Btrfs on an
+SSD. Most of the time before the first step is spent creating the container.
+It takes longer if the image has to be downloaded first, or if there's a slow
+network between the server and the runner.
+
+Runners keep a copy of each repository, so later checkouts only have to fetch
+what's new. After that, writing the files takes the most time, so a faster
+disk helps more than anything else.
 
 ## A job doesn't start
 
 | The page of the run says | What to do |
 | --- | --- |
-| Waiting for a runner | Look at the CI settings. If the labels are named there, no runner has them, or those that do get no jobs. Otherwise all places are in use. |
-| Waiting for approval | Someone with write access looks at the changes and approves them. |
-| Needs a trusted run | The runners with its labels take no code from outside. [Run it as trusted](security.md#running-code-from-outside-as-trusted) after a review, or let one of them take such code if it uses containers. |
-| Waiting for other jobs | It `needs` them, or another run of its `concurrency` group comes first. |
+| Waiting for a runner | Look at the CI settings. If the job's labels are listed there, either no runner has them, or the ones that do aren't taking jobs. If they aren't listed, all runners are busy, and the job starts as soon as one is free. |
+| Waiting for approval | Someone with write access has to look at the changes and approve them. |
+| Needs a trusted run | The runners with these labels don't accept code from outside. Review the changes and [run the job as trusted](security.md#running-code-from-outside-as-trusted). You can also allow code from outside on one of these runners, if it uses containers. |
+| Waiting for other jobs | The job `needs` other jobs to finish first, or another run in the same `concurrency` group is ahead of it. |
 
 ## Taking a machine out of service
 
-1. **Stop giving it jobs** on the runner's page. Jobs that run go on, new
-   ones go to other runners.
-2. When its places are empty, do your work.
-3. **Give it jobs again.**
+1. Select **Stop giving it jobs** on the runner's page. Jobs that are already
+   running will continue, and new ones go to other runners.
+2. Wait until the runner has finished its jobs, then do your work on the
+   machine.
+3. Select **Give it jobs again**.
 
-If you only stop the program, its jobs end with an error.
+If you just stop the program instead, jobs that are still running end with an
+error.
 
 ## Updating
 
-Replace the program and start the runner again. A runner and a server of
-different versions work together as long as they speak the same version of
-their protocol. If they don't, both say which one to update.
+Replace the program with the new version and restart the runner. The server and
+the runners don't need to have the same version, as long as they speak the
+same version of their protocol. If they don't, both tell you which one you
+need to update.
 
-A runner that's older than the server has the note *Outdated*.
+Runners that are older than the server are marked as *Outdated*.
 
 ## What `slath-runner doctor` checks
 
-Run it as the runner's user. It changes nothing, takes no job, and says for
-each problem what to do. The runner's page shows the results, too, but not
-the details.
+Run this command as the runner's user if something doesn't work. It doesn't
+change anything or take any jobs, and it tells you how to fix each problem it
+finds. You can also see the results on the runner's page, but without the
+details.
 
 | Code | What it checks |
 | --- | --- |
-| `config.valid` | The configuration can be read and has no unknown names |
-| `runner.registered` | This machine is a runner |
+| `config.valid` | The configuration can be read and has no unknown settings |
+| `runner.registered` | This machine is registered as a runner |
 | `runner.private` | Only the runner's user can read its credential |
-| `server.reachable` | The server answers, and its certificate is trusted |
-| `server.version` | Both speak the same version of the protocol |
+| `server.reachable` | The server responds, and its certificate is trusted |
+| `server.version` | The server and the runner speak the same version of the protocol |
 | `server.credential` | The server still knows this runner |
-| `git.works` | Git is there, which checks out the code |
-| `host.user` | Jobs that run on the machine itself don't run as root |
-| `limits.memory` | All jobs together can't use more memory than there is |
-| `limits.disk` | All jobs together can't write more than is free |
-| `engine.works` | Podman or Docker is there and answers |
-| `engine.rootless` | The engine works without root's rights |
-| `engine.images` | If `may_build_images` is on: the engine is rootless Podman |
-| `engine.container` | A container starts, with the settings of a job |
-| `disk.low` | At least 10 GiB are free; below 2 GiB, the runner takes no jobs |
+| `git.works` | Git is installed, which the runner needs to check out code |
+| `host.user` | Jobs that run directly on the machine don't run as root |
+| `limits.memory` | All jobs together can't use more memory than the machine has |
+| `limits.disk` | All jobs together can't write more than there is free space |
+| `engine.works` | Podman or Docker is installed and responds |
+| `engine.rootless` | Podman or Docker runs without root privileges |
+| `engine.images` | If `may_build_images` is on, the runner uses rootless Podman |
+| `engine.container` | A container with the settings of a job can start |
+| `disk.low` | At least 10 GiB are free. Below 2 GiB, the runner takes no jobs |
 
-`--output json` prints the same for scripts. The command fails if there's a
-problem, but not for warnings.
+If you want to use the results in a script, add `--output json`. The command
+fails if it finds a problem, but not if there are only warnings.
 
-## When something was interrupted
+## After an interruption
 
-- **The server was away:** runners go on with their jobs and report when
-  it's back.
-- **The runner was killed:** when it starts again, it removes the
-  containers, networks, and folders that were left. The server gives a job
-  that hadn't begun to another runner; one that had ends with an error
-  after 2 minutes.
-- **Someone may have read the credential:** delete the runner on its page,
-  which locks it out at once. Then remove `runner.json` from its state
-  directory and register it again.
+If the server is down for a while, the runners continue with their jobs and
+report the results when it's back.
+
+If a runner was killed, it removes any leftover containers, networks, and
+folders the next time it starts. Jobs that it hadn't started yet go to another
+runner. Jobs that were already running end with an error after 2 minutes.
+
+If you think that someone has read a runner's credential, delete the runner on
+its page. This locks it out immediately. Then remove `runner.json` from its
+state directory and register the runner again.

@@ -5,58 +5,66 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Setting up a runner
 
-A runner is a machine that runs your CI jobs. It asks the server for them,
-so it needs no open port, and it can stand behind a firewall.
+Runners are the machines that run your CI jobs. A runner connects to your
+Slath server and asks for work, so you don't have to open any ports for it,
+and it works fine behind a firewall.
 
 > Runners come with the next release, which this page describes.
 
 ## What you need
 
-- **CI switched on** for the server, which an administrator
-  [does once](server.md).
-- **A machine of its own.** Never use the one that your Slath server runs
-  on, since jobs run code from your repositories. A virtual machine is fine.
-- **One of these systems:**
-  - **Linux** on x86-64 or ARM64. Jobs run in containers there, or directly
-    on the machine if you choose so.
-  - **macOS** on a [Mac](#on-a-mac) with Apple's processor. Jobs always run
-    directly on it, because
-    [macOS has no containers](#why-a-mac-has-no-containers). A Mac with an
-    Intel processor works [with Linux on it](#an-older-computer).
-- **Git,** and **Podman or Docker** for jobs in containers. Podman without
-  root's rights is the safest choice.
-- **`slath-runner`,** one program without other files:
+Before you start, an administrator has to [switch CI on](server.md) for the
+server. You also need a machine for the runner:
 
-  ```sh
-  v=0.5.0
-  name="slath-runner-$v-$(uname -m)-linux"   # on a Mac: slath-runner-$v-aarch64-macos
-  curl -fLO "https://github.com/slath-org/slath/releases/download/v$v/$name"
-  sudo install -m 0755 "$name" /usr/local/bin/slath-runner
-  ```
+- It should be a separate machine, because jobs run whatever code is in your
+  repositories. Never set up a runner on the machine that your Slath server
+  runs on. A virtual machine is fine.
+- It can run Linux on x86-64 or ARM64, or macOS on a [Mac](#on-a-mac) with
+  Apple silicon. On Linux, jobs normally run in containers. On a Mac, they
+  always run directly on the machine, because
+  [macOS doesn't have containers](#why-a-mac-has-no-containers). If you have
+  a Mac with an Intel processor, you can
+  [install Linux on it](#an-older-computer).
+- Git has to be installed. To run jobs in containers, you also need Podman or
+  Docker. We recommend Podman without root privileges ("rootless"), which is
+  the safest option.
 
-  It's signed like the server, so [verify it](../admin/verify.md) first.
+Then download `slath-runner`, a single program that doesn't need any other
+files:
+
+```sh
+v=0.5.0
+name="slath-runner-$v-$(uname -m)-linux"   # on a Mac: slath-runner-$v-aarch64-macos
+curl -fLO "https://github.com/slath-org/slath/releases/download/v$v/$name"
+sudo install -m 0755 "$name" /usr/local/bin/slath-runner
+```
+
+The runner is signed in the same way as the server, so please
+[verify the download](../admin/verify.md) before you install it.
 
 ### An older computer
 
-A computer that you no longer need can become a runner, if it has a 64-bit
-processor and Linux on it. This includes Macs with an Intel processor. Linux
-instead of macOS has two advantages there: jobs run in containers, and the
-system still gets updates, while macOS 26 is the last version for these Macs
-and many of them can't even run that one.
+If you have an old computer lying around, it can make a good runner. All it
+needs is a 64-bit processor and Linux. That includes Macs with an Intel
+processor, where Linux is the better choice anyway: your jobs can run in
+containers, and you keep getting updates. macOS 26 is the last version for
+Intel Macs, and many of them can't even run that one.
 
-Macs with Apple's [T2 chip](https://support.apple.com/en-us/103265), which are
-most of those from 2018 to 2020, need a Linux that is
-[made for them](https://wiki.t2linux.org/).
+Most Intel Macs from 2018 to 2020 have Apple's
+[T2 chip](https://support.apple.com/en-us/103265). For those, you need a
+[version of Linux that supports it](https://wiki.t2linux.org/).
 
 ## Set it up
 
-1. Open the CI settings of whoever gets the runner:
-   - **a repository:** *Settings → CI*
-   - **an organization,** for all of its repositories: *CI* in its menu
-   - **the whole server:** *CI* in the administration
-2. Choose where jobs run, and select **Show commands**.
-3. Copy the commands, and run them on the machine as the user that the
-   runner should run as:
+1. Open the CI settings of the repository, organization, or server that the
+   runner should work for. In a repository, you find them under
+   *Settings → CI*. For an organization or the whole server, select *CI* in
+   the menu of the organization or the administration. The runner of an
+   organization works for all of its repositories.
+2. Choose whether jobs should run in containers or directly on the machine,
+   and select **Show commands**.
+3. Sign in to the machine as the user that the runner should run as, and
+   paste the commands:
 
    ```sh
    slath-runner register https://git.example.org --token slath_reg_… &&
@@ -64,83 +72,95 @@ most of those from 2018 to 2020, need a Linux that is
      slath-runner run
    ```
 
-   They register the runner, check whether jobs can run on the machine, and
-   then wait for jobs. The page shows how far they are. If a check fails,
-   the output says what to do. After that, continue with
+   The first command registers the runner, the second one checks whether the
+   machine is ready for jobs, and the third one starts waiting for them. You
+   can follow the progress in your browser. If the check finds a problem, it
+   tells you how to fix it. After that, continue with
    `slath-runner doctor && slath-runner run`.
 
    ![The setup of a runner: the three commands with a button that copies them, how long the token in them works, and a bar with the steps Registered, Machine checked, and Connected.](images/runner-setup-light.webp "The commands and how far they are")
 
-4. Select **Run a test job**. It writes a file and reads it again, needs no
-   repository, and gets no secrets.
+4. Select **Run a test job** to see whether everything works. This job only
+   writes a file and reads it back. It doesn't need a repository and doesn't
+   get any secrets.
 
-The token works once and for an hour. Whoever has it can add a runner, and
-runners get your secrets. So don't send it around.
+Please keep the token to yourself. It expires after an hour and only works
+once, but anyone who has it could add a runner of their own, and runners
+receive your secrets.
 
-## Containers, or the machine itself
+## Containers or the machine itself
+
+On Linux, you can choose where your jobs run:
 
 | | In containers | Directly on the machine |
 | --- | --- | --- |
-| Chosen with | nothing, it's the usual way on Linux | `--host`, the only way on a Mac |
-| Each job gets | a new container and an empty folder | an empty folder |
-| Tools come from | the image that the workflow names | the machine |
-| What a job leaves behind | is removed | stays, outside its folder |
-| Code of people without write access | if you [allow it](security.md#a-runner-for-code-from-outside) | never |
+| How to choose it | Default on Linux | Register with `--host`, always needed on a Mac |
+| Each job starts with | A new container and an empty folder | An empty folder |
+| Tools come from | The image named in the workflow | The machine |
+| After the job | Everything is removed | The job's folder is removed, but other changes to the machine stay |
+| Code of people without write access | Only if you [allow it](security.md#a-runner-for-code-from-outside) | Never |
 
-"The machine" is always the runner's own, not the one of your Slath server.
-Without containers, nothing keeps a job from what the runner's user can read
-and change there. So use a machine that has no other purpose, only for
-repositories whose writers you trust.
+"The machine" here always means the one the runner is on. Jobs never run on
+your Slath server.
 
-A runner can't change this later. Register it again instead.
+A job that runs directly on the machine can read and change everything that
+the runner's user can. You should therefore use a machine that isn't needed
+for anything else, and only run jobs for repositories whose writers you
+trust. [Security of CI](security.md) explains how much protection containers
+offer.
 
-[Security of CI](security.md) says what a container protects you from.
+You can't change this for an existing runner. If you want to switch, register
+it again.
 
 ### Why a Mac has no containers
 
-Docker, Podman, and Apple's own `container` work on a Mac, but what runs in
-their containers is Linux, in a virtual machine. A job there couldn't use
-Xcode, or build and test an app for the Mac, which is what a Mac is needed
-for. macOS itself has nothing like containers.
+You can install Docker, Podman, or Apple's `container` on a Mac, but all of
+them start a virtual machine with Linux and run the containers in there. A
+job in such a container can't use Xcode or test a Mac app, and that's usually
+why you'd want a Mac as a runner in the first place. macOS itself doesn't
+have containers.
 
-- **For jobs on macOS,** register the Mac with `--host`, as
-  [below](#on-a-mac).
-- **For jobs on Linux,** set up a virtual machine with Linux on the Mac, and
-  the runner for Linux on ARM64 in it. Its jobs run in containers.
+For jobs that need macOS, register the Mac with `--host`, as described
+[below](#on-a-mac). If you want to run Linux jobs on a Mac, create a virtual
+machine with Linux and set up the ARM64 version of the runner for Linux in
+it. The jobs then run in containers as usual.
 
 ## Labels
 
-A job names labels in `runs-on` and goes to a runner that has all of them.
-Each runner has its system and architecture, such as `linux` and `x64`,
-and `self-hosted`. A Mac has `macos` and `arm64`. Give it more with `--label`:
+Workflows use labels to choose a runner: a job goes to a runner that has all
+the labels in its `runs-on`. Every runner has the label `self-hosted` and
+labels for its system and architecture, for example `linux` and `x64`, or
+`macos` and `arm64` on a Mac. You can add your own labels with `--label`:
 
 ```sh
 slath-runner register https://git.example.org --token slath_reg_… --label gpu
 ```
 
-If jobs wait for labels that no runner has, the CI settings say so first.
+If a job is waiting for a label that none of your runners has, you'll see
+that at the top of the CI settings.
 
 ## A new machine for each job
 
-If a script or your cloud makes the machines, register each with
-`--ephemeral`. Such a runner takes one job, reports it, and ends. The server
-then forgets it.
+Maybe you have a script or a cloud service that creates a fresh machine for
+every job. In this case, register the runner with `--ephemeral`. It then runs
+a single job, reports the result, and exits, and the server removes it from
+its list of runners.
 
 ```sh
 slath-runner register https://git.example.org --token "$TOKEN" --ephemeral &&
   slath-runner run
 ```
 
-Each machine needs a token of its own. The script gets it with
-`POST /api/v1/repos/{ns}/{repo}/ci/runners/registration-token`, or the same
-under `/api/v1/orgs/{org}` for an organization. The machine never sees the
-API token that the script uses for this.
+Every machine needs its own token. Your script can request one with
+`POST /api/v1/repos/{ns}/{repo}/ci/runners/registration-token`, or with the
+same path under `/api/v1/orgs/{org}` for an organization. The script needs an
+API token for this, but the machines never get to see it.
 
 ## Keep it running
 
-The runner works as long as its command does. To start it with the machine,
-make it a service of systemd. For a user without root's rights, who runs
-Podman:
+The runner only works while its command is running. If you want it to start
+together with the machine, set it up as a systemd service. This example is
+for a user without root privileges who runs Podman:
 
 ```ini
 # ~/.config/systemd/user/slath-runner.service
@@ -167,17 +187,19 @@ sudo loginctl enable-linger "$USER"   # also when nobody is signed in
 
 ## On a Mac
 
-Jobs run [directly on the Mac](#containers-or-the-machine-itself), with the
-tools that are installed there. They can do all that the runner's user can,
-and what they leave behind stays. So take a Mac, and a user on it, that have
-no other purpose.
+On a Mac, jobs run
+[directly on the machine](#containers-or-the-machine-itself) and use the
+tools that are installed there. They can do everything the runner's user can,
+and any changes outside of their folder stay. It's best to use a Mac that
+isn't needed for anything else, and to create a separate user for the runner.
 
-1. Install Git, for example with `xcode-select --install`. If there's no
-   `/usr/local/bin` for the runner yet, create it with
-   `sudo mkdir -p /usr/local/bin`.
-2. Set the runner up as [above](#set-it-up), with `--host`.
-3. Make it a service of the user. Save this as
-   `~/Library/LaunchAgents/org.slath.runner.plist`, and start it:
+1. Install Git, for example with `xcode-select --install`. If the folder
+   `/usr/local/bin` doesn't exist yet, create it with
+   `sudo mkdir -p /usr/local/bin` before you install the runner.
+2. Set up the runner as described [above](#set-it-up) and register it with
+   `--host`.
+3. To start the runner automatically when its user signs in, save this file
+   as `~/Library/LaunchAgents/org.slath.runner.plist`:
 
    ```xml
    <?xml version="1.0" encoding="UTF-8"?>
@@ -218,25 +240,33 @@ no other purpose.
    </plist>
    ```
 
+   Then load it:
+
    ```sh
    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/org.slath.runner.plist
    ```
 
-It works while the user is signed in, so that jobs can also test apps with
-windows. Switch on automatic login if the Mac should go on by itself after a
-restart. To stop the runner, use
+The runner works as long as its user is signed in. That way, jobs can also
+test apps that open windows. If the Mac should carry on by itself after a
+restart, turn on automatic login. To stop the runner, use
 `launchctl bootout "gui/$(id -u)/org.slath.runner"`.
 
-When a job ends, the runner ends what the job has left running. It finds
-that by its parent, its group, or a mark in its environment. A few programs
-of macOS itself lose all three when they go to the background, such as
-`ssh-agent`. End those in a last step with `if: always()`.
+At the end of a job, the runner also stops programs that the job has left
+running. It recognizes them by their parent process, their process group, or
+a marker in their environment. There are a few exceptions: some programs that
+come with macOS, such as `ssh-agent`, lose all three when they move to the
+background. If your job starts one of them, stop it in a last step with
+`if: always()`.
 
 ## Where its files are
 
-| | With `/etc/slath-runner` or `/var/lib/slath-runner`, or as root | Otherwise |
+The runner uses the folders for the whole machine if they exist or if it runs
+as root. Otherwise, it uses the folders of its user.
+
+| | For the whole machine | For its user |
 | --- | --- | --- |
 | [Configuration](runner-configuration.md) | `/etc/slath-runner/config.toml` | `~/.config/slath-runner/config.toml` |
-| Credential and work | `/var/lib/slath-runner` | `~/.local/state/slath-runner` |
+| Credential and jobs | `/var/lib/slath-runner` | `~/.local/state/slath-runner` |
 
-The credential is in `runner.json`, which only the runner's user may read.
+The runner's credential is stored in `runner.json`. Only the runner's user can
+read this file.
