@@ -5,22 +5,25 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Keeping upgrades safe
 
-Every release must upgrade directly from every earlier release of the same
-major version, back to the upgrade baseline 0.3.0. These rules keep that
-true. The 0.1/0.2 previews are no upgrade source: their databases (schema
-below 100) are refused with guidance, and nothing in the code exists only
-for them.
+People trust Slath with their code, so an upgrade has to work every time.
+Everybody can upgrade directly from any earlier release of the same major
+version, back to 0.3.0. This guide says what you have to do so that this stays
+true when you change the database, the configuration, or how repositories are
+stored.
+
+The versions 0.1 and 0.2 were previews. Slath refuses to upgrade them and says
+what to do instead, so you don't have to think of them.
 
 ## Upgrade notes
 
-Each release has `upgrade-notes/<version>.toml`. The binary embeds the
-files and `slath upgrade --check` prints those between the installed and
-the new version. `just upgrade-notes` checks that every release tag has its
-file; the release workflow also checks the file of the tag being released.
+If those who run a server have to know or do something, write it into the notes
+of the next release, `upgrade-notes/<version>.toml`, in the same commit as your
+change. The notes are part of the program, and `slath upgrade --check` shows
+those between the installed version and the new one.
 
 ```toml
 version = "0.5.0"
-schema_version = 58          # REQUIRED_SCHEMA of the release
+schema_version = 252         # REQUIRED_SCHEMA of the release
 min_upgrade_from = "0.3.0"
 
 [requires]                   # optional: raised minimum versions
@@ -42,46 +45,60 @@ replacement = "ci.max_concurrent_per_repo"
 removal = "2.0.0"
 ```
 
-Unknown keys are errors. Add to the in-development release's file as you
-go; the release task completes it.
+A key that Slath doesn't know is an error. `just upgrade-notes` checks that
+there's a file for each release, and the release workflow checks the one of the
+new release.
+
+## Changing the database
+
+Each change is a file in `migrations/`, with the next free number. It ends by
+setting `schema_info.version` to this number, and `REQUIRED_SCHEMA` in
+`crates/db/src/lib.rs` has to be the same. `0100_baseline.sql` is where every
+installation starts.
+
+- Never change a migration that's part of a release. Some servers have already
+  run it, and they'd then differ from the others. Write a new one instead.
+- A migration has to be fast, because the server is down while it runs. Don't
+  rewrite large tables, and don't fill in values for existing rows.
+- If existing rows need a value, write a background migration for it. It does
+  its work in small steps while the server is running, and has to be able to go
+  on after an interruption.
+- If you want to rename or remove a column, do it over two releases. The first
+  one adds the new column and writes both, and the second removes the old one.
+
+Each migration runs in one transaction. If yours can't, for example because of
+`CREATE INDEX CONCURRENTLY`, begin the file with `-- no-transaction` and
+make sure that it can be run twice.
 
 ## Renaming a configuration key
 
 1. Rename the field in `crates/core/src/config.rs`.
-2. Add an entry to `DEPRECATED_KEYS` there (old and new dotted path, the
-   release that deprecates it, and the major release that may remove it).
-3. Add a matching `[[deprecation]]` to the release's upgrade notes (a unit
-   test fails otherwise).
+2. Add an entry to `DEPRECATED_KEYS` in the same file. It has the old and the
+   new name, the release that renames it, and the major version that may remove
+   the old one.
+3. Add the same as a `[[deprecation]]` to the upgrade notes. A test reminds you
+   if you forget it.
 
-Loading maps the old key with a warning, and `slath config migrate`
-rewrites files. The shipped configurations of every release since 0.3.0
-are kept in `tests/fixtures/config/` (the release task adds them) and must
-keep loading.
+Slath still accepts the old name then, with a warning, and
+`slath config migrate` replaces it in the file. The configurations of all
+releases since 0.3.0 are in `tests/fixtures/config/`, and a test makes sure
+that they still work.
 
-## Schema changes
+## Changing Git's settings for repositories
 
-See the migration rules in the data model specification: fast DDL only,
-expand and contract over two releases, and backfills as background
-migrations.
-
-`migrations/0100_baseline.sql` is the schema of the previews collapsed into
-one file, and every supported installation starts there. New migrations
-take the next number after the newest file (0101, 0102, …) and set
-`schema_info.version` to it; `REQUIRED_SCHEMA` in `crates/db/src/lib.rs` is
-that number.
+Every repository on the server has a configuration for Git. If you change it,
+edit `REPO_CONFIG` in `crates/git/src/storage.rs` and increase
+`REPO_CONFIG_VERSION`. A background migration with the name `repo_config_v<N>`
+then applies it to the repositories that exist already.
 
 ## Testing upgrades
 
-- `tests/ops/upgrade.rs` loads fixtures from `tests/fixtures/schema/` and
-  upgrades them: `baseline.sql` (data at the baseline schema, until a
-  release since 0.3.0 has its own `v<version>.sql`) and every release
-  fixture. `preview/v0.2.0.sql` checks that previews are refused.
-- `just upgrade-matrix` builds every release since 0.3.0 from its tag and
-  upgrades an instance each of them populated. Without such a release, it
-  reports the case as N/A. `SLATH_UPGRADE_FAULT=<step>` makes `slath upgrade`
-  abort at a step (`after-maintenance`, `after-backup`,
-  `after-first-migration`, `after-migrations`, `after-hooks`), as a kill
-  would; the tests then run it again and check the result.
-- Changing the per-repository Git config: edit `REPO_CONFIG` and bump
-  `REPO_CONFIG_VERSION` in `crates/git/src/storage.rs`. A background
-  migration named `repo_config_v<N>` re-applies it to existing repositories.
+- `tests/ops/upgrade.rs` upgrades databases from `tests/fixtures/schema/`.
+  There's one for each release, `baseline.sql` for the beginning, and
+  `preview/v0.2.0.sql` to test that previews are refused.
+- `just upgrade-matrix` is the real thing. It builds every release since 0.3.0,
+  fills a server with data, and upgrades it. It also interrupts the upgrade at
+  several places, as if somebody had pulled the plug, and checks that it can be
+  repeated. `SLATH_UPGRADE_FAULT=<step>` chooses the place:
+  `after-maintenance`, `after-backup`, `after-first-migration`,
+  `after-migrations`, or `after-hooks`.
