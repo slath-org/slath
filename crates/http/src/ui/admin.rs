@@ -367,6 +367,9 @@ async fn restore(
     Ok(Redirect::to("/-/admin/repos?status=restored").into_response())
 }
 
+/// The details of an event: names and values.
+type Details = Vec<(String, String)>;
+
 struct EventRow {
     time: Time,
     /// None for Slath itself or a deleted account.
@@ -379,10 +382,9 @@ struct EventRow {
     target: Option<(String, String)>,
     /// Its ID, shown only without a name.
     target_id: String,
-    /// The details as names and values.
-    data: Vec<(String, String)>,
+    data: Details,
     /// Those that fold, if there are many.
-    more: Vec<(String, String)>,
+    more: Details,
 }
 
 impl EventRow {
@@ -397,7 +399,7 @@ const DETAILS_SHOWN: usize = 6;
 /// The details of an event as names and values. A value that's empty or
 /// not set says so: that something was cleared is what the event is about.
 /// Values that contain more than one thing stay JSON, except lists of words.
-fn audit_details(data: &serde_json::Value) -> Vec<(String, String)> {
+fn audit_details(data: &serde_json::Value) -> Details {
     fn text(v: &serde_json::Value) -> String {
         match v {
             serde_json::Value::Null => "none".to_owned(),
@@ -423,7 +425,7 @@ fn audit_details(data: &serde_json::Value) -> Vec<(String, String)> {
 
 /// Splits many details into those that say which thing it is, such as the
 /// branches a rule is for, and the rest.
-fn fold_details(all: Vec<(String, String)>) -> (Vec<(String, String)>, Vec<(String, String)>) {
+fn fold_details(all: Details) -> (Details, Details) {
     if all.len() <= DETAILS_SHOWN {
         return (all, Vec::new());
     }
