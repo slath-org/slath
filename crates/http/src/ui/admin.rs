@@ -373,8 +373,71 @@ struct EventRow {
     actor: Option<String>,
     ip: String,
     action: String,
-    target: String,
-    data: String,
+    /// What kind of thing it's about, in words.
+    target_kind: String,
+    /// Its name and its page; None if it has no name or is gone.
+    target: Option<(String, String)>,
+    /// Its ID, shown only without a name.
+    target_id: String,
+    /// The details as names and values.
+    data: Vec<(String, String)>,
+    /// Those that fold, if there are many.
+    more: Vec<(String, String)>,
+}
+
+impl EventRow {
+    fn more_label(&self) -> String {
+        format!("{} more", self.more.len())
+    }
+}
+
+/// How many details an event shows without folding any.
+const DETAILS_SHOWN: usize = 6;
+
+/// The details of an event as names and values. A value that's empty or
+/// not set says so: that something was cleared is what the event is about.
+/// Values that contain more than one thing stay JSON, except lists of words.
+fn audit_details(data: &serde_json::Value) -> Vec<(String, String)> {
+    fn text(v: &serde_json::Value) -> String {
+        match v {
+            serde_json::Value::Null => "none".to_owned(),
+            serde_json::Value::Array(a) if a.is_empty() => "none".to_owned(),
+            serde_json::Value::Object(o) if o.is_empty() => "none".to_owned(),
+            serde_json::Value::String(s) if !s.is_empty() => s.clone(),
+            serde_json::Value::Array(a) if a.iter().all(serde_json::Value::is_string) => {
+                let words: Vec<_> = a.iter().filter_map(serde_json::Value::as_str).collect();
+                words.join(", ")
+            }
+            v => v.to_string(),
+        }
+    }
+    match data {
+        serde_json::Value::Object(map) => map
+            .iter()
+            .map(|(k, v)| (k.replace('_', " "), text(v)))
+            .collect(),
+        serde_json::Value::Null => Vec::new(),
+        v => vec![(String::new(), text(v))],
+    }
+}
+
+/// Splits many details into those that say which thing it is, such as the
+/// branches a rule is for, and the rest.
+fn fold_details(all: Vec<(String, String)>) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    if all.len() <= DETAILS_SHOWN {
+        return (all, Vec::new());
+    }
+    all.into_iter()
+        .partition(|(k, _)| matches!(k.as_str(), "name" | "number" | "pattern" | "tag"))
+}
+
+/// The page of what an audit event is about, from its kind and name.
+fn audit_target(kind: &str, name: String) -> (String, String) {
+    let href = match (kind, name.rsplit_once('!')) {
+        ("merge_request", Some((repo, number))) => format!("/{repo}/merge-requests/{number}"),
+        _ => format!("/{name}"),
+    };
+    (name, href)
 }
 
 #[derive(Template)]
@@ -448,21 +511,17 @@ async fn audit_page(
         section: "audit",
         events: events
             .into_iter()
-            .map(|e| EventRow {
+            .map(|e| (fold_details(audit_details(&e.data)), e))
+            .map(|((data, more), e)| EventRow {
                 time: e.created_at.into(),
                 actor: e.actor,
                 ip: e.actor_ip.unwrap_or_default(),
                 action: e.action,
-                target: format!(
-                    "{}{}",
-                    e.target_kind,
-                    e.target_id.map(|t| format!(" {t}")).unwrap_or_default()
-                ),
-                data: if e.data.as_object().is_some_and(serde_json::Map::is_empty) {
-                    String::new()
-                } else {
-                    e.data.to_string()
-                },
+                target: e.target_name.map(|n| audit_target(&e.target_kind, n)),
+                target_kind: e.target_kind.replace('_', " "),
+                target_id: e.target_id.map(|t| t.to_string()).unwrap_or_default(),
+                data,
+                more,
             })
             .collect(),
         action: q.action.unwrap_or_default(),
@@ -901,4 +960,61 @@ pub fn router() -> Router<AppState> {
             post(control_background),
         )
         .route_as("/{org}/-/audit", Access::Resource, get(org_audit))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{audit_details, audit_target, fold_details};
+
+    #[test]
+    fn audit_details_are_names_and_values() {
+        let pairs = |v| {
+            audit_details(&v)
+                .into_iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pairs(json!({})), [""; 0]);
+        assert_eq!(pairs(json!(null)), [""; 0]);
+        assert_eq!(
+            pairs(json!({"name": "acme/app", "open_max": 3, "is_on": true})),
+            ["is on=true", "name=acme/app", "open max=3"]
+        );
+        assert_eq!(pairs(json!({"paths": ["a/**", "b"]})), ["paths=a/**, b"]);
+        // Clearing something is what such an event is about.
+        assert_eq!(
+            pairs(json!({"by": {}, "days": null, "paths": [], "text": ""})),
+            ["by=none", "days=none", "paths=none", "text=\"\""]
+        );
+        assert_eq!(
+            pairs(json!({"files": [{"name": "x"}]})),
+            [r#"files=[{"name":"x"}]"#]
+        );
+        assert_eq!(pairs(json!("odd")), ["=odd"]);
+    }
+
+    #[test]
+    fn many_audit_details_fold_except_what_names_the_thing() {
+        let mut data = json!({"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "pattern": "main"});
+        let (shown, more) = fold_details(audit_details(&data));
+        assert_eq!((shown.len(), more.len()), (6, 0));
+        data["f"] = json!(6);
+        let (shown, more) = fold_details(audit_details(&data));
+        assert_eq!(shown, [("pattern".to_owned(), "main".to_owned())]);
+        assert_eq!(more.len(), 6);
+    }
+
+    #[test]
+    fn audit_targets_lead_to_their_pages() {
+        let href = |kind, name: &str| audit_target(kind, name.to_owned()).1;
+        assert_eq!(href("repository", "acme/app"), "/acme/app");
+        assert_eq!(href("organization", "acme"), "/acme");
+        assert_eq!(href("user", "ada"), "/ada");
+        assert_eq!(
+            href("merge_request", "acme/app!7"),
+            "/acme/app/merge-requests/7"
+        );
+    }
 }

@@ -440,6 +440,16 @@ fn conf_rbac_03_org_owners_see_their_organizations_audit_log_only() {
     for text in ["alice/own", "rule-of-alic"] {
         assert!(!page.body.contains(text), "{text}: {}", page.body);
     }
+    // Names and links say what an event is about.
+    let link = r#"repository <a href="/acme/app">acme/app</a>"#;
+    assert!(page.body.contains(link), "{}", page.body);
+    let detail = r#"<span class="text-secondary">role</span> <code>member</code>"#;
+    assert!(page.body.contains(detail), "{}", page.body);
+    // The rule names its branch; its many settings fold.
+    let rule = r#"<span class="text-secondary">pattern</span> <code>rule-of-acme</code>"#;
+    assert!(page.body.contains(rule), "{}", page.body);
+    let folded = "<dt>required approvals</dt><dd><code>";
+    assert!(page.body.contains(folded), "{}", page.body);
     // It belongs to the organization's pages, and owners aren't told where
     // the others connect from. Those who run the server are.
     assert!(!page.body.contains("/-/admin/"), "{}", page.body);

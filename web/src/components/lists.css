@@ -77,8 +77,27 @@
     padding-block-start: var(--gap-inline);
     padding-inline-start: 0;
   }
+  /* A label without a value says nothing. */
+  .table-records td:empty {
+    display: none;
+  }
   .table-wrap:has(> .table-records) {
     overflow-x: visible;
+  }
+}
+
+/* As a table, dates and names keep to one line, and columns with more to
+   say give way instead. */
+@container page (width > 40rem) {
+  .table-records time {
+    white-space: nowrap;
+  }
+  .table-records .account {
+    overflow-wrap: break-word;
+  }
+  /* What has opened in one cell doesn't move the others away from it. */
+  .table-records tr:has(details[open]) > :is(td, th) {
+    vertical-align: baseline;
   }
 }
 

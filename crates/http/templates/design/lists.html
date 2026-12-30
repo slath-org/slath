@@ -135,7 +135,7 @@
 <dl class="contract">
   <dt>Purpose</dt><dd>Records compared by column: tokens, keys, sessions, members, users, deliveries. Below 40 rem of page width each row becomes a block: the first cell as its title, the others as labelled lines, the row's actions at its end, so no value or action is off screen.</dd>
   <dt>Markup</dt><dd><code>div.table-wrap[role=region][tabindex=0][aria-labelledby]</code> &gt; <code>table.table.table-records</code> with a caption; every <code>td</code> carries <code>data-label</code> with its column's name; the actions cell is <code>td.table-actions</code>, with several actions in a <code>div.cluster</code>.</dd>
-  <dt>Variants</dt><dd>Wide (a table); narrow (stacked blocks). Empty: an empty state instead of the table.</dd>
+  <dt>Variants</dt><dd>Wide (a table, where dates and names of accounts keep to one line); narrow (stacked blocks, without the labels of empty cells). Empty: an empty state instead of the table.</dd>
   <dt>Accessibility</dt><dd>A real table with column headers and a caption; stacked, the column names show as labels and stay in the header for screen readers.</dd>
   <dt>Not for</dt><dd>Things opened by title (list rows); layout.</dd>
 </dl>

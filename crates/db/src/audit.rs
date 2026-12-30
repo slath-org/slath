@@ -53,6 +53,10 @@ pub struct Event {
     pub action: String,
     pub target_kind: String,
     pub target_id: Option<uuid::Uuid>,
+    /// What the target is called now: `ns/name` of a repository,
+    /// `ns/name!7` of a merge request, or the name of an account or
+    /// organization. None for other kinds and for what's gone.
+    pub target_name: Option<String>,
     pub data: serde_json::Value,
     pub created_at: OffsetDateTime,
 }
@@ -76,7 +80,24 @@ pub async fn list(
     limit: i64,
 ) -> Result<Vec<Event>, DbError> {
     let rows = sqlx::query!(
-        r#"SELECT e.id, n.name::text AS actor, host(e.actor_ip) AS actor_ip, e.action, e.target_kind, e.target_id, e.data, e.created_at
+        r#"SELECT e.id, n.name::text AS actor, host(e.actor_ip) AS actor_ip, e.action, e.target_kind, e.target_id, e.data, e.created_at,
+                  CASE e.target_kind
+                    WHEN 'repository' THEN
+                      (SELECT tn.name::text || '/' || t.name::text FROM repositories t
+                         JOIN namespaces tn ON tn.id = t.namespace_id
+                        WHERE t.id = e.target_id AND t.state <> 'deleting')
+                    WHEN 'merge_request' THEN
+                      (SELECT tn.name::text || '/' || t.name::text || '!' || m.number FROM merge_requests m
+                         JOIN repositories t ON t.id = m.repo_id
+                         JOIN namespaces tn ON tn.id = t.namespace_id
+                        WHERE m.id = e.target_id AND t.state <> 'deleting')
+                    WHEN 'user' THEN
+                      (SELECT tn.name::text FROM users t JOIN namespaces tn ON tn.id = t.namespace_id
+                        WHERE t.id = e.target_id AND t.state <> 'deleted')
+                    WHEN 'organization' THEN
+                      (SELECT tn.name::text FROM organizations t JOIN namespaces tn ON tn.id = t.namespace_id
+                        WHERE t.id = e.target_id)
+                  END AS "target_name?"
            FROM audit_events e
            LEFT JOIN users u ON u.id = e.actor_id
            LEFT JOIN namespaces n ON n.id = u.namespace_id
@@ -101,6 +122,7 @@ pub async fn list(
             action: r.action,
             target_kind: r.target_kind,
             target_id: r.target_id,
+            target_name: r.target_name,
             data: r.data,
             created_at: r.created_at,
         })

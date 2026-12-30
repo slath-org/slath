@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { USERS, expect, expectAccessible, sideMenu, signIn, tapOrClick, test, navLink } from "../fixtures";
+import { USERS, expect, expectAccessible, expectFitsNarrow, sideMenu, signIn, tapOrClick, test, navLink } from "../fixtures";
 
 test("conf_a11y_01_admin_pages_accessible", async ({ page }) => {
   // Seven pages with an axe run each; the audit log grows during the suite.
@@ -21,6 +21,25 @@ test("conf_a11y_01_admin_pages_accessible", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     await expectAccessible(page);
   }
+});
+
+test("the_audit_log_folds_long_details", async ({ page }) => {
+  await signIn(page, USERS.admin);
+  await page.goto("/-/admin/audit?action=protection.");
+  const row = page.getByRole("row", { name: /protection\.set/ }).first();
+  await expect(row).toContainText("pattern");
+  const fact = row.getByText("required approvals", { exact: true });
+  await expect(fact).toBeHidden();
+  await tapOrClick(page, row.locator("summary"));
+  await expect(fact).toBeVisible();
+  // As a table, the time stays beside the start of what has opened.
+  if ((page.viewportSize()?.width ?? 0) > 1000) {
+    const time = await row.getByRole("time").boundingBox();
+    const more = await row.locator("summary").boundingBox();
+    expect(Math.abs((time?.y ?? 0) - (more?.y ?? 0))).toBeLessThan(40);
+  }
+  await expectAccessible(page);
+  await expectFitsNarrow(page);
 });
 
 test("admin_pages_are_not_found_for_other_users", async ({ page }) => {

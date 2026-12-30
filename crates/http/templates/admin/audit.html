@@ -44,8 +44,17 @@
       <td data-label="Time">{% call c::time(e.time, true) %}{% endcall %}</td>
       <td data-label="Actor">{% if let Some(a) = e.actor %}{% call p::account(ctx, a) %}{% endcall %}{% else %}<span class="text-secondary">No account</span>{% endif %}{% if !e.ip.is_empty() %} <span class="text-secondary">{{ e.ip }}</span>{% endif %}</td>
       <td data-label="Action"><code>{{ e.action }}</code></td>
-      <td data-label="Target">{{ e.target }}</td>
-      <td data-label="Details">{% if !e.data.is_empty() %}<code>{{ e.data }}</code>{% endif %}</td>
+      <td data-label="Target">{{ e.target_kind }}{% if let Some((name, href)) = &e.target %} <a href="{{ href }}">{{ name }}</a>{% else if !e.target_id.is_empty() %} <code>{{ e.target_id }}</code>{% endif %}</td>
+      <td data-label="Details">
+        {%- if !e.data.is_empty() -%}
+        <div>{% for (name, value) in &e.data %}{% if !loop.first %} · {% endif %}{% if !name.is_empty() %}<span class="text-secondary">{{ name }}</span> {% endif %}<code>{{ value }}</code>{% endfor %}</div>
+        {%- endif %}
+        {%- if !e.more.is_empty() %}
+        {%- call d::disclosure(ctx, e.more_label()) %}
+        <dl class="facts">{% for (name, value) in &e.more %}<dt>{{ name }}</dt><dd><code>{{ value }}</code></dd>{% endfor %}</dl>
+        {%- endcall %}
+        {%- endif -%}
+      </td>
     </tr>
   {%- endfor %}
   </tbody>
