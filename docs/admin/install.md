@@ -144,7 +144,8 @@ and with 503 if it can't. In that case, the logs tell you the reason.
 The image reads `/etc/slath/slath.toml`, which comes from
 `deploy/docker/slath.toml`. You can override each key with an environment
 variable `SLATH__<SECTION>__<KEY>`, or mount your own file in the same place.
-To check the result, run `docker compose exec slath slath config check`.
+To check the result, run `docker compose exec slath slath config check`. You'll
+find all keys and their defaults in [Configuration](configuration.md).
 
 ## Podman
 
@@ -362,3 +363,4 @@ which only takes a few syncs, no matter how big it is.
   wrong. This value is only for display and never decides about a merge.
 - [Monitoring](monitoring.md) describes the health checks, the metrics for
   Prometheus, the logs, and the audit log.
+- [Configuration](configuration.md) lists all settings with their defaults.

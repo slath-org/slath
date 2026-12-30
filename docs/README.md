@@ -23,6 +23,7 @@ read them in this order, or follow **Next** at the end of each page.
 
 ## Set up
 
+- [Configuration](admin/configuration.md): all settings and their defaults.
 - [Setting up an instance from a file](admin/bootstrap.md): accounts,
   organizations, and repositories from one file.
 - [Accounts and sign-in](admin/accounts.md): registration, OpenID Connect,

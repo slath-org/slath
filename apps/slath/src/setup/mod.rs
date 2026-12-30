@@ -509,8 +509,9 @@ fn db_url(r: &mut Run) -> Result<(), String> {
 /// The configuration a new installation starts with.
 fn config_text(public_url: &str, listen: &str, ssh_port: u16, git: &Path, paths: &Paths) -> String {
     format!(
-        "# Written by `slath setup`. Reference: deploy/slath.example.toml and\n\
-         # docs/admin/install.md. `slath setup` never rewrites this file.\n\n\
+        "# Written by `slath setup`, which never rewrites this file. All settings\n\
+         # are listed in docs/admin/configuration.md, or on this server under\n\
+         # {address}/-/docs/admin/configuration.html.\n\n\
          [server]\npublic_url = {public_url:?}\nlisten = {listen:?}\n\n\
          [database]\nurl_file = {db:?}\n\n\
          [storage]\ndata_dir = {data:?}\nrun_dir = \"/run/slath\"\n\
@@ -519,6 +520,7 @@ fn config_text(public_url: &str, listen: &str, ssh_port: u16, git: &Path, paths:
          [secrets]\nmaster_key_file = {key:?}\n\n\
          [git]\nbinary = {git:?}\nssh_user = \"git\"\nssh_port = {ssh_port}\n\n\
          [log]\nformat = \"json\"\nlevel = \"info\"\n",
+        address = public_url.trim_end_matches('/'),
         db = paths.db_url().display().to_string(),
         data = paths.data.display().to_string(),
         key = paths.master_key().display().to_string(),

@@ -4,6 +4,7 @@
 # Minimal Slath configuration (/etc/slath/slath.toml). Every key can also be
 # set with an environment variable SLATH__<SECTION>__<KEY>. Unknown keys are
 # errors; `slath config check` validates the file and the environment.
+# docs/admin/configuration.md lists all keys and their defaults.
 
 [server]
 # The URL people use to reach Slath (links, cookies, and clone URLs).
