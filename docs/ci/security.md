@@ -5,18 +5,19 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Security of CI
 
-CI runs code that people push. This page says whose code runs where, what
-it can reach, and what a container doesn't protect you from.
+CI runs code that people push to your repositories. This page explains whose
+code runs on which runner, what a job has access to, and what a container
+can't protect you from.
 
 > Running workflows comes with the next release, which this page
 > describes.
 
-## What isolates what
+## How jobs are kept apart
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
 flowchart LR
-    accTitle: What isolates what in Slath's CI
+    accTitle: How jobs are kept apart in Slath's CI
     accDescr: The server runs nothing from a repository. Jobs run on another machine. There, each job has a container of its own, which is the only thing between the job and that machine.
     classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
@@ -35,42 +36,48 @@ flowchart LR
     style Machine fill:none,stroke:#6F8F7F,stroke-dasharray:4 4
 ```
 
-- **Never run a runner on the machine of your Slath server.** A job that
-  breaks out of its container would reach every repository.
-- The runner connects to the server, not the other way round. Its machine
-  needs no open port.
-- The server can't change a runner's limits, its container engine, or
-  whether it uses containers. Only the configuration file on its machine
-  can.
+Never set up a runner on the machine of your Slath server. If a job managed to
+break out of its container there, it could reach every repository.
+
+The runner connects to the server and not the other way round, so its machine
+doesn't need any open ports. The server also can't change a runner's limits,
+its container engine, or whether it uses containers. All of this can only be
+changed on the runner's machine.
 
 ## Whose code runs
 
-Slath asks who pushed a commit, not who opened the merge request.
+When Slath decides what a job may do, it looks at who pushed the commit, not
+at who opened the merge request:
 
-| The code was pushed by | It runs | Secrets | The job's token |
+| Who pushed the code | When it runs | Secrets | The job's token |
 | --- | --- | --- | --- |
-| people who can write to the repository | at once | yes | what `permissions` says |
-| the same people, from a fork | at once | yes | can't write to the code |
-| anybody else | after an approval | never | can only read |
-| a bot | [as the repository decides](#code-of-bots) | only if its bots are trusted | only then more than read |
+| People with write access to the repository | Immediately | Yes | As set in `permissions` |
+| The same people, from a fork | Immediately | Yes | Can't write to the code |
+| Anybody else | After an approval | Never | Can only read |
+| A bot | [As set for the repository](#code-of-bots) | Only if the repository trusts its bots | Can only read, unless the repository trusts its bots |
 
-- **An approval is for one commit.** The next push needs a new one. Look at
-  the changes to workflows and scripts first: a merge request
-  [shows what they change](features.md#seeing-what-would-run).
-- An approval doesn't make code trusted. The job still gets no secrets and
-  can't write anything. [Running it as trusted](#running-code-from-outside-as-trusted)
-  does.
-- When someone loses access while a job waits, the job doesn't start.
-- `pull_request_target` and `workflow_run` don't exist in Slath. On GitHub,
-  workflows with them can run code from outside with secrets.
+An approval applies to a single commit, so the next push needs a new one.
+Before you approve a run, take a look at the changes to workflows and scripts.
+The merge request [shows what they change](features.md#seeing-what-would-run).
+
+Approving a run doesn't make its code trusted: the jobs still get no secrets
+and can't write anything. If they need to, you can
+[run the code as trusted](#running-code-from-outside-as-trusted).
+
+If someone loses their access while one of their jobs is waiting, the job
+doesn't start.
+
+You can't use `pull_request_target` and `workflow_run` in Slath, because
+workflows with these events can run code from outside with access to secrets
+on GitHub.
 
 ### Running code from outside as trusted
 
-Some jobs can't run with an approval alone: they read a secret, or the only
-runners for them take no code from outside, such as a machine that builds
-images. A job of the second kind waits and says "Needs a trusted run". Once
-you've read the changes, you can vouch for them, as if you had pushed them
-yourself.
+Sometimes an approval isn't enough, because a job needs a secret, or because
+the only runners with its labels don't accept code from outside, for example a
+machine that builds images. In the second case, the job keeps waiting and says
+"Needs a trusted run". Once you've read the changes, you can vouch for them, as
+if you had pushed them yourself.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 40, "padding": 12}}}%%
@@ -91,127 +98,141 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-- **Somebody has to review the revision first:** a person with write access
-  who isn't its author. It can be you. A review that asks for changes doesn't
-  count.
-- **Then select Run trusted** on the run's page. It names the secrets that the
-  code reads.
-- What has passed already isn't repeated. The jobs that are left become a new
-  attempt of the same run.
-- **It counts for this commit in this merge request.** The next push starts
-  from the beginning. If you lose write access, jobs that still wait don't
-  start.
-- Putting the change into the merge queue, or pushing it to a branch of the
-  repository yourself, has the same effect: you vouch for it.
+Before you can do that, someone with write access who isn't the author has to
+review the revision. This can be you. A review that asks for changes doesn't
+count.
 
-It's on record in the merge request and in the audit log.
+Then select **Run trusted** on the run's page, which also tells you what
+secrets the code reads. Jobs that have already passed aren't repeated. The
+remaining ones become a new attempt of the same run.
+
+Your decision only applies to this commit in this merge request, so after the
+next push you have to start over. If you lose your write access, jobs that are
+still waiting don't start.
+
+You also vouch for a change when you put it into the merge queue or push it to
+a branch of the repository yourself. This has the same effect.
+
+The merge request and the audit log record who has run code as trusted.
 
 ### Code of bots
 
-An agent that waits for a person after each push can't work on its own. So
-an admin chooses under **Settings → CI** what happens to code that bots
-with write access push:
+An agent can't work on its own if it has to wait for a person after each push.
+That's why an admin can choose under **Settings → CI** what happens to code
+that is pushed by bots with write access:
 
-| | It runs | Secrets | On |
+| | When it runs | Secrets | Runners |
 | --- | --- | --- | --- |
-| Wait for approval (the usual way) | after an approval | no | runners that accept code from outside |
-| Start without secrets | at once | no | runners for one job that accept code from outside |
-| Start with secrets | at once | yes | any |
+| Wait for approval (default) | After an approval | No | Those that accept code from outside |
+| Start without secrets | Immediately | No | Those that take a single job and accept code from outside |
+| Start with secrets | Immediately | Yes | Any |
 
-The second one lets agents see at once whether their change works, with
-nothing to lose: the machine is gone afterwards, the token only reads, and
-caches stay apart. If a job reads a secret, the run waits for an approval
-instead, and says which one. Even then it doesn't get it. Jobs that this
-push can't start, such as a deployment of `main`, don't count.
+With the second option, agents find out right away whether their change works,
+and there's little to lose: the machine is gone afterwards, the token can only
+read, and caches are kept separate. If a job reads a secret, the run waits for
+an approval instead and tells you which secret it is. Even with an approval,
+the job doesn't get it. Jobs that this push wouldn't start anyway, such as a
+deployment of `main`, don't matter for this.
 
-You need runners made
-[for one job each](runner-setup.md#a-new-machine-for-each-job).
+You need runners that are set up
+[for one job each](runner-setup.md#a-new-machine-for-each-job) to use this
+option.
 
 ## What a job can reach
 
-| | Code of people who can write | Code from outside |
+What a job has access to depends on whose code it runs:
+
+| | Code of people with write access | Code from outside |
 | --- | --- | --- |
-| Runner | any with its labels | only in containers, and only where an admin allows it |
-| Secrets | in the steps that name them | none |
-| [Identity for other services](identities.md) | if its workflow asks for one, but never with code of bots | none |
-| Variables | all | those marked for code from outside |
-| Caches | those of its branch and of the default branch | those, too; what it saves, only runs of the same merge request get |
-| Other private repositories | no | no |
-| Internet and your network | yes | yes |
+| Runners | Any with the right labels | Only in containers, and only if an admin allows it |
+| Secrets | In the steps that name them | None |
+| [Identity for other services](identities.md) | If the workflow asks for one, but never for code of bots | None |
+| Variables | All | Only those marked for code from outside |
+| Caches | Those of its branch and the default branch | The same, but what it saves is only available to runs of the same merge request |
+| Other private repositories | No | No |
+| Internet and your network | Yes | Yes |
 
-**A job can reach your network.** Slath doesn't filter what a container
-connects to. If a runner's machine can open your database, so can every
-job on it. Put runners in a network of their own.
+Please keep in mind that jobs can reach your network. Slath doesn't filter the
+connections of a container, so if a runner's machine can open your database,
+every job on it can do that, too. It's best to put runners in a separate
+network.
 
-## What a container protects, and what not
+## What containers protect you from
 
-Each job gets a new container with fewer rights than Podman and Docker give
-by themselves: no new privileges, no devices, no folder of the machine, and
-never the socket of the container engine. Memory, processors, processes,
-disk space, and time are limited. When the job ends, its containers,
-network, and files are removed.
+Every job gets a new container with fewer privileges than Podman and Docker
+grant by default. It can't gain any new privileges, and it has no access to
+devices, to folders of the machine, or to the socket of the container engine.
+There are limits for memory, processors, processes, disk space, and time. When
+the job ends, the runner removes its containers, network, and files.
 
-Of the capabilities, a container has only the five for changing users and
-owners of files, so that jobs can
-[install packages](runner-configuration.md#installing-packages-in-a-job).
-The owner of a runner can take them away, or give two more for
-[building images](runner-configuration.md#building-images-in-a-job). They
-count only inside of the container if the engine runs without root's
-rights, which building images needs.
+Containers keep only five capabilities, which allow changing users and the
+owners of files. Jobs need them to
+[install packages](runner-configuration.md#installing-packages-in-a-job). The
+owner of a runner can take them away, or add two more for
+[building images](runner-configuration.md#building-images-in-a-job). If the
+engine runs without root privileges, they only apply inside the container.
+Building images isn't possible without this.
 
-All containers share the kernel of their machine. A gap in it, or in the
-container engine, lets a job out. So:
+However, all containers share the kernel of their machine. A vulnerability in
+the kernel or in the container engine could allow a job to break out. What
+that means for you depends on the code you run:
 
-- **For code of people who can write,** a container keeps mistakes and
-  leftovers from other jobs and from the machine.
-- **For code from outside, a container isn't enough** if the machine
+- If the code comes from people with write access, containers protect other
+  jobs and the machine from mistakes and leftovers.
+- If the code comes from outside, a container isn't enough for a machine that
   matters to you. That's why runners don't take such jobs until an admin
-  switches it on for one of them.
+  allows it for one of them.
 
 ## A runner for code from outside
 
-1. Take a machine that does nothing else, best a virtual machine that you
+1. Use a machine that does nothing else, ideally a virtual machine that you
    can throw away.
-2. Use Podman without root's rights. `slath-runner doctor` warns if the
+2. Run Podman without root privileges. `slath-runner doctor` warns you if the
    engine runs as root.
-3. Give the machine a network that reaches your Slath server and the
-   internet, and nothing else of yours.
-4. Register the runner for one job with `--ephemeral`, and make a new
-   machine for the next. What a job leaves behind is then gone with it.
-5. Allow code from outside when you make the token for its registration:
-   with the box on the page, or, in the script that makes the machines,
-   with `{"accept_external_jobs": true}` in the body of
-   `POST /api/v1/repos/{ns}/{repo}/ci/runners/registration-token`. The
-   script needs an API token, the machines only what it gets for it. A
-   runner that exists has a button for it on its page.
+3. Give the machine a network where it can reach your Slath server and the
+   internet, but nothing else of yours.
+4. Register the runner with `--ephemeral` so that it only takes one job, and
+   create a new machine for the next one. This way, everything that a job
+   leaves behind is gone.
+5. Allow code from outside when you create the registration token. There's a
+   checkbox for this on the page. If a script creates your machines, it can
+   send `{"accept_external_jobs": true}` in the body of
+   `POST /api/v1/repos/{ns}/{repo}/ci/runners/registration-token`. The script
+   needs an API token for this, but the machines only get the registration
+   token. For an existing runner, there's a button on its page.
 6. Keep the kernel and the container engine up to date.
 
 ## Runners without containers
 
-With `--host`, jobs run directly on the machine, for example to test with
-its hardware. They can do all that the runner's user can, and what they
-leave behind stays. Such a runner never gets code from outside: the server
-doesn't offer it, and the runner refuses it.
+If you register a runner with `--host`, its jobs run directly on the machine,
+which is useful if they have to test its hardware, for example. These jobs can
+do everything that the runner's user can, and what they leave behind stays on
+the machine. Such a runner never gets code from outside: the server doesn't
+offer it any, and the runner would refuse it.
 
-Use a machine and a user that have no other purpose. On a Mac, this is the
-only way, since [macOS has no containers](runner-setup.md#why-a-mac-has-no-containers),
-and a few programs can [go on running](runner-setup.md#on-a-mac) after their
-job.
+You should use a machine and a user that aren't needed for anything else. On a
+Mac, you can't avoid this, because
+[macOS doesn't have containers](runner-setup.md#why-a-mac-has-no-containers).
+A few programs can also [keep running](runner-setup.md#on-a-mac) there after
+their job has ended.
 
 ## Scripts and actions
 
-- **Values from outside never become part of a script.** `${{ }}` in `run`
-  is an error, so the title of a merge request can't run as a command.
-  [`slath ci lint --fix`](features.md#checking-a-workflow) moves such values
-  into variables.
-- **Actions are pinned** to a commit and come only from
-  [your own server](actions.md). Nobody can change what your builds run by
+Slath protects your workflows from some common attacks:
+
+- Values from outside never become part of a script. `${{ }}` in `run` is an
+  error, so nobody can run a command by hiding it in the title of a merge
+  request. [`slath ci lint --fix`](features.md#checking-a-workflow) moves such
+  values into variables for you.
+- Actions are pinned to a commit and only come from
+  [your own server](actions.md), so nobody can change what your builds run by
   moving a tag.
-- **Secrets are hidden in the log** wherever their value appears. A job can
-  still change a secret's form and print it, so give secrets only to
-  repositories whose writers you trust.
+- Secrets are hidden in the log wherever their value appears. But a job could
+  still change the form of a secret and print it, so you should only give
+  secrets to repositories whose writers you trust.
 
-## Reporting a gap
+## Reporting a vulnerability
 
-Tell us [in private](https://github.com/slath-org/slath/security/policy),
-please, not in an issue.
+If you find a security problem, please tell us
+[in private](https://github.com/slath-org/slath/security/policy) instead of
+opening an issue.
