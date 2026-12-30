@@ -14,12 +14,17 @@ so it needs no open port, and it can stand behind a firewall.
 
 - **CI switched on** for the server, which an administrator
   [does once](server.md).
-- **A machine of its own,** never the one of your Slath server. A virtual
-  machine is fine.
-- **Linux** on x86-64 or ARM64, or a **[Mac](#on-a-mac)** with Apple's
-  processor.
-- **Git,** and on Linux **Podman or Docker** if jobs run in containers.
-  Podman without root's rights is the safest choice.
+- **A machine of its own.** Never use the one that your Slath server runs
+  on, since jobs run code from your repositories. A virtual machine is fine.
+- **One of these systems:**
+  - **Linux** on x86-64 or ARM64. Jobs run in containers there, or directly
+    on the machine if you choose so.
+  - **macOS** on a [Mac](#on-a-mac) with Apple's processor. Jobs always run
+    directly on it, because
+    [macOS has no containers](#why-a-mac-has-no-containers). Macs with an
+    Intel processor aren't supported: macOS 26 is the last version for them.
+- **Git,** and **Podman or Docker** for jobs in containers. Podman without
+  root's rights is the safest choice.
 - **`slath-runner`,** one program without other files:
 
   ```sh
@@ -70,9 +75,26 @@ runners get your secrets. So don't send it around.
 | What a job leaves behind | is removed | stays, outside its folder |
 | Code of people without write access | if you [allow it](security.md#a-runner-for-code-from-outside) | never |
 
+"The machine" is always the runner's own, not the one of your Slath server.
+Without containers, nothing keeps a job from what the runner's user can read
+and change there. So use a machine that has no other purpose, only for
+repositories whose writers you trust.
+
 A runner can't change this later. Register it again instead.
 
 [Security of CI](security.md) says what a container protects you from.
+
+### Why a Mac has no containers
+
+Docker, Podman, and Apple's own `container` work on a Mac, but what runs in
+their containers is Linux, in a virtual machine. A job there couldn't use
+Xcode, or build and test an app for the Mac, which is what a Mac is needed
+for. macOS itself has nothing like containers.
+
+- **For jobs on macOS,** register the Mac with `--host`, as
+  [below](#on-a-mac).
+- **For jobs on Linux,** set up a virtual machine with Linux on the Mac, and
+  the runner for Linux on ARM64 in it. Its jobs run in containers.
 
 ## Labels
 
@@ -133,9 +155,10 @@ sudo loginctl enable-linger "$USER"   # also when nobody is signed in
 
 ## On a Mac
 
-Jobs run [directly on the machine](#containers-or-the-machine-itself), with
-the tools that are installed there. So take a Mac, and a user on it, that
-have no other purpose.
+Jobs run [directly on the Mac](#containers-or-the-machine-itself), with the
+tools that are installed there. They can do all that the runner's user can,
+and what they leave behind stays. So take a Mac, and a user on it, that have
+no other purpose.
 
 1. Install Git, for example with `xcode-select --install`. If there's no
    `/usr/local/bin` for the runner yet, create it with

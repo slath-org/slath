@@ -194,8 +194,9 @@ leave behind stays. Such a runner never gets code from outside: the server
 doesn't offer it, and the runner refuses it.
 
 Use a machine and a user that have no other purpose. On a Mac, this is the
-only way, and a few programs can
-[go on running](runner-setup.md#on-a-mac) after their job.
+only way, since [macOS has no containers](runner-setup.md#why-a-mac-has-no-containers),
+and a few programs can [go on running](runner-setup.md#on-a-mac) after their
+job.
 
 ## Scripts and actions
 
