@@ -6,9 +6,10 @@ use std::fmt;
 
 /// Minimum supported Git version on the server.
 ///
-/// Before 1.0, Slath tracks the newest stable (non-RC) Git release. Raise this
-/// together with `tests/compat/versions.toml` when Git ships a new release. An
-/// older floor gets pinned for the 1.0 compatibility promise.
+/// Before 1.0, Slath tracks the newest stable (non-RC) Git release. Raise
+/// `tests/compat/versions.toml` when Git ships a new release, and this once
+/// the git-core PPA has it, too. An older floor gets pinned for the 1.0
+/// compatibility promise.
 pub const MIN_GIT_VERSION: GitVersion = GitVersion {
     major: 2,
     minor: 56,

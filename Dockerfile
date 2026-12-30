@@ -14,8 +14,8 @@
 #   docker buildx build --target runner --output type=local,dest=target/runner .
 
 ARG DEBIAN=trixie
-# Before 1.0, Slath requires the newest stable Git (tests/compat/versions.toml).
-ARG GIT_VERSION=2.56.1
+# Before 1.0, the newest stable Git (tests/compat/versions.toml).
+ARG GIT_VERSION=2.98.0
 
 # --- UI bundle ----------------------------------------------------------------
 FROM docker.io/library/node:26-${DEBIAN}-slim AS web

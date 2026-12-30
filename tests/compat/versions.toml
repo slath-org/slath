@@ -5,11 +5,13 @@
 # Install with scripts/install-git.sh <version> / scripts/install-jj.sh <version>;
 # both verify the SHA-256 recorded here before using a download.
 
-# Git: before 1.0, only the newest stable (non-RC) release, which is also the
-# server minimum (slath_git::version::MIN_GIT_VERSION). Source tarballs from kernel.org.
+# Git: before 1.0, only the newest stable (non-RC) release, which the image
+# contains, too. The server minimum (slath_git::version::MIN_GIT_VERSION)
+# follows once the git-core PPA has it, where CI and many servers get theirs;
+# until then, CI tests the minimum. Source tarballs from kernel.org.
 [[git]]
-version = "2.56.1"
-sha256 = "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"
+version = "2.98.0"
+sha256 = "e47d8a27b093a7f1c3bb7dd0b11af9a9f187b14b62349033f45e7e3c7ad15725"
 
 # Jujutsu: current stable plus the previous two releases (all >= 0.30).
 # Static musl release binaries from GitHub.

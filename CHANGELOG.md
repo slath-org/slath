@@ -77,6 +77,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The Check out menu of a merge request warns when it changes such files, before you open them in an agent or editor.
 - The API needs `expected_head_oid` to turn on merge when ready, as for merging; without it, the answer is `422`.
 - New branches and tags can't be named like a full commit ID; existing ones can still be moved and deleted.
+- The container image contains Git 2.98.0. Other installations can keep Git 2.56.1 or newer.
 
 ### Fixed
 
