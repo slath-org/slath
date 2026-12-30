@@ -5,8 +5,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Actions on your own server
 
-A workflow can use actions of other repositories. Slath takes them only
-from repositories on your own server, so jobs work without access to the
+Workflows can use actions from other repositories. Slath only takes them from
+repositories on your own server. Your jobs therefore don't need access to the
 internet, and nobody elsewhere can change or remove what they run.
 
 > Running workflows comes with the next release. This page describes that
@@ -35,7 +35,7 @@ flowchart LR
 ## Setting it up
 
 1. Create an organization for the mirrors, for example `actions-mirror`.
-2. Name it in the server's configuration, and restart the server:
+2. Add it to the server's configuration and restart the server:
 
    ```toml
    # /etc/slath/slath.toml
@@ -43,37 +43,42 @@ flowchart LR
    action_sources = ["actions-mirror"]
    ```
 
-3. Copy what your workflows use:
+3. Copy the actions that your workflows use:
 
    ```sh
    slath admin actions-mirror sync https://github.com/actions/setup-node
    ```
 
-Workflows stay as they are: `uses: actions/setup-node@<commit>` now finds
-`actions-mirror/setup-node`. [`slath ci pin`](features.md#pinning-actions)
-writes the commits into them.
+You don't have to change your workflows for this:
+`uses: actions/setup-node@<commit>` now finds `actions-mirror/setup-node`. If
+your workflows still name tags instead of commits,
+[`slath ci pin`](features.md#pinning-actions) replaces them.
 
-The same command brings a mirror up to date. Run it every night, for
-example, to have new versions there when you want to use them. Branches and
-tags follow the original, also if they were moved. Those that are gone
-there stay in the mirror, since a workflow may still need them.
+Use the same command to update a mirror. You could run it every night, for
+example, so that new versions are already there when you need them. Branches and
+tags are updated to match the original, even if they were moved. If the original
+has deleted some, the mirror keeps them, because a workflow might still need
+them.
 
-- It fetches under the same rules as
-  [an import](../admin/repositories.md#importing-from-another-server).
-- `--as other/name` puts the copy somewhere else, for example if two
-  actions have the same name. Say under [`[ci.actions]`](#where-slath-looks)
-  where it is.
-- The command never touches a repository that it hasn't made itself for the
-  same address.
-- New copies are internal. With `--public`, jobs with
+A few more things about this command:
+
+- It follows the same rules as
+  [an import](../admin/repositories.md#importing-from-another-server) when it
+  fetches from another server.
+- With `--as other/name`, you can choose a different place for the copy, for
+  example if two actions have the same name. You then have to add this place
+  under [`[ci.actions]`](#where-slath-looks).
+- It only updates repositories that it has created itself for the same address,
+  and never touches any others.
+- New copies are internal. If you use `--public`, jobs with
   [code from outside](#who-can-use-which) can use them, too.
 
 ## Where Slath looks
 
-For `uses: owner/name@<commit>`, the first of these repositories counts
-that has the commit:
+For `uses: owner/name@<commit>`, Slath looks for the commit in these
+repositories and uses the first one that has it:
 
-1. the one that the configuration names for exactly this action:
+1. the repository that the configuration names for exactly this action:
 
    ```toml
    [ci.actions]
@@ -81,29 +86,33 @@ that has the commit:
    ```
 
 2. `name` in each of the `action_sources`, in their order;
-3. `owner/name` itself, on your server.
+3. `owner/name` on your server.
 
-The commit has to be on a branch or tag. Git gives everybody who can read a
-repository any commit in it, also one that somebody has only proposed in a
-merge request. Under the name of the repository, it would look like its
-owner's work.
+The commit has to be on a branch or tag of the repository. This is important
+because Git gives everybody who can read a repository access to all of its
+commits, including those that someone has only proposed in a merge request.
+Without this rule, such a commit would look like the work of the repository's
+owner.
 
 ## Who can use which
 
-| The repository is | Jobs with code of people who can write | Jobs with code from outside |
+It depends on the visibility of an action's repository who can use it:
+
+| The repository is | Jobs with code of people with write access | Jobs with code from outside |
 |---|---|---|
 | public | yes | yes |
 | internal, and in an action source or under `[ci.actions]` | yes | no |
 | internal, elsewhere | no | no |
 | private | no | no |
 
-A job can always use what's in its own repository.
+Jobs can always use actions from their own repository.
 
-If an action isn't found, the job ends before its first step and names it.
+If Slath can't find an action, the job ends before its first step and tells you
+which one is missing.
 
 ## Actions that set up tools
 
-These have been tried in jobs without any network:
+We've tried these actions in jobs without any network access:
 
 | Action | Version | Finds in the tool folder |
 |---|---|---|
@@ -112,20 +121,21 @@ These have been tried in jobs without any network:
 | `actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | v7.1.0 | `go/<version>/x64` |
 | `actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880` | v6.3.0 | `Java_Temurin-Hotspot_jdk/<version>/x64` |
 
-- They are JavaScript, so the job's image needs Node.js.
-- They look into the tool folder first, and download what isn't there. An
-  image can bring the folder along and name it in its variable
-  `RUNNER_TOOL_CACHE`. Next to each `x64` is an empty file `x64.complete`.
-  Without the variable, every job starts with an empty folder.
-- An image that has the right version already, such as `node:24`, needs
-  none of these actions.
-- `actions/setup-dotnet` always downloads.
+They are written in JavaScript, so the image of the job needs Node.js. If your
+image already contains the right version of a tool, as `node:24` does, you don't
+need any of these actions.
 
-**Their own caches do nothing.** The `cache` input of these actions and
-`Swatinem/rust-cache` need a service of GitHub. The job goes on without
-them. The built-in [`actions/cache`](features.md#actionscache) does the
-same, for example for Rust in the image `rust`. In others, Cargo's downloads
-are mostly in `~/.cargo`.
+Each of them looks into the tool folder first and downloads the tool if it isn't
+there. You can prepare an image that contains this folder and names it in the
+variable `RUNNER_TOOL_CACHE`. Next to each `x64`, there has to be an empty file
+`x64.complete`. Without the variable, every job starts with an empty folder.
+`actions/setup-dotnet` doesn't use the folder and always downloads.
+
+The `cache` input of these actions doesn't do anything on Slath, and neither
+does `Swatinem/rust-cache`, because they need a service from GitHub. Your jobs
+still work, but without a cache. Use the built-in
+[`actions/cache`](features.md#actionscache) instead. This example is for Rust in
+the image `rust`. In other images, Cargo's downloads are usually in `~/.cargo`.
 
 ```yaml
 - uses: actions/cache@v5
