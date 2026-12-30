@@ -96,8 +96,10 @@ read them in this order, or follow **Next** at the end of each page.
 - [Bots](user/bots.md): accounts for programs, with their own tokens and
   limits.
 - [Webhooks](user/webhooks.md): telling other services what happened.
-- [Working with AI agents](user/agents.md): delegating work to agents and
-  reviewing it.
+- [Working with AI agents](user/agents.md): how to start, and what an agent
+  should be allowed to do.
+- [Work orders](user/work-orders.md): giving a bot one task, and seeing its plan
+  before it writes code.
 - [Connecting agents over MCP](user/mcp.md): Claude Code, Codex, and other
   MCP clients.
 

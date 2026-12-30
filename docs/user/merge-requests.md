@@ -51,8 +51,8 @@ git clone https://slath.example/alice/demo.git demo && cd demo
 jj git clone https://slath.example/alice/demo.git demo && cd demo
 ```
 
-Commit your work on a branch and push it. The push prints the link to
-open the merge request (see [Opening a merge request](#opening-a-merge-request)):
+Commit your work on a branch and push it. The push prints the link to open the
+merge request (see [Opening a merge request](#opening-a-merge-request)):
 
 ```sh git push-branch
 git switch -c my-topic
@@ -144,8 +144,9 @@ the branch against the target, and a form with:
   if its default branch has one.
 - **Reviewers**, **Assignees**, **Labels**, and **Milestone**.
 - **Create as draft**: a draft can't be merged in Slath, and reviews are
-  requested only once you mark it as ready. Pushing its commits to the
-  target still merges it ([Merging by pushing the target](#merging-by-pushing-the-target)).
+  requested only once you mark it as ready. Pushing its commits to the target
+  still merges it ([Merging by pushing the
+  target](#merging-by-pushing-the-target)).
 
 You can also pick the branches yourself under **Merge requests → New merge
 request**, or open a merge request through the API (`POST
@@ -207,13 +208,13 @@ and Slath deletes the branch when the merge request merges (also by a
 push of the target) or closes, unless someone pushed to it since. To
 reopen a closed one, push it again first.
 
-The same holds for any branch whose name starts with `push-`, however it
-was pushed. Whatever lets you push is enough: an SSH key, or over HTTPS a
-token with `repo:write`, since the push itself asks for the merge request.
-Opening one in the browser or through the API, reviewing, and merging in
-Slath need `mrs:write` as usual. Repository administrators choose the prefix under **Settings →
-General → Merge requests → Branches that open a merge request**, or turn
-all this off by leaving it empty. In forks, such branches are ordinary
+The same holds for any branch whose name starts with `push-`, however it was
+pushed. Whatever lets you push is enough: an SSH key, or over HTTPS a token
+with `repo:write`, since the push itself asks for the merge request. Opening
+one in the browser or through the API, reviewing, and merging in Slath need
+`mrs:write` as usual. Repository administrators choose the prefix under
+**Settings → General → Merge requests → Branches that open a merge request**,
+or turn all this off by leaving it empty. In forks, such branches are ordinary
 branches, and `refs/for/` opens nothing.
 
 Only one merge request can be open for the same source and target.
@@ -334,24 +335,24 @@ above the diff shows both line by line, with removed and added lines
 marked.
 
 **Briefs.** A version can have a brief: items saying what it's for
-(Motivation), what behaves differently (Effects, each with what happened
-before and after), its Risks, Known gaps, Rollout steps, and how it was
-checked (Verification). It shows as **Brief** above the change's diff,
-grouped by kind and marked as its author's claim. The merge request's
-author and anyone who can push to the repository can **Write a brief**
-(or **Edit the brief**) on the latest version while the merge request is
-open: the form starts with Motivation and shows only the kinds that have
-items. For another one, choose its **Kind** under **Add an item** (each says
-what it's for) and press **Add**; an item you empty is left out. Under **Points at**, an item can name the code it's about, one place
-per line: a file (`src/a.rs`), lines (`src/a.rs:10-20`), or removed lines
-(`src/a.rs:old 10-20`). Each must be in the version's diff, and the brief
-links it to its hunk. **Places in this diff**, above the items, lists them
-all: each file and the lines of its hunks. As you type in Points at, the
-matching ones are suggested (Down shows them all on an empty line; Enter,
-Tab, or a tap takes one). Once an item points at the code, the brief also says,
-in words and as a bar, how many changed hunks its items point at, and lists the others, whose
-headers in the diff say **No brief item points here**. That's the author's
-claim of what the brief covers, not a check of the code, and no
+(Motivation), what behaves differently (Effects, each with what happened before
+and after), its Risks, Known gaps, Rollout steps, and how it was checked
+(Verification). It shows as **Brief** above the change's diff, grouped by kind
+and marked as its author's claim. The merge request's author and anyone who can
+push to the repository can **Write a brief** (or **Edit the brief**) on the
+latest version while the merge request is open: the form starts with Motivation
+and shows only the kinds that have items. For another one, choose its **Kind**
+under **Add an item** (each says what it's for) and press **Add**; an item you
+empty is left out. Under **Points at**, an item can name the code it's about,
+one place per line: a file (`src/a.rs`), lines (`src/a.rs:10-20`), or removed
+lines (`src/a.rs:old 10-20`). Each must be in the version's diff, and the brief
+links it to its hunk. **Places in this diff**, above the items, lists them all:
+each file and the lines of its hunks. As you type in Points at, the matching
+ones are suggested (Down shows them all on an empty line; Enter, Tab, or a tap
+takes one). Once an item points at the code, the brief also says, in words and
+as a bar, how many changed hunks its items point at, and lists the others,
+whose headers in the diff say **No brief item points here**. That's the
+author's claim of what the brief covers, not a check of the code, and no
 requirement uses it.
 
 A new version starts without a brief, but its page shows the items of the
@@ -360,23 +361,21 @@ lines and marked **from v1**; the others stay on that version, which the
 page links to. **Write a brief** then starts from the earlier brief, so
 you confirm or correct it instead of starting over.
 
-A merge request with several changes can also have a brief of its own,
-for what the changes do together: **Write a brief** above the
-conversation, with the same items, whose places point into the whole
-diff of the revision. It shows there as **Brief**, its places leading to
-the Changes tab, where hunks none of its items points at say so. Each
-revision has its own; a new revision shows the items of the earlier one
-whose places are unchanged. A merge request of one change doesn't offer
-it, as that change's brief already says the same. Saving again keeps the earlier text as an edit. A new version starts
-without a brief. Comparing two versions also shows **Brief changed** when
-their briefs differ, with each item marked new, updated, or removed.
-Agents write briefs through the API
-([briefs](agents.md#briefs-what-a-change-is-for)). Anyone who may comment
-can **Comment** on one item of the brief, right under it; the thread shows
-in the conversation with the item quoted and counts like any other
-thread. It stays with the item while newer briefs keep it word for word;
-once one changes or drops it, the thread is marked **On an earlier
-brief**.
+A merge request with several changes can also have a brief of its own, for what
+the changes do together: **Write a brief** above the conversation, with the
+same items, whose places point into the whole diff of the revision. It shows
+there as **Brief**, its places leading to the Changes tab, where hunks none of
+its items points at say so. Each revision has its own; a new revision shows the
+items of the earlier one whose places are unchanged. A merge request of one
+change doesn't offer it, as that change's brief already says the same. Saving
+again keeps the earlier text as an edit. A new version starts without a brief.
+Comparing two versions also shows **Brief changed** when their briefs differ,
+with each item marked new, updated, or removed. Agents write briefs through the
+API ([briefs](agents.md#briefs-what-a-change-is-for)). Anyone who may comment
+can **Comment** on one item of the brief, right under it; the thread shows in
+the conversation with the item quoted and counts like any other thread. It
+stays with the item while newer briefs keep it word for word; once one changes
+or drops it, the thread is marked **On an earlier brief**.
 
 Beside the change (below it on narrow screens), **Checks** lists the
 statuses reported for the shown version's commit, each with who reported
@@ -461,13 +460,13 @@ the merge request under **Review requests** (the icon next to
 notifications, and a tab of Your work) until they review it.
 
 **Waiting on.** Under its strip, the readiness card shows whom the merge
-request waits on: each requested reviewer who hasn't reviewed yet, and
-the author while a request for changes blocks it. Each comes with how
-long ("3 days") and a small bar of that time against the repository's
-last reminder age, so the longest wait stands out; it turns amber once
-that age has passed. Removing someone and asking them again starts their time again. A
-draft waits on nobody. The mergeability API returns the same as
-`waiting_on`, with `since` for each.
+request waits on: each requested reviewer who hasn't reviewed yet, and the
+author while a request for changes blocks it. Each comes with how long ("3
+days") and a small bar of that time against the repository's last reminder age,
+so the longest wait stands out; it turns amber once that age has passed.
+Removing someone and asking them again starts their time again. A draft waits
+on nobody. The mergeability API returns the same as `waiting_on`, with `since`
+for each.
 
 **Reminders.** When a reviewer hasn't answered for 2 days, they (or a
 team's members) and the author hear about it once, and again at 7 days
@@ -478,15 +477,15 @@ changes waits on them. Repository admins change the ages under
 `review_reminder_days`. Nobody who can't read the repository hears
 about it.
 
-If you'd approve but someone else should decide, open **More ways to
-review** under the editor, name them under **Who decides**, and choose
-**Approve, let them decide** (a username
-or `organization/team`; it suggests people and the organization's teams as
-you type). Your approval is shown as yours, "approved and
-left the decision to bob", but counts for no requirement, and they're
-asked to review. It replaces your earlier approval or request for
-changes, like any later review of yours. The readiness card says who left
-the decision to whom while approvals are missing. The API takes `{"verdict": "approve", "defer_to": "bob"}`.
+If you'd approve but someone else should decide, open **More ways to review**
+under the editor, name them under **Who decides**, and choose **Approve, let
+them decide** (a username or `organization/team`; it suggests people and the
+organization's teams as you type). Your approval is shown as yours, "approved
+and left the decision to bob", but counts for no requirement, and they're asked
+to review. It replaces your earlier approval or request for changes, like any
+later review of yours. The readiness card says who left the decision to whom
+while approvals are missing. The API takes
+`{"verdict": "approve", "defer_to": "bob"}`.
 
 When you review again later, the merge request offers the changes since
 your last review.
@@ -519,7 +518,7 @@ even where bot approvals count otherwise. The readiness card says
 Every merge request has one **accountable person**, who answers for it:
 
 - for a merge request a person opened, its author;
-- for one a bot opened under a [work order](agents.md), the person who
+- for one a bot opened under a [work order](work-orders.md), the person who
   delegated the order;
 - for any other bot's, the person who owns the bot. A bot of an
   organization has nobody: until someone with write access chooses **Take
@@ -595,18 +594,17 @@ review again. For a change to a sensitive path, or one that adds hidden
 characters, it counts once you've marked every file viewed before
 submitting it. Bots still can't push sensitive paths.
 
-Required checks never count a status you report yourself: an agent
-working with your token could otherwise claim its own success. Under the
-policy, let your CI report with a bot instead. Create a bot (its tokens
-are made in the browser, never with an API token), give your CI one of
-its tokens with `statuses:write`, and name the bot as the check's
-reporter in the rule (`ci by my-ci`). Its statuses then count on your
-merge requests, unless the bot also pushed to that merge request: a bot
-that writes code doesn't certify it. The check reads "reported by my-ci
-under the one-maintainer policy", and the merge records it. Your review never shows or counts as an approval;
-the timeline shows it as "reviewed as the only maintainer", and the
-timeline and the ledger record that the merge happened under the
-one-maintainer policy.
+Required checks never count a status you report yourself: an agent working with
+your token could otherwise claim its own success. Under the policy, let your CI
+report with a bot instead. Create a bot (its tokens are made in the browser,
+never with an API token), give your CI one of its tokens with `statuses:write`,
+and name the bot as the check's reporter in the rule (`ci by my-ci`). Its
+statuses then count on your merge requests, unless the bot also pushed to that
+merge request: a bot that writes code doesn't certify it. The check reads
+"reported by my-ci under the one-maintainer policy", and the merge records it.
+Your review never shows or counts as an approval; the timeline shows it as
+"reviewed as the only maintainer", and the timeline and the ledger record that
+the merge happened under the one-maintainer policy.
 
 Once a second person has write access, for example a collaborator or a
 team, the normal rules apply again at once: open merge requests need
@@ -621,33 +619,30 @@ approve it." and, for repository admins, its readiness card leads to
 the setting. Giving someone write access on the Access page says when
 that ends the one-maintainer policy.
 
-Every merge request page opens with a **readiness card**: one headline
-(such as "Ready to merge", "Approval required", or "Conflicts with
-main") and the one thing you can do next, chosen for you:
-**Merge**, **Review**, **Ask for review**, **Mark as ready**, or **Resolve
-conflicts**. Under the headline, a strip shows each requirement of the
-target branch as a segment: met (green) first, then waiting, then
-blocking (red). Below it, each requirement that isn't met yet is a line
-marked waiting (clock, for normal waiting such as missing approvals or
-running checks) or blocking (✗, something must change); open a line to
-see why and what fixes it. The met ones fold into one line, "4 of 6
-requirements met" or "All 6 requirements are met" (✓), that opens to
-their list. Above the merge form and the editor at the bottom, the
-**merge box** repeats the headline and strip in one line, with a link up
-to the requirements still missing.
-The list of open merge requests is grouped by their cards' headlines:
-**Ready to merge** first, so what you can merge now is at the top, then
-groups where someone must act (✗: conflicts, failing checks, requested
-changes), then groups that are waiting (clock: drafts, missing
-approvals, running checks, those in the merge queue). Each group heading counts its merge
+Every merge request page opens with a **readiness card**: one headline (such as
+"Ready to merge", "Approval required", or "Conflicts with main") and the one
+thing you can do next, chosen for you: **Merge**, **Review**, **Ask for
+review**, **Mark as ready**, or **Resolve conflicts**. Under the headline, a
+strip shows each requirement of the target branch as a segment: met (green)
+first, then waiting, then blocking (red). Below it, each requirement that isn't
+met yet is a line marked waiting (clock, for normal waiting such as missing
+approvals or running checks) or blocking (✗, something must change); open a
+line to see why and what fixes it. The met ones fold into one line, "4 of 6
+requirements met" or "All 6 requirements are met" (✓), that opens to their
+list. Above the merge form and the editor at the bottom, the **merge box**
+repeats the headline and strip in one line, with a link up to the requirements
+still missing. The list of open merge requests is grouped by their cards'
+headlines: **Ready to merge** first, so what you can merge now is at the top,
+then groups where someone must act (✗: conflicts, failing checks, requested
+changes), then groups that are waiting (clock: drafts, missing approvals,
+running checks, those in the merge queue). Each group heading counts its merge
 requests on all pages. Other lists (State: **All**) show each open merge
-request's card as one icon next to its title instead: ✓ ready to merge,
-clock for waiting, ✗ where someone must act. Point at it, or use a
-screen reader, for the headline. Below the title line, a row also
-names checks or approvals that aren't done yet ("1 of 3 checks failed",
-"Approval required", "Changes requested"), unless its group's heading
-already says the same.
-The API returns the requirements at `GET …/merge-requests/{n}/mergeability`.
+request's card as one icon next to its title instead: ✓ ready to merge, clock
+for waiting, ✗ where someone must act. Point at it, or use a screen reader, for
+the headline. Below the title line, a row also names checks or approvals that
+aren't done yet ("1 of 3 checks failed", "Approval required", "Changes
+requested"), unless its group's heading already says the same. The API returns
+the requirements at `GET …/merge-requests/{n}/mergeability`.
 
 The **View** menu of the list narrows it, together with the state and the
 filters:
@@ -684,16 +679,16 @@ and appear at the top of the View menu. Saving under a name you already
 used replaces that view; a list that is a saved view offers **Delete the
 saved view**. You can keep up to 20 per repository.
 
-When you approve, Slath notes how many files and changes (hunks) of the
-diff you approve you had viewed, counting only what you viewed as it is
-in that revision (a file counts when you marked it, or every change of
-it, viewed). The approvals line shows it for each approval, for example
-"Approved by alice (r3, 12 of 15 files and 40 of 52 hunks viewed)", and
-opens to list the files no approver had viewed. When the diff is too
-large to show in full, the hunks are left out rather than guessed. It's a snapshot: viewing files later
-doesn't change it, and an approval kept after a rebase keeps it. Apart
-from this snapshot, which files you marked viewed stays private to you.
-The mergeability API returns the same as `coverage`.
+When you approve, Slath notes how many files and changes (hunks) of the diff
+you approve you had viewed, counting only what you viewed as it is in that
+revision (a file counts when you marked it, or every change of it, viewed). The
+approvals line shows it for each approval, for example "Approved by alice (r3,
+12 of 15 files and 40 of 52 hunks viewed)", and opens to list the files no
+approver had viewed. When the diff is too large to show in full, the hunks are
+left out rather than guessed. It's a snapshot: viewing files later doesn't
+change it, and an approval kept after a rebase keeps it. Apart from this
+snapshot, which files you marked viewed stays private to you. The mergeability
+API returns the same as `coverage`.
 
 The timeline stays in one order, oldest first; **Jump to newest** skips
 to the end. When you come back after reviewing, the card says how many
@@ -756,23 +751,24 @@ them. Once you've viewed every change of a file, the file counts as
 viewed and collapses. This works the same whether the revisions were made
 with Git or jj.
 
-In the conversation, each thread shows the code it's about, its replies,
-and whether it's outdated or resolved. **Reply…** opens the reply form in
-place, and **Cancel** folds it again. **Send reply** sends the answer right
-away; **Add to my review** keeps it pending. If you may resolve the thread,
-**Resolve thread** in the form resolves it with your reply: at once, or,
-with **Add to my review**, when you next comment or review. The **Show** menu above the
-timeline narrows the conversation to **Unresolved** threads or to what you
-wrote (**Mine**).
+In the conversation, each thread shows the code it's about, its replies, and
+whether it's outdated or resolved. **Reply…** opens the reply form in place,
+and **Cancel** folds it again. **Send reply** sends the answer right away;
+**Add to my review** keeps it pending. If you may resolve the thread, **Resolve
+thread** in the form resolves it with your reply: at once, or, with **Add to my
+review**, when you next comment or review. The **Show** menu above the timeline
+narrows the conversation to **Unresolved** threads or to what you wrote
+(**Mine**).
 
 The API has `GET …/merge-requests/{n}/threads` (with each thread's current
-position; `?resolved=false` lists only the unresolved ones), `POST …/threads` (`path`, `side`, `line_start`, `line_end`,
-`pending`), `POST …/threads/{id}/comments` (`body`, `pending`, and
-`resolve`, which also resolves the thread: at once, or with a pending
-reply when your review is submitted), and `PATCH …/threads/{id}` with
-`{"resolved": true}`. `PUT …/threads/{id}/addressed` marks a thread
-addressed (`DELETE` clears it), for whoever may resolve it; the thread
-JSON names `addressed_by` and `addressed_at`, and for a thread on lines
+position; `?resolved=false` lists only the unresolved ones), `POST …/threads`
+(`path`, `side`, `line_start`, `line_end`, `pending`),
+`POST …/threads/{id}/comments` (`body`, `pending`, and `resolve`, which also
+resolves the thread: at once, or with a pending reply when your review is
+submitted), and `PATCH …/threads/{id}` with `{"resolved": true}`.
+`PUT …/threads/{id}/addressed` marks a thread addressed (`DELETE` clears it),
+for whoever may resolve it; the thread JSON names `addressed_by` and
+`addressed_at`, and for a thread on lines
 `addressed_check: {"lines_changed": …}` while it's marked.
 
 ## Suggestions
@@ -820,8 +816,8 @@ same lines can't be applied together, and what a suggestion adds goes
 through the repository's push protection. The branch's protection
 applies as for a push.
 
-The API applies them with `POST …/merge-requests/{n}/suggestions/apply`
-and `{"comments": ["<comment id>", …], "mode": "commit", "expected_head_oid": "<head>"}`
+The API applies them with `POST …/merge-requests/{n}/suggestions/apply` and
+`{"comments": ["<comment id>", …], "mode": "commit", "expected_head_oid": "<head>"}`
 (`"mode": "fold"` to fold).
 
 ## Merging
@@ -875,16 +871,16 @@ only, the checks of the top one, and no conflicts. When threads must be
 resolved, those started on a later change's own page wait for that
 change; general threads and threads on the Files tab still count.
 
-Every strategy works. A rebase or squash rewrites what lands, so Slath
-also rebases the rest of the branch onto it; that needs the right to push
-to the branch, and the page offers them only then. A fast-forward or merge commit leaves the rest as it is.
-Either way the rest becomes a new revision on the new target and keeps
-its change IDs. jj picks up the rebased rest as the same changes with
-`jj git fetch`; with Git, `git pull --rebase` before you push again.
-If someone pushes the branch while part of it lands, their push stays
+Every strategy works. A rebase or squash rewrites what lands, so Slath also
+rebases the rest of the branch onto it; that needs the right to push to the
+branch, and the page offers them only then. A fast-forward or merge commit
+leaves the rest as it is. Either way the rest becomes a new revision on the new
+target and keeps its change IDs. jj picks up the rebased rest as the same
+changes with `jj git fetch`; with Git, `git pull --rebase` before you push
+again. If someone pushes the branch while part of it lands, their push stays
 and still has the old commits of what landed; the timeline says so, and
-**Update branch** with a rebase drops them. Whenever a push still has
-changes that already landed, its output names them.
+**Update branch** with a rebase drops them. Whenever a push still has changes
+that already landed, its output names them.
 
 ### Merging by pushing the target
 
@@ -903,14 +899,14 @@ the merge request records that last revision first, so pushing the
 target and deleting the branch at once counts as a merge, not a close.
 Merge requests whose commits didn't reach the target stay open.
 
-Rebased or cherry-picked commits get new commit IDs, so each change lands
-on its own: when the target gains a commit that is the change's latest
-version, only rebased, and names no other change of the merge request.
-Whitespace and the place of the lines count too. Once every change has landed, the merge request is merged; until then the timeline
-lists the changes that did, and the next push of the branch reports them
-as `landed` instead of `removed`. A commit that carries a change's ID but
-different content only adds a note that the change possibly landed with
-modifications; it doesn't merge the change.
+Rebased or cherry-picked commits get new commit IDs, so each change lands on
+its own: when the target gains a commit that is the change's latest version,
+only rebased, and names no other change of the merge request. Whitespace and
+the place of the lines count too. Once every change has landed, the merge
+request is merged; until then the timeline lists the changes that did, and the
+next push of the branch reports them as `landed` instead of `removed`. A commit
+that carries a change's ID but different content only adds a note that the
+change possibly landed with modifications; it doesn't merge the change.
 
 ### Linked merge requests
 
@@ -941,12 +937,12 @@ becomes **Merge the group**: once every member is ready and you may merge
 each, **Merge 2 merge requests in order** merges them. Otherwise it says
 which one isn't ready yet.
 
-People see only the members they can read. The API sets a group's members in order with
-`PUT …/merge-requests/{n}/group` and
-`{"members": ["acme/lib!4", "acme/app!7"]}`, where the list includes `n`
-and a member can also be given by its URL. `GET` on the same path shows
-the group and `DELETE` unlinks `n`; a group left with one member
-dissolves. A group holds at most 10 merge requests by default.
+People see only the members they can read. The API sets a group's members in
+order with `PUT …/merge-requests/{n}/group` and
+`{"members": ["acme/lib!4", "acme/app!7"]}`, where the list includes `n` and a
+member can also be given by its URL. `GET` on the same path shows the group and
+`DELETE` unlinks `n`; a group left with one member dissolves. A group holds at
+most 10 merge requests by default.
 
 `POST …/merge-requests/{n}/group/merge` merges the group. It names every
 open member in the group's order with the head you looked at, and
@@ -1311,12 +1307,12 @@ apply; a long list shows five items and folds the rest.
 
 - **Size:** files changed, lines added and removed.
 - **Outside the work order's scope:** for a merge request a bot opened
-  under a [work order](agents.md) with a path scope, the changed files the
+  under a [work order](work-orders.md) with a path scope, the changed files the
   scope doesn't cover.
 - **Agent instructions, used after merge:** changed agent instruction
   files (the path class `instructions`, such as `AGENTS.md` or
   `CLAUDE.md`). Agents get these files as they stand on the target branch
-  (see [agents](agents.md#instructions-come-from-the-target-branch)), so a
+  (see [agents](work-orders.md#instructions-come-from-the-target-branch)), so a
   change to them applies only once it's merged. They're sensitive paths
   too, and listed only here.
 - **Agent configuration, can run code when opened:** changed files that can
@@ -1394,11 +1390,11 @@ at `[limits] secret_scan_push_max_bytes`, and only the newest
 reason then says so, such as "Too large to check for secrets", so a
 large change can't get past a rule unseen.
 
-**Every changed file viewed by an approver**, in the same place, goes further: each file of the
-merge request's diff must be among the files a counting approver had
-viewed when they approved. An approver who views more files later
-approves again, since an approval records what was viewed at that moment.
-In the API, a rule's `fact_rules` lists the facts (`outside_scope`,
+**Every changed file viewed by an approver**, in the same place, goes further:
+each file of the merge request's diff must be among the files a counting
+approver had viewed when they approved. An approver who views more files later
+approves again, since an approval records what was viewed at that moment. In
+the API, a rule's `fact_rules` lists the facts (`outside_scope`,
 `dependencies`, `deleted_tests`, `added_binaries`, `mode_changes`,
 `hidden_characters`, `secrets`) and `require_viewed_files` the other setting.
 
@@ -1416,8 +1412,8 @@ Six classes are built in and apply everywhere:
   `Dockerfile.*`, `Containerfile.*`, compose files, and `.dockerignore`,
   in any folder;
 - `dependencies`: the manifests and lockfiles of the Dependencies fact;
-- `instructions`: agent instruction files such as `AGENTS.md` and
-  `CLAUDE.md`, the same as on the [sensitive path list](bots.md#sensitive-paths);
+- `instructions`: agent instruction files such as `AGENTS.md` and `CLAUDE.md`,
+  the same as on the [sensitive path list](bots.md#sensitive-paths);
 - `owners`: `OWNERS.toml` in any folder and `CODEOWNERS` files.
 
 A repository adds its own classes, and paths to the built-in ones, in
@@ -1443,13 +1439,14 @@ coverage lists them as excluded by rule instead of viewed or not viewed,
 and **Every changed file viewed by an approver** doesn't ask for them. A
 sensitive path is never folded.
 
-A `description` (plain text, at most 1 KiB) says what to check in the
-class's files. Reviewers see it with the class in the merge request's
-Facts panel ("From .slath/paths.toml: …") and on the Path classes page,
-and agents get it with their [instructions](agents.md#instructions-come-from-the-target-branch)
-when their work touches the class. It's advice: it changes no
-requirement. Checks, path class rules, and owners enforce. A longer one
-is reported as an error, and the class applies without it.
+A `description` (plain text, at most 1 KiB) says what to check in the class's
+files. Reviewers see it with the class in the merge request's Facts panel
+("From .slath/paths.toml: …") and on the Path classes page, and agents get it
+with their
+[instructions](work-orders.md#instructions-come-from-the-target-branch) when
+their work touches the class. It's advice: it changes no requirement. Checks,
+path class rules, and owners enforce. A longer one is reported as an error, and
+the class applies without it.
 
 Bazel's build files aren't dependency manifests, so they're in no
 built-in class. A repository built with Bazel can name them in a class
@@ -1468,22 +1465,22 @@ letter. Paths are globs from the repository root: `**` matches any path,
 matter. A file can define at most 50 classes of 100 paths each, in at most
 64 KiB. Paths can be added to a built-in class, never taken away.
 
-Only the file on the default branch counts. A merge request that changes
-it is still checked against the classes the default branch has, so a
-change can't reclassify itself; the file is under `.slath/`, so changing
-it needs a maintainer's approval like any [sensitive path](bots.md#sensitive-paths).
+Only the file on the default branch counts. A merge request that changes it is
+still checked against the classes the default branch has, so a change can't
+reclassify itself; the file is under `.slath/`, so changing it needs a
+maintainer's approval like any [sensitive path](bots.md#sensitive-paths).
 
-Mistakes in the file are reported, not ignored. The repository's
-**Settings → Path classes** page (and, for anyone who can read the
-repository, `GET /api/v1/repos/{ns}/{repo}/path-classes`) lists the
-classes in effect, how many files of the default branch each one has,
-and each error with its class. A class with an error doesn't apply; the others still do, and a
-file that isn't valid TOML leaves only the built-in classes. The same
-answer proposes classes that names in the tree only suggest, `migration`
-(folders named `migrations`, `migrate`, or `alembic`) and `auth` (names
-with `auth`, `login`, `oauth`, `oidc`, `session`, or `password`), with
-the lines to paste into the file. Slath never applies a proposal by itself:
-it takes a merge request that adds it to `.slath/paths.toml`.
+Mistakes in the file are reported, not ignored. The repository's **Settings →
+Path classes** page (and, for anyone who can read the repository,
+`GET /api/v1/repos/{ns}/{repo}/path-classes`) lists the classes in effect, how
+many files of the default branch each one has, and each error with its class. A
+class with an error doesn't apply; the others still do, and a file that isn't
+valid TOML leaves only the built-in classes. The same answer proposes classes
+that names in the tree only suggest, `migration` (folders named `migrations`,
+`migrate`, or `alembic`) and `auth` (names with `auth`, `login`, `oauth`,
+`oidc`, `session`, or `password`), with the lines to paste into the file. Slath
+never applies a proposal by itself: it takes a merge request that adds it to
+`.slath/paths.toml`.
 
 A branch protection rule can make changes to a class need particular
 approvers. Open **Stricter review for some changes** in the rule's form
@@ -1535,17 +1532,17 @@ Only the owner files on the default branch count, so a merge request
 can't change who must approve it. They're sensitive paths: bots can't
 change them, and a change to them needs a maintainer's approval.
 
-When branch protection asks that **Owners of every touched area
-approve**, or a [review tier](#review-tiers) says `needs owners`, each
-change being merged needs, for every area it touches, the area's number of
-approvals from its owners. A renamed file counts for its old and its new
-area. An approval counts for every area its approver owns, but only while
-the change's patch is the one approved, even where other approvals carry
-over. Approvals by the author, by the person accountable for the merge
-request, and by bots never count. A team named in protection as **Team
-that may approve for any owner** can meet any area; the merge box shows it
-as an override, and the merge's ledger entry and the audit log record it. Under the one-maintainer policy, the maintainer's review
-with every file viewed meets every area.
+When branch protection asks that **Owners of every touched area approve**, or a
+[review tier](#review-tiers) says `needs owners`, each change being merged
+needs, for every area it touches, the area's number of approvals from its
+owners. A renamed file counts for its old and its new area. An approval counts
+for every area its approver owns, but only while the change's patch is the one
+approved, even where other approvals carry over. Approvals by the author, by
+the person accountable for the merge request, and by bots never count. A team
+named in protection as **Team that may approve for any owner** can meet any
+area; the merge box shows it as an override, and the merge's ledger entry and
+the audit log record it. Under the one-maintainer policy, the maintainer's
+review with every file viewed meets every area.
 
 Owner files also route reviews, whether or not protection requires
 owners: opening a merge request, and each new revision that touches an
@@ -1731,12 +1728,13 @@ kind, and it's the same whether the changes were made with Git or jj.
 **Observed** (what Slath saw):
 
 - **Pushed by a bot:** commits that first came in with a bot's push, and
-  the [work order](agents.md) when the bot pushed with the order's task
+  the [work order](work-orders.md) when the bot pushed with the order's task
   token.
 - **Written by Slath for a bot:** commits Slath wrote when a bot asked it
   to, for example to apply suggestions or update the branch.
-- **Context records:** how many [context records](agents.md#context-records-how-a-change-was-made)
-  bound to the merge request you can see.
+- **Context records:** how many [context
+  records](agents.md#context-records-how-a-change-was-made) bound to the merge
+  request you can see.
 
 Commits that came in before Slath 0.4.0 show their bot, but not the work
 order or whether Slath wrote them.
@@ -1833,12 +1831,12 @@ Diffs look the same on commits, the compare page, and merge requests:
   `.gitattributes` of its default branch (`*.inc diff=php`); changes to
   that file in a merge request count once they're merged. The plain-text
   diffs below carry the same function in their `@@` lines.
-- Above, between, and below a file's changes, **12 unchanged lines** (with
-  the expand icon) shows the lines the diff leaves out (for longer
-  stretches, **20 more lines**, from either end). The lines appear in place; without
-  JavaScript, the link opens the file alone with them. They're there to
-  read and can't be commented on. Files too large to highlight, and
-  binary files, don't have these links.
+- Above, between, and below a file's changes, **12 unchanged lines** (with the
+  expand icon) shows the lines the diff leaves out (for longer stretches, **20
+  more lines**, from either end). The lines appear in place; without
+  JavaScript, the link opens the file alone with them. They're there to read
+  and can't be commented on. Files too large to highlight, and binary files,
+  don't have these links.
 
 ### As plain text
 
@@ -1858,17 +1856,17 @@ needs a token with `repo:read` for private repositories.
 
 ## Checking out a merge request
 
-**Check out** next to the merge request's title shows commands to copy,
-each with a copy button, for Git or for jj. Slath shows your tool's: the
-one you chose under **Settings → Appearance → Commands for**, or, set to
-automatic, the one your recent pushes came from (jj writes a change ID
-into every commit, Git doesn't). Only commits a push brings count, not
-ones a branch or tag already had: landing a merge request that Slath
-rebased (which gives each commit a change ID) doesn't make you a jj user.
-Until it knows, it shows Git; switching
-to jj on the page works at any time, and your browser remembers it. Only commands differ; every page looks the
-same whichever tool made the commits. With Git, the current revision is
-always at `refs/merge-requests/<n>/head` (here merge request 12):
+**Check out** next to the merge request's title shows commands to copy, each
+with a copy button, for Git or for jj. Slath shows your tool's: the one you
+chose under **Settings → Appearance → Commands for**, or, set to automatic, the
+one your recent pushes came from (jj writes a change ID into every commit, Git
+doesn't). Only commits a push brings count, not ones a branch or tag already
+had: landing a merge request that Slath rebased (which gives each commit a
+change ID) doesn't make you a jj user. Until it knows, it shows Git; switching
+to jj on the page works at any time, and your browser remembers it. Only
+commands differ; every page looks the same whichever tool made the commits.
+With Git, the current revision is always at `refs/merge-requests/<n>/head`
+(here merge request 12):
 
 ```sh git checkout
 git fetch origin refs/merge-requests/12/head && git switch --detach FETCH_HEAD

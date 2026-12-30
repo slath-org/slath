@@ -351,9 +351,9 @@ you have to rename those yourself.
   `head_moved`, `not_open`, `merge_conflicts`, `not_mergeable`, `ended`, or
   `version`. It used to be `conflict`. The answer also contains the current
   state, as described under [When a write
-  conflicts](../user/agents.md#when-a-write-conflicts). If one of your scripts
-  looks for `conflict`, please change it to look for the status `409` or for
-  the new codes.
+  conflicts](../user/agents.md#when-a-write-conflicts). If one of your
+  scripts looks for `conflict`, please change it to look for the status `409`
+  or for the new codes.
 - **MCP takes idempotency keys as an argument.** If a request to `/api/mcp` has
   the header `Idempotency-Key`, the answer is now `400`. Tools that write
   something take the key as their argument `idempotency_key` instead, as

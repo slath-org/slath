@@ -13,12 +13,12 @@ agents write themselves: a record of how they made a change, a brief of
 what it's for, and the claim of a work order. The endpoint is `/api/mcp`
 on your Slath instance, for example `https://git.example.org/api/mcp`.
 
-Every MCP tool runs one operation of the [REST API](agents.md#surfaces-for-programs)
-as you and returns that operation's response. So a tool can do exactly what
-your token can do through the API, nothing more, and a repository you may
-not see looks like one that doesn't exist. Most tools only read; the
-[write tools](#write-tools) change exactly what their API operations
-change.
+Every MCP tool runs one operation of the [REST
+API](agents.md#surfaces-for-programs) as you and returns that operation's
+response. So a tool can do exactly what your token can do through the API,
+nothing more, and a repository you may not see looks like one that doesn't
+exist. Most tools only read; the [write tools](#write-tools) change exactly
+what their API operations change.
 
 ```mermaid
 sequenceDiagram
@@ -43,7 +43,7 @@ sequenceDiagram
 Create a token for the agent, ideally for its own [bot](bots.md), with the
 `repo:read` scope and restricted to the repositories it works on. Add
 `repo:write` for uploading context records and `mrs:write` for writing
-briefs. An agent working on a [work order](agents.md#work-orders-delegating-one-task)
+briefs. An agent working on a [work order](work-orders.md)
 uses the order's task token instead; see
 [Working on a work order](#working-on-a-work-order). Then add
 Slath as a remote MCP server ("streamable HTTP") that sends the token in the
@@ -63,14 +63,14 @@ header instead. If a client insists on OAuth, it gets `401` and stops.
 
 ## Working on a work order
 
-A work order keeps a bot to one task: its branches, its budget, and
-whose text it reads. An agent needs nothing besides MCP, Git, and jj to
-carry one through: read the order, push to a `wo/<n>/` branch, open the
-merge request, write its brief, and mark it ready all have a tool. These limits bind the order's task token, which
-claiming the order returns and which lasts an hour. An MCP client sends
-the header it was configured with, though, and Git the password it was
-given. So the agent needs a way to get the current task token, and a new
-one before the old one expires.
+A work order keeps a bot to one task: its branches, its budget, and whose text
+it reads. An agent needs nothing besides MCP, Git, and jj to carry one through:
+read the order, push to a `wo/<n>/` branch, open the merge request, write its
+brief, and mark it ready all have a tool. These limits bind the order's task
+token, which claiming the order returns and which lasts an hour. An MCP client
+sends the header it was configured with, though, and Git the password it was
+given. So the agent needs a way to get the current task token, and a new one
+before the old one expires.
 
 The agent sandbox has examples that do this, in
 `deploy/compose/agent-sandbox/agent/` (Python 3.9 or later, Linux and
@@ -78,10 +78,10 @@ macOS). Nobody needs them to use Slath: people using Git or jj push as
 always, and an agent that works without work orders connects as
 described [above](#connect-a-client).
 
-Give the agent a bot that [works only through work orders](bots.md#only-through-work-orders) and
-a token for it with only the `work_orders:claim` scope. If the agent is
-ever left with that token instead of a task token, it can list, read,
-and claim its orders, and nothing else.
+Give the agent a bot that [works only through work
+orders](bots.md#only-through-work-orders) and a token for it with only the
+`work_orders:claim` scope. If the agent is ever left with that token instead of
+a task token, it can list, read, and claim its orders, and nothing else.
 
 ### The token cache
 
@@ -187,11 +187,11 @@ slath-task-token exec -- codex exec --sandbox workspace-write \
 ```
 
 For a jj checkout, add `--add-dir "$PWD/.jj"`. Inside the session, Git's
-credential helper answers with the session's token too, without touching
-the cache. The session doesn't get `SLATH_CLAIM_TOKEN` or
-`SLATH_CLAIM_TOKEN_FILE`, so the helpers inside it can't claim again. One session lasts at most one token lifetime (an hour by
-default, set by the instance's administrator); start the next one the
-same way.
+credential helper answers with the session's token too, without touching the
+cache. The session doesn't get `SLATH_CLAIM_TOKEN` or `SLATH_CLAIM_TOKEN_FILE`,
+so the helpers inside it can't claim again. One session lasts at most one token
+lifetime (an hour by default, set by the instance's administrator); start the
+next one the same way.
 
 ### Git and jj
 
@@ -278,7 +278,7 @@ instance offers from what it uses anyway:
 | `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](agents.md#briefs-what-a-change-is-for)) |
 | `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](agents.md#context-records-how-a-change-was-made)) |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](agents.md#work-orders-delegating-one-task)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](work-orders.md)) |
 
 The arguments are the operation's path and query parameters, such as
 `ns`, `repo`, `number`, `ref`, and `path`. Lists come in pages: pass a
@@ -294,8 +294,8 @@ existing ones keep their names and parameters.
 | `upload_context_record` | Uploads a [context record](agents.md#context-records-how-a-change-was-made) (`POST …/context-records`) | `repo:write` and push access |
 | `write_change_brief` | Writes a version's [brief](agents.md#briefs-what-a-change-is-for) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
 | `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
-| `claim_work_order` | Claims a [work order](agents.md#work-orders-delegating-one-task) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
-| `submit_work_order_plan` | Submits a version of a work order's [plan](agents.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
+| `claim_work_order` | Claims a [work order](work-orders.md) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
+| `submit_work_order_plan` | Submits a version of a work order's [plan](work-orders.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
 | `disclose_ai_involvement` | Gives the merge request's [disclosure of AI involvement](merge-requests.md#ai-involvement) (`POST …/merge-requests/<n>/disclosure`) | an `mrs:write` token of whoever may edit the description, or the order's task token on its merge request |
 | `open_merge_request` | Opens a merge request from a pushed branch, as a draft with `"draft": true` (`POST …/merge-requests`) | an `mrs:write` token of someone who may push the branch, or the order's task token from one of its `wo/<n>/` branches |
 | `update_merge_request` | Changes a merge request's title or description, or marks it ready with `"draft": false` (`PATCH …/merge-requests/<n>`) | as for the disclosure |
@@ -376,7 +376,7 @@ they connect.
 
 A work order's task token gets less: text below the order's content trust
 comes as a placeholder, exactly as in the API (see
-[what the bot reads](agents.md#what-the-bot-reads-content-trust)).
+[what the bot reads](work-orders.md#what-the-bot-reads)).
 
 ## Errors
 

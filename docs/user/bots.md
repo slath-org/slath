@@ -68,7 +68,7 @@ shows it only once. Such a token is more limited than your own:
 - You choose its scopes: `repo:read`, `repo:write`, `issues:write`,
   `mrs:write`, `statuses:write`, `user:read`, `reports:write` for [private
   reports](private-reports.md), and `work_orders:claim` to take on [work
-  orders](agents.md#work-orders-delegating-one-task). There's no `user:write`
+  orders](work-orders.md). There's no `user:write`
   or `admin`, so a bot can't give itself new tokens or keys.
 - It expires after 30 days, unless you choose another period of up to 90 days.
   The administrators of the server can [change
@@ -263,7 +263,7 @@ requests is only that of the process that has answered.
 
 You can restrict a bot to what somebody has explicitly asked it to do. With
 **Only through work orders** on its page, its own tokens and keys can only read
-and take on [work orders](agents.md#work-orders-delegating-one-task). For
+and take on [work orders](work-orders.md). For
 everything else, it needs the token that comes with such an order, and this one
 is limited to the order. That's a good choice for agents. If the agent [runs as
 a CI job](../ci/agents.md), the bot doesn't need a token of its own at all.

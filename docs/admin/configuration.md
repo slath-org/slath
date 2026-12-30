@@ -320,7 +320,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | --- | --- | --- |
 | `agent_wait` | How long a request of an agent can [wait for a change](../user/agents.md#surfaces-for-programs) | `"50s"` |
 | `agent_waits_per_user` | How many requests of an account can wait at the same time | `20` |
-| `work_order_max_revisions` | How many revisions people can allow for a [work order](../user/agents.md) | `200` |
+| `work_order_max_revisions` | How many revisions people can allow for a [work order](../user/work-orders.md) | `200` |
 | `work_order_max_ci_minutes` | How many minutes of CI they can allow for it | `10000` |
 | `work_order_max_days` | How many days a work order can run | `30` |
 | `task_token_minutes` | How long the token of a work order is valid before the agent has to claim it again | `60` |

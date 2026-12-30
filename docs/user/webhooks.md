@@ -53,7 +53,7 @@ or deleted, Slath switches the webhook off.
 | `status` | A check reports its result for a commit. The `action` is the state, and the `status` object contains its `annotations` and `affected_targets` |
 | `fork` | Somebody forks the repository |
 | `repo` | The repository is `created`, `renamed`, `deleted`, or changes its `visibility` |
-| `work_order` | A [work order](agents.md#work-orders-delegating-one-task) is `created`, `claimed`, `planned` (the bot has submitted a plan), `plan_approved`, or `ended`. The `work_order` object then says why in `end_reason`, and has the version of the approved plan in `approved_plan` |
+| `work_order` | A [work order](work-orders.md) is `created`, `claimed`, `planned` (the bot has submitted a plan), `plan_approved`, or `ended`. The `work_order` object then says why in `end_reason`, and has the version of the approved plan in `approved_plan` |
 | `ping` | You choose **Send a ping** |
 
 The body of each request is JSON. It has the `event`, the `action` if there is

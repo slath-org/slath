@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 You can let an AI agent work on your own runners. A CI job starts the agent,
 and the agent works on a [work
-order](../user/agents.md#work-orders-delegating-one-task) that you've given to
+order](../user/work-orders.md) that you've given to
 its bot. You don't have to store a token for this, because the job shows its
 [identity](identities.md), and the bot trusts the workflow.
 
@@ -159,5 +159,5 @@ repository and name it in the step that starts the agent.
 Keep in mind that an agent reads text that other people have written, and such
 text might try to talk it into giving things away. You should therefore use a
 key with a spending limit, and not give the job any other secrets. With
-[content trust](../user/agents.md#what-the-bot-reads-content-trust), you can
+[content trust](../user/work-orders.md#what-the-bot-reads), you can
 limit whose text the agent reads.
