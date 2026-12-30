@@ -38,8 +38,8 @@ To check your settings, send yourself a test message:
 slath admin send-test-email --to you@example.org
 ```
 
-You can also use the button **Send test message** under **Administration →
-Health**.
+You can also do this under **Administration → Health**, in the section **Test
+email**.
 
 Some messages contain links that work only once. That's why Slath encrypts all
 messages with the master key while they're waiting to be sent.

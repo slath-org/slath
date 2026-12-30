@@ -69,6 +69,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Organizations can set after how many days a merge request counts as stalled, for all their repositories that don't set it themselves.
 - `/robots.txt` lets search engines read repositories, issues, and releases, and keeps crawlers out of old versions, blame, and archives; `server.robots_file` replaces it.
 - Releases and the image have the license texts of all Rust crates in the binaries, and the image has that of its Git.
+- The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
 
 ### Changed
 

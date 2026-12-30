@@ -136,7 +136,8 @@ docker events --filter event=health_status
 If the first start includes an update, it can take a while. That's why the
 check allows ten minutes before it counts failures. If you want to monitor
 Slath from outside, use `GET /-/readyz`. It answers with 200 if Slath can work,
-and with 503 if it can't. `slath doctor --output json` tells you the reason.
+and with 503 if it can't. In that case, the logs tell you the reason.
+[Monitoring](monitoring.md) describes what else you can keep an eye on.
 
 ### Configuration
 
@@ -250,9 +251,9 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
    backups.
 
 5. Set up a reverse proxy that forwards HTTPS for your public URL to
-   `127.0.0.1:3000`. By default, Slath only trusts a proxy that connects from
-   `127.0.0.1` or `::1`. If yours has a different address, add it to
-   `server.trusted_proxies`.
+   `127.0.0.1:3000`. Slath only trusts a proxy that connects from `127.0.0.1`.
+   If yours has a different address, add it to `server.trusted_proxies` in
+   `/etc/slath/slath.toml`.
 
 6. Sign in and set up two-factor authentication under **Settings → Security**,
    which the administration requires. Then sign in again with a code, create a
@@ -359,5 +360,5 @@ which only takes a few syncs, no matter how big it is.
   command checks the lists of merge requests, too. They show a stored value for
   whether a merge request is ready, and `--reconcile` corrects it where it's
   wrong. This value is only for display and never decides about a merge.
-- Slath serves metrics in the Prometheus format on `server.metrics_listen`.
-  Please keep this address private.
+- [Monitoring](monitoring.md) describes the health checks, the metrics for
+  Prometheus, the logs, and the audit log.

@@ -89,8 +89,9 @@ read them in this order, or follow **Next** at the end of each page.
 
 ## Operate
 
-- [Diagnosing an installation](admin/doctor.md): what `slath doctor`
-  checks.
+- [Monitoring](admin/monitoring.md): health checks, metrics, logs, and the
+  audit log.
+- [Diagnosing an installation](admin/doctor.md): what `slath doctor` checks.
 - [Operating runners](ci/runner-operation.md): whether jobs wait, and what
   to do if one doesn't start.
 - [Backup and restore](admin/backup.md)
