@@ -30,6 +30,14 @@ test("conf_a11y_04_create_an_organization_and_manage_members", async ({ page }) 
   await page.goto(`/${org}/-/settings`);
   await expect(page.getByRole("heading", { name: "Member policies" })).toBeVisible();
   await expectAccessible(page);
+
+  // Owners find what has changed in the organization's own menu.
+  await tapOrClick(page, (await sideMenu(page, "Organization")).getByRole("link", { name: "Audit log" }));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Audit log");
+  await expect(page.getByRole("row", { name: /team\.create/ })).toContainText("alice");
+  const menu = await sideMenu(page, "Organization");
+  await expect(menu.getByRole("link", { name: "Audit log" })).toHaveAttribute("aria-current", "page");
+  await expectAccessible(page);
 });
 
 test("conf_a11y_01_user_profile_accessible", async ({ page }) => {

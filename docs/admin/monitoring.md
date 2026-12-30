@@ -119,7 +119,9 @@ You'll find it under **Administration → Audit log**. You can filter it by
 account and by the beginning of the action's name. For example, `repo.` shows
 you what has happened to repositories, and `login.` shows you all attempts to
 sign in, including the failed ones. The owners of an organization can read the
-entries about their organization at `/<organization>/-/audit`.
+entries about it under **Audit log** in its side menu. They don't see the IP
+addresses, because only those who run the server should know where somebody
+connects from.
 
 Entries are deleted after 365 days. If you have to keep them longer, change
 `maintenance.audit_retention_days`.

@@ -1,5 +1,6 @@
 {#- The organization side menu. The page sets org_name, org_area
-    (repositories, runs, members, teams, bots, webhooks, ci, blocked, settings),
+    (repositories, runs, members, teams, bots, webhooks, ci, blocked, audit,
+    settings),
     org_member (the viewer may see members and teams), and org_manage (the
     viewer manages it). -#}
 {%- let base = "/" ~ org_name %}
@@ -19,6 +20,7 @@
 {%- call m::side_item(ctx, base ~ "/-/ci", "wrench", "CI settings", org_area == "ci") %}{% endcall %}
 {%- endif %}
 {%- call m::side_item(ctx, base ~ "/-/blocked", "ban", "Blocked accounts", org_area == "blocked") %}{% endcall %}
+{%- call m::side_item(ctx, base ~ "/-/audit", "history", "Audit log", org_area == "audit") %}{% endcall %}
 {%- call m::side_item(ctx, base ~ "/-/settings", "settings", "Settings", org_area == "settings") %}{% endcall %}
 {%- endif %}
 {%- endcall %}

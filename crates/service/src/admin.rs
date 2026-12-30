@@ -252,7 +252,8 @@ impl Services {
         offset: usize,
         limit: usize,
     ) -> Result<Vec<slath_db::audit::Event>> {
-        if self.require_site_admin(subject).is_err() {
+        let runs_server = self.require_site_admin(subject).is_ok();
+        if !runs_server {
             let Some(org) = filter.org_id else {
                 return Err(ServiceError::NotFound);
             };
@@ -271,7 +272,16 @@ impl Services {
                 return Err(ServiceError::NotFound);
             }
         }
-        Ok(slath_db::audit::list(&self.pool, filter, offset as i64, limit as i64).await?)
+        let mut events =
+            slath_db::audit::list(&self.pool, filter, offset as i64, limit as i64).await?;
+        if !runs_server {
+            // Where members connect from is the business of those who run
+            // the server, not of an organization's owners.
+            for e in &mut events {
+                e.actor_ip = None;
+            }
+        }
+        Ok(events)
     }
 
     pub async fn health(&self, subject: &Subject) -> Result<Health> {

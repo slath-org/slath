@@ -119,6 +119,7 @@ export const MIGRATED = [
   "org:/-/teams/core",
   "org:/-/bots",
   "org:/-/blocked",
+  "org:/-/audit",
   "org:/-/webhooks",
   "org:/-/ci",
   "org:/-/runs",

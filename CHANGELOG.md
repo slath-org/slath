@@ -84,6 +84,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - New branches and tags can't be named like a full commit ID; existing ones can still be moved and deleted.
 - The container image contains Git 2.98.0. Other installations can keep Git 2.56.1 or newer.
 - The page of an empty repository starts a new one with `git clone`, which also works with Git 3.0, where `git init` makes SHA-256 repositories.
+- The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
 
 ### Fixed
 
@@ -129,6 +130,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A merge request takes new versions again after recording one has failed halfway, for example because the server stopped.
 - Blame and the review after landing also show every commit with Git 2.98, which skips those that a file `.git-blame-ignore-revs` lists.
 - An edit pushed to a fork's merge request (`mr/…`) is no longer reported as lost when it has arrived; if it hasn't, the message gives the right reason.
+- An organization's audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
 
 ## [0.4.1] - 2026-12-22
 

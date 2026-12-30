@@ -1,14 +1,23 @@
 {% extends "admin/layout.html" %}
 {% block title %}Audit log{% if let Some(o) = org %} · {{ o }}{% else %} · Administration{% endif %}{% endblock %}
+{#- An organization's log belongs to its own pages, not to the administration. -#}
+{% block sidebar %}
+{%- if let Some(o) = org %}{% let org_name = o.as_str() %}{% let org_area = "audit" %}{% let org_member = true %}{% let org_manage = true %}{% include "org_sidebar.html" %}
+{%- else %}{{ super() }}{% endif %}
+{% endblock %}
 {% block admin %}
 <header class="page-head">
-  <div class="page-head-row"><h1>Audit log{% if let Some(o) = org %} of {{ o }}{% endif %}</h1></div>
+  <div class="page-head-row"><h1>Audit log</h1></div>
+  {%- if org.is_some() %}
+  <p class="page-head-intro">Who has changed something about this organization, such as its members, teams, webhooks, and runners.</p>
+  {%- endif %}
 </header>
 {%- let filtered = !action.is_empty() || !actor.is_empty() %}
 {%- let filter_summary %}Filters{% if filtered %} (active){% endif %}{% endlet %}
 {%- call d::disclosure(ctx, filter_summary, filtered) %}
   <form method="get" class="form-layout">
-    {%- call f::field("action", "Action starts with", "For example repo. or user.login.") %}
+    {%- let example %}{% if org.is_some() %}For example org.member. or webhook.{% else %}For example repo. or login.{% endif %}{% endlet %}
+    {%- call f::field("action", "Action starts with", example) %}
     <input id="action" name="action" type="text" value="{{ action }}" autocapitalize="none" spellcheck="false"{% call f::described("action", "x", "") %}{% endcall %}>
     {%- endcall %}
     {%- call f::field("actor", "Actor") %}

@@ -393,6 +393,7 @@ fn conf_rbac_03_org_owners_see_their_organizations_audit_log_only() {
     for u in ["alice", "bob"] {
         s.create_user(u, PW, false);
     }
+    s.create_user("boss", PW, true);
     let mut a = s.login("alice", PW);
     let mut b = s.login("bob", PW);
     for (c, org) in [(&mut a, "acme"), (&mut b, "other")] {
@@ -418,6 +419,17 @@ fn conf_rbac_03_org_owners_see_their_organizations_audit_log_only() {
         !page.body.contains("login.success"),
         "only this org's events"
     );
+    // It belongs to the organization's pages, and owners aren't told where
+    // the others connect from. Those who run the server are.
+    assert!(!page.body.contains("/-/admin/"), "{}", page.body);
+    assert!(!page.body.contains("127.0.0.1"), "{}", page.body);
+    let link = r#"href="/acme/-/audit""#;
+    assert!(a.get("/acme").body.contains(link), "owners find it");
+    assert!(!b.get("/acme").body.contains(link), "members don't");
+    let mut boss = s.login("boss", PW);
+    let full = boss.get("/acme/-/audit");
+    assert_eq!(full.status, 200);
+    assert!(full.body.contains("127.0.0.1"), "{}", full.body);
     assert_eq!(a.get("/other/-/audit").status, 404);
     assert_eq!(b.get("/acme/-/audit").status, 404, "members aren't owners");
     assert_eq!(s.client().get("/acme/-/audit").status, 404);
