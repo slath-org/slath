@@ -5,57 +5,48 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Forks
 
-A fork is your own copy of a repository's branches and tags: you can push
-to it freely, without write access to the original, and offer your changes
-back with a merge request.
+If you want to change something in a repository that you can't push to, make a
+fork. That's a copy that belongs to you. You can push to it as you like, and
+when your change is ready, you offer it to the original with a merge request.
 
 ## Forking
 
-**Fork** in the repository header (shown when you're signed in, the
-repository allows forks, and you have somewhere to fork it to) opens the
-fork form:
+Choose **Fork** at the top of the repository. You see the button if you're
+signed in and there's a place for the fork: your own account, or an
+organization where you can create repositories. You can't fork a repository to
+the owner it already has. If it's in your own account, just push a branch.
 
-- **Owner**: your account or an organization where you can create
-  repositories, except the original's own owner. To change a repository
-  in your own account, push a branch to it instead; you can fork it only
-  into an organization.
-- **Name**: the original's name unless you change it. If you already have
-  a repository with that name, the form suggests a free one.
-- **Who can see this repository**: the original's visibility at most. A
-  fork of a private repository is private, and stays so even if the
-  original is deleted.
-- **Copy only the default branch**: leaves the other branches behind
-  (tags in the default branch's history still come along).
+The form asks for a few things:
 
-The fork opens right away. Its branches and tags are copied in the
-background, usually within a second; until then the page says so and
-pushes to it are refused. Merge requests, issues, and the original's
-settings aren't copied.
+- The owner and the name of the fork. If you already have a repository with
+  this name, Slath suggests another one.
+- Who can see it. A fork can't be easier to see than the original. A fork of a
+  private repository is private, and this stays so even if the original is
+  deleted.
+- Whether you only want the default branch. This leaves out the other branches,
+  and tags that aren't in the history of the default branch.
 
-A fork shows **Forked from** with a link to the original (or "a deleted
-repository"). **Forks** of a repository (`/<owner>/<repo>/forks`, linked
-from the fork form) lists the forks you can see.
+The fork opens at once, and Slath copies the branches and tags in the
+background. This usually takes less than a second. Until it's done, you can't
+push. Issues, merge requests, and settings aren't copied.
+
+The top of a fork names the original after **Forked from**. On the other side,
+the original lists all forks that you can see, on its tab **Forks**.
 
 ## Keeping a fork up to date
 
-On a fork's front page, a line compares its default branch with the
-original's: up to date, or how many commits it's ahead and behind. If
-it's behind, **Sync fork** brings it forward, without a clone on your side.
+While you're working, the original moves on. The front page of your fork tells
+you how many commits it's ahead or behind. If it's only behind, choose **Sync
+fork**, and Slath brings your default branch up to date.
 
-If both have their own commits, the branch can't simply move forward:
-**Sync fork** explains this and offers to discard your commits (it asks
-for your password again). To keep them, push them to another branch
-first. Branch protection in your fork applies to syncing like to a push.
+If the branch also has commits of your own, it can't simply move forward. Slath
+then offers to discard your commits, and it asks for your password before it
+does. If you want to keep them, push them to another branch first.
 
-With a token (`repo:write`), `POST /api/v1/repos/{owner}/{repo}/sync`
-with `{"branch": "main"}` does the same; it answers `fast_forwarded`,
-`created`, `up_to_date`, or `diverged` with the counts, and
-`"discard": true` drops your commits. `GET .../fork` includes `ahead`
-and `behind` for the default branch.
-
-To bring a branch with your own work onto the original's latest
-commits, add the original as a second remote once, then fetch it and
-rebase (here the branch `my-topic` of Bob's fork of `alice/demo`):
+To continue with your own branch on top of the original's latest commits, add
+the original as a second remote. You only do this once. Then fetch it and
+rebase. In this example, the branch `my-topic` is in Bob's fork of
+`alice/demo`:
 
 ```sh git fork-rebase
 git remote add upstream https://slath.example/alice/demo.git
@@ -71,33 +62,41 @@ jj rebase -b my-topic -d main@upstream
 jj git push --bookmark my-topic
 ```
 
-If the branch is the source of a merge request, the push is its next
-revision. Changes that are only rebased keep their approvals, and jj's
-change IDs stay the same.
+If there's a merge request for the branch, your push becomes its next revision.
+Changes that have only been rebased keep their approvals.
+
+Programs can sync a fork with `POST /api/v1/repos/{owner}/{repo}/sync` and
+`{"branch": "main"}`, if their token has `repo:write`. The answer is
+`fast_forwarded`, `created`, `up_to_date`, or `diverged` with the number of
+commits. With `"discard": true`, your own commits are dropped. `GET …/fork`
+says how far the default branch is `ahead` and `behind`.
 
 ## What a fork contains
 
-Only branches and tags. The fork doesn't depend on the original: it keeps
-working when the original is cleaned up or deleted. Commits that were only
-on branches the original deleted aren't copied, except those of recent
-large pushes until the fork's own maintenance removes them.
+A fork has the branches and tags of the original, and nothing else. It's
+complete in itself, so it keeps working if the original is deleted.
+
+Commits that were only on deleted branches of the original aren't copied, with
+one exception: if somebody has just pushed a lot of data to such a branch, some
+of it can still come along. Slath removes it from the fork when it next tidies
+it up.
 
 ## Losing access to the original
 
-A fork of a private (or internal) repository depends on your access to
-it. If you lose read access to the original, your fork is locked: nobody
-but site administrators can see or clone it. When you get access back,
-the fork is unlocked as it was. A fork that stays locked for the
-instance's retention period (7 days by default) is deleted. A fork of a
-public repository is never locked, even if the original later becomes
-private. For a fork in an organization, the access of whoever created it
-counts.
+If you lose access to a private or internal repository, you also lose your fork
+of it, because it contains the same code. Slath locks the fork, and only the
+administrators of the server still see it. If you get access again, you have
+your fork back as it was. Otherwise, Slath deletes it after a while, normally
+after seven days. If the fork belongs to an organization, what counts is the
+access of the person who made it.
+
+A fork of a public repository is never locked, even if the original becomes
+private later.
 
 ## Merge requests from a fork
 
-To propose your fork's changes to the original, open a merge request
-against the original with your fork as the source. Clone your fork (here
-Bob's fork `bob/demo` of `alice/demo`):
+To offer your change to the original, clone your fork first. This is Bob's fork
+`bob/demo` of `alice/demo`:
 
 ```sh git fork-clone
 git clone https://slath.example/bob/demo.git bob-demo && cd bob-demo
@@ -121,89 +120,86 @@ jj bookmark create my-topic -r @-
 jj git push --bookmark my-topic
 ```
 
- When you push a
-branch to your fork, Git (or jj) prints a link to the original's compare
-page with your fork preselected; the fork's front page shows the same
-link in its "Recently pushed" banner, and **Contribute** next to
-"Forked from" opens the compare page too. There, **From** picks the
-repository (your forks of the network that you can push to) and
-**Merge** its branch. Through the API:
+The push prints a link that opens the page for a new merge request, with your
+fork already selected. If you've lost the link, you also find the way there on
+the front page of your fork, with **Contribute** or in the notice about what
+you've recently pushed. On the page, **From** chooses the repository, and
+**Merge** the branch. Programs send this request:
 
 ```text
 POST /api/v1/repos/<owner>/<repo>/merge-requests
 {"source_repo": "<you>/<fork>", "source_branch": "my-topic", "title": "…"}
 ```
 
-The source can be any repository of the same fork network that you can
-push to. The original receives only the history of that branch, never
-your fork's other branches; until you open the merge request it holds
-nothing of your fork. Each push to the branch adds a revision, and the
-merge request merges like any other. Merging leaves your fork's branch
-as it is.
+The original only gets the history of this one branch, and it gets nothing at
+all until you open the merge request. Each time you push to the branch, the
+merge request gets a new revision. After it's merged, the branch in your fork
+stays as it is.
 
-If your fork is less visible than the original (a private fork of a
-public repository, for example), everyone who can read the original will
-be able to read the merge request's commits. Slath asks you to confirm
-that (**Make these commits readable here** on the compare page,
-`"publish_source": true` in the API) and notes it in the merge request's
-timeline.
+### If your fork is private
 
-That consent lasts as long as whoever gave it can push to the fork. If
-they lose that access, or their account is suspended, commits pushed to
-the fork from then on aren't copied to the original: the merge request
-stays at its current revision and says so. The same happens when a fork
-becomes less visible than the original after the merge request was
-opened, since nobody agreed to publish its commits. To go on, someone who
-can push to the fork chooses **Agree** on the merge request, or sends this
-through the API, where `source_waits` says why a merge request stands
-still:
+If people can see the original but not your fork, a merge request shows them
+commits that they couldn't read before. That's why Slath asks you first (**Make
+these commits readable here**, or `"publish_source": true` in the API), and the
+history of the merge request notes that you've agreed.
+
+Your agreement counts as long as you can push to the fork. If you lose this
+access or your account is suspended, new commits aren't copied to the original
+anymore. The merge request then stays at its last revision and says so. The
+same happens if somebody makes the fork less visible after the merge request
+was opened, because nobody has agreed to that yet. Somebody who can push to the
+fork can then choose **Agree** on the merge request. In the API, `source_waits`
+says why it's waiting, and this request agrees:
 
 ```text
 PATCH /api/v1/repos/<owner>/<repo>/merge-requests/<number>
 {"publish_source": true}
 ```
 
-The original's push protection checks every push to the branch before
-the merge request takes it over, even if your fork has push protection
-off. If it finds a possible secret, the merge request stays at its
-previous revision and shows what was found. Remove the secret and push
-again, or ask a writer of the original to allow it if it isn't one.
+### If your push contains a secret
+
+The original checks what you push for secrets, even if you've turned this off
+in your fork. If it finds something, the merge request stays at its previous
+revision and shows what was found. Remove the secret and push again. If it
+isn't really a secret, ask somebody with write access to the original to allow
+it.
 
 ### Edits by maintainers
 
-A merge request from a fork allows edits by maintainers unless you turn
-it off: uncheck **Allow edits by maintainers** on the compare page, use
-**More → Stop allowing edits by maintainers** on the merge request, or
-send `"allow_maintainer_edits": false` through the API. While it's open, anyone who can write to
-the original can then push to your merge request's branch in your fork,
-for example to fix a typo before merging. They can only update that one
-branch: they can't delete it, push other branches or tags, or change
-anything once the merge request is closed or merged. Only someone who
-can push to your fork can change the setting, and each such push is
-recorded in the original's audit log.
+Sometimes it's quicker if a maintainer fixes a typo than if they ask you to. As
+long as your merge request is open, everybody with write access to the original
+can push to its branch in your fork. They can't do anything else there, such as
+deleting the branch or pushing to another one, and the audit log of the
+original records each push.
 
-The right only goes from the original to forks of it: a merge request
-from the original into your fork gives you no access to the original.
+If you don't want this, uncheck **Allow edits by maintainers** when you open
+the merge request, choose **More → Stop allowing edits by maintainers** later,
+or send `"allow_maintainer_edits": false`. Only people who can push to your
+fork can change this.
+
+This only works in one direction. A merge request from the original to your
+fork doesn't let you push to the original.
 
 ### The branch `mr/<n>` in the original
 
-While a merge request from a fork is open, the original shows it as the
-branch `mr/<n>` (`mr/12` for merge request 12) at its latest revision.
-That way reviewers check it out, and maintainers push edits to it, with
-Git or jj and without adding your fork as a remote. It appears in the
-fetches of its requested reviewers and assignees, of anyone who used
-**Check out** on it, and, for pushing, of those who may edit it; everyone
-else's fetches don't show it, and it disappears when the merge request
-is closed or merged. That's to keep fetches tidy, not to keep it secret:
-whoever can read the original can read the merge request's commits.
+You don't need the address of somebody's fork to try their change. While a
+merge request from a fork is open, the original has a branch for it, for
+example `mr/12` for merge request 12. It always points to the latest revision.
+When the merge request is merged or closed, the branch disappears.
 
-A push to `mr/<n>` by someone who may edit the merge request as a
-maintainer updates your branch in your fork, by compare-and-swap: if you
-pushed meanwhile, their push is refused or its output says it didn't
-reach the fork, and they fetch and try again. Nobody else can push to
-`mr/<n>`, and no other branches can be created under `mr/`.
+So that nobody's clone fills up with these branches, you only get those that
+concern you: if you were asked for a review, if the merge request is assigned
+to you, or if you've used **Check out** on it. People who can edit it can also
+push to it. This keeps things tidy, but it's no secret. Everybody who can read
+the original can read the commits of its merge requests.
 
-Both ways, from your fork and back, look like this for merge request 12:
+If you're a maintainer and push to `mr/12`, Slath moves the branch in the fork
+as well. If the author has pushed in the meantime, your push is refused, or its
+output says that it hasn't reached the fork. Fetch then, and try again. Nobody
+else can push to these branches, and nobody can create others whose names start
+with `mr/`.
+
+This is how a change goes back and forth:
 
 ```mermaid
 sequenceDiagram
@@ -222,15 +218,15 @@ sequenceDiagram
     B->>F: fetch, then go on
 ```
 
-Git sends credentials over HTTPS only when a server asks, so fetches of
-a public or internal original are anonymous and don't show `mr/<n>`.
-Use the address that always asks, `https://slath.example/-/auth/<owner>/<repo>.git`,
-which **Check out** and `POST …/merge-requests/{n}/checkout` give you;
-over SSH it works with the usual address.
+There's one catch: over HTTPS, Git only sends your token if the server asks for
+it, and for a public repository, it doesn't have to. The server then doesn't
+know who you are and doesn't show you the branch. Use the address with
+`/-/auth/`, which always asks. The commands under **Check out** already contain
+it, and so does the answer to `POST …/merge-requests/{n}/checkout`. With SSH,
+the normal address works.
 
-On the merge request, **Check out → Check out mr/<n>** adds the branch to
-your fetches; the menu then shows the commands. For merge request 12 in
-your clone of the original:
+So choose **Check out → Check out mr/<n>** on the merge request first, and then
+run this in your clone of the original:
 
 ```sh git mr-checkout
 git fetch https://slath.example/-/auth/alice/demo.git mr/12:mr/12 && git switch mr/12
@@ -240,8 +236,8 @@ git fetch https://slath.example/-/auth/alice/demo.git mr/12:mr/12 && git switch 
 jj git remote set-url origin https://slath.example/-/auth/alice/demo.git && jj git fetch --branch mr/12 && jj bookmark track mr/12@origin && jj new mr/12
 ```
 
-To edit it as a maintainer, commit and push the branch; the fork's branch
-follows:
+If you're a maintainer and want to change something, commit it and push the
+branch:
 
 ```sh git mr-edit
 git add -A && git commit -m "Fix a typo"

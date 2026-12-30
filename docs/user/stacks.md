@@ -5,23 +5,27 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Stacks
 
-A stack is a merge request of several commits, each one step of the
-work: first the parser, then its use, then its documentation. Slath
-reviews each commit as a [change](merge-requests.md#changes) of its own,
-follows it through every rewrite, and lets the bottom of a stack land
-while the rest is still in review. It works the same with Git and with
-jj, also when both are used on the same stack, and needs nothing on your
-machine beyond the repository's address and your credentials.
+Large changes are hard to review. It's easier if each step is a commit of its
+own, for example first a parser, then the code that uses it, and then its
+documentation. A merge request with several such commits is a stack. Slath
+treats each commit as a [change](merge-requests.md#changes) that has its own
+review and its own checks. It recognizes the change again when you rewrite the
+commit, and the lower ones can land while the others are still in review.
+
+You need no special tool for this. It works with Git, with jj, and if both are
+used for the same stack.
 
 ![The Changes tab of a merge request with three changes on main. The first is marked Updated in the latest revision, the other two Unchanged, each with its change ID, author, and commit.](images/stack-light.webp "A stack of three changes")
 
-The commands below use `https://slath.example/alice/demo.git` and the
-branch `my-stack`. Each pair shows the same step with Git, then with jj.
-To get the repository, see [Working with Git or jj](merge-requests.md#working-with-git-or-jj).
+The examples use the repository `https://slath.example/alice/demo.git` and the
+branch `my-stack`. For each step, you see the commands for Git first, then
+those for jj. If you don't have a clone yet, start with [Working with Git or
+jj](merge-requests.md#working-with-git-or-jj).
 
 ## Pushing a stack
 
-Commit each step on its own, bottom first, and push the branch:
+Make a commit for each step, starting with the one that the others build on,
+and push the branch:
 
 ```sh git stack-push
 git switch -c my-stack
@@ -37,16 +41,15 @@ jj bookmark create my-stack -r @-
 jj git push --bookmark my-stack
 ```
 
-Then open the merge request from the link the push prints (see
-[Opening a merge request](merge-requests.md#opening-a-merge-request)).
-Its **Changes** tab lists both changes, bottom first, and each change has
-its own page, reviews, and checks.
+The push prints a link. Open it to create the merge request ([Opening a merge
+request](merge-requests.md#opening-a-merge-request)). On its **Changes** tab,
+you see both changes, the lowest first. Each has a page with its own reviews
+and checks.
 
 ## Changing a commit in the middle
 
-Edit the files, then fold the edit into the change it belongs to and push
-again. Commits above it are only rebased and stay the same changes, so
-reviews of them still count:
+Say a reviewer wants something changed in the first commit. Edit the files,
+fold the edit into the commit it belongs to, and push again:
 
 ```sh git stack-fix
 git commit -a --fixup ":/Add the parser"
@@ -59,13 +62,15 @@ jj squash --into 'subject("Add the parser")'
 jj git push --bookmark my-stack
 ```
 
-`:/Add the parser` names the newest commit whose message matches, and
-`subject("Add the parser")` the change with that subject; a commit ID
-(Git) or change ID (jj) works too. With jj you can also edit the change
-in place: `jj edit <change>`, change the files, and push.
+`:/Add the parser` stands for the newest commit whose message contains this
+text, and `subject("Add the parser")` for the change with this subject. You can
+also use the ID of the commit, or with jj that of the change. If you use jj,
+you can work in the change directly, too: run `jj edit <change>`, change the
+files, and push.
 
-Each push is a revision of the merge request, and each revision holds a
-version of every change in the stack:
+The commits above are only rebased, so they're still the same changes, and
+reviews of them still count. Each push becomes a revision of the merge request,
+which contains a version of every change:
 
 ```mermaid
 flowchart TD
@@ -85,7 +90,7 @@ flowchart TD
 
 ## Adding a change on top
 
-Commit and push again. With jj, move the bookmark to the new top first:
+Commit and push again. With jj, first move the bookmark to the new commit:
 
 ```sh git stack-grow
 git add -A && git commit -m "Document the parser"
@@ -98,16 +103,17 @@ jj bookmark move my-stack --to @-
 jj git push --bookmark my-stack
 ```
 
-If you pushed the stack [without naming a branch](merge-requests.md#without-naming-a-branch),
-push to the same `refs/for/<target>/<topic>` with Git. With jj, `jj git
-push --change @-` would push the new top as a branch of its own and open
-a second merge request; move the bookmark the first push created
-(`push-…`, shown by `jj log`) as above instead.
+If you've pushed the stack [without naming a
+branch](merge-requests.md#without-naming-a-branch), push to the same
+`refs/for/<target>/<topic>` again with Git. With jj, don't use
+`jj git push --change @-` here, because that would open a second merge request
+for the new commit. Move the bookmark that the first push has created, as shown
+above. `jj log` shows its name, which starts with `push-`.
 
 ## Taking over a stack
 
-Anyone who can push the branch can continue the stack, with either tool,
-whichever tool made its commits:
+Everybody who can push to the branch can continue the stack. It doesn't matter
+which tool the other person has used:
 
 ```sh git stack-take-over
 git fetch origin
@@ -120,20 +126,20 @@ jj bookmark track my-stack@origin
 jj new my-stack
 ```
 
-The steps above then work as before, and changes keep their identity
-across both tools. jj writes its change ID into each commit it rewrites,
-also into a commit first made with Git, and Git keeps that ID when it
-rebases or amends the commit. A commit only Git ever touched has no ID of
-its own: after a rebase, Slath finds it again by its identical patch;
-after an amend, by its similar content, marked **Inferred** (see
-[Changes](merge-requests.md#changes)). A rewrite beyond recognition
-becomes a new change.
+From here on, all the steps above work as before, and Slath still recognizes
+the changes. This is how: jj writes an ID for the change into every commit it
+creates or rewrites, and Git keeps this ID when it rebases or amends the
+commit. A commit that only Git has ever touched has no such ID. After a rebase,
+Slath recognizes it because its patch is the same. After you've amended it,
+Slath looks for the most similar one and marks it as **Inferred**
+([Changes](merge-requests.md#changes)). If a commit has nothing in common with
+the old one anymore, it counts as a new change.
 
 ## Catching up
 
-When someone else pushed the stack, or Slath rewrote it (part of it
-landed, **Update branch**, or a suggestion folded into its change), take
-the new version before you change more:
+Sometimes the branch changes without you, for example because somebody else has
+pushed, a part of the stack has landed, or Slath has updated the branch. Fetch
+the new version before you go on:
 
 ```sh git stack-catch-up
 git pull --rebase origin my-stack
@@ -146,17 +152,17 @@ jj new my-stack
 
 ## Landing the bottom of a stack
 
-When the lower changes are ready and the rest isn't, land them, either
-in Slath or by pushing. The merge request stays open with the rest.
+If the lower changes are ready and the others aren't, let them land already.
+The merge request stays open with the rest.
 
-In Slath, use **Land up to here** on the page of the highest change that
-should land (see [Landing part of a stack](merge-requests.md#landing-part-of-a-stack)).
-With a rebase or squash, Slath rebases the rest onto what landed: catch
-up before you push again.
+In Slath, go to the highest change that should land and choose **Land up to
+here** ([Landing part of a stack](merge-requests.md#landing-part-of-a-stack)).
+If you land with a rebase or a squash, Slath rebases the rest onto it. Catch up
+before you push again.
 
-By push, move the target to the highest change that should land; here
-the second change of three, so the target moves to the commit below the
-top:
+You can also do it with a push. Move the target branch to the highest change
+that should land. Here, that's the second of three, so it's the commit below
+the top:
 
 ```sh git stack-land-next
 git push origin my-stack~1:main
@@ -167,14 +173,13 @@ jj bookmark set main -r my-stack-
 jj git push --bookmark main
 ```
 
-That works when the stack sits on the current target, so the push is a
-fast-forward; otherwise catch up, rebase onto the target, and push the
-stack first. The landed changes show as **Landed**, and the next push of
-the branch no longer counts them.
+This works if your stack starts from the current state of the target. If it
+doesn't, rebase it onto the target and push it first. What has landed is marked
+as **Landed**, and your next push doesn't include it anymore.
 
 ## Landing the whole stack
 
-Merge it in Slath, or push the stack's top to the target:
+Merge it in Slath, or push its top to the target:
 
 ```sh git stack-land-all
 git push origin my-stack:main
@@ -185,11 +190,11 @@ jj bookmark set main -r my-stack
 jj git push --bookmark main
 ```
 
-The merge request is then merged by whoever pushed (see
-[Merging by pushing the target](merge-requests.md#merging-by-pushing-the-target)).
-Delete the branch when you're done; a branch pushed
-[without naming one](merge-requests.md#without-naming-a-branch) is
-deleted by Slath:
+Slath then marks the merge request as merged by the person who has pushed
+([Merging by pushing the
+target](merge-requests.md#merging-by-pushing-the-target)). When you're done,
+delete the branch. If you've pushed [without naming
+one](merge-requests.md#without-naming-a-branch), Slath does this for you:
 
 ```sh git stack-done
 git switch main && git pull origin main
@@ -202,17 +207,16 @@ jj git push --deleted
 jj new main
 ```
 
-Working alone, that's the whole cycle: push the stack, look through it
-in Slath (or let CI check it), and land it by push, all at once or from
-the bottom.
+If you work alone, that's all there is to it: push the stack, look through it
+in Slath or let CI check it, and land it with a push, all at once or from the
+bottom.
 
 ## Stacks from a fork
 
-A stack in your fork works the same: push it to your fork and open the
-merge request against the original (see
-[Merge requests from a fork](forks.md#merge-requests-from-a-fork)). To
-take what moved on in the original, rebase the stack onto it as in
-[Keeping a fork up to date](forks.md#keeping-a-fork-up-to-date); the
-changes keep their identity. Maintainers of the original continue a
-fork's stack on the branch `mr/<n>`, with the steps above (see
-[The branch `mr/<n>` in the original](forks.md#the-branch-mrn-in-the-original)).
+With a fork, you push the stack to your fork and open the merge request in the
+original ([Merge requests from a fork](forks.md#merge-requests-from-a-fork)).
+When the original has moved on, rebase your stack onto it ([Keeping a fork up
+to date](forks.md#keeping-a-fork-up-to-date)); the changes stay the same ones.
+Maintainers of the original can continue your stack on the branch `mr/<n>` with
+the steps above ([The branch `mr/<n>` in the
+original](forks.md#the-branch-mrn-in-the-original)).
