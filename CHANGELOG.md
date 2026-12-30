@@ -120,6 +120,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Merging while somebody pushes to the same merge request no longer fails with an internal error after the branch has already moved.
 - A merged merge request no longer shows a commit that was pushed during the merge and isn't part of it.
 - A merge request takes new versions again after recording one has failed halfway, for example because the server stopped.
+- Blame and the review after landing also show every commit with Git 2.98, which skips those that a file `.git-blame-ignore-revs` lists.
 - An edit pushed to a fork's merge request (`mr/…`) is no longer reported as lost when it has arrived; if it hasn't, the message gives the right reason.
 
 ## [0.4.1] - 2026-12-22

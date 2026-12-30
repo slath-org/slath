@@ -1187,6 +1187,9 @@ pub async fn blame(
             "blame",
             "--porcelain",
             "--no-progress",
+            // Since 2.98, Git skips what `.git-blame-ignore-revs` lists on
+            // the default branch. The page doesn't say so, so it shows all.
+            "--no-ignore-revs-file",
             commit.as_str(),
             "--",
         ])

@@ -9,6 +9,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use slath_git::aftermath::{changes_lines_of, patch_digest, steps, undoes};
+use slath_git::args::RepoPath;
+use slath_git::browse::blame;
 use slath_git::{ObjectId, Runner, RunnerConfig};
 
 const MAX: usize = 1 << 20;
@@ -164,6 +166,23 @@ async fn changed_lines_lead_to_what_brought_them() {
     all.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
     expected.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
     assert_eq!(all, expected);
+}
+
+/// Git 2.98 skips the commits that `.git-blame-ignore-revs` lists, in a bare
+/// repository as in a checkout.
+#[tokio::test]
+async fn no_file_in_the_repository_hides_a_change() {
+    let r = Repo::new();
+    let base = r.write("a", &["1", "2"]);
+    let landed = r.write("a", &["1 ", "2"]);
+    let fixed = r.write("a", &["1", "2"]);
+    let head = r.write(".git-blame-ignore-revs", &[landed.as_str(), fixed.as_str()]);
+    r.git(&["config", "core.bare", "true"]);
+    assert_eq!(r.touched(&landed, &fixed, &base).await, [landed]);
+    let path = RepoPath::parse("a").unwrap();
+    let found = blame(&r.runner, &r.path, &head, &path).await.unwrap();
+    let commits: Vec<_> = found.lines.iter().map(|l| &l.commit).collect();
+    assert_eq!(commits, [&fixed, &base]);
 }
 
 #[tokio::test]

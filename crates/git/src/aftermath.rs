@@ -179,6 +179,8 @@ pub async fn changes_lines_of(
             "--incremental",
             "--first-parent",
             "--no-progress",
+            // Otherwise, a file in the repository could keep a commit out.
+            "--no-ignore-revs-file",
         ]);
         for (start, count) in lines {
             cmd = cmd.arg(format!("-L{start},+{count}"));
