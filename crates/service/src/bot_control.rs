@@ -274,32 +274,6 @@ impl PushLimiter {
     }
 }
 
-#[cfg(test)]
-mod push_limit_tests {
-    use std::time::{Duration, Instant};
-
-    use super::PushLimiter;
-
-    #[test]
-    fn a_bot_pushes_up_to_its_limit_then_waits_for_a_refill() {
-        let l = PushLimiter::default();
-        let (a, b) = (
-            slath_core::ids::UserId::new(),
-            slath_core::ids::UserId::new(),
-        );
-        let t = Instant::now();
-        for _ in 0..3 {
-            assert_eq!(l.take_at(a, 3, t), Ok(()));
-        }
-        // One push per 20 minutes comes back.
-        assert_eq!(l.take_at(a, 3, t), Err(1200));
-        assert_eq!(l.take_at(a, 3, t + Duration::from_secs(600)), Err(600));
-        assert_eq!(l.take_at(a, 3, t + Duration::from_secs(1200)), Ok(()));
-        // Each bot has its own bucket.
-        assert_eq!(l.take_at(b, 3, t), Ok(()));
-    }
-}
-
 /// What a freeze covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FreezeScope {
@@ -486,5 +460,31 @@ impl Services {
             pushes,
             next_expiry,
         })
+    }
+}
+
+#[cfg(test)]
+mod push_limit_tests {
+    use std::time::{Duration, Instant};
+
+    use super::PushLimiter;
+
+    #[test]
+    fn a_bot_pushes_up_to_its_limit_then_waits_for_a_refill() {
+        let l = PushLimiter::default();
+        let (a, b) = (
+            slath_core::ids::UserId::new(),
+            slath_core::ids::UserId::new(),
+        );
+        let t = Instant::now();
+        for _ in 0..3 {
+            assert_eq!(l.take_at(a, 3, t), Ok(()));
+        }
+        // One push per 20 minutes comes back.
+        assert_eq!(l.take_at(a, 3, t), Err(1200));
+        assert_eq!(l.take_at(a, 3, t + Duration::from_secs(600)), Err(600));
+        assert_eq!(l.take_at(a, 3, t + Duration::from_secs(1200)), Ok(()));
+        // Each bot has its own bucket.
+        assert_eq!(l.take_at(b, 3, t), Ok(()));
     }
 }
