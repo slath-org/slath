@@ -232,7 +232,7 @@ These tools read something:
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
 | `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agent-api.md#waiting-for-a-change) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
-| `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
+| `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](review-rules.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](reviewing.md#how-much-ai-has-helped)) |
 | `get_group` | Merge requests linked to land together |
 | `list_threads`, `list_reviews`, `list_merge_request_comments` | Review threads, reviews, and the conversation |

@@ -26,7 +26,7 @@ of it:
 | Ready to merge | Those that have everything they need |
 | Stalled | Those where nothing has happened for a while, normally 14 days. The admins can change this under **Settings → General → Merge requests** |
 | AI observed, AI claimed | Those with [help by AI](#how-much-ai-has-helped), as Slath has seen it, or as somebody says |
-| Review after landing | What has landed without a full review, and [nobody has looked at yet](merge-requests.md#review-after-landing) |
+| Review after landing | What has landed without a full review, and [nobody has looked at yet](review-rules.md#review-after-landing) |
 
 You can combine a view with filters, for example for a label or a
 [project](projects.md). If you need the same list often, open **Save this
@@ -176,7 +176,7 @@ takes them over.
 
 If you answer for what a bot has written, you can say that you've looked at it,
 with **Review as the accountable person**. This isn't an approval. It only
-counts if a [review tier](merge-requests.md#review-tiers) of the branch asks
+counts if a [review tier](review-rules.md#review-tiers) of the branch asks
 for it (`needs accountable review`), and only for changes that the bot has
 written.
 

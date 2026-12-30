@@ -139,7 +139,7 @@ yet. The description is plain text of up to 1 KiB. For `labels`, use labels
 that the repository already has; Slath ignores others.
 
 The file has no entry for the owners of a project, because they come from the
-[owner files](merge-requests.md#owners) of its folder.
+[owner files](review-rules.md#owners) of its folder.
 
 Changes count as soon as they're on the default branch. The file is one of the
 [sensitive paths](bots.md#sensitive-paths), so bots can't change it, and a

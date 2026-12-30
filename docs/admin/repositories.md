@@ -109,7 +109,7 @@ Some things are computed when somebody needs them, and they have limits, too:
   drawings are checked and shown as images, so they can't run scripts or load
   anything.
 - For branches with [review
-  tiers](../user/merge-requests.md#whether-the-tiers-ask-for-enough), Slath
+  tiers](../user/review-rules.md#whether-the-tiers-ask-for-enough), Slath
   looks at what became of the changes that landed in the last 14 days
   (`outcome_days`). It leaves out what's too large (`outcome_patch_bytes`,
   `outcome_files`, `outcome_commits`, and `outcome_history`), and the numbers

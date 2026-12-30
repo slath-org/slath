@@ -51,7 +51,7 @@ the reviewers, and also the authors of the merge requests that are waiting for
 them. This happens once after 2 days and once after 7 days, unless the admins
 of the repository choose other ages. At the last age, Slath also reminds people
 once of changes that have [landed without a full
-review](../user/merge-requests.md#review-after-landing) and that nobody has
+review](../user/review-rules.md#review-after-landing) and that nobody has
 looked at since.
 
 Reminders are normal notifications, so they appear in the inbox, and people

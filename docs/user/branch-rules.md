@@ -131,12 +131,12 @@ open them:
 
 | Setting | What it asks for |
 |---|---|
-| Needs an approval by a person when it … | An approval by a person other than the author if a change does something risky: it touches files outside its work order's scope, changes dependencies or file modes, deletes tests, adds binaries, hidden characters, or possible secrets, or is signed off by a bot. How Slath finds that out is described under [Facts](merge-requests.md#facts) |
+| Needs an approval by a person when it … | An approval by a person other than the author if a change does something risky: it touches files outside its work order's scope, changes dependencies or file modes, deletes tests, adds binaries, hidden characters, or possible secrets, or is signed off by a bot. How Slath finds that out is described under [Facts](review-rules.md#facts) |
 | Every changed file viewed by an approver | The people who approved have marked every file as viewed, together |
-| Owners of every touched area approve | An approval by the [owners](merge-requests.md#owners) of each area, as the `OWNERS.toml` files name them |
+| Owners of every touched area approve | An approval by the [owners](review-rules.md#owners) of each area, as the `OWNERS.toml` files name them |
 | Team that may approve for any owner | Lets the members of one team stand in for owners who aren't there. Slath shows and records that they did |
-| Path classes that need certain approvers | An approval by one of the people or teams you name for a [kind of files](merge-requests.md#path-classes), such as `migration by alice, acme/ops` |
-| Review tiers | More or less review depending on what a change touches, for example none for documentation and two approvals for migrations ([Review tiers](merge-requests.md#review-tiers)). A tier without approvals lets changes merge that nobody has looked at, so only people can save one, and the list of rules marks it |
+| Path classes that need certain approvers | An approval by one of the people or teams you name for a [kind of files](review-rules.md#path-classes), such as `migration by alice, acme/ops` |
+| Review tiers | More or less review depending on what a change touches, for example none for documentation and two approvals for migrations ([Review tiers](review-rules.md#review-tiers)). A tier without approvals lets changes merge that nobody has looked at, so only people can save one, and the list of rules marks it |
 
 **Ask reviewers of a bot's merge request only once the required checks pass**
 is on in a new rule, so a bot's change doesn't take anybody's time before it

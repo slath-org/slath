@@ -91,7 +91,7 @@ These values are available:
 | Value | What it is |
 |---|---|
 | `slath.affected.projects` | The names of the projects with changed files |
-| `slath.affected.classes` | The names of the [path classes](../user/merge-requests.md#path-classes) with changed files |
+| `slath.affected.classes` | The names of the [path classes](../user/review-rules.md#path-classes) with changed files |
 | `slath.affected.paths_count` | How many paths are different. A moved file counts twice |
 | `slath.affected.known` | Whether there was something to compare with |
 
@@ -221,7 +221,7 @@ your script. If there are none, `pytest` runs all tests:
 ```
 
 As tests, Slath uses the files of the
-[path class](../user/merge-requests.md#path-classes) `tests`. If your
+[path class](../user/review-rules.md#path-classes) `tests`. If your
 repository doesn't have this class, it uses the files that look like tests.
 
 This only works for workflows in `.slath/workflows/`, because GitHub doesn't
@@ -258,7 +258,7 @@ flowchart LR
 ```
 
 1. List the files in `.slath/paths.toml` on the default branch, as
-   [path classes](../user/merge-requests.md#path-classes). Include the settings
+   [path classes](../user/review-rules.md#path-classes). Include the settings
    of the tests with the images, because they decide how much may be
    different:
 

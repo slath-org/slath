@@ -68,6 +68,8 @@ read them in this order, or follow **Next** at the end of each page.
   before they do.
 - [Protecting branches and tags](user/branch-rules.md): who may push, and what a
   change needs before it lands.
+- [More or less review](user/review-rules.md): what a change touches, who owns it, and
+  how much review it needs.
 - [Checks](user/checks.md): requiring that tests pass, and reporting results from
   other programs.
 - [Templates](user/templates.md): what new issues and merge requests

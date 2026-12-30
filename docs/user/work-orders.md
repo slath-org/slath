@@ -142,7 +142,7 @@ An approved plan is more than a text:
 - Its paths replace those of the order. If the bot changes other files, the
   merge request lists them as **Outside the approved plan**. With a rule for
   the branch, you can require that a person approves this
-  ([Facts](merge-requests.md#facts)). The paths have to be within those of the
+  ([Facts](review-rules.md#facts)). The paths have to be within those of the
   order, if it has any.
 - Each criterion that names a check makes this check required for the order's
   merge requests.
@@ -225,7 +225,7 @@ branch that isn't the bot's own.
 You see in the facts of a merge request that it changes such files (**Agent
 instructions, used after merge**), and that's meant literally: agents only get
 the new version when it has landed. Which files count is decided by the path
-class `instructions` ([Path classes](merge-requests.md#path-classes)).
+class `instructions` ([Path classes](review-rules.md#path-classes)).
 
 An agent can read them for a merge request, with
 `GET …/instructions?branch=<name>` for a branch, or for a work order together

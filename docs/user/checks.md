@@ -43,7 +43,7 @@ ci/api by ci-bot when api
 ```
 
 These are the names of [projects](projects.md) or [path
-classes](merge-requests.md#path-classes), or patterns for paths. If you mean a
+classes](review-rules.md#path-classes), or patterns for paths. If you mean a
 folder, write `docs/**`, because a name without a pattern has to be a project
 or a path class. The check is then only required if the merge request changes a
 file there. If it doesn't, the merge request says so, and even a failed status

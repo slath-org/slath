@@ -272,7 +272,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `diagram_max_source_bytes` | The size of a Mermaid diagram's source. A larger one is shown as code | `"32KiB"` |
 | `diagrams_per_document` | How many diagrams are drawn in a document | `20` |
 | `diagram_render_timeout` | How long drawing all diagrams of a document can take | `"1s"` |
-| `path_classes_tree_max_files` | How many files Slath looks at when it suggests [path classes](../user/merge-requests.md#facts) | `100000` |
+| `path_classes_tree_max_files` | How many files Slath looks at when it suggests [path classes](../user/review-rules.md#facts) | `100000` |
 
 ### Texts and uploads
 
@@ -301,12 +301,12 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `mr_group_members` | How many merge requests can be linked in a group | `10` |
 | `merge_queue_candidates` | How many changes a [merge queue](../user/merging.md#merge-queue) tests at the same time | `5` |
 | `merge_queue_lane_candidates` | The same for a queue with lanes, in all lanes together | `20` |
-| `owner_files_max` | How many `OWNERS.toml` files a repository can have. If there are more and a rule requires [owners](../user/merge-requests.md#owners), nothing can be merged | `10000` |
+| `owner_files_max` | How many `OWNERS.toml` files a repository can have. If there are more and a rule requires [owners](../user/review-rules.md#owners), nothing can be merged | `10000` |
 | `owner_requests_per_revision` | How many owners Slath asks for a review of a revision | `20` |
 | `status_annotations` | How many annotations a status of a commit can have | `50` |
 | `status_annotation_max_bytes` | The length of an annotation | `"4KiB"` |
 | `status_targets` | How many affected targets a status can have | `500` |
-| `facts_file_max_bytes` | The largest lockfile that Slath compares for the [facts](../user/merge-requests.md#facts) of a merge request | `"8MiB"` |
+| `facts_file_max_bytes` | The largest lockfile that Slath compares for the [facts](../user/review-rules.md#facts) of a merge request | `"8MiB"` |
 | `facts_cache_entries` | For how many diffs the facts are kept in memory | `512` |
 | `review_reminders_per_sweep` | How many merge requests Slath looks at each time it sends [review reminders](email.md#review-reminders) | `1000` |
 | `outcome_commits` | Slath looks at [what became of landed changes](repositories.md#maintenance) for up to this many commits of one update | `100` |

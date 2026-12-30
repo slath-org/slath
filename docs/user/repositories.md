@@ -146,7 +146,7 @@ The settings also hold a few things that have their own guides:
 - What happens with [merge requests from
   outside](outside.md), when a merge request
   counts as stalled, and when reviewers are reminded.
-- [Path classes and owners](merge-requests.md#path-classes), which say who
+- [Path classes and owners](review-rules.md#path-classes), which say who
   looks after which files.
 - [Webhooks](webhooks.md), and the runners, secrets, and variables of
   [CI](../ci/runs.md).
