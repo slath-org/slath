@@ -40,6 +40,9 @@ just setup && just dev-db && just tools && just check
 `just check` runs every check a pull request must pass: formatting, Clippy,
 tests, the offline SQL query data, `cargo deny`, the license dependency
 check, the helper script tests, and the static guards.
+[docs/dev/testing.md](docs/dev/testing.md) says which tests to run while
+you're working, and [docs/dev/interface.md](docs/dev/interface.md) what to
+know if you change pages or the documentation.
 
 ## Pull requests
 
