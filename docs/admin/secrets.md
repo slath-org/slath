@@ -2,26 +2,26 @@
 SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
+
 # Secrets and the master key
 
-Slath stores passwords and access tokens only as hashes. Secrets it must be
-able to read again (two-factor seeds, webhook secrets, CI secrets, the keys
-that sign the identities of CI jobs, queued emails, and the credentials of a
-running import) are encrypted with
-AES-256-GCM under a key derived from the **master key**
-(`secrets.master_key_file`). A database dump on its own contains no
-readable secret.
+Slath only stores hashes of passwords and access tokens, so nobody can read
+them from the database. There are some other secrets that Slath has to be able
+to read again: the seeds for two-factor authentication, webhook secrets, CI
+secrets, the keys that sign the identities of CI jobs, emails that are waiting
+to be sent, and the credentials of an import that's running. Slath encrypts
+these with AES-256-GCM and a key that it derives from the **master key**
+(`secrets.master_key_file`). If someone only has a copy of your database, they
+can't read any secrets.
 
-Agents' context records are encrypted too: each record's content is a file
-in the blob store, encrypted with a key of its own, and that key is
-encrypted with the master key in the database. Backups contain both, so a
-restore needs the master key to read them. Rotating the master key
-re-encrypts only those small keys, not the files. Deleting a record, by
-hand or when its repository's retention ends, deletes its key with it, so
-its content is unreadable at once and its file goes with the next cleanup
-of unused files. Backups taken before still hold it until you delete them.
+The context records of agents are encrypted as well. The content of each record
+is a file with a key of its own, and this key is stored in the database, where
+it's encrypted with the master key. If someone deletes a record or its
+retention period ends, Slath deletes its key at the same time. From this moment
+on, nobody can read the content anymore, and the file itself goes with the next
+cleanup. Backups from before still contain the record until you delete them.
 
-What the master key protects, and where each part is kept:
+This diagram shows what the master key protects, and where each part is stored:
 
 ```mermaid
 flowchart TD
@@ -41,11 +41,14 @@ flowchart TD
     RecKeys --> Files[Context record files in the blob store]
 ```
 
-Each encrypted value records the ID of the master key that sealed it. The
-key itself never enters the database or a backup: back up the key file
-separately (see [backup](backup.md)).
+The master key itself is never in the database or in a backup, so please [back
+it up](backup.md) separately. You need it to restore a backup. Slath also
+stores the ID of the master key next to each encrypted value, so it knows which
+key belongs to it.
 
 ## Rotating the master key
+
+If you want to replace the master key, follow these steps:
 
 1. Generate a new key next to the old one:
 
@@ -53,8 +56,8 @@ separately (see [backup](backup.md)).
    slath admin gen-key --output /etc/slath/master.key.new
    ```
 
-2. In the configuration, point `secrets.master_key_file` at the new file and
-   list the old one under `secrets.old_key_files`:
+2. Change your configuration. Set `secrets.master_key_file` to the new file,
+   and add the old one to `secrets.old_key_files`:
 
    ```toml
    [secrets]
@@ -62,48 +65,50 @@ separately (see [backup](backup.md)).
    old_key_files = ["/etc/slath/master.key"]
    ```
 
-3. Restart `slath serve`. New secrets are now sealed with the new key, and
-   existing ones are still readable with the old key.
+3. Restart `slath serve`. It now uses the new key for new secrets, and it can
+   still read the existing ones with the old key.
 
-4. Re-encrypt everything:
+4. Encrypt everything again with the new key:
 
    ```sh
    slath admin rotate-key
    ```
 
-   The command re-encrypts value by value. It is safe to interrupt and run
-   again; values already under the new key are skipped. When every value
-   uses the new key, it marks the old key as retired and says so.
-   Queued emails and import credentials aren't re-encrypted, as they're
-   used within minutes: while one sealed with the old key still waits,
-   the command says how many and leaves the key; run it again once
-   they're done.
+   You can interrupt this command and run it again, because it skips everything
+   that already uses the new key. Once all values use the new key, it marks the
+   old one as retired and tells you so. It doesn't touch queued emails and
+   import credentials, because Slath only needs them for a few minutes. If some
+   of them still need the old key, the command tells you how many. In this
+   case, run it again a little later.
 
-5. Remove the old file from `secrets.old_key_files`, restart, and destroy
-   the old key once no backup you might restore still needs it: restoring
-   an older backup brings back values sealed with the old key, which then
-   need it again.
+   The files of context records don't have to be encrypted again. Only their
+   small keys in the database change.
 
-If a value can't be decrypted (for example because an old key file is
-missing), `rotate-key` names the row, exits with status 1, and retires
-nothing.
+5. Remove the old file from `secrets.old_key_files` and restart Slath. If you
+   restore an older backup, you need the old key again, so only destroy it once
+   you don't need these backups anymore.
 
-Rotating the master key also signs the CSRF tokens of open pages with a new
-key, so forms opened before the restart have to be reloaded.
+If `rotate-key` can't decrypt a value, for example because an old key file is
+missing, it tells you which row it is and exits with status 1. The old key
+isn't retired in this case.
+
+The new master key also applies to the CSRF tokens of forms. If someone has
+opened a form before the restart, they have to reload the page.
 
 ## Keys for the identities of CI jobs
 
-With CI switched on, Slath signs [identities](../ci/identities.md) with which
-jobs sign in to other services. The keys for that are in the database,
-encrypted with the master key. They renew themselves every 90 days.
+If you've turned on CI, Slath signs [identities](../ci/identities.md) that jobs
+can use to sign in to other services. The keys for this are in the database,
+encrypted with the master key, and Slath renews them every 90 days.
 
-If someone else may know them, for example because a backup and the master
-key got into the wrong hands, replace them:
+If someone else might know these keys, for example because a backup and the
+master key got into the wrong hands, you should replace them:
 
 ```sh
 slath admin replace-identity-keys
 ```
 
-The next job already uses the new key. Services accept the old ones until
-they read the list of keys again, mostly within hours. Where that's too
-long, remove the rule for this server there until then.
+The next job already uses the new key. However, other services accept the old
+ones until they read the list of keys again, which most of them do within a few
+hours. If that's too long for you, remove the rule for your Slath server there
+until then.

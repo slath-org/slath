@@ -5,12 +5,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Push protection
 
-Slath rejects pushes that contain secrets before anything of them becomes
-visible: no branch moves, no objects stay in the repository, and nothing
-triggers notifications, merge request updates, or webhooks. It works the
-same for Git and jj over HTTPS and SSH, and needs no client setup.
+If a push contains a secret such as an access token, Slath rejects it before
+anybody can see it. No branch moves, no objects stay in the repository, and
+there are no notifications, merge request updates, or webhooks. This works in
+the same way for Git and jj, over HTTPS and SSH, and nobody has to set up
+anything on their computer.
 
-How a push is checked, with the parts explained below:
+This diagram shows how Slath checks a push. The sections below explain the
+parts:
 
 ```mermaid
 flowchart TD
@@ -29,40 +31,44 @@ flowchart TD
     Fix -.->|push again| Push
 ```
 
-What it promises: every supported way into a repository enforces the
-repository's configured policy before new content becomes visible. It
-doesn't promise that no secret can ever enter: the `warn` and `off` modes,
-allowances, the allowlist, and report-only imports are deliberate
-exceptions, and the rules find known formats, not every secret.
+Slath applies the settings of a repository to every supported way into it,
+before new content becomes visible. This doesn't mean that a secret can never
+get in. The rules find known formats and not every secret, and there are some
+exceptions on purpose: the modes `warn` and `off`, allowances, the allowlist,
+and imports, where Slath only reports what it finds.
 
-A matched secret never appears in full anywhere: not in the push output,
-API errors, logs, the audit log, notifications, or webhooks. Each rejected
-push is recorded in the audit log as `push.secret_rejected`, with the rule
-IDs and fingerprints but no secret, file name, or excerpt.
+Slath never shows a secret in full, neither in the output of the push nor in
+API errors, logs, the audit log, notifications, or webhooks. Each rejected push
+is recorded in the audit log as `push.secret_rejected`. The entry contains the
+IDs of the rules and the fingerprints, but no secret, file name, or excerpt.
 
 ## What is scanned
 
-Only what a push adds to the repository: the files of the new commits
-(binary files are skipped), the new commit messages, and new annotated tag
-messages. Content the repository already has is never scanned again.
+Slath only scans what a push adds to the repository. This includes the files of
+the new commits, their messages, and the messages of new annotated tags. It
+skips binary files, and it never scans content again that's already in the
+repository.
 
-Merge requests from forks are scanned with the target repository's
-settings, whatever the fork's own mode is. Before Slath takes over a new
-push to the fork's branch, it checks what that push would add to the
-target, and nothing is copied until the check passes. A blocking finding
-holds the push back: the merge request keeps its previous revision and
-lists the findings (redacted), with allow links for the target's writers.
-An allowance in the target, or a new push without the secret, brings the
-merge request up to date. The target's allowlist applies as for a push.
+For merge requests from forks, the settings of the target repository apply, no
+matter which mode the fork has. If someone pushes to the branch in the fork,
+Slath first checks what this would add to the target, and it doesn't copy
+anything until the check has passed. If it finds a secret that blocks the push,
+the merge request stays at its previous revision. It lists the findings without
+showing the secrets, and people who can write to the target get links to allow
+them. The merge request is updated as soon as somebody allows the findings in
+the target or pushes again without the secret. The allowlist of the target also
+applies, as for any other push.
 
-Repositories imported from another server are scanned after the import,
-but only reported: the history exists elsewhere already. The repository's
-front page tells its administrators how many possible secrets were found,
-so they can revoke them. Findings the imported default branch's allowlist
-covers are counted apart, as allowed by the repository.
+If you import a repository from another server, Slath scans it after the
+import. It only reports what it finds, because the history already exists
+elsewhere. The front page of the repository tells its administrators how many
+possible secrets there are, so that they can revoke them. Findings that the
+allowlist on the imported default branch covers are counted separately, as
+allowed by the repository.
 
-Merge and squash messages and applied suggestions are scanned too, with
-the repository's allowances and allowlist, as for a push.
+Slath also scans the messages of merge and squash commits, and suggestions that
+somebody applies. The allowances and the allowlist of the repository apply
+here, too.
 
 ## What a rejection looks like
 
@@ -77,22 +83,26 @@ remote: slath:   Not a secret? A repository writer can allow it, then push again
 remote: slath:     https://git.example.org/team/app/-/secret-scan/allow?fingerprint=9b1f…&rule=github-token
 ```
 
-The secret itself is never printed in full. Revoke it even after removing
-it: it left the machine it was on.
+The output never contains the full secret. Please revoke the secret even if
+you've removed it from your commits, because it has already left your machine.
 
 ## False positives and fixtures
 
-- **One finding:** a writer of the repository opens the link from the
-  rejection and allows that finding for 1, 7, or 30 days, with an optional
-  reason. The allowance covers that one value (by its fingerprint) in this
-  repository only. Then push again; no push options are needed, so it
-  works the same with jj. The page lists the allowances in force, and each
-  one is recorded in the audit log (`secret_scan.allow`). Bots can't allow
-  findings. Where policy wants a second person to decide, check **Only
-  administrators may allow findings** next to the mode: then writers get
-  the link but can't use it.
-- **Lasting exceptions:** add `.slath/secret-scan.toml` to the default
-  branch:
+Sometimes Slath finds something that isn't a real secret. There are three ways
+to deal with this.
+
+If it's a single finding, someone who can write to the repository can open the
+link from the rejection. There, they can allow the finding for 1, 7, or 30 days
+and give a reason if they like. After that, you can push again. You don't need
+any push options, so this also works with jj. The allowance only covers this
+one value in this repository, which Slath recognizes by its fingerprint. The
+page lists all current allowances, and the audit log records each of them
+(`secret_scan.allow`). Bots can't allow findings. If you want a second person
+to decide, turn on **Only administrators may allow findings** next to the mode.
+Writers still get the link then, but they can't use it.
+
+If you want to allow something permanently, add the file
+`.slath/secret-scan.toml` to the default branch:
 
   ```toml
   [[allow]]
@@ -103,65 +113,73 @@ it: it left the machine it was on.
   fingerprint = "9b1f0c3e5a7d2b4f6e8a0c2d4f6b8a0e"   # from a rejection link
   ```
 
-  It counts only as it stands on the default branch, so a push can't
-  allow itself: an entry added together with the secret has no effect.
-  Merge it first, for example in a merge request of its own.
-- **Moving an existing repository here:** the first push into an empty
-  repository may contain secrets that are exposed elsewhere already. Its
-  rejection then also prints a link for repository administrators, who can
-  accept all of that push's findings in one audited step
-  (`secret_scan.accept_first_push`); they're allowed for a day. Revoke
-  those secrets anyway.
+Slath only reads this file from the default branch, so a push can't allow
+itself. If you add an entry together with the secret, it has no effect. Merge
+the entry first, for example in a merge request of its own.
+
+If you move an existing repository to Slath, your first push to the empty
+repository may contain secrets that are already known elsewhere. In this case,
+the rejection also contains a link for the administrators of the repository.
+With this link, they can accept all findings of the push in one step, which
+allows them for a day. The audit log records this as
+`secret_scan.accept_first_push`. Please revoke these secrets anyway.
 
 ## Repositories with secrets on purpose
 
-Some repositories hold credential-shaped content deliberately: test keys
-and certificates, scanner rule tests, security training material,
-honeytokens. Slath never changes or hides repository content in its
-views, diffs, raw files, archives, forks, or backups; push protection
-only decides what gets in. To keep such a repository usable:
+Some repositories contain things that look like secrets for a good reason, for
+example test keys and certificates, tests for scanner rules, material for
+security training, or honeytokens. Push protection only decides what gets into
+a repository. Slath never changes or hides anything in its views, diffs, raw
+files, archives, forks, or backups. Here's how you can work with such a
+repository:
 
-1. **Allowlist first.** Put the fixtures' paths in `.slath/secret-scan.toml`
-   on the default branch (see above), and merge that file before the
-   fixtures. From then on, pushes, merge and squash messages, applied
-   suggestions, and merge requests from forks all pass for those paths
-   and fingerprints, without any further step.
-2. **Or allow a whole push.** When a push with two or more blocking
-   findings is rejected, the output also prints one link for all of them:
+1. The best way is to start with the allowlist. Add the paths of your fixtures
+   to `.slath/secret-scan.toml` on the default branch, as described above, and
+   merge this file before the fixtures. From then on, Slath accepts everything
+   with these paths and fingerprints. This includes pushes, messages of merge
+   and squash commits, suggestions, and merge requests from forks.
+
+2. You can also allow all findings of a push at once. If Slath rejects a push
+   with two or more findings, the output contains a link for all of them:
 
    ```text
    remote: slath:   Or allow all 10 findings of this push at once, with one reason and one period:
    remote: slath:     https://git.example.org/team/app/-/secret-scan/accept/0190…
    ```
 
-   Whoever may allow findings (writers, or administrators when **Only
-   administrators may allow findings** is checked; with sudo, never a bot
-   or a token) allows them all with one reason for 1, 7, or 30 days. One
-   audit event, `secret_scan.allow_push`, lists every fingerprint. The
-   link stays valid for 24 hours. Each finding's own allow link leads to
-   it as well. Both pages say what each finding is (for example "OpenSSH
-   private key") and where it is (file, line, and commit), never the
-   secret itself.
-3. **Forks** copy the history without scanning it again, and the
-   allowlist comes along with the default branch.
-4. **Imports** count findings covered by the imported default branch's
-   allowlist apart: the report's `secret_findings_allowed`, and on the
-   front page as allowed by the repository, not as secrets to revoke.
+   Everybody who may allow findings can use this link. These are the writers,
+   or only the administrators if you've turned on **Only administrators may
+   allow findings**. They have to confirm that it's them, and neither bots nor
+   tokens can do it. They enter one reason and choose 1, 7, or 30 days for all
+   findings. The audit log records this as a single `secret_scan.allow_push`
+   with all fingerprints. The link is valid for 24 hours, and the links of the
+   single findings lead to it as well. Both pages say what each finding is (for
+   example "OpenSSH private key") and where it is (file, line, and commit), but
+   never show the secret.
 
-Where the site sets `minimum = "block"`, the mode `off` isn't available;
-path entries in the allowlist are the way to hold fixtures there.
+3. Forks copy the history without scanning it again, and they also get the
+   allowlist, because it's on the default branch.
+
+4. When you import a repository, Slath counts the findings separately that the
+   allowlist on its default branch covers. You'll find them as
+   `secret_findings_allowed` in the report, and on the front page as allowed by
+   the repository. They aren't counted as secrets that you have to revoke.
+
+If you've set `minimum = "block"` for the whole site, nobody can choose the
+mode `off`. Use paths in the allowlist for your fixtures instead.
 
 ## Modes
 
-Each repository has a mode under **Settings → General → Push protection**
-(administrators of the repository, with sudo):
+Administrators of a repository can choose its mode under **Settings → General →
+Push protection**. They have to confirm that it's them before they can change
+it.
 
-- **block** (the default): block-rule findings reject the push; warn-rule
-  findings are printed as warnings.
-- **warn**: every finding is printed as a warning; nothing is rejected.
-- **off**: pushes aren't scanned.
+- With **block**, which is the default, findings of `block` rules reject the
+  push, and findings of `warn` rules are printed as warnings.
+- With **warn**, all findings are printed as warnings, and nothing is rejected.
+- With **off**, Slath doesn't scan pushes.
 
-The site configuration can enforce a minimum for every repository:
+In the configuration of the site, you can set a minimum for all repositories:
 
 ```toml
 [push_protection]
@@ -170,9 +188,9 @@ minimum = "block"   # off (default) | warn | block
 
 ## Limits
 
-The scan is bounded and fails closed: a push whose scan can't finish is
-rejected in `block` mode, with the limit named, and an administrator can
-raise the limit.
+The scan has limits, so that a huge push can't keep the server busy. If Slath
+can't finish a scan in `block` mode, it rejects the push and tells you which
+limit was reached. An administrator can then raise the limit:
 
 ```toml
 [limits]
@@ -183,9 +201,9 @@ secret_scan_timeout = "60s"
 
 ## Rules
 
-Rule set version `2026.11.1`. Matching runs in time linear in the text.
-Placeholder values (`example`, `changeme`, `<token>`, `${VAR}`, repeated
-characters, and similar) are ignored.
+This is version `2026.11.1` of the rules. Slath ignores placeholders such as
+`example`, `changeme`, `<token>`, `${VAR}`, or repeated characters. The time
+for a scan only grows linearly with the length of the text.
 
 | Rule | Tier | Finds |
 |---|---|---|
@@ -203,7 +221,7 @@ characters, and similar) are ignored.
 | `url-credentials` | block | Passwords in URLs and connection strings (`scheme://user:password@host`) |
 | `generic-assignment` | warn | Assignments such as `password = "…"`, `api_key: "…"` |
 
-Turn off built-in rules, or add your own:
+You can turn off built-in rules, or add your own:
 
 ```toml
 [push_protection]
@@ -216,5 +234,5 @@ regex = 'acme_(?P<secret>[0-9a-f]{32})'   # the "secret" group, if present, is t
 tier = "block"                             # block | warn
 ```
 
-Teams can run the same patterns locally (for example in an editor or a
-pre-commit tool); nothing requires it.
+Your team can also use the same patterns locally, for example in an editor or a
+pre-commit tool, but nobody has to.
