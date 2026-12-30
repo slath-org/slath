@@ -5,124 +5,102 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Your settings
 
+You find your settings in the menu behind your picture. This guide covers how
+Slath looks for you, who can bother you, and how to delete your account. SSH
+keys, tokens, and everything else about signing in have [a guide of their
+own](connecting.md), and so do [notifications](notifications.md).
+
 ## Your name and picture
 
 Under **Settings → Profile**, you can add a display name of up to 100
-characters. It stands at the top of your page, above your username. The username
-itself can't be changed yet.
+characters. It stands at the top of your page, above your username. The
+username itself can't be changed yet.
 
-You can also upload a picture there, as a PNG, JPEG, or WebP file of up to
-5 MiB. Slath cuts it to a square and leaves out what the file says about you,
+You can also upload a picture there, as a PNG, JPEG, or WebP file of up to 5
+MiB. Slath cuts it to a square and leaves out what the file says about you,
 such as the place where a photo was taken. Without a picture, you get a pattern
 made from your username. An organization's owners do the same in its settings.
 
-## Appearance and time zone
+## Appearance
 
-**Settings → Appearance** holds how Slath looks for you. The choices belong
-to your account, so they follow you to every device you sign in on.
+The choices under **Settings → Appearance** belong to your account, so they're
+the same on every device.
 
 ![The appearance settings: the theme (System, Light, or Dark), the density, the code font size, the time zone, and the tool that commands are shown for.](images/appearance-light.webp "Settings → Appearance")
 
-- **Theme**: System (follows your device), Light, or Dark.
-- **Density**: Comfortable or Compact. Compact has less padding; text and
-  touch targets keep their size.
-- **Code font size**: 12 to 20 pixels, for code, diffs, and commands.
-- **Time zone**: the zone pages and emails show times in.
-- **Commands for**: whether pages show checkout and conflict commands for
-  Git or for jj. Automatic follows what your recent pushes came from. See
-  [Merge requests](merge-requests.md).
-- **Keyboard shortcuts**: All, or Only with Ctrl or ⌘. See
-  [Keyboard shortcuts](#keyboard-shortcuts).
+| Setting | What it changes |
+|---|---|
+| Theme | Light, dark, or whatever your device uses |
+| Density | With **Compact**, there's less space between things, so more fits on the screen. Text and buttons keep their size |
+| Code font size | The size of code, diffs, and commands, from 12 to 20 pixels |
+| Time zone | The zone in which you see times, see [below](#time-zones) |
+| Commands for | Whether pages show commands for Git or for jj. **Automatic** looks at what you've pushed with lately |
+| Keyboard shortcuts | Whether single keys do something, see [below](#keyboard-shortcuts) |
 
-Menus, folded sections, and buttons have small transitions, and a new
-page's content settles in quickly while the top bar and side menu stay as
-they are. If your device asks for reduced motion, Slath shows every
-change at once instead; loading signs still appear, standing still.
+If your device is set to reduce motion, Slath leaves out its small animations.
 
 ## Time zones
 
-Until you choose one, times are in UTC. When you open the page, it
-proposes the zone of the device you're using ("Proposed from this device:
-Europe/Berlin"); nothing changes until you save. The list is the IANA time
-zone database built into Slath, by region; `Etc` holds fixed offsets such
-as UTC−12.
+Until you choose a time zone, you see all times in UTC. When you open the page
+for the first time, it suggests the zone of your device, but nothing changes
+until you save.
 
-With a zone chosen:
-
-- Pages show times in it, correct across daylight saving changes:
-  recent ones as "3 hours ago", older ones as a date ("14 Nov 2026"),
-  with the exact time and the zone's abbreviation or offset in a tooltip
-  ("2026-11-14 10:05 CET", "2026-11-14 14:50 UTC+05:45").
-- Emails Slath sends you, such as security notices, use it too.
-- Dates without a time, such as a milestone's due date, are calendar
-  dates: the same day for everyone, whatever their zone.
-- The API always returns times in UTC (RFC 3339), whatever your setting.
-- Scheduled work, such as an instance's daily backup, runs at a time
-  stated in UTC.
+From then on, pages and emails use your zone, and Slath takes care of daylight
+saving time. You see recent times as "3 hours ago" and older ones as a date. If
+you point at one, you see the exact time and the zone. A date without a time,
+such as the due date of a milestone, is the same day for everybody. The API
+always returns times in UTC.
 
 ## Keyboard shortcuts
 
-Press **?** on any page, or choose **Keyboard shortcuts** at the foot of
-the page, for the list of all shortcuts by where they work.
+Press **?** on any page to see all shortcuts and where they work. Some are a
+single key, such as **j** for the next change of a stack or **n** for the next
+change in a diff. They never act while you're typing in a field, and for each
+of them, there's also a button.
 
-Press **Ctrl+K** (**⌘K** on a Mac), or **Search or jump to…** in the bar at
-the top, to find any of the page's actions by name: the links and buttons
-of the top bar, the side menu, the tabs, the page heading, and the foot
-of the page, and every control with a shortcut, with its keys. Type part
-of a name to narrow the list, choose with the arrow keys, and press Enter.
-It does exactly what that link or button does. In the Markdown editor,
-Ctrl+K still adds a link. Some are a
-single key, such as **j** for the next change of a
-stack or **n** for the next change in a diff. They act only where they're
-listed, never while you type in a field, and every one of them has a
-button that does the same.
-
-If you use speech input, or keys get pressed by mistake, choose **Only
-with Ctrl or ⌘** under **Keyboard shortcuts**, or **Turn off single-key
-shortcuts** at the end of the list: single keys then do
-nothing, and shortcuts with Ctrl or ⌘, such as Ctrl+Enter to send a
-comment, keep working. Without an account, the choice is kept in a cookie
-of your browser.
+If you use speech input or often press keys by mistake, choose **Only with Ctrl
+or ⌘** under **Settings → Appearance**, or **Turn off single-key shortcuts** at
+the end of the list. Shortcuts such as Ctrl+Enter keep working. Without an
+account, your browser remembers this in a cookie.
 
 ## Reporting something
 
-On a server where anybody can make an account, the flag next to an issue, a
-merge request, a comment, or a repository reports it to the administrators of
-the server. For an account, it's under "More actions" on its page. Say what's
-wrong, and what they should know about it. They see the text as it was when you
-reported it, even if it's changed later. Whoever wrote it isn't told.
+If the server lets anybody create an account, you'll sooner or later see spam
+or worse. A flag next to issues, merge requests, comments, and repositories
+reports it to the people who look after the server. For an account, it's under
+**More actions** on its page. Tell them what's wrong. They see the text as it
+was when you reported it, even if somebody changes it later, and whoever wrote
+it doesn't learn about your report. If you report the same thing again, this
+replaces what you said before.
 
-Reporting the same thing again changes what you said about it.
-
-To stop somebody in your own repositories, [block them](#blocking-somebody).
-For a security problem in a project, use its
-[private reports](private-reports.md) instead.
+To keep somebody out of your own repositories, [block
+them](#blocking-somebody). If you've found a security problem in a project, use
+its [private reports](private-reports.md) instead.
 
 ## Blocking somebody
 
-Under **Settings → Blocked accounts**, or with **More actions → Block…** on
-somebody's page, you stop an account that you want nothing to do with:
+If you want nothing to do with an account, block it, either under **Settings →
+Blocked accounts** or with **More actions → Block…** on its page. From then on:
 
-- In your repositories, it can only read, even if it has a role there. That
-  covers issues, comments, merge requests, forks, and pushes, on the web, in
-  the API, and with Git. An open merge request of theirs takes no new
-  commits, except from people with write access to your repository.
-- In all repositories, you get no notification and no email about what it
-  does, and it can't assign you or ask you for a review.
-- Its bots are blocked with it.
+- In your repositories, this account can only read, even if it has a role
+  there. That covers issues, comments, merge requests, forks, and pushes. If it
+  already has an open merge request, only people with write access to your
+  repository can still add commits to it.
+- In all other repositories, you aren't notified about anything it does, and it
+  can't assign you or ask you for a review. You can still see what it writes
+  there.
+- Its bots are blocked, too.
 
-If they try something, they read that the owner has blocked them. Nobody else
-learns of it, and only you see your note. When you unblock them, their roles
-count again.
+If the blocked person tries something, they read that the owner has blocked
+them. Nobody else learns about it, and only you see the note that you can add.
+When you unblock them, they have their roles back.
 
-The owners of an organization do the same for its repositories, at **Blocked
-accounts** in the menu of the organization. A member can be blocked, but not
-an owner.
+The owners of an organization can do the same for its repositories, under
+**Blocked accounts** in its menu. They can also block members, but not other
+owners. The administrators of the server can't be stopped by a block.
 
-Whoever has blocked an account can still see what it writes in repositories
-of others. Site administrators can't be stopped by a block.
-
-With the API, for yourself or for an organization (`/orgs/acme/blocks/…`):
+Programs can do this for you, or for an organization with
+`/api/v1/orgs/acme/blocks/…`:
 
 ```sh
 curl -X PUT -H "Authorization: Bearer $TOKEN" \
@@ -130,22 +108,24 @@ curl -X PUT -H "Authorization: Bearer $TOKEN" \
   https://git.example.org/api/v1/user/blocks/mallory    # user:write
 ```
 
-A refused request answers `403` with the code `blocked`.
+What a blocked account tries through the API is answered with `403` and the
+code `blocked`.
 
 ## Deleting your account
 
-At the end of **Settings → Profile**, **Delete account…** opens a page
-that says first what deleting changes, then asks you to type your
-username. It's refused while you own a repository or are the only owner
-of an organization; the page links to each one so you can delete the
-repository, or give the organization another owner. A repository can't be
-moved to somebody else yet ([Renaming](repositories.md#renaming) says what
-you can do instead). The only active
-administrator of a server makes someone else an administrator first.
+You find **Delete account…** at the end of **Settings → Profile**. Before
+anything happens, the page tells you what will change, and you have to type
+your username.
 
-Deleting removes your profile, email addresses, password, second factors,
-sessions, tokens, and SSH keys, and you leave every organization and
-team. What you wrote stays, shown as a deleted user's, and your username
-stays reserved. Your bots stop, the work orders you delegated end, and
-the merge requests you answer for wait until someone with write access
-takes responsibility; the page lists each of these before you confirm.
+It doesn't work while you own a repository or are the only owner of an
+organization. The page links to each of them, so you can delete the repository
+or give the organization another owner. You can't move a repository to somebody
+else yet ([Renaming](repositories.md#renaming) says what you can do instead).
+If you're the only administrator of the server, make somebody else one first.
+
+Slath then removes your profile, email addresses, password, second factors,
+sessions, tokens, and SSH keys, and you leave all organizations and teams. What
+you've written stays, but it shows as written by a deleted user. Nobody else
+can take your username. Your bots stop, and so do the work orders that you've
+given to one. If you were responsible for a bot's merge request, it waits until
+somebody else with write access takes over.

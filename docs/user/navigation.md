@@ -7,105 +7,92 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Your work
 
-Once you're signed in, Slath starts on **Your work**: what waits on you,
-in three groups, the most urgent first.
-
-- **Review requests**: open merge requests asking for your review,
-  directly or through one of your teams.
-- **Your merge requests**: your open merge requests, ready to merge
-  first, then those blocked, then those waiting.
-- **Assigned issues**: open issues assigned to you.
+After you've signed in, Slath starts with **Your work**. It shows what's
+waiting for you, the most urgent first: merge requests that somebody wants you
+to review, your own merge requests, and the issues that are assigned to you. If
+a team of yours is asked for a review, that counts, too.
 
 ![Your work for Sam: a review request that is ready to merge, Sam's own draft merge request, which waits, no assigned issues, and the repository Sam opened lately.](images/your-work-light.webp "Your work: review requests, your merge requests, and assigned issues")
 
-Each group of merge requests has a readiness bar: green for ready, red for
-blocked, gray for waiting, with the count of each next to it, and the first
-ten of each group show. The tabs beside **Overview** hold the full lists,
-paged: **Review requests**, **Merge requests** (yours), and **Issues**
-(assigned to you); the merge request lists are grouped by readiness, ready
-to merge first. Each row
-says in words what its icon shows, such as "Ready to merge" or "2 of 3
-checks failed". Next to the groups, **Starred** and **Recent** list the
-repositories you starred and those you opened lately; only you see them.
-A repository you can no longer read drops off the page and its lists.
+The bar above a group shows how its merge requests are doing. Green ones are
+ready, red ones are blocked, which means that somebody has to do something, and
+gray ones are waiting, for example for a check. Below the bar, you see the
+first ten, and the tabs next to **Overview** have the whole lists. There, merge
+requests are sorted by the same three groups, so you find what you can merge
+right away at the top. Each row also says in words what its icon means, such as
+"Ready to merge" or "2 of 3 checks failed".
 
 ![The open merge requests of acme/storefront in three groups: one ready to merge, one waiting for an approval, and a draft.](images/merge-request-list-light.webp "A repository's merge requests, grouped by readiness")
 
-Through the API, `GET /api/v1/user/merge-requests` lists your open merge
-requests (`?role=reviewer` those asking for your review), and
-`GET /api/v1/user/issues` the open issues assigned to you, in the same
-order; tokens need `user:read`, and `repo:read` for private and internal
-repositories.
+Next to these groups, you find the repositories that you've [starred](#stars)
+and those you've opened lately. Nobody else can see these lists.
 
-**Explore**, the list of every repository you can see, is in the side
-menu, at `/-/explore`. Without an account, Slath starts on Explore.
+**Explore** in the side menu (`/-/explore`) lists all repositories that you can
+see. Without an account, Slath starts there.
 
 ## The top bar
 
-The bar at the top of every page holds:
+At the top of every page, you find:
 
-- **Search or jump to…** (**Ctrl+K**, **⌘K** on a Mac): find any of the
-  page's actions by name, or search for what you typed: it's the last
-  entry, and Enter takes it when nothing else matches. Without scripts,
-  it opens the search page. On phones it shows as a magnifier.
-- **Review requests** and **Notifications**, each with a count: merge
-  requests waiting for your review, and unread notifications. Above 99,
-  the count shows as 99+.
-- Your picture, which opens the account menu: your profile,
-  **Settings**, **Admin** for administrators, the appearance (theme and
-  density), and **Sign out**. Signed out, the bar has the appearance
-  menu and **Sign in** instead.
+- **Search or jump to…**, which also opens with **Ctrl+K** (**⌘K** on a Mac).
+  Type a part of what you're looking for, such as a button on this page, a
+  place, or a repository, choose with the arrow keys, and press Enter. If
+  nothing fits, the last entry searches for your words. On a phone, it's the
+  magnifier.
+- Two counters, one for merge requests that wait for your review, and one for
+  unread [notifications](notifications.md).
+- Your picture. It opens a menu with your profile, your
+  [settings](settings.md), the theme, and **Sign out**. If you look after the
+  server, you also get to the administration from here.
 
 ## Switching repositories
 
-The name at the top of the side menu, such as a repository's
-`owner / name`, opens the switcher: **Go to** the repository's front page,
-your **Starred** and **Recent** repositories, and **All repositories**
-(Explore). The palette (**Ctrl+K**) lists the same repositories, so you
-can type part of a name and press Enter. Without scripts, the switcher
-offers **Your work** and **All repositories**, which list them.
+The name at the top of the side menu, such as `owner / name`, opens a list with
+your starred and recent repositories, so you can go from one to another in two
+clicks. You can also press **Ctrl+K** and type a part of the name.
 
-## The path line
+## Finding your way back
 
-On a page inside a repository area, such as a merge request, an issue, a
-commit, a project, a file, or a webhook, a line above the heading names
-the levels in between: **Merge requests** on a merge request, **Issues**
-and the issue's number while you edit it, the folders above a file. Each is a link back. A long name is cut, with the whole name in
-its tooltip. On phones only the nearest level shows, as a back link.
+On a page deep inside a repository, a line above the heading shows where you
+are, for example **Issues** above an issue, or the folders above a file. Each
+part is a link. On a phone, only the nearest one is shown, with an arrow back.
 
-## Go to keys
+In menus and tabs, the place where you are is bold and has a colored line next
+to it.
 
-Press **g**, then within a moment a second key, to go to a place:
+## Getting somewhere with two keys
 
-| Keys | Goes to |
+If you like to keep your hands on the keyboard, press **g** and then one of
+these keys:
+
+| Keys | Where they take you |
 |---|---|
-| **g** **r** | Your review requests |
-| **g** **n** | Your notifications |
-| **g** **c** | The repository's code (in a repository) |
-| **g** **i** | The repository's issues (in a repository) |
-| **g** **m** | The repository's merge requests (in a repository) |
+| **g** **r** | To your review requests |
+| **g** **n** | To your notifications |
+| **g** **c** | To the code of the repository you're in |
+| **g** **i** | To its issues |
+| **g** **m** | To its merge requests |
 
-They're listed under **?** with the other shortcuts, and the palette
-shows them next to those places. Like every single-key shortcut, they
-don't act while you type in a field, and turning off single-key
-shortcuts turns them off too.
-
-The place you're on is marked the same way everywhere: in bold, with a
-line in the accent color, in the side menu, tabs, menus, and the top bar.
+They only work while you aren't typing in a field, and you can [turn them
+off](settings.md#keyboard-shortcuts). Press **?** to see all shortcuts.
 
 ## Stars
 
-**Star** in a repository's header, next to **Watch**, marks the repository
-so you find it again: Your work, the switcher, and the palette list it.
-Choose **Unstar** to remove the mark. A star is private: nobody else sees
-whom or what you starred, and repositories show no star count. Starring
-doesn't change your notifications; that's what **Watch** is for.
+A star is a bookmark for a repository. Choose **Star** at the top of it, and
+you find it again under **Your work** and in the list for switching. Nobody
+else can see your stars, and repositories don't show how many they have. If you
+want to hear what happens in a repository, use **Watch** instead
+([Notifications](notifications.md)).
 
-If you lose access to a starred repository, it's no longer listed; when
-you get access back, it's listed again.
+If you lose access to a repository, it disappears from your lists, and it comes
+back if you get access again.
 
-Through the API, `GET /api/v1/user/starred` lists your starred
-repositories, and `PUT` or `DELETE /api/v1/user/starred/{namespace}/{repository}`
-stars or unstars one. Tokens need `user:read` to list and `user:write` to
-change stars, and `repo:read` as well for private and internal
-repositories.
+## For programs
+
+`GET /api/v1/user/merge-requests` lists your open merge requests, or with
+`?role=reviewer` those that wait for your review, and `GET /api/v1/user/issues`
+the issues assigned to you, in the same order as on the page.
+`GET /api/v1/user/starred` lists your stars, and `PUT` or
+`DELETE /api/v1/user/starred/{namespace}/{repository}` sets or removes one. A
+token needs `user:read` to read and `user:write` to change stars, and also
+`repo:read` if private and internal repositories should be included.

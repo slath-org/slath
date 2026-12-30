@@ -5,77 +5,80 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Webhooks
 
-A webhook sends an HTTP request to a URL of your choice whenever something
-happens in a repository: a push, a merge request or issue event, a
-comment, a review, a status, a fork, or a change to the repository itself.
-Use it to start a build, post to a chat, or keep another system up to
-date.
+With a webhook, Slath tells another program when something happens in a
+repository, for example when somebody pushes, opens an issue, or merges a
+change. You can use it to start a build, post a message to a chat, or keep
+another system up to date. Slath sends an HTTP request to an address that you
+choose.
 
 ## Adding a webhook
 
-Repository administrators add webhooks under **Settings → Webhooks** of the
-repository. Organization owners add them under the organization's
-**Settings → Webhooks**; those receive the events of every repository of
-the organization.
+The administrators of a repository add webhooks under **Settings → Webhooks**.
+The owners of an organization can also add one for all its repositories, under
+**Webhooks** in the menu of the organization. This is what you enter:
 
-- **URL:** where Slath sends the events, an `https://` address. Addresses
-  in internal networks (loopback, private ranges, link-local, and the
-  like) are refused unless the site administrator allowed them.
-- **Events:** one or more of the events below.
-- **Payload:** **Everything**, or **IDs and API links only** (see
-  [Payloads without text](#payloads-without-text)).
-- **Secret:** 16 to 256 characters that you and the receiver share. Leave
-  it empty and Slath generates one; it's shown once, so copy it then.
-  Slath stores it encrypted and never shows it again.
-- **Active:** whether it sends anything.
+- **Payload URL** is the address that gets the requests. It must start with
+  `https://` and be reachable on the internet. If the receiver is in your own
+  network, an administrator of the server has to [allow
+  it](../admin/repositories.md#webhooks).
+- **Events** are what you want to hear about ([list](#events)).
+- **Payload** decides how much Slath sends: everything, or only IDs and links
+  ([why you might want that](#payloads-without-text)).
+- **Secret** is a text of 16 to 256 characters that only you and the receiver
+  know. With it, the receiver can tell that a request comes from Slath. If you
+  leave it empty, Slath makes one up and shows it once, so copy it then.
+- With **Active** turned off, the webhook stays but sends nothing.
 
-**Send a ping** checks that the receiver is reachable. The webhook's page
-lists its deliveries from the last 30 days, each with the request, every
-attempt's status and response, and **Redeliver**.
+To see whether it works, choose **Send a ping** on the page of the webhook. The
+page also lists what Slath has sent in the last 30 days. For each delivery, you
+see the request and what the receiver has answered, and **Redeliver** sends it
+again.
 
-The same is available in the API under
-`/api/v1/repos/{owner}/{repo}/webhooks` and `/api/v1/orgs/{org}/webhooks`.
+A webhook acts for the person who created it or last changed its address or
+secret. If this person can't read something, the webhook doesn't send it, so it
+never tells a receiver more than this person could. If the account is suspended
+or deleted, Slath switches the webhook off.
 
 ## Events
 
-| Event | Sent when |
+| Event | When Slath sends it |
 |---|---|
-| `push` | a branch or tag is created, updated, or deleted (`action`: `created`, `updated`, `deleted`) |
-| `merge_request` | a merge request is `opened`, `updated` (a new revision), `ready`, `accepted` (it was [from outside](merge-requests.md#merge-requests-from-outside) and waited in triage), `closed`, `reopened`, or `merged` |
-| `merge_request_comment` | someone comments on a merge request or in one of its review threads |
-| `merge_request_review` | someone submits a review (`approve`, `request_changes`, or `comment`) |
-| `merge_queue` | the [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`): report the required checks on `candidate.commit`, which is also at `candidate.ref`. `candidate.merge_requests` has the numbers of all that it tests; `merge_request` is the last of them |
-| `issue` | an issue is `opened`, `closed`, `reopened`, or `assigned` |
-| `issue_comment` | someone comments on an issue |
-| `status` | a check reports a status on a commit (`action`: the state; the `status` object includes its `annotations` and `affected_targets`) |
-| `fork` | someone forks the repository |
-| `repo` | the repository is `created`, `renamed`, `deleted`, or changes `visibility` |
-| `work_order` | a [work order](agents.md#work-orders-delegating-one-task) is `created`, `claimed`, `planned` (a plan version was submitted), `plan_approved`, or `ended` (the `work_order` object says why in `end_reason`, and names the approved plan's version in `approved_plan`) |
-| `ping` | you send a ping |
+| `push` | Somebody creates, updates, or deletes a branch or tag. The `action` is `created`, `updated`, or `deleted` |
+| `merge_request` | A merge request is `opened`, `updated` with a new revision, `ready`, `accepted` (it came [from outside](merge-requests.md#merge-requests-from-outside) and waited in triage), `closed`, `reopened`, or `merged` |
+| `merge_request_comment` | Somebody comments on a merge request, or in one of its review threads |
+| `merge_request_review` | Somebody submits a review: `approve`, `request_changes`, or `comment` |
+| `merge_queue` | The [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`). Report the required checks on `candidate.commit`, which you can also fetch as `candidate.ref`. `candidate.merge_requests` has the numbers of all merge requests in it, and `merge_request` is the last of them |
+| `issue` | An issue is `opened`, `closed`, `reopened`, or `assigned` |
+| `issue_comment` | Somebody comments on an issue |
+| `status` | A check reports its result for a commit. The `action` is the state, and the `status` object contains its `annotations` and `affected_targets` |
+| `fork` | Somebody forks the repository |
+| `repo` | The repository is `created`, `renamed`, `deleted`, or changes its `visibility` |
+| `work_order` | A [work order](agents.md#work-orders-delegating-one-task) is `created`, `claimed`, `planned` (the bot has submitted a plan), `plan_approved`, or `ended`. The `work_order` object then says why in `end_reason`, and has the version of the approved plan in `approved_plan` |
+| `ping` | You choose **Send a ping** |
 
-Every payload is JSON with `event`, `action` (where the event has one),
-`repository` (`id`, `full_name`, `visibility`, `html_url`, `api_url`),
-`sender` (`username`, `kind`), and the event's object: `push`,
-`merge_request`, `issue`, `comment`, `review`, `status`, `fork`,
-`candidate` (with its `merge_request`), or `change`. A `push` lists at most 20 commits; very long texts are cut and
-end in "… (cut)". Issues, merge requests, comments, reviews, and statuses
-carry `untrusted_content` and the `origin` of their text, and
-`hidden_characters` when it has characters that don't show, as in the API
-(see [who wrote what](agents.md#surfaces-for-programs)).
-Each object also has the `api_url` to read it again: the commit of a
-push, the issue or merge request, the issue's or merge request's
-comments (or its review threads, with `thread_id`), the merge request's reviews, the
-commit's statuses, the fork.
+The body of each request is JSON. It has the `event`, the `action` if there is
+one, the `repository` (`id`, `full_name`, `visibility`, `html_url`, `api_url`),
+and the `sender` (`username`, `kind`). What the event is about comes in an
+object of its own, such as `push`, `merge_request`, `issue`, `comment`,
+`review`, `status`, `fork`, `candidate`, or `change`.
+
+Each of these objects has an `api_url`, where you can read more, for example
+all comments of an issue or all statuses of a commit. You need this if a push
+has more than 20 commits, because the payload only lists the first 20, and very
+long texts end in "… (cut)".
+
+Texts that people have written come with `untrusted_content` and their
+`origin`, and with `hidden_characters` if there are any. This matters if an
+agent reads them ([who wrote what](agents.md#surfaces-for-programs)).
 
 ### Payloads without text
 
-A receiver's logs are often kept longer, and read by more people, than
-the repository. If the receiver only needs to know that something
-happened, set **Payload** to **IDs and API links only** (`"payload":
-"ids"` in the API). Each delivery then carries the event, IDs, names
-(of the repository, branches, users, and status contexts), states, and
-the `api_url`s, but no titles, descriptions, comments, review texts,
-commit messages or authors, or status descriptions:
+The logs of a receiver are often kept longer than you'd think, and more people
+read them than the repository. If the receiver only needs to know that
+something has happened, choose **IDs and API links only** as payload
+(`"payload": "ids"` in the API). Slath then sends IDs, states, and the names of
+repositories, branches, people, and checks, but no titles, descriptions,
+comments, or commit messages:
 
 ```json
 {
@@ -87,35 +90,30 @@ commit messages or authors, or status descriptions:
 }
 ```
 
-The receiver fetches the rest from `api_url` with a token of its own,
-such as a [bot's](bots.md) with read scopes: it gets only what that
-token may read, and a 404 for anything else. The deliveries Slath keeps,
-and redeliveries of earlier ones, have no text either. Signatures,
-retries, and delivery IDs work as for full payloads.
-
-A webhook acts for the person who created it or last changed its URL or
-secret. It sends an event only if that person can read the repository (and
-its issues or merge requests) at that moment, so it never carries more than
-they could see. If that account is deleted or suspended, the webhook is
-switched off.
+The receiver can read the rest from `api_url` with a token of its own, such as
+that of a [bot](bots.md). It only gets what this token can read, and a 404 for
+everything else. What Slath stores about the deliveries has no text either, and
+everything else works the same.
 
 ## Receiving events
 
-Each request is a `POST` with these headers:
+Slath sends each event as a `POST` with these headers:
 
-| Header | Value |
+| Header | What it contains |
 |---|---|
-| `X-Slath-Event` | the event, e.g. `push` |
-| `X-Slath-Delivery` | the delivery's ID; the same on every retry of that delivery |
-| `X-Slath-Timestamp` | when this attempt was signed, in seconds since 1970 (UTC) |
-| `X-Slath-Signature-256` | `sha256=` and the hex HMAC-SHA256 of the timestamp, a `.`, and the body, keyed with the secret |
+| `X-Slath-Event` | The event, such as `push` |
+| `X-Slath-Delivery` | The ID of the delivery. It stays the same if Slath tries again |
+| `X-Slath-Timestamp` | When this attempt was signed, in seconds since 1970 (UTC) |
+| `X-Slath-Signature-256` | `sha256=` and the HMAC-SHA256 of the timestamp, a `.`, and the body in hexadecimal, with your secret as the key |
 
-Answer with any `2xx` status within 10 seconds. Anything else, a redirect,
-or no answer counts as a failure: Slath tries again after 1, 2, 4, … minutes
-(at most 6 hours apart), 8 attempts in all. After 50 failed attempts in a
-row, Slath switches the webhook off and emails the person it acts for; turn
-it on again once the receiver works. Because of retries, a receiver can see
-a delivery more than once: use `X-Slath-Delivery` to ignore repeats.
+Your program has 10 seconds to answer with a status from 200 to 299. If it
+needs longer for its work, let it answer first and work afterwards. Everything
+else, including a redirect, counts as a failure, and Slath tries again after 1,
+2, 4 minutes and so on, eight times in all.
+
+This means that you can get the same delivery twice, for example if your answer
+got lost. Remember the values of `X-Slath-Delivery` and ignore those that
+you've already seen.
 
 ```mermaid
 sequenceDiagram
@@ -137,15 +135,21 @@ sequenceDiagram
     Note over S: 50 failures in a row<br/>switch the webhook off
 ```
 
+After 50 failures in a row, Slath switches the webhook off and sends an email
+to the person it acts for. Turn it on again when your program works.
+
 ### Checking the signature
 
-Check every request before acting on it: compute the signature over the
-timestamp and the raw body with your secret, compare it in constant time,
-and reject timestamps older than 5 minutes so a recorded request can't be
-replayed later. The samples below do exactly that; they're also available
-under the Apache-2.0 license, so you can copy them into your own code.
+Anybody who knows the address of your program can send it a request. So before
+it does anything, let it check that the request really comes from Slath:
+compute the signature from the timestamp, the body, and your secret, and
+compare it with the one in the header. Refuse timestamps older than five
+minutes, so that nobody can record a request and send it again later.
 
-Python:
+These two examples do exactly that. They're also available under the Apache-2.0
+license, so you can copy them into your own program.
+
+In Python:
 
 ```python
 # SPDX-License-Identifier: Apache-2.0
@@ -162,7 +166,7 @@ def verify(secret: bytes, timestamp: str, signature: str, body: bytes) -> bool:
     return hmac.compare_digest("sha256=" + mac.hexdigest(), signature)
 ```
 
-JavaScript (Node.js):
+In JavaScript with Node.js:
 
 ```js
 // SPDX-License-Identifier: Apache-2.0
@@ -180,5 +184,10 @@ function verify(secret, timestamp, signature, body) {
 }
 ```
 
-Pass the body exactly as received (bytes, before any JSON parsing), and the
-three header values as strings.
+Pass the body exactly as it arrived, before anything reads it as JSON, because
+the smallest change makes the signature wrong.
+
+## For programs
+
+You can also manage webhooks through the [API](../api/openapi.json), under
+`/api/v1/repos/{owner}/{repo}/webhooks` and `/api/v1/orgs/{org}/webhooks`.

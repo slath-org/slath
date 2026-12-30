@@ -27,7 +27,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - `slath ci run --may-build-images` lets jobs build container images with Buildah, without a privileged container.
 - `slath ci pin` replaces the tags of actions in workflows with the commits they point to.
 - The API checks workflow files with `POST …/ci/lint`; `[ci.script_inputs]` names more action inputs that can't contain expressions.
-- The user guide has pages on repositories and roles, issues, writing texts, notifications, and protecting branches and tags.
+- The user guide has pages on connecting Git, repositories and roles, issues, writing texts, notifications, and protecting branches and tags.
 - The documentation lists the workflow syntax Slath reads, and why the rest of GitHub's isn't supported.
 - The documentation compares Slath's CI with GitHub Actions and other systems, and explains why Slath has its own runner.
 - A work order limits how long CI works for it (`max_ci_minutes`, 500 by default). Its page shows how much is used.

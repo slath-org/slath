@@ -46,7 +46,10 @@ read them in this order, or follow **Next** at the end of each page.
 ## Use
 
 - [Getting around](user/navigation.md): your work, the top bar, and keys.
-- [Your settings](user/settings.md): appearance, time zone, and shortcuts.
+- [Signing in and connecting Git](user/connecting.md): SSH keys, access
+  tokens, and how to protect your account.
+- [Your settings](user/settings.md): appearance, time zone, shortcuts, and
+  blocking somebody.
 - [Repositories](user/repositories.md): creating one, who can see it, and
   who can do what.
 - [Browsing code](user/code.md): folders, files, documents, history, and

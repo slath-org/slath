@@ -5,13 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Projects
 
-A repository can hold several projects: a web front end, an API, a few
-libraries. In Slath a project is a named folder of the repository, its
-**root**. Projects come from the default branch, like
-[path classes](merge-requests.md#path-classes) and
-[owner files](merge-requests.md#owners), so a merge request can't move
-itself into or out of a project, and merge requests made with Git, with
-jj, or with both see the same projects.
+If a repository contains several things, such as a web front end, an API, and a
+few libraries, Slath can show you each of them on its own: its merge requests,
+its issues, its releases, and what happened there lately. Slath calls them
+projects. A project is a folder of the repository, its root, with a name.
 
 ```mermaid
 flowchart TD
@@ -35,114 +32,94 @@ flowchart TD
     Projects -->|"web@1.2.0"| Tags
 ```
 
-## Without setup: workspaces
+Projects are read from the default branch. That's why a merge request can't
+move itself into a project or out of one, and it makes no difference whether
+people work with Git or jj.
 
-A workspace repository gets its projects without any file. Slath reads
-the workspace manifests in the default branch's root folder and makes a
-project of each member folder:
+## Projects that Slath finds by itself
 
-| Workspace | Read from | A member is a folder with |
+If your repository uses workspaces, you don't have to set anything up. Slath
+reads their manifests in the root folder of the default branch and makes a
+project of each member:
+
+| Workspace | What Slath reads | A member is a folder with |
 |---|---|---|
 | Cargo | `Cargo.toml`: `[workspace] members`, without `exclude` | `Cargo.toml` |
 | pnpm | `pnpm-workspace.yaml`: `packages` (`!` excludes) | `package.json` |
 | uv | `pyproject.toml`: `[tool.uv.workspace] members`, without `exclude` | `pyproject.toml` |
 | Go | `go.work`: `use` | `go.mod` |
 
-A detected project is named after its folder, in lowercase, with
-characters other than letters, digits, and `-` as `-`: `crates/core`
-becomes `core`, `py/my_lib` becomes `my-lib`. It's labeled with where it
-was detected from ("detected from Cargo.toml"). The repository's root
-folder is never a project. From `pnpm-workspace.yaml`, only a plain list
-of `packages` is read.
+Such a project is named after its folder: `crates/core` becomes `core`, and
+`py/my_lib` becomes `my-lib`. The page says where Slath found it, for example
+"detected from Cargo.toml". The root folder itself is never a project, and from
+`pnpm-workspace.yaml`, Slath only reads a simple list of `packages`.
 
 ## The Projects tab
 
 ![The Projects tab of acme/storefront: api in services/api, detected from Cargo.toml, with a merge request waiting; ui in packages/ui; and web in apps/web, both detected from pnpm-workspace.yaml, with one merge request ready, one waiting, and an open issue. Each names its owners.](images/projects-light.webp "The Projects tab")
 
-A repository with projects has a **Projects** tab next to its files. It
-lists each project with its folder, where it was detected from, its
-owners, and its description, and above them what's wrong with the file
-(see below). A project with open work also shows a small bar of its open
-merge requests by readiness and how many open issues name it. A
-project's page shows the same and what's open in the
-project:
+If a repository has projects, you find the tab **Projects** next to its files.
+It lists them with their folder, their owners, and their description. A small
+bar shows how many merge requests are ready, blocked, or waiting, and next to
+it, you see the number of open issues.
 
-- its open merge requests, those whose current revision changes a file
-  in its folder: a bar shows at a glance how many are ready, blocking,
-  or waiting, and below it the first ten, ready ones first (**All N**
-  opens the merge request list filtered by the project);
-- its open issues, those that name it, with **New issue**, which starts
-  an issue with the project chosen;
-- the newest commits of the default branch in its folder (**All
-  commits** for the rest), and the README of its folder.
+The page of a project shows what's going on there:
+
+- the open merge requests that change something in its folder, the ones that
+  are ready first, and with **All** the whole list,
+- the open issues that name it, and **New issue** to add one,
+- the latest commits in its folder, and its README.
 
 ## In merge requests
 
-A changed file touches a project when it's in the project's folder or
-below, ignoring letter case; a renamed file touches by its old and its
-new path. The **Facts** panel of a merge request and of each change says
-which projects it touches ("Projects: engine (1 file)"), each linking to
-its page, and the facts API has them as `projects`. Projects come from
-the default branch, so a merge request that edits
-`.slath/projects.toml` is still read with the default branch's projects.
+A merge request touches a project if it changes a file in the project's folder
+or below. If a file is renamed, both its old and its new place count. You see
+under **Facts** which projects a merge request touches, and under **Filters**,
+you can narrow the list of merge requests to one of them.
 
-The merge request list's **Filters** have a **Project** field in a
-repository with projects: it shows the merge requests whose current
-revision changes a file in the project's folder, as the default branch
-defines the project now. The API takes the same as `project=<name>` on
-`GET …/merge-requests`; a name that isn't a project is an error there,
-and in the list a notice says so.
-
-Branch protection can require a check only for merge requests that touch a
-project: `ci/web when web` in its **Required status checks** (see [Checks for
-one part of a
-repository](merge-requests.md#checks-for-one-part-of-a-repository)). CI
-workflows can [run only what a change
+This also saves time, because not everything has to be tested for every change.
+A rule for a branch can ask for a check only if a certain project is touched,
+with `ci/web when web` ([Checks for one part of a
+repository](merge-requests.md#checks-for-one-part-of-a-repository)), and your
+CI can [run only what a change
 touches](../ci/runs.md#only-what-a-change-touches).
 
 ## Watching a project
 
-**Watch** on a project's page notifies you, as watching the repository
-would, of merge requests whose current revision changes a file in the
-project's folder and of issues that name the project; **Unwatch**
-ends it. Ignoring the repository or a thread still wins, and you hear
-only of what you can read. A watch is kept by the project's name: when
-the project goes away it notifies of nothing, and it applies again if a
-project of that name comes back. The API has the same as
-`PUT /api/v1/repos/{ns}/{repo}/projects/{name}/subscription` with
-`{"state": "watching"}`, and `DELETE` to stop.
+In a large repository, you may not want to hear about everything. **Watch** on
+the page of a project tells you only about merge requests that change something
+in its folder and about issues that name it. If you've turned off notifications
+for one of them, it stays quiet.
+
+Slath remembers the name of the project. If it disappears, you hear nothing
+more, and if a project with this name comes back, you do again.
 
 ## In issues
 
-An issue can name one project. Choose it under **Project** when you open
-the issue; the issue then starts with the labels the project names in
-`.slath/projects.toml`. Those who may set an issue's milestone can change
-or remove its project in the issue's sidebar, and the timeline records
-each change. The issue list's **Filters** have a **Project** field in a
-repository with projects, and the API takes `project` when opening,
-editing (an empty name removes it), and listing issues.
+When you open an issue, you can choose the project it's about. The issue then
+starts with the project's labels. People with the write role can change the
+project later in the column next to the issue, and the list of issues has a
+filter for it.
 
-An issue keeps its project's name when the project goes away later: the
-sidebar then shows the name without a link, and the list still finds the
-issue by it.
+If a project disappears, its issues keep the name. It just isn't a link
+anymore, and you can still filter by it.
 
-## Releases: tags
+## Releases of a project
 
-Each project's releases are usually tags named after it. The **Tags**
-page's **Project** field, shown in a repository with projects, lists a
-project's tags: those named `web@1.2.0`, `web/v1.2.0`, `web-v1.2.0`, or,
-as Go does, after its root (`apps/web/v1.2.0`). **Name starts with**
-narrows the list further. The API takes the same as `project` and
-`prefix` (`GET /api/v1/repos/{ns}/{repo}/tags?project=web`).
+If the projects of a repository have versions of their own, their tags usually
+contain the name of the project. On the **Tags** page, the field **Project**
+shows only the tags of one project. Slath recognizes `web@1.2.0`, `web/v1.2.0`,
+`web-v1.2.0`, and the form that Go uses, with the folder in front
+(`apps/web/v1.2.0`). With **Name starts with**, you can narrow the list
+further.
 
-To decide who may publish a project's releases, and to keep published
-ones from moving, repository administrators add a tag rule for its tags,
-such as `web@*` (see [Rules for tags](branch-rules.md#rules-for-tags)).
+If only some people should publish releases of a project, add a rule for its
+tags, such as `web@*` ([Rules for tags](branch-rules.md#rules-for-tags)).
 
-## Naming projects: `.slath/projects.toml`
+## Choosing names yourself: `.slath/projects.toml`
 
-To name a project, describe it, or leave detection out, add
-`.slath/projects.toml` to the default branch:
+If your repository doesn't use workspaces, or you want other names, add the
+file `.slath/projects.toml`:
 
 ```toml
 detect = ["cargo"]           # workspaces to read: cargo, pnpm, uv, go (default all; [] for none)
@@ -156,40 +133,51 @@ labels = ["frontend"]        # labels a new issue for the project starts with
 root = "crates/core"         # replaces the project detected for this folder
 ```
 
-Names have 1 to 40 lowercase letters, digits, and `-`, and start with a
-letter. `root` is a folder from the repository's root, such as
-`apps/web`; it doesn't have to exist yet. The description is plain text
-of at most 1 KiB. Labels must be labels of the repository; others are
-left out. A project's **owners** are the owners of its root folder in the
-[owner files](merge-requests.md#owners), so the file has no owners of
-its own. The file is under `.slath/`, so it's a sensitive path: bots
-can't change it, and a change to it needs a maintainer's approval.
+A name has 1 to 40 lowercase letters, digits, and `-`, and starts with a
+letter. The `root` is a folder of the repository, which doesn't have to exist
+yet. The description is plain text of up to 1 KiB. For `labels`, use labels
+that the repository already has; Slath ignores others.
 
-A repository has at most 500 projects, from the file and detected
-workspaces together; past that, the problems with the file say so and
-the rest don't apply. A file change takes effect when it reaches the
-default branch.
+The file has no entry for the owners of a project, because they come from the
+[owner files](merge-requests.md#owners) of its folder.
 
-## What's wrong with the file
+Changes count as soon as they're on the default branch. The file is one of the
+[sensitive paths](bots.md#sensitive-paths), so bots can't change it, and a
+merge request that does needs a maintainer's approval. A repository can have up
+to 500 projects.
 
-Slath reports every entry it can't use, and an entry with an error
-doesn't apply while the others do:
+## If something is wrong with the file
 
-- the file isn't TOML (then only detected projects apply), a key Slath
-  doesn't know, a bad name, or a bad root;
-- two projects with the same root: the one whose name sorts later
-  doesn't apply, and a detected one gives way to the file's;
-- a detected name that another project has, or a folder whose name makes
-  no valid one: name it in the file;
-- a workspace manifest that doesn't parse.
+One mistake doesn't break the rest. Slath leaves out the entry with the mistake
+and shows above the list on the **Projects** tab what's wrong. If the file
+isn't valid TOML at all, only the projects count that Slath has found by
+itself.
 
-Notices change nothing: a root that isn't a folder on the default branch
-yet, an unknown label, and **nested roots**. A project inside another
-one's root is allowed; a change there touches both.
+These are the usual causes:
 
-The Projects tab shows the errors and notices above the list. The API
-lists the projects with them, `GET /api/v1/repos/{ns}/{repo}/projects`,
-and shows one project with its newest commits and its open merge
-requests (counted by readiness) and issues,
-`GET /api/v1/repos/{ns}/{repo}/projects/{name}`. Anyone who can read the
-repository can read them.
+- There's a key that Slath doesn't know, or a name or a root that isn't allowed.
+- Two projects have the same root. Then the first name in alphabetical order
+  counts. If one of them is from the file and Slath has found the other, the
+  one from the file counts.
+- Slath has found a project whose name another one already has, or whose folder
+  makes no valid name. Give it a name in the file.
+- The manifest of a workspace can't be read.
+
+Some things are only pointed out and change nothing: a root that doesn't exist
+on the default branch yet, a label that the repository doesn't have, and a
+project inside the folder of another one. The last one is allowed, and a change
+in the inner project touches both.
+
+## For programs
+
+| What you want | Request |
+|---|---|
+| List the projects, with what's wrong with the file | `GET /api/v1/repos/{ns}/{repo}/projects` |
+| Read one, with its commits and open work | `GET /api/v1/repos/{ns}/{repo}/projects/{name}` |
+| Watch one, or stop | `PUT /api/v1/repos/{ns}/{repo}/projects/{name}/subscription` with `{"state": "watching"}`, or `DELETE` |
+| Filter lists by project | `project=<name>` for merge requests, issues, and `GET /api/v1/repos/{ns}/{repo}/tags`, which also takes `prefix` |
+| Set an issue's project | `project` when you open or change it; an empty name removes it |
+
+If you filter merge requests by a name that isn't a project, the API answers
+with an error. The facts of a merge request list the projects it touches as
+`projects`.
