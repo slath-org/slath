@@ -60,23 +60,23 @@ read them in this order, or follow **Next** at the end of each page.
   and attachments.
 - [Notifications](user/notifications.md): what Slath tells you about, and how
   to change it.
-- [Merge requests](user/merge-requests.md): opening, reviewing, and
-  merging changes.
-- [Reviewing](user/reviewing.md): reading a change, commenting on it, and what an approval
-  counts for.
+- [Merge requests](user/merge-requests.md): from your first push to the end.
+- [Stacks](user/stacks.md): merge requests of several commits that build on each
+  other.
+- [Changes and their versions](user/changes.md): how Slath recognizes a commit that
+  you've rewritten.
+- [Reviewing](user/reviewing.md): reading a change, commenting on it, and what an
+  approval counts for.
 - [Merging](user/merging.md): the ways to land a change, and testing changes together
   before they do.
+- [Checks](user/checks.md): requiring that tests pass, and reporting results from
+  other programs.
 - [Protecting branches and tags](user/branch-rules.md): who may push, and what a
   change needs before it lands.
 - [More or less review](user/review-rules.md): what a change touches, who owns it, and
   how much review it needs.
-- [Checks](user/checks.md): requiring that tests pass, and reporting results from
-  other programs.
 - [Templates](user/templates.md): what new issues and merge requests
   start from.
-- [Stacks](user/stacks.md): merge requests of several changes.
-- [Changes and their versions](user/changes.md): how Slath recognizes a commit that
-  you've rewritten.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
 - [Merge requests from outside](user/outside.md): looking at the work of strangers
   before it takes up anybody's time.

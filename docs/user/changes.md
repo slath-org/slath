@@ -93,7 +93,7 @@ one it continues. The history of the merge request notes this, and you can undo
 it.
 
 Sometimes Slath can't decide, for example if two commits have the same ID. The
-tab **Changes** then shows them as an unresolved commit, and the merge request
+tab **Changes** then marks them as **Unresolved**, and the merge request
 can't be merged until you, or somebody else who can push to the branch, have
 chosen the right change for each. Slath remembers this for the next push.
 
@@ -106,7 +106,8 @@ then only review the merge request as a whole, and the conversation says so.
 
 With jj, you can commit a conflict and solve it later. `jj git push` doesn't
 push such commits, but `git push` from the same repository does. Slath
-recognizes them, marks the change with **Conflict**, and doesn't merge it.
+recognizes them, marks the change (**Conflict recorded by jj**), and doesn't
+merge it.
 
 On the page of the change, you see the folders in which jj stores the conflict,
 and the commands for solving it with jj or with Git. If several changes have a

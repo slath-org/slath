@@ -19,9 +19,12 @@ You're notified about an issue or a merge request if
 - you watch it or its repository.
 
 After that, you hear about new comments, and when it's closed or reopened. For
-merge requests there's more, such as new revisions and reminders for reviews
-that wait for a long time ([Merge requests](merge-requests.md#notifications)
-has the whole list). You never get a message about something you did yourself.
+a merge request, you also hear about reviews, new revisions, when it's ready,
+and when it's merged. If you're asked for a review, you hear about it only when
+the merge request is ready, so not while it's a draft or while [a bot is still
+working on it](bots.md#iterating-merge-requests). If you don't answer, you get
+a [reminder](reviewing.md#asking-for-a-review) after a few days. You never get
+a message about something you did yourself.
 
 ## Watching
 

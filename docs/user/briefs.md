@@ -108,7 +108,7 @@ An image can show an old state just like a text can be wrong, so a new version
 doesn't take over the images of the old one, but links to them. If you don't
 want images from bots, or none at all, change **Images in briefs** under
 **Settings → General** (`claim_media`). If somebody [deletes an
-image](merge-requests.md#attachments), the brief says who it was.
+image](writing.md#attaching-files), the brief says who it was.
 
 ### A brief for the whole merge request
 

@@ -46,8 +46,12 @@ finds it later knows whether the problem is solved.
 
 Most issues never have to be closed by hand. If a commit message or the
 description of a merge request says `Fixes #12`, Slath closes the issue as soon
-as the work lands on the default branch
-([Closing issues](merge-requests.md#closing-issues) has the details).
+as the work lands on the default branch, however you've merged it. You can also
+write `closes` or `resolves`, or one of the other forms of these verbs, and
+name an issue of another repository, such as `closes: acme/web#3`. Each issue
+needs its own word: `Fixes #1, fixes #2` closes both, but `Fixes #1 and #2`
+only the first. This only works if you could also close the issue by hand. The
+history of the issue links to the commit or the merge request.
 
 ## Labels, milestones, and assignees
 
