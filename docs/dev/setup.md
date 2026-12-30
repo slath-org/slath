@@ -263,6 +263,13 @@ runner of the latest release with the current server. A red nightly or
 manual run opens or comments on the issue labeled `runner-matrix` and
 blocks the next release; the next green run closes it.
 
+`scripts/test-own-image.sh` builds Slath's own image in a CI job on your
+machine, with Podman and without a privileged container. It takes a
+quarter of an hour with 16 cores. The workflow
+`.github/workflows/own-image.yml` does the same on x86-64 and ARM. Start it
+by hand under **Actions** after changes to the `Dockerfile` or to how jobs
+build images.
+
 ## Web UI
 
 The UI is rendered on the server (Askama templates in

@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Slath's own image, built by Slath's own CI on both architectures, in a job
+# without a privileged container. It takes about an hour, so somebody starts
+# it by hand: after changes to the Dockerfile or to how jobs build images.
+name: Own image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The room is for the image.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 240
+    env:
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install newest stable Git
+        run: scripts/install-git-ppa.sh
+      - name: Install Rust (from rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: just
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+      - run: just web
+      # Ubuntu keeps programs without a profile of their own from making
+      # namespaces.
+      - name: Allow namespaces for everybody
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the image in a job
+        run: scripts/test-own-image.sh
+      - name: Say how much room is left
+        if: always()
+        run: df -h /
