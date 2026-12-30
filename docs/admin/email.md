@@ -5,9 +5,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Email
 
-Slath sends email for account verification, password resets, and
-notifications. Without an SMTP relay, these features are hidden and an
-administrator resets passwords instead.
+Slath sends emails to verify accounts, to reset passwords, and to notify
+people. If you don't set up an SMTP relay, Slath hides these features, and an
+administrator has to reset passwords instead.
+
+Add the relay to your configuration like this:
 
 ```toml
 [smtp]
@@ -19,37 +21,42 @@ password_file = "/etc/slath/smtp-password"
 from = "Slath <noreply@example.org>"
 ```
 
-- `tls = "starttls"` requires STARTTLS; Slath doesn't fall back to an
-  unencrypted connection. Use `none` only for a relay on the same host.
-- The password file should be readable only by the `slath` user.
+With `tls = "starttls"`, Slath requires STARTTLS and never falls back to an
+unencrypted connection. Please only use `none` if the relay runs on the same
+machine. The file with the password should only be readable for the user
+`slath`.
 
-Every message is queued and sent by a background job, which retries
-temporary failures with increasing delays (up to 8 attempts). Permanent
-failures, such as an unknown recipient, aren't retried. Failed messages
-appear as dead jobs under **Administration → Health**.
+A background job sends the messages. If there's a temporary problem, it tries
+again with increasing delays, up to 8 times in total. If the problem is
+permanent, for example because the recipient doesn't exist, it doesn't try
+again. You'll find messages that couldn't be sent as dead jobs under
+**Administration → Health**.
 
-Check the settings with:
+To check your settings, send yourself a test message:
 
 ```sh
 slath admin send-test-email --to you@example.org
 ```
 
-or with **Send test message** under **Administration → Health**.
+You can also use the button **Send test message** under **Administration →
+Health**.
 
-Queued messages are stored encrypted with the master key until they are
-sent, because they can contain single-use links.
+Some messages contain links that work only once. That's why Slath encrypts all
+messages with the master key while they're waiting to be sent.
 
 ## Review reminders
 
-Once an hour, Slath reminds reviewers who haven't answered, and the
-authors of the merge requests they hold up, once at each age a
-repository sets (2 and 7 days unless its admins change it). At the last
-age, it also reminds once of what
-[landed without a full review](../user/merge-requests.md#review-after-landing)
-and that nobody has looked at since. Reminders
-are notifications like any other: in the inbox, and by email where it's
-on. Change how often the check runs, or look at more merge requests per
-run, with:
+Once an hour, Slath looks for reviews that nobody has answered. It then reminds
+the reviewers, and also the authors of the merge requests that are waiting for
+them. This happens once after 2 days and once after 7 days, unless the admins
+of the repository choose other ages. At the last age, Slath also reminds people
+once of changes that have [landed without a full
+review](../user/merge-requests.md#review-after-landing) and that nobody has
+looked at since.
+
+Reminders are normal notifications, so they appear in the inbox, and people
+also get them by email if they've turned that on. You can change how often
+Slath checks for them, and how many merge requests it looks at each time:
 
 ```toml
 [maintenance]

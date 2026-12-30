@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Diagnosing an installation
 
-`slath doctor` checks an installation and says what's wrong and what to do
-about it. It changes nothing, needs no privileges beyond the service
-account's, contacts nothing but the instance's own public URL, and never
-prints secrets.
+`slath doctor` checks your installation and tells you what's wrong and how to
+fix it. It doesn't change anything, it only needs the privileges of the service
+account, and it never prints secrets. The only address it contacts is the
+public URL of your own server.
 
 ```sh
 sudo -u slath slath doctor                  # systemd
@@ -16,25 +16,28 @@ docker compose exec slath slath doctor      # Compose
 slath doctor --output json                  # for monitoring
 ```
 
-It exits with status 1 if any check failed; warnings don't change the
-status. The JSON output follows `docs/cli/doctor.schema.json`: `ok`, and a
-list of checks with `code`, `status` (`ok`, `warn`, `fail`), `detail`, and
-`fix`. The codes are stable; alert on them, not on the texts.
+The command exits with status 1 if a check has failed. Warnings don't change
+the status. The JSON output follows `docs/cli/doctor.schema.json`. It contains
+`ok` and a list of checks, each with a `code`, a `status` (`ok`, `warn`,
+`fail`), a `detail`, and a `fix`. If you use it for monitoring, please look at
+the codes and not at the texts, because only the codes stay the same.
 
-| Code | Checks |
+These are the codes and what they check:
+
+| Code | What it checks |
 |---|---|
-| `config.invalid` | The configuration file loads |
-| `config.deprecated` | No deprecated keys (`slath config migrate` rewrites them) |
+| `config.invalid` | The configuration file can be loaded |
+| `config.deprecated` | The configuration has no deprecated keys. `slath config migrate` rewrites them for you |
 | `git.version` | The configured Git exists and is new enough |
 | `storage.writable` | The data directory is writable |
-| `ssh.boundary` | The SSH login's group can reach the IPC socket and nothing else: not the data directory, the master key, or the database URL file |
-| `db.unreachable` | PostgreSQL answers with the configured URL |
-| `keys.unreadable` | The master key (and old keys) load |
-| `disk.low` | Free space on the data directory's file system (warning below 15%, failure below 5% or 1 GiB) |
-| `backup.none`, `backup.stale` | A backup exists in the backup directory and is at most a week old |
-| `repo.health` | No repository's last maintenance run failed or left more than 50 packs or 10,000 loose objects (a warning naming at most 10; see [Maintenance](repositories.md#maintenance)) |
-| `tzdb.stale` | The time zone database built into Slath isn't older than the host's (a warning: a newer host database means some zone's rules changed; Slath never uses the host's, so update Slath). `slath serve` logs the same warning at start |
-| `schema.state` | The database schema matches this version (behind: a restart updates it) |
-| `postgres.superuser` | Slath's database role isn't a superuser (warning): it should only own Slath's database |
-| `update.*` | The update preflight, as in `slath upgrade --check`: PostgreSQL (a supported major version, and a warning if it lacks the latest security release Slath knows of) and extensions, Git, source version, required manual steps, configuration, data directory, upgrade lock |
-| `tls.expiry`, `tls.trust`, `tls.unreachable` | For an `https` public URL: the certificate is valid for at least 14 more days and trusted by the public roots (a private CA gives a warning) |
+| `ssh.boundary` | The group of the SSH login can reach the IPC socket and nothing else, which means neither the data directory, nor the master key, nor the file with the database URL |
+| `db.unreachable` | PostgreSQL answers at the configured URL |
+| `keys.unreadable` | The master key and any old keys can be loaded |
+| `disk.low` | There's enough free space on the file system of the data directory. You get a warning below 15%, and the check fails below 5% or 1 GiB |
+| `backup.none`, `backup.stale` | There's a backup in the backup directory, and it's at most a week old |
+| `repo.health` | The last maintenance run of every repository has worked, and none has more than 50 packs or 10,000 loose objects left. Otherwise, you get a warning that names up to 10 of them (see [Maintenance](repositories.md#maintenance)) |
+| `tzdb.stale` | The time zone database that's built into Slath isn't older than the one of your system. If it is, the rules of some zone have changed, and you get a warning. Slath never uses the system's database, so you should update Slath. `slath serve` logs the same warning when it starts |
+| `schema.state` | The database schema matches this version. If it's older, a restart updates it |
+| `postgres.superuser` | Slath's database role isn't a superuser, because it should only own Slath's database. Otherwise, you get a warning |
+| `update.*` | An update would work. These are the same checks as in `slath upgrade --check`: PostgreSQL (a supported major version, and a warning if it lacks the latest security release that Slath knows of) and its extensions, Git, the version you're coming from, manual steps that are required, the configuration, the data directory, and the upgrade lock |
+| `tls.expiry`, `tls.trust`, `tls.unreachable` | If your public URL uses `https`, the certificate is valid for at least 14 more days, and the public root certificates trust it. With a private certificate authority, you get a warning |

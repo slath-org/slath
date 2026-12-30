@@ -5,18 +5,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Verifying a release
 
-Every release from 0.3.0 on is signed. The release workflow signs the
-binaries (from 0.5.0 on also `slath-runner`), `SHA256SUMS`, the Compose
-bundle, and the container image with Sigstore, using its own GitHub
-identity; there's no long-lived key. The
-signature comes with build provenance: which workflow built the file, from
-which tag and commit. Verify before you install, and again before you
-update.
+Every release since 0.3.0 is signed, so you can check that a file really comes
+from us. Please do this before you install Slath, and again before each update.
 
-A valid signature proves that the file was built by Slath's release
-workflow from the release tag. It doesn't prove the code is free of bugs.
+The release workflow signs the binaries, `SHA256SUMS`, the Compose bundle, and
+the container image with Sigstore. From 0.5.0 on, it also signs `slath-runner`.
+It uses its own GitHub identity for this, so there's no long-lived key that
+someone could steal. The signature also contains the provenance of a file,
+which says which workflow has built it, and from which tag and commit.
+
+A valid signature proves that Slath's release workflow has built the file from
+the release tag. It doesn't prove that the code has no bugs.
 
 ## With the GitHub CLI
+
+Download the file for your machine and verify it:
 
 ```sh
 v=0.4.1
@@ -26,7 +29,7 @@ gh attestation verify "slath-$v-x86_64-linux" --repo slath-org/slath \
     --source-ref "refs/tags/v$v"
 ```
 
-The container image:
+You can verify the container image in the same way:
 
 ```sh
 gh attestation verify "oci://ghcr.io/slath-org/slath:$v" --repo slath-org/slath \
@@ -34,24 +37,26 @@ gh attestation verify "oci://ghcr.io/slath-org/slath:$v" --repo slath-org/slath 
     --source-ref "refs/tags/v$v"
 ```
 
-For a machine that runs CI jobs, take `slath-runner-$v-x86_64-linux`
-instead, with `aarch64` for ARM64, and with `macos` for a Mac.
+If you want to set up a machine for CI jobs, take
+`slath-runner-$v-x86_64-linux` instead. For ARM64, the name contains `aarch64`,
+and for a Mac, it contains `macos`.
 
-Check `--source-ref` against the version you meant to install: a signature
-of an older release is valid too.
+Please make sure that `--source-ref` has the version that you want to install,
+because the signature of an older release is valid, too.
 
 ## Offline
 
-Each release has a signature bundle, `slath-<version>.sigstore.json`.
-Download it together with the files, and Sigstore's trusted root once on
-a machine with network access:
+You can also verify files on a machine without access to the internet. Each
+release has a signature bundle, `slath-<version>.sigstore.json`. On a machine
+that is online, download it together with the files. You also need Sigstore's
+trusted root, but only once:
 
 ```sh
 gh release download "v$v" --repo slath-org/slath --pattern "slath-$v.sigstore.json"
 gh attestation trusted-root > trusted_root.jsonl
 ```
 
-Then, on the offline machine:
+Then verify the files on the offline machine:
 
 ```sh
 gh attestation verify "slath-$v-x86_64-linux" --bundle "slath-$v.sigstore.json" \
@@ -61,6 +66,8 @@ gh attestation verify "slath-$v-x86_64-linux" --bundle "slath-$v.sigstore.json" 
 ```
 
 ## With cosign
+
+If you prefer cosign, you can use this command:
 
 ```sh
 cosign verify-blob-attestation --new-bundle-format \
@@ -72,6 +79,6 @@ cosign verify-blob-attestation --new-bundle-format \
 
 ## Checksums
 
-`SHA256SUMS` lists every published file and is signed itself. Once it
-verifies, `sha256sum -c --ignore-missing SHA256SUMS` checks the files you
-downloaded.
+`SHA256SUMS` contains the checksums of all published files, and it's signed as
+well. Once you've verified it, you can check the files that you've downloaded
+with `sha256sum -c --ignore-missing SHA256SUMS`.
