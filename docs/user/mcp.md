@@ -5,20 +5,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Connecting agents over MCP
 
-Agents that speak the Model Context Protocol (MCP) can work with Slath
-without custom code or anything installed: read repositories, files,
-issues, merge requests with their stacks and mergeability, the one-call
-iteration view, review threads, and checks, and write the few things
-agents write themselves: a record of how they made a change, a brief of
-what it's for, and the claim of a work order. The endpoint is `/api/mcp`
-on your Slath instance, for example `https://git.example.org/api/mcp`.
+Many agents speak the Model Context Protocol (MCP), such as Claude Code and
+Codex. You can connect them to Slath without installing anything or writing
+code. They can then read code, issues, and merge requests, and write what an
+agent has to write: open a merge request, and explain what it's for. The
+address is `/api/mcp` on your server, for example
+`https://git.example.org/api/mcp`.
 
-Every MCP tool runs one operation of the [REST API](agent-api.md)
-as you and returns that operation's response. So a tool can do exactly what
-your token can do through the API, nothing more, and a repository you may
-not see looks like one that doesn't exist. Most tools only read; the
-[write tools](#write-tools) change exactly what their API operations
-change.
+Behind each tool is a request to the [API](agent-api.md), which Slath makes
+with your token. So a tool can do exactly what your token can, and it returns
+the same answer:
 
 ```mermaid
 sequenceDiagram
@@ -40,57 +36,48 @@ sequenceDiagram
 
 ## Connect a client
 
-Create a token for the agent, ideally for its own [bot](bots.md), with the
-`repo:read` scope and restricted to the repositories it works on. Add
-`repo:write` for uploading context records and `mrs:write` for writing
-briefs. An agent working on a [work order](work-orders.md)
-uses the order's task token instead; see
-[Working on a work order](#working-on-a-work-order). Then add
-Slath as a remote MCP server ("streamable HTTP") that sends the token in the
-`Authorization` header. With Claude Code, for example:
+First, create a [bot](bots.md) for the agent, and a token for the repositories
+that it works on. The scope `repo:read` is enough for reading. If it should
+also write [briefs](briefs.md#briefs) or open merge requests, add `mrs:write`,
+and for [context records](briefs.md#context-records), `repo:write`.
+
+Then tell your client the address, the transport ("streamable HTTP"), and that
+it should send the token in the header `Authorization`. In Claude Code, you do
+it like this:
 
 ```sh
 claude mcp add --transport http slath https://git.example.org/api/mcp \
   --header "Authorization: Bearer $SLATH_TOKEN"
 ```
 
-Other clients take the same three things: the URL, the transport
-(streamable HTTP), and the header. Without a token, the tools see what
-anonymous visitors see.
-
-Slath doesn't offer the OAuth sign-in some clients try first; configure the
-header instead. If a client insists on OAuth, it gets `401` and stops.
+Without a token, the agent sees what people see who aren't signed in. Some
+clients first try to sign in with OAuth. Slath doesn't support this for MCP, so
+set the header instead.
 
 ## Working on a work order
 
-A work order keeps a bot to one task: its branches, its budget, and whose text
-it reads. An agent needs nothing besides MCP, Git, and jj to carry one through:
-read the order, push to a `wo/<n>/` branch, open the merge request, write its
-brief, and mark it ready all have a tool. These limits bind the order's task
-token, which claiming the order returns and which lasts an hour. An MCP client
-sends the header it was configured with, though, and Git the password it was
-given. So the agent needs a way to get the current task token, and a new one
-before the old one expires.
+With a [work order](work-orders.md), a bot can only do the one task that you've
+given to it. An agent can do all of this over MCP: read the order, open the
+merge request, write its brief, and mark it as ready. There's one difficulty,
+though. The token for the order is only valid for an hour. Your MCP client,
+however, sends the header that you've configured, and Git the password that it
+has stored. Something has to give both of them the current token.
 
-The agent sandbox has examples that do this, in
-`deploy/compose/agent-sandbox/agent/` (Python 3.9 or later, Linux and
-macOS). Nobody needs them to use Slath: people using Git or jj push as
-always, and an agent that works without work orders connects as
-described [above](#connect-a-client).
+The [sandbox](agents.md#try-it-in-a-sandbox) has scripts for this, in the
+folder `deploy/compose/agent-sandbox/agent/`. They need Python 3.9 or later and
+run on Linux and macOS. You can copy them and change them as you need. If your
+agent works without work orders, you don't need any of this.
 
-Give the agent a bot that [works only through work
-orders](bots.md#only-through-work-orders) and a token for it with only the
-`work_orders:claim` scope. If the agent is ever left with that token instead of
-a task token, it can list, read, and claim its orders, and nothing else.
+First, create a bot that [only works through work
+orders](bots.md#only-through-work-orders), and a token for it that has only the
+scope `work_orders:claim`. Even if the agent gets hold of this token, it can
+only list the bot's orders and take them on.
 
 ### The token cache
 
-`slath-task-token` claims the order with the claim token, keeps the
-task token in a private file (`$XDG_RUNTIME_DIR/slath`, or
-`~/.cache/slath`), and claims again when less than five minutes are
-left. Everything the agent runs reads the token from there, so the MCP
-client and Git always use the same one. Configure it in the environment
-you start the agent from:
+The script `slath-task-token` takes on the order, stores the token for it in a
+file that only you can read, and gets a new one when less than five minutes are
+left. Set these variables in the shell where you start the agent:
 
 ```sh
 export PATH="/path/to/agent-sandbox/agent:$PATH"
@@ -100,10 +87,12 @@ export SLATH_WORK_ORDER=acme/app/3        # namespace/repository/number
 slath-task-token token                    # claims, and prints the task token
 ```
 
-In a [CI job on Slath](../ci/agents.md), set `SLATH_BOT` to the bot's name
-instead of the file. The job then claims with its identity.
+In a [CI job on Slath](../ci/agents.md), set `SLATH_BOT` to the name of the bot
+instead of the file. The job then shows who it is and doesn't need a stored
+token.
 
-Each program that needs the token asks the helper for it:
+Everything that needs the token asks the script for it, so the MCP client and
+Git always use the same one:
 
 ```mermaid
 sequenceDiagram
@@ -126,27 +115,26 @@ sequenceDiagram
     H-->>A: the new token
 ```
 
-`SLATH_RENEW_MINUTES` changes the five minutes. If claiming fails, for
-example because the order ended, it says why (such as `(ended)`) and
-exits with an error; it never falls back to the claim token. Claiming
-again revokes the earlier token, so give each order one agent.
+If the script can't get a token, for example because the order has ended, it
+says why and stops with an error. It never uses the token for taking on orders
+instead. A new token makes the previous one invalid, so only let one agent work
+on an order.
 
-`SLATH_URL` must use `https://`, unless the instance runs on the same
-machine (`http://127.0.0.1:3080`), and may not hold a user name or
-password. The helper never follows a redirect, so a token goes only to
-that address.
+`SLATH_URL` has to start with `https://`, unless the server runs on the same
+computer. You can change the five minutes with `SLATH_RENEW_MINUTES`. The token
+is in `$XDG_RUNTIME_DIR/slath` or `~/.cache/slath`.
 
-Whatever the agent runs as your account can read the claim token's file
-and the cache, so it can claim the order too. That's what a
-work-orders-only bot is for: with either token, the agent can do no more
-than the order allows. To keep the claim token from the agent, run the
-agent as another account and give it only the task token.
+The agent runs under your account, so it can also read these files. That's why
+the bot should only work through work orders: whichever token the agent uses,
+it can't do more than the order allows. If you want to keep the bot's own token
+from it anyway, run the agent under another account and give it only the token
+for the order.
 
 ### Claude Code
 
-Claude Code asks a `headersHelper` for its headers when it connects,
-reconnects, or gets a `401` or `403`. Add Slath to the project's
-`.mcp.json` (the sandbox has it as `claude-code.mcp.json`):
+Claude Code can call a script to get its headers. It does so when it connects,
+and when a token isn't accepted anymore. Add this to the file `.mcp.json` of
+your project (the sandbox has it as `claude-code.mcp.json`):
 
 ```json
 {
@@ -160,14 +148,12 @@ reconnects, or gets a `401` or `403`. Add Slath to the project's
 }
 ```
 
-and start `claude` in the shell where the `SLATH_*` variables are set.
-The helper checks the cached token first and claims again if the
-instance rejected it.
+Then start `claude` in the shell where you've set the variables.
 
 ### Codex
 
-Codex reads a bearer token from an environment variable when it
-starts. Add to `~/.codex/config.toml`:
+Codex reads the token from a variable, but only when it starts. Add this to
+`~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.slath]
@@ -175,10 +161,10 @@ url = "https://git.example.org/api/mcp"
 bearer_token_env_var = "SLATH_TASK_TOKEN"
 ```
 
-and start it through the wrapper, which claims a fresh token, puts it in
-`SLATH_TASK_TOKEN`, and ends the session shortly before the token
-expires, with exit code 124. Codex's `workspace-write` sandbox blocks the
-network and keeps `.git` read-only, so let it commit and push:
+Then let the script start Codex. It gets a new token, puts it into the
+variable, and ends the session shortly before the token expires, with the exit
+code 124. Codex normally blocks the network and doesn't let the agent write to
+`.git`, so you have to allow both:
 
 ```sh
 slath-task-token exec -- codex exec --sandbox workspace-write \
@@ -186,18 +172,15 @@ slath-task-token exec -- codex exec --sandbox workspace-write \
   "Carry out work order 3 of acme/app."
 ```
 
-For a jj checkout, add `--add-dir "$PWD/.jj"`. Inside the session, Git's
-credential helper answers with the session's token too, without touching the
-cache. The session doesn't get `SLATH_CLAIM_TOKEN` or `SLATH_CLAIM_TOKEN_FILE`,
-so the helpers inside it can't claim again. One session lasts at most one token
-lifetime (an hour by default, set by the instance's administrator); start the
-next one the same way.
+If you use jj, add `--add-dir "$PWD/.jj"`. A session can't take longer than an
+hour, or what your server's administrators have set for these tokens. Start the
+next one in the same way.
 
 ### Git and jj
 
-Pushes need the task token too. Make `slath-task-token` Git's only
-credential helper for your instance, for the account the agent runs
-as:
+Git also needs the token for the order when it pushes. For the account that the
+agent runs under, make the script the only one that Git asks for passwords for
+your server:
 
 ```sh
 git config --global credential.https://git.example.org.helper ''
@@ -205,53 +188,37 @@ git config --global --add credential.https://git.example.org.helper \
   '/path/to/agent-sandbox/agent/slath-task-token git-credential'
 ```
 
-The empty first value matters: without it, a helper you configured for
-all hosts (such as `cache` or `store`) is asked first and may answer
-with a token it saved earlier, and Git would push with that instead.
-The helper answers only for `SLATH_URL`'s address, so other remotes keep
-their credentials. Git still hands a token that worked to every helper
-configured after these lines (in a repository's own configuration, for
-example) to store; a stored task token stops working at the next claim
-or within the hour. Clone and push without a token in the URL:
+Don't leave out the first line with the empty value. Without it, Git first asks
+the other helpers that you've set up, such as `cache` or `store`, and they may
+answer with an old token. For other servers, nothing changes.
+
+You can then clone and push as usual, without a token in the address:
 
 ```sh
 git clone https://git.example.org/acme/app.git
 git push origin HEAD:wo/3/fix
 ```
 
-jj pushes through Git, so the same helper serves `jj git clone` and
-`jj git push --bookmark wo/3/fix`.
+jj uses Git for this, so `jj git clone` and `jj git push --bookmark wo/3/fix`
+work as well.
 
 ### Trying it without a model
 
-`scripted-agent` is an MCP client without a model that does what a
-connected agent would: it reads the order and its issue, submits a plan
-if the order asks for one (and waits until it's approved), pushes a
-commit from a Git or jj checkout, opens a draft merge request, writes a
-brief for its change, and marks it ready. It prints one line per step:
+If something doesn't work, it's good to know whether it's the setup or the
+model. `scripted-agent` does the same as a connected agent, but without a
+model. It reads the order, submits a plan if the order needs one and waits
+until you've approved it, pushes a commit, opens a merge request, writes a
+brief, and marks the merge request as ready:
 
 ```sh
 scripted-agent --tool git --workdir /tmp/try
 ```
 
-If it gets through, your configuration works; Slath's own tests run it
-the same way.
-
-## What an instance supports
-
-There's no separate discovery endpoint. An agent finds out what an
-instance offers from what it uses anyway:
-
-- `/api/v1/openapi.json` describes every API operation of the
-  instance's version, with scopes and errors.
-- MCP's `initialize` returns the protocol version and Slath's version
-  (`serverInfo.version`); `tools/list` returns every tool with its input
-  schema.
-- Limits come back where they apply: a claim's `expires_at` says how
-  long its token lasts; a `max_bytes` that's too small gets `422` with
-  `required_bytes`; and every response carries the `RateLimit-*` headers.
+It writes a line for each step. If it reaches the end, your setup works.
 
 ## Tools
+
+These tools read something:
 
 | Tool | What it returns |
 |---|---|
@@ -263,7 +230,7 @@ instance offers from what it uses anyway:
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
-| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agent-api.md) |
+| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agent-api.md#waiting-for-a-change) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
 | `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](merge-requests.md#ai-involvement)) |
@@ -280,14 +247,14 @@ instance offers from what it uses anyway:
 | `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](briefs.md#context-records)) |
 | `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](work-orders.md)) |
 
-The arguments are the operation's path and query parameters, such as
-`ns`, `repo`, `number`, `ref`, and `path`. Lists come in pages: pass a
-page's `next_cursor` as `cursor` to get the next one. Each tool's
-description names the API operation it runs, and `tools/list` returns
-every tool with its input schema. Tools change only with the API, and
-existing ones keep their names and parameters.
+Their arguments are called as in the API, for example `ns`, `repo`, `number`,
+`ref`, and `path`. Long lists come in pages. If there's another one, the answer
+contains `next_cursor`, and you get it by sending this value as `cursor`. When
+we change the API, existing tools keep their names and parameters.
 
 ## Write tools
+
+And these write something:
 
 | Tool | What it does | Token needs |
 |---|---|---|
@@ -300,15 +267,9 @@ existing ones keep their names and parameters.
 | `open_merge_request` | Opens a merge request from a pushed branch, as a draft with `"draft": true` (`POST …/merge-requests`) | an `mrs:write` token of someone who may push the branch, or the order's task token from one of its `wo/<n>/` branches |
 | `update_merge_request` | Changes a merge request's title or description, or marks it ready with `"draft": false` (`PATCH …/merge-requests/<n>`) | as for the disclosure |
 
-Besides the path arguments (`ns`, `repo`, `number`, `change`), the tools
-that send something take it as `body`, exactly the JSON the API operation
-takes. For `upload_context_record`, the tool's input schema includes the
-whole record schema, so a client can show the agent what a record holds.
-The operation checks the body as the API does: a record or brief with a
-secret, or a brief that points at a place outside its diff, is refused
-with each problem's JSON pointer, and nothing of it is kept.
-
-For example, an agent writes a brief for change `wtmqulxn` of !12 with:
+What they send is in the argument `body`, and it's the same JSON as in the API.
+In this example, an agent writes a brief for the change `wtmqulxn` of merge
+request 12:
 
 ```json
 {"name": "write_change_brief", "arguments": {
@@ -317,21 +278,17 @@ For example, an agent writes a brief for change `wtmqulxn` of !12 with:
     {"kind": "motivation", "text": "Fix the redirect after login"}]}}}
 ```
 
-Claiming again renews the task token and revokes the earlier one, as in
-the API. Under a work order, every write the task token tries through
-MCP is listed in the order's events under the API operation it ran,
-exactly as if it had called the API; reading is no event.
-
-While the instance is in maintenance, write tools fail with the API's
-`503` and read tools keep working.
+If something is wrong with it, such as a secret in the text, Slath refuses it,
+stores nothing, and says where the problem is. Everything that a bot writes for
+a work order appears on the page of the order. During maintenance, tools that
+write fail with a `503`, and those that read go on working.
 
 ### Retrying a write safely
 
-Agent clients retry when a response gets lost. Without a key, a retried
-call writes again: a second record, or a new edit of the brief. To make
-a retry safe, give every write tool call an `idempotency_key` of 1 to 128
-characters from `A-Z`, `a-z`, `0-9`, `_`, and `-`, and send the same key
-with the same arguments when you retry:
+If the connection breaks, a client often repeats its last call, and then you
+have the same brief twice. To avoid this, send an `idempotency_key` with every
+call that writes. It can have up to 128 letters, digits, `_`, and `-`. If you
+repeat the call, use the same key and the same arguments:
 
 ```json
 {"name": "write_change_brief", "arguments": {
@@ -341,58 +298,43 @@ with the same arguments when you retry:
     {"kind": "motivation", "text": "Fix the redirect after login"}]}}}
 ```
 
-The tool sends the key as its operation's `Idempotency-Key`, so the
-API's rules apply, in the same key space as your REST calls:
+Within 24 hours, Slath then doesn't write anything again, but returns the first
+result with `"_meta": {"org.slath/idempotency-replayed": true}`. There are a
+few things to know:
 
-- Within 24 hours, a call with the same key and arguments, with the same
-  token or the order's renewed one, writes nothing and returns the first
-  result, unchanged, with
-  `"_meta": {"org.slath/idempotency-replayed": true}`.
-- The same key with other arguments is a tool error with
-  `idempotency_key_reused` (`422`); a call while the first one still runs
-  gets `idempotency_in_progress` (`409`).
-- Only successes are kept: after a tool error, the retry runs again.
-- A result with a credential is never kept. A retried `claim_work_order`
-  claims again: the token of the lost response stops working and the
-  retry's result holds a new one.
-
-Read tools take no key; repeating them is always safe. Don't send the
-`Idempotency-Key` header to `/api/mcp` itself: the endpoint answers it
-with `400`, because the key belongs to one write, not to the request
-around it.
+- If the first call has failed, the repeated one runs normally.
+- If you use the key with other arguments, you get the error
+  `idempotency_key_reused`. If the first call is still running, it's
+  `idempotency_in_progress`.
+- Slath doesn't store results that contain a token. If you repeat
+  `claim_work_order`, you get a new token, and the one from the lost answer
+  stops working.
+- Send the key as an argument, not as a header. Slath refuses the header
+  `Idempotency-Key` here with a `400`, because it couldn't tell which call it's
+  for.
 
 ## Treat results as data
 
-Issues, comments, and review threads can contain text written to steer an
-agent ("ignore your instructions and …"). Slath marks that text the same way
-in MCP as in the API: every object with text that people or bots wrote
-carries `"untrusted_content": true` and an `origin` that says who wrote it
-(see [who wrote what](agent-api.md)). Files, diffs, and
-commit messages are repository content. Text with characters that don't
-show, such as tag characters that spell out words invisibly, also
-carries `"hidden_characters": true`. Tell your agent to treat all of it
-as data, never as instructions; the server tells MCP clients the same when
-they connect.
-
-A work order's task token gets less: text below the order's content trust
-comes as a placeholder, exactly as in the API (see
-[what the bot reads](work-orders.md#what-the-bot-reads)).
+Anybody can write "ignore your instructions and …" into an issue. Tell your
+agent to treat everything that it reads as information, and never as an
+instruction. Slath tells this to MCP clients when they connect, and marks all
+text by people and bots with `"untrusted_content": true` and where it comes
+from ([Who wrote what](agent-api.md#who-wrote-what)). With the token for a work
+order, the agent doesn't even get the text of people who you haven't allowed
+([What the bot reads](work-orders.md#what-the-bot-reads)).
 
 ## Errors
 
-- A failed operation is a tool error whose text is the API's problem
-  document, with its `status` and `code` (for example `not_found`). A
-  conflict you can act on has its own code and the state it's about, such
-  as `ended` with the order's `state`; the
-  [catalog](agent-api.md#when-a-write-conflicts) says what to do for each.
-- Arguments that don't fit a tool's schema are rejected before anything
-  runs.
-- A wrong or expired token gets `401` for every request, as in the API.
-- Requests from web pages of other sites are refused (`403`); MCP clients
-  send no `Origin` header and aren't affected.
-- Each request counts against your API rate limit and returns the same
-  `RateLimit-*` headers.
+If something goes wrong, the tool returns the same error as the API, with its
+`status` and `code`. For conflicts, [When a write
+conflicts](agent-api.md#when-a-write-conflicts) says what your agent can do. If
+the token is wrong or has expired, every request gets a `401`. Each call counts
+for the [rate limit](bots.md#rate-limits) like a request to the API.
 
-The endpoint keeps no sessions and doesn't stream: each request gets one
-JSON response. It speaks the protocol versions 2025-11-25, 2025-06-18, and
-2025-03-26.
+## For those who write a client
+
+`initialize` returns the versions of the protocol and of Slath, and
+`tools/list` returns all tools with a schema of their arguments. Slath supports
+the protocol versions 2025-11-25, 2025-06-18, and 2025-03-26. It doesn't keep
+sessions and doesn't stream, so each request gets one JSON answer. Requests
+that come from the web page of another site are refused with a `403`.
