@@ -75,6 +75,8 @@ read them in this order, or follow **Next** at the end of each page.
 - [Templates](user/templates.md): what new issues and merge requests
   start from.
 - [Stacks](user/stacks.md): merge requests of several changes.
+- [Changes and their versions](user/changes.md): how Slath recognizes a commit that
+  you've rewritten.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
 - [Merge requests from outside](user/outside.md): looking at the work of strangers
   before it takes up anybody's time.

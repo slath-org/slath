@@ -8,7 +8,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 Large changes are hard to review. It's easier if each step is a commit of its
 own, for example first a parser, then the code that uses it, and then its
 documentation. A merge request with several such commits is a stack. Slath
-treats each commit as a [change](merge-requests.md#changes) that has its own
+treats each commit as a [change](changes.md) that has its own
 review and its own checks. It recognizes the change again when you rewrite the
 commit, and the lower ones can land while the others are still in review.
 
@@ -132,7 +132,7 @@ creates or rewrites, and Git keeps this ID when it rebases or amends the
 commit. A commit that only Git has ever touched has no such ID. After a rebase,
 Slath recognizes it because its patch is the same. After you've amended it,
 Slath looks for the most similar one and marks it as **Inferred**
-([Changes](merge-requests.md#changes)). If a commit has nothing in common with
+([Changes](changes.md)). If a commit has nothing in common with
 the old one anymore, it counts as a new change.
 
 ## Catching up

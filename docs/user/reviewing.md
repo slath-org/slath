@@ -38,7 +38,7 @@ menu, and nobody else sees it.
 A merge request has a tab **Files** with everything that it changes, and a tab
 **Changes** where you can go through it commit by commit. The second is often
 easier, because each commit is a step with a purpose of its own
-([Changes](merge-requests.md#changes)).
+([Changes](changes.md)).
 
 - Mark a file as read with **Mark viewed**. It then folds up, and only opens
   again if it changes. You can also do this for a single part of a file. If
