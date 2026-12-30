@@ -12,10 +12,12 @@ all options of a command.
 ## On the server
 
 These commands need the configuration, so run them as the user `slath`:
-`sudo -u slath slath admin create-user …`. With Docker Compose, that's
-`docker compose exec slath slath admin create-user …`. If your configuration
-isn't in `/etc/slath/slath.toml`, name it with `--config` or in the variable
-`SLATH_CONFIG`.
+`sudo -u slath slath admin create-user …`. Only `slath setup` needs root
+privileges. With Docker Compose, the same is
+`docker compose exec slath slath admin create-user …`, or
+`docker compose run --rm slath admin create-user …` while the server isn't
+running. If your configuration isn't in `/etc/slath/slath.toml`, name it with
+`--config` or in the variable `SLATH_CONFIG`.
 
 | Command | What it does |
 |---|---|
@@ -43,6 +45,11 @@ And these are for people, bots, and keys:
 | `slath admin send-test-email` | Sends an [email](../admin/email.md) to see if this works |
 | `slath admin actions-mirror sync` | Copies an [action](../ci/actions.md) to your server |
 | `slath admin background-migrations` | Shows the work that goes on [after an upgrade](../admin/upgrading.md) (`list`), stops and continues it (`pause`, `resume`), repeats what has failed (`retry`), or does all of it at once (`run`) |
+
+There are three more, `slath hook`, `slath ssh-keys`, and `slath ssh-serve`,
+but these are only for Git and for the SSH server.
+[Architecture](../dev/architecture.md#processes-and-trust-boundaries) says what
+they do.
 
 ## In a repository
 
