@@ -5,22 +5,27 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Bots
 
-A bot is an account for automation: a CI system, a release script, or an
-AI coding agent. It belongs to a person or an organization, acts only
-through the credentials its owner gives it, and is marked as a bot
-wherever it appears, so nobody mistakes its work for a person's.
+A program that pushes, comments, or reports checks should have an account of
+its own, so that everybody can see what it has done and nobody mistakes its
+work for yours. In Slath, such an account is a bot. It can be a CI system, a
+script that makes releases, or an AI agent. It belongs to a person or an
+organization, and it can only do what its owner allows.
 
-For setting up agents with bots, see [Working with AI agents](agents.md).
+If you want to work with agents, read this guide first and then [Working with
+AI agents](agents.md).
 
 ## Creating a bot
 
-Anyone can create bots of their own under **Settings → Bots**. An
-organization's bots are created by the organization's owners on the
-organization's **Bots** page. Each bot has a page (`/-/bots/<name>`) for its
-tokens and SSH keys, which only its managers can open: its owner, or for
-an organization's bot, the organization's owners.
+You create a bot of your own under **Settings → Bots**. For an organization,
+its owners do this on the **Bots** page of the organization. A bot's name
+follows the same rules as a username and can't be the name of anybody or
+anything else.
 
-Through the API, with a token that has the `user:write` scope:
+Every bot has a page (`/-/bots/<name>`), where you manage its tokens and keys,
+its picture, and its display name. Only you can open it, or for the bot of an
+organization, the owners.
+
+Programs create bots with a token that has the scope `user:write`:
 
 ```sh
 # A bot of your own
@@ -34,64 +39,63 @@ curl -X POST https://git.example.org/api/v1/orgs/acme/bots \
   -d '{"username": "acme-release"}'
 ```
 
-A bot's name follows the same rules as usernames and shares their
-namespace: it can't be the name of a user, an organization, or another
-bot. `GET /api/v1/user/bots`, `GET /api/v1/orgs/{org}/bots`, and
-`GET /api/v1/bots/{name}` list and show the bots you manage. Other
-people's bots don't appear there.
+`GET /api/v1/user/bots`, `GET /api/v1/orgs/{org}/bots`, and
+`GET /api/v1/bots/{name}` return the bots that you manage. You don't find other
+people's bots there.
 
-A bot's page also changes its avatar (PNG, JPEG, or WebP, cropped to a
-square and stored without metadata) and its display name. Without an
-uploaded avatar, one is generated from the bot's name.
+## Giving it access
 
-## Tokens
+A new bot can't do anything yet. It needs two things: a role in the repository
+and a way to sign in.
 
-A bot works through tokens that start with `slath_bot_`. They are like
-personal access tokens, with stricter rules:
+The role works like that of a person. Add the bot as a collaborator under
+**Settings → Access** of the repository, or to a team. A bot of yours can never
+do more than you can. If you give it the Maintain role somewhere but can only
+read there yourself, it can also only read. What you can't see doesn't exist
+for your bot. For the bot of an organization, only its own roles count, because
+the owners decide about them anyway.
 
-- **Restricted to repositories.** Each token names 1 to 50 repositories,
-  and works for nothing else. Name only repositories the bot needs.
-- **Limited scopes.** `repo:read`, `repo:write`, `issues:write`,
-  `reports:write` ([private reports](private-reports.md)),
-  `mrs:write`, `statuses:write`, `user:read`, and `work_orders:claim`
-  (claiming [work orders](agents.md#work-orders-delegating-one-task),
-  only for bots). Never `user:write` or `admin`: a bot can't change its
-  own keys or tokens.
-- **Short-lived.** A bot token expires after 30 days unless its owner
-  picks another period, and after 90 days at the most. Site
-  administrators can change both (see
-  [Accounts](../admin/accounts.md#bots)).
+What a bot creates under its own name, such as a fork, belongs to you as well.
 
-The token is shown once, when it's created. Create one under **Tokens** on
-the bot's page; Slath asks for your password first if you haven't
-confirmed it recently. A site administrator can also create one on the
-server:
+### Tokens
+
+A bot signs in with a token that starts with `slath_bot_`. You create it on the
+bot's page under **Tokens**, after you've entered your password again. Slath
+shows it only once. Such a token is more limited than your own:
+
+- You name 1 to 50 repositories, and it works only there. Choose just the ones
+  that the bot needs.
+- You choose its scopes: `repo:read`, `repo:write`, `issues:write`,
+  `mrs:write`, `statuses:write`, `user:read`, `reports:write` for [private
+  reports](private-reports.md), and `work_orders:claim` to take on [work
+  orders](agents.md#work-orders-delegating-one-task). There's no `user:write`
+  or `admin`, so a bot can't give itself new tokens or keys.
+- It expires after 30 days, unless you choose another period of up to 90 days.
+  The administrators of the server can [change
+  both](../admin/accounts.md#bots).
+
+The role and the token limit each other. A token never gives a bot more than
+its role, and the role is of no use without a token for this repository.
+
+Administrators can also create a bot and its token on the server:
 
 ```sh
 slath admin create-bot --owner alice --name alice-ci \
   --token-scopes repo:write,mrs:write,statuses:write --repo alice/app
 ```
 
-`slath admin create-bot` creates the bot, and with `--token-scopes` also a
-token for the repositories given with `--repo` (repeat it for several);
-`--token-days` sets the validity and `--output json` prints the result as
-JSON. Tokens can't be created through the API, just as personal tokens
-can't.
+Repeat `--repo` for several repositories. `--token-days` sets how long the
+token is valid, and `--output json` prints the result in a form that scripts
+can read.
 
-`GET /api/v1/bots/{name}/tokens` lists a bot's tokens (never the
-secrets), and `DELETE /api/v1/bots/{name}/tokens/{id}` revokes one. A
-`slath_bot_` token only ever authenticates a bot, and a `slath_pat_` token
-only a person.
+You can't create tokens through the API, so nobody can make new ones with a
+stolen token. `GET /api/v1/bots/{name}/tokens` lists them without their
+secrets, and `DELETE /api/v1/bots/{name}/tokens/{id}` revokes one.
 
-A bot still needs a role on each repository, like anyone else: add it as
-a collaborator or to a team. The token's repositories only narrow what
-that role allows.
+### SSH keys
 
-## SSH keys
-
-For Git over SSH, give the bot its own key pair. Its owner adds the public
-key under **SSH keys** on the bot's page, or through the API with a token
-that has `user:write`:
+If the bot uses Git over SSH, give it a key pair of its own. Add the public key
+under **SSH keys** on its page, or with a request:
 
 ```sh
 curl -X POST https://git.example.org/api/v1/bots/alice-ci/keys \
@@ -99,83 +103,74 @@ curl -X POST https://git.example.org/api/v1/bots/alice-ci/keys \
   -d "{\"title\": \"ci runner\", \"key\": \"$(cat ci.pub)\"}"
 ```
 
-`GET /api/v1/bots/{name}/keys` lists them and
+`GET /api/v1/bots/{name}/keys` lists the keys, and
 `DELETE /api/v1/bots/{name}/keys/{id}` removes one.
 
-## Roles and their limits
+### CI workflows
 
-A bot gets roles on repositories like anyone else: as a collaborator or
-through a team. A bot that belongs to a person can never do more than
-that person on the same repository: its role is the lower of its own and
-its owner's. A bot with maintain access to a repository where its owner
-only reads can only read; a repository its owner can't see doesn't exist
-for the bot either, in lists and search included. An organization's bot
-isn't limited this way, since organization owners manage it.
+An agent that runs as a job in Slath's own CI doesn't need a token that you
+store somewhere. Under **CI workflows** on the bot's page, you name the
+repository and the workflow file, and jobs of this workflow can then act as the
+bot ([Running agents as CI jobs](../ci/agents.md)).
 
-The owner of a bot also owns what's in the bot's namespace, such as forks
-the bot made; for an organization's bot, the organization's owners do.
+### If you are suspended
 
-When a site administrator suspends a person, their bots are suspended
-too, and they come back when the person is reactivated. A bot that was
-suspended on its own stays suspended, and a bot can't be reactivated
-while its owner is suspended.
+If an administrator of the server suspends you, your bots are suspended as
+well, and they come back when you do. A bot that was suspended on its own stays
+suspended.
 
 ## Guardrails on protected branches
 
-Branch protection (repository **Settings → Branch protection**, or
-`POST /api/v1/repos/{ns}/{repo}/protections`) keeps bots in check:
+A [rule for a branch](branch-rules.md) also protects it from bots:
 
-- **Approvals by bots don't count** toward the approvals a protected branch
-  needs, unless the rule has **Count approvals by bots** on
-  (`bots_count_as_approvers`). Even then, a bot never approves its own
-  owner's merge request, just as its statuses never count for its owner's
-  required checks.
-- **Bots don't merge into or push to protected branches**, whatever their
-  role, unless the rule lists them under **Bots that may merge and push**
-  (`bot_merge_allowlist`). This covers merging by hand, merging when ready,
-  updating a merge request's branch, and pushing directly. When several
-  rules match a branch, every one of them must list the bot.
+- An approval by a bot doesn't count, unless you turn on **Count approvals by
+  bots** (`bots_count_as_approvers`). Even then, a bot can't approve what its
+  owner has written, and the checks it reports don't count for its owner's
+  merge requests.
+- A bot can't push to the branch or merge into it, whatever its role is, unless
+  the rule names it under **Bots that may merge and push**
+  (`bot_merge_allowlist`). If several rules match the branch, all of them have
+  to name it.
 
 ## Sensitive paths
 
-Some files steer what runs, who reviews, what the secret scanner allows, or
-what agents are told and may do. Bots can't change them, on any branch:
+Some files decide what runs, who reviews, which secrets are allowed, or what
+agents are told. If a bot could change them, it could remove the limits that
+you've set for it. That's why bots can't change these files on any branch:
 
-- CI workflows: `.slath/workflows/`, `.github/workflows/`,
-  `.gitea/workflows/`, `.forgejo/workflows/`;
-- everything under `.slath/`, such as the secret-scan allowlist
-  `.slath/secret-scan.toml`;
-- owner files: `OWNERS.toml` in any folder, and `CODEOWNERS`,
-  `.github/CODEOWNERS`, `.gitea/CODEOWNERS`, `docs/CODEOWNERS`;
-- agent instructions: `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, and `GEMINI.md`
-  in any folder, `.github/copilot-instructions.md`, `.github/instructions/`,
-  `.cursorrules`, `.cursor/rules/`, `.windsurfrules`, `.clinerules`, and
-  `REVIEW.md`;
-- agent configuration, which can make a tool run something on the machine
-  of whoever opens the checkout, such as hooks, MCP servers, tasks, and
-  skills with scripts. In any folder: `.claude/`, `.codex/`, `.cursor/`,
-  `.gemini/`, `.windsurf/`, `.clinerules/`, `.opencode/`, `.kiro/`,
-  `.junie/`, `.agents/`, `.vscode/`, `.zed/`, `.devcontainer/`, and the
-  files `.mcp.json`, `opencode.json`, `opencode.jsonc`, `SKILL.md`,
-  `.devcontainer.json`, and `*.code-workspace`. In `.github/`: `agents/`,
-  `copilot/`, `extensions/`, `hooks/`, `prompts/`, `skills/`, `mcp.json`,
-  and `lsp.json`.
+- CI workflows: `.slath/workflows/`, `.github/workflows/`, `.gitea/workflows/`,
+  and `.forgejo/workflows/`.
+- Everything else in `.slath/`, such as `.slath/secret-scan.toml`, which says
+  what the search for secrets ignores.
+- Owner files: `OWNERS.toml` in any folder, and `CODEOWNERS`,
+  `.github/CODEOWNERS`, `.gitea/CODEOWNERS`, and `docs/CODEOWNERS`.
+- Instructions for agents: `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, and
+  `GEMINI.md` in any folder, `.github/copilot-instructions.md`,
+  `.github/instructions/`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules`,
+  `.clinerules`, and `REVIEW.md`.
+- Settings of agents and editors, because they can start programs on the
+  computer of whoever opens the project, for example hooks, MCP servers, tasks,
+  and skills with scripts. In any folder, these are `.claude/`, `.codex/`,
+  `.cursor/`, `.gemini/`, `.windsurf/`, `.clinerules/`, `.opencode/`, `.kiro/`,
+  `.junie/`, `.agents/`, `.vscode/`, `.zed/`, `.devcontainer/`, and the files
+  `.mcp.json`, `opencode.json`, `opencode.jsonc`, `SKILL.md`,
+  `.devcontainer.json`, and `*.code-workspace`. In `.github/`, they're
+  `agents/`, `copilot/`, `extensions/`, `hooks/`, `prompts/`, `skills/`,
+  `mcp.json`, and `lsp.json`.
 
-A hook can call a script that lies elsewhere, which Slath can't know. Add
-the folders of such scripts to the repository's own paths.
+A hook can start a script that's somewhere else in the repository. Slath can't
+know that, so add the folders of such scripts yourself. You do this under
+**Settings → Branch protection → Sensitive paths**, with one pattern per line,
+such as `deploy/**` or `Makefile`. `**` stands for any path, `*` for anything
+within a name, and `?` for one character. Programs use
+`PUT /api/v1/repos/{ns}/{repo}/sensitive-paths` with `{"paths": [...]}`. Your
+paths are added to the built-in ones and to those the server's administrators
+have set, and nobody can remove these two. Everybody who can read the
+repository can see the whole list, there or with `GET …/sensitive-paths`.
 
-A repository adds its own paths under **Settings → Branch protection →
-Sensitive paths**, one glob per line (`deploy/**`, `Makefile`; `**` any
-path, `*` within a folder name, `?` one character), or with
-`PUT /api/v1/repos/{ns}/{repo}/sensitive-paths` and `{"paths": [...]}`.
-Whoever manages branch protection can change them; anyone who can read the
-repository sees the list at `GET …/sensitive-paths`. The built-in paths
-always apply, and so do paths the instance's administrators add for every
-repository (listed next to the built-in ones).
-
-Names match regardless of upper and lower case. A bot's push is rejected
-when a commit it adds creates, changes, renames, or deletes one of these
-files; the rejection names each file and commit:
+If a bot pushes a commit that creates, changes, renames, or deletes such a
+file, Slath refuses the push and names each file and commit. Upper and lower
+case make no difference:
 
 ```text
 remote: slath: bots can't change sensitive paths:
@@ -184,37 +179,29 @@ remote: slath: ask a person to make this change
 remote: slath: push rejected
 ```
 
-Commits the repository already has, such as a person's work merged into
-the bot's branch, don't count. Bots can't apply review suggestions to these
-files either. People's pushes aren't affected. Each rejection is recorded
-in the audit log.
+Commits that the repository already has don't count, for example if the bot
+merges a person's work into its branch. Bots also can't apply a reviewer's
+suggestion to these files. The audit log records each push that was refused.
 
-On a protected branch, a merge request that changes a sensitive path needs
-an approval from a person with the maintain role (see
-[reviews](merge-requests.md#reviews)); bot approvals
-never count for it.
+People can still push changes to these files. On a protected branch, however, a
+merge request that changes one needs an approval by a person with the Maintain
+role ([Reviews](merge-requests.md#reviews)), and approvals by bots never count
+for that.
 
 ## Iterating merge requests
 
-A merge request a bot opens starts out **iterating**: the bot can push as
-often as it needs to without taking anyone's attention. Reviewers it asks
-for are recorded, but they aren't notified, and the merge request isn't in
-their review requests yet. Watchers, mentioned people, and assignees hear
-about it as usual, CI runs as usual, and an iterating merge request can't
-be merged.
+An agent often needs several attempts until its work is ready, and you don't
+want to hear about each of them. So if a bot opens a merge request, it starts
+out as iterating. The bot can push as often as it likes, and CI runs as usual,
+but the reviewers it has chosen aren't asked yet. People who watch the
+repository, are mentioned, or are assigned hear about it as always. While a
+merge request is iterating, it can't be merged.
 
-When the work is ready, the bot marks it ready (`PATCH
-/api/v1/repos/{ns}/{repo}/merge-requests/{n}` with `{"draft": false}`), or
-a person who can edit the merge request does, with **Mark as ready**. On a
-protected branch it then waits until every required check passes on its
-latest revision; until then its `attention` in the API is
-`waiting_for_checks`. Its reviewers are asked once, when it's ready:
-
-| `attention` | What it means |
-|---|---|
-| `iterating` | The bot is still working; nobody is asked to review. |
-| `waiting_for_checks` | Marked ready; reviewers are asked once the required checks pass. |
-| `ready` | Reviewers were asked, as for anyone's merge request. |
+When the bot is done, it marks the merge request as ready, by sending
+`{"draft": false}` with `PATCH /api/v1/repos/{ns}/{repo}/merge-requests/{n}`. A
+person who can edit the merge request can also choose **Mark as ready**. On a
+protected branch, Slath then waits until all required checks have passed for
+the latest revision, and only then asks the reviewers, once:
 
 ```mermaid
 stateDiagram-v2
@@ -231,131 +218,132 @@ stateDiagram-v2
     note right of Ready: Reviewers are asked
 ```
 
-A failing check doesn't send it back to iterating, and later pushes don't
-either. To ask reviewers as soon as a bot's merge request is marked ready,
-turn off **Ask reviewers of a bot's merge request only once the required
-checks pass** in the branch protection rule (`ready_waits_for_checks`).
+After that, a check that fails or another push doesn't change anything about
+it. In the API, `attention` says how far it is:
+
+| `attention` | What it means |
+|---|---|
+| `iterating` | The bot is still working, and nobody is asked for a review |
+| `waiting_for_checks` | It's marked as ready, and the reviewers are asked as soon as the required checks have passed |
+| `ready` | The reviewers have been asked |
+
+If you want the reviewers to be asked without waiting for checks, turn off
+**Ask reviewers of a bot's merge request only once the required checks pass**
+in the rule for the branch (`ready_waits_for_checks`).
 
 ## Rate limits
 
-Bots make at most 2,000 API requests per hour (site setting
-`[limits] bot_requests_per_hour`), fewer than people. The response headers
-`RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` say where a
-bot stands.
-
-Bots also push at most 600 times per hour, over HTTP and SSH together
-(`[limits] bot_pushes_per_hour`); people's pushes aren't limited. A bot
-may push in bursts as long as it stays under the hourly number on
-average. A push over the limit is refused with a message saying when to
-try again:
+A bot can make 2,000 requests to the API per hour. The answers say in
+`RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` where it
+stands. It can also push 600 times per hour, over HTTPS and SSH together.
+Several pushes at once are fine, as long as there aren't more on average. If
+it's too many, the bot reads when it can try again:
 
 ```text
 remote: slath: push rejected: this bot has used its 600 pushes per hour; try again in 6 s
 ```
 
+The administrators of the server can change both limits with
+`bot_requests_per_hour` and `bot_pushes_per_hour` in the
+[configuration](../admin/configuration.md#limits).
+
 ## What your bots are doing
 
-The bot lists (**Settings → Bots** and an organization's **Bots** page)
-show each bot's state, its open merge requests, its last push, when its
-next token expires, and its API requests this hour; a bot's page lists its
-newest open merge requests and pushes. In the API,
-`GET /api/v1/bots/<name>/overview` (`user:read`) shows a bot's managers and
-site administrators what it's up to: its state and whether a freeze
-applies, its open merge requests (the count and the newest 5), its newest
-5 pushes, the token that expires next, and its API requests in the
-current hour. Merge requests and pushes in repositories you can't read
-aren't counted or listed. The request count comes from the server process
-that answers, so behind several Slath processes it's that process's share.
+The lists under **Settings → Bots** and on the **Bots** page of an organization
+show for each bot whether it's active, its open merge requests, its last push,
+when its next token expires, and how many requests it has made in this hour. On
+the page of a bot, you also see its latest merge requests and pushes. What
+happens in repositories that you can't read is left out.
+
+`GET /api/v1/bots/<name>/overview` returns the same for a token with
+`user:read`. If your server runs several processes of Slath, the number of
+requests is only that of the process that has answered.
 
 ## Only through work orders
 
-A bot can be set so that its own tokens and SSH keys only read and claim
-[work orders](agents.md#work-orders-delegating-one-task): everything they
-would write is refused, pushes included, and the bot writes only with an
-order's task token, confined to that order. Such a bot needs no token at
-all if its agent [runs as a CI job](../ci/agents.md). Its managers set it with
-**Only through work orders** under **Work orders** on the bot's page,
-`PATCH /api/v1/bots/<name>` and `{"work_orders_only": true}` (a token with
-`user:write`), or `work_orders_only = true` in a
-[bootstrap file](../admin/bootstrap.md). Use it for agents that should
-only ever work on what someone delegated to them.
+You can restrict a bot to what somebody has explicitly asked it to do. With
+**Only through work orders** on its page, its own tokens and keys can only read
+and take on [work orders](agents.md#work-orders-delegating-one-task). For
+everything else, it needs the token that comes with such an order, and this one
+is limited to the order. That's a good choice for agents. If the agent [runs as
+a CI job](../ci/agents.md), the bot doesn't need a token of its own at all.
+
+Programs send `{"work_orders_only": true}` with `PATCH /api/v1/bots/<name>`,
+and in a [bootstrap file](../admin/bootstrap.md), it's
+`work_orders_only = true`.
 
 ## Stopping a bot
 
-If a bot misbehaves or one of its credentials may have leaked, stop it
-with **Stop bot** at the bottom of its page, or through the API:
+If a bot does something it shouldn't, or somebody may have got hold of its
+token, choose **Stop bot** at the bottom of its page, or send this:
 
 ```sh
 curl -X POST https://git.example.org/api/v1/bots/alice-ci/stop \
   -H "Authorization: Bearer $TOKEN"     # a token with user:write
 ```
 
-A stop takes effect at once: the bot is suspended, every token of it is
-revoked, its SSH keys are removed, and a push it has already started is
-refused before it changes anything. Its memberships, merge requests,
-comments, and statuses stay. The bot's managers and site administrators
-can stop it; on a server, `slath admin bot stop alice-ci` does the same.
+The bot is suspended at once. All its tokens are revoked, its SSH keys and CI
+workflows are removed, and even a push that has already started is refused.
+What it has written stays, and so do its roles. You can do this for your own
+bots, and the administrators of the server can do it for all of them, also with
+`slath admin bot stop alice-ci`.
 
-**Re-enable bot** on its page, `POST /api/v1/bots/alice-ci/start`, or
-`slath admin bot start alice-ci` re-enables a stopped bot. It comes back without credentials, so create new
-tokens and keys for it. A bot that a site administrator suspended, or that
-was suspended with its owner, can't be re-enabled this way. Stops and
-re-enables are in the audit log (`bot.stop`, `bot.start`).
+When you know that everything is fine again, choose **Re-enable bot**, send
+`POST /api/v1/bots/alice-ci/start`, or run `slath admin bot start alice-ci`.
+The bot has no tokens, keys, or workflows then, so add them again. If an
+administrator has suspended the bot, or if it was suspended together with its
+owner, you can't bring it back yourself. The audit log has entries for both
+(`bot.stop`, `bot.start`).
 
 ## Freezing all bots
 
-To pause every bot of an organization at once, for example while you look
-into an incident, its owners freeze them with **Freeze bots** on the
-organization's **Bots** page, or through the API:
+If something looks wrong and you don't know yet which bot it is, the owners of
+an organization can pause all its bots at once, with **Freeze bots** on the
+**Bots** page or with a request:
 
 ```sh
 curl -X PUT https://git.example.org/api/v1/orgs/acme/bot-freeze \
   -H "Authorization: Bearer $TOKEN"     # an owner's token with user:write
 ```
 
-While frozen, the organization's bots can't use their tokens or SSH keys
-and their pushes are refused, but nothing is revoked: `DELETE` on the same
-URL unfreezes them, and everything works as before. `GET` says whether
-they're frozen, since when, and by whom. Bots of individual people aren't
-covered by an organization's freeze. Freezes are audited (`bot.freeze`,
-`bot.unfreeze`).
+Until you unfreeze them, their tokens and keys don't work, and their pushes are
+refused. Nothing is revoked, so everything continues as before when you're
+done. A `DELETE` request to the same address unfreezes them, and `GET` says
+since when they're frozen and by whom. This doesn't affect the bots of
+individual people. You find `bot.freeze` and `bot.unfreeze` in the audit log.
 
 ## How bots appear
 
-A **Bot** badge follows a bot's name wherever Slath shows it: as the author
-of issues, merge requests, and comments, in reviews, review threads, the
-timeline, commit statuses, member and collaborator lists, and the audit
-log. A bot's profile says who owns it. Comments by bots are also marked as
-claims: Slath shows what a bot says, not that it's true.
+Wherever Slath shows the name of a bot, a badge **Bot** follows it, and the
+bot's profile says who owns it. Comments by bots are also marked as claims,
+because Slath can show you what a bot says, but not whether it's true.
 
 ### Commits by bots
 
-Commits a bot pushes show as the bot, with its avatar and badge: the bot
-is their committer, and their author too, unless the author address is a
-person's confirmed address (a bot that rebases someone's work keeps them
-as the author). Commits with the bot's **no-reply address**
-(`<bot>@users.noreply.<host>`) show as the bot wherever they're pushed
-from. The bot's page shows the address and the command that sets it for
-the agent or CI that commits as the bot, for Git or jj (your tool
-first):
+If a bot pushes commits, they show with its name, picture, and badge. The only
+exception is the author: if a bot rebases the commits of a person, that person
+stays their author.
+
+Bots have no real email address. Instead, each has a no-reply address, and
+commits with this address always show as the bot's, whoever pushes them. You
+find the address on the bot's page, together with the command that sets it for
+Git or for jj:
 
 ```sh
 git config user.email ci-bot@users.noreply.slath.example
 jj config set --repo user.email ci-bot@users.noreply.slath.example
 ```
 
-Bots have no other email addresses.
-
 ## What a bot can't do
 
-- **Sign in.** A bot has no password, no session, no second factor, and
-  no OpenID Connect link. The sign-in page refuses its name exactly as it
-  refuses an unknown one.
-- **Own organizations or create bots.** Bots can be members of an
-  organization but never its owners, and they can't create organizations
-  or bots of their own.
-- **Resolve a person's thread.** A bot can't resolve or reopen a review
-  thread a person started; it marks it addressed
-  (`PUT …/merge-requests/{n}/threads/{id}/addressed`), and a person
-  resolves it (see [threads](merge-requests.md#reviews)). A bot may resolve
-  the threads bots started.
+Some things are only for people, whatever role a bot has:
+
+- It can't sign in on the website. It has no password, and the sign-in page
+  answers as if the bot didn't exist.
+- It can be a member of an organization, but not an owner. It can't create
+  organizations or other bots.
+- It can't resolve or reopen a review thread that a person has started. It can
+  mark the thread as addressed
+  (`PUT …/merge-requests/{n}/threads/{id}/addressed`), and then a person
+  decides ([Reviews](merge-requests.md#reviews)). Threads that bots have
+  started, it can resolve.
