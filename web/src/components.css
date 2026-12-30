@@ -1652,6 +1652,7 @@ details.diagram-source {
 .item-title {
   display: inline-block;
   min-height: 1.5rem;
+  margin: 0;
   font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }

@@ -16,7 +16,7 @@
   <h2 id="repos-heading">Delete your repositories</h2>
   <ul class="item-list">
     {%- for r in plan.repos %}
-    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ r }}/settings/danger">{{ r }}</a></p></div></li>
+    <li class="item-row"><div class="item-main"><a class="item-title" href="/{{ r }}/settings/danger">{{ r }}</a></div></li>
     {%- endfor %}
   </ul>
 </section>
@@ -26,7 +26,7 @@
   <h2 id="orgs-heading">Give your organizations another owner</h2>
   <ul class="item-list">
     {%- for o in plan.orgs %}
-    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ o }}/-/members">{{ o }}</a></p></div></li>
+    <li class="item-row"><div class="item-main"><a class="item-title" href="/{{ o }}/-/members">{{ o }}</a></div></li>
     {%- endfor %}
   </ul>
 </section>
@@ -44,7 +44,7 @@
   <p class="text-secondary">Their tokens are revoked and their SSH keys removed.</p>
   <ul class="item-list">
     {%- for b in plan.bots %}
-    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ b }}">{{ b }}</a></p></div></li>
+    <li class="item-row"><div class="item-main"><a class="item-title" href="/{{ b }}">{{ b }}</a></div></li>
     {%- endfor %}
   </ul>
 </section>
@@ -54,7 +54,7 @@
   <h2 id="orders-heading">Work orders end</h2>
   <ul class="item-list">
     {%- for (repo, n) in plan.orders %}
-    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ repo }}/work-orders/{{ n }}">{{ repo }} work order {{ n }}</a></p></div></li>
+    <li class="item-row"><div class="item-main"><a class="item-title" href="/{{ repo }}/work-orders/{{ n }}">{{ repo }} work order {{ n }}</a></div></li>
     {%- endfor %}
   </ul>
 </section>
@@ -65,7 +65,7 @@
   <p class="text-secondary">Until someone with write access does, they can't be marked ready or merged.</p>
   <ul class="item-list">
     {%- for (repo, n, title) in plan.merge_requests %}
-    <li class="item-row"><div class="item-main"><p class="item-title"><a href="/{{ repo }}/merge-requests/{{ n }}"><bdi>{{ title }}</bdi></a></p><p class="item-meta text-secondary">{{ repo }}!{{ n }}</p></div></li>
+    <li class="item-row"><div class="item-main"><a class="item-title" href="/{{ repo }}/merge-requests/{{ n }}"><bdi>{{ title }}</bdi></a><p class="item-meta text-secondary">{{ repo }}!{{ n }}</p></div></li>
     {%- endfor %}
   </ul>
 </section>
