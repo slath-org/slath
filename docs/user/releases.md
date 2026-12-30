@@ -5,9 +5,10 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Releases
 
-A release gives a tag a title, notes, and files to download. The latest one
-is on the front page of the repository. All of them are on the **Tags** tab
-under **Releases**.
+With a release, you give a version of your project to others: a tag gets a
+title, notes about what's new, and files to download. The latest release shows
+on the front page of the repository, and you find all of them on the **Tags**
+tab under **Releases**.
 
 ```mermaid
 flowchart LR
@@ -18,72 +19,76 @@ flowchart LR
     Published -->|"Withdraw"| Withdrawn["Withdrawn<br/>without files, with a reason"]
 ```
 
-## Making one
+## Making a release
 
-You need write access.
+You need write access for this.
 
 1. Push the tag.
-2. Open **Tags**, then **Releases** and **New**, and choose the tag. Notes
-   are Markdown.
-3. On the page of the draft, add files. You can add several at once.
-4. Select **Publish**.
+2. Go to **Tags**, then **Releases**, choose **New release**, and select the
+   tag. Write in the notes what's new and what people should do when they
+   upgrade.
+3. Slath creates a draft that only people with write access see. Add the files
+   there, several at once if you like.
+4. When everything is right, choose **Publish**.
 
-A prerelease is for those who want to try a version early. It's listed, but
-it's never the latest release.
+If a version is only for people who like to try things early, mark it as a
+prerelease. It's in the list, but it never shows as the latest one.
 
-A [CI job](../ci/releases.md) can do all of this when you push a tag. A bot
-can prepare a draft, and a person publishes it.
+You can leave all of this to a [CI job](../ci/releases.md) that starts when you
+push a tag. A bot can prepare a draft, too, but only a person or a CI job can
+publish it.
 
-## What stays as it is
+## What can still change
 
 Once a release is published, nobody can change its files, not even an
-administrator of the repository. Whoever downloads a file today gets the
-same bytes as someone last month.
+administrator of the repository. That way, people who download a file today get
+exactly the same as those who did it last month. You can still correct the
+title and the notes, and the page then says when that was.
 
-- **Notes and title** can be corrected. The page then says when.
-- **The tag** may be moved or deleted later. The page says so, and the
-  release keeps the commit that it was made of.
-- **If something is wrong** with a release, make a new one. A maintainer can
-  also withdraw the old one under **Edit**: that removes its files for good
-  and shows everyone the reason. The tag never gets another release.
+If somebody moves or deletes the tag later, the page says so, but the release
+stays with the commit that it was made from.
+
+If something is wrong with a release, make a new one. A maintainer can also
+withdraw the old one under **Edit**. This removes its files for good, and
+everybody sees the reason that you give. The tag can't get another release
+after that.
 
 ## Downloading
 
-Every file has an address that never leads to another one:
+Everybody who can read the repository can download the files. Each has an
+address that never leads to another file:
 
 `https://git.example.org/acme/tool/releases/download/v1.2.0/tool.tar.gz`
 
-These addresses always lead to the latest release that isn't a prerelease:
+If you'd rather link to whatever is newest, use one of these. They skip
+prereleases:
 
-| Address | Leads to |
+| Address | Where it leads |
 | --- | --- |
-| `…/releases/latest` | its page |
-| `…/releases/latest/download/tool.tar.gz` | its file with this name |
+| `…/releases/latest` | To the page of the latest release |
+| `…/releases/latest/download/tool.tar.gz` | To its file with this name |
 
-With `curl`, add `-L`, since these two redirect. Who can read the repository
-can download. For a private one, a script gets files from the
-[API](../api/openapi.json) with a token:
-`/api/v1/repos/acme/tool/releases/latest` lists them, and
-`…/releases/<id>/assets/<name>` has the content.
+These two redirect, so add `-L` if you use `curl`. For a private repository, a
+script needs a token and the [API](../api/openapi.json):
+`/api/v1/repos/acme/tool/releases/latest` lists the files, and
+`…/releases/<id>/assets/<name>` returns one.
 
-**Check what you have downloaded** on the page of a release has a command
-that compares files with the SHA-256 the server has recorded. It tells you
-that a file has arrived intact. To prove who built it, sign your files, for
-example with the [identity of a CI job](../ci/identities.md).
+The page of a release has a command under **Check what you have downloaded**.
+It compares your files with the checksums that the server has recorded, so you
+know that they've arrived intact. It doesn't prove who built them. For that,
+sign your files, for example with the [identity of a CI
+job](../ci/identities.md).
 
 ## Finding updates
 
-`https://git.example.org/acme/tool/releases/feed.json` lists the newest 100
-published releases with their files, in the format of GitHub's API. Programs
-can ask it for updates. It has prereleases only with `?prereleases=true`.
+A program can ask `https://git.example.org/acme/tool/releases/feed.json`
+whether there's a new version. It lists the newest 100 releases with their
+files in the format of GitHub's API. Prereleases are only included if you add
+`?prereleases=true`.
 
 ## Limits
 
-An administrator can change these under `[limits]` in the configuration:
-
-| Setting | Default | |
-| --- | --- | --- |
-| `release_asset_bytes` | `2GiB` | size of one file |
-| `release_assets` | `100` | files of one release |
-
-Files of releases are part of [backups](../admin/backup.md).
+A file can have up to 2 GiB, and a release up to 100 files. The administrators
+of the server can change this with `release_asset_bytes` and `release_assets`
+in the [configuration](../admin/configuration.md#limits). The files are part of
+the server's [backups](../admin/backup.md).
