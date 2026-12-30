@@ -5,6 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Your settings
 
+## Your name and picture
+
+Under **Settings → Profile**, you can add a display name of up to 100
+characters. It stands at the top of your page, above your username. The username
+itself can't be changed yet.
+
+You can also upload a picture there, as a PNG, JPEG, or WebP file of up to
+5 MiB. Slath cuts it to a square and leaves out what the file says about you,
+such as the place where a photo was taken. Without a picture, you get a pattern
+made from your username. An organization's owners do the same in its settings.
+
 ## Appearance and time zone
 
 **Settings → Appearance** holds how Slath looks for you. The choices belong

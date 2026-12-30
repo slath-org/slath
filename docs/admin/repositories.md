@@ -371,15 +371,14 @@ For merging merge requests into a protected branch:
   commits** (on by default). Off, only a fast-forward merge can use the
   head's statuses.
 
-With several matching rules, the highest number of approvals applies, any
-rule can turn on a requirement, bots count only if every rule allows it,
-the one-maintainer policy applies only if every rule has it,
-tiers come from one rule (two rules with tiers for one branch block merging),
-any rule can require owners and an override team counts only if every rule names it,
-and may merge only if every rule lists them,
-and the required checks of all rules apply (with reporter lists, only
-reporters on every list count, and `skipped` counts only if every rule
-that requires the check accepts it).
+With several matching rules, the highest number of approvals applies, any rule
+can turn on a requirement, bots count only if every rule allows it, the
+one-maintainer policy applies only if every rule has it, tiers come from one
+rule (two rules with tiers for one branch block merging), any rule can require
+owners and an override team counts only if every rule names it, and may merge
+only if every rule lists them, and the required checks of all rules apply (with
+reporter lists, only reporters on every list count, and `skipped` counts only
+if every rule that requires the check accepts it).
 
 ### Sensitive paths
 
@@ -498,28 +497,26 @@ at most `mr_group_members` merge requests each.
 ## Change sources
 
 Branches that exist only to carry a merge request, such as the
-`push-<change ID>` bookmarks of `jj git push --change`, are change
-sources. Each repository names them by a prefix, `push-` by default,
-under **Settings → General → Merge requests → Branches that open a merge
-request** or as `change_source_prefix` in the repository API (audited as
-`repo.change_source_prefix`). Pushing a change source without an open
-merge request opens one as the pusher, into the default branch, titled by
-the tip commit; pushes over HTTPS need a token with `mrs:write` for that.
-Git users get the same by pushing to `refs/for/<target>[/<topic>]`: Git
-runs receive-pack with `receive.procReceiveRefs=refs/for`, so the managed
-`proc-receive` hook (another link to `slath` in `<data_dir>/hooks`, made
-at startup like the others) has the server write the change source
-instead, after the same checks as a push of that branch; no `refs/for/`
-ref is ever stored. An empty prefix refuses such pushes.
-When that merge request merges or closes, Slath deletes the change source,
-unless it moved since, is protected against deletion, or is the source of
-another open merge request.
-Forks' branches are never change sources. Branch lists, branch selectors, and the
-"recently pushed" banner leave them out; they stay ordinary branches for
-Git and jj, so anyone who can read the repository can fetch them. An empty
-prefix turns this off. Repositories that already had `push-` branches
-when the instance was upgraded to this version start with it off, so
-nothing they list disappears unasked.
+`push-<change ID>` bookmarks of `jj git push --change`, are change sources.
+Each repository names them by a prefix, `push-` by default, under **Settings →
+General → Merge requests → Branches that open a merge request** or as
+`change_source_prefix` in the repository API (audited as
+`repo.change_source_prefix`). Pushing a change source without an open merge
+request opens one as the pusher, into the default branch, titled by the tip
+commit; pushes over HTTPS need a token with `mrs:write` for that. Git users get
+the same by pushing to `refs/for/<target>[/<topic>]`: Git runs receive-pack
+with `receive.procReceiveRefs=refs/for`, so the managed `proc-receive` hook
+(another link to `slath` in `<data_dir>/hooks`, made at startup like the
+others) has the server write the change source instead, after the same checks
+as a push of that branch; no `refs/for/` ref is ever stored. An empty prefix
+refuses such pushes. When that merge request merges or closes, Slath deletes
+the change source, unless it moved since, is protected against deletion, or is
+the source of another open merge request. Forks' branches are never change
+sources. Branch lists, branch selectors, and the "recently pushed" banner leave
+them out; they stay ordinary branches for Git and jj, so anyone who can read
+the repository can fetch them. An empty prefix turns this off. Repositories
+that already had `push-` branches when the instance was upgraded to this
+version start with it off, so nothing they list disappears unasked.
 
 ```mermaid
 flowchart TD
@@ -538,209 +535,94 @@ flowchart TD
     Keep -->|yes| Kept[Branch kept]
 ```
 
-## Issues
+## Texts, files, and searches
 
-Every repository has issues unless they are turned off. Issues and merge
-requests share one sequence of numbers per repository, so `#12` is never
-ambiguous.
+How people work with issues, notifications, and attachments is described in the
+user guide ([Issues](../user/issues.md), [Writing texts](../user/writing.md),
+[Notifications](../user/notifications.md)). Here is what it means for your
+server, and what you can limit. You find all settings and their defaults on the
+page on the [configuration](configuration.md#limits).
 
-- Anyone who can read the repository and is signed in can open issues and
-  comment. Authors edit and close their own issues and edit their own
-  comments; the write role edits and closes any issue; the maintain role
-  also hides and deletes others' comments (recorded in the audit log).
-- Markdown in issues and comments links references: `#12` and
-  `owner/repo#12` (issues), `@name` (people), `@org/team` (teams),
-  `~bug` or `~"needs review"` (labels of the repository), `%v1.0` or
-  `%"Q3 cleanup"` (milestones), and commit IDs (7 to 40 hexadecimal
-  characters, or `owner/repo@abc1234`). A reference shows the target's
-  title and state only to people who can read it; for everyone else it
-  stays plain text and reveals nothing. Team references link only for
-  members of the organization.
-- The editor suggests references while typing. The same suggestions are
-  available with a token at
-  `GET /api/v1/repos/{owner}/{repo}/references?kind=user|team|item|label|milestone&q=`:
-  at most 10, only from repositories the caller can read, never with email
-  addresses, and 60 requests a minute per user. People are ranked by taking
-  part in the issue (`item=<number>`), then by access to the repository.
-  With open registration, someone without access of their own to the
-  repository is only offered people who already took part in it. A reference to another
-  issue adds "mentioned this in" to that issue, shown only to people who
-  can read where the mention was made.
-- Titles have up to 256 characters; descriptions and comments are limited
-  by `limits.text_max_bytes` (256 KiB by default).
-- Rendering Markdown and reStructuredText, in texts and in files, has
-  limits too, so that no document can hold the server up. Quotes, lists,
-  and other markup nested deeper than `limits.markdown_max_nesting` (100)
-  keep only their text, and a document whose HTML would be larger than
-  `limits.markdown_max_html_bytes` (4 MiB) is shown as its source. At most
-  as many documents as the host has CPU cores are rendered at once; the
-  others wait their turn. Previews need a signed-in person.
-- The source and blame views of a file show at most
-  `limits.source_max_html_bytes` (8 MiB) of HTML: without highlighting if
-  that would take more, and cut after the lines that fit, with a note. The
-  raw file has them all.
-- Lists of files, branches, tags, and commits, in pages, the API, and
-  webhooks, cut the subject of a commit and its author's name and address
-  after `limits.commit_subject_max_bytes` (1 KiB) and end them with "…". A
-  commit's own page shows its message up to `limits.render_max_file_bytes`
-  (1 MiB).
+### Rendering
+
+No document can keep the server busy, because rendering Markdown and
+reStructuredText has limits:
+
+- Quotes, lists, and other markup that's nested deeper than
+  `markdown_max_nesting` (100) only keep their text.
+- A document whose HTML would be larger than `markdown_max_html_bytes` (4 MiB)
+  is shown as its source.
+- The server renders as many documents at the same time as it has CPU cores, and
+  the others wait for their turn.
+- The source and blame views of a file show up to `source_max_html_bytes`
+  (8 MiB) of HTML. If the colors would take more than that, the file appears
+  without them, and if that's still too much, it's cut with a note. The raw file
+  is always complete.
+- Lists of files, branches, tags, and commits cut a commit's subject and its
+  author's name and address after `commit_subject_max_bytes` (1 KiB) and end
+  them with "…". The commit's own page shows the message up to
+  `render_max_file_bytes` (1 MiB).
+
+Titles can have 256 characters, and descriptions and comments
+`text_max_bytes` (256 KiB).
 
 ### Search
 
-- `/-/search` (the Search link in the header) finds issues by words in
-  their title, description, or comments, and repositories by part of their
-  name or description. Issues accept `"exact phrases"`, `-excluded` words,
-  and `or`. Each repository's issue list links to a search limited to it.
-- Results contain only what the searcher can read: the database filters
-  before ranking and paging, so private matches are never counted and
-  pages are always full. Deleted and hidden comments don't match.
-- The API offers the same with `GET /api/v1/search/issues?q=&repo=` and
-  `GET /api/v1/search/repos?q=`. A token without `repo:read` searches like
-  an anonymous visitor.
-- Search uses PostgreSQL's full-text search with the language-neutral
-  `simple` configuration (words are matched exactly, without stemming) and
-  the `pg_trgm` extension, which the upgrade enables. It is part of
-  PostgreSQL's standard contrib modules.
-
-### Notifications
-
-- People are notified about issues they opened, commented on, or are
-  assigned to, when they are mentioned (`@name`, or `@org/team` for the
-  team's members), and about every issue in repositories they watch.
-  Creating a repository watches it. Nobody is notified about their own
-  actions.
-- The Watch button at the top of every repository page watches it; Unwatch goes
-  back to being notified only about issues you take part in. The
-  Notifications box in an issue's sidebar shows whether you are subscribed
-  and subscribes to or unsubscribes from that issue; unsubscribing silences
-  it even if you opened it or watch the repository.
-- Notifications collect in the inbox (`/-/notifications`, one entry per
-  issue, marked unread on new activity) and, if the instance sends email
-  and the address is confirmed, as one email per event, threaded per issue
-  with `List-Id` and a one-click `List-Unsubscribe` link. People turn email
-  off under Settings → Notifications.
-- Read access is checked when a notification is created, when its email
-  is sent, and when the inbox is shown: someone who loses access hears
-  nothing more and no longer sees earlier entries. With a token, the API
-  (`GET /api/v1/notifications`, `PATCH /api/v1/notifications/{id}`) needs
-  `user:read` (`user:write` to change) and shows entries of private
-  repositories only with `repo:read`.
-
-### Private reports
-
-- An administrator of a repository can let people
-  [report security problems privately](../user/private-reports.md). They are
-  off at first.
-- An account can file `limits.reports_per_day` reports within 24 hours (10 by
-  default), in all repositories together.
-- Reports are in the database and in backups. Their files are stored like
-  attachments. Site administrators can read a report as they can read a
-  private repository.
+The search uses PostgreSQL's full-text search and its extension `pg_trgm`,
+which belongs to PostgreSQL's standard contrib modules and is enabled by the
+upgrade. Words are compared as they are, in any language, without reducing them
+to a stem. The database leaves out what somebody can't read before it ranks and
+counts the results, so a search never gives away that there's more.
 
 ### Attachments
 
-- People who can comment can attach files, up to `limits.attachment_max_bytes`
-  (25 MiB by default). The API takes them as `multipart/form-data` (a `file`
-  part, token scope `issues:write`) at
-  `POST /api/v1/repos/{owner}/{repo}/attachments` and answers with the URL and
-  ready-made Markdown.
-- Attachments are served from `/{owner}/{repo}/attachments/{id}/{name}` to
-  people who can read the repository, and from nowhere else: an attachment of
-  a private repository is "not found" for everyone else, and an ID only works
-  with its own repository.
-- PNG, JPEG, GIF, and WebP images (recognized by their content, not their
-  name) display inline. Everything else, including SVG, HTML, and PDF, is a
-  download, served in a sandbox with `nosniff`.
-- Images are stored without their metadata. Slath keeps only the parts a
-  browser needs to show the image (pixel data, palette, color profile, and
-  similar) and drops the rest: EXIF and GPS data, XMP, comments, text and
-  unknown chunks, and anything after the image's end. The pixels themselves
-  are never re-encoded.
-- Before it's dropped, the metadata, and the text of a kept color profile,
-  is scanned with the repository's push protection rules: a block-rule
-  finding refuses the upload, other findings are shown to the uploader as
-  warnings. Allowances and the allowlist apply as they do for pushes, and
-  push protection set to `off` turns the scan off. Slath can't check what
-  an image shows, only its metadata.
-- Images over `limits.image_max_pixels` (40 million by default) are
-  refused, and so are images that don't decode. Animated GIF, PNG, and WebP
-  images are kept but offered only as a download, never shown inline; only
-  their first frame is decoded. The limit counts all frames of an
-  animation together, as the file declares them, since whoever downloads
-  it decodes them all; a frame that doesn't fit the image is refused.
-- At most `limits.image_max_concurrent` (2 by default) images are decoded
-  at once, for attachments, avatars, and logos together; more uploads wait
-  their turn. Each decode may use up to eight bytes per allowed pixel.
-- The uploader and repository admins can remove an attachment: **Remove
-  image** under an image they may remove, or
-  `DELETE /api/v1/repos/{owner}/{repo}/attachments/{id}` (token scope
-  `issues:write`). Its bytes are deleted at once (the file too, unless
-  another attachment has the same content), its URL then answers "410
-  Gone", and comments show "Image removed by @name" in its place. A
-  record of it stays: its digest, who uploaded and who removed it, and
-  when. Removals are in the audit log as `attachment.removed`. Removing an
-  attachment is the one way to delete content short of deleting the
-  repository; backups taken before still have it (see
-  [Backups](backup.md)).
-- Files are stored once per content under `<data_dir>/blobs/`. A file nothing
-  uses any more (its repository was deleted, or an avatar was replaced) is
-  deleted after `limits.blob_grace_period` (24 hours by default). Files left
-  by interrupted uploads are deleted after the same time.
+People who can comment can attach files of up to `attachment_max_bytes`
+(25 MiB). Slath treats every file as something that a stranger may have sent:
+
+- Each request for a file checks whether that person can read the repository.
+  There's no address that works without this check, and an attachment's ID only
+  works in its own repository.
+- Only PNG, JPEG, GIF, and WebP images show inside a page, and Slath recognizes
+  them by their content, not their name. All other files, such as SVG, HTML, and
+  PDF, are downloads with headers that keep a browser from running them.
+- Images are stored without their metadata. Slath keeps the parts that a browser
+  needs, such as the pixels, the palette, and the color profile, and drops the
+  rest, including EXIF and GPS data, comments, and anything after the end of the
+  image. It never changes the pixels themselves.
+- Before it drops the metadata, it checks it and the text of the color profile
+  with the repository's [push protection](push-protection.md). A secret that
+  would stop a push also stops the upload, and a finding that would only cause
+  a warning is shown to whoever uploads the image. Turning push protection off
+  turns this check off, too.
+- Images with more than `image_max_pixels` (40 million) are refused, and so are
+  those that can't be decoded. For an animation, all its frames count together.
+- Slath decodes at most `image_max_concurrent` (2) images at a time, including
+  avatars and logos, and each may take up to eight bytes of memory for each
+  allowed pixel. With the defaults, decoding needs 640 MB at most.
+
+If somebody removes an attachment, its content is deleted at once, unless
+another attachment has the same content. Its address then answers "410 Gone".
+Slath remembers its checksum, who uploaded it, and who removed it when, and the
+audit log has an entry `attachment.removed`. Only [backups](backup.md) that
+were made before still contain the file.
+
+The files are in `<data_dir>/blobs/`, each content once. A file that nothing
+uses anymore, for example because its repository was deleted, goes away after
+`blob_grace_period` (24 hours), and so does what interrupted uploads leave
+behind.
 
 ### Avatars
 
-Users (Settings → Profile) and organization owners (organization settings)
-can upload a PNG, JPEG, or WebP avatar of up to `limits.avatar_max_bytes`
-(5 MiB by default). It is cropped to a square, scaled to 256 × 256 pixels,
-and stored as a new PNG, so EXIF data such as GPS coordinates and camera
-details is not kept. Without an upload, a pattern generated from the name is
-shown. Avatars never come from external services.
+Pictures of people and organizations can have up to `avatar_max_bytes` (5 MiB).
+Slath crops them to a square, scales them to 256 × 256 pixels, and stores them
+as a new PNG file, so nothing of the original's metadata remains. Without a
+picture, Slath draws a pattern from the name. It never fetches avatars from
+another service, which would tell that service who looks at your server.
 
-### Writing Markdown
+### Private reports
 
-Issue descriptions and comments use the Markdown editor:
-
-- **Rich text** shows formatting while you type; **Markdown** shows the
-  source with highlighting. The button next to the toolbar switches between
-  them, and the choice is remembered. Text the rich editor would rewrite
-  (for example setext headings or reference-style links) opens as source.
-  Text you don't change is saved exactly as it was.
-- The toolbar and its shortcuts (listed under **Shortcuts**) format text;
-  Tab always leaves the editor. Typing `@`, `#`, `~`, `%`, or `owner/repo#`
-  offers people, issues, labels, and milestones.
-- **Preview** shows the text as it will be published.
-- An alert stands out as a notice: start a quote with `[!NOTE]`, `[!TIP]`,
-  `[!IMPORTANT]`, `[!WARNING]`, or `[!CAUTION]` on its own line.
-- A code block that names its language after the opening fence
-  (```` ```rust ````, ```` ```py ````) is highlighted as in the code view;
-  the names are Pygments' names and aliases of the languages it knows.
-- Ctrl+Enter sends the form. In a comment, Ctrl+Shift+Enter comments and
-  closes the issue (or reopens a closed one); without text it only changes
-  the state.
-- Files can be attached with the paperclip button, by pasting, or by
-  dropping them; links to issues and commits on this instance become short
-  references when pasted.
-- Unsent text is kept in the browser until the form is sent; signing out
-  removes it.
-- Without JavaScript, the field is a plain text box.
-
-### Labels, milestones, and assignees
-
-- A new repository starts with the labels bug, enhancement, documentation,
-  question, good first issue, help wanted, duplicate, and wontfix, which
-  can be changed or deleted like any other.
-- The maintain role creates, edits, and deletes labels (name up to 50
-  characters, a color, an optional description) and milestones (title up
-  to 100 characters, optional due date and description; open or closed)
-  on the repository's Labels and Milestones pages. Label names and
-  milestone titles are unique per repository regardless of case.
-  Deleting a label removes it from all issues; deleting a milestone leaves
-  its issues without one.
-- The write role applies labels, sets the milestone, and assigns up to 10
-  people from the issue's sidebar, which suggests names while you type. Only people who can read the repository
-  can be assigned. Each change appears on the issue's timeline.
-- The issue list filters by labels, assignee, author, and milestone, and
-  sorts by creation or last update. Filters combine: an issue must match
-  all of them, including every listed label. The API takes the same
-  filters (`labels`, `assignee`, `author`, `milestone`, `sort`) and sets
-  `labels`, `assignees`, and `milestone` with `PATCH` on an issue.
+Repository administrators can let people [report security problems
+privately](../user/private-reports.md). One account can file `reports_per_day`
+(10) of them within 24 hours, in all repositories together. The reports are in
+the database and in your backups, their files are stored like attachments, and
+site administrators can read them just like private repositories.

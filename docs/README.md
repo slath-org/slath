@@ -49,6 +49,12 @@ read them in this order, or follow **Next** at the end of each page.
 - [Your settings](user/settings.md): appearance, time zone, and shortcuts.
 - [Browsing code](user/code.md): folders, files, documents, history, and
   blame.
+- [Issues](user/issues.md): keeping track of what's broken or should change,
+  and finding it again.
+- [Writing texts](user/writing.md): the editor, links to people and issues,
+  and attachments.
+- [Notifications](user/notifications.md): what Slath tells you about, and how
+  to change it.
 - [Merge requests](user/merge-requests.md): opening, reviewing, and
   merging changes.
 - [Templates](user/templates.md): what new issues and merge requests
