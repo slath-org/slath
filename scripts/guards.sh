@@ -5,7 +5,8 @@
 # Static guards for rules that reviewers would otherwise have to catch by eye
 # (security hardening checklist).
 #
-#   spdx          every source file starts with the SPDX header for its crate
+#   spdx          every source file starts with the SPDX header for its crate,
+#                 and every guide with that of the documentation
 #   git-spawn     `Command::new` only in crates/git/src/runner.rs
 #   no-shell      no shell binaries or `-c` in server code
 #   askama-safe   no `|safe` filter in templates unless allowlisted
@@ -126,6 +127,14 @@ done < <(
     files '*.ts' web/src tests/e2e
     files '*.css' web/src
 )
+
+# The documentation has a license of its own. The theme is code.
+while IFS= read -r f; do
+    if [[ "$f" != docs/theme/* ]] && ! starts_with "$f" 'SPDX-License-Identifier: CC-BY-SA-4\.0( -->)?$' &&
+        ! allowed spdx "$f"; then
+        fail spdx "$f must say 'SPDX-License-Identifier: CC-BY-SA-4.0' in its first 3 lines"
+    fi
+done < <(files '*.md' docs)
 
 # Server code: Rust sources outside tests and benches.
 server=()

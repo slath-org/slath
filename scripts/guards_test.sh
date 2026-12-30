@@ -74,6 +74,12 @@ expect spdx-apache-crate-needs-apache fail spdx \
     "printf '%s\n' '// SPDX-License-Identifier: AGPL-3.0-or-later' > crates/sdk/src/lib.rs"
 expect spdx-script fail spdx \
     "printf '#!/bin/sh\necho hi\n' > scripts/x.sh"
+expect spdx-guide-without-header fail spdx \
+    "mkdir -p docs/user && printf '# Guide\n' > docs/user/x.md"
+expect spdx-guide-of-another-license fail spdx \
+    "mkdir -p docs/user && printf '%s\n' '<!--' 'x' 'SPDX-License-Identifier: AGPL-3.0-or-later' > docs/user/x.md"
+expect spdx-guide pass "" \
+    "mkdir -p docs/user && printf '%s\n' '<!--' 'x' 'SPDX-License-Identifier: CC-BY-SA-4.0' > docs/user/x.md"
 expect git-spawn fail git-spawn \
     "printf '%s\nfn f() { std::process::Command::new(\"git\"); }\n' '$HDR' > crates/http/src/spawn.rs"
 expect git-spawn-allowlisted pass "" \

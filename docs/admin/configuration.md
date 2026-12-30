@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
-SPDX-License-Identifier: AGPL-3.0-or-later
+SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
 # Configuration
