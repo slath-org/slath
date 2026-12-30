@@ -546,6 +546,7 @@ pub async fn repo_home(
     let (https_url, ssh_url) = clone_urls(&state, &a.repo.namespace, &a.repo.name);
     let url = slath_core::work_scope::shell_quote(&https_url);
     let branch = slath_core::work_scope::shell_quote(&a.repo.default_branch);
+    let name = slath_core::work_scope::shell_quote(&a.repo.name);
     Ok(render(&RepoHome {
         header: RepoHeader::load(&state, &a, &subject, "code")
             .await
@@ -555,14 +556,16 @@ pub async fn repo_home(
             .await,
         can_push: a.can(&subject, Action::RepoPush),
         push_existing: format!("git remote add origin {url}\ngit push -u origin {branch}"),
+        // A clone takes the object format and the branch from here. From 3.0
+        // on, `git init` makes SHA-256 repositories, which can't be pushed.
         start_new: format!(
-            "git init -b {branch}\ngit commit --allow-empty -m 'Initial commit'\ngit remote add origin {url}\ngit push -u origin {branch}"
+            "git clone {url}\ncd {name}\ngit commit --allow-empty -m 'Initial commit'\ngit push"
         ),
         push_existing_jj: format!(
             "# in a jj repository whose {branch} bookmark points at what to push\njj git remote add origin {url}\njj git push --bookmark {branch}"
         ),
         start_new_jj: format!(
-            "jj git init\njj describe -m 'Initial commit'\njj bookmark create {branch} -r @\njj git remote add origin {url}\njj git push --bookmark {branch}"
+            "jj git clone {url}\ncd {name}\njj describe -m 'Initial commit'\njj bookmark create {branch} -r @\njj git push --bookmark {branch}"
         ),
         ctx,
         https_url,

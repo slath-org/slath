@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::json;
+use slath_tests::http::submit;
 use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer, git_bin};
 
+use crate::code_browser::html_unescape;
 use crate::fork_merge_requests::{api, eventually, fork, token};
 use crate::jj::jj_binaries;
 
@@ -88,15 +90,20 @@ impl Shell {
             )
             .replace("merge-requests/12/", &format!("merge-requests/{n}/"))
             .replace("mr/12", &format!("mr/{n}"));
+        self.script(&script, dir, &[])
+    }
+
+    fn script(&self, script: &str, dir: &Path, env: &[(&str, &str)]) -> String {
         let path = format!(
             "{}:{}",
             self.bin.path().display(),
             std::env::var("PATH").unwrap_or_default()
         );
         let out = Command::new("bash")
-            .args(["-e", "-c", &script])
+            .args(["-e", "-c", script])
             .current_dir(dir)
             .env_clear()
+            .envs(env.iter().copied())
             .env("PATH", path)
             .env("HOME", self.home.path())
             .env("JJ_CONFIG", self.home.path().join("jj.toml"))
@@ -117,7 +124,7 @@ impl Shell {
         );
         assert!(
             out.status.success(),
-            "{} {step} failed:\n{script}\n{text}",
+            "{} failed:\n{script}\n{text}",
             self.tool
         );
         text
@@ -700,4 +707,69 @@ fn conf_jj_11_the_stack_guide_mixes_git_and_jj() {
     git.run("stack-catch-up", &gd, &alice, n);
     git.run("stack-land-all", &gd, &alice, n);
     eventually(&s, "not merged", || mr(&s, &alice, n)["state"] == "merged");
+}
+
+/// The text of the element with this id on a page, without its markup.
+fn text_of(page: &str, id: &str) -> String {
+    let start = page.split_once(&format!("id=\"{id}\">")).unwrap().1;
+    let html = start.split_once("</code>").unwrap().0;
+    let mut parts = html.split('<');
+    let mut text = parts.next().unwrap().to_owned();
+    for part in parts {
+        text.push_str(part.split_once('>').unwrap().1);
+    }
+    html_unescape(&text)
+}
+
+/// What the page of an empty repository tells people to run works. Starting
+/// a new one does so even if their Git makes SHA-256 repositories, as Git 3.0
+/// will. The branch is the one the repository names, not the client's.
+#[test]
+fn conf_git_16_the_commands_for_an_empty_repository_work() {
+    let s = TestServer::start();
+    let alice = token(&s, "alice");
+    let mut browser = s.login("alice", PASSWORD);
+    let clients = jj_binaries().into_iter().map(|(_, bin)| ("jj", Some(bin)));
+    for (n, (tool, jj)) in std::iter::once(("git", None)).chain(clients).enumerate() {
+        let shell = Shell::new(tool, &s, jj.as_deref());
+        for start in ["start-new", "push-existing"] {
+            let name = format!("{start}-{n}");
+            let fields = [
+                ("namespace", "alice"),
+                ("name", name.as_str()),
+                ("description", ""),
+                ("visibility", "private"),
+                ("default_branch", "trunk"),
+            ];
+            let r = submit(&mut browser, "/-/new", "/-/new", &fields);
+            assert_eq!(r.status, 303, "{}", r.body);
+
+            let page = browser.get(&format!("/alice/{name}"));
+            let commands = text_of(&page.body, &format!("{start}-{tool}"));
+            let with_token = format!("http://git:{alice}@{}/", shell.base);
+            let commands = commands.replace(&format!("{}/", s.base()), &with_token);
+            assert!(commands.contains(&with_token), "{commands}");
+            let dir = tempfile::tempdir().unwrap();
+            if start == "start-new" {
+                let env = [("GIT_DEFAULT_HASH", "sha256")];
+                shell.script(&commands, dir.path(), &env);
+            } else {
+                let make = match tool {
+                    "git" => {
+                        "git init -q -b trunk && git commit -q --allow-empty -m 'Initial commit'"
+                    }
+                    _ => {
+                        "jj git init && jj describe -m 'Initial commit' && jj bookmark create trunk -r @"
+                    }
+                };
+                shell.script(make, dir.path(), &[("GIT_DEFAULT_HASH", "sha1")]);
+                shell.script(&commands, dir.path(), &[]);
+            }
+            let (git, w) = (GitClient::new(), dir.path().join("check"));
+            let url = format!("{with_token}alice/{name}.git");
+            git.ok(dir.path(), &["clone", "-q", "-b", "trunk", &url, "check"]);
+            let log = git.ok(&w, &["log", "--format=%s"]);
+            assert_eq!(log, "Initial commit\n", "{tool} {start}");
+        }
+    }
 }

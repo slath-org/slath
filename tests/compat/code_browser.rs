@@ -68,12 +68,13 @@ fn last_changes(html: &str) -> Vec<(String, String)> {
     out
 }
 
-fn html_unescape(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
+pub(crate) fn html_unescape(s: &str) -> String {
+    s.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&#x27;", "'")
+        .replace("&#39;", "'")
         .replace("&quot;", "\"")
+        .replace("&amp;", "&")
 }
 
 #[test]
