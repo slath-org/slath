@@ -112,7 +112,7 @@ In the API, `GET …/work-orders` lists the orders of a repository,
 `GET …/work-orders/<n>` returns one, `GET …/work-orders/<n>/events` what has
 happened, and `POST …/work-orders/<n>/stop` stops it. If a program should
 explain to you where things stand, let it use `…/work-orders/<n>/state`
-([Everything in one request](agents.md#surfaces-for-programs)).
+([Everything in one request](agent-api.md#everything-in-one-request)).
 
 ## Plans before code
 

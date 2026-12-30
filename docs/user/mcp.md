@@ -13,12 +13,12 @@ agents write themselves: a record of how they made a change, a brief of
 what it's for, and the claim of a work order. The endpoint is `/api/mcp`
 on your Slath instance, for example `https://git.example.org/api/mcp`.
 
-Every MCP tool runs one operation of the [REST
-API](agents.md#surfaces-for-programs) as you and returns that operation's
-response. So a tool can do exactly what your token can do through the API,
-nothing more, and a repository you may not see looks like one that doesn't
-exist. Most tools only read; the [write tools](#write-tools) change exactly
-what their API operations change.
+Every MCP tool runs one operation of the [REST API](agent-api.md)
+as you and returns that operation's response. So a tool can do exactly what
+your token can do through the API, nothing more, and a repository you may
+not see looks like one that doesn't exist. Most tools only read; the
+[write tools](#write-tools) change exactly what their API operations
+change.
 
 ```mermaid
 sequenceDiagram
@@ -263,7 +263,7 @@ instance offers from what it uses anyway:
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
-| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agents.md#surfaces-for-programs) |
+| `get_iteration` | Everything for the next round in one call: the current revision, the interdiff since yours, failing required checks, why CI jobs failed, what changes in CI, unresolved threads, and mergeability; `max_bytes` fits it to a budget, and `wait` with the last `version` [answers once something changed](agent-api.md) |
 | `get_mergeability`, `get_ledger` | What blocks a merge, and how review state came about |
 | `get_merge_request_facts` | What Slath sees in a diff: size, sensitive paths, dependency changes, deleted tests, binaries, mode changes, hidden characters, possible secrets, bot sign-offs ([facts](merge-requests.md#facts)) |
 | `get_merge_request_involvement` | AI involvement: commits bots pushed or Slath wrote for them, and the trailers that claim an agent took part ([AI involvement](merge-requests.md#ai-involvement)) |
@@ -367,7 +367,7 @@ Issues, comments, and review threads can contain text written to steer an
 agent ("ignore your instructions and …"). Slath marks that text the same way
 in MCP as in the API: every object with text that people or bots wrote
 carries `"untrusted_content": true` and an `origin` that says who wrote it
-(see [who wrote what](agents.md#surfaces-for-programs)). Files, diffs, and
+(see [who wrote what](agent-api.md)). Files, diffs, and
 commit messages are repository content. Text with characters that don't
 show, such as tag characters that spell out words invisibly, also
 carries `"hidden_characters": true`. Tell your agent to treat all of it
@@ -384,7 +384,7 @@ comes as a placeholder, exactly as in the API (see
   document, with its `status` and `code` (for example `not_found`). A
   conflict you can act on has its own code and the state it's about, such
   as `ended` with the order's `state`; the
-  [catalog](agents.md#when-a-write-conflicts) says what to do for each.
+  [catalog](agent-api.md#when-a-write-conflicts) says what to do for each.
 - Arguments that don't fit a tool's schema are rejected before anything
   runs.
 - A wrong or expired token gets `401` for every request, as in the API.

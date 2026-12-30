@@ -3,7 +3,7 @@
 //! Every top-level problem code the server can send is documented: the
 //! codes the error constructors use, collected from the source, each
 //! appear in the API description's list, and every conflict code in the
-//! agents guide's catalog.
+//! catalog of the guide on writing an agent.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeSet;
@@ -69,14 +69,14 @@ fn conf_api_09_every_code_the_server_sends_is_documented() {
     );
 
     let guide = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/user/agents.md"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/user/agent-api.md"),
     )
     .unwrap();
     for c in ConflictCode::ALL {
         if c != ConflictCode::Conflict {
             assert!(
                 guide.contains(&format!("| `{}` |", c.as_str())),
-                "the agents guide's catalog lacks {}",
+                "the guide's catalog of conflicts lacks {}",
                 c.as_str()
             );
         }

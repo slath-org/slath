@@ -102,6 +102,8 @@ read them in this order, or follow **Next** at the end of each page.
   before it writes code.
 - [Briefs and context records](user/briefs.md): what an agent tells its
   reviewers about a change.
+- [Writing an agent](user/agent-api.md): getting everything in one request, and
+  what to do if one is refused.
 - [Connecting agents over MCP](user/mcp.md): Claude Code, Codex, and other
   MCP clients.
 

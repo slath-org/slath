@@ -49,7 +49,8 @@ evaluation-loop --tool git --checkout ~/playground --merge-request 1 \
   --check 'make test' --agent 'claude -p "Read $SLATH_ROUND and fix what failed"'
 ```
 
-The guide for agents describes it under "Evaluating its own work".
+The guide "Writing an agent" describes it under "An agent that checks its own
+work".
 
 The issue and order numbers are the ones those calls return. The steps
 for Claude Code, Codex, Git, and jj are in Slath's user guide, under

@@ -69,7 +69,7 @@ long texts end in "… (cut)".
 
 Texts that people have written come with `untrusted_content` and their
 `origin`, and with `hidden_characters` if there are any. This matters if an
-agent reads them ([who wrote what](agents.md#surfaces-for-programs)).
+agent reads them ([who wrote what](agent-api.md#who-wrote-what)).
 
 ### Payloads without text
 

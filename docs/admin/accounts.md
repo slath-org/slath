@@ -378,7 +378,7 @@ agent_waits_per_user = 20     # requests of one account that wait at a time
 ```
 
 Agents don't have to ask again and again whether something has changed, because
-a request can [wait for a change](../user/agents.md#surfaces-for-programs). If
+a request can [wait for a change](../user/agent-api.md#waiting-for-a-change). If
 you have a proxy in front of Slath that closes requests after a minute or so,
 please set `agent_wait` to a shorter time.
 
