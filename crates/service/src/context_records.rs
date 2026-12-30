@@ -175,7 +175,7 @@ impl Services {
             self.audit(
                 subject,
                 "context.delete",
-                Target::new("context_record", Some(id)),
+                Target::new("context_record", Some(id)).in_repo(*a.repo.id.as_uuid()),
                 serde_json::json!({"repository": a.repo.id.as_uuid()}),
             )
             .await;
@@ -206,7 +206,7 @@ impl Services {
             self.audit(
                 &Subject::System,
                 "context.expire",
-                Target::new("repository", Some(repo)),
+                Target::repo(repo),
                 serde_json::json!({"count": n}),
             )
             .await;
@@ -414,7 +414,7 @@ impl Services {
         self.audit(
             subject,
             "context.create",
-            Target::new("repository", Some(*a.repo.id.as_uuid())),
+            Target::repo(*a.repo.id.as_uuid()),
             serde_json::json!({"record": id, "binding": state}),
         )
         .await;
@@ -871,7 +871,7 @@ impl Services {
         self.audit(
             subject,
             "repo.context_settings",
-            Target::new("repository", Some(*a.repo.id.as_uuid())),
+            Target::repo(*a.repo.id.as_uuid()),
             serde_json::Value::Object(data),
         )
         .await;

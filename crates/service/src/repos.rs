@@ -498,7 +498,7 @@ impl Services {
         let a = self
             .repo_access_by_id(subject, id, Action::RepoRead)
             .await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(subject, "repo.create", target, serde_json::json!({"name": format!("{}/{}", a.repo.namespace, a.repo.name), "visibility": slath_db::repos::visibility_str(input.visibility)})).await;
         self.webhook_repo(subject, a.repo.id, "created", serde_json::json!({}))
             .await;
@@ -579,7 +579,7 @@ impl Services {
             ));
         }
         slath_db::repos::set_visibility(&self.pool, a.repo.id, v).await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.visibility",
@@ -628,7 +628,7 @@ impl Services {
                 other => other.into(),
             })?;
         tx.commit().await.map_err(ServiceError::internal)?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.rename",
@@ -659,7 +659,7 @@ impl Services {
             RepoState::Active
         };
         slath_db::repos::set_state(&self.pool, a.repo.id, state).await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             if archived {
@@ -696,7 +696,7 @@ impl Services {
         )
         .await?;
         tx.commit().await.map_err(ServiceError::internal)?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.delete",
@@ -756,7 +756,7 @@ impl Services {
             ));
         }
         tx.commit().await.map_err(ServiceError::internal)?;
-        let target = self.repo_target(&repo).await;
+        let target = crate::audit::Target::repo(*repo.id.as_uuid());
         self.audit(
             subject,
             "repo.restore",
@@ -803,7 +803,7 @@ impl Services {
             }
         };
         slath_db::repos::set_collaborator(&self.pool, a.repo.id, user, role).await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(subject, "repo.collaborator.set", target, serde_json::json!({"username": username.trim(), "role": slath_db::repos::role_str(role)})).await;
         self.review_forks(a.repo.id).await;
         Ok(())
@@ -822,7 +822,7 @@ impl Services {
             return Err(ServiceError::NotFound);
         };
         if slath_db::repos::remove_collaborator(&self.pool, a.repo.id, user).await? {
-            let target = self.repo_target(&a.repo).await;
+            let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
             self.audit(
                 subject,
                 "repo.collaborator.remove",
@@ -888,18 +888,6 @@ impl Services {
             repos.retain(|r| r.id == *repo_id);
         }
         Ok(repos)
-    }
-
-    /// The audit target for a repository (with its organization, if any).
-    pub(crate) async fn repo_target(&self, repo: &Repo) -> crate::audit::Target {
-        let mut t = crate::audit::Target::repo(*repo.id.as_uuid());
-        if repo.namespace_kind == "org"
-            && let Ok(Some((_, _, NamespaceKind::Org(o)))) =
-                slath_db::orgs::resolve_namespace(&self.pool, &repo.namespace).await
-        {
-            t.org_id = Some(*o.as_uuid());
-        }
-        t
     }
 
     /// Re-checks an action on an already resolved repository.

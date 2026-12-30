@@ -20,10 +20,16 @@ pub struct NewEvent<'a> {
     pub data: serde_json::Value,
 }
 
+/// Records an event. One about a repository of an organization also counts
+/// as the organization's, so its owners see it without every caller having
+/// to think of it.
 pub async fn insert(exec: impl PgExecutor<'_>, e: &NewEvent<'_>) -> Result<(), DbError> {
     sqlx::query!(
         "INSERT INTO audit_events (id, actor_id, actor_ip, action, target_kind, target_id, repo_id, org_id, data)
-         VALUES ($1, $2, $3::text::inet, $4, $5, $6, $7, $8, $9)",
+         VALUES ($1, $2, $3::text::inet, $4, $5, $6, $7,
+                 COALESCE($8::uuid, (SELECT o.id FROM repositories r
+                                       JOIN organizations o ON o.namespace_id = r.namespace_id
+                                      WHERE r.id = $7)), $9)",
         uuid::Uuid::now_v7(),
         e.actor_id,
         e.actor_ip,

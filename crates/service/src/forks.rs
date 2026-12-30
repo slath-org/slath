@@ -179,7 +179,7 @@ impl Services {
                 Some(&plan),
             )
             .await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.fork",
@@ -462,7 +462,7 @@ impl Services {
             }],
         )
         .await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.sync",
@@ -588,7 +588,7 @@ impl Services {
             }
             .map_err(retry)?;
             tx.commit().await.map_err(|e| retry(e.into()))?;
-            let target = self.repo_target(&repo).await;
+            let target = crate::audit::Target::repo(*repo.id.as_uuid());
             self.audit(
                 &Subject::System,
                 if to == RepoState::Locked {

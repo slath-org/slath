@@ -98,7 +98,7 @@ impl Services {
         };
         slath_db::imports::finish(&self.pool, repo.id, branches, tags, size).await?;
         let is_new = made.is_some();
-        let target = self.repo_target(&repo).await;
+        let target = crate::audit::Target::repo(*repo.id.as_uuid());
         let details = serde_json::json!({"url": url.as_str(), "new": is_new});
         self.audit(&Subject::System, "repo.mirror_sync", target, details)
             .await;

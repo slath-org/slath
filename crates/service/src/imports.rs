@@ -136,7 +136,7 @@ impl Services {
                 .dedupe_key(format!("{REPO_IMPORT}:{}", a.repo.id)),
         )
         .await?;
-        let target = self.repo_target(&a.repo).await;
+        let target = crate::audit::Target::repo(*a.repo.id.as_uuid());
         self.audit(
             subject,
             "repo.import",

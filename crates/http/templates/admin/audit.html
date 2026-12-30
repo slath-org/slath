@@ -9,7 +9,7 @@
 <header class="page-head">
   <div class="page-head-row"><h1>Audit log</h1></div>
   {%- if org.is_some() %}
-  <p class="page-head-intro">Who has changed something about this organization, such as its members, teams, webhooks, and runners.</p>
+  <p class="page-head-intro">Who has changed something about this organization and its repositories, such as roles, rules, webhooks, and runners.</p>
   {%- endif %}
 </header>
 {%- let filtered = !action.is_empty() || !actor.is_empty() %}

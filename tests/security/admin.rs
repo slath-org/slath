@@ -419,6 +419,27 @@ fn conf_rbac_03_org_owners_see_their_organizations_audit_log_only() {
         !page.body.contains("login.success"),
         "only this org's events"
     );
+    // What happens to its repositories counts, whichever part of Slath
+    // records it.
+    assert_eq!(create_repo(&mut a, "acme", "app", "private").status, 303);
+    assert_eq!(create_repo(&mut a, "alice", "own", "private").status, 303);
+    let token = create_token(&mut a, "rules", &["repo:write"]);
+    for repo in ["acme/app", "alice/own"] {
+        let r = a.api(
+            "POST",
+            &format!("/api/v1/repos/{repo}/protections"),
+            Some(&token),
+            Some(&serde_json::json!({"pattern": format!("rule-of-{}", &repo[..4])})),
+        );
+        assert_eq!(r.status, 200, "{}", r.body);
+    }
+    let page = a.get("/acme/-/audit");
+    for text in ["repo.create", "protection.set", "rule-of-acme"] {
+        assert!(page.body.contains(text), "{text}: {}", page.body);
+    }
+    for text in ["alice/own", "rule-of-alic"] {
+        assert!(!page.body.contains(text), "{text}: {}", page.body);
+    }
     // It belongs to the organization's pages, and owners aren't told where
     // the others connect from. Those who run the server are.
     assert!(!page.body.contains("/-/admin/"), "{}", page.body);

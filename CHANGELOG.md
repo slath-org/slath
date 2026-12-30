@@ -130,6 +130,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - A merge request takes new versions again after recording one has failed halfway, for example because the server stopped.
 - Blame and the review after landing also show every commit with Git 2.98, which skips those that a file `.git-blame-ignore-revs` lists.
 - An edit pushed to a fork's merge request (`mr/…`) is no longer reported as lost when it has arrived; if it hasn't, the message gives the right reason.
+- An organization's audit log contains everything about its repositories from now on, such as branch protection and secrets; before, some was missing.
 - An organization's audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
 - Deleting an account no longer asks for repositories to be transferred, which isn't possible.
 
