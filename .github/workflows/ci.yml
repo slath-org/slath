@@ -20,17 +20,18 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
-  # `just check` in two parts on two machines: the first runs every check
-  # and half of the tests, the second the other half, so the tests, the
-  # longest step, take half as long.
+  # `just check` in three parts on three machines: the first runs every
+  # check and a third of the tests, the others the rest of the tests, so
+  # the tests, the longest step, take a third of the time. After an update
+  # of Rust, everything is compiled again, which takes ten minutes more.
   check:
-    name: just check (${{ matrix.part }}/2)
+    name: just check (${{ matrix.part }}/3)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
@@ -47,7 +48,7 @@ jobs:
       # Queries are checked against the committed .sqlx/ data, not the live DB.
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://slath:slath@localhost:5432/slath
-      SLATH_TEST_PARTITION: hash:${{ matrix.part }}/2
+      SLATH_TEST_PARTITION: hash:${{ matrix.part }}/3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +58,10 @@ jobs:
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # What's compiled is as good after a test has failed, and the next
+          # push, which fixes it, doesn't compile everything again.
+          cache-on-failure: true
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: just,cargo-nextest,cargo-deny,sqlx-cli,zizmor
@@ -74,7 +79,7 @@ jobs:
       - if: matrix.part == 1
         run: just check
       # The tests embed the UI bundle, which `just check` builds first.
-      - if: matrix.part == 2
+      - if: matrix.part != 1
         run: just web test
 
   # The browser tests' binaries, built once for the three shards. Line
