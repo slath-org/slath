@@ -83,24 +83,24 @@ fn generated() -> String {
         place(&mut out, action);
     }
     out.push_str(
-        "## Actions of repositories\n\nAn action is a directory with an `action.yml`, in the \
-         same repository or another one. Its steps are those of a job, with the same rules, but \
-         see secrets and variables only if a workflow passes them as inputs. What such a file \
-         says besides `inputs`, `outputs`, and `runs` is for people.\n\n",
+        "## Actions of repositories\n\nAn action is a directory with an `action.yml`, either in \
+         the same repository or in another one. Its steps work like those of a job and follow the \
+         same rules, but they can only use the secrets and variables that a workflow passes to \
+         them as inputs. Slath only uses `inputs`, `outputs`, and `runs`. Everything else in the \
+         file is there for people.\n\n",
     );
     place(&mut out, &ACTION_RUNS);
     out.push_str(
-        "## Expressions\n\nWhat `${{ }}` can use depends on its place. `slath` holds the \
-         same as `github`, and three values of its own:\n\n\
-         - `slath.affected`: what a change touches, compared by Slath: `projects` and \
-         `classes` (lists of names), `paths_count`, and `known`. If there's nothing to \
-         compare with, `known` is `false`, and the lists have all projects and path \
-         classes.\n\
-         - `slath.changed_tests`: the paths of the test files that a merge request adds or \
-         changes, as a list. Tests are the files of the path class `tests` if the repository \
-         has one, or else those that look like tests.\n\
-         - `slath.without_change`: `true` while a job runs without the change of its merge \
-         request, otherwise `false`.\n\n| Place | Contexts |\n| --- | --- |\n",
+        "## Expressions\n\nWhat you can use in `${{ }}` depends on where it is. `slath` has the \
+         same values as `github`, and three more:\n\n\
+         - `slath.affected` tells you what a change touches. It contains the lists `projects` \
+         and `classes`, the number `paths_count`, and `known`. If there's nothing to compare \
+         with, `known` is `false`, and the lists contain all projects and path classes.\n\
+         - `slath.changed_tests` lists the paths of the test files that a merge request adds or \
+         changes. These are the files of the path class `tests`, or, if the repository doesn't \
+         have this class, the files that look like tests.\n\
+         - `slath.without_change` is `true` while a job runs without the change of its merge \
+         request, and `false` otherwise.\n\n| Place | Contexts |\n| --- | --- |\n",
     );
     for (name, scope) in SCOPES {
         writeln!(out, "| {name} | {} |", list(scope.contexts.iter().copied())).unwrap();
@@ -109,9 +109,9 @@ fn generated() -> String {
     let status = scopes::JOB_IF.functions.iter();
     write!(
         out,
-        "\nThe `if` of a step can use the contexts of a step except `secrets`.\n\n\
-         These functions work everywhere: {}. The `if` of a job or step also has {}, \
-         and everything in a step has `hashFiles`.\n",
+        "\nThe `if` of a step can use the same contexts as the step, except for `secrets`.\n\n\
+         These functions work everywhere: {}. In the `if` of a job or step, you can also \
+         use {}. `hashFiles` works everywhere in a step.\n",
         list(everywhere.map(Function::name)),
         list(status.map(|f| f.name())),
     )

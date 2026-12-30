@@ -5,15 +5,15 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Workflow syntax
 
-Workflows are YAML files in `.slath/workflows/`, written like those of
-GitHub Actions. This page lists what Slath reads. Anything else is an
-error with its line, so a workflow never runs differently from what it
-says.
+Workflows are YAML files in `.slath/workflows/`, with the same syntax as GitHub
+Actions. This page lists everything that Slath supports. If a workflow contains
+anything else, Slath reports an error with its line, so a workflow never does
+something different from what it says.
 
-Workflows in `.github/workflows/` don't run, so that a repository you
-bring from GitHub doesn't suddenly start jobs. An admin of the repository
-can turn them on with `PATCH /api/v1/repos/{ns}/{repo}/ci/settings` and
-`{"read_github_workflows": true}`. If both folders have a file of the same
+Workflows in `.github/workflows/` don't run by default, so a repository that you
+bring from GitHub doesn't suddenly start jobs. An admin of the repository can
+turn them on with `PATCH /api/v1/repos/{ns}/{repo}/ci/settings` and
+`{"read_github_workflows": true}`. If both folders contain a file with the same
 name, neither of the two runs.
 
 > Slath can check workflows now. Running them comes with the next
@@ -35,8 +35,9 @@ jobs:
 
 ## Seeing what would run
 
-`slath ci plan` shows in your checkout which jobs a push would start. It
-counts what you haven't committed yet, runs nothing, and asks no server:
+`slath ci plan` shows you which jobs would start if you pushed your checkout. It
+includes changes that you haven't committed yet, doesn't run anything, and
+doesn't need a server:
 
 ```text
 A push to feature: 2 files changed since origin/main
@@ -53,30 +54,19 @@ Docs (.slath/workflows/docs.yml): doesn't run, since no file it's for changes
 3 jobs would run, 1 may run, 1 won't
 ```
 
-- **● runs, ◐ may run, ○ doesn't, ✗ can't.** The answer assumes that every
-  job succeeds; a job that's there for failures says so.
-- The code that decides is the server's own. What nobody can know yet is
-  named instead of guessed: the outputs of other jobs, who pushes, and
-  variables. Give a variable's value with `--var NAME=VALUE`.
-- Below a job you see what else it gets: permissions to write, and the
-  names of the secrets and variables it reads.
-- **If the workflows themselves change**, a second part says what: new and
-  removed jobs and triggers, and for each changed job its runner, what its
-  token may do, and the secrets and variables it reads, before and after.
-  Comments and layout don't count. `--base REVISION` compares with another
-  branch or commit. The page of a merge request
-  [shows the same](../user/merge-requests.md#changes-in-ci).
-- For other events, use `--event merge-request` (new commits in an open
-  one), `--event manual`, or `--tag v1.0`.
-- **The files that change** are those that differ from the branch on the
-  server, as you last fetched it. A new branch is compared with the place
-  where it left the default branch, and a merge request with where it left
-  its target. `--changed PATH` names them instead.
-- It works in checkouts of Git and jj. If it can't tell which branch you'd
-  push, name it with `--branch`. In a jj workspace without a `.git`
-  directory, name the changed files too.
-- If the repository is set to read `.github/workflows` as well, add
-  `--with-github`.
+The symbols mean that a job would run (●), may run (◐), wouldn't run (○), or
+can't run (✗). The command assumes that every job succeeds, and it marks jobs
+that are only there for failures.
+
+To decide this, the command uses the same code as the server. Some things can't
+be known in advance, such as the outputs of other jobs, who is going to push,
+and the values of variables. The command names them instead of guessing. If you
+want to set the value of a variable, use `--var NAME=VALUE`.
+
+Below a job, you can see its write permissions and the names of the secrets and
+variables that it reads.
+
+If you've changed the workflows themselves, a second part shows what that means:
 
 ```text
 What changes in CI since origin/main
@@ -90,12 +80,33 @@ What changes in CI since origin/main
       changed: steps
 ```
 
-The command fails if a workflow has an error. `--output json` prints the
-same for tools ([schema](../cli/ci-plan.schema.json)).
+It lists new and removed jobs and triggers. For each job that has changed, it
+shows the runner, the permissions of the token, and the secrets and variables,
+before and after your change. Comments and layout are ignored. You can compare
+with another branch or commit if you add `--base REVISION`. Merge requests
+[show the same](../user/merge-requests.md#changes-in-ci) on their page.
+
+There are some options for special cases:
+
+- For other events, use `--event merge-request` (new commits in an open merge
+  request), `--event manual`, or `--tag v1.0`.
+- By default, the changed files are the ones that differ from the branch on the
+  server, as of your last fetch. A new branch is compared with the point where
+  it left the default branch, and a merge request with the point where it left
+  its target. If you want to name the files yourself, use `--changed PATH`.
+- The command works in checkouts of Git and jj. If it can't tell which branch
+  you'd push, add `--branch`. In a jj workspace without a `.git` directory, you
+  also have to name the changed files.
+- If the repository is set up to read `.github/workflows` as well, add
+  `--with-github`.
+
+The command fails if a workflow contains an error. If you want to use the result
+in a script, `--output json` prints it as JSON
+([schema](../cli/ci-plan.schema.json)).
 
 ## Running jobs on your own machine
 
-`slath ci run` runs the jobs that a push would start, in containers on your
+`slath ci run` runs the jobs that a push would start in containers on your own
 machine, before you commit or push anything:
 
 ```sh
@@ -119,54 +130,62 @@ test   ✗ failed after 1.9 s: `Run make test` failed with exit code 2
 Didn't pass after 6.2 s
 ```
 
-- **It does the same as the server.** What runs is decided by the server's
-  own code, and the steps are run by that of the runner. So matrices,
-  conditions, outputs, artifacts, and masked secrets work, too. The command
-  succeeds only if the run would.
-- **Your files are as they are now.** `actions/checkout` gets them as a
-  commit on top of your last one, without those that Git ignores. That
-  commit is in a temporary repository: neither your files, your index, nor
-  your branches change.
-- **Nobody is asked.** The command doesn't contact your Slath server; the
-  only thing it fetches is images for containers. So actions of other
-  repositories can't run here, `github.token` is empty, and a merge request
-  has the number 1. The actions that come with the runner all work.
-- **Secrets** come only from the file that you name, one `NAME=VALUE` on
-  each line. It's refused if others can read it (`chmod 600` changes that).
-  Give variables with `--var NAME=VALUE`. If a job reads something that has
-  no value here, the command says so before it starts.
-- **Events:** `--event merge-request`, `--event manual` with
-  `--input NAME=VALUE`, and `--tag v1.0` work as for `slath ci plan`.
-- **Containers** need rootless Podman or Docker. With several jobs at once,
-  each gets its share of the memory; `--jobs` says how many (one for each
-  4 GiB by default). `--may-build-images` lets jobs
-  [build images](runner-configuration.md#building-images-in-a-job).
-- **Without containers:** `--host` runs the steps on your machine itself.
-  They can then do whatever you can, so use it only for workflows that you
-  trust.
-- **Images with another C library,** such as Alpine, need `slath-runner` in
-  the same version on your `PATH` or beside `slath`: it runs in any image.
-- **Artifacts** are there for later jobs and then gone. `--artifacts DIR`
-  keeps them. **Caches** stay in `~/.cache/slath/ci`, apart for each
-  checkout, and up to 10 GiB.
-- **Ctrl+C** cancels the run; steps with `if: always()` still clean up. A
-  second one ends everything at once. If the command is killed, the next one
-  removes what's left of its containers.
+The jobs run in the same way as on the server, because the command uses the
+server's code to decide what runs and the runner's code to run the steps.
+Matrices, conditions, outputs, artifacts, and masked secrets all work, and the
+command only succeeds if the run would.
 
-For tools and agents, `--output json` prints a line for each job, step, and
-line of a log ([schema](../cli/ci-run.schema.json)).
+Your files are used just as they are at the moment. `actions/checkout` gets them
+as a commit on top of your last one, without the files that Git ignores. This
+commit is created in a temporary repository, so your files, your index, and your
+branches don't change.
+
+The command never contacts your Slath server, and it only downloads the images
+for containers. This means that actions from other repositories don't work here,
+that `github.token` is empty, and that a merge request has the number 1. All
+actions that are built into the runner work.
+
+There are a few more things to know:
+
+- Secrets only come from the file that you pass with `--secrets`. It contains
+  one `NAME=VALUE` per line, and the command rejects it if other users can read
+  it (`chmod 600` fixes that). You can set variables with `--var NAME=VALUE`. If
+  a job reads something that doesn't have a value, the command tells you before
+  it starts.
+- You can choose the event in the same way as for `slath ci plan`, with
+  `--event merge-request`, `--event manual`, or `--tag v1.0`. For a manual
+  start, you can also add `--input NAME=VALUE`.
+- You need rootless Podman or Docker. Jobs that run at the same time share the
+  memory. By default, there's one job for every 4 GiB, and you can change that
+  with `--jobs`. With `--may-build-images`, jobs can
+  [build images](runner-configuration.md#building-images-in-a-job).
+- With `--host`, the steps run directly on your machine and not in containers.
+  They can do everything that you can, so please only use this for workflows
+  that you trust.
+- Images with a different C library, such as Alpine, need the program
+  `slath-runner`, because it runs in any image. It has to have the same version
+  as `slath` and be in your `PATH` or next to `slath`.
+- Later jobs can use the artifacts of earlier ones, but they're deleted at the
+  end. If you want to keep them, add `--artifacts DIR`. Caches are stored in
+  `~/.cache/slath/ci`, separately for each checkout, and take up to 10 GiB.
+- You can cancel the run with **Ctrl+C**. Steps with `if: always()` still get
+  the chance to clean up, unless you press it a second time. If the command is
+  killed, the next one removes the containers that are left.
+
+For scripts and agents, `--output json` prints a line for each job, each step,
+and each line of a log ([schema](../cli/ci-run.schema.json)).
 
 ## Checking a workflow
 
-`slath ci lint` checks the workflows of the current directory, without a
-server. Name files or directories to check others, such as those a
-repository brings from GitHub:
+`slath ci lint` checks the workflows in the current directory and doesn't need
+a server. If you want to check others, for example in a repository from GitHub,
+pass their files or directories:
 
 ```sh
 slath ci lint .github/workflows
 ```
 
-Each problem comes with its place in the file:
+The command shows you where each problem is:
 
 ```text
 .slath/workflows/ci.yml:8:21: error: `run` can't contain `${{ }}`, since the value would run as code; put it into `env` and use the variable, such as "$NAME"
@@ -176,10 +195,10 @@ Each problem comes with its place in the file:
 1 file: 1 error, 0 warnings
 ```
 
-The command fails if there's an error, but not for warnings.
+It fails if there's an error, but not if there are only warnings.
 
-`slath ci lint --fix` moves the expressions out of scripts for you, into
-variables in `env`:
+`slath ci lint --fix` moves expressions out of your scripts and into variables
+in `env`:
 
 ```yaml
 - env:
@@ -187,24 +206,27 @@ variables in `env`:
   run: echo ${HEAD_REF}
 ```
 
-- The script does the same as before, except that characters which mean
-  something to the shell, such as quotes or `$(…)`, are now plain text.
-- An expression stays, with its error, where a variable wouldn't do the
-  same or could still run as code: as the command itself, in arithmetic,
-  or in text for `eval` or `bash -c`. So does the `script` input of
-  `actions/github-script`. Those need a person.
-- Nothing else in the file changes. Look at the difference before you
-  commit it.
+Your script still does the same. The only difference is that characters with a
+special meaning in the shell, such as quotes or `$(…)`, are now plain text.
+Nothing else in the file changes, but you should still look at the result before
+you commit it.
 
-`--output json` prints the same for tools
+Slath can't fix every expression this way. Sometimes a variable wouldn't do the
+same, or it could still run as code. This is the case if the expression is the
+command itself, or if it's part of arithmetic or of text for `eval` or
+`bash -c`. It also applies to the `script` input of `actions/github-script`.
+Slath leaves these places as they are and keeps reporting them, so you can fix
+them by hand.
+
+If you want to use the result in a script, `--output json` prints it as JSON
 ([schema](../cli/ci-lint.schema.json)).
 
-Without `slath` at hand, a program can send up to 50 files to
-`POST /api/v1/repos/<ns>/<repo>/ci/lint` as
-`{"files": [{"path": "ci.yml", "content": "on: push\n…"}]}` and gets the
-same problems back. Any token that can read the repository works, and
-nothing is stored or run. This also counts the script inputs that the
-instance's administrator added:
+Programs can also use the API if they don't have `slath`. They can send up to 50
+files to `POST /api/v1/repos/<ns>/<repo>/ci/lint` as
+`{"files": [{"path": "ci.yml", "content": "on: push\n…"}]}` and get the same
+problems back. This works with any token that can read the repository, and
+nothing is stored or run. The API also knows the script inputs that the
+administrator of the server has added:
 
 ```toml
 # /etc/slath/slath.toml: inputs that an action runs as a script
@@ -214,7 +236,7 @@ instance's administrator added:
 
 ## Pinning actions
 
-`slath ci pin` looks up the commit of every action that names a tag or a
+`slath ci pin` looks up the commit of every action that's named with a tag or a
 branch, and writes it into your workflows:
 
 ```sh
@@ -225,28 +247,33 @@ slath ci pin --from https://github.com
 - uses: acme/setup-tool@0123456789abcdef0123456789abcdef01234567 # v4
 ```
 
-- `--from` says where the actions' repositories are. Only this server is
-  asked, over HTTPS and without signing in, and nothing is downloaded.
-- The commit is the one the tag points to now. Look at what it contains
-  before you trust it.
-- The built-in actions need no pin and stay as they are. An action that
-  isn't found stays too, and the command fails and names it.
+With `--from`, you say where the repositories of the actions are. The command
+only asks this server, over HTTPS and without signing in, and it doesn't
+download anything.
 
-`--output json` prints the same for tools
+You get the commit that the tag points to at the moment. Please look at what it
+contains before you trust it.
+
+Built-in actions don't have to be pinned and stay as they are. If the command
+can't find an action, it leaves it unchanged, tells you its name, and fails.
+
+If you want to use the result in a script, `--output json` prints it as JSON
 ([schema](../cli/ci-pin.schema.json)).
 
-## Looking for a mistake
+## Getting more details in the log
 
-Programs and actions can print lines for this, such as
-`::debug::looking in /opt`. They are only in the log if the variable
-`ACTIONS_STEP_DEBUG` is `true` when the run starts, as on GitHub. Steps then
-also find `RUNNER_DEBUG=1` in their environment.
+Programs and actions can print messages for debugging, such as
+`::debug::looking in /opt`. As on GitHub, you only see them in the log if the
+variable `ACTIONS_STEP_DEBUG` is `true` when the run starts. Steps then also
+have `RUNNER_DEBUG=1` in their environment.
 
 ## What differs from GitHub
 
-- **Scripts can't contain expressions.** A branch's name or a title in
-  `${{ }}` would become part of the script and could run as code. Pass it
-  through `env`:
+### Scripts and actions
+
+- Scripts can't contain expressions. The name of a branch or a title in `${{ }}`
+  would become part of the script and could run as code. Pass it through `env`
+  instead:
 
   ```yaml
   - run: echo "$BRANCH"
@@ -254,46 +281,54 @@ also find `RUNNER_DEBUG=1` in their environment.
       BRANCH: ${{ github.head_ref }}
   ```
 
-  The same goes for the `script` input of `actions/github-script`.
-- **Actions are pinned.** An action from another repository needs its full
-  commit ID after `@`, since a tag or branch can be moved to other code.
-  [`slath ci pin`](#pinning-actions) looks it up. Its repository has to be
-  [on your own server](actions.md).
-- **Some actions are built in.** The runner brings its own checkout,
-  cache, and artifact actions. Any version after `@` works and changes
-  nothing.
-- **Actions in JavaScript need Node.js in the job**, from its image or an
-  earlier step. The runner brings none.
-- **Actions are fetched before the first step**, so a missing one ends the
-  job before it has done anything. Only those that an action in your own
-  repository names are fetched when it's their turn.
-- **Nothing of an action runs before the first step.** One that has a `pre`
-  program is refused, since it would do less than it says.
-- **Schedules run the default branch**, and start nothing while the last
-  scheduled run of the same workflow hasn't finished. If the server was
-  off, what was due starts once. `github.actor` is empty.
-- **Trusted and external runs never share a `concurrency` group**, so a
-  fork can't cancel your deployment by naming its group.
-- **Whoever starts a workflow by hand doesn't vouch for the code.** On a
-  branch that a bot pushed, the run waits for approval.
-- **Merge requests are `pull_request`.** `merge_request` means the same.
-- **A merge request runs its own newest commit**, not a test merge with
-  the target. `github.sha` is a commit you can check out, and
-  `github.ref` is `refs/merge-requests/<number>/head`.
-- **`merge_group` tests what lands.** With a merge queue, `github.sha` is
-  the very commit that the branch then points to, and `github.ref` is
-  `refs/merge-requests/<number>/queued`. A workflow that has a required
-  check needs this event, too: `on: [pull_request, merge_group]`.
-- **A click doesn't vouch for code.** After "Update branch" and the like,
-  a run is trusted only if whoever last pushed the branch may write to
-  the repository. Runs for anyone else get no secrets and need approval.
-- **Of a push and a merge request, the worse result counts** if both run
-  the same check on the same commit.
-- **YAML is read strictly.** A key given twice, a merge key (`<<`), and a
-  tag (`!!str`) are errors. `on`, `yes`, and `no` are text.
-- **Values stay as written.** `1.10` in `env` or `with` is the text
-  `1.10`. In a matrix it's the number 1.1, and Slath warns about it.
-- **Text around `${{ }}` in an `if` is an error**, because such a
+  The same applies to the `script` input of `actions/github-script`.
+- Actions from other repositories need the full ID of a commit after the `@`,
+  because tags and branches can be moved to different code.
+  [`slath ci pin`](#pinning-actions) looks up the ID for you. The repository of
+  the action has to be [on your own server](actions.md).
+- The actions for checkouts, caches, and artifacts are built into the runner.
+  You can write any version after the `@`, and it doesn't make a difference.
+- Actions in JavaScript need Node.js in the job, either from its image or from
+  an earlier step, because the runner doesn't come with it.
+- All actions are fetched before the first step, so if one is missing, the job
+  ends before it has done anything. The only exceptions are actions that are
+  used by an action in your own repository. They're fetched when it's their
+  turn.
+- Actions can't run anything before the first step. Slath rejects an action with
+  a `pre` program, because the action would do less than it says.
+
+### Events and trust
+
+- Merge requests use the event `pull_request`. You can also write
+  `merge_request`, which means the same.
+- A merge request runs its own newest commit, not a test merge with the target.
+  `github.sha` is a commit that you can check out, and `github.ref` is
+  `refs/merge-requests/<number>/head`.
+- With a merge queue, the event `merge_group` tests exactly what's going to
+  land. `github.sha` is the commit that the branch will point to, and
+  `github.ref` is `refs/merge-requests/<number>/queued`. If a workflow has a
+  required check, it needs this event as well:
+  `on: [pull_request, merge_group]`.
+- If a push and a merge request run the same check on the same commit, the worse
+  result counts.
+- Schedules run on the default branch. No new run starts while the last
+  scheduled run of the same workflow is still going. If the server was off,
+  everything that was due starts once. `github.actor` is empty in these runs.
+- Starting a workflow by hand doesn't mean that you vouch for its code. If the
+  branch was pushed by a bot, the run waits for an approval.
+- The same applies to buttons such as "Update branch". The run is only trusted
+  if the last person who pushed the branch may write to the repository.
+  Otherwise, it gets no secrets and needs an approval.
+- Trusted runs never share a `concurrency` group with code from outside, so
+  nobody can cancel your deployment by using the name of its group in a fork.
+
+### YAML
+
+- Slath reads YAML strictly. It's an error if a key appears twice, or if a file
+  uses merge keys (`<<`) or tags (`!!str`). `on`, `yes`, and `no` are text.
+- Values stay as you've written them. `1.10` in `env` or `with` is the text
+  `1.10`. In a matrix, it's the number 1.1, and Slath warns you about it.
+- It's an error if an `if` contains text around `${{ }}`, because such a
   condition is always true.
 
 ## Keys
@@ -593,7 +628,7 @@ Not supported:
 
 ## Actions of repositories
 
-An action is a directory with an `action.yml`, in the same repository or another one. Its steps are those of a job, with the same rules, but see secrets and variables only if a workflow passes them as inputs. What such a file says besides `inputs`, `outputs`, and `runs` is for people.
+An action is a directory with an `action.yml`, either in the same repository or in another one. Its steps work like those of a job and follow the same rules, but they can only use the secrets and variables that a workflow passes to them as inputs. Slath only uses `inputs`, `outputs`, and `runs`. Everything else in the file is there for people.
 
 ### `runs`
 
@@ -616,11 +651,11 @@ Not supported:
 
 ## Expressions
 
-What `${{ }}` can use depends on its place. `slath` holds the same as `github`, and three values of its own:
+What you can use in `${{ }}` depends on where it is. `slath` has the same values as `github`, and three more:
 
-- `slath.affected`: what a change touches, compared by Slath: `projects` and `classes` (lists of names), `paths_count`, and `known`. If there's nothing to compare with, `known` is `false`, and the lists have all projects and path classes.
-- `slath.changed_tests`: the paths of the test files that a merge request adds or changes, as a list. Tests are the files of the path class `tests` if the repository has one, or else those that look like tests.
-- `slath.without_change`: `true` while a job runs without the change of its merge request, otherwise `false`.
+- `slath.affected` tells you what a change touches. It contains the lists `projects` and `classes`, the number `paths_count`, and `known`. If there's nothing to compare with, `known` is `false`, and the lists contain all projects and path classes.
+- `slath.changed_tests` lists the paths of the test files that a merge request adds or changes. These are the files of the path class `tests`, or, if the repository doesn't have this class, the files that look like tests.
+- `slath.without_change` is `true` while a job runs without the change of its merge request, and `false` otherwise.
 
 | Place | Contexts |
 | --- | --- |
@@ -634,6 +669,6 @@ What `${{ }}` can use depends on its place. `slath` holds the same as `github`, 
 | Steps and `outputs` in an `action.yml` | `github`, `slath`, `inputs`, `strategy`, `matrix`, `env`, `job`, `runner`, `steps` |
 | `default` of an input there | `github`, `slath`, `strategy`, `matrix`, `job`, `runner` |
 
-The `if` of a step can use the contexts of a step except `secrets`.
+The `if` of a step can use the same contexts as the step, except for `secrets`.
 
-These functions work everywhere: `case`, `contains`, `startsWith`, `endsWith`, `format`, `join`, `toJSON`, `fromJSON`. The `if` of a job or step also has `success`, `failure`, `always`, `cancelled`, and everything in a step has `hashFiles`.
+These functions work everywhere: `case`, `contains`, `startsWith`, `endsWith`, `format`, `join`, `toJSON`, `fromJSON`. In the `if` of a job or step, you can also use `success`, `failure`, `always`, `cancelled`. `hashFiles` works everywhere in a step.
