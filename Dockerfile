@@ -28,7 +28,7 @@ COPY web/ web/
 RUN cd web && npm ci --no-audit --no-fund && npm run build
 
 # --- Git (its build needs cargo, too) -----------------------------------------
-FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS git
+FROM docker.io/library/rust:1.101-slim-${DEBIAN} AS git
 ARG GIT_VERSION
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -42,7 +42,7 @@ RUN scripts/install-git.sh "$GIT_VERSION" /opt/git \
     && rm -rf /opt/git/share/man /opt/git/share/doc
 
 # --- slath ----------------------------------------------------------------------
-FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS build
+FROM docker.io/library/rust:1.101-slim-${DEBIAN} AS build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
@@ -60,7 +60,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # One program without other files, for any distribution. It also runs inside of
 # the jobs' containers, whatever their image has. With musl, it needs no module
 # of the machine's own C library to look up a name.
-FROM docker.io/library/rust:1.100-slim-${DEBIAN} AS runner-build
+FROM docker.io/library/rust:1.101-slim-${DEBIAN} AS runner-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends musl-tools python3 \
     && rm -rf /var/lib/apt/lists/*
