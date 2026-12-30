@@ -1,26 +1,27 @@
-<!-- SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de> -->
-<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+<!--
+SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
 # Architecture
 
-This page explains how Slath is built: which processes run where, where
-data lives, what happens on a push, and how merge requests follow
-changes made with Git and with Jujutsu (jj). The last section compares
-Slath with [JJ Server](https://github.com/jj-vcs/jj-server), a newer
-open-source project that also stores jj repositories on a server.
+This guide explains how Slath is built: which programs run where, where your
+data is, what happens when somebody pushes, and how Slath recognizes a change
+that was made with Git or with Jujutsu (jj). It's meant for those who want to
+work on Slath, and for those who want to know what they're running. At the end,
+it compares Slath with [JJ Server](https://github.com/jj-vcs/jj-server), which
+also stores the work of jj users on a server.
 
 ## Overview
 
-Slath is one Rust binary, `slath`. `slath serve` runs everything that
-needs the database or the repositories: the web UI, the REST API under
-`/api/v1`, the MCP endpoint for agents, Git over HTTPS, and the
-background workers. Its state lives in two places, PostgreSQL and a
-data directory of bare Git repositories, and nowhere else.
+Slath is a single program written in Rust. `slath serve` does everything that
+needs the database or the repositories: the web pages, the REST API, the MCP
+endpoint for agents, Git over HTTPS, and the work in the background. All data
+is in PostgreSQL and in one folder with Git repositories, and nowhere else.
 
-In this diagram and the comparison with JJ Server below, the filled
-green box is Slath's server, outlined boxes are clients and helpers,
-cylinders hold data, and a dashed outline marks something that isn't
-built yet or isn't part of Slath. Solid arrows are network connections
-and calls; dotted arrows go over a local socket or are only planned.
+In the diagrams on this page, the filled green box is Slath's server. Boxes
+with an outline are clients and helpers, and cylinders contain data. What's
+dashed isn't there yet, or doesn't belong to Slath.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -66,63 +67,64 @@ flowchart TB
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The dashed box is CI, which comes with the next release; the dotted
-arrows from the helpers go over a local Unix socket.
+The dashed box is CI, which comes with the next release. The dotted arrows from
+the helpers stand for a local socket.
 
-A small installation needs only Slath, PostgreSQL, Git, and OpenSSH.
-There is no separate queue, cache, search server, or object store, and
-the web UI loads nothing from other sites.
+If you run a small installation, you need Slath, PostgreSQL, Git, and OpenSSH,
+and that's all. There's no extra queue, cache, or search server, and the pages
+don't load anything from other sites.
 
 ## Processes and trust boundaries
 
-- **`slath serve`** is the only process that holds the database
-  credentials, the master key for stored secrets, and write access to the
-  repositories. It runs as the service account `slath`.
-- **SSH goes through the system's sshd.** sshd asks
-  `slath ssh-keys` which account a key belongs to, and runs
-  `slath ssh-serve` as the forced command. Both run as a separate login,
-  `git`, that can't read the database, the secrets, or the repositories.
-  They only talk to `slath serve` over a Unix socket; the server runs Git
-  on the connection that `ssh-serve` hands over.
+A server for code gets its input from strangers, so the parts that they can
+reach shouldn't be able to do much.
+
+- Only `slath serve` knows the password of the database and the key for stored
+  secrets, and only it can write to the repositories. It runs under an account
+  of its own, `slath`.
+- SSH connections go to the normal `sshd` of the machine. It asks
+  `slath ssh-keys` whom a key belongs to, and then starts `slath ssh-serve`.
+  Both run under a second account, `git`, which can't read any of Slath's data.
+  They only pass the connection on to `slath serve`.
   [Installing](../admin/install.md) explains the two accounts.
-- **Git hooks are the same binary.** The repositories' `pre-receive`,
-  `proc-receive`, and `post-receive` hooks are links to `slath`, which asks
-  `slath serve` over the socket whether a push is allowed. If the server
-  can't be reached in time, the push is refused.
-- **Git itself is run in one place only**, a hardened runner that passes
-  validated arguments, sets a clean environment, and applies time,
-  output, and concurrency limits. Nothing on the server runs a shell.
-- **CI runs elsewhere.** Workflows will run on separate machines with
-  Slath's own runner, a program of its own that connects to Slath over
-  HTTPS. Code from a repository never runs on the forge host.
+- When somebody pushes, Git calls Slath's hooks. These are the same program,
+  and they ask `slath serve` whether the push is allowed. If they don't get an
+  answer in time, the push is refused.
+- There's a single place in the code that starts Git. It checks all arguments,
+  gives Git a clean environment, and limits its time, its output, and how many
+  can run at once. Nothing on the server starts a shell.
+- Jobs of CI never run on the server, because they contain code that anybody
+  could have written. They run on other machines, with a program of its own
+  (`slath-runner`) that connects to Slath over HTTPS.
 
 ## Where data lives
 
-- **Git is the truth for refs and commits.** Each repository is a bare Git
-  repository in the data directory, named by its ID, so renaming or
-  moving a repository doesn't touch the disk. Ref updates go through one
-  compare-and-swap function, so the server never overwrites a ref that
-  moved underneath it.
-- **PostgreSQL holds everything else**: accounts, permissions, issues,
-  merge requests with their revisions and reviews, the audit log, and the
-  job queue the workers take work from. What the database records about
-  refs and commits is derived, and `slath fsck --reconcile` rebuilds it
-  from the repositories.
-- **Slath's own refs are hidden.** Refs under `refs/slath/` keep what a
-  merge request needs, such as every revision that was pushed, so review
-  history survives force pushes. Clients don't see them and can't push
-  to them.
-- **Maintenance is Slath's job.** Git's automatic housekeeping is off in
-  hosted repositories; Slath schedules it instead
-  ([repository maintenance](../admin/repositories.md#maintenance)).
+Git knows the truth about branches, tags, and commits. Each repository is a
+normal Git repository on the disk. Its folder is named after its ID, so nothing
+has to be moved if you rename it. If Slath moves a branch, it always says where
+it expects the branch to be, so it never overwrites a push that has just come
+in.
 
-[Backups](../admin/backup.md) take the database and the data directory
-together.
+Everything else is in PostgreSQL: accounts, permissions, issues, merge
+requests, reviews, the audit log, and the list of what has to be done in the
+background. The database also contains a copy of what Git knows, so that pages
+are fast. If this copy is ever wrong, `slath fsck --reconcile` corrects it.
+
+Two things in the repositories are special:
+
+- Slath keeps every revision of a merge request under `refs/slath/`. That's how
+  you can still see what was reviewed after somebody has force-pushed. Clients
+  don't see these refs and can't push to them.
+- Git's own housekeeping is turned off. Slath decides when it's time for it
+  ([Maintenance](../admin/repositories.md#maintenance)).
+
+A [backup](../admin/backup.md) always contains both, the database and the
+repositories.
 
 ## Code layout
 
-The Rust workspace is a modular monolith. Each crate has one job, and
-dependencies point one way:
+The code consists of several crates. Each has one task, and they can only
+depend on each other in one direction:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 12, "rankSpacing": 36, "padding": 4}}}%%
@@ -167,37 +169,41 @@ flowchart BT
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-An arrow points from a crate to one it depends on. `core` holds IDs,
-names, domain types, and the authorization policy, and does no IO. `db`
-holds the queries, migrations, and job queue; `git` is the only code
-that runs Git; `markup` renders Markdown, highlighting, and diagrams;
-`auth` handles passwords, sessions, tokens, OIDC, and passkeys; `ci`
-decides what starts a run and what happens to its jobs. `workflow`
-reads GitHub Actions' workflow syntax and computes its expressions, and
-`runner-protocol` has the messages between the server and a runner, with
-the rules for reports that come twice, late, or not at all. `runner`
-works on the jobs of CI and goes into a program of its own,
-`slath-runner`, for other machines than the server's. These three and the
-program are licensed under Apache-2.0 and depend on none of the others.
-`http` serves the UI, the API, MCP, Git over HTTPS, and
-the socket for the helpers.
+An arrow leads from a crate to one that it needs.
 
-- **Authorization happens in `service`.** Every function there takes the
-  acting user or token first and checks permissions itself, so the UI,
-  the API, MCP, and Git transports can't disagree. A resource someone
-  may not see answers "not found", never "forbidden", so its existence
-  doesn't leak.
-- **The web UI is rendered on the server** from templates, with htmx and
-  a few small TypeScript modules for what needs a script. Pages work
-  without JavaScript, and everything is embedded in the binary.
-- **Configuration** is a TOML file whose keys can be overridden by
-  environment variables. Unknown keys are errors, and every limit (sizes,
-  timeouts, counts) has its own key.
+| Crate | What it does |
+|---|---|
+| `core` | The basic types and the rules about who may do what. It never reads a file or opens a connection |
+| `db` | The queries, the migrations, and the list of work |
+| `git` | The only code that starts Git |
+| `markup` | Turns Markdown, code, and diagrams into pages |
+| `auth` | Passwords, sessions, tokens, and passkeys |
+| `ci` | Decides what starts a run, and what becomes of its jobs |
+| `service` | Everything that somebody can do in Slath |
+| `http` | The pages, the API, MCP, and Git over HTTPS |
+| `workflow` | Reads workflows in the syntax of GitHub Actions |
+| `runner-protocol` | What the server and a runner tell each other, also if a message comes twice or late |
+| `runner` | Works on jobs. It becomes the program `slath-runner` |
+
+The last three are licensed under Apache-2.0 and don't depend on the others, so
+you can use them elsewhere.
+
+These rules apply everywhere:
+
+- `service` checks permissions. Each of its functions first gets the person or
+  token that wants to do something, and checks whether they may. So it makes no
+  difference whether a request comes from a page, the API, MCP, or Git. If you
+  can't see something, the answer is always "not found", because "forbidden"
+  would tell you that it exists.
+- The server renders the pages. They work without JavaScript, and everything
+  that they need is part of the program.
+- An unknown key in the configuration is an error, so a typing mistake doesn't
+  go unnoticed. Each limit has a key of its own.
 
 ## A push, step by step
 
-The same steps run for HTTPS and SSH, and for `git push` and
-`jj git push`.
+It's always the same, whether you use HTTPS or SSH, and `git push` or
+`jj git push`:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "sequence": {"width": 104, "actorMargin": 20, "mirrorActors": false}}}%%
@@ -226,41 +232,17 @@ sequenceDiagram
     S-->>C: links
 ```
 
-New objects stay in Git's quarantine until every check has passed, so a
-refused push, such as one that contains a secret, leaves nothing behind.
-Policy lives on the server: no client hook, push option, or client
-configuration is needed.
+Until everything has been checked, Git keeps the new commits in a separate
+place, the quarantine. If a push is refused, for example because it contains a
+password, it's gone without a trace. All rules are on the server. Nobody has to
+set up anything on their own computer for them.
 
 ## Git and jj on equal terms
 
-Slath speaks Git's protocol, so jj uses it through its Git backend with
-`jj git clone`, `jj git fetch`, and `jj git push`. Slath doesn't run jj or
-link jj's library, and keeps no `.jj` state on the server. What makes jj
-work well is how merge requests follow changes:
-
-- **A merge request is reviewed change by change.** A change is a record
-  that belongs to the merge request, with a version for each push.
-  Approvals stay with a change as long as it's only rebased. An equal
-  `git patch-id` isn't enough for that, as it ignores whitespace and where
-  the lines are, so Slath repeats the rebase with `git merge-tree` and
-  compares the files.
-- **Changes are recognized by their IDs where commits carry them**: jj's
-  `change-id` commit header, or a Gerrit-style `Change-Id` trailer. A
-  commit without either gets the ID jj would give it, which Slath
-  computes itself. Change IDs are shown in jj's format, so jj users see
-  the IDs from `jj log`, and Git users get stable short IDs too.
-- **Without a matching ID**, a new commit continues a change with the
-  identical patch, or else, marked "inferred", the change `git range-diff`
-  pairs it with. Inferred matches never carry approvals. When IDs
-  contradict each other, merging waits until someone picks the right
-  change.
-- **Commits Slath writes carry the change ID** (rebase merges, applied
-  suggestions, web edits), so `jj git fetch` shows the same IDs as the
-  merge request, and IDs that a `git rebase` dropped come back.
-- **No branch of your own is needed.** `jj git push --change` (whose
-  `push-…` bookmarks Slath recognizes) and `git push origin
-  HEAD:refs/for/main` both open a merge request, and both update the same
-  one for the same change.
+jj can use a Git server, with `jj git clone`, `jj git fetch`, and
+`jj git push`. So Slath doesn't have to run jj or store anything for it. What
+makes it a good place for jj users, and also for those who often rewrite their
+commits with Git, is that it recognizes a change again:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -290,33 +272,46 @@ flowchart TB
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-Here the filled green box is the outcome that keeps a change's approvals,
-and the dashed one continues the change without them.
+The filled green box is the outcome where approvals stay, and in the dashed
+one, the change goes on without them.
 
-Every merge request flow is tested with stacks made by Git, by jj, and by
-both, against real Git and jj releases.
+- A change belongs to a merge request and has a version for each push that has
+  altered it. An approval stays as long as the change was only rebased. To be
+  sure of this, Slath repeats the rebase with `git merge-tree` and compares the
+  files. Comparing the patches wouldn't be enough, because `git patch-id`
+  ignores spaces and where the lines are.
+- jj writes an ID into each commit, and Gerrit's tools write one into the
+  message. If a commit has none, Slath calculates the ID that jj would give it.
+  So everybody sees the same IDs, whichever tool they use.
+- When Slath makes commits itself, for example for a rebase or a suggestion, it
+  also writes the ID into them. After `jj git fetch`, jj users see the changes
+  that they know.
+- If two IDs contradict each other, Slath doesn't guess. Somebody has to choose
+  before the merge.
+
+You also don't need to think of a branch name. `jj git push --change` and
+`git push origin HEAD:refs/for/main` both open a merge request, and if they
+push the same change, it's the same one.
+
+[Changes and their versions](../user/changes.md) describes this for users. The
+tests go through every step with commits by Git, by jj, and by both, and use
+real versions of the two.
 
 ## Slath and JJ Server
 
-[JJ Server](https://github.com/jj-vcs/jj-server) keeps a jj repository in
-a shared storage service. Commits, trees, file contents, and jj's
-operation log live in a database (SQLite, PostgreSQL, or Cloud Spanner)
-and an object store, rather than in `.git/` and `.jj/` on one disk. Its
-client is upstream jj with remote storage backends plugged in, talking
-gRPC, with an optional local cache daemon; virtual checkouts are being
-built in the companion project jj-vfs. Many people and coding agents can
-then work on one repository at once without cloning it, and the server
-merges their concurrent operations without locks. Its README says it is
-under active development, with a wire protocol and schemas that still
-change without migrations.
+[JJ Server](https://github.com/jj-vcs/jj-server) stores a jj repository on a
+server, rather than in the folders `.git/` and `.jj/` on your disk. Commits,
+files, and jj's log of operations are in a database (SQLite, PostgreSQL, or
+Cloud Spanner) and an object store. You use it with the normal jj, which gets
+another storage for this. Many people and agents can then work in the same
+repository at once, without cloning it, and the server brings their work
+together without locks. According to its README, it's still being developed,
+and its protocol and database can change.
 
-The two projects work at different layers. JJ Server replaces where jj
-keeps its repository: its server is stateless and scales out, and
-storage is whatever database and object store you choose. Slath is a
-forge on top of Git repositories, where people and agents review and
-merge work, whichever of Git and jj they use. JJ Server is meant to
-be adopted alongside existing Git hosts, CI pipelines, and code-review
-tools, and Slath is such a Git host:
+The two do different things. JJ Server replaces the place where jj stores its
+data. Slath is where people and agents review work and merge it, with Git or
+jj. JJ Server is made to be used together with a Git host and tools for
+reviews, and Slath is such a host:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -355,10 +350,9 @@ flowchart TB
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The dashed box is JJ Server's own server, and the dotted arrow its
-planned Git sync. Today, work moves between the two
-through a local Git clone with `jj server export-git` and
-`jj server import-git`.
+The dashed box is JJ Server, and the dotted arrow is the connection to Git that
+it plans. Today, you'd move work between the two with a local clone, and the
+commands `jj server export-git` and `jj server import-git`.
 
 | | Slath | JJ Server |
 | :--- | :--- | :--- |
@@ -376,25 +370,23 @@ through a local Git clone with `jj server export-git` and
 | Access control | Users, organizations, teams, roles, branch protection, audit log, scoped and short-lived tokens | Bearer, OIDC, and Kubernetes token authentication; fine-grained ACLs and audit logs are planned |
 | License | AGPL-3.0-or-later | Apache-2.0 |
 
-The two answer different questions about agents. JJ Server answers
-where many agents keep work in progress: nothing is lost when a sandbox
-stops, and nobody waits for a lock or a fetch. Slath answers how that
-work lands: who may change what, what a reviewer has to look at, which
-checks and approvals a merge needs, and a record of what an agent
-claimed beside what Slath saw. Work an agent never pushed stays in its
-sandbox, as with any Git host, and every sandbox starts with a clone;
-[partial and shallow clones](../user/code.md) make that clone smaller,
-but don't remove it the way JJ Server's workspaces do.
+If many agents work at the same time, each of the two solves a different
+problem. With JJ Server, nothing is lost if an agent's machine stops, and
+nobody waits for a lock or a download. Slath is about how the work lands: who
+may change what, what a reviewer has to look at, which checks have to pass, and
+what an agent has claimed as opposed to what Slath has seen. If an agent hasn't
+pushed its work, Slath doesn't know of it, as with any Git host. Each agent
+also has to clone the repository first. [Partial and shallow
+clones](../user/code.md) make this faster, but JJ Server doesn't need a clone
+at all.
 
-Slath has no JJ Server integration of its own. Because JJ Server keeps
-Git-compatible commit hashes, commits exported from it are ordinary Git
-commits to Slath, and those jj wrote carry jj's `change-id` header, so a
-merge request follows them change by change like any jj push. Once JJ
-Server's continuous Git sync exists, a team could keep its in-progress jj
-work on JJ Server and review, test, and merge it in Slath without a
-local clone in between.
+Slath has no special support for JJ Server, and it doesn't need any. The
+commits that JJ Server exports are normal Git commits with jj's IDs, so a merge
+request recognizes their changes like those of any other push. Once JJ Server
+can synchronize with Git by itself, a team could keep its unfinished work
+there, and review and merge it in Slath.
 
-This comparison was written in December 2026 from JJ Server's README
-and design documents; check
-[its roadmap](https://github.com/jj-vcs/jj-server/blob/main/docs/roadmap.md)
-for its current state.
+We wrote this in December 2026, from the README and the design documents of JJ
+Server. Its
+[roadmap](https://github.com/jj-vcs/jj-server/blob/main/docs/roadmap.md) says
+what has changed since then.
