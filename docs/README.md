@@ -29,8 +29,8 @@ read them in this order, or follow **Next** at the end of each page.
 - [Accounts and sign-in](admin/accounts.md): registration, OpenID Connect,
   two-factor authentication, organizations, and teams.
 - [Email](admin/email.md): sending notifications and password resets.
-- [Repositories](admin/repositories.md): imports, visibility, branch
-  protection, and maintenance.
+- [Repositories on your server](admin/repositories.md): imports, maintenance,
+  search engines, and limits.
 - [Push protection](admin/push-protection.md): rejecting pushes that
   contain secrets.
 - [Secrets and the master key](admin/secrets.md): what Slath encrypts and
@@ -47,6 +47,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 - [Getting around](user/navigation.md): your work, the top bar, and keys.
 - [Your settings](user/settings.md): appearance, time zone, and shortcuts.
+- [Repositories](user/repositories.md): creating one, who can see it, and
+  who can do what.
 - [Browsing code](user/code.md): folders, files, documents, history, and
   blame.
 - [Issues](user/issues.md): keeping track of what's broken or should change,

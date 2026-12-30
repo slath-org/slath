@@ -40,7 +40,7 @@ anything from elsewhere.
 
 ## Going back
 
-If you want the Slath logo back, select **Use the Slath logo again**. This
+If you want the Slath logo back, select **Reset**. This
 removes both of your images. Like other changes in the administration,
 uploading a logo and going back both need a recent sign-in, and you'll find
 them in the audit log (`admin.logo.set`, `admin.logo.reset`).

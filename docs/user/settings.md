@@ -137,8 +137,10 @@ A refused request answers `403` with the code `blocked`.
 At the end of **Settings → Profile**, **Delete account…** opens a page
 that says first what deleting changes, then asks you to type your
 username. It's refused while you own a repository or are the only owner
-of an organization; the page links to each one so you can transfer or
-delete it, or give the organization another owner. The only active
+of an organization; the page links to each one so you can delete the
+repository, or give the organization another owner. A repository can't be
+moved to somebody else yet ([Renaming](repositories.md#renaming) says what
+you can do instead). The only active
 administrator of a server makes someone else an administrator first.
 
 Deleting removes your profile, email addresses, password, second factors,

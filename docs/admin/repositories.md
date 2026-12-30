@@ -3,216 +3,168 @@ SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-# Repositories
+# Repositories on your server
 
-Slath creates every repository and fork with SHA-1 object IDs and Git's
-files ref format, whatever the installed Git's defaults are (Git 3.0 makes
-SHA-256 and reftable the defaults for new repositories). SHA-256
-repositories aren't supported yet. A local repository that uses SHA-256
-can't push to Slath: Git stops with "the receiving end does not support
-this repository's hash algorithm". Create local repositories with
-`git init --object-format=sha1`, or clone them from Slath.
+How people create repositories and work with them is described in the [user
+guide](../user/repositories.md). This page is about what happens on the server:
+where repositories come from, how Slath keeps them fast, and what you can
+limit. All settings with their defaults are listed under
+[Configuration](configuration.md).
+
+Slath stores every repository with SHA-1 object IDs and Git's files ref format,
+no matter what the installed Git does by default. Git 3.0 will create new
+repositories with SHA-256 and reftable, which Slath doesn't support yet. If
+somebody tries to push such a repository, their Git stops with "the receiving
+end does not support this repository's hash algorithm".
 
 ## Importing from another server
 
-**Import a repository** (`/-/import`, linked from the home page and the
-new-repository page) creates a repository and copies all branches and
-tags of a Git repository on another server into it. With a token
-(`repo:write`), `POST /api/v1/repos/import` does the same and answers
-with a report that `GET /api/v1/repos/{owner}/{repo}/import` keeps
-current (`queued`, `running`, `done` with branch and tag counts, or
-`failed` with the reason). The repository's front page shows the progress
-and, for administrators, the result.
+When somebody [imports a
+repository](../user/repositories.md#importing-a-repository), your server
+connects to an address that they have chosen. Slath makes sure that nobody can
+use this to reach something they shouldn't:
 
-- Only `https://` URLs work, unless `[import] allow_http = true`. `file://`,
-  `ssh://`, `git://`, and other transports are refused, and so is anything
-  that looks like a Git option.
-- The server name is resolved when the import is requested and again when
-  it runs; every address must be public, and Git connects only to the
-  checked address. Loopback, private, shared, link-local (including cloud
-  metadata), unique-local, multicast, and reserved addresses, IPv6 forms
-  that embed such an IPv4 address, and the instance itself are refused.
-  To import from an internal server, list its network in
-  `[import] allow_networks` (e.g. `["10.20.0.0/16"]`).
-- Redirects aren't followed (use the final URL), bundle URIs are ignored,
-  every object is checked, and submodules aren't fetched.
-- A username and password (or access token) for private sources are used
-  once: they travel encrypted, Git reads them from a file only the server
-  can read for the duration of the fetch, and they are deleted afterwards.
-  They never appear in a process's arguments or in the stored URL.
-- An import may take `limits.import_timeout` (1 hour by default) and fetch
-  up to `limits.push_max_bytes`. If it fails, delete the repository and
-  try again.
-- Only Git data is imported, not issues, merge requests, wikis, or
-  releases. `[import] enabled = false` turns imports off.
-- Branches whose names begin with `mr/` are left out: Slath keeps those
-  names for the branches of merge requests.
+- Only `https://` addresses work. You can allow `http://` with
+  `[import] allow_http = true`, but nothing makes Slath read local files or use
+  SSH.
+- Slath looks up the name of the server when the import is requested and again
+  when it runs. All of its addresses must be public, and Git connects to
+  exactly the address that was checked. This rules out your internal network,
+  the metadata service of a cloud, and Slath itself.
+- It doesn't follow redirects and doesn't fetch submodules, and it checks every
+  object it gets.
+- A password for the other server is stored encrypted until the import runs.
+  Git reads it from a file that only the server can read, so it never appears
+  in the list of processes, and Slath deletes it afterwards.
+
+To import from a server in your own network, list the network:
+
+```toml
+[import]
+allow_networks = ["10.20.0.0/16"]
+```
+
+An import can take up to an hour (`import_timeout`) and fetch as much as a push
+can bring (`push_max_bytes`). If you don't want imports at all, set
+`[import] enabled = false`.
 
 ## Maintenance
 
-After every 50 pushes, and once a day if there were pushes, Slath tidies
-a repository's objects so it stays fast to serve, also when it's large:
+Slath tidies up each repository after 50 pushes, and once a day if there were
+any. You don't have to do anything for it. This is what keeps large
+repositories fast:
 
-- Small packs are merged step by step (Git's geometric repacking), not
-  all into one each time, with a multi-pack index and its bitmap for
-  fast clones and fetches.
-- The commit-graph is updated in layers, with changed-path Bloom
-  filters, so history and blame for a path stay fast.
-- Every 30 days, the next run repacks everything with path-walk packing,
-  which finds better deltas in trees with many similar files.
-- Objects nothing references anymore are kept in a cruft pack for two
-  weeks, then removed by the next run that packs everything: at most
-  the full-repack interval plus two weeks after they became unreachable.
-  Objects reachable from any branch, tag, or merge request are never
-  removed.
+- It merges small packs step by step instead of writing everything again each
+  time, and keeps one index and a bitmap over all of them, so clones and
+  fetches start quickly.
+- It updates the commit-graph with a filter for changed paths, so the history
+  of a file and blame are fast.
+- Every 30 days (`deep_repack_days`), it packs the whole repository again and
+  looks for better deltas, which saves space.
+- It keeps objects that nothing uses anymore for two weeks and then removes
+  them with the next complete run. What a branch, a tag, or a merge request
+  reaches is never removed.
 
-A run first asks Git whether there is anything to do, and when there
-isn't, it ends without holding up pushes. Otherwise pushes to the
-repository wait while it runs, which takes seconds for most
-repositories. Maintenance waits up to a minute for running pushes to
-finish; if they don't, it runs after the next pushes instead. The two
-lock files this uses, `slath-push.lock` and `slath-push-gate.lock` in
-each repository's directory, are empty and are safe to back up or leave
-in place.
+A run starts by asking Git whether there's anything to do. If there isn't,
+nobody notices it. If there is, pushes to this repository wait until it's done,
+which takes seconds for most of them. It waits up to a minute for pushes that
+are under way, and if they take longer, it tries again after the next ones. A
+run that takes longer than an hour (`repo_maintenance_timeout`) is stopped and
+counts as failed. Nothing is lost then, because Git writes new packs before it
+removes old ones.
 
-```toml
-[maintenance]
-deep_repack_days = 30              # full repack with path-walk packing; 0 never
+You may notice two empty files in the directory of a repository,
+`slath-push.lock` and `slath-push-gate.lock`. They belong to this. You can
+include them in a backup or leave them out.
 
-[limits]
-repo_maintenance_timeout = "1h"    # one run; past it the run stops and counts as failed
-```
+### Health of the repositories
 
-A run that stops at its time limit loses nothing: Git writes new packs
-before it removes old ones.
+Each run also measures the repository. `slath doctor` warns you if the last run
+of a repository failed, or if it has more than 50 packs or 10,000 loose
+objects, and names up to 10 of them. The [metrics](monitoring.md#metrics) show
+how the last runs ended and the largest values of all repositories, but not
+which one it is.
 
-**Health.** Each run measures the repository: packs, loose objects,
-cruft pack size, refs, whether there's a bitmap, the age of the bitmap
-and the commit-graph, and the run's result and duration. `slath doctor`
-warns about repositories whose last run failed or that have more than 50
-packs or 10,000 loose objects (`repo.health`, naming up to 10). The
-metrics endpoint has the number of repositories by their last run's
-result (`slath_repo_maintenance_last{result}`, where `result` is `ran`,
-`deep`, `not_needed`, `busy`, or `failed`) and the largest value of each
-measurement across repositories (`slath_repo_health{signal}`), refreshed
-hourly, without repository names.
+### Work that maintenance doesn't do
 
-**What became of landed changes.** After each update of a branch with
-[review tiers](../user/merge-requests.md#whether-the-tiers-ask-for-enough),
-a job compares it with what landed there before. What's larger than these
-limits isn't compared, and the numbers say so:
+Some things are computed when somebody needs them, and they have limits, too:
 
-```toml
-[maintenance]
-outcome_days = 14                  # so long a change of landed lines counts
+- The commit that last changed each entry of a folder is computed once and kept
+  in the database, for up to 2,000 folders of a repository. If a folder takes
+  longer than two seconds (`tree_last_change_timeout`), the page shows without
+  it and Slath finishes in the background. `slath fsck --reconcile` drops what
+  has been stored, and it's computed again.
+- A [search in files](../user/code.md#searching-in-files) reads the files of
+  one commit and keeps nothing. It stops after 10 seconds (`code_search_time`),
+  2 GiB (`code_search_bytes`), or 1,000 lines (`code_search_lines`), and leaves
+  out files over 1 MiB (`code_search_file_bytes`). Four searches can run at the
+  same time (`code_searches`), one for each person, and visitors without an
+  account get at most half of them. Others wait for two seconds and are then
+  asked to try again.
+- Mermaid [diagrams](../user/code.md#diagrams) are drawn when somebody opens a
+  document, which takes milliseconds for most. A document can have 20 of them
+  (`diagrams_per_document`) with up to 32 KiB each
+  (`diagram_max_source_bytes`), and all together may take a second
+  (`diagram_render_timeout`). What's beyond that shows as code with a note. The
+  drawings are checked and shown as images, so they can't run scripts or load
+  anything.
+- For branches with [review
+  tiers](../user/merge-requests.md#whether-the-tiers-ask-for-enough), Slath
+  looks at what became of the changes that landed in the last 14 days
+  (`outcome_days`). It leaves out what's too large (`outcome_patch_bytes`,
+  `outcome_files`, `outcome_commits`, and `outcome_history`), and the numbers
+  say so.
 
-[limits]
-outcome_patch_bytes = 1048576      # of a patch without context
-outcome_files = 200                # in which a change removes lines
-outcome_commits = 100              # of one update, looked at one by one
-outcome_history = 20000            # commits of a branch in those days
-```
+### Partial clones
 
-**Folders.** The commit that last changed each entry of a folder is
-computed once per commit and folder and kept in the database (at most
-2,000 folders per repository; `slath fsck --reconcile` drops them, and
-they're computed again). A folder that takes longer than
-`[limits] tree_last_change_timeout` (2 s) is finished in the background
-while the page says so.
-
-**Searching in files.** A search reads the files of one commit, with at
-most four processes of Git, and keeps nothing afterwards. It stops at these
-limits, and says so:
-
-```toml
-[limits]
-code_search_time = "10s"
-code_search_bytes = "2GiB"          # read by one search
-code_search_file_bytes = "1MiB"     # larger files are left out
-code_search_lines = 1000            # found by one search
-code_searches = 4                   # at the same time
-```
-
-Everybody has one search at a time, and visitors without an account get at
-most half of `code_searches` together. Others wait for up to two seconds
-and are then asked to try again.
-
-**Diagrams.** Mermaid diagrams in Markdown and reStructuredText
-documents are drawn by the server when a document is shown (in
-milliseconds for ordinary diagrams), with merman's limits for shared
-services, and kept in memory for the next view. These limits apply per
-document; a diagram past them shows as code with a note:
-
-```toml
-[limits]
-diagram_max_source_bytes = "32KiB"  # the source of one diagram
-diagrams_per_document = 20
-diagram_render_timeout = "1s"       # all diagrams of one document together
-```
-
-The drawings are checked against an allowlist and shown as images, so
-they run no scripts and load nothing. Comments never draw diagrams.
-
-**Partial clones.** Clients may clone with `--filter=blob:none`,
-`--filter=blob:limit=<size>`, or `--filter=tree:0`, and combine them
-with `git sparse-checkout`. `sparse:oid` filters are refused: they make
-the server read a file the client names.
+People can clone without the files they don't need yet, with
+`--filter=blob:none`, `--filter=blob:limit=<size>`, or `--filter=tree:0` ([how
+to](../user/code.md#cloning-part-of-a-large-repository)). Slath refuses
+`sparse:oid` filters, because with them a client tells the server which file to
+read.
 
 ## Webhooks
 
-Repository administrators and organization owners add webhooks (see the
-[user guide](../user/webhooks.md)). Deliveries leave the server from the
-job workers; plan for them in outbound firewall rules.
+[Webhooks](../user/webhooks.md) are requests from your server to addresses that
+the administrators of repositories and organizations choose. If your firewall
+limits what the server can reach, allow these requests. The same rules as for
+imports apply: only `https://`, only public addresses, a new check for each
+attempt, and no redirects. For receivers in your own network, list it:
 
-- Only `https://` URLs work, unless `[webhooks] allow_http = true`.
-- The address policy is the one imports use: the receiver's name is
-  resolved at every attempt, every address must be public, and Slath
-  connects only to the checked address (DNS rebinding can't redirect a
-  delivery). To deliver to internal receivers, list their networks in
-  `[webhooks] allow_networks` (e.g. `["10.20.0.0/16"]`).
-- Redirects aren't followed. An attempt may take 10 seconds; failures are
-  retried, 8 attempts in all over about two hours, and 50 failed attempts in a
-  row switch a webhook off (audit event `webhook.disabled`, and an email
-  to the person it acts for).
-- At most `limits.webhooks_per_owner` (20) webhooks per repository or
-  organization. Deliveries are kept 30 days. Creating, changing, and
-  deleting webhooks is audited (`webhook.create`, `webhook.update`,
-  `webhook.delete`).
-- Webhook secrets are encrypted with the master key; rotating it
-  re-encrypts them (see [secrets](secrets.md)).
+```toml
+[webhooks]
+allow_networks = ["10.20.0.0/16"]
+```
 
-## Visibility
+An attempt can take 10 seconds. If it fails, Slath tries again, eight times in
+all within about two hours. After 50 failures in a row, it switches the webhook
+off, writes `webhook.disabled` to the audit log, and sends an email to the
+person the webhook acts for. You can see deliveries for 30 days.
 
-Every repository is **private** (only people with access), **internal**
-(every signed-in user of the instance can read it, open issues, and
-clone it; signed-out visitors and anonymous Git clients get "not
-found"), or **public** (everyone). Owners choose it when creating or
-importing a repository and change it under **Settings → General**, which
-asks for the password again; the API takes `"visibility": "internal"`.
-Internal works like public for everyone who is signed in: it gives no
-role, so only collaborators, teams, and organization members can push or
-change settings. Raw files and attachments of internal repositories are
-never cached by shared caches.
+Each repository and organization can have 20 webhooks (`webhooks_per_owner`).
+Their secrets are encrypted with the [master key](secrets.md), and the audit
+log records when somebody adds, changes, or deletes one.
 
 ## Search engines
 
-Search engines and other crawlers follow every link, and a forge has a page
-for every version of every file. `/robots.txt` tells them what to read:
+Search engines and other crawlers follow every link, and a forge has a page for
+every version of every file. That's a lot of work for your server and of no use
+to anybody. The file `/robots.txt` tells crawlers what they may read:
 
 | | |
 | --- | --- |
-| May be read | Repositories, issues, merge requests, releases, and the files of default branches |
-| Left out | Other branches, history, blame, diffs, archives, search, CI runs, and everything about accounts |
+| They may read | Repositories, issues, merge requests, releases, and the files of default branches |
+| They should leave out | Other branches, history, blame, diffs, archives, search, CI runs, and everything about accounts |
 
-While no repository is public, it asks them to stay away altogether, so a
-private instance isn't found through its sign-in page.
+As long as no repository is public, it asks them to stay away altogether, so
+nobody finds a private server through its sign-in page.
 
-These are requests that well-behaved crawlers follow. They protect nothing:
-what nobody should read belongs in a private repository.
+Well-behaved crawlers follow these requests, but they protect nothing. What
+nobody should read belongs in a private repository.
 
-For rules of your own, for example to keep out a certain crawler, name a
-file in the [configuration](install.md#configuration). It replaces Slath's
-rules, and changes to it count at once:
+If you want rules of your own, for example to keep out a certain crawler, name
+a file in the [configuration](configuration.md#server). It replaces Slath's
+rules, and when you change it, that counts at once:
 
 ```toml
 [server]
@@ -221,44 +173,33 @@ robots_file = "/etc/slath/robots.txt"
 
 ## Deleted repositories
 
-Repository administrators delete a repository under **Settings → Danger
-zone**. Nobody can open it from then on, and its name is free for another
-one. Slath keeps it for `maintenance.deleted_repo_days` (7 by default);
-until then, a site administrator can restore it under **Administration →
-Repositories**. If another repository has its name by then, rename that one
-first.
+If somebody deletes a repository, Slath keeps it for seven days
+(`deleted_repo_days`), but nobody can open it, and its name is free. Until
+then, you can restore it under **Administration → Repositories**. If another
+repository has taken its name by then, rename that one first.
 
 ## Forks
 
-Anyone who can read a repository can fork it into their own namespace or
-an organization where they can create repositories, with a token
-(`repo:write`): `POST /api/v1/repos/{ns}/{repo}/forks` with `namespace`,
-and optionally `name` (default: the parent's), `visibility` (default: the
-parent's), and `default_branch_only`. The fork exists right away, empty;
-its branches and tags are copied in the background, and pushes to it are
-refused until `GET /api/v1/repos/{ns}/{repo}/fork` says `done`.
+A [fork](../user/forks.md) takes almost no space or time if it's on the same
+filesystem as the original, because Slath links the packs instead of copying
+them. Even so, a fork is a whole repository of its own. You can delete the
+original or tidy it up without breaking its forks.
 
-- Only branches and tags are copied, never merge request or internal
-  refs. The parent's packs are hardlinked when both are on the same
-  filesystem (so a fork takes almost no space or time) and copied
-  otherwise; the rest is fetched. The fork shares nothing with its parent
-  afterwards: garbage collection or deletion of the parent doesn't affect
-  it.
-- Objects only the parent's deleted branches reached aren't copied when
-  they are loose or in a cruft pack, which is where they are once the
-  parent's maintenance ran. Objects of a recent large push whose branch
-  was deleted before that can come along until the fork's own maintenance
-  removes them; anyone who can read the fork can fetch them by ID.
-- A fork can never be more visible than its parent was when it was
-  forked: a fork of a private repository stays private, even after the
-  parent is deleted.
-- When the person who made a fork of a non-public repository loses read
-  access to it (a removed collaborator, team, or organization membership,
-  or a visibility change), the fork is locked: only site administrators
-  see it, under **Administration → Repositories** as "Locked". It's
-  unlocked when access returns, and deleted after
-  `maintenance.deleted_repo_days` otherwise. Deleting the parent leaves
-  its forks alone.
+Two things are good to know when you look after a server with private
+repositories:
+
+- If the person who made a fork of a private or internal repository loses
+  access to the original, Slath locks the fork. Only administrators of the
+  server still see it, under **Administration → Repositories** as "Locked". If
+  the person gets access again, it's unlocked, and otherwise deleted after
+  seven days (`deleted_repo_days`).
+- What only deleted branches of the original reached normally isn't copied to a
+  fork. There's one exception: if somebody has just pushed a lot and then
+  deleted the branch, a fork that's made before the next maintenance can still
+  contain these objects until its own maintenance removes them. Until then,
+  people who can read the fork could fetch them if they knew their IDs. If a
+  secret was pushed by mistake, replace it ([Push
+  protection](push-protection.md)).
 
 ## Sensitive paths
 
@@ -285,79 +226,26 @@ Each repository shows your patterns next to the built-in ones and its own, and
 nobody can remove them there. The built-in ones always apply; this setting can't
 remove them either.
 
-## Deploy keys
-
-A deploy key is an SSH key of one repository, for a machine rather than a
-person: a build server that clones, or a deployment that pushes. Admins of
-the repository add them under **Settings → Deploy keys** (in sudo mode) or
-through the API with a `repo:write` token:
-
-```sh
-curl -H "Authorization: Bearer $TOKEN" -d '{"key": "ssh-ed25519 AAAA… deploy@ci", "can_push": false}' \
-  https://slath.example/api/v1/repos/alice/demo/keys
-```
-
-- A key is **read-only** unless `can_push` is set. With it, the key pushes
-  like a writer: branch protection and tag rules apply, it can add tags but
-  not move or delete them, and it never changes settings.
-- A key reaches **its repository only**. Every other repository, public
-  ones and forks of this one included, answers "repository not found".
-- A key belongs to exactly one person or repository: one already in use
-  anywhere is refused without saying where. Generate a key per repository.
-- `GET …/keys` lists them with their last use, and `DELETE …/keys/{id}`
-  removes one; the next connection with it fails. Adding and removing are
-  in the audit log, and actions taken with a key name it there.
-
 ## Merge request lists
 
-The list of open merge requests is grouped by each one's readiness, as
-its readiness card shows it. Slath stores that readiness and computes it
-again after anything it depends on changes. A list view first computes
-up to 100 outdated ones matching its filter, then groups them. After a
-change that touches many merge requests at once, such as a change of
-team membership, any beyond that show under "Readiness not computed yet"
-until a later view computes them. A person's start page, Your work, uses
-the same limit for all the merge requests it shows; those beyond it count
-as "not checked yet" in its readiness bars:
+The list of merge requests is grouped by what each one still needs. Slath
+stores this and computes it again when something changes. If a change affects
+many merge requests at once, for example when a team gets new members, opening
+the list computes up to 100 of them (`mr_list_readiness_rebuilds`). The others
+show under "Readiness not computed yet" until somebody opens the list again.
+The start page, **Your work**, does the same and shows them as "not checked
+yet". With `0`, lists only group what's up to date.
 
-```toml
-[limits]
-mr_list_readiness_rebuilds = 100   # 0 groups only what is current
-saved_views_per_repo = 20          # saved list views per person and repository
-mr_group_members = 10              # merge requests in one linked group
-```
-
-People can save views of the list (its state, filters, view, and order)
-under a name. A saved view is only the list's query: opening it shows
-what that person can read at the time. Saved views are deleted with the
-account or the repository.
-
-Linked merge requests, which merge together across repositories, hold
-at most `mr_group_members` merge requests each.
+Everybody can save 20 views of the list for each repository
+(`saved_views_per_repo`), and 10 merge requests of different repositories can
+be linked so that they land together (`mr_group_members`).
 
 ## Change sources
 
-Branches that exist only to carry a merge request, such as the
-`push-<change ID>` bookmarks of `jj git push --change`, are change sources.
-Each repository names them by a prefix, `push-` by default, under **Settings →
-General → Merge requests → Branches that open a merge request** or as
-`change_source_prefix` in the repository API (audited as
-`repo.change_source_prefix`). Pushing a change source without an open merge
-request opens one as the pusher, into the default branch, titled by the tip
-commit; pushes over HTTPS need a token with `mrs:write` for that. Git users get
-the same by pushing to `refs/for/<target>[/<topic>]`: Git runs receive-pack
-with `receive.procReceiveRefs=refs/for`, so the managed `proc-receive` hook
-(another link to `slath` in `<data_dir>/hooks`, made at startup like the
-others) has the server write the change source instead, after the same checks
-as a push of that branch; no `refs/for/` ref is ever stored. An empty prefix
-refuses such pushes. When that merge request merges or closes, Slath deletes
-the change source, unless it moved since, is protected against deletion, or is
-the source of another open merge request. Forks' branches are never change
-sources. Branch lists, branch selectors, and the "recently pushed" banner leave
-them out; they stay ordinary branches for Git and jj, so anyone who can read
-the repository can fetch them. An empty prefix turns this off. Repositories
-that already had `push-` branches when the instance was upgraded to this
-version start with it off, so nothing they list disappears unasked.
+People can [open a merge request with a
+push](../user/merge-requests.md#without-naming-a-branch), without naming a
+branch. Slath then keeps a branch for it, which it calls a change source, and
+deletes it when the merge request is done:
 
 ```mermaid
 flowchart TD
@@ -375,6 +263,20 @@ flowchart TD
     Keep -->|no| Deleted[Change source deleted]
     Keep -->|yes| Kept[Branch kept]
 ```
+
+Such a branch starts with `push-`, which is also what jj uses, and the
+administrators of a repository can choose another prefix or turn this off with
+an empty one. Lists of branches leave these branches out, but for Git and jj
+they're ordinary branches, so everybody who can read the repository can fetch
+them.
+
+A push to `refs/for/<target>` never creates a ref with this name. Git hands it
+to the `proc-receive` hook, which Slath installs in `<data_dir>/hooks` like the
+others, and the server writes the branch after the same checks as for any push.
+
+In a repository that already had branches with this prefix when you upgraded to
+the version that brought change sources, they're turned off, so that nothing
+disappears from its lists.
 
 ## Texts, files, and searches
 

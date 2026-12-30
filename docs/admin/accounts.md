@@ -310,9 +310,10 @@ slath admin delete-user --username alice
 ```
 
 Slath refuses this as long as the person owns a repository or is the only owner
-of an organization. They have to transfer or delete the repository first. The
-only active site administrator can't delete their own account in the settings.
-The command does it anyway, and tells you that there's no administrator left.
+of an organization. The repository has to be deleted, or the organization given
+another owner, first. The only active site administrator can't delete their own
+account in the settings. The command does it anyway, and tells you that there's
+no administrator left.
 
 When an account is deleted, Slath anonymizes it at once. It removes the
 profile, email addresses, password, second factors, passkeys, OpenID Connect
