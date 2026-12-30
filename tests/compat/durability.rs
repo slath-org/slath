@@ -34,7 +34,47 @@ struct World {
     /// A clone of alice/demo, whose main has one commit.
     w: PathBuf,
     trace: PathBuf,
+    /// What each `receive-pack` syncs without being asked to.
+    unasked: u64,
     _dir: tempfile::TempDir,
+}
+
+/// The events of a trace. A process that still runs may be in the middle of
+/// a line.
+fn events(trace: &Path) -> Vec<Value> {
+    let text = std::fs::read_to_string(trace).unwrap();
+    text.lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
+/// How many files were synced.
+fn synced(events: &[Value]) -> u64 {
+    events
+        .iter()
+        .filter(|e| {
+            e["event"] == "counter" && e["category"] == "fsync" && e["name"] == "hardware-flush"
+        })
+        .filter_map(|e| e["count"].as_u64())
+        .sum()
+}
+
+/// How many files a push of `w` syncs with syncing turned off: one up to
+/// Git 2.56, none since 2.98.
+fn synced_unasked(git: &GitClient, w: &Path, dir: &Path) -> u64 {
+    let bare = dir.join("bare");
+    git.ok(dir, &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    let trace = dir.join("unasked");
+    let program = format!(
+        "GIT_TRACE2_EVENT='{}' '{}' -c core.fsync=none receive-pack",
+        trace.display(),
+        git_bin().display()
+    );
+    let program = format!("--receive-pack={program}");
+    git.ok(w, &["push", "-q", &program, bare.to_str().unwrap(), "main"]);
+    let events = events(&trace);
+    assert!(events.iter().any(|e| e["name"] == "receive-pack"));
+    synced(&events)
 }
 
 /// The object files of every repository below `dir`, loose ones and those
@@ -109,12 +149,14 @@ impl World {
         write(&git, &w, "notes.txt", "one\ntwo\nthree\n", "Add notes");
         git.ok(&w, &["remote", "add", "origin", &s.url(&DEMO)]);
         git.ok(&w, &["push", "-q", "origin", "main"]);
+        let unasked = synced_unasked(&git, &w, dir.path());
         Self {
             s,
             git,
             alice,
             w,
             trace,
+            unasked,
             _dir: dir,
         }
     }
@@ -122,12 +164,7 @@ impl World {
     fn processes(&self) -> Vec<Process> {
         let mut all = Vec::new();
         for f in std::fs::read_dir(&self.trace).unwrap().flatten() {
-            let text = std::fs::read_to_string(f.path()).unwrap();
-            // A process that still runs may be in the middle of a line.
-            let events: Vec<Value> = text
-                .lines()
-                .filter_map(|l| serde_json::from_str(l).ok())
-                .collect();
+            let events = events(&f.path());
             let time = |e: Option<&Value>| {
                 e.and_then(|e| e["time"].as_str())
                     .unwrap_or_default()
@@ -142,15 +179,7 @@ impl World {
                     .to_owned(),
                 start: time(events.first()),
                 end: time(events.last()),
-                synced: events
-                    .iter()
-                    .filter(|e| {
-                        e["event"] == "counter"
-                            && e["category"] == "fsync"
-                            && e["name"] == "hardware-flush"
-                    })
-                    .filter_map(|e| e["count"].as_u64())
-                    .sum(),
+                synced: synced(&events),
             });
         }
         all
@@ -196,10 +225,12 @@ impl World {
         let mut moved = ref_files(repos);
         moved.retain(|path, content| old_refs.get(path) != Some(content));
         assert!(!moved.is_empty(), "{what}: no ref moved");
-        // `receive-pack` syncs one file even with syncing turned off.
         let synced: u64 = refs
             .iter()
-            .map(|p| p.synced - u64::from(p.command == "receive-pack"))
+            .map(|p| match p.command.as_str() {
+                "receive-pack" => p.synced - self.unasked,
+                _ => p.synced,
+            })
             .sum();
         assert!(
             synced >= moved.len() as u64,
