@@ -5,15 +5,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # CI runs
 
-How to start a workflow, see why it failed, and run it again.
+This page explains how to start a workflow, find out why it failed, and run it
+again.
 
 > Runs come with the next release, which this page describes.
 
-## What makes a run
+## What a run is
 
-Each workflow that a push, a merge request, a schedule, or a person starts
-makes a run. It belongs to one commit and never changes: another push makes
-another run.
+Whenever a push, a merge request, a schedule, or a person starts a workflow,
+Slath creates a run. A run belongs to a single commit, so the next push gets a
+new one.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -38,31 +39,29 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-- **All runs of a repository** are under **CI runs**. Those that go on come
-  first.
-- **What runs right now in an organization** is under **CI runs** on its
-  page.
-- **Before you push,** [`slath ci plan`](features.md#seeing-what-would-run)
-  shows what would run, and
-  [`slath ci run`](features.md#running-jobs-on-your-own-machine) runs it on
-  your machine.
+You'll find all runs of a repository under **CI runs**, with the ones that
+haven't finished yet at the top. Organizations have a page with the same name
+that shows what's running in them right now.
 
-## Start one by hand
+If you want to know what would run before you push, use
+[`slath ci plan`](features.md#seeing-what-would-run). You can also run the jobs
+on your own machine with
+[`slath ci run`](features.md#running-jobs-on-your-own-machine).
 
-A workflow with `workflow_dispatch` in its `on` can be started without a
-push:
+## Starting a run by hand
+
+If a workflow has `workflow_dispatch` in its `on`, you can start it without a
+push. You need write access for this.
 
 1. Open **CI runs → Run workflow**.
 2. Choose the branch or tag, and the workflow.
 3. Fill in its inputs, if it has any, and start it.
 
-You need write access.
-
 ## Only what a change touches
 
-In a repository with several [projects](../user/projects.md), a workflow can
-ask which of them a change touches. Slath has compared the change already, so
-no job fetches the whole history to find out:
+If your repository contains several [projects](../user/projects.md), a workflow
+can ask which of them a change touches. Slath has already compared the change,
+so your jobs don't have to fetch the whole history to find out:
 
 ```yaml
 name: Check
@@ -87,70 +86,81 @@ jobs:
       - run: make "$PROJECT"
 ```
 
+These values are available:
+
 | Value | What it is |
 |---|---|
-| `slath.affected.projects` | The names of the projects with a changed file |
-| `slath.affected.classes` | The names of the [path classes](../user/merge-requests.md#path-classes) with one |
-| `slath.affected.paths_count` | How many paths differ; a moved file counts twice |
-| `slath.affected.known` | Whether there was something to compare |
+| `slath.affected.projects` | The names of the projects with changed files |
+| `slath.affected.classes` | The names of the [path classes](../user/merge-requests.md#path-classes) with changed files |
+| `slath.affected.paths_count` | How many paths are different. A moved file counts twice |
+| `slath.affected.known` | Whether there was something to compare with |
 
-- **What's compared:** for a merge request its whole change, as in its facts;
-  for a push the commits before and after it, and for a new branch those since
-  it left the default branch; in the merge queue all that would land up to
-  this commit.
-- **Projects and classes come from the default branch,** so a merge request
-  can't take itself out of one.
-- **If there's nothing to compare,** as for a schedule, a tag, or a run started
-  by hand, all projects and classes are listed. A job then runs once too often
-  instead of missing something.
-- **A job that's left out reports `skipped`.** If the branch rules need its
-  check, let them need it
-  [only for some projects](../user/merge-requests.md#checks-for-one-part-of-a-repository).
+For a merge request, Slath compares its whole change, just like for the facts
+that it shows. For a push, it compares the commits before and after it, or, if
+the branch is new, everything since it left the default branch. In the merge
+queue, it compares everything that would land up to this commit.
 
-A build tool that knows which targets depend on a change can
-[report them with its check](../user/merge-requests.md#statuses-and-required-checks).
+Projects and classes always come from the default branch, so a merge request
+can't remove itself from one.
 
-## See why it failed
+Sometimes there's nothing to compare with, for example for a schedule, a tag,
+or a run that you've started by hand. The lists then contain all projects and
+classes, because it's better to run a job once too often than to miss
+something.
+
+Jobs that are left out this way report `skipped`. If your branch rules require
+the check of such a job, you can require it [only for some
+projects](../user/merge-requests.md#checks-for-one-part-of-a-repository).
+
+If your build tool knows which targets depend on a change, it can [report them
+with its check](../user/merge-requests.md#statuses-and-required-checks).
+
+## Finding out why a run failed
 
 1. Select the failed check in the merge request, or the run in the list.
-2. Select the job that failed. It opens with the step that failed.
-3. Select a line number to link to the line.
+2. Select the job that failed. It opens at the step that failed.
+3. If you want to show a line to someone else, select its number to get a link
+   to it.
 
 ![The page of a failed run: build and docs passed, one of the two test jobs failed, and publish was skipped. A diagram shows which job needs which, and bars when each one waited and ran.](images/run-light.webp "A run with a job that failed")
 
-Each job has a bar: thin while it waited for a runner, full while it ran,
-and pale for how long it may still run, estimated from earlier runs. Point
-at a bar or tap it to see the times. While a run goes on, the page follows
-by itself.
+Each job has a bar. It's thin for the time the job waited for a runner and
+thick for the time it ran. A pale part shows how much longer the job will
+probably take, based on earlier runs. Point at a bar or tap it to see the exact
+times. The page updates by itself while the run is going on.
 
 ![A failed job: its two steps with the times on the left, and on the right the log of the step that failed, with the errors marked.](images/failed-job-light.webp "The step that failed")
 
-**Plain text** gives you the log as a file. Agents and scripts ask
-`GET …/commits/<commit>/failed-jobs`: it answers with the failed jobs of a
-commit and the last lines of the step that failed, so they needn't read
-whole logs. Over [MCP](../user/mcp.md), it's the same.
+With **Plain text**, you get the log as a file. Agents and scripts don't have to
+read whole logs: `GET …/commits/<commit>/failed-jobs` returns the failed jobs of
+a commit with the last lines of the step that failed. The same information is
+available over [MCP](../user/mcp.md).
 
-## Run it again
+## Running it again
 
-If a test failed by chance or a secret was wrong, you need no new commit:
+If a test failed by chance or a secret was wrong, you don't need a new commit.
+There are two buttons on the run's page:
 
 | | What runs |
 | --- | --- |
-| **Run failed jobs again** | The jobs that didn't pass, and those that need them. Of a matrix, only the combinations that failed. The rest counts, with its outputs and artifacts. |
+| **Run failed jobs again** | The jobs that didn't pass, and those that need them. If a matrix has failed, only the failed combinations run again. All other jobs keep their results, outputs, and artifacts. |
 | **Run all again** | Everything |
 
-- It's another attempt of the same run, with the same commit and workflow
-  file. Variables and secrets are read anew.
-- Earlier attempts stay, with their logs. A check that passed only later
-  says so, also where people decide about the merge request. That way,
-  nobody hides a test that fails now and then.
-- A run has at most 20 attempts
-  ([`ci_attempts_per_run`](server.md#settings)).
+Both start another attempt of the same run, with the same commit and the same
+workflow file, but with the current variables and secrets.
 
-## Show that the tests need the change
+You can still open earlier attempts and their logs. If a check only passed
+after another attempt, it says so, and people also see this when they decide
+about the merge request. That way, a test that fails now and then doesn't go
+unnoticed.
 
-A new test that passes may pass without the change, too, and then it shows
-nothing. With one more line in a job, Slath finds out:
+A run can have up to 20 attempts
+([`ci_attempts_per_run`](server.md#settings)).
+
+## Showing that the tests need the change
+
+A new test that passes doesn't prove much if it would also pass without the
+change. Add one more line to a job, and Slath finds out for you:
 
 ```yaml
 name: Tests
@@ -164,8 +174,8 @@ jobs:
       - run: pytest
 ```
 
-Once the job has passed, it runs a second time: on the code before the merge
-request, with only its tests on top.
+After the job has passed, it runs a second time. This time, it uses the code
+from before the merge request, and only the tests are new:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -185,40 +195,44 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The merge request gets a check of its own for the answer:
+The result is a separate check in the merge request:
 
-| The check | What Slath saw |
+| The check | What it means |
 | --- | --- |
 | Succeeded | The tests fail without the change and pass with it |
-| Failed | They pass without the change, too, or they fail with it |
-| Skipped | The merge request adds and changes no tests |
-| Error | The second run ended without an answer, as when it was cancelled |
+| Failed | The tests also pass without the change, or they fail with it |
+| Skipped | The merge request doesn't add or change any tests |
+| Error | The second run ended without a result, for example because it was cancelled |
 
-- **To require it,** add `ci/Tests/unit without the change or skipped` to
-  the required checks of the branch.
-- **"They fail" is all that Slath saw.** A test that doesn't compile without
-  the change fails as well, and so does every test if the code was broken
-  before.
-- **To run only the tests that changed,** give their names to your script.
-  If there are none, `pytest` runs all:
+If you want to require this, add `ci/Tests/unit without the change or skipped`
+to the required checks of the branch.
 
-  ```yaml
-      - run: pytest -- $TESTS
-        env:
-          TESTS: ${{ join(slath.changed_tests, ' ') }}
-  ```
+Slath only sees that the tests fail, but not why. A test also fails if it
+doesn't compile without the change, and all of them fail if the code was
+already broken before.
 
-- **Tests** are the files of the [path class](../user/merge-requests.md#path-classes)
-  `tests`, or else those that look like tests.
-- It's for workflows in `.slath/workflows/`. GitHub refuses files with this
-  key.
+You can also run only the tests that have changed by passing their names to
+your script. If there are none, `pytest` runs all tests:
+
+```yaml
+- run: pytest -- $TESTS
+  env:
+    TESTS: ${{ join(slath.changed_tests, ' ') }}
+```
+
+As tests, Slath uses the files of the
+[path class](../user/merge-requests.md#path-classes) `tests`. If your
+repository doesn't have this class, it uses the files that look like tests.
+
+This only works for workflows in `.slath/workflows/`, because GitHub doesn't
+accept files with this key.
 
 ## Compare screenshots
 
-Visual tests compare how pages look with reference images in the
-repository. Whoever changes such an image decides what counts as right, and
-an agent can do that just to make a test pass. So let a person decide on
-new reference images:
+Visual tests compare your pages with reference images in the repository. But
+whoever changes such an image also decides what's right, and an agent might do
+that just to make a test pass. That's why a person should approve new reference
+images:
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -243,9 +257,10 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-1. Name the files in `.slath/paths.toml` on the default branch, as
-   [path classes](../user/merge-requests.md#path-classes). The settings of
-   the tests belong to the images, since they say how much may differ:
+1. List the files in `.slath/paths.toml` on the default branch, as
+   [path classes](../user/merge-requests.md#path-classes). Include the settings
+   of the tests with the images, because they decide how much may be
+   different:
 
    ```toml
    [ui]
@@ -256,7 +271,7 @@ flowchart LR
    description = "Is each new image what the page should look like?"
    ```
 
-2. Add a workflow that compares them and keeps the differences:
+2. Add a workflow that compares the images and keeps the differences:
 
    ```yaml
    name: Visual
@@ -275,59 +290,69 @@ flowchart LR
              path: apps/web/tests/differences.png
    ```
 
-   One picture with all differences is best: the run's page shows it, so
-   nobody has to download anything.
+   It's best to put all differences into a single picture. The run's page can
+   show it then, and nobody has to download anything.
 
-3. In the rule for the branch, under **Settings → Branch protection**:
+3. Fill in these fields in the rule for the branch, under
+   **Settings → Branch protection**:
 
    | Field | Write |
    | --- | --- |
    | **Required status checks** | `ci/Visual/compare by slath when ui` |
    | **Path classes that need certain approvers** | `visual-baselines by alice, acme/design` |
 
-- **Nobody approves their own images,** and approvals of bots don't count.
-  Under the one-maintainer policy, your own review counts once you have
-  viewed every file.
-- **`by slath` counts only what Slath's own CI saw,** not a check of the same
-  name that somebody reported.
-- **Taking the job out of the workflow needs a maintainer:** workflows and
-  `.slath/` are [sensitive paths](../user/bots.md#sensitive-paths). What the
-  job runs is a file like any other, here the `Makefile` and the tests. Add
-  them to the class, too, if nobody should weaken them unnoticed.
+Nobody can approve their own images, and approvals of bots don't count. Under
+the one-maintainer policy, your own review counts once you've viewed every
+file.
 
-## If it doesn't start
+With `by slath`, only the check of Slath's own CI counts, and not one with the
+same name that somebody else has reported.
 
-- **Waiting for approval:** nobody with write access has vouched for the
-  code. Read the changes, then select **Approve and run**. The code still
-  gets no secrets ([whose code runs where](security.md)).
-- **Needs a trusted run:** its runners take no code from outside. Someone
-  with write access can
-  [run it as trusted](security.md#running-code-from-outside-as-trusted) after a
-  review.
-- **Waiting for a runner:** see
+Nobody can remove the job from the workflow without a maintainer, because
+workflows and `.slath/` are [sensitive paths](../user/bots.md#sensitive-paths).
+But the job also runs normal files, here the `Makefile` and the tests. If you
+don't want anyone to weaken those unnoticed, add them to the class as well.
+
+## If a run doesn't start
+
+The run's page tells you what it's waiting for:
+
+- "Waiting for approval" means that the code comes from someone without write
+  access or from a bot, and that nobody has approved it yet. Read the changes,
+  then select **Approve and run**. The code still doesn't get any secrets, as
+  described in [Security of CI](security.md#whose-code-runs).
+- "Needs a trusted run" means that the runners for this job don't accept code
+  from outside. After a review, someone with write access can
+  [run it as trusted](security.md#running-code-from-outside-as-trusted).
+- "Waiting for a runner" can have several reasons, which are explained under
   [A job doesn't start](runner-operation.md#a-job-doesnt-start).
 
 ## Files that jobs keep
 
-What a job uploads with
-[`actions/upload-artifact`](features.md#actionsupload-artifact) is on the
-run's page. If it's a single PNG or JPEG file, the page shows it. Several
-files are one archive to download. Artifacts are kept for 30 days, or for
-less if the workflow says so; runs and logs for 90. The admin of the server
-can [change that](server.md#settings).
+Jobs can upload files with
+[`actions/upload-artifact`](features.md#actionsupload-artifact), and you'll find
+them on the run's page. If an artifact is a single PNG or JPEG file, the page
+shows the picture. If it has several files, you can download them as an
+archive.
 
-## From the API
+Artifacts are kept for 30 days, unless the workflow asks for less. Runs and
+their logs are kept for 90 days. The administrator of the server can
+[change this](server.md#settings).
 
-| To | Send |
+## Using the API
+
+You can do all of this from a script or an agent, too:
+
+| What you want to do | Request |
 | --- | --- |
 | List runs | `GET …/runs` |
 | Start a workflow | `POST …/runs` |
-| Read a run with its jobs | `GET …/runs/<number>` |
+| Read a run and its jobs | `GET …/runs/<number>` |
 | Run it again | `POST …/runs/<number>/rerun` with `{"jobs": "failed"}` or `"all"` |
 | Cancel it | `POST …/runs/<number>/cancel` |
 | Approve it | `POST …/runs/<number>/approve` |
 | Run a reviewed merge request as trusted | `POST …/merge-requests/<number>/run-trusted` with `{"expected_head_oid": "<commit>"}` |
 | Read a job's log | `GET …/runs/<number>/jobs/<job>/log.txt` |
-| Get an artifact | `GET …/runs/<number>/artifacts/<name>` |
+| Download an artifact | `GET …/runs/<number>/artifacts/<name>` |
 
-The [API reference](../api/openapi.json) has the details.
+You'll find the details in the [API reference](../api/openapi.json).

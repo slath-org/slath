@@ -5,15 +5,15 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Releasing from CI
 
-A workflow can build your files when you push a tag, and publish them as a
-[release](../user/releases.md). It needs no stored token: the job's own
-token may do it if the workflow asks for `contents: write`.
+A workflow can build your files when you push a tag and publish them as a
+[release](../user/releases.md). You don't need to store a token for this,
+because the job can use its own if the workflow asks for `contents: write`.
 
 > Running workflows comes with the next release, which this page describes.
 
-This workflow runs for every tag that begins with `v`. Your `build.sh` puts
-the files into `dist/`; their names have no spaces. The job's image needs
-`curl` 7.82 or newer and `jq`.
+The following workflow runs for every tag that begins with `v`. It expects a
+`build.sh` that puts your files into `dist/`, and the names of these files must
+not contain spaces. The image of the job needs `curl` 7.82 or newer and `jq`.
 
 ```yaml
 name: Release
@@ -48,32 +48,35 @@ jobs:
           call --json "{\"expected_assets\": $files}" "$RELEASES/$draft/publish"
 ```
 
-It first makes a draft, then adds the files, and publishes the draft last,
-with the names and SHA-256 of what it has built. If the draft has other
-files, Slath refuses. So nobody sees a release that lacks a file, or has one
-that somebody else has added.
+The workflow creates a draft first, then uploads the files, and publishes the
+draft at the end. When it publishes, it sends the names and SHA-256 checksums
+of the files it has built, and Slath refuses if the draft contains anything
+else. This way, nobody ever sees a release where a file is missing, or one that
+contains a file from someone else.
 
-If the job fails on the way, the draft stays: delete it on its page before
-you run the job again.
+If the job fails on the way, the draft is still there. Delete it on its page
+before you run the job again.
 
-To look at a release before others do, leave out the last line. You then
-publish the draft on its page.
+If you'd like to look at a release before everyone else can see it, leave out
+the last line and publish the draft on its page.
 
 ## What such a job may do
 
-- **Only the job that asks.** Give `contents: write` to the job that
-  publishes, not to the whole workflow. Tests then run without it.
-- **Only code of people.** A job can't prepare or publish a release if its
-  run is one of [code from outside](security.md), or if a bot has had a part
-  in it. Such a run may still build and test.
-- **Not withdraw.** That takes a person with the maintain role.
+It's best to give `contents: write` only to the job that publishes, and not to
+the whole workflow. Your tests then run without it.
 
-The page of the release names the run that published it.
+A job can only prepare or publish a release if its code comes from people with
+write access. This isn't possible for
+[code from outside](security.md#whose-code-runs), or if a bot was involved in
+the run. Such runs can still build and test. No job can withdraw a release.
+That takes a person with the maintain role.
 
-Anyone who can push a tag that starts the workflow can publish this way.
-[Tag rules](../admin/repositories.md#tag-rules) decide who that is.
+Anyone who can push a tag that starts the workflow can publish a release this
+way. You can use [tag rules](../admin/repositories.md#tag-rules) to decide who
+that is. The page of the release shows which run has published it.
 
 ## Actions made for GitHub
 
-Actions that create releases, such as `softprops/action-gh-release`, talk to
-GitHub's own API and don't work here. Use the step above instead.
+Actions that create releases, such as `softprops/action-gh-release`, use
+GitHub's own API and don't work here. Use the step from the workflow above
+instead.

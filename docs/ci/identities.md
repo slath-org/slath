@@ -6,11 +6,11 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Signing in elsewhere without a password
 
 A job that deploys or signs something needs access to another service. You
-can give it a password as a secret. Or the service can trust your
-repository: the job then shows it a signed note from your Slath server that
-says which repository, branch, and workflow it runs. There's nothing to
-store, nothing to renew, and nothing that could leak and still work
-tomorrow.
+could store a password for it as a secret, but there's a better way: the
+service can trust your repository directly. The job then shows it a signed
+statement from your Slath server that says which repository, branch, and
+workflow it belongs to. You don't have to store or renew anything, and there's
+no password that could leak.
 
 > Running workflows comes with the next release, which this page describes.
 
@@ -34,14 +34,15 @@ flowchart LR
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The technical name is OpenID Connect. Services that take identities of
-GitHub Actions mostly take these, too, since they say the same things under
-the same names.
+The technical name for this is OpenID Connect. Most services that accept
+identities from GitHub Actions also accept these, because they contain the same
+information under the same names.
 
 ## In the workflow
 
-The job asks for the permission `id-token: write`. Actions and tools that
-know GitHub's way then find what they need. By hand it's one request:
+The job needs the permission `id-token: write`. Actions and tools that work with
+GitHub's identities then find everything they need. If you want to do it
+yourself, a single request is enough:
 
 ```yaml
 name: Deploy
@@ -63,30 +64,34 @@ jobs:
           ./deploy.sh --identity "$RUNNER_TEMP/identity"
 ```
 
-- `audience` names the service that the identity is for. Take a new one for
-  each service: none can then use it at another.
-- An identity is valid for five minutes. A step that needs one later asks
-  again.
-- `write-all` doesn't include this permission.
+The `audience` says which service the identity is for. Use a different one for
+each service, so that none of them can use the identity to sign in to another.
+
+An identity is valid for five minutes. If a later step needs one, it can simply
+ask again.
+
+The permission `write-all` doesn't include `id-token`, so you always have to
+name it.
 
 ## In the service
 
-Tell the service three things:
+Your service needs to know three things:
 
 | What | Value |
 | --- | --- |
-| Issuer | the address of your Slath server, such as `https://git.example.org` |
-| Audience | what the workflow asks for |
+| Issuer | The address of your Slath server, for example `https://git.example.org` |
+| Audience | The one that the workflow asks for |
 | Subject | `repo:acme@<ID>/shop@<ID>:ref:refs/heads/main` for the branch `main` of `acme/shop` |
 
-**Always name the branch or tag.** Everyone who can push to the repository
-can change the workflow on a branch of their own and get an identity there.
-A rule for the whole repository would let all of them in. A rule for `main`
-lets in what's on `main`, so [protect that branch](../admin/repositories.md).
+**Always include the branch or tag in the rule.** Everyone who can push to the
+repository can change the workflow on a branch of their own and get an identity
+there, so a rule for the whole repository would let all of them in. A rule for
+`main` only accepts what's on `main`, which is why you should also
+[protect that branch](../admin/repositories.md).
 
-The IDs belong to the owner and the repository. If one of the names is
-given up and someone else takes it, the rule doesn't let them in. A job can
-show you the subject once:
+The IDs belong to the owner and the repository. If a name becomes free and
+someone else takes it, they get another ID, and your rule doesn't let them in.
+You can let a job show you the subject once:
 
 ```yaml
 name: Show the subject
@@ -102,43 +107,44 @@ jobs:
             jq -r '.value | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'
 ```
 
-The subject of a merge request's run ends with `:pull_request` instead of a
+In a run of a merge request, the subject ends with `:pull_request` instead of a
 branch.
 
-## What it says
+## What the identity contains
 
 | Claim | Meaning |
 | --- | --- |
-| `sub` | The subject, as above |
-| `repository`, `repository_owner`, `repository_visibility` | The repository. With `_id` at the end, the first two are IDs that never change |
+| `sub` | The subject, as described above |
+| `repository`, `repository_owner`, `repository_visibility` | The repository. If you add `_id` to the first two, you get IDs that never change |
 | `ref`, `ref_type`, `sha` | The branch or tag, and the commit |
-| `event_name`, `head_ref`, `base_ref` | What started the run; for a merge request also its branches |
-| `workflow`, `workflow_ref`, `workflow_sha` | The workflow: its name, file, and commit |
-| `job_workflow_ref`, `job_workflow_sha` | The same; services for signatures look for these names |
+| `event_name`, `head_ref`, `base_ref` | What started the run, and the branches if it was a merge request |
+| `workflow`, `workflow_ref`, `workflow_sha` | The name, file, and commit of the workflow |
+| `job_workflow_ref`, `job_workflow_sha` | The same file and commit, under the names that signing services look for |
 | `run_id`, `run_number`, `run_attempt`, `run_url` | The run |
 | `job`, `job_id` | The job |
-| `actor`, `actor_id` | Who started the run, if somebody did |
+| `actor`, `actor_id` | The person who started the run, if there was one |
 | `trust`, `runner_environment` | Always `trusted` and `self-hosted` |
 
-The service therefore learns the names of your repository, branch, and
-workflow, and who started the run. It learns no email address.
+This means that the service learns the names of your repository, branch, and
+workflow, and who started the run. It doesn't learn anyone's email address.
 
-## Who gets one
+## Which jobs get an identity
 
-Only jobs with code that people with write access have pushed. Code from
-outside never gets one, and neither does code of bots, also where
-[bots are trusted with secrets](security.md#code-of-bots). Such a job says
-so at the start of its log.
+Only jobs with code that was pushed by people with write access can get an
+identity. Code from outside never gets one. Neither does the code of bots, even
+if the repository [trusts them with secrets](security.md#code-of-bots). Such a
+job says so at the beginning of its log.
 
 ## Signing with cosign
 
-[cosign](https://github.com/sigstore/cosign) signs what a job has built
-without a key that you'd have to keep: it shows the job's identity to
-Fulcio, which answers with a certificate for a few minutes. The certificate
-names the workflow, the commit, and the run.
+With [cosign](https://github.com/sigstore/cosign), a job can sign what it has
+built, and you don't have to look after a signing key. cosign shows the job's
+identity to a service called Fulcio and gets a certificate that is valid for a
+few minutes. The certificate names the workflow, the commit, and the run.
 
-Sigstore's public Fulcio only takes identities of servers it knows. If you
-run one yourself, this configuration makes it take those of your server:
+Sigstore's public Fulcio only accepts identities from servers it knows. If you
+run your own Fulcio, you can use this configuration to make it accept those of
+your server:
 
 ```yaml
 oidc-issuers:
@@ -164,8 +170,8 @@ ci-issuer-metadata:
     subject-alternative-name-template: "{{ .url }}/{{ .job_workflow_ref }}"
 ```
 
-A job then signs like this, where `$FULCIO` is its address and `root.pem`
-its root certificate:
+A job can then sign like this. `$FULCIO` is the address of your Fulcio, and
+`root.pem` is its root certificate:
 
 ```sh
 cosign signing-config create --out signing.json \
@@ -176,18 +182,18 @@ cosign sign-blob --yes --signing-config signing.json --trusted-root root.json \
   --bundle tool.bundle tool
 ```
 
-Fulcio gives out its root certificate at `/api/v1/rootCert`. Keep it in the
-repository: whoever checks a signature needs it, too. Without
-`--trusted-root`, cosign asks Sigstore's servers for theirs, and refuses
-your certificates.
+You can download the root certificate from Fulcio at `/api/v1/rootCert`. Keep it
+in your repository, because everyone who checks a signature needs it, too. If
+you leave out `--trusted-root`, cosign asks Sigstore's servers for their
+certificates and rejects yours.
 
-## What the service must reach
+## What the service must be able to reach
 
 The service reads your server's public keys from
-`/.well-known/openid-configuration` and `/.well-known/jwks.json`, over HTTPS.
-If your server can only be reached in your network, this works only with
-services there.
+`/.well-known/openid-configuration` and `/.well-known/jwks.json`, over HTTPS. If
+your server can only be reached from your own network, this only works for
+services in the same network.
 
-Slath makes a new key every 90 days and publishes it a day before using it.
-You don't have to do anything. If someone else may have got hold of the
-keys, [replace them](../admin/secrets.md#keys-for-the-identities-of-ci-jobs).
+Slath creates a new key every 90 days and publishes it a day before it's used,
+so you don't have to do anything. If you think that someone else has the keys,
+you can [replace them](../admin/secrets.md#keys-for-the-identities-of-ci-jobs).
