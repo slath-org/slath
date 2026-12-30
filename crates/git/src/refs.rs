@@ -34,7 +34,8 @@ pub enum RefUpdateError {
     Git(#[from] GitError),
 }
 
-/// The pin of a merge request revision.
+/// The pin of a merge request revision. Whoever sets it holds the lock of the
+/// merge request, so the pin of a recorded revision never moves.
 #[must_use]
 pub fn mr_revision_pin(mr: MergeRequestId, seq: u32) -> RefName {
     reserved(format!("refs/slath/mr/{}/r{seq}", mr.as_uuid()))
@@ -270,22 +271,6 @@ pub async fn commit_exists(
         .output()
         .await?;
     Ok(out.status.success())
-}
-
-/// Pins revision `seq` of a merge request at `head`. Pinning the same
-/// commit again is a no-op; a pin is never moved to another commit.
-pub async fn pin_revision(
-    runner: &Runner,
-    git_dir: &Path,
-    mr: MergeRequestId,
-    seq: u32,
-    head: &ObjectId,
-) -> Result<(), RefUpdateError> {
-    let name = mr_revision_pin(mr, seq);
-    match update_cas(runner, git_dir, &name, Some(head), None).await {
-        Err(RefUpdateError::Conflict { current: Some(c) }) if &c == head => Ok(()),
-        other => other,
-    }
 }
 
 /// The refs whose names start with `prefix`, which ends with a `/`.

@@ -1336,7 +1336,8 @@ impl Services {
         let source = RefName::parse(m.source_ref.clone())
             .map_err(|_| ServiceError::internal("bad source ref"))?;
         let head = if source_repo == m.repo_id {
-            self.branch_head(source_repo, &source).await?.or(pushed)
+            let head = self.branch_head(source_repo, &source).await?;
+            head.or_else(|| pushed.clone())
         } else {
             self.fetch_mr_source(&m, source_repo, &source).await?
         };
@@ -1385,12 +1386,32 @@ impl Services {
         let dirs = self.changed_dirs(&dir, merge_base.as_ref(), &head).await;
         let seq = m.revisions + 1;
         let seq_u = u32::try_from(seq).map_err(ServiceError::internal)?;
-        // Pin first: a dangling pin is harmless, an unpinned revision isn't.
-        slath_git::refs::pin_revision(&self.runner, &dir, id, seq_u, &head)
-            .await
-            .map_err(ServiceError::internal)?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        let r = slath_db::merge_requests::insert_revision(
+        // A merge takes the same lock before it looks at the head, so it
+        // lands either before this revision or not at all.
+        slath_db::merge_requests::lock(&mut *tx, id).await?;
+        match slath_db::merge_requests::get_by_id(&mut *tx, id).await? {
+            Some(now) if now.state == "open" && now.revisions == m.revisions => {}
+            Some(now) if now.state == "open" => {
+                // Another push was faster. What it recorded may be older.
+                drop(tx);
+                return Box::pin(self.sync_mr_inner(id, pusher, pushed, force)).await;
+            }
+            _ => return Ok(None),
+        }
+        // Pin first: a dangling pin is harmless, an unpinned revision isn't.
+        // One that's there already is left from an attempt that failed, as
+        // nobody else gets here meanwhile.
+        let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
+        for name in [
+            slath_git::refs::mr_revision_pin(id, seq_u),
+            slath_git::refs::mr_head(number),
+        ] {
+            slath_git::refs::set(&self.runner, &dir, &name, &head)
+                .await
+                .map_err(ServiceError::internal)?;
+        }
+        let revision = slath_db::merge_requests::insert_revision(
             &mut *tx,
             &NewRevision {
                 mr: id,
@@ -1407,14 +1428,7 @@ impl Services {
                 dirs,
             },
         )
-        .await;
-        if let Err(slath_db::DbError::Sqlx(sqlx::Error::Database(e))) = &r
-            && e.constraint() == Some("mr_revisions_mr_id_seq_key")
-        {
-            // Another sync recorded this revision meanwhile.
-            return Ok(None);
-        }
-        let revision = r?;
+        .await?;
         let sessions = match plan {
             Some(plan) => {
                 self.apply_changes(&mut tx, id, (revision, seq), pusher, plan)
@@ -1433,10 +1447,6 @@ impl Services {
             self.wake_queue(m.repo_id, &entry.target_branch).await;
         }
         self.bind_agent_sessions(&m, sessions).await;
-        let number = u32::try_from(m.number).map_err(ServiceError::internal)?;
-        slath_git::refs::set(&self.runner, &dir, &slath_git::refs::mr_head(number), &head)
-            .await
-            .map_err(ServiceError::internal)?;
         if let Err(e) = self.note_revision(id, seq).await {
             tracing::warn!(error = %e, mr = %id, "noting the approvals of a revision failed");
         }

@@ -13,15 +13,16 @@ use slath_tests::server::{DEMO, GitClient, PASSWORD, TestServer};
 
 use crate::jj::{Jj, jj_binaries};
 
-struct Ctx {
-    s: TestServer,
-    token: String,
-    url: String,
-    git: GitClient,
+/// alice, her token, and her repository, as Git sees it.
+pub(crate) struct Ctx {
+    pub s: TestServer,
+    pub token: String,
+    pub url: String,
+    pub git: GitClient,
 }
 
 impl Ctx {
-    fn start() -> Self {
+    pub fn start() -> Self {
         let s = TestServer::start();
         let mut alice = s.login("alice", PASSWORD);
         let token = slath_tests::http::create_token(&mut alice, "l", &["repo:write", "mrs:write"]);
@@ -33,7 +34,7 @@ impl Ctx {
         }
     }
 
-    fn api(&self, method: &str, path: &str, body: Option<Value>) -> slath_tests::http::Resp {
+    pub fn api(&self, method: &str, path: &str, body: Option<Value>) -> slath_tests::http::Resp {
         self.s.client().api(
             method,
             &format!("/api/v1/repos/alice/demo{path}"),
@@ -42,7 +43,7 @@ impl Ctx {
         )
     }
 
-    fn open_mr(&self, branch: &str) -> i64 {
+    pub fn open_mr(&self, branch: &str) -> i64 {
         let r = self.api(
             "POST",
             "/merge-requests",
@@ -52,13 +53,13 @@ impl Ctx {
         r.json()["number"].as_i64().unwrap()
     }
 
-    fn mr(&self, n: i64) -> Value {
+    pub fn mr(&self, n: i64) -> Value {
         self.api("GET", &format!("/merge-requests/{n}"), None)
             .json()
     }
 
     /// Waits until merge request `n` is in `state`.
-    fn wait_state(&self, n: i64, state: &str) -> Value {
+    pub fn wait_state(&self, n: i64, state: &str) -> Value {
         let start = Instant::now();
         loop {
             let m = self.mr(n);
@@ -82,21 +83,21 @@ impl Ctx {
         r.body
     }
 
-    fn push(&self, w: &Path, refspecs: &[&str]) {
+    pub fn push(&self, w: &Path, refspecs: &[&str]) {
         let mut args = vec!["push", "-q", self.url.as_str()];
         args.extend_from_slice(refspecs);
         self.git.ok(w, &args);
     }
 }
 
-fn seed(c: &Ctx, w: &Path) {
+pub(crate) fn seed(c: &Ctx, w: &Path) {
     std::fs::create_dir_all(w).unwrap();
     c.git.ok(w, &["init", "-q", "-b", "main"]);
     commit(c, w, "README", "demo\n", "init");
     c.push(w, &["main"]);
 }
 
-fn commit(c: &Ctx, w: &Path, file: &str, text: &str, msg: &str) {
+pub(crate) fn commit(c: &Ctx, w: &Path, file: &str, text: &str, msg: &str) {
     std::fs::write(w.join(file), text).unwrap();
     c.git.ok(w, &["add", "-A"]);
     c.git.ok(w, &["commit", "-q", "-m", msg]);

@@ -118,10 +118,7 @@ impl Services {
         let ids = self.change_ids(m).await?;
         let mut tx = self.pool.begin().await.map_err(internal)?;
         slath_db::merge_requests::lock_target(&mut *tx, a.repo.id, &m.target_branch).await?;
-        match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
-            Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
-            now => return Err(conflicts::changed_while_merging(now.as_ref(), m)),
-        }
+        crate::merge::hold(&mut tx, m).await?;
         if built.is_some() {
             Built::claim(&mut tx, m).await?;
         }
@@ -170,7 +167,7 @@ impl Services {
                 "The target branch kept moving while merging; try again.",
             ));
         };
-        let changes = slath_db::mr_changes::changes(&self.pool, m.id).await?;
+        let changes = slath_db::mr_changes::changes(&mut *tx, m.id).await?;
         let merged: Vec<uuid::Uuid> = changes
             .iter()
             .filter(|c| p.changes.contains(&c.display_id))

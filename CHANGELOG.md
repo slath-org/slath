@@ -117,6 +117,9 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Counts of one no longer come with a plural, such as "1 comments" in lists or "1 secret(s) found" after a push.
 - A merge request that a push has merged is no longer closed instead if its branch is deleted right afterwards while the server is busy.
 - Two updates of the same branch or merge request at the same moment wait for each other; on slow disks, one of them could fail.
+- Merging while somebody pushes to the same merge request no longer fails with an internal error after the branch has already moved.
+- A merged merge request no longer shows a commit that was pushed during the merge and isn't part of it.
+- A merge request takes new versions again after recording one has failed halfway, for example because the server stopped.
 - An edit pushed to a fork's merge request (`mr/…`) is no longer reported as lost when it has arrived; if it hasn't, the message gives the right reason.
 
 ## [0.4.1] - 2026-12-22

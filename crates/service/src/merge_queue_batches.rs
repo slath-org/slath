@@ -167,6 +167,7 @@ impl Services {
         slath_db::merge_requests::lock_target(&mut *tx, queue.repo, branch).await?;
         // Whoever has left or pushed meanwhile doesn't land.
         for Member { m, .. } in members {
+            slath_db::merge_requests::lock(&mut *tx, m.id).await?;
             let now = slath_db::merge_requests::get_by_id(&mut *tx, m.id).await?;
             let is_same = now.is_some_and(|now| now.state == "open" && now.head_oid == m.head_oid);
             if !is_same || db::take(&mut *tx, m.id).await?.is_none() {

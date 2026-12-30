@@ -1120,7 +1120,7 @@ fn conf_review_05_concurrent_merge_and_push() {
                 assert!(ok, "round {i}: merged, but not the expected head");
             }
             409 | 422 => refused += 1,
-            other => panic!("round {i}: merge answered {other}"),
+            other => panic!("round {i}: merge answered {other}: {}", u.s.log()),
         }
     }
     eprintln!("merged {merged}, refused {refused}");

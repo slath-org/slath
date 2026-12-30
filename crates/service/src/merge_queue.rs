@@ -32,7 +32,7 @@ use crate::error::{Result, ServiceError};
 use crate::merge::MergeInput;
 use crate::notifications::MrActivity;
 use crate::repos::RepoAccess;
-use crate::{ConflictCode, Services, conflicts};
+use crate::{ConflictCode, Services};
 
 /// The job that takes the queue of a branch as far as it gets.
 pub const MERGE_QUEUE: &str = "merge_queue.advance";
@@ -233,12 +233,7 @@ impl Services {
         let lands = lands.unwrap_or(&input.expected_head_oid);
         let folders = self.folders_of_landing(m, lands).await;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
-        slath_db::merge_requests::lock(&mut *tx, m.id).await?;
-        // A commit pushed meanwhile waits for the lock, or is seen here.
-        match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
-            Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
-            now => return Err(conflicts::changed_while_merging(now.as_ref(), m)),
-        }
+        crate::merge::hold(&mut tx, m).await?;
         let entry = NewEntry {
             folders: folders.as_deref(),
             mr: m.id,

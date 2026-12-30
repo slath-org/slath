@@ -117,8 +117,16 @@ impl Services {
         let accountable = self.accountable(m).await?;
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         // A merge in Slath may be finishing meanwhile; whichever comes
-        // second finds the merge request no longer open.
+        // second finds the merge request no longer open. After another push
+        // to the source, the job looks at the new version.
         slath_db::merge_requests::lock_target(&mut *tx, m.repo_id, &m.target_branch).await?;
+        slath_db::merge_requests::lock(&mut *tx, m.id).await?;
+        match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
+            Some(now) if now.state == "open" && now.head_oid != m.head_oid => {
+                return Err(crate::conflicts::changed_while_merging(Some(&now), m));
+            }
+            _ => {}
+        }
         if !slath_db::merge_requests::set_merged(
             &mut *tx,
             m.id,
@@ -261,6 +269,7 @@ impl Services {
         let display = |k: &uuid::Uuid| changes.get(k).map(|c| c.display_id.clone());
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
         slath_db::merge_requests::lock_target(&mut *tx, m.repo_id, &m.target_branch).await?;
+        slath_db::merge_requests::lock(&mut *tx, m.id).await?;
         match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
             Some(now) if now.state == "open" && now.revisions == m.revisions => {}
             _ => return Ok(()),

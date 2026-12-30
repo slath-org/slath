@@ -1001,7 +1001,8 @@ pub async fn auto_merges_of(
 }
 
 /// Keeps others from changing the merge request until the transaction
-/// ends, a new revision included: recording one ends with [`touch`].
+/// ends. Merging it and recording a revision both begin with this, so they
+/// happen one after the other and lock everything else in the same order.
 pub async fn lock(exec: impl PgExecutor<'_>, id: MergeRequestId) -> Result<(), DbError> {
     sqlx::query!(
         "SELECT id FROM merge_requests WHERE id = $1 FOR NO KEY UPDATE",

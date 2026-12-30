@@ -179,18 +179,10 @@ async fn conf_git_09_pinned_revisions_survive_force_push_and_gc() {
         refs::update_cas(&f.runner, &f.repo, &branch, Some(&head), expected.as_ref())
             .await
             .unwrap();
-        refs::pin_revision(&f.runner, &f.repo, mr, seq, &head)
-            .await
-            .unwrap();
-        // Pinning again is a no-op; pinning elsewhere is refused.
-        refs::pin_revision(&f.runner, &f.repo, mr, seq, &head)
-            .await
-            .unwrap();
-        assert!(
-            refs::pin_revision(&f.runner, &f.repo, mr, seq, &base)
-                .await
-                .is_err()
-        );
+        let pin = refs::mr_revision_pin(mr, seq);
+        refs::set(&f.runner, &f.repo, &pin, &head).await.unwrap();
+        // Pinning again is a no-op.
+        refs::set(&f.runner, &f.repo, &pin, &head).await.unwrap();
         refs::set(&f.runner, &f.repo, &refs::mr_head(7), &head)
             .await
             .unwrap();

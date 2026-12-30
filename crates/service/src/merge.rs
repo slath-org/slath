@@ -214,6 +214,17 @@ pub fn jj_conflict_commands(
     )
 }
 
+/// Keeps a merge request as it is until the transaction ends, or fails if it
+/// has changed since `m` was read. What's pushed meanwhile waits, and finds
+/// it merged.
+pub(crate) async fn hold(tx: &mut sqlx::PgConnection, m: &MergeRequest) -> Result<()> {
+    slath_db::merge_requests::lock(&mut *tx, m.id).await?;
+    match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
+        Some(now) if now.state == "open" && now.head_oid == m.head_oid => Ok(()),
+        now => Err(conflicts::changed_while_merging(now.as_ref(), m)),
+    }
+}
+
 impl Services {
     /// `Name <username@users.noreply.host> <time> +0000` for commits the
     /// server writes on someone's behalf.
@@ -423,11 +434,7 @@ impl Services {
         let ids = self.change_ids(&m).await?;
         let mut tx = self.pool.begin().await.map_err(internal)?;
         slath_db::merge_requests::lock_target(&mut *tx, a.repo.id, &m.target_branch).await?;
-        // Another merge may have finished while this one waited for the lock.
-        match slath_db::merge_requests::get_by_id(&mut *tx, m.id).await? {
-            Some(now) if now.state == "open" && now.head_oid == m.head_oid => {}
-            now => return Err(conflicts::changed_while_merging(now.as_ref(), &m)),
-        }
+        hold(&mut tx, &m).await?;
         if built.is_some() {
             Built::claim(&mut tx, &m).await?;
         }
