@@ -144,7 +144,7 @@ The settings also hold a few things that have their own guides:
 - [Push protection](../admin/push-protection.md), which keeps secrets out of the
   repository, and [private reports](private-reports.md) of security problems.
 - What happens with [merge requests from
-  outside](merge-requests.md#merge-requests-from-outside), when a merge request
+  outside](outside.md), when a merge request
   counts as stalled, and when reviewers are reminded.
 - [Path classes and owners](merge-requests.md#path-classes), which say who
   looks after which files.

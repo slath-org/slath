@@ -44,7 +44,7 @@ or deleted, Slath switches the webhook off.
 | Event | When Slath sends it |
 |---|---|
 | `push` | Somebody creates, updates, or deletes a branch or tag. The `action` is `created`, `updated`, or `deleted` |
-| `merge_request` | A merge request is `opened`, `updated` with a new revision, `ready`, `accepted` (it came [from outside](merge-requests.md#merge-requests-from-outside) and waited in triage), `closed`, `reopened`, or `merged` |
+| `merge_request` | A merge request is `opened`, `updated` with a new revision, `ready`, `accepted` (it came [from outside](outside.md) and waited in triage), `closed`, `reopened`, or `merged` |
 | `merge_request_comment` | Somebody comments on a merge request, or in one of its review threads |
 | `merge_request_review` | Somebody submits a review: `approve`, `request_changes`, or `comment` |
 | `merge_queue` | The [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`). Report the required checks on `candidate.commit`, which you can also fetch as `candidate.ref`. `candidate.merge_requests` has the numbers of all merge requests in it, and `merge_request` is the last of them |

@@ -68,6 +68,8 @@ read them in this order, or follow **Next** at the end of each page.
   start from.
 - [Stacks](user/stacks.md): merge requests of several changes.
 - [Forks](user/forks.md): contributing to repositories you can't push to.
+- [Merge requests from outside](user/outside.md): looking at the work of strangers
+  before it takes up anybody's time.
 - [Projects](user/projects.md): the parts of a monorepo.
 - [Releases](user/releases.md): giving a tag notes and files to download.
 - [Private reports](user/private-reports.md): hearing of security problems
