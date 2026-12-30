@@ -5,41 +5,47 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Installing Slath
 
-Slath is one binary, `slath`. It needs PostgreSQL (15 or newer), Git (before
-1.0, the newest stable release; `slath config check` tells you if yours is too
-old), and OpenSSH for Git over SSH. There are two supported ways to run it:
-[containers with Docker Compose](#docker-compose) (or [Podman](#podman)) and
-[systemd on a Linux host](#systemd).
+Slath is a single program, `slath`. It needs PostgreSQL 15 or newer, Git, and
+OpenSSH for access over SSH. Until version 1.0, Slath requires the newest
+stable release of Git, and `slath config check` tells you if yours is too old.
 
-For one person or a small team, an older computer with Linux and a 64-bit
-processor is enough, such as a Mac with an Intel processor. While nobody works
-on it, an example server with 67 small repositories uses about 150 MB of
-memory, its database included. More people and larger repositories need more.
-CI jobs need [another machine](../ci/runner-setup.md).
+There are two supported ways to run it: in containers with
+[Docker Compose](#docker-compose) or [Podman](#podman), or directly on a
+[Linux machine with systemd](#systemd).
+
+You don't need a powerful machine for this. For one person or a small team, an
+older computer with Linux and a 64-bit processor is enough, for example a Mac
+with an Intel processor. Our example server with 67 small repositories uses
+about 150 MB of memory, including its database, while nobody works on it.
+You'll need more for more people and larger repositories. CI jobs need [another
+machine](../ci/runner-setup.md).
 
 ## Docker Compose
 
-`deploy/compose/` runs PostgreSQL, Slath, and sshd from the published image
-`ghcr.io/slath-org/slath`, which contains a pinned Git and OpenSSH. Nothing
-is built on your host. The `sshd` container mounts only the IPC socket's
-volume, not the data volume; see [Users and permissions](#users-and-permissions).
+The files in `deploy/compose/` start PostgreSQL, Slath, and sshd. They use the
+published image `ghcr.io/slath-org/slath`, which already contains the right
+versions of Git and OpenSSH, so nothing has to be built on your machine. The
+`sshd` container only has access to the volume with the IPC socket, and not to
+the one with your data. You can read why under [Users and
+permissions](#users-and-permissions).
 
-1. Get the four files of the release you install (or the signed
-   `slath-compose-<version>.tar.gz` from the release; see
-   [Verifying a release](verify.md)):
+1. Download the four files of the release that you want to install. If you'd
+   like to check their signature, use the `slath-compose-<version>.tar.gz` from
+   the release instead, as described in [Verifying a release](verify.md).
 
    ```sh
    mkdir slath && cd slath
+   v=0.4.1
    for f in compose.yml Caddyfile postgres-init.sh .env.example; do
-       curl -fsSLO "https://raw.githubusercontent.com/slath-org/slath/v0.3.0/deploy/compose/$f"
+       curl -fsSLO "https://raw.githubusercontent.com/slath-org/slath/v$v/deploy/compose/$f"
    done
    cp .env.example .env
    ```
 
-2. Set the two values in `.env`: `SLATH_DB_PASSWORD` (any long random
-   string, for example from `openssl rand -hex 24`) and `SLATH_PUBLIC_URL`,
-   the address people use. Everything else has a default; the file lists
-   the optional settings.
+2. Set two values in `.env`. `SLATH_DB_PASSWORD` can be any long random string,
+   for example from `openssl rand -hex 24`. `SLATH_PUBLIC_URL` is the address
+   that people will use. Everything else has a default, and the file lists all
+   optional settings.
 
 3. Start everything:
 
@@ -47,45 +53,49 @@ volume, not the data volume; see [Users and permissions](#users-and-permissions)
    docker compose up -d
    ```
 
-   On first start, the `init` service creates the master key in the data
+   On the first start, the `init` service creates the master key in the data
    volume, and `slath` sets up the database.
 
-4. Create the first administrator (use your own name; names such as
-   `admin` and `root` are reserved). A random password is printed once:
+4. Create the first administrator. Please use your own name, because names such
+   as `admin` and `root` are reserved. Slath generates a random password and
+   prints it once:
 
    ```sh
    docker compose run --rm slath admin create-user --admin \
        --username ada --email ada@example.org
    ```
 
-5. Open `SLATH_PUBLIC_URL` (by default <http://localhost:3000>) and sign
-   in. Administration needs two-factor authentication: set it up under
-   **Settings → Security**, then sign out and in again with a code (see
-   [Accounts and sign-in](accounts.md)). Create a repository. Clone it over
-   HTTPS with a personal access token as the password, or over SSH after
-   adding your key under **Settings → SSH keys**:
+5. Open `SLATH_PUBLIC_URL` (<http://localhost:3000> by default) and sign in.
+   The administration requires two-factor authentication. Set it up under
+   **Settings → Security**, then sign out and sign in again with a code. You'll
+   find more about this in [Accounts and sign-in](accounts.md).
+
+   Now you can create a repository and clone it. Over HTTPS, the password is a
+   personal access token. If you want to use SSH, add your key under
+   **Settings → SSH keys** first:
 
    ```sh
    git clone http://localhost:3000/ada/project.git
    git clone ssh://git@localhost:2222/ada/project.git
    ```
 
-6. Back up the master key now and keep it apart from your backups:
+6. Copy the master key to a safe place now, and keep it separate from your
+   backups:
 
    ```sh
    docker compose cp slath:/var/lib/slath/master.key ./master.key
    ```
 
-To update, set `SLATH_VERSION` in `.env` to the new release (or get the
-new release's `compose.yml`) and run `docker compose up -d`; see
-[Upgrading](upgrading.md). Slath backs up before each update into the
-`backups` volume and keeps the newest two.
+If you want to update Slath later, set `SLATH_VERSION` in `.env` to the new
+release or download its `compose.yml`, and run `docker compose up -d`. Before
+each update, Slath makes a backup in the `backups` volume, where it keeps the
+two newest ones. [Upgrading](upgrading.md) explains the details.
 
 ### TLS
 
-For a public server, keep HTTP published on `127.0.0.1` (the default) and
-let the `tls` profile run Caddy in front, which gets a certificate for the
-host in `SLATH_PUBLIC_URL`:
+If your server is public, leave HTTP on `127.0.0.1`, which is the default, and
+use the `tls` profile. It starts Caddy in front of Slath, and Caddy gets a
+certificate for the host in `SLATH_PUBLIC_URL`:
 
 ```sh
 # in .env
@@ -96,48 +106,52 @@ SLATH_PUBLIC_URL=https://git.example.org
 docker compose --profile tls up -d
 ```
 
-On a private network, set `SLATH_TLS=internal` to use Caddy's own CA (the
-clients must trust its root certificate, printed by `docker compose exec
-caddy cat /data/caddy/pki/authorities/local/root.crt`), or
-`SLATH_TLS=files` with your own `cert.pem` and `key.pem` in `./certs`
-(`SLATH_CERTS_DIR`). `slath doctor` warns before a certificate expires.
+On a private network, you can choose between two other ways. With
+`SLATH_TLS=internal`, Caddy uses a certificate authority of its own. Your
+clients have to trust its root certificate, which you can print with
+`docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt`.
+With `SLATH_TLS=files`, you can use your own certificate. Put `cert.pem` and
+`key.pem` into `./certs`, or set `SLATH_CERTS_DIR` to a different folder.
+`slath doctor` warns you before a certificate expires.
 
-Caddy has a fixed address in the Compose network, and Slath trusts exactly
-that address to report the client's address (`X-Forwarded-For`). If the
-network's default subnet `172.29.79.0/24` is taken on your host, set
-`SLATH_SUBNET`, `SLATH_DYNAMIC_RANGE`, and `SLATH_PROXY_IP` in `.env`.
+Caddy has a fixed address in the Compose network. Slath trusts only this
+address to report where a request really comes from (`X-Forwarded-For`). If
+your machine already uses the default subnet `172.29.79.0/24` for something
+else, set `SLATH_SUBNET`, `SLATH_DYNAMIC_RANGE`, and `SLATH_PROXY_IP` in
+`.env`.
 
 ### Health checks
 
-Each container reports its health to Docker (and to Podman): `postgres`
-when it accepts connections, `slath` when `/-/readyz` answers (database,
-data directory, and background workers are fine), and `sshd` when it greets
-SSH clients. The checks run `slath healthcheck` inside the container, so
-the image needs no curl.
+All containers report their health to Docker or Podman. `postgres` is healthy
+when it accepts connections. `slath` is healthy when `/-/readyz` answers, which
+means that the database, the data directory, and the background workers are
+fine. `sshd` is healthy when it greets SSH clients. The last two use
+`slath healthcheck` for this, which is part of the image.
 
 ```sh
 docker compose ps              # STATUS shows (healthy) or (unhealthy)
 docker events --filter event=health_status
 ```
 
-A first start that applies an update may take a while; the check allows
-ten minutes before it counts failures. For monitoring from outside,
-`GET /-/readyz` answers 200 when Slath can serve and 503 when it can't, and
-`slath doctor --output json` explains why.
+If the first start includes an update, it can take a while. That's why the
+check allows ten minutes before it counts failures. If you want to monitor
+Slath from outside, use `GET /-/readyz`. It answers with 200 if Slath can work,
+and with 503 if it can't. `slath doctor --output json` tells you the reason.
 
 ### Configuration
 
-The image reads `/etc/slath/slath.toml` (see `deploy/docker/slath.toml`).
-Override any key with an environment variable `SLATH__<SECTION>__<KEY>`, or
-mount your own file there. `docker compose exec slath slath config check`
-validates the result.
+The image reads `/etc/slath/slath.toml`, which comes from
+`deploy/docker/slath.toml`. You can override each key with an environment
+variable `SLATH__<SECTION>__<KEY>`, or mount your own file in the same place.
+To check the result, run `docker compose exec slath slath config check`.
 
 ## Podman
 
-The same Compose file runs on rootless Podman (4.7 or newer; tested with
-Podman 6.1 and Docker Compose 5.6 as its provider). Every step under
-[Docker Compose](#docker-compose) applies, with `podman compose` in place
-of `docker compose`. Set up once, as the user who runs Slath:
+The same Compose file also works with rootless Podman 4.7 or newer. We've
+tested it with Podman 6.1 and Docker Compose 5.6 as its provider. You can
+follow all steps under [Docker Compose](#docker-compose) if you replace
+`docker compose` with `podman compose`. Before you start, run these commands
+once, as the user who runs Slath:
 
 ```sh
 systemctl --user enable --now podman.socket   # the API that Compose talks to
@@ -145,61 +159,66 @@ loginctl enable-linger "$USER"                # keep running after logout
 systemctl --user enable podman-restart.service  # start the containers at boot
 ```
 
-Then, in the directory with the four files:
+Then go to the folder with the four files and start the containers:
 
 ```sh
 podman compose up -d
 podman compose ps            # (healthy) next to each service
 ```
 
-- **Compose provider:** `podman compose` runs `docker-compose` (Compose v2)
-  if it's installed, else `podman-compose`. Use Compose v2: it waits for
-  `postgres` to be healthy before starting `slath`, as the file expects.
-- **Health checks:** Podman runs them with systemd timers of your user
-  session, so they need `systemd --user` (lingering keeps it running).
-  `podman healthcheck run <container>` runs one by hand, and `podman events
-  --filter event=health_status` follows changes.
-- **Ports:** rootless Podman can't bind ports below 1024. HTTP (`3000`) and
-  SSH (`2222`) are fine; for the `tls` profile's `80` and `443`, allow them
-  with `sudo sysctl net.ipv4.ip_unprivileged_port_start=80` (and in
-  `/etc/sysctl.d/`), or put the host's own reverse proxy in front.
-- **SELinux:** the Compose file labels its bind mounts (`Caddyfile`,
-  `postgres-init.sh`) for container access, so it works with SELinux
-  enforcing.
-- **Volumes and users:** the containers run as their own users inside your
-  user namespace; volumes live under `~/.local/share/containers/storage/`.
-  Back them up as described in [Backup](backup.md), not by copying that
-  directory while running.
-- **If networks fail to start** with `netavark: nftables error: "nft" did
-  not return successfully`, the host's nftables doesn't work with
-  netavark's firewall rules. Rootless setups don't need them: set
-  `firewall_driver = "none"` in the `[network]` section of
-  `~/.config/containers/containers.conf`.
+There are a few differences you should know about:
+
+- `podman compose` needs another program to do its work. It uses
+  `docker-compose` (Compose v2) if it's installed, and `podman-compose`
+  otherwise. Please use Compose v2, because the file expects that `slath` only
+  starts once `postgres` is healthy.
+- Podman runs the health checks with systemd timers of your user session. They
+  need `systemd --user`, and the lingering that you've switched on above keeps
+  it running. You can run a check by hand with
+  `podman healthcheck run <container>`, and follow changes with
+  `podman events --filter event=health_status`.
+- Rootless Podman can't use ports below 1024. The ports for HTTP (`3000`) and
+  SSH (`2222`) are fine, but the `tls` profile needs `80` and `443`. You can
+  allow them with `sudo sysctl net.ipv4.ip_unprivileged_port_start=80`, and
+  make this permanent in `/etc/sysctl.d/`. Or you can use a reverse proxy that
+  runs on the machine itself.
+- You can leave SELinux in enforcing mode, because the Compose file labels the
+  files that it mounts (`Caddyfile` and `postgres-init.sh`).
+- The containers run as separate users inside your user namespace, and their
+  volumes are in `~/.local/share/containers/storage/`. Please don't copy this
+  folder while Slath is running. [Backup](backup.md) describes how to back up
+  the volumes instead.
+- If the networks don't start and you see
+  `netavark: nftables error: "nft" did not return successfully`, the nftables
+  of your machine doesn't work with the firewall rules of netavark. Rootless
+  setups don't need these rules, so you can set `firewall_driver = "none"` in
+  the `[network]` section of `~/.config/containers/containers.conf`.
 
 ## systemd
 
-On a Linux host with systemd, `slath setup` does the installation.
+On a Linux machine with systemd, `slath setup` does most of the work for you.
 
-1. Install PostgreSQL (15 or newer, with the contrib modules; on
-   RHEL-based systems `postgresql-contrib`), Git, and OpenSSH from your
-   distribution, and start PostgreSQL.
+1. Install PostgreSQL 15 or newer, Git, and OpenSSH from your distribution, and
+   start PostgreSQL. Slath also needs the contrib modules of PostgreSQL. On
+   RHEL-based systems, they're in the package `postgresql-contrib`.
 
-2. Install the `slath` binary root-owned (sshd only runs a key lookup
-   that nobody else can write). The release binary needs glibc 2.41 or
-   newer (Debian 13, Ubuntu 25.04, Fedora 42, or later):
+2. Download the binary for your machine from the release and [verify its
+   signature](verify.md). It needs glibc 2.41 or newer, which comes with Debian
+   13, Ubuntu 25.04, Fedora 42, and later versions. Then install it as root,
+   because sshd only runs the key lookup if nobody else can write to the
+   program. `$v` is the version, as in the guide on verifying, and on ARM64,
+   the name contains `aarch64`:
 
    ```sh
-   install -m 0755 slath /usr/local/bin/slath
+   install -m 0755 "slath-$v-x86_64-linux" /usr/local/bin/slath
    ```
 
-   Download it from the release and verify its signature first
-   ([Verifying a release](verify.md)). Until release binaries are
-   published, build it (`(cd web && npm ci &&
-   npm run build) && cargo build --release --locked -p slath`, see
-   [docs/dev/setup.md](../dev/setup.md)) or copy it out of the container
-   image (`/usr/bin/slath`).
+   Instead of downloading it, you can also copy `/usr/bin/slath` out of the
+   container image, or build the program yourself with
+   `(cd web && npm ci && npm run build) && cargo build --release --locked -p slath`.
+   The [development setup](../dev/setup.md) lists what you need for this.
 
-3. See what setup would do, then do it:
+3. Look at what the setup would do, and then run it:
 
    ```sh
    slath setup --check --public-url https://git.example.org
@@ -207,52 +226,64 @@ On a Linux host with systemd, `slath setup` does the installation.
        --admin-username ada --admin-email ada@example.org
    ```
 
-   It creates the service account `slath` and the SSH login `git` (see
-   [Users and permissions](#users-and-permissions)), `/etc/slath` with the
-   master key, the database URL file with a random password, and the
-   configuration, the database role and database (as the local
-   `postgres` user, or through `--pg-admin-url`; otherwise it prints the
-   two SQL statements to run), the systemd unit and the sshd drop-in. Then
-   it checks the result, sets up the schema, creates the administrator
-   (the password is printed once), starts `slath.service`, and reloads
-   sshd. Without the flags, it asks.
+   This creates everything that Slath needs:
 
-   Running it again changes nothing unless something drifted: it repairs
-   missing files and wrong owners or modes, and never rewrites your
-   configuration, master key, or database URL.
+   - the service account `slath` and the user `git` for SSH, which are
+     described under [Users and permissions](#users-and-permissions);
+   - `/etc/slath` with the master key, the configuration, and a file with the
+     database URL, which contains a random password;
+   - the database and its role. The setup does this as the local `postgres`
+     user or through the address in `--pg-admin-url`. If neither is possible,
+     it prints the two SQL statements that you have to run;
+   - the systemd unit and the drop-in file for sshd.
 
-4. Back up `/etc/slath/master.key` somewhere safe, apart from your
+   After that, it checks the result, sets up the schema, creates the
+   administrator and prints the password once, starts `slath.service`, and
+   reloads sshd. If you leave out the options, it asks you for the values.
+
+   You can run the setup again whenever you want. It repairs missing files and
+   wrong owners or modes, but it never rewrites your configuration, your master
+   key, or your database URL. If everything is as it should be, it doesn't
+   change anything.
+
+4. Copy `/etc/slath/master.key` to a safe place, and keep it separate from your
    backups.
 
-5. **Reverse proxy:** forward HTTPS for your public URL to
-   `127.0.0.1:3000` and list the proxy's own address in
-   `server.trusted_proxies` (the default trusts only `127.0.0.1` and `::1`).
+5. Set up a reverse proxy that forwards HTTPS for your public URL to
+   `127.0.0.1:3000`. By default, Slath only trusts a proxy that connects from
+   `127.0.0.1` or `::1`. If yours has a different address, add it to
+   `server.trusted_proxies`.
 
-6. Sign in, set up two-factor authentication under **Settings → Security**
-   (administration needs it), sign in again with a code, create a
+6. Sign in and set up two-factor authentication under **Settings → Security**,
+   which the administration requires. Then sign in again with a code, create a
    repository, and clone it over HTTPS and SSH.
 
-If a `git` user already exists for something else, set up by hand with
-another name: the files setup writes are `deploy/systemd/` and
-`deploy/sshd/slath.conf` in the source; use your name in
-`storage.socket_group`, the service's `SupplementaryGroups=`, and the
-sshd drop-in.
+If your machine already has a `git` user for something else, you have to set up
+Slath by hand and choose another name. The files that the setup writes are in
+`deploy/systemd/` and `deploy/sshd/slath.conf` in the source. Use your name in
+`storage.socket_group`, in the service's `SupplementaryGroups=`, and in the
+drop-in file for sshd.
 
 ## Users and permissions
 
-Slath keeps the server and the SSH login apart at the operating-system level:
+Slath uses two users of the operating system to keep the server and the SSH
+login apart:
 
-- `slath` runs `slath serve`, owns the data directory, and reads the
-  configuration, the database URL, and the master key. Git runs as `slath`,
-  for HTTPS and SSH alike.
-- `git` is the login sshd runs `slath ssh-keys` and `slath ssh-serve` as. It
-  has its own UID and isn't in group `slath`. Its group may connect to the
-  IPC socket (`/run/slath/slath.sock`, mode 0660 in a 0710 directory, both
-  handed to `storage.socket_group` by `slath serve`) and nothing else: the
-  helpers send the key lookup and the SSH session to the server, which
-  authorizes it and runs Git on the session's stdin and stdout.
+- `slath` runs `slath serve`. It owns the data directory and reads the
+  configuration, the database URL, and the master key. Git also runs as
+  `slath`, for HTTPS as well as SSH.
+- `git` is the user for the SSH login. sshd runs `slath ssh-keys` and
+  `slath ssh-serve` as this user. It has its own UID and isn't in the group
+  `slath`. All that its group may do is connect to the IPC socket. The two
+  helpers use this socket to send the key lookup and the SSH session to the
+  server. The server then decides whether the access is allowed, and runs Git
+  on the session's stdin and stdout.
 
-What each user runs, and what it can reach:
+The socket is `/run/slath/slath.sock`. It has the mode 0660 and is in a
+directory with the mode 0710, and `slath serve` hands both of them to the group
+in `storage.socket_group`.
+
+This diagram shows what each user runs, and what it can reach:
 
 ```mermaid
 flowchart TD
@@ -278,53 +309,55 @@ flowchart TD
     Serve --> Db[(PostgreSQL)]
 ```
 
-So a fault in the helpers, or anything else running as `git`, doesn't
-expose the database credentials, the master key, or the repositories. With
-Docker Compose, the `sshd` container doesn't have them either. Keep it that
-way:
+If there's a bug in the helpers, or in anything else that runs as `git`, it
+therefore doesn't expose the database credentials, the master key, or the
+repositories. With Docker Compose, the `sshd` container doesn't have access to
+them, either. A few rules keep it that way:
 
-- Don't add anyone but `slath` to group `git`, and let nothing but sshd's
-  helpers run as `git`: whoever can open the socket can name any SSH key to
+- Don't add anyone but `slath` to the group `git`, and don't run anything but
+  sshd's helpers as `git`. Whoever can open the socket can name any SSH key to
   the server.
-- Don't add `git` to group `slath`, and don't make the data directory,
-  `/etc/slath`, or the secret files readable by group `git` or by everyone.
-  `slath config check` reports it if they are.
-- Pass the database URL with `database.url_file` (mode 0640, group `slath`)
-  rather than in a configuration file others can read.
-- The `slath` user must be a member of `storage.socket_group`, or `slath
-  serve` can't hand the socket to it and won't start.
+- Don't add `git` to the group `slath`, and don't make the data directory,
+  `/etc/slath`, or the secret files readable for the group `git` or for
+  everyone. `slath config check` tells you if they are.
+- Pass the database URL with `database.url_file` (mode 0640, group `slath`),
+  and not in a configuration file that others can read.
+- Keep the user `slath` in the group that's set in `storage.socket_group`.
+  Otherwise, `slath serve` can't hand the socket to this group and doesn't
+  start.
 
 ## Disks and power loss
 
-When Slath confirms a push or a merge, everything it wrote for it has been
-synced to disk, so it survives a power cut or a crash of the host. That
-holds only if the disk and the file system keep what they report as
-synced:
+When Slath confirms a push or a merge, it has already synced everything that
+belongs to it to the disk. This means that your work survives a power cut or a
+crash of the machine. However, that's only true if the disk and the file system
+really keep what they report as synced:
 
-- Put the data directory on a local file system such as ext4, XFS, or
-  Btrfs, and leave its handling of syncs at the default: no `nobarrier`,
-  and on ZFS no `sync=disabled`.
-- For a virtual machine, choose a disk cache mode that passes syncs on.
-  With QEMU and libvirt that's any but `unsafe`.
-- The same goes for PostgreSQL's data. Leave its settings `fsync`,
-  `synchronous_commit`, and `full_page_writes` on, as they are by default.
+- Put the data directory on a local file system such as ext4, XFS, or Btrfs,
+  and don't change how it handles syncs. For example, don't use `nobarrier`, or
+  `sync=disabled` on ZFS.
+- If Slath runs in a virtual machine, choose a cache mode for its disk that
+  passes syncs on. With QEMU and libvirt, that's any mode except `unsafe`.
+- The same applies to the data of PostgreSQL. Its settings `fsync`,
+  `synchronous_commit`, and `full_page_writes` are on by default, and you
+  should leave them on.
 
-Each object of a push of fewer than 20 objects is a file of its own that
-gets synced, so the time a small push takes depends on how fast the disk
-syncs. A solid-state disk is a good choice; a spinning disk makes small
-pushes noticeably slower. Larger pushes are stored as one pack, which
-takes a few syncs whatever its size.
+The time that a small push takes depends on how fast your disk can sync. If a
+push has fewer than 20 objects, Slath stores each of them in a file of its own
+and syncs it. This is why we recommend a solid-state disk: on a spinning disk,
+small pushes are noticeably slower. Larger pushes are stored as a single pack,
+which only takes a few syncs, no matter how big it is.
 
 ## Next steps
 
-- `slath doctor` checks the installation and says what to fix
-  ([Diagnosing an installation](doctor.md)).
-- [Backup and restore](backup.md)
-- [Upgrading](upgrading.md)
-- `slath fsck` checks repositories against the database; `--reconcile`
-  repairs refs changed outside Slath. It also compares the readiness that
-  merge request lists show (stored, and computed again after each change)
-  with a fresh computation; `--reconcile` rebuilds any that differ. Lists
-  never decide a merge, so a stale one only shows a wrong icon.
-- Metrics are served on `server.metrics_listen` (Prometheus format); keep
-  that address private.
+- `slath doctor` checks your installation and tells you what to fix. You can
+  read more about it in [Diagnosing an installation](doctor.md).
+- [Backup and restore](backup.md) explains how to protect your data.
+- [Upgrading](upgrading.md) explains how to update to a new release.
+- `slath fsck` compares the repositories with the database. If you add
+  `--reconcile`, it also repairs refs that were changed outside of Slath. The
+  command checks the lists of merge requests, too. They show a stored value for
+  whether a merge request is ready, and `--reconcile` corrects it where it's
+  wrong. This value is only for display and never decides about a merge.
+- Slath serves metrics in the Prometheus format on `server.metrics_listen`.
+  Please keep this address private.

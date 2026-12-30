@@ -24,16 +24,16 @@ tag `vX.Y.Z` runs `.github/workflows/release.yml`:
    with Apple's processor, a job of its own (`runner-macos`) builds it on
    macOS and runs the runner's tests with exactly that program.
 3. **Qualify** on the other artifacts: the test suite (with the pinned jj
-   versions, plus the helper scripts' tests, among them the checks of
-   this workflow, as `junit-scripts`) and the browser tests in three shards, with `SLATH_BIN` set
-   to the downloaded binary; `scripts/test-compose.sh` and
-   `scripts/test-setup.sh` with the image by digest, which these jobs pull
-   with their own token (`packages: read`), since the package is private
-   until someone makes it public; `scripts/test-runner.sh` with the
-   downloaded runner, in Podman and Docker on both architectures; and the
-   upgrade matrix from the published binary of every earlier release since 0.3.0
-   and of the coming release's candidates (`SLATH_MATRIX_FROM=releases`,
-   sources chosen by `scripts/upgrade_sources.py`).
+   versions, plus the helper scripts' tests, among them the checks of this
+   workflow, as `junit-scripts`) and the browser tests in three shards, with
+   `SLATH_BIN` set to the downloaded binary; `scripts/test-compose.sh` and
+   `scripts/test-setup.sh` with the image by digest, which these jobs pull with
+   their own token (`packages: read`), since the package is private until
+   someone makes it public; `scripts/test-runner.sh` with the downloaded
+   runner, in Podman and Docker on both architectures; and the upgrade matrix
+   from the published binary of every earlier release since 0.3.0 and of the
+   coming release's candidates (`SLATH_MATRIX_FROM=releases`, sources chosen by
+   `scripts/upgrade_sources.py`).
 4. **Gate:** fails unless every job above succeeded; a skipped or
    cancelled job counts as a failure. It writes `report.md`
    and `report.json` (`scripts/release_report.py`): every artifact with
@@ -108,9 +108,10 @@ Before the tag:
 
 - Finish `upgrade-notes/X.Y.Z.toml` and the CHANGELOG section, bump the
   workspace version and `SLATH_VERSION`'s default in
-  `deploy/compose/compose.yml` and `deploy/compose/agent-sandbox/compose.yml`, and add the release's shipped
-  configurations to `tests/fixtures/config/` and its schema fixture
-  (`just schema-fixture`).
+  `deploy/compose/compose.yml` and `deploy/compose/agent-sandbox/compose.yml`,
+  set `v=` in `docs/admin/install.md` and `docs/admin/verify.md`, and add the
+  release's shipped configurations to `tests/fixtures/config/` and its schema
+  fixture (`just schema-fixture`).
 
 After the workflow:
 

@@ -5,47 +5,51 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Evaluating Slath
 
-Slath is a code forge you run yourself: Git hosting, merge requests with
-review, issues, and an API, in one program. It's built for teams where
-some people use Git and others use [Jujutsu](https://jj-vcs.github.io/jj/)
-(jj): both push with their own tool's commands, without client setup,
-and see the same pages. One person with `git push` is as much at home as
-a team.
+Slath is a code forge that you run yourself. It combines Git hosting, merge
+requests with code review, issues, and an API in a single program. It's made for
+teams where some people use Git and others use
+[Jujutsu](https://jj-vcs.github.io/jj/) (jj). Everyone pushes with the normal
+commands of their own tool, nobody has to set up anything on their computer, and
+all of them see the same pages. Slath also works well if you're on your own and
+just want to use `git push`.
 
 ## Is it for you?
 
-Slath may suit you if you want:
+Slath could be a good choice if one of these matters to you:
 
-- **Review change by change.** A merge request of several commits is a
-  [stack](../user/stacks.md): each change has its own versions, diffs
-  between them, and approvals that hold while its patch stays the same,
-  whether it was rebased with Git or jj.
-- **A forge that's small to run.** A small installation is Slath,
-  PostgreSQL, Git, and OpenSSH. It loads nothing from other sites and
-  serves its own documentation at `/-/docs/`.
-- **Agents you can check.** [Bots and work orders](../user/agents.md)
-  give AI agents limited, revocable access, and merge requests keep what
-  an agent claims apart from what Slath saw.
-- **Monorepos.** [Projects](../user/projects.md) split a large
+- You want to review change by change. If a merge request has several commits,
+  Slath treats it as a [stack](../user/stacks.md). Each change has its own
+  versions, and you can compare them with each other. An approval stays valid as
+  long as the patch of the change stays the same, no matter whether someone has
+  rebased it with Git or jj.
+- You want a forge that's easy to run. A small installation only needs Slath,
+  PostgreSQL, Git, and OpenSSH. It doesn't load anything from other sites, and
+  it comes with its own documentation at `/-/docs/`.
+- You want to be able to check the work of AI agents. With [bots and work
+  orders](../user/agents.md), you give them limited access that you can take
+  back at any time. Merge requests also keep what an agent claims separate from
+  what Slath has seen itself.
+- You work with a monorepo. [Projects](../user/projects.md) divide a large
   repository into parts with their own owners and required checks.
 
-What it doesn't do yet:
+There are also some things that Slath can't do yet:
 
-- **CI.** Slath shows the statuses and annotations other systems report
-  and can require them before a merge, but runs no jobs itself yet. That
-  comes with the next release; [how it compares](../ci/comparison.md)
-  tells what to expect.
-- **Stable interfaces.** Releases since 0.3 update in place, but before
-  1.0 a minor release may still change the API or configuration; read
-  the changelog before updating.
+- It doesn't run CI jobs. Slath shows statuses and annotations from other
+  systems, and you can require them before a merge. Its own CI comes with the
+  next release, and you can already read [how it compares](../ci/comparison.md)
+  to other systems.
+- Its interfaces aren't stable yet. You can update every release since 0.3 in
+  place, but before 1.0, a minor release may still change the API or the
+  configuration. Please read the changelog before you update.
 
 ## Try it in a sandbox
 
-The agent sandbox starts a throwaway Slath on your computer with Docker
-or Podman, with an administrator, an organization, and a repository. It
-isn't for production: its database password is fixed and it has no TLS.
-It's in `deploy/compose/agent-sandbox/` of the repository and in each
-release's `slath-compose-<version>.tar.gz`.
+The agent sandbox starts a temporary Slath on your computer with Docker or
+Podman. It already contains an administrator, an organization, and a
+repository. Please don't use it in production, because its database password is
+always the same and it doesn't use TLS. You'll find it in
+`deploy/compose/agent-sandbox/` in the repository, and in the
+`slath-compose-<version>.tar.gz` of each release.
 
 ```sh
 cd deploy/compose/agent-sandbox
@@ -53,23 +57,24 @@ docker compose up -d          # Podman: podman compose up -d
 docker compose logs seed      # wait for "Slath agent sandbox"
 ```
 
-Open <http://127.0.0.1:3080> and sign in as `ada` with the password in
-`secrets/ada-password`. Things to try:
+Open <http://127.0.0.1:3080> and sign in as `ada`. The password is in
+`secrets/ada-password`. Here are some things you can try:
 
-1. Create a repository of your own and push to it with Git or jj; the
-   repository's empty page shows the commands for both.
-2. Push a branch with two or three commits and open a merge request
-   from it ([Opening a merge request](../user/merge-requests.md#opening-a-merge-request)).
-3. Change the first commit, push again, and see which changes are new
-   in the second revision ([Stacks](../user/stacks.md)).
-4. Review it change by change and merge it.
-5. Point an agent at the sandbox's bots
-   ([Try it in a sandbox](../user/agents.md#try-it-in-a-sandbox) lists
-   their tokens).
+1. Create a repository of your own and push something to it with Git or jj. The
+   page of the empty repository shows you the commands for both.
+2. Push a branch with two or three commits and [open a merge
+   request](../user/merge-requests.md#opening-a-merge-request) from it.
+3. Change the first commit, push again, and find out which changes are new in
+   the second revision. The guide on [stacks](../user/stacks.md) explains how
+   this works.
+4. Review the merge request change by change, and merge it.
+5. Let an agent work with the bots of the sandbox. You can read where their
+   tokens are under [Try it in a
+   sandbox](../user/agents.md#try-it-in-a-sandbox).
 
-`docker compose down -v` removes the sandbox and its data.
+If you want to remove the sandbox and its data, run `docker compose down -v`.
 
 ## Next
 
-When you're ready to run it for real, [install it](../admin/install.md)
-with Docker Compose or on a Linux host with systemd.
+When you're ready to use Slath for real, [install it](../admin/install.md) with
+Docker Compose, or on a Linux machine with systemd.
