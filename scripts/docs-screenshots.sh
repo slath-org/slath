@@ -38,7 +38,7 @@ for t in git "$JJ" python3 cwebp; do
     command -v "$t" >/dev/null || missing+=("$t")
 done
 if [[ ${#missing[@]} -gt 0 ]]; then
-    echo "docs-screenshots: not found: ${missing[*]} (see docs/dev/setup.md#screenshots)" >&2
+    echo "docs-screenshots: not found: ${missing[*]} (see docs/dev/interface.md#screenshots)" >&2
     exit 1
 fi
 [[ -x "${CARGO_TARGET_DIR:-target}/debug/slath-docs-server" ]] || {

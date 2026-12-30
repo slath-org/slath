@@ -44,7 +44,7 @@ Then prepare the release itself:
    `python3 scripts/check_upgrade_notes.py --tag vX.Y.Z` lists these places.
 4. Add the configurations that you ship to `tests/fixtures/config/`, and write
    the database for the upgrade tests with `just schema-fixture`.
-5. Take the [screenshots](setup.md#screenshots) again with
+5. Take the [screenshots](interface.md#screenshots) again with
    `just docs-screenshots`, and look at each of them, light and dark.
 
 If you want others to try it first, publish a release candidate. It needs the

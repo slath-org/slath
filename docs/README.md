@@ -138,5 +138,8 @@ read them in this order, or follow **Next** at the end of each page.
 
 - [Architecture](dev/architecture.md): how Slath is built.
 - [Developer setup](dev/setup.md): building and testing Slath.
+- [Testing](dev/testing.md): which tests to run when, and what the special ones are for.
+- [Working on pages and guides](dev/interface.md): components, the documentation, and its
+  pictures.
 - [Keeping upgrades safe](dev/upgrades.md)
 - [Releasing](dev/releasing.md)
