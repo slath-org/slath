@@ -260,189 +260,30 @@ refused until `GET /api/v1/repos/{ns}/{repo}/fork` says `done`.
   `maintenance.deleted_repo_days` otherwise. Deleting the parent leaves
   its forks alone.
 
-## Branch protection
+## Sensitive paths
 
-Repository administrators protect branches under **Settings → Branch
-protection** (or `POST /api/v1/repos/{ns}/{repo}/protections`). A rule
-names a branch or a pattern: `*` matches any characters except `/`, and
-`?` one such character (`main`, `release/*`). When several rules match a
-branch, the strictest setting of each applies. **Change** next to a rule
-opens it in the form with all its settings; saving a pattern that already
-has a rule replaces that rule.
-
-![The branch protection rules of acme/storefront: main requires merge requests, which admins may bypass, blocks force pushes and deletion, needs one approval, a person's approval for changed dependencies, and the owners of every touched area, and requires the checks ci/test and ci/web, the latter for the web project.](images/branch-protection-light.webp "A branch protection rule")
-
-- **Block force pushes** refuses updates that don't contain the previous
-  commit. The check runs on the pushed objects before Git accepts them.
-- **Block deletion** refuses deleting the branch.
-- **Who may push directly:** the write role and up (default), maintain,
-  admins, or nobody (changes land only through merge requests).
-- **Require merge requests** refuses direct pushes. Repository admins may
-  still push; Git tells them so, and each such push is recorded in the
-  audit log (`protection.bypass`).
-- **Bots that may merge and push:** bot names, separated by commas. Bots
-  not listed can't push to the branch or merge into it (by hand, when
-  ready, or by updating a merge request's branch), whatever their role.
-
-A push checks these settings in this order, for each protected branch it
-updates; one refused branch refuses the whole push:
-
-```mermaid
-flowchart TD
-    accTitle: How a push to a protected branch is checked
-    accDescr: A bot the rule does not list is refused. Then a deletion or force push the rule blocks is refused, and so is a pusher without the role the rule needs for direct pushes. If the rule requires merge requests, only repository admins may push, as a bypass recorded in the audit log. Pushes that pass go on to the checks of sensitive paths and push protection.
-
-    Update[A push updates a protected branch] --> Bot{A bot the rule does not list?}
-    Bot -->|yes| Refused[Push refused]
-    Bot -->|no| Kind{Deletion or force push the rule blocks?}
-    Kind -->|yes| Refused
-    Kind -->|no| Role{Pusher may push directly?}
-    Role -->|no| Refused
-    Role -->|yes| Mr{Merge requests required?}
-    Mr -->|yes, not an admin| Refused
-    Mr -->|yes, an admin| Bypass[Allowed, recorded as a bypass]
-    Mr -->|no| Next[Sensitive paths, then push protection]
-    Bypass --> Next
-```
-
-For merging merge requests into a protected branch:
-
-- **Approvals needed** (default 1): approvals from people with write
-  access, not counting the author, or bots unless **Count approvals by
-  bots** is on. Bots the author owns never count.
-- **Dismiss approvals when the changes change** (on by default): a new
-  revision makes earlier approvals stale, unless it's a rebase that keeps
-  every change's patch the same.
-- **Dismiss approvals on every new revision** (off by default): stricter,
-  even a rebase that keeps every patch needs new approvals, since the code
-  it builds on changed.
-- **Require resolved threads** and **Require the branch to be up to date
-  with the target**.
-- **Only one maintainer: their own review counts** (off by default): for
-  repositories where exactly one person has write access, so nobody else
-  could approve. While that holds, their review of the latest revision
-  counts in place of approvals (see
-  [working alone](../user/merge-requests.md#working-alone)). People with
-  write access through collaborators, teams, or an organization's owners
-  count; bots and instance admins without such a role don't. A second
-  person with write access ends it at once. Bots can't turn it on. Under
-  it, a required check also counts statuses from a bot of that person
-  that the rule names as the check's reporter, unless that bot pushed to
-  the merge request.
-- **Stricter review for some changes** (folded away until opened):
-  - **Needs an approval by a person when it …** (none by default): facts
-    of the merge request's diff that need an approval by a person other
-    than the author, whatever bots' approvals count for otherwise: files
-    outside its work order's scope, dependency changes, deleted tests,
-    added binaries, mode changes, hidden characters, or possible secrets (see
-    [facts](../user/merge-requests.md#facts)). In the API: `fact_rules`.
-  - **Every changed file viewed by an approver** (off by default): every
-    file of the diff must have been viewed by a counting approver when
-    they approved. In the API: `require_viewed_files`.
-  - **Owners of every touched area approve** (off by default): each area a
-    merge request touches needs approvals from its owners, as the
-    `OWNERS.toml` files of the default branch name them (see
-    [owners](../user/merge-requests.md#owners)). In the API:
-    `require_owners`.
-  - **Team that may approve for any owner** (optional, `org/team`): its
-    members' approvals meet any area, shown and recorded as overrides. In
-    the API: `owners_override`.
-- **Review tiers** (folded away until opened): how much review a change
-  needs from what it changes, one tier per line, the most demanding first
-  (see [review tiers](../user/merge-requests.md#review-tiers)). A tier
-  that needs no approvals lets its changes merge without human review;
-  only people can save one, and the rules table marks it. In the API:
-  `tiers`.
-
-- **Required status checks:** status contexts that must report `success`
-  on the commit that lands, one per line (`ci/build`). Add `by` and names
-  to count only those reporters' statuses (`ci/build by ci-bot`).
-  `slath` stands for the CI of Slath itself: with `ci/Tests/build by slath`,
-  only what Slath saw a job do counts, never what somebody reported.
-  Add `or skipped` (`ci/web or skipped by ci-bot`) for a check that doesn't
-  always have to run, such as one of a workflow for part of the files. It
-  then also counts when it reports `skipped`. In the API:
-  `status_skipped_ok`.
-  Statuses from the merge request's author and from the author's bots
-  (owned by them, or by an organization whose only owner they are) never
-  count, whatever the rule says, except under the one-maintainer policy
-  above.
-- **Accept statuses on the merge request's head for rebase and merge
-  commits** (on by default). Off, only a fast-forward merge can use the
-  head's statuses.
-
-With several matching rules, the highest number of approvals applies, any rule
-can turn on a requirement, bots count only if every rule allows it, the
-one-maintainer policy applies only if every rule has it, tiers come from one
-rule (two rules with tiers for one branch block merging), any rule can require
-owners and an override team counts only if every rule names it, and may merge
-only if every rule lists them, and the required checks of all rules apply (with
-reporter lists, only reporters on every list count, and `skipped` counts only
-if every rule that requires the check accepts it).
-
-### Sensitive paths
-
-Bots can't change sensitive paths on any branch, and on protected branches
-a merge request that changes one needs a maintainer's approval (see
-[sensitive paths](../user/bots.md#sensitive-paths)). Slath has a built-in
-list: CI workflows, `.slath/`, code-owner files, and agent instruction
-files such as `AGENTS.md`. Repository administrators add their own under
-**Settings → Branch protection → Sensitive paths**.
-
-To add paths for every repository of the instance, for example another
-CI system's files or the instruction files your teams' agents read, list
-them in the configuration:
+Rules for branches and tags are up to each repository's administrators
+([Protecting branches and tags](../user/branch-rules.md)). One thing you can
+set for all repositories: which files bots can never change, and which need a
+maintainer's approval on protected branches. Slath has a [list of such
+files](../user/bots.md#sensitive-paths), for example CI workflows and
+`AGENTS.md`. If your teams use another CI system, or give their agents
+instructions in other files, add them:
 
 ```toml
 [sensitive_paths]
 extra = [".buildkite/**", ".gitlab-ci.yml", "**/CONVENTIONS.md"]
 ```
 
-The globs use the same syntax as a repository's own: from the repository
-root, `**` any path (`**/` whole folders), `*` within a folder name, `?`
-one character, at most 100 globs of at most 255 bytes, matched regardless
-of upper and lower case. An invalid glob stops `slath serve` from starting
-and names it. The paths apply after a restart, to bot pushes and merge
-requirements alike. Neither the configuration nor repositories can remove
-a built-in path; repository settings and
-`GET /api/v1/repos/{ns}/{repo}/sensitive-paths` (`instance`) show the
-instance's paths next to the built-in ones.
+The patterns start at the root of a repository. `**` stands for any path (and
+`**/` for any folders), `*` for anything within a name, and `?` for one
+character, and upper and lower case make no difference. You can list up to 100
+patterns of up to 255 bytes each. They apply after a restart. If one of them is
+invalid, Slath doesn't start and names it.
 
-A refused push changes nothing: no ref moves and nothing is recorded. Tags
-aren't affected by branch rules (moving or deleting a tag needs the
-maintain role). Changes to rules are recorded in the audit log.
-
-## Tag rules
-
-Releases are tags, and a published version shouldn't change. By default
-anyone with push permission creates tags, and maintainers and admins move
-or delete them. Tag rules change that for tags matching a pattern, under
-**Settings → Tags** (or `POST /api/v1/repos/{ns}/{repo}/tag-rules`):
-
-- **Who may create** matching tags: writers (the default), maintainers,
-  admins, or nobody (to keep a pattern free).
-- **Who may move or delete** them: maintainers (the default), admins, or
-  nobody. With nobody, matching tags are **immutable**: once pushed, not
-  even an administrator can move or delete them.
-- **Teams** of the repository's organization whose members may also do
-  what the rule allows, for example a release team that publishes
-  `web@*` tags while other writers can't. They still need push
-  permission.
-
-Patterns use the branch protection syntax: `v*`, `web@*`, `api/v*` (`*`
-doesn't match `/`). When several rules match a tag, each must allow the
-push. A rejected push names the rule:
-
-```text
-remote: slath: refs/tags/v1.0: the tag rule v* makes matching tags immutable: they can't be moved or deleted
-```
-
-The rules hold for `git push` and `jj git push` (`--tag`, `--all`, and
-tracked tags) alike, and a push with one refused tag is refused as a
-whole. The settings page shows each rule's roles as a row of steps,
-filled for the roles that may, and a lock where nobody may. Saving a
-pattern that has a rule replaces it; adding and removing rules is in the
-audit log.
+Each repository shows your patterns next to the built-in ones and its own, and
+nobody can remove them there. The built-in ones always apply; this setting can't
+remove them either.
 
 ## Deploy keys
 

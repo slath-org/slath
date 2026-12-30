@@ -93,10 +93,12 @@ defines the project now. The API takes the same as `project=<name>` on
 `GET …/merge-requests`; a name that isn't a project is an error there,
 and in the list a notice says so.
 
-Branch protection can require a check only for merge requests that touch
-a project: `ci/web when web` in its **Required status checks** (see
-[Checks for one part of a repository](merge-requests.md#checks-for-one-part-of-a-repository)).
-CI workflows can [run only what a change touches](../ci/runs.md#only-what-a-change-touches).
+Branch protection can require a check only for merge requests that touch a
+project: `ci/web when web` in its **Required status checks** (see [Checks for
+one part of a
+repository](merge-requests.md#checks-for-one-part-of-a-repository)). CI
+workflows can [run only what a change
+touches](../ci/runs.md#only-what-a-change-touches).
 
 ## Watching a project
 
@@ -135,7 +137,7 @@ narrows the list further. The API takes the same as `project` and
 
 To decide who may publish a project's releases, and to keep published
 ones from moving, repository administrators add a tag rule for its tags,
-such as `web@*` (see [Tag rules](../admin/repositories.md#tag-rules)).
+such as `web@*` (see [Rules for tags](branch-rules.md#rules-for-tags)).
 
 ## Naming projects: `.slath/projects.toml`
 

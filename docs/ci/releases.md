@@ -72,8 +72,8 @@ the run. Such runs can still build and test. No job can withdraw a release.
 That takes a person with the maintain role.
 
 Anyone who can push a tag that starts the workflow can publish a release this
-way. You can use [tag rules](../admin/repositories.md#tag-rules) to decide who
-that is. The page of the release shows which run has published it.
+way. You can use [tag rules](../user/branch-rules.md#rules-for-tags) to decide
+who that is. The page of the release shows which run has published it.
 
 ## Actions made for GitHub
 

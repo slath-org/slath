@@ -87,7 +87,7 @@ Your service needs to know three things:
 repository can change the workflow on a branch of their own and get an identity
 there, so a rule for the whole repository would let all of them in. A rule for
 `main` only accepts what's on `main`, which is why you should also
-[protect that branch](../admin/repositories.md).
+[protect that branch](../user/branch-rules.md).
 
 The IDs belong to the owner and the repository. If a name becomes free and
 someone else takes it, they get another ID, and your rule doesn't let them in.

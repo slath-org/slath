@@ -150,7 +150,7 @@ const shots: Shot[] = [
   {
     // A repository's branch protection rules.
     name: "branch-protection",
-    section: "admin",
+    section: "user",
     user: "ada",
     path: "/acme/storefront/settings/protections",
     edges: { left: "header.page-head", top: "header.page-head", right: "header.page-head", bottom: "section.section div.table-wrap" },

@@ -57,6 +57,8 @@ read them in this order, or follow **Next** at the end of each page.
   to change it.
 - [Merge requests](user/merge-requests.md): opening, reviewing, and
   merging changes.
+- [Protecting branches and tags](user/branch-rules.md): who may push, and what a
+  change needs before it lands.
 - [Templates](user/templates.md): what new issues and merge requests
   start from.
 - [Stacks](user/stacks.md): merge requests of several changes.

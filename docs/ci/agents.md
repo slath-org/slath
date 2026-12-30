@@ -42,7 +42,7 @@ flowchart LR
 2. On the same page, add the repository and the workflow file, for example
    `agent.yml`, under **CI workflows**.
 3. Commit the workflow below to the default branch.
-4. [Protect that branch](../admin/repositories.md), because anyone who can
+4. [Protect that branch](../user/branch-rules.md), because anyone who can
    change the workflow there decides what runs as the bot.
 
 ```yaml
