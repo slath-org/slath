@@ -529,6 +529,10 @@ impl GitClient {
                 "user.email=test@example.org",
                 "-c",
                 "init.defaultBranch=main",
+                // Git 3.0 makes SHA-256 the default, which can't be pushed
+                // to the server's repositories.
+                "-c",
+                "init.defaultObjectFormat=sha1",
             ]);
         if is_bare {
             // From 3.0 on, Git doesn't take a bare repository on its own.

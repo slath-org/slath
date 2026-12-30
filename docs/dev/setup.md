@@ -64,8 +64,9 @@ blocks the next release; the next green run closes it. A second cell
 runs the suite with the pinned Git built for the defaults of Git 3.0.
 Its report says which formats that build gives new repositories, and its
 failures go to the issue labeled `git-3-preview` without blocking
-anything. When a new jj release passes, pin it in `versions.toml` and
-drop the oldest.
+anything. The tests' clients make SHA-1 repositories even then, because
+Slath doesn't host SHA-256 ones yet. When a new jj release passes, pin
+it in `versions.toml` and drop the oldest.
 
 ### Push benchmark
 
