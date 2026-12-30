@@ -52,6 +52,11 @@ const END_OF_ARCHIVE: usize = 2 * BLOCK;
 /// For calls that only take long if something is wrong.
 const SOON: Duration = Duration::from_secs(60);
 
+/// How often removing containers is tried. On a busy machine, processes can
+/// take longer to end than Podman waits after it has killed them.
+const REMOVALS: u32 = 6;
+const BETWEEN_REMOVALS: Duration = Duration::from_secs(1);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Podman,
@@ -510,15 +515,22 @@ impl Engine {
 
     fn remove_all(&self, label: &str) -> Result<(), Error> {
         let not_cancelled = AtomicBool::new(false);
-        let list = || self.containers(label, soon(&not_cancelled));
-        let containers = list()?;
-        if !containers.is_empty()
-            && let Err(e) = self.remove_containers(containers.lines())
+        let mut left = self.containers(label, soon(&not_cancelled))?;
+        let mut tries = 0;
+        while !left.is_empty() {
+            let removed = self.remove_containers(left.lines());
+            let Err(e) = removed else { break };
             // Podman complains if somebody has removed an image that was in
             // a container, but it does remove the container.
-            && !list()?.is_empty()
-        {
-            return Err(e);
+            left = self.containers(label, soon(&not_cancelled))?;
+            tries += 1;
+            if !left.is_empty() {
+                if tries == REMOVALS {
+                    return Err(e);
+                }
+                tracing::debug!("trying again to remove containers: {e}");
+                std::thread::sleep(BETWEEN_REMOVALS);
+            }
         }
         let [own, filter] = self.filters(label);
         let networks = self.soon(["network", "ls", "--quiet", &own, &filter])?;
@@ -852,6 +864,46 @@ mod tests {
     /// An engine that only says what it was called with.
     fn echo(kind: Kind) -> Engine {
         Engine::new(kind, PathBuf::from("/bin/echo"), "r1").unwrap()
+    }
+
+    /// An engine with a container that the `last`th try removes, and how
+    /// often it was tried.
+    fn removes_after(last: u32) -> (Result<(), Error>, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let (program, tries) = (dir.path().join("podman"), dir.path().join("tries"));
+        let script = format!(
+            "#!/bin/sh\n\
+             tries='{}'\n\
+             is_gone() {{ [ \"$(wc -l < \"$tries\")\" -ge {last} ]; }}\n\
+             case \"$1\" in\n\
+             ps) is_gone || echo c1 ;;\n\
+             rm) echo \"$@\" >> \"$tries\"\n\
+                 is_gone || {{ echo 'Error: it did not die' >&2; exit 1; }} ;;\n\
+             esac\n",
+            tries.display()
+        );
+        std::fs::write(&tries, "").unwrap();
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let engine = Engine::new(Kind::Podman, program, "r1").unwrap();
+        let removed = engine.remove("t1");
+        let tried = std::fs::read_to_string(tries).unwrap();
+        assert!(tried.lines().all(|l| l.ends_with(" c1")), "{tried}");
+        (removed, tried.lines().count())
+    }
+
+    #[test]
+    fn a_container_that_ends_late_is_removed_all_the_same() {
+        let (removed, tried) = removes_after(3);
+        removed.unwrap();
+        assert_eq!(tried, 3);
+    }
+
+    #[test]
+    fn a_container_that_never_ends_is_an_error() {
+        let (removed, tried) = removes_after(100);
+        assert_eq!(removed.unwrap_err().to_string(), "Error: it did not die");
+        assert_eq!(tried, 6);
     }
 
     #[test]
