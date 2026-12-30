@@ -147,6 +147,11 @@ expect planning-refs-test-name-ok pass "" \
 expect api-request fail api-request \
     "mkdir -p crates/http/src/api && printf '// SPDX-License-Identifier: AGPL-3.0-or-later\nuse axum::extract::{Path, Query};\n' > crates/http/src/api/x.rs"
 
+expect hidden-file fail hidden-file \
+    "git init -q && mkdir -p deploy && printf 'x\n' > deploy/.demo-pw && git add deploy"
+expect hidden-file-not-tracked-ok pass "" \
+    "git init -q && mkdir -p deploy && printf 'x\n' > deploy/.demo-pw && printf 'A=\n' > deploy/.env.example && git add deploy/.env.example"
+
 expect authz-matrix fail authz-matrix \
     "printf 'import sys\nsys.exit(1)\n' > scripts/gen_authz_matrix.py"
 

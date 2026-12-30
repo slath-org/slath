@@ -23,6 +23,8 @@
 #   authz-matrix  the permission matrix is what its generator writes
 #   secret-literal no complete token-shaped strings or private keys in the
 #                 tree (code hosts reject such pushes; split test samples)
+#   hidden-file   Git tracks only the hidden files that are known here, so a
+#                 local one with passwords doesn't slip into a commit
 #
 # Usage: scripts/guards.sh [ROOT]   (ROOT defaults to the repository root)
 # Exceptions: scripts/guards-allowlist.txt, one `<guard> <path>  # reason` per line.
@@ -188,6 +190,19 @@ report commit-scan "$found" "writes Git objects without push protection's scanne
 # Rules and the allowlist check live in check_secrets.py.
 if ! python3 "$GUARD_DIR/check_secrets.py" "$ROOT"; then
     fail secret-literal "token-shaped strings or private keys in the tree (see above)"
+fi
+
+# --- hidden-file ---------------------------------------------------------------
+# `ls` and `git add` don't draw attention to a hidden file. Asks Git, because
+# such files may lie in a checkout as long as they aren't committed.
+if [[ -e .git ]]; then
+    if tracked="$(git ls-files)"; then
+        found="$(grep -E '(^|/)\.[^/]+$' <<<"$tracked" |
+            grep -vE '(^|/)\.(dockerignore|editorconfig|env\.example|gitignore|nvmrc)$' || true)"
+        report hidden-file "$found" "is hidden and would be published; remove it from Git, or name it in guards.sh"
+    else
+        fail hidden-file "Git can't list the tracked files"
+    fi
 fi
 
 # --- planning-refs -------------------------------------------------------------
