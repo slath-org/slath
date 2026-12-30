@@ -21,8 +21,8 @@ so it needs no open port, and it can stand behind a firewall.
     on the machine if you choose so.
   - **macOS** on a [Mac](#on-a-mac) with Apple's processor. Jobs always run
     directly on it, because
-    [macOS has no containers](#why-a-mac-has-no-containers). Macs with an
-    Intel processor aren't supported: macOS 26 is the last version for them.
+    [macOS has no containers](#why-a-mac-has-no-containers). A Mac with an
+    Intel processor works [with Linux on it](#an-older-computer).
 - **Git,** and **Podman or Docker** for jobs in containers. Podman without
   root's rights is the safest choice.
 - **`slath-runner`,** one program without other files:
@@ -35,6 +35,18 @@ so it needs no open port, and it can stand behind a firewall.
   ```
 
   It's signed like the server, so [verify it](../admin/verify.md) first.
+
+### An older computer
+
+A computer that you no longer need can become a runner, if it has a 64-bit
+processor and Linux on it. This includes Macs with an Intel processor. Linux
+instead of macOS has two advantages there: jobs run in containers, and the
+system still gets updates, while macOS 26 is the last version for these Macs
+and many of them can't even run that one.
+
+Macs with Apple's [T2 chip](https://support.apple.com/en-us/103265), which are
+most of those from 2018 to 2020, need a Linux that is
+[made for them](https://wiki.t2linux.org/).
 
 ## Set it up
 

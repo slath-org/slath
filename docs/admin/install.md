@@ -11,6 +11,12 @@ old), and OpenSSH for Git over SSH. There are two supported ways to run it:
 [containers with Docker Compose](#docker-compose) (or [Podman](#podman)) and
 [systemd on a Linux host](#systemd).
 
+For one person or a small team, an older computer with Linux and a 64-bit
+processor is enough, such as a Mac with an Intel processor. While nobody works
+on it, an example server with 67 small repositories uses about 150 MB of
+memory, its database included. More people and larger repositories need more.
+CI jobs need [another machine](../ci/runner-setup.md).
+
 ## Docker Compose
 
 `deploy/compose/` runs PostgreSQL, Slath, and sshd from the published image
