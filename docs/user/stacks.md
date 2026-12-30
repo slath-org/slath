@@ -156,7 +156,7 @@ If the lower changes are ready and the others aren't, let them land already.
 The merge request stays open with the rest.
 
 In Slath, go to the highest change that should land and choose **Land up to
-here** ([Landing part of a stack](merge-requests.md#landing-part-of-a-stack)).
+here** ([Landing part of a stack](merging.md#landing-part-of-a-stack)).
 If you land with a rebase or a squash, Slath rebases the rest onto it. Catch up
 before you push again.
 
@@ -192,7 +192,7 @@ jj git push --bookmark main
 
 Slath then marks the merge request as merged by the person who has pushed
 ([Merging by pushing the
-target](merge-requests.md#merging-by-pushing-the-target)). When you're done,
+target](merging.md#merging-by-pushing-the-target)). When you're done,
 delete the branch. If you've pushed [without naming
 one](merge-requests.md#without-naming-a-branch), Slath does this for you:
 

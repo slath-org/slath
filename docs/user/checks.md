@@ -18,7 +18,7 @@ you how to require checks, and how other programs report theirs.
 In the [rule for the branch](branch-rules.md), list the names of the checks
 under **Required status checks**. A merge request then can't be merged until
 all of them have passed on its latest commit, or in a [merge
-queue](merge-requests.md#merge-queue) on the commit that the queue tests.
+queue](merging.md#merge-queue) on the commit that the queue tests.
 
 A status only says that somebody has reported a result. Slath can't know
 whether the test has really run. So think about who may report it:
@@ -130,7 +130,7 @@ the paths don't show it. They can report this as well:
 An empty list means that nothing is affected, and there can be up to 500
 targets (`status_targets`). Slath shows them but doesn't check them. You can
 use them for the [lanes of a merge
-queue](merge-requests.md#lanes-for-projects). Which [projects](projects.md) a
+queue](merging.md#lanes-for-projects). Which [projects](projects.md) a
 change touches, Slath finds out itself, and
 [workflows](../ci/runs.md#only-what-a-change-touches) can use that.
 

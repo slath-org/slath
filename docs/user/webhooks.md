@@ -47,7 +47,7 @@ or deleted, Slath switches the webhook off.
 | `merge_request` | A merge request is `opened`, `updated` with a new revision, `ready`, `accepted` (it came [from outside](outside.md) and waited in triage), `closed`, `reopened`, or `merged` |
 | `merge_request_comment` | Somebody comments on a merge request, or in one of its review threads |
 | `merge_request_review` | Somebody submits a review: `approve`, `request_changes`, or `comment` |
-| `merge_queue` | The [merge queue](merge-requests.md#merge-queue) needs a commit tested (`candidate`). Report the required checks on `candidate.commit`, which you can also fetch as `candidate.ref`. `candidate.merge_requests` has the numbers of all merge requests in it, and `merge_request` is the last of them |
+| `merge_queue` | The [merge queue](merging.md#merge-queue) needs a commit tested (`candidate`). Report the required checks on `candidate.commit`, which you can also fetch as `candidate.ref`. `candidate.merge_requests` has the numbers of all merge requests in it, and `merge_request` is the last of them |
 | `issue` | An issue is `opened`, `closed`, `reopened`, or `assigned` |
 | `issue_comment` | Somebody comments on an issue |
 | `status` | A check reports its result for a commit. The `action` is the state, and the `status` object contains its `annotations` and `affected_targets` |

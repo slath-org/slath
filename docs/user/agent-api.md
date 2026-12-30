@@ -36,7 +36,7 @@ The answer contains:
   (`open_runs`);
 - the threads that aren't resolved (`threads`);
 - what still prevents the merge (`mergeability`), and the place in the [merge
-  queue](merge-requests.md#merge-queue) (`queue`);
+  queue](merging.md#merge-queue) (`queue`);
 - what the merge request changes in CI (`ci_changes`);
 - the work order that it belongs to (`work_order`), and the
   [instructions](work-orders.md#instructions-come-from-the-target-branch) from

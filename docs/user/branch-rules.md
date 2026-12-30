@@ -122,7 +122,7 @@ Slath accepts the checks of the merge request's own head for it. If you turn
 off **Accept statuses on the merge request's head for rebase and merge
 commits**, only a fast-forward can be merged with them. If you want each change
 to be tested exactly as it lands, use the [merge
-queue](merge-requests.md#merge-queue), which you turn on in the same form.
+queue](merging.md#merge-queue), which you turn on in the same form.
 
 ### More review for some changes
 

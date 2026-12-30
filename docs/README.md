@@ -62,6 +62,8 @@ read them in this order, or follow **Next** at the end of each page.
   to change it.
 - [Merge requests](user/merge-requests.md): opening, reviewing, and
   merging changes.
+- [Merging](user/merging.md): the ways to land a change, and testing changes together
+  before they do.
 - [Protecting branches and tags](user/branch-rules.md): who may push, and what a
   change needs before it lands.
 - [Checks](user/checks.md): requiring that tests pass, and reporting results from

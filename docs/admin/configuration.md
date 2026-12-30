@@ -299,7 +299,7 @@ reaches a limit, Slath tells them so, and you can look up here how to raise it.
 | `mr_list_readiness_rebuilds` | How many merge requests a [list](repositories.md#merge-request-lists) checks again before it's shown | `100` |
 | `saved_views_per_repo` | How many views of the list a person can save per repository | `20` |
 | `mr_group_members` | How many merge requests can be linked in a group | `10` |
-| `merge_queue_candidates` | How many changes a [merge queue](../user/merge-requests.md#merge-queue) tests at the same time | `5` |
+| `merge_queue_candidates` | How many changes a [merge queue](../user/merging.md#merge-queue) tests at the same time | `5` |
 | `merge_queue_lane_candidates` | The same for a queue with lanes, in all lanes together | `20` |
 | `owner_files_max` | How many `OWNERS.toml` files a repository can have. If there are more and a rule requires [owners](../user/merge-requests.md#owners), nothing can be merged | `10000` |
 | `owner_requests_per_revision` | How many owners Slath asks for a review of a revision | `20` |
