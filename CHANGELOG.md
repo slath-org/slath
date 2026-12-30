@@ -131,6 +131,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Blame and the review after landing also show every commit with Git 2.98, which skips those that a file `.git-blame-ignore-revs` lists.
 - An edit pushed to a fork's merge request (`mr/…`) is no longer reported as lost when it has arrived; if it hasn't, the message gives the right reason.
 - An organization's audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
+- Deleting an account no longer asks for repositories to be transferred, which isn't possible.
 
 ## [0.4.1] - 2026-12-22
 

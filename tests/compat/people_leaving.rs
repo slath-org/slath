@@ -448,6 +448,16 @@ fn conf_auth_09_deleting_an_account_lists_and_does_what_depends_on_the_person() 
     assert!(page.body.contains("can't be deleted yet"), "{}", page.body);
     assert!(page.body.contains("bob/mine"), "{}", page.body);
     assert!(!page.body.contains("Delete account bob"), "{}", page.body);
+    // Repositories can't be handed over, so nothing suggests it.
+    assert!(page.body.contains("Delete your repositories"));
+    let token = slath_tests::http::csrf_token(&page.body).unwrap();
+    let r = b.post_form(
+        "/-/settings/delete",
+        &[("_csrf", &token), ("confirm", "bob")],
+    );
+    assert_eq!(r.status, 409, "{}", r.body);
+    assert!(r.body.contains("delete bob/mine first"), "{}", r.body);
+    assert!(!r.body.contains("ransfer"), "{}", r.body);
     let r = slath_tests::http::submit(
         &mut b,
         "/bob/mine/settings/danger",

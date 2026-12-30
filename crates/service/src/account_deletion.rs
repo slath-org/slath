@@ -18,7 +18,7 @@ use crate::error::{Result, ServiceError};
 /// What deleting an account blocks on, and what it will do.
 #[derive(Debug, Clone, Default)]
 pub struct DeletionPlan {
-    /// Repositories the person owns (`ns/name`): transfer or delete them.
+    /// Repositories the person owns (`ns/name`): they have to be deleted first.
     pub repos: Vec<String>,
     /// Organizations with no other owner.
     pub orgs: Vec<String>,
@@ -132,10 +132,7 @@ impl Services {
         let themselves = !matches!(subject, Subject::System);
         let mut what = Vec::new();
         if !plan.repos.is_empty() {
-            what.push(format!(
-                "transfer or delete {} first",
-                plan.repos.join(", ")
-            ));
+            what.push(format!("delete {} first", plan.repos.join(", ")));
         }
         if !plan.orgs.is_empty() {
             what.push(format!("give {} another owner first", plan.orgs.join(", ")));
