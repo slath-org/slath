@@ -3,15 +3,69 @@ SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# JSON output of `slath` commands
+# The `slath` command
 
-With `--output json`, these commands print one JSON document on standard
-output, described by a [JSON Schema](https://json-schema.org/) (draft
-2020-12) in this directory. Scripts and agents can rely on them: fields
-are only added in later releases, never renamed or removed without an
-upgrade note.
+Everything that Slath does on a server is in one program. This page lists its
+commands and says where you can read more. `slath <command> --help` explains
+all options of a command.
 
-`slath ci run` prints a document on each line, as things happen.
+## On the server
+
+These commands need the configuration, so run them as the user `slath`:
+`sudo -u slath slath admin create-user …`. With Docker Compose, that's
+`docker compose exec slath slath admin create-user …`. If your configuration
+isn't in `/etc/slath/slath.toml`, name it with `--config` or in the variable
+`SLATH_CONFIG`.
+
+| Command | What it does |
+|---|---|
+| `slath setup` | [Installs Slath](../admin/install.md) on a machine with systemd. `--check` only says what it would do. With `--listen`, `--ssh-port`, and `--binary`, you choose another address for the server, another SSH port, and another place of the program |
+| `slath serve` | Runs the server. Normally, systemd or your container does this |
+| `slath doctor` | [Looks for problems](../admin/doctor.md) and says how to solve them |
+| `slath config check`, `slath config migrate` | Checks the [configuration](../admin/configuration.md), and replaces settings that have a new name |
+| `slath upgrade`, `slath migrate` | [Upgrades](../admin/upgrading.md) the database. The server also does this when it starts |
+| `slath backup create`, `slath backup restore` | Makes a [backup](../admin/backup.md), and restores it |
+| `slath fsck` | Compares the [repositories](../admin/repositories.md) with the database. `--reconcile` records what was changed without Slath, and `--repo` checks a single one |
+| `slath healthcheck` | Says with its exit code whether the server is ready, for containers. `--addr` names another address, and `--ssh` checks an SSH server instead |
+| `slath version` | Says which version of Slath and Git you have. `--json` prints it for scripts |
+| `slath docs build` | Writes this documentation as files |
+
+And these are for people, bots, and keys:
+
+| Command | What it does |
+|---|---|
+| `slath admin create-user`, `delete-user` | Creates and deletes an [account](../admin/accounts.md) |
+| `slath admin reset-password`, `reset-mfa`, `add-email` | Helps somebody who can't sign in anymore, or whose address you want to confirm yourself |
+| `slath admin create-bot`, `slath admin bot` | Creates a [bot](../user/bots.md), and stops or freezes bots |
+| `slath admin apply` | Creates everything that's in a [file](../admin/bootstrap.md) |
+| `slath admin gen-key`, `rotate-key` | Creates a [master key](../admin/secrets.md), and encrypts all secrets with a new one. `--batch` says how many at a time |
+| `slath admin replace-identity-keys` | Replaces the keys that sign the [identities of CI jobs](../ci/identities.md) |
+| `slath admin send-test-email` | Sends an [email](../admin/email.md) to see if this works |
+| `slath admin actions-mirror sync` | Copies an [action](../ci/actions.md) to your server |
+| `slath admin background-migrations` | Shows the work that goes on [after an upgrade](../admin/upgrading.md) (`list`), stops and continues it (`pause`, `resume`), repeats what has failed (`retry`), or does all of it at once (`run`) |
+
+## In a repository
+
+You can use these on your own computer. They don't need a server or a
+configuration:
+
+| Command | What it does |
+|---|---|
+| `slath ci lint` | [Checks workflows](../ci/features.md#checking-a-workflow) and corrects some problems with `--fix` |
+| `slath ci pin` | Replaces the versions of actions with [the exact commits](../ci/actions.md) |
+| `slath ci plan` | Says [which jobs would run](../ci/features.md#seeing-what-would-run) |
+| `slath ci run` | [Runs the jobs](../ci/features.md#running-jobs-on-your-own-machine) in containers on your computer |
+
+## Output for scripts
+
+Most commands have the option `--output json` (`--output-format json` for
+backups, because `--output` is the folder there). They then print one JSON
+document, and `slath ci run` one per line while it's working. If a command
+fails, its exit code isn't zero.
+
+For the following commands, a [JSON Schema](https://json-schema.org/) describes
+this document. You can rely on these: later versions only add fields. If we
+ever have to rename or remove one, the upgrade notes say so.
 
 | Command | Schema |
 | --- | --- |
@@ -33,7 +87,7 @@ upgrade note.
 | `slath admin bot` | [admin-bot.schema.json](admin-bot.schema.json) |
 | `slath admin background-migrations` | [admin-background-migrations.schema.json](admin-background-migrations.schema.json) |
 
-Every `slath admin` schema allows either the command's result, with
-`"ok": true` (or `false` for `rotate-key` when some values remain), or a
-failure: `{"ok": false, "error": "…"}`, with a non-zero exit status.
-`slath admin gen-key` prints only the key.
+The commands of `slath admin` print `"ok": true` if they've worked, and
+otherwise `{"ok": false, "error": "…"}`. With `rotate-key`, `false` can also
+mean that some secrets are still encrypted with the old key. `gen-key` only
+prints the key.

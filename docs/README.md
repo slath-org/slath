@@ -131,7 +131,7 @@ read them in this order, or follow **Next** at the end of each page.
 
 ## Reference
 
-- [JSON output of `slath` commands](cli/README.md)
+- [The `slath` command](cli/README.md): all commands, and their output for scripts.
 - [API reference](api/openapi.json): the REST API under `/api/v1`.
 
 ## Contribute
