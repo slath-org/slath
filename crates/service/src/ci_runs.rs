@@ -1005,6 +1005,8 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
         } => {
             let jobs = jobs.into_iter().map(|job| {
                 let planned = job.planned;
+                let (container, services) = (&job.payload.container, &job.payload.services);
+                let needs_containers = container.is_some() || !services.is_empty();
                 Ok(NewJob {
                     id: Uuid::now_v7(),
                     position: position(job.position),
@@ -1024,6 +1026,7 @@ async fn store(tx: &mut sqlx::PgConnection, run: RunId, key: &str, next: Next) -
                     concurrency_group: planned.concurrency.map(|group| group.name),
                     token_scopes: crate::ci_tasks::token_scopes(job.permissions),
                     wants_identity: job.permissions.id_token,
+                    needs_containers,
                 })
             });
             let jobs: serde_json::Result<Vec<NewJob>> = jobs.collect();

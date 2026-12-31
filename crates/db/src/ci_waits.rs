@@ -76,6 +76,9 @@ pub enum Why {
     /// It's bots' code that only gets a runner for one job, and none of
     /// those that have them is one that gets code from outside.
     Isolated,
+    /// They name an image or services, and those that have their labels work
+    /// without containers.
+    NoContainers,
 }
 
 /// Jobs that ask for the same labels and that no runner may take.
@@ -94,20 +97,23 @@ pub async fn stuck(exec: impl PgExecutor<'_>, scope: Scope) -> Result<Vec<Stuck>
     let (repo, org) = scope.ids();
     let rows = sqlx::query!(
         r#"SELECT waiting.labels AS "labels!", reach.has_any AS "has_any!",
-             reach.has_enabled AS "has_enabled!", waiting.is_isolated, sum(waiting.jobs)::int8 AS "jobs!",
+             reach.has_enabled AS "has_enabled!", waiting.is_isolated, waiting.is_external AS "is_external!",
+             sum(waiting.jobs)::int8 AS "jobs!",
              min(waiting.since) AS "since!"
          FROM (
              SELECT j.repo_id, o.id AS org_id, j.labels, j.trust = 'external' AS is_external,
-                 j.is_isolated, count(*) AS jobs, min(j.queued_at) AS since
+                 j.is_isolated, j.needs_containers, count(*) AS jobs, min(j.queued_at) AS since
              FROM ci_jobs j JOIN repositories r ON r.id = j.repo_id AND r.state = 'active'
              LEFT JOIN organizations o ON o.namespace_id = r.namespace_id
              WHERE j.state = 'queued' AND ($1::uuid IS NULL OR j.repo_id = $1)
                AND ($2::uuid IS NULL OR o.id = $2)
-             GROUP BY j.repo_id, o.id, j.labels, j.trust, j.is_isolated
+             GROUP BY j.repo_id, o.id, j.labels, j.trust, j.is_isolated, j.needs_containers
          ) waiting CROSS JOIN LATERAL (
              SELECT count(*) > 0 AS has_any,
                  count(*) FILTER (WHERE gets_jobs) > 0 AS has_enabled,
-                 count(*) FILTER (WHERE gets_jobs AND (NOT waiting.is_external
+                 count(*) FILTER (WHERE gets_jobs
+                     AND (mode = 'container' OR NOT waiting.needs_containers)
+                     AND (NOT waiting.is_external
                      OR (accepts_external AND mode = 'container' AND NOT is_next_to_server
                          AND (is_ephemeral OR NOT waiting.is_isolated)))) > 0 AS has_fitting
              FROM runners CROSS JOIN LATERAL (
@@ -117,7 +123,8 @@ pub async fn stuck(exec: impl PgExecutor<'_>, scope: Scope) -> Result<Vec<Stuck>
                AND (org_id IS NULL OR org_id = waiting.org_id)
          ) reach
          WHERE NOT reach.has_fitting
-         GROUP BY waiting.labels, reach.has_any, reach.has_enabled, waiting.is_isolated
+         GROUP BY waiting.labels, reach.has_any, reach.has_enabled, waiting.is_isolated,
+             waiting.is_external
          ORDER BY min(waiting.since), waiting.labels LIMIT 10"#,
         repo,
         org
@@ -130,7 +137,8 @@ pub async fn stuck(exec: impl PgExecutor<'_>, scope: Scope) -> Result<Vec<Stuck>
             (false, _) => Why::NoLabels,
             (true, false) => Why::Disabled,
             (true, true) if row.is_isolated => Why::Isolated,
-            (true, true) => Why::External,
+            (true, true) if row.is_external => Why::External,
+            (true, true) => Why::NoContainers,
         },
         jobs: row.jobs,
         since: row.since,

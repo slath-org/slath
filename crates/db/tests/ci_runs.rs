@@ -72,6 +72,7 @@ fn job(position: i32, name: &str, context: &str) -> NewJob {
         cancel_in_progress: false,
         token_scopes: vec!["repo:read".to_owned()],
         wants_identity: false,
+        needs_containers: false,
     }
 }
 

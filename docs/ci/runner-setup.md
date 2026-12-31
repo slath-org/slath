@@ -100,6 +100,7 @@ On Linux, you can choose where your jobs run:
 | Each job starts with | A new container and an empty folder | An empty folder |
 | Tools come from | The image named in the workflow | The machine |
 | After the job | Everything is removed | The job's folder is removed, but other changes to the machine stay |
+| Jobs with `container` or `services` | Yes | No, they wait for a runner with containers |
 | Code of people without write access | Only if you [allow it](security.md#a-runner-for-code-from-outside) | Never |
 
 "The machine" here always means the one the runner is on. If Slath runs there,
@@ -189,6 +190,10 @@ labels for its system and architecture, for example `linux` and `x64`, or
 ```sh
 slath-runner register https://git.example.org --token slath_reg_… --label gpu
 ```
+
+If you have runners of both kinds, give the ones without containers a label of
+their own, and use it in `runs-on` for the jobs that need them. A job that only
+asks for `linux` can end up on either kind.
 
 If a job is waiting for a label that none of your runners has, you'll see
 that at the top of the CI settings.

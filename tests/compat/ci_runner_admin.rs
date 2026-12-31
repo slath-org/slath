@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 use slath_tests::http::Resp;
-use slath_tests::server::GitClient;
+use slath_tests::server::{GitClient, PASSWORD};
 
 use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
@@ -184,6 +184,33 @@ fn conf_sec_02_a_runner_next_to_the_server_gets_no_code_from_outside() {
 }
 
 #[test]
+fn conf_ci_03_jobs_with_containers_go_to_runners_that_have_them() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    let bare = register(&w, &json!({"name": "bare", "mode": "host"}));
+    let workflow = "on: push\njobs:\n  \
+        image: {runs-on: linux, container: 'debian:13', steps: [{run: a}]}\n  \
+        service: {runs-on: linux, services: {db: {image: 'postgres:18'}}, steps: [{run: b}]}\n  \
+        plain: {runs-on: linux, steps: [{run: c}]}\n";
+    push(&w, &git, &tmp.path().join("work"), workflow);
+    // The two others came first, and no runner would do for them.
+    assert_eq!(name(&next(&w.s, &bare)), "plain");
+    assert_eq!(next(&w.s, &bare), Value::Null);
+    let page =
+        w.s.login("alice", PASSWORD)
+            .get("/alice/demo/settings/ci")
+            .body;
+    assert!(page.contains("2 jobs wait"), "{page}");
+    assert!(
+        page.contains("the runners with these labels work without them"),
+        "{page}"
+    );
+    let boxed = register(&w, &json!({"name": "boxed"}));
+    assert_eq!(name(&next(&w.s, &boxed)), "image");
+    assert_eq!(name(&next(&w.s, &boxed)), "service");
+}
+
+#[test]
 fn conf_ci_03_only_admins_see_and_change_runners() {
     let w = World::start_with(CONFIG);
     register(&w, &json!({"name": "one", "version": "0.1.0"}));
@@ -205,7 +232,7 @@ fn conf_ci_03_only_admins_see_and_change_runners() {
         assert_eq!(w.api(who, "DELETE", &one, None).status, status);
     }
     // A runner of one place isn't found in another.
-    w.s.create_user("boss", slath_tests::server::PASSWORD, true);
+    w.s.create_user("boss", PASSWORD, true);
     let site = token(&w.s, "boss", &["admin"]);
     let elsewhere = format!("/api/v1/admin{one}");
     let mut c = w.s.client();

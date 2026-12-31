@@ -56,7 +56,7 @@ pub async fn next_job(
 ) -> Result<Option<NextJob>, DbError> {
     let next = sqlx::query!(
         r#"WITH RECURSIVE me AS (
-             SELECT repo_id, org_id, labels, is_ephemeral,
+             SELECT repo_id, org_id, labels, is_ephemeral, mode = 'container' AS has_containers,
                  accepts_external AND mode = 'container' AND NOT is_next_to_server AS external
              FROM runners WHERE id = $1 AND NOT is_disabled
                AND (mode = 'container' OR NOT is_next_to_server)
@@ -74,7 +74,8 @@ pub async fn next_job(
              coalesce((SELECT is_used_up FROM work_order_ci WHERE id = first.work_order_id), false)
                  AS "is_over_budget!"
          FROM (
-             SELECT q.repo_id, me.labels, me.external, me.is_ephemeral FROM me CROSS JOIN waiting q
+             SELECT q.repo_id, me.labels, me.external, me.is_ephemeral, me.has_containers
+             FROM me CROSS JOIN waiting q
              JOIN repositories r ON r.id = q.repo_id AND r.state = 'active'
              LEFT JOIN organizations o ON o.namespace_id = r.namespace_id
              CROSS JOIN LATERAL (
@@ -96,6 +97,7 @@ pub async fn next_job(
              WHERE j.repo_id = turn.repo_id AND j.state = 'queued'
                AND j.labels <@ turn.labels AND (j.trust = 'trusted' OR turn.external)
                AND (NOT j.is_isolated OR turn.is_ephemeral)
+               AND (NOT j.needs_containers OR turn.has_containers)
                AND NOT EXISTS (
                    SELECT 1 FROM workflow_jobs w
                    WHERE w.run_id = j.run_id AND w.key = j.key AND w.run_attempt = j.run_attempt
