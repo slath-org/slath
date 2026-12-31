@@ -163,8 +163,8 @@ fn examine(path: &Path, found: &mut Findings) -> Option<Server> {
             );
         }
     } else {
-        let runner = identity.as_ref().map_or("doctor", |i| &i.runner);
-        storage.extend(containers(&config, runner, is_next_to_server, found));
+        let identity = identity.as_ref();
+        storage.extend(containers(&config, identity, is_next_to_server, found));
     }
     if let (true, Some(identity)) = (is_next_to_server, &identity) {
         next_to_server(identity.mode, found);
@@ -268,7 +268,7 @@ fn next_to_server(mode: Mode, found: &mut Findings) {
 /// keeps its files.
 fn containers(
     config: &Config,
-    runner: &str,
+    identity: Option<&Identity>,
     is_next_to_server: bool,
     found: &mut Findings,
 ) -> Option<std::path::PathBuf> {
@@ -293,6 +293,7 @@ fn containers(
         found.ok("limits.memory", detail);
     }
 
+    let runner = identity.map_or("doctor", |i| &i.runner);
     let (engine, version) = match engine::find(config.container.engine.map(Into::into), runner) {
         Ok(engine) => engine,
         Err(why) => {
@@ -303,6 +304,10 @@ fn containers(
     };
     found.ok("engine.works", format!("{} {version}", engine.kind));
     let layout = engine.layout();
+    let engine = match (&layout, identity) {
+        (Ok(layout), Some(identity)) => engine.with_server(&identity.server, &version, layout),
+        _ => engine,
+    };
     match &layout {
         Ok(layout) if layout.is_rootless => {
             found.ok("engine.rootless", "containers run without root".to_owned());

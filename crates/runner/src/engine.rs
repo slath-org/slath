@@ -11,6 +11,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, ToSocketAddrs, UdpSocket};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::panic::resume_unwind;
@@ -149,6 +150,9 @@ pub struct Engine {
     /// Stands at everything that this runner makes, so that it finds its
     /// own things again and nothing else.
     runner: String,
+    /// The server's name, if containers don't get to this machine by its
+    /// address.
+    server: Option<String>,
 }
 
 /// How an engine is set up, and keeps images and containers.
@@ -196,12 +200,30 @@ impl Engine {
             kind,
             program,
             runner: checked(runner)?.to_owned(),
+            server: None,
         })
+    }
+
+    /// Lets jobs reach the server if it's on this machine, too. Podman gives
+    /// the networks of containers the machine's own address, so with that they
+    /// would only find themselves. Since version 5.3, it has another one for the
+    /// machine.
+    #[must_use]
+    pub fn with_server(mut self, url: &str, version: &str, layout: &Layout) -> Self {
+        let mut numbers = version.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+        let version = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+        if self.kind == Kind::Podman && layout.is_rootless && version >= (5, 3) {
+            self.server = name_in(url);
+        }
+        self
     }
 
     /// The same engine, but for a runner of its own.
     pub(crate) fn of(&self, runner: &str) -> Result<Self, Error> {
-        Self::new(self.kind, self.program.clone(), runner)
+        Ok(Self {
+            runner: checked(runner)?.to_owned(),
+            ..self.clone()
+        })
     }
 
     /// The engine's version, which also shows that it works.
@@ -591,6 +613,10 @@ impl Engine {
             // nobody else's, and Docker allows it by itself.
             arguments.push("--sysctl=net.ipv4.ip_unprivileged_port_start=0".to_owned());
         }
+        // Asked each time, since it can move.
+        if let Some(server) = self.server.as_ref().filter(|name| is_here(name)) {
+            arguments.push(format!("--add-host={server}:host-gateway"));
+        }
         Ok(arguments.into_iter().map(OsString::from).collect())
     }
 
@@ -649,6 +675,22 @@ impl Engine {
             ))
         })
     }
+}
+
+/// The name of a server in its address, if it has one that means the same
+/// everywhere.
+fn name_in(url: &str) -> Option<String> {
+    let url: ureq::http::Uri = url.parse().ok()?;
+    let host = url.host()?;
+    let is_address = host.starts_with('[') || host.parse::<Ipv4Addr>().is_ok();
+    (host != "localhost" && !is_address).then(|| host.to_owned())
+}
+
+/// Whether a name leads to this machine: it can only listen at its own
+/// addresses.
+fn is_here(name: &str) -> bool {
+    let found = (name, 0).to_socket_addrs();
+    found.is_ok_and(|mut found| found.any(|address| UdpSocket::bind(address).is_ok()))
 }
 
 /// Runs a program and returns what it prints. The inner error is what it
@@ -904,6 +946,53 @@ mod tests {
         let (removed, tried) = removes_after(100);
         assert_eq!(removed.unwrap_err().to_string(), "Error: it did not die");
         assert_eq!(tried, 6);
+    }
+
+    #[test]
+    fn jobs_reach_a_server_on_the_same_machine() {
+        assert_eq!(
+            name_in("https://git.example.org:8443/x").unwrap(),
+            "git.example.org"
+        );
+        for none in [
+            "http://localhost:3000",
+            "https://127.0.0.1",
+            "https://[::1]:3000",
+        ] {
+            assert_eq!(name_in(none), None, "{none}");
+        }
+        assert!(is_here("127.0.0.1"));
+        // One that no machine has.
+        assert!(!is_here("192.0.2.1"));
+
+        let layout = |is_rootless| Layout {
+            root: PathBuf::from("/"),
+            is_rootless,
+            shares_images: true,
+        };
+        let known = |kind, version, is_rootless| {
+            let engine = echo(kind).with_server("https://a.example", version, &layout(is_rootless));
+            engine.of("other").unwrap().server.is_some()
+        };
+        assert!(known(Kind::Podman, "5.3.0", true));
+        assert!(known(Kind::Podman, "6.2.0-dev", true));
+        assert!(!known(Kind::Podman, "5.2.5", true));
+        assert!(!known(Kind::Podman, "6.2.0", false));
+        assert!(!known(Kind::Docker, "29.1.0", true));
+
+        let options = |server: &str| {
+            let mut engine = echo(Kind::Podman);
+            engine.server = Some(server.to_owned());
+            engine.create("t1", "slath-t1", &LIMITS).unwrap()
+        };
+        let mapped = OsString::from("--add-host=127.0.0.1:host-gateway");
+        assert!(options("127.0.0.1").contains(&mapped));
+        let elsewhere = options("192.0.2.1");
+        assert!(
+            !elsewhere
+                .iter()
+                .any(|a| a.to_string_lossy().contains("add-host"))
+        );
     }
 
     #[test]

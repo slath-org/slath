@@ -87,6 +87,7 @@ fn containers(
         engine::find(config.container.engine.map(Into::into), &identity.runner)?;
     tracing::info!(version, "using {}", engine.kind);
     let layout = engine.layout().map_err(|e| e.to_string())?;
+    let engine = engine.with_server(&identity.server, &version, &layout);
     let shares = layout.shares_images && !identity.ephemeral;
     let files = engine.stage(&config.state_dir, helper, shares);
     let (limits, image) = (config.limits(), config.container.image.clone());
