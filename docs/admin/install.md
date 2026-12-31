@@ -120,6 +120,64 @@ your machine already uses the default subnet `172.29.79.0/24` for something
 else, set `SLATH_SUBNET`, `SLATH_DYNAMIC_RANGE`, and `SLATH_PROXY_IP` in
 `.env`.
 
+### Behind your own web server
+
+If a web server on the same machine already uses the ports 80 and 443, leave out
+the `tls` profile and let that server pass the requests on to `127.0.0.1:3000`.
+This is a complete example for nginx 1.25.1 or newer:
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name git.example.org;
+
+    ssl_certificate /etc/letsencrypt/live/git.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/git.example.org/privkey.pem;
+
+    # Slath has limits of its own, and it explains them to Git and jj.
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Replaces what the visitor sent, so that nobody can fake an address.
+        proxy_set_header X-Forwarded-For $remote_addr;
+
+        # Pass clones and pushes on directly, without writing them to disk.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        # A little longer than Slath's own limit of 10 minutes without data.
+        proxy_read_timeout 11m;
+        proxy_send_timeout 11m;
+        client_body_timeout 11m;
+    }
+}
+```
+
+Slath only believes `X-Forwarded-For` if the request comes from a proxy that it
+trusts. For Slath, your web server has the address of the gateway of the
+container network. Start the containers once, read the address, and set it as
+`SLATH_PROXY_IP` in `.env`. Then run `docker compose up -d` again:
+
+```sh
+docker network inspect slath_default \
+    --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+To check that it works, sign in and look at **Settings → Sessions**, or at the
+audit log in the administration. You should see your own address there. If you
+see the one of the gateway, Slath takes all visitors for the same person, so
+they also share the limit for failed sign-ins.
+
+SSH doesn't go through the web server. Its port `2222` is open to the outside by
+default. If you'd like to have short clone addresses without a port, port 22 has
+to be free on the machine: set `SLATH_SSH_BIND=0.0.0.0:22` and
+`SLATH_SSH_PORT=22`.
+
 ### Health checks
 
 All containers report their health to Docker or Podman. `postgres` is healthy
@@ -252,9 +310,10 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
    backups.
 
 5. Set up a reverse proxy that forwards HTTPS for your public URL to
-   `127.0.0.1:3000`. Slath only trusts a proxy that connects from `127.0.0.1`.
-   If yours has a different address, add it to `server.trusted_proxies` in
-   `/etc/slath/slath.toml`.
+   `127.0.0.1:3000`. You can use the [example for
+   nginx](#behind-your-own-web-server). Slath only trusts a proxy that connects
+   from `127.0.0.1`. If yours has a different address, add it to
+   `server.trusted_proxies` in `/etc/slath/slath.toml`.
 
 6. Sign in and set up two-factor authentication under **Settings → Security**,
    which the administration requires. Then sign in again with a code, create a
