@@ -24,7 +24,11 @@
     <a class="item-title" href="{{ v.base }}/runners/{{ r.id }}"><bdi>{{ r.name }}</bdi></a>{% if let Some(p) = r.places.as_ref() %} {% call runs::places(p) %}{% endcall %}{% endif %}
     <p class="item-meta text-secondary">{{ r.state.2 }}{% if let Some(t) = r.seen %}, last seen {% call c::time(t) %}{% endcall %}{% endif %} · {{ r.system }} · {{ r.version }}{% if r.is_outdated %} <span class="badge">Outdated</span>{% endif %}{% if r.is_ephemeral %} · for one job{% endif %}</p>
     <p class="item-labels">{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span>{% endfor %}</p>
-    {%- if !r.is_apart %}
+    {%- if r.is_next_to_server && !r.is_apart %}
+    <p class="item-meta text-secondary">Slath runs on this machine, too, so jobs would have to run in containers there.</p>
+    {%- else if r.is_next_to_server %}
+    <p class="item-meta text-secondary">On the same machine as Slath, so it never gets code from people without write access.</p>
+    {%- else if !r.is_apart %}
     <p class="item-meta text-secondary">Jobs run directly on the machine, so it never gets code from people without write access.</p>
     {%- else if r.accepts_external %}
     <p class="item-meta text-secondary">Also runs code from people without write access.</p>

@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT waiting.labels AS \"labels!\", reach.has_any AS \"has_any!\",\n             reach.has_enabled AS \"has_enabled!\", waiting.is_isolated, sum(waiting.jobs)::int8 AS \"jobs!\",\n             min(waiting.since) AS \"since!\"\n         FROM (\n             SELECT j.repo_id, o.id AS org_id, j.labels, j.trust = 'external' AS is_external,\n                 j.is_isolated, count(*) AS jobs, min(j.queued_at) AS since\n             FROM ci_jobs j JOIN repositories r ON r.id = j.repo_id AND r.state = 'active'\n             LEFT JOIN organizations o ON o.namespace_id = r.namespace_id\n             WHERE j.state = 'queued' AND ($1::uuid IS NULL OR j.repo_id = $1)\n               AND ($2::uuid IS NULL OR o.id = $2)\n             GROUP BY j.repo_id, o.id, j.labels, j.trust, j.is_isolated\n         ) waiting CROSS JOIN LATERAL (\n             SELECT count(*) > 0 AS has_any,\n                 count(*) FILTER (WHERE gets_jobs) > 0 AS has_enabled,\n                 count(*) FILTER (WHERE gets_jobs AND (NOT waiting.is_external\n                     OR (accepts_external AND mode = 'container' AND NOT is_next_to_server\n                         AND (is_ephemeral OR NOT waiting.is_isolated)))) > 0 AS has_fitting\n             FROM runners CROSS JOIN LATERAL (\n                 SELECT NOT is_disabled AND (mode = 'container' OR NOT is_next_to_server) AS gets_jobs\n             ) state\n             WHERE waiting.labels <@ labels AND (repo_id IS NULL OR repo_id = waiting.repo_id)\n               AND (org_id IS NULL OR org_id = waiting.org_id)\n         ) reach\n         WHERE NOT reach.has_fitting\n         GROUP BY waiting.labels, reach.has_any, reach.has_enabled, waiting.is_isolated\n         ORDER BY min(waiting.since), waiting.labels LIMIT 10",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "labels!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "labels"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "has_any!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "has_enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_isolated",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ci_jobs",
+            "name": "is_isolated"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "jobs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "since!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "145bd907ed49cf4c083d310dc6e22d489f45b4b57633e3fbb95589a6aa7f8314"
+}

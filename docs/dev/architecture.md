@@ -93,9 +93,11 @@ reach shouldn't be able to do much.
 - There's a single place in the code that starts Git. It checks all arguments,
   gives Git a clean environment, and limits its time, its output, and how many
   can run at once. Nothing on the server starts a shell.
-- Jobs of CI never run on the server, because they contain code that anybody
-  could have written. They run on other machines, with a program of its own
-  (`slath-runner`) that connects to Slath over HTTPS.
+- `slath` never runs a job of CI, because jobs contain code that anybody could
+  have written. A program of its own does that (`slath-runner`), usually on
+  another machine, and connects to Slath over HTTPS. If both are on the same
+  machine, the server notices and only gives the runner trusted jobs in
+  containers.
 
 ## Where data lives
 

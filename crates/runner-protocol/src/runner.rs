@@ -42,6 +42,9 @@ pub struct Register {
     /// It takes one task and is gone.
     #[serde(default)]
     pub ephemeral: bool,
+    /// See [`crate::this_machine`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// The answer to [`Register`].
@@ -114,6 +117,9 @@ pub struct NextTask {
     /// How many more jobs it could run now. With none, it only checks
     /// whether the server knows it, and gets its answer at once.
     pub free: u32,
+    /// Which machine it's on now, see [`crate::this_machine`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
 }
 
 /// The answer to [`NextTask`], which may take a while.
@@ -121,4 +127,8 @@ pub struct NextTask {
 pub struct Offer {
     /// Nothing to do if it's missing; ask again.
     pub task: Option<Task>,
+    /// It's on the server's machine. Then it only gets trusted jobs in
+    /// containers, and `slath-runner doctor` looks more closely.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_next_to_server: bool,
 }

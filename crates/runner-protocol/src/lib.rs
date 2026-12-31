@@ -11,6 +11,7 @@
 mod action;
 mod artifact;
 mod cache;
+mod machine;
 mod planned;
 pub mod report;
 mod runner;
@@ -21,6 +22,7 @@ pub mod version;
 pub use action::{FindActions, FoundAction, FoundActions, MAX_ACTIONS, WantedAction};
 pub use artifact::{Artifact, Artifacts, Upload, problem_with_name};
 pub use cache::{Cache, Find, Found, MAX_KEY, MAX_RESTORE_KEYS, Save, Saved, problem_with_key};
+pub use machine::this_machine;
 pub use report::{Answer, Outbox, Progress, Report};
 pub use runner::{
     About, Check, CheckStatus, Checks, Containers, Mode, NextTask, Offer, Register, Registered,

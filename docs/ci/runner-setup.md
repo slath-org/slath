@@ -16,9 +16,11 @@ and it works fine behind a firewall.
 Before you start, an administrator has to [switch CI on](server.md) for the
 server. You also need a machine for the runner:
 
-- It should be a separate machine, because jobs run whatever code is in your
-  repositories. Never set up a runner on the machine that your Slath server
-  runs on. A virtual machine is fine.
+- It can be the one that Slath runs on, as long as you only run code from
+  people you trust. A few things are important then, and
+  [the section about it](#on-the-same-machine-as-slath) goes through them.
+  Another computer or a virtual machine is safer, because jobs run whatever
+  code is in your repositories.
 - It can run Linux on x86-64 or ARM64, or macOS on a [Mac](#on-a-mac) with
   Apple silicon. On Linux, jobs normally run in containers. On a Mac, they
   always run directly on the machine, because
@@ -100,8 +102,8 @@ On Linux, you can choose where your jobs run:
 | After the job | Everything is removed | The job's folder is removed, but other changes to the machine stay |
 | Code of people without write access | Only if you [allow it](security.md#a-runner-for-code-from-outside) | Never |
 
-"The machine" here always means the one the runner is on. Jobs never run on
-your Slath server.
+"The machine" here always means the one the runner is on. If Slath runs there,
+too, your jobs have to run in containers.
 
 A job that runs directly on the machine can read and change everything that
 the runner's user can. You should therefore use a machine that isn't needed
@@ -124,6 +126,58 @@ For jobs that need macOS, register the Mac with `--host`, as described
 [below](#on-a-mac). If you want to run Linux jobs on a Mac, create a virtual
 machine with Linux and set up the ARM64 version of the runner for Linux in
 it. The jobs then run in containers as usual.
+
+## On the same machine as Slath
+
+You don't need a second computer to use CI. A runner can share the machine with
+Slath if it only runs code from people with write access to your repositories.
+You trust them with your code anyway, and the containers keep their mistakes
+away from Slath.
+
+A container isn't a perfect wall, though. If a job breaks out of it, it can do
+everything that the runner's user can. That's why the runner needs a user that
+has no access to Slath and can't become root:
+
+1. Create the user, for example with
+   `sudo useradd --create-home slath-runner`. Don't add it to the group
+   `docker`. Everybody in that group can become root without a password.
+2. Install Podman. It runs containers without root privileges, and it doesn't
+   matter if Slath itself runs in Docker on the same machine.
+3. Sign in as the new user, for example with
+   `sudo machinectl shell slath-runner@`, and [set up the runner](#set-it-up).
+   On Debian and Ubuntu, `machinectl` is in the package `systemd-container`.
+   Choose containers for the jobs.
+4. Leave some memory for Slath. By default, a job can use 90% of the machine's
+   memory. In the
+   [runner's configuration](runner-configuration.md), you can set a lower limit,
+   for example half of it:
+
+   ```toml
+   # ~/.config/slath-runner/config.toml, on a machine with 16 GiB
+   [container]
+   memory_mib = 8192
+   ```
+
+`slath-runner doctor` checks all of this. It notices by itself that Slath runs
+on the same machine, and so does the server, which then follows two rules that
+you can't switch off:
+
+- The runner never gets code from people without write access, not even after
+  you've approved it. Such jobs wait for a runner on another machine.
+- You can't register a runner there with `--host`, because nothing would keep
+  its jobs away from Slath.
+
+If you want to run code from outside, use a virtual machine for it. It can be
+on the same computer: a virtual machine has a kernel of its own, so breaking out
+of a container only leads into the virtual machine. Slath treats it like any
+other computer. [Security of CI](security.md#a-runner-for-code-from-outside)
+explains how to set it up.
+
+Slath recognizes the machine by the kernel. That doesn't work on a Mac, where
+Docker runs Slath in a virtual machine with Linux. A runner on that Mac is
+outside of it, so please keep in mind that its jobs could still reach Slath's
+files. The same goes for containers of systemd-nspawn, because each of them
+pretends to have a kernel of its own.
 
 ## Labels
 

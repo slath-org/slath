@@ -29,7 +29,12 @@ pub(crate) fn register(w: &World, with: &Value) -> String {
 }
 
 fn ask(s: &TestServer, credential: &str) -> Resp {
-    let body = json!({"version": "0.5.1", "free": 1});
+    ask_from(s, credential, None)
+}
+
+/// Asks for a job from the machine with this name.
+pub(crate) fn ask_from(s: &TestServer, credential: &str, machine: Option<&str>) -> Resp {
+    let body = json!({"version": "0.5.1", "free": 1, "machine": machine});
     call(s, "/api/runner/v1/tasks/next", Some(credential), &body)
 }
 

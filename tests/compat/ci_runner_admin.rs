@@ -8,8 +8,9 @@ use slath_tests::server::GitClient;
 
 use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
+use crate::ci_runners::{DEMO, REGISTER, call, registration, runner};
 use crate::ci_runs::settled;
-use crate::ci_tasks::{name, next, push, register};
+use crate::ci_tasks::{ask_from, name, next, push, register};
 use crate::work_orders::{World, token};
 
 const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
@@ -114,6 +115,72 @@ fn conf_ci_03_external_jobs_go_only_where_an_admin_wants_them() {
         (200, &json!(true))
     );
     assert_eq!(next(&w.s, &boxed)["trust"], "external");
+}
+
+#[test]
+fn conf_sec_02_a_runner_next_to_the_server_gets_no_code_from_outside() {
+    // What the test server calls its machine.
+    let here = Some("another");
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+
+    // Without containers, it can't even register, and the token stays valid.
+    let mut request = runner(&registration(&w.s, &w.alice, DEMO));
+    (request["machine"], request["mode"]) = (json!(here), json!("host"));
+    let r = call(&w.s, REGISTER, None, &request);
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("next_to_server"), "{}", r.body);
+    request["mode"] = json!("container");
+    assert_eq!(call(&w.s, REGISTER, None, &request).status, 200);
+
+    // A token that allows code from outside doesn't there.
+    let accept = json!({"accept_external_jobs": true});
+    let r =
+        w.s.client()
+            .api("POST", DEMO, Some(&w.alice), Some(&accept));
+    let mut request = runner(r.json()["token"].as_str().unwrap());
+    (request["machine"], request["name"]) = (json!(here), json!("near"));
+    let near = call(&w.s, REGISTER, None, &request).json();
+    let near = near["credential"].as_str().unwrap();
+    let shown = |name: &str, field: &str| {
+        let all = list(&w);
+        let found = all.iter().find(|runner| runner["name"] == name).unwrap();
+        found[field].clone()
+    };
+    assert_eq!(shown("near", "is_next_to_server"), json!(true));
+    assert_eq!(shown("near", "accept_external_jobs"), json!(false));
+    let r = change(&w, "near", accept.clone());
+    assert_eq!(r.status, 422, "{}", r.body);
+    assert!(r.body.contains("next_to_server"), "{}", r.body);
+
+    // One that was allowed elsewhere gets none after it has moved here.
+    let far = register(&w, &json!({"name": "far", "machine": "elsewhere"}));
+    assert_eq!(change(&w, "far", accept).status, 200);
+    let bare = register(&w, &json!({"name": "bare", "mode": "host"}));
+    let workflow = "on: pull_request\njobs: {a: {runs-on: linux, steps: [{run: a}]}}\n";
+    open_from_fork(&w, &git, &tmp.path().join("work"), workflow);
+    assert_eq!(w.api(&w.bob, "POST", "/runs/1/approve", None).status, 200);
+    settled(&w.s);
+    for runner in [near, &far] {
+        let r = ask_from(&w.s, runner, here).json();
+        assert_eq!(
+            (&r["task"], &r["is_next_to_server"]),
+            (&Value::Null, &json!(true))
+        );
+    }
+    assert_eq!(shown("far", "is_next_to_server"), json!(true));
+
+    // Trusted code still runs there, if it's in a container.
+    let own = tempfile::tempdir().unwrap();
+    push(&w, &git, &own.path().join("work"), TWO);
+    assert_eq!(ask_from(&w.s, &bare, here).json()["task"], Value::Null);
+    let task = &ask_from(&w.s, near, here).json()["task"];
+    assert_eq!((name(task), &task["trust"]), ("a", &json!("trusted")));
+    // Back on the other machine, it's as before.
+    let task = &ask_from(&w.s, &far, Some("elsewhere")).json()["task"];
+    assert_eq!(task["trust"], "external");
+    assert_eq!(shown("far", "is_next_to_server"), json!(false));
+    assert_eq!(name(&ask_from(&w.s, &bare, None).json()["task"]), "b");
 }
 
 #[test]

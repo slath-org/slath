@@ -25,7 +25,7 @@ flowchart LR
 
     Repo("Repository<br/>workflow files"):::client
     Server("Slath<br/>checks the workflow,<br/>decides on trust,<br/>plans the jobs"):::server
-    Runner("Slath's runner<br/>on another machine,<br/>isolates each job"):::client
+    Runner("Slath's runner<br/>isolates each job"):::client
     Job("Job<br/>in a fresh container"):::client
 
     Repo -->|read as data| Server
@@ -131,7 +131,7 @@ some things that it doesn't offer:
 
 Other runners were an even worse fit. Forgejo Runner has the same origin as
 Gitea Runner, but it's licensed under the GPL, and we want the parts of Slath
-that run on other machines to stay under Apache-2.0. GitHub's own runner is
+that run your jobs to stay under Apache-2.0. GitHub's own runner is
 made for GitHub's service, and GitLab Runner expects GitLab's jobs and scripts
 instead of steps with actions.
 

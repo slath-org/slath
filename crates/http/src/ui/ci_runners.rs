@@ -35,6 +35,8 @@ pub(super) struct RunnerRow {
     pub is_apart: bool,
     pub is_ephemeral: bool,
     pub accepts_external: bool,
+    /// It's on the server's machine, so it never does.
+    pub is_next_to_server: bool,
     pub is_disabled: bool,
 }
 
@@ -46,6 +48,9 @@ impl RunnerRow {
         let r = listed.runner;
         let shown = match running {
             _ if r.is_disabled => ("unknown", "circle-dashed", "Gets no jobs".to_owned()),
+            _ if r.is_next_to_server && r.mode == "host" => {
+                ("blocking", "circle-x", "Gets no jobs".to_owned())
+            }
             _ if !is_online => ("blocking", "circle-x", "Offline".to_owned()),
             0 => ("done", "circle-check", "Ready".to_owned()),
             1 => ("waiting", "activity", "Running 1 job".to_owned()),
@@ -65,7 +70,8 @@ impl RunnerRow {
             version: r.version,
             is_apart: r.mode != "host",
             is_ephemeral: r.is_ephemeral,
-            accepts_external: r.accepts_external,
+            accepts_external: r.accepts_external && !r.is_next_to_server,
+            is_next_to_server: r.is_next_to_server,
             is_disabled: r.is_disabled,
         }
     }

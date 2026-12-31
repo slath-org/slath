@@ -12,7 +12,7 @@ use slath_runner_protocol::report::{Answer, Report};
 use slath_runner_protocol::version::{CURRENT, HEADER, Mismatch, Side, check};
 use slath_runner_protocol::{
     About, Artifact, Artifacts, Cache, Checks, Find, FindActions, Found, FoundAction, FoundActions,
-    NextTask, Offer, Register, Registered, Save, Saved, Secret, Task, Upload,
+    NextTask, Offer, Register, Registered, Save, Saved, Secret, Task, Upload, this_machine,
 };
 use ureq::http::Response;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
@@ -119,15 +119,22 @@ impl Server {
 
     /// Asks for a job, and waits a while if there's none.
     pub fn next_task(&self, free: u32) -> Result<Option<Task>, Error> {
-        let version = env!("CARGO_PKG_VERSION").to_owned();
-        let offer: Offer = self.call("tasks/next", &NextTask { version, free })?;
-        Ok(offer.task)
+        Ok(self.ask(free)?.task)
+    }
+
+    fn ask(&self, free: u32) -> Result<Offer, Error> {
+        let request = NextTask {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            free,
+            machine: this_machine(),
+        };
+        self.call("tasks/next", &request)
     }
 
     /// Whether the server knows this runner. Without a free place, it gives
     /// no job and answers at once.
     pub fn check(&self) -> Result<(), Error> {
-        self.next_task(0).map(|_| ())
+        self.ask(0).map(|_| ())
     }
 
     pub fn report(&self, task: &str, report: &Report) -> Result<Answer, Error> {

@@ -57,12 +57,17 @@ impl Services {
     /// A job for this runner as soon as there is one, or nothing after a
     /// while.
     pub async fn next_task(&self, runner: &Runner, request: &NextTask) -> Result<Offer> {
+        let is_next_to_server = self.is_this_machine(request.machine.as_deref());
+        let offer = |task| Offer {
+            task,
+            is_next_to_server,
+        };
         // It only checks its credential, and may not be running.
         if request.free == 0 {
-            return Ok(Offer { task: None });
+            return Ok(offer(None));
         }
         let version: String = request.version.chars().take(50).collect();
-        slath_db::ci_tasks::seen(&self.pool, runner.id, &version).await?;
+        slath_db::ci_tasks::seen(&self.pool, runner.id, &version, is_next_to_server).await?;
         let end = Instant::now() + self.config.limits.ci_task_wait.get();
         loop {
             // From here on no news is missed.
@@ -70,15 +75,15 @@ impl Services {
             tokio::pin!(news);
             news.as_mut().enable();
             if self.ci_news.is_closing.load(Ordering::SeqCst) {
-                return Ok(Offer { task: None });
+                return Ok(offer(None));
             }
             let start = Instant::now();
             // Somebody is looking at the page for it.
             if let Some(test) = self.take_test(runner).await? {
-                return Ok(Offer { task: Some(test) });
+                return Ok(offer(Some(test)));
             }
             if let Some(task) = self.assign(runner).await? {
-                return Ok(Offer { task: Some(task) });
+                return Ok(offer(Some(task)));
             }
             // Where it takes long, since many jobs wait for other runners,
             // it's done less often. News that comes meanwhile isn't lost.
@@ -86,7 +91,7 @@ impl Services {
             tokio::time::sleep_until(end.min(Instant::now() + rest)).await;
             let look = end.min(Instant::now() + LOOK);
             if timeout_at(look, news).await.is_err() && look == end {
-                return Ok(Offer { task: None });
+                return Ok(offer(None));
             }
         }
     }

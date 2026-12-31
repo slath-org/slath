@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, repo_id, org_id, name, labels, mode, is_ephemeral, os, arch, version,\n             accepts_external, is_disabled, created_at, last_seen_at\n         FROM runners WHERE credential_hash = $1",
+  "query": "SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,\n             r.accepts_external, r.is_next_to_server, r.is_disabled, r.created_at, busy.jobs AS \"jobs!\",\n             greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at,\n             r.about, r.checks, r.checked_at\n         FROM runners r CROSS JOIN LATERAL (\n             SELECT count(*) AS jobs, max(last_report_at) AS last_report_at FROM ci_jobs\n             WHERE runner_id = r.id AND state = 'running'\n         ) busy\n         WHERE r.repo_id IS NOT DISTINCT FROM $1 AND r.org_id IS NOT DISTINCT FROM $2\n             AND ($3::uuid IS NULL OR r.id = $3)\n         ORDER BY r.name, r.id LIMIT 500",
   "describe": {
     "columns": [
       {
@@ -16,28 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "repo_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "runners",
-            "name": "repo_id"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "org_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "runners",
-            "name": "org_id"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +26,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 2,
         "name": "labels",
         "type_info": "TextArray",
         "origin": {
@@ -59,7 +37,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 3,
         "name": "mode",
         "type_info": "Text",
         "origin": {
@@ -70,7 +48,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 4,
         "name": "is_ephemeral",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +59,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 5,
         "name": "os",
         "type_info": "Text",
         "origin": {
@@ -92,7 +70,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 6,
         "name": "arch",
         "type_info": "Text",
         "origin": {
@@ -103,7 +81,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 7,
         "name": "version",
         "type_info": "Text",
         "origin": {
@@ -114,7 +92,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 8,
         "name": "accepts_external",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +103,18 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 9,
+        "name": "is_next_to_server",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "is_next_to_server"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "is_disabled",
         "type_info": "Bool",
         "origin": {
@@ -136,7 +125,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,38 +136,77 @@
         }
       },
       {
+        "ordinal": 12,
+        "name": "jobs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 13,
         "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "about",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "about"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "checks",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "runners",
+            "name": "checks"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "checked_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "runners",
-            "name": "last_seen_at"
+            "name": "checked_at"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Uuid",
+        "Uuid",
+        "Uuid"
       ]
     },
     "nullable": [
       false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
       true,
       true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
       true
     ]
   },
-  "hash": "2244f751adbda57b82d384d0acc96dded2a7ea4e572fd73c0c47fe2b5b6c404e"
+  "hash": "825a4f45ffce29ee3ac33da8958a54118a4208e0535a3dc69fcae6be0d79500b"
 }

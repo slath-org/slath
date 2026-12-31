@@ -446,6 +446,8 @@ fn spawn_server(
         .arg("serve")
         .arg("--config")
         .arg(cfg_path)
+        // Runners in tests are on the same machine, and most pretend not to be.
+        .env("SLATH_TEST_MACHINE", "another")
         .envs(env.iter().copied())
         .stdout(Stdio::piped())
         .stderr(log)

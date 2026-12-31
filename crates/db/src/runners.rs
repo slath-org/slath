@@ -156,6 +156,8 @@ pub struct Runner {
     pub arch: String,
     pub version: String,
     pub accepts_external: bool,
+    /// On the same machine as the server when it last asked for work.
+    pub is_next_to_server: bool,
     pub is_disabled: bool,
     pub created_at: OffsetDateTime,
     pub last_seen_at: Option<OffsetDateTime>,
@@ -168,6 +170,7 @@ pub struct NewRunner<'a> {
     pub labels: &'a [String],
     pub mode: &'a str,
     pub is_ephemeral: bool,
+    pub is_next_to_server: bool,
     pub os: &'a str,
     pub arch: &'a str,
     pub version: &'a str,
@@ -182,9 +185,9 @@ pub async fn insert(exec: impl PgExecutor<'_>, runner: &NewRunner<'_>) -> Result
     sqlx::query!(
         "INSERT INTO runners (id, repo_id, org_id, name, labels, mode, is_ephemeral, os, arch,
              version, credential_hash, created_by, registration_id, accepts_external,
-             last_seen_at)
+             is_next_to_server, last_seen_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-             $14 AND $6 = 'container', now())",
+             $14 AND $6 = 'container' AND NOT $15, $15, now())",
         runner.id.as_uuid(),
         repo,
         org,
@@ -198,7 +201,8 @@ pub async fn insert(exec: impl PgExecutor<'_>, runner: &NewRunner<'_>) -> Result
         runner.credential_hash,
         runner.created_by.as_uuid(),
         runner.registration.id,
-        runner.registration.accepts_external
+        runner.registration.accepts_external,
+        runner.is_next_to_server
     )
     .execute(exec)
     .await?;
@@ -212,7 +216,7 @@ pub async fn by_credential(
 ) -> Result<Option<Runner>, DbError> {
     let row = sqlx::query!(
         "SELECT id, repo_id, org_id, name, labels, mode, is_ephemeral, os, arch, version,
-             accepts_external, is_disabled, created_at, last_seen_at
+             accepts_external, is_next_to_server, is_disabled, created_at, last_seen_at
          FROM runners WHERE credential_hash = $1",
         credential_hash
     )
@@ -229,6 +233,7 @@ pub async fn by_credential(
         arch: r.arch,
         version: r.version,
         accepts_external: r.accepts_external,
+        is_next_to_server: r.is_next_to_server,
         is_disabled: r.is_disabled,
         created_at: r.created_at,
         last_seen_at: r.last_seen_at,
@@ -257,7 +262,7 @@ pub async fn list(
     let (repo, org) = scope.ids();
     let rows = sqlx::query!(
         r#"SELECT r.id, r.name, r.labels, r.mode, r.is_ephemeral, r.os, r.arch, r.version,
-             r.accepts_external, r.is_disabled, r.created_at, busy.jobs AS "jobs!",
+             r.accepts_external, r.is_next_to_server, r.is_disabled, r.created_at, busy.jobs AS "jobs!",
              greatest(r.last_seen_at, busy.last_report_at) AS last_seen_at,
              r.about, r.checks, r.checked_at
          FROM runners r CROSS JOIN LATERAL (
@@ -289,6 +294,7 @@ pub async fn list(
             arch: r.arch,
             version: r.version,
             accepts_external: r.accepts_external,
+            is_next_to_server: r.is_next_to_server,
             is_disabled: r.is_disabled,
             created_at: r.created_at,
             last_seen_at: r.last_seen_at,

@@ -8,7 +8,7 @@ use slath_tests::server::TestServer;
 
 use crate::work_orders::{World, token};
 
-const REGISTER: &str = "/api/runner/v1/register";
+pub(crate) const REGISTER: &str = "/api/runner/v1/register";
 const BOB: &str = "namespace_id = (SELECT id FROM namespaces WHERE name = 'bob')";
 pub(crate) const DEMO: &str = "/api/v1/repos/alice/demo/ci/runners/registration-token";
 

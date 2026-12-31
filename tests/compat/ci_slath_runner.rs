@@ -344,6 +344,32 @@ fn a_runner_finds_out_whether_its_server_knows_it() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn conf_sec_02_a_runner_knows_that_it_is_next_to_its_server() {
+    // The server isn't told to be elsewhere, as it is in other tests.
+    let w = World::start_env(CONFIG, &[("SLATH_TEST_MACHINE", "")]);
+    let tmp = tempfile::tempdir().unwrap();
+    let config = tmp.path().join("config.toml");
+    let state = tmp.path().join("state");
+    std::fs::write(&config, format!("state_dir = {state:?}\n")).unwrap();
+    let token = registration(&w.s, &w.alice, DEMO);
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(runner_bin());
+        command.arg("--config").arg(&config).args(arguments);
+        command.env("SLATH_RUNNER_TOKEN", &token).output().unwrap()
+    };
+    let output = run(&["register", &w.s.base(), "--host"]);
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        !output.status.success() && said.contains("Leave out `--host`"),
+        "{said}"
+    );
+    let output = run(&["register", &w.s.base()]);
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{said}");
+}
+
+#[test]
 fn conf_ci_02_a_job_goes_on_while_the_server_is_away() {
     let mut w = World::start_with(CONFIG);
     let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());

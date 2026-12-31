@@ -62,6 +62,9 @@ pub struct CiRunner {
     /// Whether it gets jobs with code that nobody with write access has
     /// pushed. Only for runners that use containers.
     pub accept_external_jobs: bool,
+    /// Whether it's on the same machine as the server. Then it never gets
+    /// such jobs, and none at all if it doesn't use containers.
+    pub is_next_to_server: bool,
     /// A disabled one finishes its jobs and gets no new ones.
     pub disabled: bool,
     /// Whether anything was heard of it lately.
@@ -163,6 +166,7 @@ fn shown(state: &AppState, listed: Listed) -> CiRunner {
         is_outdated: slath_service::updates::is_outdated(&r.version),
         version: r.version,
         accept_external_jobs: r.accepts_external,
+        is_next_to_server: r.is_next_to_server,
         disabled: r.is_disabled,
         is_online,
         running_jobs: listed.running_jobs,

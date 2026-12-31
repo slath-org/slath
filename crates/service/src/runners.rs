@@ -136,6 +136,13 @@ impl Services {
             let field = "accept_external_jobs";
             return Err(ServiceError::invalid(field, "host_mode", message));
         }
+        if change.accepts_external == Some(true) && runner.is_next_to_server {
+            let message = "This runner is on the same machine as Slath. If foreign code broke out \
+                           of its container there, it could reach every repository. Use a runner \
+                           on another machine, or in a virtual one.";
+            let field = "accept_external_jobs";
+            return Err(ServiceError::invalid(field, "next_to_server", message));
+        }
         let (external, disabled) = (change.accepts_external, change.is_disabled);
         if db::update(&self.pool, id, external, disabled).await? {
             let data = serde_json::json!({
@@ -175,6 +182,11 @@ impl Services {
         Ok(())
     }
 
+    /// Whether a runner that names its machine like this is on the server's.
+    pub(crate) fn is_this_machine(&self, name: Option<&str>) -> bool {
+        name.is_some() && name == self.machine.as_deref()
+    }
+
     /// Whether anything was heard of a runner lately.
     #[must_use]
     pub fn is_online(&self, runner: &Runner) -> bool {
@@ -209,6 +221,13 @@ impl Services {
         if !mistakes.is_empty() {
             return Err(ServiceError::Invalid(mistakes));
         }
+        let is_next_to_server = self.is_this_machine(request.machine.as_deref());
+        if is_next_to_server && request.mode == Mode::Host {
+            let message = "Slath runs on this machine, too, and nothing would keep the jobs from \
+                           it. Leave out `--host`, so that they run in containers, or use another \
+                           machine.";
+            return Err(ServiceError::invalid("mode", "next_to_server", message));
+        }
         let hash = token::storage_hash(given);
         let Some((scope, created_by)) = db::registration(&self.pool, &hash).await? else {
             return Err(ServiceError::Unauthenticated);
@@ -242,6 +261,7 @@ impl Services {
                 Mode::Host => "host",
             },
             is_ephemeral: request.ephemeral,
+            is_next_to_server,
             os: &request.os,
             arch: &request.arch,
             version: &request.version,

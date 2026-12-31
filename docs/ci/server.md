@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 Slath's CI is off by default. Once you switch it on, the server starts the
 workflows of repositories and keeps their results. It never runs any jobs
-itself. That's what [runners](runner-setup.md) on other machines are for.
+itself. That's what [runners](runner-setup.md) are for.
 
 > CI comes with the next release, which this page describes.
 

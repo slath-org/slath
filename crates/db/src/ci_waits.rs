@@ -106,11 +106,13 @@ pub async fn stuck(exec: impl PgExecutor<'_>, scope: Scope) -> Result<Vec<Stuck>
              GROUP BY j.repo_id, o.id, j.labels, j.trust, j.is_isolated
          ) waiting CROSS JOIN LATERAL (
              SELECT count(*) > 0 AS has_any,
-                 count(*) FILTER (WHERE NOT is_disabled) > 0 AS has_enabled,
-                 count(*) FILTER (WHERE NOT is_disabled AND (NOT waiting.is_external
-                     OR (accepts_external AND mode = 'container'
+                 count(*) FILTER (WHERE gets_jobs) > 0 AS has_enabled,
+                 count(*) FILTER (WHERE gets_jobs AND (NOT waiting.is_external
+                     OR (accepts_external AND mode = 'container' AND NOT is_next_to_server
                          AND (is_ephemeral OR NOT waiting.is_isolated)))) > 0 AS has_fitting
-             FROM runners
+             FROM runners CROSS JOIN LATERAL (
+                 SELECT NOT is_disabled AND (mode = 'container' OR NOT is_next_to_server) AS gets_jobs
+             ) state
              WHERE waiting.labels <@ labels AND (repo_id IS NULL OR repo_id = waiting.repo_id)
                AND (org_id IS NULL OR org_id = waiting.org_id)
          ) reach

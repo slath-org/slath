@@ -18,12 +18,12 @@ can't protect you from.
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
 flowchart LR
     accTitle: How jobs are kept apart in Slath's CI
-    accDescr: The server runs nothing from a repository. Jobs run on another machine. There, each job has a container of its own, which is the only thing between the job and that machine.
+    accDescr: The server runs nothing from a repository. A runner does, usually on another machine. There, each job has a container of its own, which is the only thing between the job and that machine.
     classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
 
     Server("Slath<br/>reads workflows as data,<br/>runs nothing of them"):::server
-    subgraph Machine ["Another machine"]
+    subgraph Machine ["The runner's machine"]
         Runner("Runner<br/>holds its own credential"):::client
         A("Job<br/>in its container"):::client
         B("Job<br/>in its container"):::client
@@ -36,8 +36,12 @@ flowchart LR
     style Machine fill:none,stroke:#6F8F7F,stroke-dasharray:4 4
 ```
 
-Never set up a runner on the machine of your Slath server. If a job managed to
-break out of its container there, it could reach every repository.
+It's best if the runner has a machine of its own. If a job managed to break out
+of its container on the machine that Slath runs on, only the rights of the
+runner's user would keep it from your repositories. You can still set up a
+runner there if you trust everyone who can push, and
+[a few things are different then](runner-setup.md#on-the-same-machine-as-slath):
+its jobs always run in containers, and it never gets code from outside.
 
 The runner connects to the server and not the other way round, so its machine
 doesn't need any open ports. The server also can't change a runner's limits,
@@ -186,7 +190,9 @@ that means for you depends on the code you run:
 ## A runner for code from outside
 
 1. Use a machine that does nothing else, ideally a virtual machine that you
-   can throw away.
+   can throw away. It can be on the same computer as Slath, because it has a
+   kernel of its own. A runner directly on Slath's machine never gets code from
+   outside.
 2. Run Podman without root privileges. `slath-runner doctor` warns you if the
    engine runs as root.
 3. Give the machine a network where it can reach your Slath server and the
@@ -215,6 +221,9 @@ Mac, you can't avoid this, because
 [macOS doesn't have containers](runner-setup.md#why-a-mac-has-no-containers).
 A few programs can also [keep running](runner-setup.md#on-a-mac) there after
 their job has ended.
+
+You can't register such a runner on the machine that Slath runs on, because
+nothing would keep the jobs away from it.
 
 ## Scripts and actions
 

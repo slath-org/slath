@@ -120,7 +120,8 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     let cfg = Arc::new(cfg.cfg);
     let services =
         slath_service::Services::new(pool.clone(), Arc::clone(&cfg), &master, runner.clone())
-            .with_old_keys(&master, &old_keys);
+            .with_old_keys(&master, &old_keys)
+            .on_machine(machine());
     let metrics: Arc<slath_http::metrics::Metrics> = Arc::default();
     let hooks: Arc<ipc::HookRegistry> = Arc::default();
     let socket = cfg.storage.run_dir.join("slath.sock");
@@ -569,6 +570,18 @@ async fn serve(config_path: &Path, cfg: Config) -> Result<(), String> {
     let _ = stop_tx.send(true);
     let _ = workers.await;
     result
+}
+
+/// The machine's name, to recognize runners on it. Tests have everything on one
+/// machine, so they can say that the server is on another.
+fn machine() -> Option<String> {
+    match std::env::var("SLATH_TEST_MACHINE") {
+        Ok(name) if !name.is_empty() => {
+            tracing::warn!("SLATH_TEST_MACHINE is set: runners on this machine aren't recognized");
+            Some(name)
+        }
+        _ => slath_runner_protocol::this_machine(),
+    }
 }
 
 /// Connects to the database, retrying for up to a minute: at startup the

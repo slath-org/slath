@@ -24088,6 +24088,7 @@
           "version",
           "is_outdated",
           "accept_external_jobs",
+          "is_next_to_server",
           "disabled",
           "is_online",
           "running_jobs",
@@ -24138,6 +24139,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "is_next_to_server": {
+            "type": "boolean",
+            "description": "Whether it's on the same machine as the server. Then it never gets\nsuch jobs, and none at all if it doesn't use containers."
           },
           "is_online": {
             "type": "boolean",

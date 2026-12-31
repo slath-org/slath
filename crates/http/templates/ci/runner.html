@@ -65,6 +65,9 @@
 <dl class="facts">
   <dt>Labels</dt><dd>{% for l in r.labels %}<span class="badge"><bdi>{{ l }}</bdi></span> {% endfor %}</dd>
   <dt>Jobs run</dt><dd>{% if r.is_apart %}In containers{% else %}Directly on the machine, without isolation{% endif %}</dd>
+  {%- if r.is_next_to_server %}
+  <dt>Machine</dt><dd>The one that Slath runs on</dd>
+  {%- endif %}
   {%- for fact in v.page.setup %}
   <dt>{{ fact.0 }}</dt><dd>{{ fact.1 }}</dd>
   {%- endfor %}
@@ -94,7 +97,9 @@
 </section>
 <section class="section" aria-labelledby="outside-heading">
 <h2 id="outside-heading">Code from outside</h2>
-{%- if !r.is_apart %}
+{%- if r.is_next_to_server %}
+<p>It never gets code from people without write access, because it's on the same machine as Slath. See <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/ci/runner-setup.html#on-the-same-machine-as-slath">what this means</a>.</p>
+{%- else if !r.is_apart %}
 <p>It never gets code from people without write access, since nothing would keep that from the machine.</p>
 {%- else %}
 <form method="post" class="stack">

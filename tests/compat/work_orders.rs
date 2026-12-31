@@ -57,7 +57,12 @@ impl World {
 
     /// [`World::start`] with extra server configuration.
     pub fn start_with(config: &str) -> Self {
-        let s = TestServer::start_full(&[slath_tests::server::DEMO], config);
+        Self::start_env(config, &[])
+    }
+
+    /// [`World::start_with`], with environment variables for the server.
+    pub fn start_env(config: &str, env: &[(&str, &str)]) -> Self {
+        let s = TestServer::start_opts(&[slath_tests::server::DEMO], config, env);
         for u in ["bob", "carol", "dave"] {
             s.create_user(u, PASSWORD, false);
         }

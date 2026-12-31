@@ -14,7 +14,7 @@ use crate::ci_mr_runs::open_from_fork;
 use crate::ci_reports::{end, report};
 use crate::ci_runners::call;
 use crate::ci_runs::settled;
-use crate::ci_tasks::{next, push, register};
+use crate::ci_tasks::{ask_from, next, push, register};
 use crate::work_orders::World;
 
 const CONFIG: &str = "[ci]\nenabled = true\n[limits]\nci_task_wait = \"1s\"\n";
@@ -73,6 +73,43 @@ fn conf_ci_22_labels_that_no_runner_has_are_named() {
     assert!(shown.contains("The runners with these labels get no jobs."));
     report(&w.s, &runner, &build, &end("success"));
     settled(&w.s);
+}
+
+#[test]
+fn conf_ci_22_runners_next_to_the_server_are_named() {
+    let w = World::start_with(CONFIG);
+    let (git, tmp) = (GitClient::new(), tempfile::tempdir().unwrap());
+    // What the test server calls its machine.
+    register(&w, &json!({"name": "near", "machine": "another"}));
+    let shown = words(&w, "alice", PAGE);
+    let near =
+        "On the same machine as Slath, so it never gets code from people without write access.";
+    assert!(shown.contains(near), "{shown}");
+    let id = w.s.db.query_one("SELECT id::text FROM runners");
+    let shown = words(&w, "alice", &format!("{PAGE}/runners/{id}"));
+    assert!(
+        shown.contains("Machine The one that Slath runs on"),
+        "{shown}"
+    );
+    assert!(!shown.contains("Accept code from outside"), "{shown}");
+
+    // One without containers gets nothing once it has moved there, and what
+    // waits for it says so.
+    let bare = json!({"name": "bare", "mode": "host", "labels": ["gpu", "linux"]});
+    let bare = register(&w, &bare);
+    push(&w, &git, &tmp.path().join("work"), TWO);
+    let task = ask_from(&w.s, &bare, Some("another")).json()["task"].clone();
+    assert_eq!(task, Value::Null);
+    let shown = words(&w, "alice", PAGE);
+    let (_, why) = shown.split_once("1 job waits for linux gpu since").unwrap();
+    assert!(
+        why.contains("The runners with these labels get no jobs."),
+        "{why}"
+    );
+    assert!(
+        why.contains("Slath runs on this machine, too, so jobs would have to run in"),
+        "{why}"
+    );
 }
 
 #[test]

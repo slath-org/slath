@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runners SET last_seen_at = now(), version = $2, is_next_to_server = $3\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18222ff8b8c33ce658fdafca60b79ceac8bc4be5c1b972f9ce1e337f5843bebf"
+}

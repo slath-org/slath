@@ -182,6 +182,8 @@ pub struct Services {
     pub runner: slath_git::Runner,
     /// Encrypts and decrypts secrets at rest.
     pub envelope: Arc<slath_auth::Envelope>,
+    /// The machine that the server runs on, to recognize runners next to it.
+    pub machine: Option<Arc<str>>,
     /// Background migrations of this release, in order.
     pub background_registry: Arc<Vec<Arc<dyn slath_db::bgmigrations::BackgroundMigration>>>,
     /// Read-only maintenance as last seen in the database.
@@ -373,6 +375,7 @@ impl Services {
             unsubscribe_keys: Arc::new(Csrf::new(master.derive("unsubscribe"))),
             runner,
             envelope: Arc::new(slath_auth::Envelope::new(master, &[])),
+            machine: None,
             background_registry: Arc::new(vec![repo_config, revision_dirs, only_rebased]),
             maintenance: Arc::default(),
             webauthn,
@@ -398,6 +401,13 @@ impl Services {
         old: &[slath_auth::MasterKey],
     ) -> Self {
         self.envelope = Arc::new(slath_auth::Envelope::new(master, old));
+        self
+    }
+
+    /// Says on which machine the server runs.
+    #[must_use]
+    pub fn on_machine(mut self, name: Option<String>) -> Self {
+        self.machine = name.map(Into::into);
         self
     }
 }

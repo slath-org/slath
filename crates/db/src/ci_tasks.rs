@@ -12,16 +12,19 @@ use crate::DbError;
 /// Assignments happen one after the other: each counts the running jobs.
 const LOCK: i64 = 0x736c_6174_685f_6369;
 
-/// Notes that a runner asks for work, and its version.
+/// Notes that a runner asks for work, its version, and where it is.
 pub async fn seen(
     exec: impl PgExecutor<'_>,
     runner: RunnerId,
     version: &str,
+    is_next_to_server: bool,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE runners SET last_seen_at = now(), version = $2 WHERE id = $1",
+        "UPDATE runners SET last_seen_at = now(), version = $2, is_next_to_server = $3
+         WHERE id = $1",
         runner.as_uuid(),
-        version
+        version,
+        is_next_to_server
     )
     .execute(exec)
     .await?;
@@ -53,9 +56,10 @@ pub async fn next_job(
 ) -> Result<Option<NextJob>, DbError> {
     let next = sqlx::query!(
         r#"WITH RECURSIVE me AS (
-             SELECT repo_id, org_id, labels, accepts_external AND mode = 'container' AS external,
-                 is_ephemeral
+             SELECT repo_id, org_id, labels, is_ephemeral,
+                 accepts_external AND mode = 'container' AND NOT is_next_to_server AS external
              FROM runners WHERE id = $1 AND NOT is_disabled
+               AND (mode = 'container' OR NOT is_next_to_server)
                AND NOT (is_ephemeral AND EXISTS (SELECT 1 FROM ci_jobs WHERE runner_id = $1))
          ), waiting AS (
              (SELECT repo_id FROM ci_jobs WHERE state = 'queued' ORDER BY repo_id LIMIT 1)

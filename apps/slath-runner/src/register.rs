@@ -9,7 +9,7 @@ use clap::Args;
 use slath_runner_lib::client::Server;
 use slath_runner_lib::config::{Config, HAS_CONTAINERS, Identity};
 use slath_runner_lib::steps::Machine;
-use slath_runner_protocol::{Mode, Register, Secret};
+use slath_runner_protocol::{Mode, Register, Secret, this_machine};
 
 #[derive(Args)]
 pub struct Arguments {
@@ -83,6 +83,7 @@ pub fn register(config: &Path, arguments: Arguments) -> Result<(), String> {
         labels: labels.clone(),
         mode,
         ephemeral: arguments.ephemeral,
+        machine: this_machine(),
     };
     let registered = server.register(&request).map_err(|e| e.to_string())?;
     let identity = Identity {
