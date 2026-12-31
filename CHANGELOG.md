@@ -13,6 +13,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Slath runs CI: workflows in the syntax of GitHub Actions start with a push, a merge request, on a schedule, or by hand, and each job reports a check.
 - CI is off until an administrator switches it on (`[ci] enabled = true`) and adds a runner; the documentation shows how.
 - Jobs run on machines of your own with `slath-runner`, one program for Linux and Macs: in containers with Podman or Docker, or on the machine itself.
+- A runner can share the machine with Slath. It then only gets code of people with write access, in containers, and `slath-runner doctor` checks that its user can't get at Slath.
 - The page of a run shows which job needs which, how long each waited and ran, and logs while they're written. Failed jobs can run again without a new commit.
 - Code from people who can't write to a repository runs in CI only after an approval, which gives it no secrets.
 - CI jobs can keep files for people and later jobs, cache what they download, and use secrets and variables of the repository or organization.

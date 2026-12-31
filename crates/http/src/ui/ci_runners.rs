@@ -344,13 +344,14 @@ impl From<Check> for CheckRow {
             "runner.private" => "Other users of the machine can read its credential",
             "git.works" => "Git doesn't work",
             "host.user" => "Its jobs run as root",
-            "limits.memory" => "Its jobs may use more memory than the machine has",
+            "limits.memory" => "Its jobs may use more memory than the machine can spare",
             "limits.disk" => "Its jobs may write more than is free",
             "engine.works" => "It has no container engine that works",
             "engine.rootless" => "Its container engine runs as root",
             "engine.container" => "It can't start containers as it should",
             "engine.images" => "Its container engine can't let jobs build images",
             "disk.low" => "Little disk space is left",
+            "server.apart" => "A job that breaks out could reach Slath on its machine",
             // A newer runner has more.
             _ => "Something isn't well",
         };

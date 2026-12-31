@@ -118,9 +118,10 @@ details.
 | `server.reachable` | The server responds, and its certificate is trusted |
 | `server.version` | The server and the runner speak the same version of the protocol |
 | `server.credential` | The server still knows this runner |
+| `server.apart` | If Slath runs on the same machine, the runner's user can't become root or get at Slath's files. [What to do](runner-setup.md#on-the-same-machine-as-slath) |
 | `git.works` | Git is installed, which the runner needs to check out code |
 | `host.user` | Jobs that run directly on the machine don't run as root |
-| `limits.memory` | All jobs together can't use more memory than the machine has |
+| `limits.memory` | All jobs together can't use more memory than the machine has. If Slath runs there, too, a quarter is left for it |
 | `limits.disk` | All jobs together can't write more than there is free space |
 | `engine.works` | Podman or Docker is installed and responds |
 | `engine.rootless` | Podman or Docker runs without root privileges |

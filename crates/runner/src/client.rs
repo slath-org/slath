@@ -132,9 +132,9 @@ impl Server {
     }
 
     /// Whether the server knows this runner. Without a free place, it gives
-    /// no job and answers at once.
-    pub fn check(&self) -> Result<(), Error> {
-        self.ask(0).map(|_| ())
+    /// no job and answers at once: whether it's on the same machine.
+    pub fn check(&self) -> Result<bool, Error> {
+        Ok(self.ask(0)?.is_next_to_server)
     }
 
     pub fn report(&self, task: &str, report: &Report) -> Result<Answer, Error> {

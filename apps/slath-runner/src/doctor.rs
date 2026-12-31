@@ -16,6 +16,7 @@ use slath_runner_lib::space::{self, GIB};
 use slath_runner_lib::{engine, git, job};
 use slath_runner_protocol::{Check, CheckStatus, Checks, Mode};
 
+use crate::apart;
 use crate::register::connect;
 
 #[derive(Args)]
@@ -142,6 +143,8 @@ fn examine(path: &Path, found: &mut Findings) -> Option<Server> {
     let identity = registration(&config, found);
     let server = identity.as_ref();
     let server = server.and_then(|identity| server_of(&config, identity, found));
+    let is_next_to_server = server.as_ref().is_some_and(|(_, is_next)| *is_next);
+    let server = server.map(|(server, _)| server);
     match git::version() {
         Ok(version) => found.ok("git.works", version),
         Err(why) => found.fail(
@@ -161,7 +164,10 @@ fn examine(path: &Path, found: &mut Findings) -> Option<Server> {
         }
     } else {
         let runner = identity.as_ref().map_or("doctor", |i| &i.runner);
-        storage.extend(containers(&config, runner, found));
+        storage.extend(containers(&config, runner, is_next_to_server, found));
+    }
+    if let (true, Some(identity)) = (is_next_to_server, &identity) {
+        next_to_server(identity.mode, found);
     }
     disks(&storage, found);
     server
@@ -201,7 +207,9 @@ fn registration(config: &Config, found: &mut Findings) -> Option<Identity> {
     Some(identity)
 }
 
-fn server_of(config: &Config, identity: &Identity, found: &mut Findings) -> Option<Server> {
+/// Asks the server whether it knows this runner, and whether it's on the same
+/// machine.
+fn server_of(config: &Config, identity: &Identity, found: &mut Findings) -> Option<(Server, bool)> {
     const REACHABLE: &str = "server.reachable";
     let network = "check the address, the network, and this machine's clock, which certificates \
         depend on; for a certificate of your own, set `ca_file`";
@@ -213,9 +221,9 @@ fn server_of(config: &Config, identity: &Identity, found: &mut Findings) -> Opti
         }
     };
     match server.check() {
-        Ok(()) => {
+        Ok(is_next_to_server) => {
             found.ok(REACHABLE, "it knows this runner".to_owned());
-            return Some(server);
+            return Some((server, is_next_to_server));
         }
         Err(e @ client::Error::Version(_)) => found.fail(
             "server.version",
@@ -233,9 +241,37 @@ fn server_of(config: &Config, identity: &Identity, found: &mut Findings) -> Opti
     None
 }
 
+/// On the server's machine, a container isn't enough: whoever breaks out of
+/// it must not get at Slath either.
+fn next_to_server(mode: Mode, found: &mut Findings) {
+    const CODE: &str = "server.apart";
+    const BOTH: &str = "Slath runs on this machine, too";
+    if mode == Mode::Host {
+        let fix = "register again without `--host`, so that jobs run in containers, or use \
+            another machine";
+        let detail = format!("{BOTH}, and nothing keeps the jobs from it, so it gets none");
+        found.fail(CODE, detail, fix);
+        return;
+    }
+    let is_root = |f: &Finding| f.code == "engine.rootless" && f.status != CheckStatus::Ok;
+    match apart::problem(found.0.iter().any(is_root)) {
+        Some(why) => {
+            let fix = "give the runner a user of its own that isn't in the group of Docker, and \
+                use Podman there; or use another machine, which can be a virtual one";
+            found.fail(CODE, format!("{BOTH}, and {why}"), fix);
+        }
+        None => found.ok(CODE, format!("{BOTH}, but this user can't get at it")),
+    }
+}
+
 /// Looks at the engine and starts a container. Returns where the engine
 /// keeps its files.
-fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std::path::PathBuf> {
+fn containers(
+    config: &Config,
+    runner: &str,
+    is_next_to_server: bool,
+    found: &mut Findings,
+) -> Option<std::path::PathBuf> {
     let limits = config.limits();
     let used = limits.memory_bytes.saturating_mul(config.jobs.into());
     let detail = format!(
@@ -248,6 +284,10 @@ fn containers(config: &Config, runner: &str, found: &mut Findings) -> Option<std
     if used > machine_memory() {
         let fix = "lower `jobs` or `container.memory_mib`: together they can use more memory \
             than there is, and the system would end some of them";
+        found.warn("limits.memory", detail, fix);
+    } else if is_next_to_server && used > machine_memory() / 4 * 3 {
+        let fix = "lower `jobs` or `container.memory_mib`, so that Slath always has at least a \
+            quarter of this machine's memory";
         found.warn("limits.memory", detail, fix);
     } else {
         found.ok("limits.memory", detail);

@@ -367,6 +367,15 @@ fn conf_sec_02_a_runner_knows_that_it_is_next_to_its_server() {
     let output = run(&["register", &w.s.base()]);
     let said = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(output.status.success(), "{said}");
+    // Here, the server runs as the same user.
+    let found: Value =
+        serde_json::from_slice(&run(&["doctor", "--output", "json"]).stdout).unwrap();
+    let mut checks = found["checks"].as_array().unwrap().iter();
+    let check = checks.find(|check| check["code"] == "server.apart");
+    assert_eq!(
+        check.unwrap_or_else(|| panic!("{found:#}"))["status"],
+        "fail"
+    );
 }
 
 #[test]

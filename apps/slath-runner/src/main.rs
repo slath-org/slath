@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `slath-runner`: runs the jobs of Slath's CI.
 
+mod apart;
 mod doctor;
 mod register;
 mod run;
