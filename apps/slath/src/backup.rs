@@ -37,6 +37,7 @@ use slath_core::ids::RepoId;
 use slath_git::storage::RefFormat;
 
 use crate::config;
+use crate::keys::MissingKeys;
 use crate::output::{OutputFormat, fail, print_json, runtime};
 
 /// Backups whose repositories all use the files ref format. The layout is
@@ -958,7 +959,7 @@ pub fn restore(config_path: &Path, input: &Path, format: OutputFormat) -> ExitCo
         Err(e) => return fail(format, &e),
     };
     match rt.block_on(restore_inner(config_path, input)) {
-        Ok((manifest, counts)) => {
+        Ok((manifest, counts, keys)) => {
             let ok = manifest
                 .counts
                 .iter()
@@ -973,11 +974,18 @@ pub fn restore(config_path: &Path, input: &Path, format: OutputFormat) -> ExitCo
                     if !ok {
                         println!("counts differ from the backup");
                     }
+                    if let Some(problem) = keys.problem() {
+                        eprintln!(
+                            "warning: {problem}. Put the right key there before you start Slath. \
+                             Without it, second factors, webhooks, and CI secrets have to be set up again."
+                        );
+                    }
                 }
                 OutputFormat::Json => print_json(&json!({
                     "ok": ok,
                     "counts": counts,
                     "backup_counts": manifest.counts,
+                    "missing_keys": keys.missing.iter().map(|(id, _)| id).collect::<Vec<_>>(),
                 })),
             }
             if ok {
@@ -1001,7 +1009,7 @@ fn dir_is_empty(path: &Path) -> Result<bool, String> {
 async fn restore_inner(
     config_path: &Path,
     input: &Path,
-) -> Result<(Manifest, BTreeMap<String, u64>), String> {
+) -> Result<(Manifest, BTreeMap<String, u64>, MissingKeys), String> {
     let cfg = config::load(config_path)?;
     let manifest = verify(input)?;
     let data = &cfg.storage.data_dir;
@@ -1115,6 +1123,8 @@ async fn restore_inner(
     slath_git::durable::sync_file_system(data)
         .map_err(|e| format!("cannot sync {}: {e}", data.display()))?;
 
+    let keys = crate::keys::missing(&cfg, &pool).await?;
+
     // Repair derived state against the restored refs.
     let key = slath_auth::MasterKey::generate().map_err(|e| e.to_string())?;
     let services = slath_service::Services::new(pool.clone(), Arc::new(cfg.cfg), &key, runner);
@@ -1139,6 +1149,7 @@ async fn restore_inner(
     Ok((
         manifest,
         counts.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        keys,
     ))
 }
 

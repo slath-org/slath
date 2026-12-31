@@ -10,6 +10,8 @@
 # first admin with one `docker compose run`, a check that the SSH login can
 # reach nothing but the IPC socket, then (tests/ops/compose.rs) sign in,
 # create a repository through the API, and clone it over HTTP and SSH.
+# Then a backup of all that moves to an empty installation, following
+# docs/admin/backup.md.
 # Afterwards the image renders every page with outbound networking
 # disabled (scripts/test-offline.sh).
 #
@@ -135,6 +137,36 @@ SLATH_COMPOSE_URL="$SLATH_PUBLIC_URL" SLATH_COMPOSE_SSH_PORT="$SSH_PORT" \
     cargo nextest run --locked --profile ci -p slath-tests --test ops --run-ignored only -E 'test(conf_ops_01)'
 # Kept for `just conformance-report` (the next ci-profile run overwrites the original).
 mkdir -p target/compose && cp target/nextest/ci/junit.xml target/compose/junit.xml
+
+# Restore into an empty installation: the same refs, and the right master key.
+contents() {
+    compose exec -T postgres psql -At -U slath -d slath \
+        -c "SELECT count(*) FROM users" \
+        -c "SELECT encode(f.name, 'escape'), f.oid FROM git_refs f JOIN repositories r ON r.id = f.repo_id
+            WHERE r.name = 'project' ORDER BY f.name"
+}
+before=$(contents)
+[[ "$before" == *refs/heads/* ]] || { echo "compose: nothing to restore" >&2; exit 1; }
+kept=$(mktemp -d "$ROOT/target/compose-restore.XXXXXX")
+compose exec -T slath slath backup create --output /var/lib/slath/backups/test >/dev/null
+compose exec -T slath tar -C /var/lib/slath/backups/test -c . >"$kept/backup.tar"
+compose exec -T slath cat /var/lib/slath/master.key >"$kept/master.key"
+compose down -v
+compose up -d --wait postgres
+compose run --rm --no-deps -T --entrypoint sh slath \
+    -c 'umask 077; cat > /var/lib/slath/master.key' <"$kept/master.key"
+compose run --rm --no-deps -T --entrypoint sh slath \
+    -c 'cd /var/lib/slath/backups && mkdir restore && tar -x -C restore' <"$kept/backup.tar"
+rm -r "$kept"
+compose run --rm --no-deps -T slath backup restore --input /var/lib/slath/backups/restore
+compose up -d
+healthy slath
+[[ "$(contents)" == "$before" ]] || { echo "compose: the restored refs differ" >&2; exit 1; }
+doctor=$(compose exec -T slath slath doctor --output json || true)
+python3 -c '
+import json, sys
+keys = [c["status"] for c in json.loads(sys.argv[1])["checks"] if c["code"] == "keys.missing"]
+sys.exit(0 if keys == ["ok"] else f"compose: the master key after the restore: {keys}")' "$doctor"
 
 scripts/test-offline.sh "$SLATH_IMAGE"
 echo "compose: ok"

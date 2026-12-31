@@ -459,6 +459,19 @@ fn schema_and_update(cfg: &Loaded) -> Vec<Finding> {
                     "see docs/admin/upgrading.md",
                 )),
             }
+            // An older schema may lack some of the tables; the update adds them.
+            match crate::keys::missing(cfg, &pool).await.map(|m| m.problem()) {
+                Ok(None) => out.push(Finding::ok(
+                    "keys.missing",
+                    "the keys that stored secrets need are here",
+                )),
+                Ok(Some(problem)) => out.push(Finding::fail(
+                    "keys.missing",
+                    problem,
+                    "put the right key there, or add it to secrets.old_key_files, and restart the server",
+                )),
+                Err(e) => tracing::warn!(error = %e, "comparing the master keys failed"),
+            }
             if let Ok(Some(v)) = slath_db::settings::get(&pool, "scheduled_backup").await
                 && let Ok(last) = serde_json::from_value::<slath_service::admin::ScheduledBackup>(v)
             {

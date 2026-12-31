@@ -124,6 +124,9 @@ whether you can restore a backup.
    slath backup restore --input /var/backups/slath/2026-11-01
    ```
 
+If you use Compose, please follow the steps [below](#restoring-with-compose)
+instead.
+
 Before it changes anything, Slath checks the whole backup. It stops if a file
 is missing, isn't listed, is a link, lies outside of the backup, or has the
 wrong checksum. It also stops if the database or the data directory isn't
@@ -137,6 +140,21 @@ each name and object ID of a reftable repository, and the name of each file has
 to match its content. In the end, Slath checks that no objects are missing,
 adjusts the database to the restored refs, and prints how many things it has
 restored next to the numbers in the manifest.
+
+If the stored secrets were encrypted with another master key than the one that's
+in place, you get a warning with the IDs of both keys. Please copy the right key
+to its place before you start Slath. `slath doctor` also tells you about it, as
+`keys.missing`.
+
+If you no longer have the key, your repositories, merge requests, and accounts
+still work, but you have to renew everything that was encrypted with it:
+
+- People have to set up their second factor again if they use an app for it. You
+  can remove the old one with `slath admin reset-mfa`.
+- Webhooks and CI jobs need their secrets again.
+- CI jobs get their identities again once you've run
+  `slath admin replace-identity-keys`.
+- What agents have recorded about their work stays unreadable.
 
 ```mermaid
 flowchart TD
@@ -153,4 +171,45 @@ flowchart TD
     Copy --> Blobs[Copy attachments, avatars, and CI logs]
     Blobs --> Fsck[Reconcile the database with the refs]
     Fsck --> Counts[Print the counts next to the manifest]
+```
+
+### Restoring with Compose
+
+You need a folder with the files of the [Compose
+installation](install.md#docker-compose), a backup such as
+`scheduled-20261231T031500Z`, and the master key. The installation has to be
+new, without any volumes from before. If you only want to try whether your
+backups work, please use another machine.
+
+Only start the database at first. If you start everything, Slath creates a new
+master key and fills the database:
+
+```sh
+docker compose up -d --wait postgres
+```
+
+Then copy the master key and the backup into the volumes. This way, they belong
+to Slath's user, even if the files on your machine belong to someone else:
+
+```sh
+docker compose run --rm --no-deps -T --entrypoint sh slath \
+    -c 'umask 077; cat > /var/lib/slath/master.key' < master.key
+
+tar -C scheduled-20261231T031500Z -c . |
+    docker compose run --rm --no-deps -T --entrypoint sh slath \
+    -c 'cd /var/lib/slath/backups && mkdir restore && tar -x -C restore'
+```
+
+Now you can restore the backup and start Slath:
+
+```sh
+docker compose run --rm --no-deps slath \
+    backup restore --input /var/lib/slath/backups/restore
+docker compose up -d
+```
+
+If everything works, delete the copy, because Slath doesn't clean it up:
+
+```sh
+docker compose exec slath rm -r /var/lib/slath/backups/restore
 ```

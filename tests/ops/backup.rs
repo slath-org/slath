@@ -206,6 +206,7 @@ fn conf_ops_02_backup_during_push_restores_to_a_clean_instance() {
     assert!(ok, "restore failed: {stdout}{stderr}");
     let summary: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(summary["ok"], true);
+    assert_eq!(summary["missing_keys"].as_array().unwrap().len(), 1);
     assert_eq!(counts(&target.db), counts(&s.db));
     let logs = target.dir.path().join("data").join(logs);
     let log = std::fs::read_to_string(logs.join(format!("{run}.log")));
@@ -595,6 +596,59 @@ fn conf_ops_13_reftable_repositories_round_trip_through_backup() {
         ],
     );
     git.ok(&clone, &["fsck", "--strict", "--no-dangling"]);
+}
+
+/// Backups never contain the master key. If a restore finds another one, as
+/// Compose creates a new one for each installation, it says so, and so does
+/// `slath doctor` until the right key is in place.
+#[test]
+fn conf_ops_02_a_restore_names_the_master_key_it_needs() {
+    let s = TestServer::start();
+    let mut a = s.login("alice", PASSWORD);
+    let token = slath_tests::http::create_token(&mut a, "ctx", &["repo:write"]);
+    let r = s.client().api(
+        "POST",
+        "/api/v1/repos/alice/demo/context-records",
+        Some(&token),
+        Some(&serde_json::json!({
+            "schema": "slath-context/1",
+            "agent": {"name": "coder"},
+            "summary": {"intent": "Encrypted with the master key"}
+        })),
+    );
+    assert_eq!(r.status, 201, "{}", r.body);
+    let id = s.db.query_one("SELECT key_id FROM encryption_keys");
+    let out = tempfile::tempdir().unwrap();
+    let dir = out.path().join("b");
+    backup(&s, &dir);
+
+    let target = Instance::new("");
+    let key = target.dir.path().join("data/instance.key");
+    std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+    let args = ["admin", "gen-key", "--output", key.to_str().unwrap()];
+    let (ok, _, stderr) = target.slath(&args, None);
+    assert!(ok, "{stderr}");
+    let args = ["backup", "restore", "--input", dir.to_str().unwrap()];
+    let (ok, stdout, stderr) = target.slath(&args, None);
+    assert!(ok, "restore failed: {stdout}{stderr}");
+    assert!(
+        stderr.contains("warning: this master key is missing"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(&id), "{stderr}");
+    let doctor = || {
+        let (_, stdout, _) = target.slath(&["doctor", "--output", "json"], None);
+        let found: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        let checks = found["checks"].as_array().unwrap().iter();
+        let mut keys = checks.filter(|c| c["code"] == "keys.missing");
+        keys.next().unwrap().clone()
+    };
+    let found = doctor();
+    assert_eq!(found["status"], "fail", "{found}");
+    assert!(found["detail"].as_str().unwrap().contains(&id), "{found}");
+
+    std::fs::copy(s.data_dir().join("instance.key"), &key).unwrap();
+    assert_eq!(doctor()["status"], "ok");
 }
 
 #[test]

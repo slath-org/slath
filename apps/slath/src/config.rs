@@ -330,6 +330,14 @@ pub fn socket_gid(cfg: &Config) -> Result<Option<u32>, String> {
     }
 }
 
+/// Where the master key belongs.
+pub fn master_key_path(cfg: &Config) -> PathBuf {
+    match &cfg.secrets.master_key_file {
+        Some(path) => path.clone(),
+        None => cfg.storage.data_dir.join("instance.key"),
+    }
+}
+
 /// The master key and the old keys kept for rotation. Without
 /// `secrets.master_key_file`, a key generated in `data_dir` is used.
 pub fn load_keys(
@@ -338,7 +346,7 @@ pub fn load_keys(
     let master = match &cfg.secrets.master_key_file {
         Some(path) => slath_auth::MasterKey::load(path).map_err(|e| e.to_string())?,
         None => {
-            let path = cfg.storage.data_dir.join("instance.key");
+            let path = master_key_path(cfg);
             tracing::warn!(path = %path.display(), "secrets.master_key_file is not set; using a generated key in data_dir");
             slath_auth::MasterKey::load_or_create(&path).map_err(|e| e.to_string())?
         }

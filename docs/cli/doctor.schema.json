@@ -19,7 +19,7 @@
             "description": "Stable code; see docs/admin/doctor.md.",
             "enum": [
               "config.invalid", "config.deprecated", "git.version", "storage.writable",
-              "ssh.boundary", "db.unreachable", "keys.unreadable", "check.other", "disk.low",
+              "ssh.boundary", "db.unreachable", "keys.unreadable", "keys.missing", "check.other", "disk.low",
               "backup.none", "backup.stale", "backup.failed", "repo.health", "tzdb.stale", "schema.state", "postgres.superuser", "update.postgres",
               "update.extensions", "update.git", "update.source", "update.action", "update.config",
               "update.data_dir", "update.lock", "update.other", "tls.expiry", "tls.trust",

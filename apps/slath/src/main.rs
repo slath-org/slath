@@ -15,6 +15,7 @@ mod config;
 mod doctor;
 mod healthcheck;
 mod hook;
+mod keys;
 mod output;
 mod serve;
 mod setup;

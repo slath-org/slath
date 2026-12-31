@@ -33,6 +33,7 @@ These are the codes and what they check:
 | `ssh.boundary` | The group of the SSH login can reach the IPC socket and nothing else, which means neither the data directory, nor the master key, nor the file with the database URL |
 | `db.unreachable` | PostgreSQL answers at the configured URL |
 | `keys.unreadable` | The master key and any old keys can be loaded |
+| `keys.missing` | The keys that your stored secrets were encrypted with are the configured ones. If this fails after a restore, the wrong master key is in place (see [Backup and restore](backup.md#restore)) |
 | `disk.low` | There's enough free space on the file system of the data directory. You get a warning below 15%, and the check fails below 5% or 1 GiB |
 | `backup.none`, `backup.stale` | There's a backup in the backup directory, and it's at most a week old |
 | `repo.health` | The last maintenance run of every repository has worked, and none has more than 50 packs or 10,000 loose objects left. Otherwise, you get a warning that names up to 10 of them (see [Maintenance](repositories.md#maintenance)) |

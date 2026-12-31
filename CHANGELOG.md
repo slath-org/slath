@@ -91,6 +91,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - Large pushes over HTTPS no longer hang when nginx is in front of Slath.
+- `slath backup restore` and `slath doctor` tell you if the master key that your stored secrets need is missing.
 - A push over HTTPS that takes longer than `limits.git_transport_idle_timeout` to upload is no longer cut off while data still arrives.
 - The name of a deleted repository is free again right away; for a week, a new one couldn't have it.
 - An archived fork is still archived after its owner has lost and regained access to the original; it became writable.
