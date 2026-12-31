@@ -96,11 +96,44 @@ async function spacing(page: Page): Promise<string[]> {
   });
 }
 
+/** Rows whose columns don't start on the same line of text. */
+async function firstLines(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const ink = document.createElement("canvas").getContext("2d")!;
+    // Where the first line of text in a cell stands, whatever its font.
+    const line = (cell: Element) => {
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement!;
+        if (!node.textContent?.trim() || parent.closest(".visually-hidden, option")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rect = range.getClientRects()[0];
+        if (!rect?.width) continue;
+        const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(parent);
+        ink.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+        return rect.top + ink.measureText("x").fontBoundingBoxAscent;
+      }
+      return null;
+    };
+    const out: string[] = [];
+    for (const row of document.querySelectorAll("main .table tr")) {
+      // On a phone, the cells of a record are below each other.
+      if (row.matches("tr") && getComputedStyle(row).display !== "table-row") continue;
+      const lines = [...row.children].map(line).filter((y) => y !== null);
+      const apart = Math.max(...lines) - Math.min(...lines);
+      if (apart > 1.5) out.push(`${apart.toFixed(1)}px apart: ${row.textContent?.replace(/\s+/g, " ").trim().slice(0, 60)}`);
+    }
+    return out;
+  });
+}
+
 for (const path of CATALOG) {
   test(`conf_design_03_catalog_follows_the_rules ${path}`, { tag: "@catalog" }, async ({ page }) => {
     await page.goto(path);
     expect(await structure(page)).toEqual([]);
     expect(await spacing(page)).toEqual([]);
+    expect(await firstLines(page)).toEqual([]);
     for (const density of ["compact"]) {
       await page.evaluate((d) => {
         document.documentElement.dataset.density = d;
@@ -142,6 +175,7 @@ for (const path of MIGRATED) {
     await openPage(page, path, "weave");
     expect(await structure(page)).toEqual([]);
     expect(await spacing(page)).toEqual([]);
+    expect(await firstLines(page)).toEqual([]);
     await page.evaluate(() => {
       document.documentElement.dataset.density = "compact";
     });
@@ -167,9 +201,17 @@ test("conf_design_03_checks_catch_violations", { tag: "@catalog" }, async ({ pag
     odd.textContent = "Own margin";
     odd.style.marginBlockStart = "5px";
     stack.append(odd);
+    const table = document.createElement("table");
+    table.className = "table";
+    const row = table.insertRow();
+    row.insertCell().textContent = "Centered";
+    row.insertCell().append("Two", document.createElement("br"), "lines");
+    row.cells[0].style.verticalAlign = "middle";
+    stack.append(table);
   });
   const found = await structure(page);
   expect(found.some((v) => v.startsWith("details-native-marker") || v.startsWith("details-no-indicator"))).toBe(true);
   expect(found).toContain("heading-skip h1->h4");
   expect((await spacing(page)).some((v) => v.startsWith("gap 21px"))).toBe(true);
+  expect(await firstLines(page)).toContainEqual(expect.stringMatching(/ apart: Centered/));
 });

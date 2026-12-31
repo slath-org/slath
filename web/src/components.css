@@ -423,10 +423,20 @@ body:not(:has(#app-sidebar)) .sidebar-toggle {
 .table th,
 .table td {
   text-align: start;
-  vertical-align: middle;
-  padding: var(--space-2) var(--space-3);
+  /* The cells of a row start on the same line, however much one of them
+     holds. The padding keeps a single line in the middle of the row. */
+  vertical-align: baseline;
+  padding: calc((var(--row-height) - var(--border-width) - 1lh) / 2) var(--space-3);
   border-bottom: var(--border-width) solid var(--border);
   height: var(--row-height);
+}
+/* What opens in a cell changes neither the place of the others nor the
+   width of the columns: it takes the width that its column has. */
+.table details.disclosure {
+  display: block;
+}
+.table details.disclosure > summary + * {
+  contain: inline-size;
 }
 .table th {
   font-weight: var(--weight-semibold);
@@ -786,6 +796,10 @@ main > .repo-context {
 .markdown .admonition > :last-child {
   margin-bottom: 0;
 }
+/* Its links are higher than a line of text already. */
+.file-list td {
+  padding-block: var(--space-2);
+}
 .file-list td:last-child {
   inline-size: 1%;
   text-align: end;
@@ -793,10 +807,14 @@ main > .repo-context {
 }
 .file-list a {
   display: inline-flex;
-  align-items: center;
+  /* The name, not the icon before it, is on the line of the row. */
+  align-items: baseline;
   gap: var(--space-2);
-  min-height: var(--target-min);
+  padding-block: calc((var(--target-min) - 1lh) / 2);
   min-width: var(--target-min);
+}
+.file-list a > .icon {
+  align-self: center;
 }
 /* The file name labels the box below it; it sits outside the box so it
    isn't read as the first line of the file (the file heading). */

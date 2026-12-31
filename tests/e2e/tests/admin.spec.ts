@@ -30,14 +30,26 @@ test("the_audit_log_folds_long_details", async ({ page }) => {
   await expect(row).toContainText("pattern");
   const fact = row.getByText("required approvals", { exact: true });
   await expect(fact).toBeHidden();
+  // Within the row, as a tap may scroll the page.
+  const places = () =>
+    row.evaluate((tr) => {
+      const from = tr.getBoundingClientRect();
+      return [...tr.children].map((cell) => {
+        const text = document.createRange();
+        text.selectNodeContents(cell);
+        const { x, y } = text.getClientRects()[0];
+        return `${Math.round(x - from.x)},${Math.round(y - from.y)}`;
+      });
+    });
+  const before = await places();
   await tapOrClick(page, row.locator("summary"));
   await expect(fact).toBeVisible();
-  // As a table, the time stays beside the start of what has opened.
-  if ((page.viewportSize()?.width ?? 0) > 1000) {
-    const time = await row.getByRole("time").boundingBox();
-    const more = await row.locator("summary").boundingBox();
-    expect(Math.abs((time?.y ?? 0) - (more?.y ?? 0))).toBeLessThan(40);
-  }
+  // Nothing in the row jumps, neither down nor to the side.
+  expect(await places()).toEqual(before);
+  await tapOrClick(page, row.locator("summary"));
+  await expect(fact).toBeHidden();
+  expect(await places()).toEqual(before);
+  await tapOrClick(page, row.locator("summary"));
   await expectAccessible(page);
   await expectFitsNarrow(page);
 });

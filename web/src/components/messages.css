@@ -90,6 +90,11 @@
     animation: pending calc(var(--motion-normal) * 8) ease-in-out infinite alternate;
   }
 }
+/* An empty line of text, so that the cells of its row align with it as with
+   the value that takes its place. */
+[aria-busy="true"] .pending::before {
+  content: "\200b";
+}
 @keyframes pending {
   to {
     opacity: 0.4;

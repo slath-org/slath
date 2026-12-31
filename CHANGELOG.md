@@ -86,6 +86,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The page of an empty repository starts a new one with `git clone`, which also works with Git 3.0, where `git init` makes SHA-256 repositories.
 - The audit log shows names with links instead of IDs, and details without the notation of JSON.
 - The audit log of an organization no longer shows its owners the IP addresses of others. Administrators of the server still see them.
+- The cells of a table's row start on the same line of text, and opening details in one of them no longer moves the others.
 
 ### Fixed
 

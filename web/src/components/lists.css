@@ -95,10 +95,6 @@
   .table-records .account {
     overflow-wrap: break-word;
   }
-  /* What has opened in one cell doesn't move the others away from it. */
-  .table-records tr:has(details[open]) > :is(td, th) {
-    vertical-align: baseline;
-  }
 }
 
 /* Facts: the names and values of one thing's properties. */
