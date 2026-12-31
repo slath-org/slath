@@ -217,7 +217,9 @@ test("path_line_names_the_levels_above_the_page", async ({ page }) => {
   const path = page.getByRole("navigation", { name: "Path" });
   await expect(path.getByRole("link")).toHaveText(["Merge requests"]);
   await tapOrClick(page, path.getByRole("link", { name: "Merge requests" }));
-  await expect(page).toHaveURL(/\/alice\/demo\/merge-requests$/);
+  // toHaveURL would read all of the old page for its message as long as the
+  // new one isn't there. With this one, that blocks Firefox for seconds.
+  await page.waitForURL(/\/alice\/demo\/merge-requests$/);
   // A list an area opens with has none.
   await expect(page.getByRole("navigation", { name: "Path" })).toHaveCount(0);
   // The file browser's path is the same component, in the code face.
