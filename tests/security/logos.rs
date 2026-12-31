@@ -179,3 +179,31 @@ fn conf_sec_04_only_site_administrators_change_the_logo() {
         "0"
     );
 }
+
+/// The administrators' links are under every page, for everybody: also before
+/// signing in, and where nothing is. Their titles are text.
+#[test]
+fn links_in_the_footer_are_under_every_page() {
+    let s = TestServer::start_full(
+        &[],
+        "[ui]\nfooter_links = [{ title = \"Imprint <b>\", url = \"https://example.org/imprint?a=1&b=2\" }]\n",
+    );
+    let mut visitor = s.client();
+    for (page, status) in [("/", 200), ("/-/login", 200), ("/nobody/nothing", 404)] {
+        let r = visitor.get(page);
+        assert_eq!(r.status, status, "{page}");
+        let footer = r.body.split("<footer").nth(1).unwrap();
+        let footer = footer.split("</footer>").next().unwrap();
+        assert!(
+            footer.contains("href=\"https://example.org/imprint?a=1&#38;b=2\""),
+            "{page}: {footer}"
+        );
+        assert!(
+            footer.contains(">Imprint &#60;b&#62;</a>"),
+            "{page}: {footer}"
+        );
+        // Even one on this host isn't a page of Slath's.
+        let link = footer.rsplit("<a ").next().unwrap();
+        assert!(link.contains("hx-boost=\"false\""), "{page}: {link}");
+    }
+}

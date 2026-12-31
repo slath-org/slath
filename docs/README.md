@@ -35,7 +35,8 @@ read them in this order, or follow **Next** at the end of each page.
   contain secrets.
 - [Secrets and the master key](admin/secrets.md): what Slath encrypts and
   how to rotate the key.
-- [Instance logo](admin/appearance.md): your own logo in the top bar.
+- [Logo and links](admin/appearance.md): your own logo in the top bar, and links
+  such as an imprint under every page.
 - [CI on your server](ci/server.md): switching it on, and how much it
   may store.
 - [Setting up a CI runner](ci/runner-setup.md): from an empty machine to the

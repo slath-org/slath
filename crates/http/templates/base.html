@@ -46,8 +46,11 @@
 {%- endif %}
 {% block content %}{% endblock %}
 </main>
-<footer class="site-footer cluster">
+<footer class="site-footer">
   <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="/-/docs/">Help</a>
+  {%- for link in ctx.footer_links %}
+  <a hx-boost="false" {% call m::hx(ctx.nonce) %}{% endcall %} href="{{ link.url }}">{{ link.title }}</a>
+  {%- endfor %}
   <button type="button" class="button button-quiet" data-dialog aria-controls="shortcuts" aria-keyshortcuts="?" hidden>Keyboard shortcuts</button>
 </footer>
 {{- ctx.dialogs() }}

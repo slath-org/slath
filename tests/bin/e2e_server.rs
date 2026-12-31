@@ -2480,7 +2480,9 @@ fn main() {
     // A run stays as it was seeded, though no runner reports.
     let inst = Instance::new(
         "[webhooks]\nallow_http = true\nallow_networks = [\"127.0.0.0/8\"]\n\
-         [ci]\nenabled = true\ntask_idle_timeout = \"1d\"\n[limits]\nci_task_wait = \"1s\"\nmerge_queue_candidates = 3\n",
+         [ci]\nenabled = true\ntask_idle_timeout = \"1d\"\n[limits]\nci_task_wait = \"1s\"\nmerge_queue_candidates = 3\n\
+         [ui]\nfooter_links = [\n  { title = \"Imprint\", url = \"https://example.org/imprint\" },\n  \
+         { title = \"Privacy policy\", url = \"https://example.org/privacy\" },\n]\n",
     );
     let origin = inst.use_localhost();
     let started = std::time::Instant::now();

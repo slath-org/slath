@@ -979,13 +979,61 @@ pub struct Ui {
     /// Let user content (README images, badges) load from `https:` origins.
     #[serde(default = "yes")]
     pub external_images: bool,
+    /// Links at the end of every page, such as an imprint or a privacy policy.
+    #[serde(default)]
+    pub footer_links: Vec<FooterLink>,
 }
 
 impl Default for Ui {
     fn default() -> Self {
         Self {
             external_images: true,
+            footer_links: Vec::new(),
         }
+    }
+}
+
+/// A link that the instance's administrators show on every page.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FooterLink {
+    pub title: String,
+    pub url: String,
+}
+
+impl Ui {
+    /// The most links, and the longest title, that fit under a page.
+    const MAX_FOOTER_LINKS: usize = 6;
+    const MAX_FOOTER_TITLE: usize = 40;
+
+    /// # Errors
+    /// Names the link that can't be shown, and why.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.footer_links.len() > Self::MAX_FOOTER_LINKS {
+            let most = Self::MAX_FOOTER_LINKS;
+            return Err(format!("ui.footer_links: at most {most} links"));
+        }
+        for FooterLink { title, url } in &self.footer_links {
+            let length = title.chars().count();
+            if title.trim().is_empty() || length > Self::MAX_FOOTER_TITLE {
+                let most = Self::MAX_FOOTER_TITLE;
+                return Err(format!(
+                    "ui.footer_links: the title {title:?} needs 1 to {most} characters"
+                ));
+            }
+            let host = ["https://", "http://"]
+                .iter()
+                .find_map(|scheme| url.strip_prefix(scheme));
+            let is_plain = |c: char| !c.is_whitespace() && !c.is_control();
+            if !host
+                .is_some_and(|h| h.starts_with(char::is_alphanumeric) && h.chars().all(is_plain))
+            {
+                return Err(format!(
+                    "ui.footer_links: {url:?} isn't an address that starts with https://"
+                ));
+            }
+        }
+        Ok(())
     }
 }
 

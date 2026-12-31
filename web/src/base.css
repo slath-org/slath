@@ -226,6 +226,10 @@ main {
   container: page / inline-size;
 }
 .site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--gap-items);
   max-width: var(--content-max);
   width: 100%;
   margin: 0 auto;

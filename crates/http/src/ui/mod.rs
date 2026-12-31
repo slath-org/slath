@@ -200,6 +200,8 @@ pub struct PageCtx {
     pub single_keys: bool,
     /// User content may load images from other sites.
     pub external_images: bool,
+    /// The administrators' links at the end of every page.
+    pub footer_links: Vec<slath_core::config::FooterLink>,
     /// The instance runs workflows.
     pub ci: bool,
     /// The lowercased names of all bots, to mark them wherever names
@@ -299,6 +301,7 @@ impl PageCtx {
             maintenance: state.services.maintenance().is_on(),
             admin_needs_mfa: session.is_some_and(|s| state.services.admin_needs_mfa(s)),
             external_images: state.config.ui.external_images,
+            footer_links: state.config.ui.footer_links.clone(),
             ci: state.config.ci.enabled,
             editor_mode: match session.map(|s| s.row.editor_mode.as_str()) {
                 Some("source") => "source",

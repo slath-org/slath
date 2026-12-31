@@ -252,6 +252,7 @@ fn validate(cfg: &Config) -> Result<(), String> {
     cfg.push_protection.rule_set()?;
     cfg.sensitive_paths.validate()?;
     cfg.ci.validate()?;
+    cfg.ui.validate()?;
     for (what, p) in [
         ("storage.data_dir", &cfg.storage.data_dir),
         ("storage.run_dir", &cfg.storage.run_dir),
@@ -629,6 +630,37 @@ mod tests {
         assert_eq!(cfg.limits.diff_max_files, 12);
         assert_eq!(cfg.limits.git_read_timeout.get().as_secs(), 5);
         assert_eq!(cfg.server.public_url.origin(), "http://localhost:3000");
+    }
+
+    #[test]
+    fn links_in_the_footer_come_from_the_file_or_the_environment() {
+        let link = "[{title=\"Imprint\", url=\"https://example.org/imprint\"}]";
+        let file =
+            |links: &str| load_str(&format!("{MINIMAL}\n[ui]\nfooter_links = {links}\n"), &[]);
+        let from_env = load_str(MINIMAL, &[("UI__FOOTER_LINKS", link)]).unwrap();
+        assert_eq!(from_env.ui.footer_links[0].title, "Imprint");
+        assert_eq!(
+            file(link).unwrap().ui.footer_links,
+            from_env.ui.footer_links
+        );
+        assert!(load_str(MINIMAL, &[]).unwrap().ui.footer_links.is_empty());
+
+        for bad in [
+            "javascript:alert(1)",
+            "//example.org",
+            "/imprint",
+            "https://",
+            "https:///x",
+            "https://example.org/a b",
+        ] {
+            let err = file(&link.replace("https://example.org/imprint", bad)).unwrap_err();
+            assert!(err.contains("ui.footer_links"), "{bad}: {err}");
+        }
+        assert!(file(&link.replace("Imprint", " ")).is_err());
+        assert!(file(&link.replace("Imprint", &"x".repeat(41))).is_err());
+        let one = link.trim_matches(['[', ']']);
+        assert!(file(&format!("[{}]", [one; 6].join(","))).is_ok());
+        assert!(file(&format!("[{}]", [one; 7].join(","))).is_err());
     }
 
     #[test]

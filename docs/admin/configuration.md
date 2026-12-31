@@ -182,6 +182,7 @@ servers](repositories.md#importing-from-another-server).
 | Setting | What it does | Default |
 | --- | --- | --- |
 | `external_images` | Whether texts and documents can show images from other websites, such as badges in a README. The browsers of your visitors then contact these websites. If you turn this off, people see a link instead of the image | `true` |
+| `footer_links` | [Links under every page](appearance.md#links-under-every-page), for example to an imprint or a privacy policy | `[]` |
 
 ## `[backup]`
 

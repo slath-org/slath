@@ -74,6 +74,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Releases and the image have the license texts of all Rust crates in the binaries, and the image has that of its Git.
 - The documentation explains how to monitor Slath: health checks, metrics, logs, and the audit log.
 - The documentation lists all settings with their defaults on one page.
+- Administrators can show links under every page, such as an imprint or a privacy policy, with `ui.footer_links`.
 
 ### Changed
 
