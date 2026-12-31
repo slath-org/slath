@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Clone, fetch, and push over smart HTTP with protocol v0 and v2.
 
-use std::io::Write;
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::path::Path;
+use std::time::Duration;
 
 use slath_tests::fixtures;
 use slath_tests::server::{DEMO, GitClient, TestServer};
@@ -375,6 +377,90 @@ fn base64_basic(s: &str) -> String {
         }
     }
     out
+}
+
+/// Pushes `src`'s `main` as `slow` in eight pieces with half a second between
+/// them, as over a slow line. Says whether the answer began before the last
+/// piece, and returns the answer.
+fn push_slowly(
+    server: &TestServer,
+    git: &GitClient,
+    src: &Path,
+    capabilities: &str,
+) -> (bool, String) {
+    let tip = git.ok(src, &["rev-parse", "main"]);
+    let none = "0".repeat(40);
+    let command = format!("{none} {} refs/heads/slow\0 {capabilities}\n", tip.trim());
+    let mut body = format!("{:04x}{command}0000", command.len() + 4).into_bytes();
+    let pack = git
+        .cmd(src)
+        .args(["pack-objects", "--all", "--stdout", "--quiet"])
+        .output()
+        .unwrap();
+    body.extend(pack.stdout);
+
+    let auth = base64_basic(&format!("git:{}", server.token));
+    let mut stream = TcpStream::connect(server.addr).unwrap();
+    write!(
+        stream,
+        "POST /alice/demo.git/git-receive-pack HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\n\
+         Content-Type: application/x-git-receive-pack-request\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n",
+        body.len()
+    )
+    .unwrap();
+    let mut early = false;
+    for (i, piece) in body.chunks(body.len().div_ceil(8)).enumerate() {
+        if i > 0 {
+            let pause = Duration::from_millis(500);
+            stream.set_read_timeout(Some(pause)).unwrap();
+            early |= stream.peek(&mut [0]).is_ok();
+            if early {
+                std::thread::sleep(pause);
+            }
+        }
+        // Whoever has been answered already may not be listened to anymore.
+        if stream.write_all(piece).is_err() {
+            break;
+        }
+    }
+    stream
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    (early, String::from_utf8_lossy(&answer).into_owned())
+}
+
+/// nginx stops passing a push on as soon as the answer to it begins, and then
+/// both sides wait forever. So Slath answers when the push has arrived, also
+/// if Git has something to say before, such as its progress.
+#[test]
+fn conf_git_01_a_push_is_answered_when_it_has_arrived() {
+    let server = TestServer::start();
+    let git = GitClient::new();
+    let work = tempfile::tempdir().unwrap();
+    let src = work.path().join("src");
+    fixtures::generate("basic", &src, &[]);
+    let (early, answer) = push_slowly(&server, &git, &src, "report-status side-band-64k");
+    assert!(!early, "answered while the push was coming in: {answer}");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert!(answer.contains("ok refs/heads/slow"), "{answer}");
+}
+
+/// The limit for a silent connection doesn't end a push that's still coming
+/// in, however long that takes.
+#[test]
+fn conf_git_01_a_push_can_take_longer_than_the_idle_timeout() {
+    let server = TestServer::start_full(&[DEMO], "[limits]\ngit_transport_idle_timeout = \"2s\"\n");
+    let git = GitClient::new();
+    let work = tempfile::tempdir().unwrap();
+    let src = work.path().join("src");
+    fixtures::generate("basic", &src, &[]);
+    let (_, answer) = push_slowly(&server, &git, &src, "report-status quiet");
+    assert!(answer.contains("ok refs/heads/slow"), "{answer}");
+    let landed = git.ok(&server.repo_path(&DEMO), &["rev-parse", "slow"]);
+    assert_eq!(landed, git.ok(&src, &["rev-parse", "main"]));
 }
 
 /// More simultaneous pushes than the Git process limit allows all land,

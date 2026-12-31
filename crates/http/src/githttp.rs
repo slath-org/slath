@@ -9,10 +9,11 @@
 //! an authenticated user without access gets 404.
 //!
 //! `info/refs` buffers the (capped) advertisement. The RPC endpoints stream:
-//! the request body (gzip-decoded if needed) is piped into Git's stdin while
-//! Git's stdout streams back as the response, with an idle timeout and a
-//! byte limit. If the client goes away, the response stream is dropped,
-//! which kills the Git process group.
+//! the request body (gzip-decoded if needed) is piped into Git's stdin, and
+//! then Git's stdout streams back as the response, with an idle timeout and a
+//! byte limit. The response only begins when the request has arrived (see
+//! [`output_until`]). If the client goes away, the response stream is
+//! dropped, which kills the Git process group.
 
 use std::io;
 use std::time::Duration;
@@ -25,7 +26,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine;
-use futures_util::{StreamExt, TryStreamExt};
+use futures_util::{Stream, StreamExt, TryStreamExt};
 use serde::Deserialize;
 use slath_core::authz::Subject;
 use slath_core::credential::CredentialKind;
@@ -376,8 +377,8 @@ async fn receive_pack(
     rpc(state, Service::ReceivePack, &ns, &repo, &headers, body).await
 }
 
-/// Copies `input` into `output`, failing on an idle period longer than
-/// `idle` or more than `limit` bytes.
+/// Copies `input` into `output`, failing if either side does nothing for
+/// longer than `idle`, or after more than `limit` bytes.
 async fn copy_bounded(
     mut input: impl AsyncRead + Unpin,
     mut output: impl tokio::io::AsyncWrite + Unpin,
@@ -397,8 +398,45 @@ async fn copy_bounded(
         if total > limit {
             return Err(io::Error::other("request body too large"));
         }
-        output.write_all(&buf[..n]).await?;
+        tokio::time::timeout(idle, output.write_all(&buf[..n]))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "Git stopped reading"))??;
     }
+}
+
+/// How much Git may say before a request has arrived. It's little in
+/// practice: the progress of a push, or why it's refused.
+const EARLY_OUTPUT_MAX: usize = 1024 * 1024;
+
+/// Collects what `out` yields until `arrived` is done, so that the answer to a
+/// request begins after the request has ended. Git clients don't mind either
+/// way, but proxies do: nginx stops passing a request on as soon as its answer
+/// begins, and then the client, the proxy, and Git wait for each other
+/// forever. It ends earlier if Git has nothing more to say, as when it refuses
+/// a push that's too large, or if it says more than [`EARLY_OUTPUT_MAX`].
+async fn output_until<S>(arrived: impl Future, out: &mut S) -> Vec<io::Result<Bytes>>
+where
+    S: Stream<Item = io::Result<Bytes>> + Unpin,
+{
+    tokio::pin!(arrived);
+    let (mut early, mut size) = (Vec::new(), 0);
+    while size <= EARLY_OUTPUT_MAX {
+        tokio::select! {
+            _ = &mut arrived => break,
+            next = out.next() => match next {
+                Some(Ok(chunk)) => {
+                    size += chunk.len();
+                    early.push(Ok(chunk));
+                }
+                Some(Err(e)) => {
+                    early.push(Err(e));
+                    break;
+                }
+                None => break,
+            },
+        }
+    }
+    early
 }
 
 async fn rpc(
@@ -497,7 +535,7 @@ async fn rpc(
     } else {
         Box::new(raw)
     };
-    tokio::spawn(async move {
+    let arrived = tokio::spawn(async move {
         if let Err(e) = copy_bounded(input, &mut stdin, idle, body_limit).await {
             tracing::debug!(error = %e, "git transport: request body ended early");
         }
@@ -515,7 +553,9 @@ async fn rpc(
     // The stream owns the child, the hook token, and the push lock: they live
     // exactly as long as the response, and the process group dies if the
     // client disconnects or Git stays silent for longer than the idle timeout.
-    let out = ReaderStream::new(stdout);
+    let mut out = ReaderStream::new(stdout);
+    let early = output_until(arrived, &mut out).await;
+    let out = futures_util::stream::iter(early).chain(out);
     let stream = futures_util::stream::unfold(
         (out, Some((child, token, push_lock))),
         move |(mut out, mut guard)| async move {

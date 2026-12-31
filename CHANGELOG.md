@@ -90,6 +90,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- Large pushes over HTTPS no longer hang when nginx is in front of Slath.
+- A push over HTTPS that takes longer than `limits.git_transport_idle_timeout` to upload is no longer cut off while data still arrives.
 - The name of a deleted repository is free again right away; for a week, a new one couldn't have it.
 - An archived fork is still archived after its owner has lost and regained access to the original; it became writable.
 - A fork whose owner doesn't get access back is deleted completely; its entry stayed and could be unlocked later, without any contents.
