@@ -117,7 +117,7 @@ async function firstLines(page: Page): Promise<string[]> {
       return null;
     };
     const out: string[] = [];
-    for (const row of document.querySelectorAll("main .table tr")) {
+    for (const row of document.querySelectorAll("main :is(.table tr, .run-row)")) {
       // On a phone, the cells of a record are below each other.
       if (row.matches("tr") && getComputedStyle(row).display !== "table-row") continue;
       const lines = [...row.children].map(line).filter((y) => y !== null);
