@@ -168,6 +168,13 @@ you can't switch off:
 - You can't register a runner there with `--host`, because nothing would keep
   its jobs away from Slath.
 
+If scripts in your jobs call Slath's API or push to Slath, its address
+(`server.external_url`) has to contain a name, such as
+`https://git.example.org`. With `http://localhost:3000`, the runner can still
+check out your code and store artifacts and caches, because it does that outside
+the container. Within the container, however, `localhost` is the container
+itself, so a script won't find Slath there.
+
 If you want to run code from outside, use a virtual machine for it. It can be
 on the same computer: a virtual machine has a kernel of its own, so breaking out
 of a container only leads into the virtual machine. Slath treats it like any
