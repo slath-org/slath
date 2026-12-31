@@ -158,10 +158,13 @@ time.
 
 Podman needs the kernel modules for nftables to set up its networks.
 `slath-runner doctor` tells you if they're missing on your machine. In that
-case, either load them or switch Podman to iptables in
+case, load them, or tell Podman to do without them in
 `~/.config/containers/containers.conf`:
 
 ```toml
 [network]
-firewall_driver = "iptables"
+firewall_driver = "none"
 ```
+
+If Podman runs without root privileges, containers can still reach the internet
+and each other this way, because it doesn't need rules in the kernel for that.
