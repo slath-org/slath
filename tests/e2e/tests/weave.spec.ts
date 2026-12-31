@@ -96,7 +96,8 @@ async function spacing(page: Page): Promise<string[]> {
   });
 }
 
-/** Rows whose columns don't start on the same line of text. */
+/** Rows whose columns don't start on the same line of text, and icons that
+    aren't level with the title after them. */
 async function firstLines(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const ink = document.createElement("canvas").getContext("2d")!;
@@ -123,6 +124,15 @@ async function firstLines(page: Page): Promise<string[]> {
       const lines = [...row.children].map(line).filter((y) => y !== null);
       const apart = Math.max(...lines) - Math.min(...lines);
       if (apart > 1.5) out.push(`${apart.toFixed(1)}px apart: ${row.textContent?.replace(/\s+/g, " ").trim().slice(0, 60)}`);
+    }
+    for (const row of document.querySelectorAll("main .item-row:has(> .item-state > svg):has(.item-title)")) {
+      const icon = row.querySelector(".item-state > svg")!.getBoundingClientRect();
+      const title = document.createRange();
+      title.selectNodeContents(row.querySelector(".item-title")!);
+      const first = title.getClientRects()[0];
+      if (!first) continue;
+      const apart = Math.abs(icon.top + icon.height / 2 - (first.top + first.height / 2));
+      if (apart > 1.5) out.push(`icon ${apart.toFixed(1)}px off: ${row.textContent?.replace(/\s+/g, " ").trim().slice(0, 60)}`);
     }
     return out;
   });

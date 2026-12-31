@@ -1647,9 +1647,11 @@ details.diagram-source {
   padding-block: var(--space-2);
   border-block-end: var(--border-width) solid var(--border);
 }
+/* As high as the first line of the title, so that the icon is level with it. */
 .item-state {
   display: inline-flex;
-  padding-block-start: var(--space-1);
+  align-items: center;
+  block-size: 1lh;
 }
 .item-state-open {
   color: var(--success);
