@@ -214,7 +214,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_USER: slath
           POSTGRES_PASSWORD: slath
@@ -239,7 +239,7 @@ jobs:
         run: scripts/install-git-ppa.sh
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: just,cargo-nextest
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -285,7 +285,7 @@ jobs:
         shard: [1, 2, 3]
     services:
       postgres:
-        image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_USER: slath
           POSTGRES_PASSWORD: slath
@@ -362,7 +362,7 @@ jobs:
           path: artifacts
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -406,7 +406,7 @@ jobs:
           path: artifacts
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
       - name: Run scripts/test-setup.sh with the built image
@@ -473,7 +473,7 @@ jobs:
     timeout-minutes: 90
     services:
       postgres:
-        image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
         env:
           POSTGRES_USER: slath
           POSTGRES_PASSWORD: slath
@@ -499,7 +499,7 @@ jobs:
         run: scripts/install-git-ppa.sh
       - name: Install Rust (from rust-toolchain.toml)
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
       - name: Upgrade from the published binaries of earlier releases
