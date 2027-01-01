@@ -80,16 +80,18 @@ details.reply-box[open] > summary {
 }
 
 /* A table scrolls sideways, which would cut off the menu of its last row:
-   the panel hangs on its button instead, outside the table. Browsers that
-   can't do that let the table spill over while a menu is open. */
+   the panel hangs on its button instead, outside the table. Only an open
+   menu has an anchor: WebKit compares every anchor with every panel, which
+   takes seconds in a table with a thousand menus. Browsers that can't do
+   that let the table spill over while a menu is open. */
 @supports (position-area: block-end) {
-  .table-wrap .menu {
+  .table-wrap .menu[open] {
     anchor-scope: --menu;
   }
-  .table-wrap .menu > summary {
+  .table-wrap .menu[open] > summary {
     anchor-name: --menu;
   }
-  .table-wrap .menu-panel {
+  .table-wrap .menu[open] > .menu-panel {
     position: fixed;
     inset: auto;
     position-anchor: --menu;
