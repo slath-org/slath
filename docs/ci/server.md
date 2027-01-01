@@ -9,8 +9,6 @@ Slath’s CI is off by default. Once you switch it on, the server starts the
 workflows of repositories and keeps their results. It never runs any jobs
 itself. That’s what [runners](runner-setup.md) are for.
 
-> CI comes with the next release, which this page describes.
-
 ## Switching it on
 
 Add this to the server’s `slath.toml` and restart the server:

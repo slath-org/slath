@@ -9,9 +9,6 @@ Slath uses the same workflow syntax as GitHub Actions, so you only have to make
 a few changes to most workflows. `slath ci` finds them on your own machine and
 can make some of them for you.
 
-> Running workflows comes with the next release. You can check and change
-> yours now.
-
 1. Move the files to the folder where Slath looks for them:
 
    ```sh

@@ -9,8 +9,6 @@ A workflow can build your files when you push a tag and publish them as a
 [release](../user/releases.md). You don’t need to store a token for this,
 because the job can use its own if the workflow asks for `contents: write`.
 
-> Running workflows comes with the next release, which this page describes.
-
 The following workflow runs for every tag that begins with `v`. It expects a
 `build.sh` that puts your files into `dist/`, and the names of these files must
 not contain spaces. The image of the job needs `curl` 7.82 or newer and `jq`.

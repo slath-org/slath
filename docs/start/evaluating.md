@@ -30,15 +30,18 @@ Slath could be a good choice if one of these matters to you:
   orders](../user/agents.md), you give them limited access that you can take
   back at any time. Merge requests also keep what an agent claims separate from
   what Slath has seen itself.
+- You want CI that runs on your own machines and uses workflows you may already
+  know. [Slath’s CI](../ci/runs.md) reads the syntax of GitHub Actions, and its
+  [runner](../ci/runner-setup.md) works on Linux and on Macs.
 - You work with a monorepo. [Projects](../user/projects.md) divide a large
   repository into parts with their own owners and required checks.
 
 There are also some things that Slath can’t do yet:
 
-- It doesn’t run CI jobs. Slath shows statuses and annotations from other
-  systems, and you can require them before a merge. Its own CI comes with the
-  next release, and you can already read [how it compares](../ci/comparison.md)
-  to other systems.
+- Its CI is new, and it doesn’t run jobs on Windows yet. The page on [how it
+  compares](../ci/comparison.md) to other systems says what else is missing. If
+  you’d like to keep your current CI, Slath shows its statuses and annotations,
+  and you can require them before a merge.
 - Its interfaces aren’t stable yet. You can update every release since 0.3 in
   place, but before 1.0, a minor release may still change the API or the
   configuration. Please read the changelog before you update.

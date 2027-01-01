@@ -21,7 +21,7 @@ is in PostgreSQL and in one folder with Git repositories, and nowhere else.
 
 In the diagrams on this page, the filled green box is Slath’s server. Boxes
 with an outline are clients and helpers, and cylinders contain data. What’s
-dashed isn’t there yet, or doesn’t belong to Slath.
+dashed doesn’t belong to Slath.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 36, "padding": 12}}}%%
@@ -31,13 +31,12 @@ flowchart TB
     classDef client fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef server fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
     classDef store fill:#6F8F7F2E,stroke:#6F8F7F,stroke-width:1.5px;
-    classDef later fill:#6F8F7F0A,stroke:#6F8F7F,stroke-width:1.5px,stroke-dasharray:5 4,rx:10,ry:10;
 
     subgraph Clients["Anywhere"]
         direction LR
         Browser("Browser, API client,<br/>or agent (MCP)"):::client
         Tool("git or jj"):::client
-        Runner("CI runners elsewhere<br/>next release"):::later
+        Runner("slath-runner<br/>runs CI jobs"):::client
     end
 
     subgraph Host["Forge host: no untrusted code runs here"]
@@ -53,7 +52,7 @@ flowchart TB
     Browser -->|HTTPS| Proxy
     Tool -->|HTTPS| Proxy
     Tool -->|SSH| Sshd
-    Runner -.->|HTTPS| Proxy
+    Runner -->|HTTPS| Proxy
     Proxy --> Serve
     Sshd --> Helpers
     Helpers -.->|socket| Serve
@@ -67,8 +66,7 @@ flowchart TB
     linkStyle default stroke:#6F8F7F,stroke-width:1.5px
 ```
 
-The dashed box is CI, which comes with the next release. The dotted arrows from
-the helpers stand for a local socket.
+The dotted arrows from the helpers stand for a local socket.
 
 If you run a small installation, you need Slath, PostgreSQL, Git, and OpenSSH,
 and that’s all. There’s no extra queue, cache, or search server, and the pages
@@ -339,7 +337,7 @@ flowchart TB
     subgraph SlathSide["Slath: a Git host"]
         direction LR
         Tools("git and jj<br/>unchanged, full clones"):::client
-        Forge("slath serve<br/>review, merge requests,<br/>permissions, CI next"):::slath
+        Forge("slath serve<br/>review, merge requests,<br/>permissions, CI"):::slath
         SlathData[("Git repositories<br/>and PostgreSQL")]:::store
         Tools -->|Git| Forge
         Forge --> SlathData
@@ -360,7 +358,7 @@ commands `jj server export-git` and `jj server import-git`.
 
 | | Slath | JJ Server |
 | :--- | :--- | :--- |
-| What it is | A self-hosted forge: code browser, merge requests and stacked review, issues, bots and agent work, CI next | A storage service for jj repositories; code review, builds, and a web console are planned as separate services |
+| What it is | A self-hosted forge: code browser, merge requests and stacked review, issues, CI, bots and agent work | A storage service for jj repositories; code review, builds, and a web console are planned as separate services |
 | Clients | Unchanged `git` and `jj`, over HTTPS or SSH | jj built with JJ Server’s backends, or its thin client, over gRPC |
 | What the server stores | Bare Git repositories, plus PostgreSQL for the forge’s own data | Commits, trees, and jj’s operation log in SQLite, PostgreSQL, or Cloud Spanner; file contents on disk, in S3, or in Cloud Storage |
 | jj’s operation log and working copies | Stay on each machine, as with any Git remote | On the server, shared between machines and workspaces |

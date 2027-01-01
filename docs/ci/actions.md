@@ -9,9 +9,6 @@ Workflows can use actions from other repositories. Slath only takes them from
 repositories on your own server. Your jobs therefore don’t need access to the
 internet, and nobody elsewhere can change or remove what they run.
 
-> Running workflows comes with the next release. This page describes that
-> release.
-
 ## How a job gets an action
 
 ```mermaid

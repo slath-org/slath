@@ -11,8 +11,6 @@ order](../user/work-orders.md) that you’ve given to
 its bot. You don’t have to store a token for this, because the job shows its
 [identity](identities.md), and the bot trusts the workflow.
 
-> Running workflows comes with the next release, which this page describes.
-
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 22, "rankSpacing": 48, "padding": 12}}}%%
 flowchart LR

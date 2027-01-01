@@ -18,9 +18,6 @@ can turn them on with the checkbox **Also run the workflows in
 `{"read_github_workflows": true}`. If both folders contain a file with the same
 name, neither of the two runs.
 
-> Slath can check workflows now. Running them comes with the next
-> release.
-
 ```yaml
 name: CI
 on:

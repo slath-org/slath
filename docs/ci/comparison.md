@@ -9,10 +9,6 @@ Slath uses the workflow syntax of GitHub Actions, but has its own runner. This
 page explains what’s different if you come from GitHub, how Slath compares to
 other CI systems, and why we didn’t use an existing runner.
 
-> Running workflows comes with the next release. What this page says about
-> the runner describes that release; checking workflows with
-> [`slath ci lint`](features.md#checking-a-workflow) works now.
-
 ## Who decides what
 
 ```mermaid
@@ -48,11 +44,11 @@ with its line.
 | --- | --- | --- |
 | Folder for workflows | `.github/workflows/` | `.slath/workflows/`. A repository can turn on GitHub’s folder, too |
 | `${{ }}` in scripts | Allowed, but GitHub recommends `env` | An error, use `env` instead |
-| Version of an action | Tag, branch, commit, or a lockfile | Full commit ID |
+| Version of an action | Tag, branch, or commit. A lockfile can pin tags and branches to commits | Full commit ID |
 | Where actions come from | github.com | Repositories on your server |
 | Checkout, cache, artifacts | Actions that run on Node.js | Built into the runner |
 | `pull_request_target`, `workflow_run` | Available, with warnings. The first is blocked in public repositories unless a policy allows it | Not available |
-| Changes from forks | No secrets and a read-only token. People who contribute for the first time need an approval | The same, but someone with write access has to approve each version first, unless the repository lets known contributors start their runs |
+| Changes from forks | By default, no secrets and a read-only token, and people who contribute for the first time need an approval | The same, but someone with write access has to approve each version first, unless the repository lets known contributors start their runs |
 | Signing in to other services | With an identity (OpenID Connect) | [The same](identities.md), but never for code of bots, and `write-all` doesn’t include it |
 | Token without `permissions` | Depends on the settings of the repository or organization | Can read the code and write statuses |
 | Trying a workflow before you push | With third-party tools | With [`slath ci plan`](features.md#seeing-what-would-run) and [`slath ci run`](features.md#running-jobs-on-your-own-machine), which use the same code as the server |

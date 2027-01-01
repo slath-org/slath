@@ -8,8 +8,6 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 This page explains how to start a workflow, find out why it failed, and run it
 again.
 
-> Runs come with the next release, which this page describes.
-
 ## What a run is
 
 Whenever a push, a merge request, a schedule, or a person starts a workflow,

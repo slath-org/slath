@@ -8,8 +8,6 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 This page explains how to check on your runners, what to do if a job doesn’t
 start, and how to update a runner or take it out of service.
 
-> Runners come with the next release, which this page describes.
-
 ## Checking on your runners
 
 You’ll find an overview in the CI settings of a repository, an organization,

@@ -9,9 +9,6 @@ CI runs code that people push to your repositories. This page explains whose
 code runs on which runner, what a job has access to, and what a container
 can’t protect you from.
 
-> Running workflows comes with the next release, which this page
-> describes.
-
 ## How jobs are kept apart
 
 ```mermaid

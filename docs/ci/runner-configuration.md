@@ -9,8 +9,6 @@ You don’t have to configure a runner. If you want to change how many jobs it
 runs at once, or how much memory and processor time they get, create a
 configuration file on its machine and restart the runner.
 
-> Runners come with the next release, which this page describes.
-
 The file is `/etc/slath-runner/config.toml`. If the folder `/etc/slath-runner`
 doesn’t exist, the runner uses `~/.config/slath-runner/config.toml` instead.
 Here’s an example:

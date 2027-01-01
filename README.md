@@ -14,7 +14,7 @@ A small installation needs only Slath, PostgreSQL, Git, and OpenSSH.
 
 Website and documentation: <https://slath.org>
 
-## What works in 0.4
+## What works in 0.5
 
 - **Merge requests:** from branches and forks, with a revision per push,
   changes tracked across rebases by jj change IDs or their content (no client
@@ -43,6 +43,13 @@ Website and documentation: <https://slath.org>
   repositories.
 - **Forks:** fork a repository, keep it in sync, and open merge requests from
   it; maintainers can push to a fork’s merge request branch.
+- **CI:** workflows in the syntax of GitHub Actions, run by `slath-runner` on
+  your own Linux machines or Macs, in containers or on the machine itself.
+  Code from outside waits for an approval and gets no secrets. `slath ci`
+  checks, previews, and runs workflows on your computer, and a merge queue
+  tests what will land.
+- **Releases:** notes and files for a tag, prepared as a draft by people,
+  bots, or a workflow, and published for good.
 - **Checks and automation:** commit statuses with line annotations, required
   checks in branch protection, webhooks, deploy keys, and bot accounts with
   their own tokens, limits, and a kill switch.
@@ -60,8 +67,9 @@ Website and documentation: <https://slath.org>
   archiving, a trash for deleted repositories, and import from another Git
   server.
 - **Issues and notifications:** a Markdown editor, labels, milestones,
-  assignees, references, closing keywords, attachments, search, and an inbox
-  and email for issues and merge requests.
+  assignees, references, closing keywords, attachments, templates, search, an
+  inbox and email for issues and merge requests, and private reports of
+  security problems.
 - **Git and Jujutsu:** clone and push over HTTPS and SSH (protocol v0 and v2),
   with a push policy enforced in managed hooks. Every merge request flow is
   tested with Git-made, jj-made, and mixed stacks.
@@ -80,8 +88,8 @@ Website and documentation: <https://slath.org>
   themes; it works with mouse, touch, and keyboard, and loads no fonts or
   scripts from other sites. Every installation serves its own documentation.
 
-Not yet: CI. See the
-[roadmap](https://slath.org) for what comes next.
+Not yet: wikis, a package registry, and importing issues and merge requests
+from other forges. See the [roadmap](https://slath.org) for what comes next.
 
 ## Installing
 

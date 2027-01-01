@@ -109,7 +109,6 @@ Before 1.0.0, minor versions may contain breaking changes.
 ### Fixed
 
 - The name suggested for a fork is always free; after 99 forks with the same name, there’s no suggestion.
-- A runner that’s registered again removes the image that it has made for its earlier registration.
 - When you push the merge of a branch and delete the branch right after, the merge request keeps the branch’s last version, even if recording it during the push failed.
 - If handling a push is repeated after an error, merge requests no longer note twice that a change has possibly landed.
 - With Docker and Podman, a few attempts with an unknown SSH key no longer lock out everybody whose connections arrive with the same address.
@@ -146,7 +145,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The API accepts the word `Bearer` in any case, as HTTP says; it answered `401` to `bearer`.
 - Each check of a commit or merge request keeps its icon beside its name, also if its text is long.
 - Text in backticks shows as code in the descriptions of checks.
-- Updates ammonia to 4.2.7 for RUSTSEC-2026-0716; Slath wasn’t affected, since it allows none of the tags concerned.
+- Updates ammonia to 4.2.9 for RUSTSEC-2026-0716 and RUSTSEC-2026-0756. Slath wasn’t affected by either of them.
 - The API says which member of a request is missing, unknown, or of the wrong type; before, it often answered only “Validation failed”.
 - On phones, values in tables such as the rules of branch protection stay together beside their label instead of breaking apart.
 - On phones less than 390 pixels wide, pages no longer move sideways: the bar at the top fits, and so does the full ID of a commit.
@@ -171,8 +170,6 @@ Before 1.0.0, minor versions may contain breaking changes.
 - If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
 - If the checks before `slath upgrade --output json` fail, it prints one JSON document instead of two.
 - All settings in the section `[storage]` are optional now, as the documentation says.
-- A second `slath-runner run` with the same directory is refused. Before, each of the two removed the other’s jobs.
-- Webhooks that send only IDs no longer contain the merge requests of a merge queue candidate.
 
 ## [0.4.1] - 2026-12-22
 

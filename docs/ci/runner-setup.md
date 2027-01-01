@@ -9,8 +9,6 @@ Runners are the machines that run your CI jobs. A runner connects to your
 Slath server and asks for work, so you don’t have to open any ports for it,
 and it works fine behind a firewall.
 
-> Runners come with the next release, which this page describes.
-
 ## What you need
 
 Before you start, an administrator has to [switch CI on](server.md) for the
