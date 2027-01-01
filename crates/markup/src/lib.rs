@@ -56,6 +56,9 @@ pub struct MarkdownOptions {
     /// Draw Mermaid blocks as diagrams, within these limits; only
     /// repository documents set it, so comments keep them as code.
     pub diagrams: Option<DiagramOptions>,
+    /// Curly quotes and apostrophes outside of code. What people wrote stays
+    /// as they wrote it, so only Slath's own texts set it.
+    pub typographic: bool,
     pub limits: DocumentLimits,
 }
 
@@ -64,6 +67,7 @@ impl Default for MarkdownOptions {
         Self {
             external_images: true,
             diagrams: None,
+            typographic: false,
             limits: DocumentLimits::default(),
         }
     }
@@ -440,7 +444,8 @@ pub fn render_markdown(src: &str, opts: MarkdownOptions) -> String {
 #[must_use]
 pub fn render_markdown_at(src: &str, opts: MarkdownOptions, base: Option<&RelativeBase>) -> String {
     let src = reveal_hidden(src);
-    let options = comrak_options();
+    let mut options = comrak_options();
+    options.parse.smart = opts.typographic;
     let arena = comrak::Arena::new();
     let root = comrak::parse_document(&arena, &src, &options);
     bounds::flatten(root, opts.limits.max_nesting);

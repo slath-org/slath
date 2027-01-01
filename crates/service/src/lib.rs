@@ -316,6 +316,7 @@ impl Services {
         slath_markup::MarkdownOptions {
             external_images: self.config.ui.external_images,
             diagrams: None,
+            typographic: false,
             limits: slath_markup::DocumentLimits {
                 max_nesting: self.config.limits.markdown_max_nesting,
                 max_html_bytes: self.config.limits.markdown_max_html_bytes.as_usize(),

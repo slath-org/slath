@@ -414,6 +414,28 @@ fn diagram_options() -> crate::DiagramOptions {
     }
 }
 
+/// A text of the API's description, which is also for programs and so has
+/// straight quotes and apostrophes, as people read it.
+fn for_people(text: &str) -> String {
+    crate::render_markdown(
+        text,
+        crate::MarkdownOptions {
+            typographic: true,
+            ..crate::MarkdownOptions::default()
+        },
+    )
+}
+
+/// [`for_people`] for a text within a line.
+fn for_people_inline(text: &str) -> String {
+    let html = for_people(text);
+    html.trim()
+        .strip_prefix("<p>")
+        .and_then(|h| h.strip_suffix("</p>"))
+        .filter(|h| !h.contains("<p>"))
+        .map_or_else(|| esc(text), str::to_owned)
+}
+
 /// Slug of an OpenAPI tag or operation.
 fn slug(s: &str) -> String {
     let mut a = comrak::Anchorizer::new();
@@ -455,13 +477,10 @@ fn api_pages(openapi: &[u8]) -> Result<Vec<Page>, String> {
                 id = esc(&slug(&id))
             );
             if let Some(s) = op["summary"].as_str() {
-                h.push_str(&format!("<p>{}</p>\n", esc(s)));
+                h.push_str(&for_people(s));
             }
             if let Some(d) = op["description"].as_str() {
-                h.push_str(&crate::render_markdown(
-                    d,
-                    crate::MarkdownOptions::default(),
-                ));
+                h.push_str(&for_people(d));
             }
             let scopes: Vec<String> = op["security"]
                 .as_array()
@@ -501,7 +520,7 @@ fn api_pages(openapi: &[u8]) -> Result<Vec<Page>, String> {
                     h.push_str(&format!(
                         "<dt><code>{}</code></dt><dd>{}</dd>\n",
                         esc(code),
-                        esc(r["description"].as_str().unwrap_or(""))
+                        for_people_inline(r["description"].as_str().unwrap_or(""))
                     ));
                 }
                 h.push_str("</dl>\n");
@@ -525,7 +544,7 @@ fn api_pages(openapi: &[u8]) -> Result<Vec<Page>, String> {
             if description.is_empty() {
                 String::new()
             } else {
-                format!(": {}", esc(description))
+                format!(": {}", for_people_inline(description))
             }
         ));
         let mut content = format!(
@@ -914,7 +933,7 @@ mod tests {
     }
 
     const API: &str = r#"{"openapi":"3.1.0","tags":[{"name":"issues","description":"Issues and comments"}],
-      "paths":{"/api/v1/repos/{ns}/{repo}/issues":{"get":{"tags":["issues"],"operationId":"list_issues","summary":"Lists issues",
+      "paths":{"/api/v1/repos/{ns}/{repo}/issues":{"get":{"tags":["issues"],"operationId":"list_issues","summary":"Lists a repository's issues (`repo:read`)","description":"It's the newest first; `it's` is code.",
       "parameters":[{"name":"ns","in":"path","required":true}],"security":[{"token":["repo:read"]}],
       "responses":{"200":{"description":"The issues"}}}}}}"#;
 
@@ -986,6 +1005,14 @@ mod tests {
             "{api}"
         );
         assert!(api.contains("<code>repo:read</code>"), "{api}");
+        assert!(
+            api.contains("<p>Lists a repository’s issues (<code>repo:read</code>)</p>"),
+            "{api}"
+        );
+        assert!(
+            api.contains("It’s the newest first; <code>it's</code> is code."),
+            "{api}"
+        );
         assert!(site.files.contains_key("api/openapi.json"));
         assert!(site.files.contains_key("cli/x.schema.json"));
         assert!(site.files.contains_key("_theme/docs.css"));
