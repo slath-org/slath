@@ -463,6 +463,21 @@ pub async fn update_settings(
     Ok(())
 }
 
+pub async fn set_default_branch(
+    exec: impl PgExecutor<'_>,
+    id: RepoId,
+    branch: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE repositories SET default_branch = $2, updated_at = now() WHERE id = $1",
+        id.as_uuid(),
+        branch
+    )
+    .execute(exec)
+    .await?;
+    Ok(())
+}
+
 /// Changes a repository's visibility, also for the time after its owner's
 /// account isn't hidden any more.
 pub async fn set_visibility(

@@ -70,6 +70,7 @@ pub mod error;
 mod fact_rules;
 pub mod facts;
 pub mod findings;
+mod first_branch;
 pub mod forks;
 pub mod git_identities;
 pub mod image_meta;

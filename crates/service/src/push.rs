@@ -11,6 +11,7 @@ use slath_git::ipc::{Quarantine, RefUpdate};
 
 use crate::Services;
 use crate::error::{Result, ServiceError};
+use crate::first_branch::DefaultBranch;
 use crate::repos::{RepoAccess, Resolved};
 
 /// How a push arrived.
@@ -903,16 +904,40 @@ impl Services {
                 messages.push(m);
             }
         }
+        // Before anything reads the files of the default branch.
+        let mut default_exists = true;
+        match self
+            .adopt_default_branch(&grant.subject, grant.repo_id)
+            .await
+        {
+            Ok(DefaultBranch::Exists) => {}
+            Ok(DefaultBranch::Now(b)) => {
+                messages.push(format!(
+                    "slath: {b} is this repository’s default branch now"
+                ));
+            }
+            Ok(DefaultBranch::Missing(b)) => {
+                messages.push(format!(
+                    "slath: the default branch {b} doesn’t exist yet; merge requests need it"
+                ));
+                default_exists = false;
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, repo = %grant.repo_id, "looking for the default branch failed")
+            }
+        }
         if let Err(e) = self
             .record_push(grant.repo_id, grant.user_id(), grant.cause(), updates)
             .await
         {
             tracing::error!(error = %e, repo = %grant.repo_id, "post-receive bookkeeping failed; the reconciler will repair it");
         }
-        messages.extend(
-            self.push_hints(grant.repo_id, &grant.subject, updates, agit)
-                .await,
-        );
+        if default_exists {
+            messages.extend(
+                self.push_hints(grant.repo_id, &grant.subject, updates, agit)
+                    .await,
+            );
+        }
         match self.measure_repo(grant.repo_id).await {
             Ok(size) => {
                 let quota = self.config.limits.repo_soft_quota_bytes.get();

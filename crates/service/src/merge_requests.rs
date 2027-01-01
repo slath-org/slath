@@ -1874,6 +1874,10 @@ impl Services {
         {
             return Ok(Vec::new());
         }
+        // They'd have nowhere to go.
+        if !slath_db::refs::has_default_branch(&self.pool, a.repo.id).await? {
+            return Ok(Vec::new());
+        }
         let since = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
         let mut out = Vec::new();
         for name in slath_db::refs::recent_branch_pushes(&self.pool, a.repo.id, me, since).await? {

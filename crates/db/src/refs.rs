@@ -119,6 +119,18 @@ pub async fn snapshot(
     Ok(rows.into_iter().map(|r| (r.name, r.oid)).collect())
 }
 
+/// Whether the repository's default branch is in the snapshot.
+pub async fn has_default_branch(exec: impl PgExecutor<'_>, repo: RepoId) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT 1 FROM repositories r JOIN git_refs g ON g.repo_id = r.id
+               AND g.name = convert_to('refs/heads/' || r.default_branch, 'UTF8')
+           WHERE r.id = $1) AS "there!""#,
+        repo.as_uuid()
+    )
+    .fetch_one(exec)
+    .await?)
+}
+
 /// Pushes recorded for a repository (newest first).
 pub async fn push_count(
     exec: impl PgExecutor<'_>,

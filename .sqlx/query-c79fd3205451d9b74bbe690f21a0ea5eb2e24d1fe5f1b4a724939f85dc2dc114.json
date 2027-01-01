@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM repositories r JOIN git_refs g ON g.repo_id = r.id\n               AND g.name = convert_to('refs/heads/' || r.default_branch, 'UTF8')\n           WHERE r.id = $1) AS \"there!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "there!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c79fd3205451d9b74bbe690f21a0ea5eb2e24d1fe5f1b4a724939f85dc2dc114"
+}
