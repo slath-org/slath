@@ -100,6 +100,8 @@ Before 1.0.0, minor versions may contain breaking changes.
 - The first push to a new repository sets its default branch if the branch has another name, such as `master`.
 - `slath admin apply` refuses to run as root if the data directory belongs to another user. Before, it left files that the server couldn’t read.
 - Labels, milestones, and attachments also work when a repository’s issues are turned off, because merge requests and releases use them.
+- The log has no entries for successful health checks anymore, and none for each table that exists already when Slath is updated.
+- The logs of Slath and its runners only have color codes in a terminal, no longer in files, in the journal, or in `docker logs`.
 
 ### Fixed
 

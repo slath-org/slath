@@ -70,12 +70,15 @@ pub async fn request_context(
         .observe_http(&route, method.as_str(), status.as_u16(), elapsed);
     // Paths and query strings can contain secrets (tokens in URLs from
     // careless clients), so only the route pattern is logged.
+    let (code, ms) = (status.as_u16(), elapsed.as_millis() as u64);
+    // Health checks come every few seconds, and only failures are news.
+    let is_probe = matches!(route.as_str(), "/-/healthz" | "/-/readyz");
     span.in_scope(|| {
-        tracing::info!(
-            status = status.as_u16(),
-            ms = elapsed.as_millis() as u64,
-            "request"
-        );
+        if is_probe && status.is_success() {
+            tracing::debug!(status = code, ms, "request");
+        } else {
+            tracing::info!(status = code, ms, "request");
+        }
     });
     res
 }

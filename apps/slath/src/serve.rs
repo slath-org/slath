@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! `slath serve`.
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -47,10 +48,14 @@ pub fn run(config_path: &Path) -> ExitCode {
 }
 
 fn init_logging(cfg: &Config) {
-    let filter =
-        EnvFilter::try_from_env("SLATH_LOG").unwrap_or_else(|_| EnvFilter::new(&cfg.log.level));
+    // Each migration makes PostgreSQL say that its table exists already, which
+    // would hide the few lines about an update.
+    let filter = EnvFilter::try_from_env("SLATH_LOG").unwrap_or_else(|_| {
+        EnvFilter::new(format!("{},sqlx::postgres::notice=warn", cfg.log.level))
+    });
     let builder = tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_ansi(std::io::stderr().is_terminal())
         .with_writer(std::io::stderr);
     let _ = match cfg.log.format {
         LogFormat::Json => builder.json().try_init(),

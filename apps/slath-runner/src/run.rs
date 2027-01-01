@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `slath-runner run`.
 
+use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -23,6 +24,7 @@ pub fn run(config: &Path) -> Result<(), String> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_ansi(std::io::stderr().is_terminal())
         .with_writer(std::io::stderr)
         .init();
     let config = Config::read(config).map_err(|e| e.to_string())?;

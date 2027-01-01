@@ -1070,7 +1070,7 @@ pub async fn upgrade_on_start(
         lock.release().await;
         return result;
     }
-    tracing::info!(from = ?p.from_version, from_schema = p.from_schema, to = %p.to_version, "applying the update");
+    tracing::info!(from = p.from_version.as_deref(), from_schema = p.from_schema, to = %p.to_version, "applying the update");
     let opts = Opts {
         check: false,
         no_backup: !backup,

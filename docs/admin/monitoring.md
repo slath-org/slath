@@ -98,10 +98,10 @@ problem, you can start Slath with the environment variable `SLATH_LOG` instead,
 which wins over `level`. It can also set a level for single parts of Slath, for
 example `SLATH_LOG=info,slath_git=debug`.
 
-For each request, there’s one entry with the method, the route, the status, the
-time that the answer took, and an ID. The route only says which kind of page it
-was, such as `/{ns}/{repo}`. Slath doesn’t log the full address or who has
-opened the page.
+For each request except successful health checks, there’s one entry with the
+method, the route, the status, the time that the answer took, and an ID. The
+route only says which kind of page it was, such as `/{ns}/{repo}`. Slath
+doesn’t log the full address or who has opened the page.
 
 If people see an error page, it shows them the ID of their request, and the API
 sends it in the header `X-Request-Id`. Ask them for this ID, because it leads

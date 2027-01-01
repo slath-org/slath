@@ -177,6 +177,13 @@ fn readyz_fails_when_the_schema_does_not_match() {
     let r = s.client().get("/-/readyz");
     assert_eq!(r.status, 503);
     assert!(!r.body.contains("schema"), "no internals in the response");
+    // Probes come every few seconds: the log only has those that failed.
+    let log = s.log();
+    let has = |status: &str| {
+        log.lines()
+            .any(|l| l.contains("/-/readyz") && l.contains(status))
+    };
+    assert!(has("status=503") && !has("status=200"), "{log}");
 }
 
 #[test]
