@@ -77,7 +77,9 @@ It tries these ways, one after the other:
    change is the same.
 3. By similarity. If you’ve amended a commit that has no ID, Slath takes the
    change that’s most like it and marks it as **Inferred**. Approvals don’t
-   carry over then, because the content is different.
+   carry over then, because the content is different. If hardly anything of the
+   old content is left, for example after you’ve rewritten a commit of one
+   line, Slath can’t know that it’s the same one.
 
 If none of this works, it’s a new change.
 

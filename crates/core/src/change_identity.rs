@@ -343,7 +343,9 @@ where
         .filter(|p| !taken.contains(&p.change))
         .collect();
     if !rest.is_empty() && !olds.is_empty() && rest.len() * olds.len() <= MAX_PAIRINGS {
-        let create = |len: usize| (len as u64) * CREATION_FACTOR / 100;
+        // In hundredths of a line: rounded to whole lines, creating a patch of
+        // one line would cost nothing, and no small commit could be paired.
+        let create = |len: usize| (len as u64) * CREATION_FACTOR;
         // cost[o][c]: None when pairing is no cheaper than creating both anew.
         let cost: Vec<Vec<Option<u64>>> = olds
             .iter()
@@ -351,7 +353,9 @@ where
                 rest.iter()
                     .map(|&c| {
                         let limit = create(o.patch.len()) + create(commits[c].patch.len());
-                        distance(&o.patch, &commits[c].patch, limit).filter(|d| *d < limit)
+                        distance(&o.patch, &commits[c].patch, limit / 100)
+                            .map(|d| d * 100)
+                            .filter(|d| *d < limit)
                     })
                     .collect()
             })
@@ -853,6 +857,23 @@ mod tests {
             got,
             vec![Binding::Alias(1), Binding::New { candidates: vec![] }]
         );
+    }
+
+    #[test]
+    fn small_commits_are_paired_too() {
+        let pairs = |before: &str, after: &str| {
+            let previous = [prev(1, "p1", before)];
+            let got = assign(&[commit(vec![], "p2", after)], &HashMap::new(), &previous);
+            got == vec![Binding::Inferred(1)]
+        };
+        // One more line, and one of two or three lines changed.
+        assert!(pairs("+a\n", "+a\n+b\n"));
+        assert!(pairs("+a\n+b\n", "+a\n+x\n"));
+        assert!(pairs("+a\n+b\n+c\n", "+a\n+x\n+c\n"));
+        // Nothing of it is left, or not enough.
+        assert!(!pairs("+a\n", "+x\n"));
+        assert!(!pairs("+a\n+b\n", "+x\n+y\n"));
+        assert!(!pairs("+a\n+b\n+c\n", "+a\n+x\n+y\n"));
     }
 
     #[test]

@@ -164,6 +164,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - An organization’s audit log is in its side menu now. Owners had to know its address before, and it showed the menu of the administration.
 - Deleting an account no longer asks for repositories to be transferred, which isn’t possible.
 - A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
+- Amended commits of one to three lines are recognized as the same change if part of their content is still there.
 - If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
 - All settings in the section `[storage]` are optional now, as the documentation says.
 - A second `slath-runner run` with the same directory is refused. Before, each of the two removed the other’s jobs.
