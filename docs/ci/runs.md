@@ -40,8 +40,8 @@ flowchart LR
 ```
 
 You’ll find all runs of a repository under **CI runs**, with the ones that
-haven’t finished yet at the top. Organizations have a page with the same name
-that shows what’s running in them right now.
+haven’t finished yet at the top. In the menu of an organization, **CI runs**
+leads to a page that shows what’s running in all of its repositories right now.
 
 If you want to know what would run before you push, use
 [`slath ci plan`](features.md#seeing-what-would-run). You can also run the jobs
@@ -341,7 +341,8 @@ their logs are kept for 90 days. The administrator of the server can
 
 ## Using the API
 
-You can do all of this from a script or an agent, too:
+You can do all of this from a script, too. Only people can start, approve, or
+trust a run, so a bot’s token isn’t enough for that.
 
 | What you want to do | Request |
 | --- | --- |

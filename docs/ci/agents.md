@@ -78,9 +78,10 @@ jobs:
         run: ./start-agent.sh
 ```
 
-`start-agent.sh` is a placeholder for your agent. The agent finds its task at
-`$API/work-orders/$ORDER`. It uses `SLATH_TOKEN` for the API and for MCP, and as
-the password when it pushes to `wo/<number>/…`.
+The image of the job needs `curl` and `jq`, which Debian’s image, the default,
+doesn’t have. `start-agent.sh` is a placeholder for your agent. The agent finds
+its task at `$API/work-orders/$ORDER`. It uses `SLATH_TOKEN` for the API and
+for MCP, and as the password when it pushes to `wo/<number>/…`.
 
 If you don’t want to start the workflow by hand each time, use `on: schedule`. A
 job can ask `/api/v1/user/work-orders` with the same identity to find out which
@@ -131,9 +132,10 @@ jobs:
       - run: ./slath-task-token exec -- ./start-agent.sh
 ```
 
-With `exec`, the agent gets a single task token and can’t claim again. It’s
-stopped when the token expires. You can also use the
-[recipes for MCP](../user/mcp.md) in the same way.
+The image of this job needs Python. With `exec`, the agent finds its token in
+`SLATH_TASK_TOKEN`. It gets a single task token and can’t claim again. It’s
+stopped when the token expires. You can also use the [recipes for
+MCP](../user/mcp.md) in the same way.
 
 ## When a claim is refused
 

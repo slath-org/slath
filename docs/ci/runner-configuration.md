@@ -49,7 +49,7 @@ reports an error, so you’ll notice typing mistakes right away.
 | `memory_mib` | Memory for each container, in MiB | 90% of the machine’s memory, divided by `jobs` |
 | `cpus` | Number of processors for each container, for example `1.5` | All |
 | `processes` | Maximum number of processes in a container | 4096 |
-| `disk_mib` | How much all containers of a job can write in total, in MiB | 20480 |
+| `disk_mib` | How much all containers of a job can write in total, in MiB. What they write into volumes of their image isn’t counted, which is where many databases keep their data | 20480 |
 | `may_change_users` | Allows programs in a container to switch to another user inside it | `true` |
 | `may_build_images` | Allows jobs to build container images. This includes `may_change_users` and only works with rootless Podman | `false` |
 

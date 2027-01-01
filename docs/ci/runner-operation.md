@@ -78,7 +78,7 @@ disk helps more than anything else.
 
 | The page of the run says | What to do |
 | --- | --- |
-| Waiting for a runner | Look at the CI settings. If the job’s labels are listed there, either no runner has them, or the ones that do aren’t taking jobs. If they aren’t listed, all runners are busy, and the job starts as soon as one is free. |
+| Waiting for a runner | Look at the CI settings. If the job’s labels are listed there, no runner has them, or the ones that do don’t take this job. The list also says why. If they aren’t listed, the matching runners are busy or offline, or the repository already runs as many jobs at once as [the server allows](server.md#settings). The job then starts as soon as it can. |
 | Waiting for approval | Someone with write access has to look at the changes and approve them. |
 | Needs a trusted run | The runners with these labels don’t accept code from outside. Review the changes and [run the job as trusted](security.md#running-code-from-outside-as-trusted). You can also allow code from outside on one of these runners, if it uses containers. |
 | Waiting for other jobs | The job `needs` other jobs to finish first, or another run in the same `concurrency` group is ahead of it. |
@@ -135,7 +135,8 @@ fails if it finds a problem, but not if there are only warnings.
 ## After an interruption
 
 If the server is down for a while, the runners continue with their jobs and
-report the results when it’s back.
+report the results when it’s back. They keep trying for up to 15 minutes after
+the end of a job.
 
 If a runner was killed, it removes any leftover containers, networks, and
 folders the next time it starts. If something can’t be removed, it says so in

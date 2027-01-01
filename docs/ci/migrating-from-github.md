@@ -15,12 +15,14 @@ can make some of them for you.
 1. Move the files to the folder where Slath looks for them:
 
    ```sh
+   mkdir -p .slath
    git mv .github/workflows .slath/workflows
    ```
 
    If you want to keep the repository on GitHub as well, leave the files where
    they are and [turn on that folder](features.md) in Slath. Both then use the
-   same files.
+   same files. In the commands below, add `.github/workflows` to `lint` and
+   `pin`, and `--with-github` to `plan` and `run`.
 
 2. Find out what has to change, and let Slath do what it can:
 
@@ -55,7 +57,8 @@ can make some of them for you.
 
    `plan` shows you which jobs would start, and
    [`run`](features.md#running-jobs-on-your-own-machine) runs them on your
-   machine.
+   machine. Jobs that use actions from step 3 fail there, because a local run
+   doesn’t ask your server for them. These only work once you’ve pushed.
 
 ## Before and after
 

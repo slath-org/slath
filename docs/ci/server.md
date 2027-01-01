@@ -103,7 +103,7 @@ section `[limits]`:
 ## Who may do what
 
 People with write access to a repository can start, cancel, and repeat runs,
-and they can let code from outside run. Admins of a repository or an
+and they can let code from outside run. Admins of a repository and owners of an
 organization can also add runners, secrets, and variables there. Only
 administrators of the server can add runners for all of its repositories.
 

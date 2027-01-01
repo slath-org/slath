@@ -64,6 +64,10 @@ An approval applies to a single commit, so the next push needs a new one.
 Before you approve a run, take a look at the changes to workflows and scripts.
 The merge request [shows what they change](features.md#seeing-what-would-run).
 
+If you don’t want to approve every push of people who have helped you before,
+open **Settings → CI** and let runs start by themselves after somebody’s first
+merged merge request. These runs still get no secrets.
+
 Approving a run doesn’t make its code trusted: the jobs still get no secrets
 and can’t write anything. If they need to, you can
 [run the code as trusted](#running-code-from-outside-as-trusted).

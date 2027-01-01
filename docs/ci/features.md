@@ -10,9 +10,11 @@ Actions. This page lists everything that Slath supports. If a workflow contains
 anything else, Slath reports an error with its line, so a workflow never does
 something different from what it says.
 
-Workflows in `.github/workflows/` don’t run by default, so a repository that you
-bring from GitHub doesn’t suddenly start jobs. An admin of the repository can
-turn them on with `PATCH /api/v1/repos/{ns}/{repo}/ci/settings` and
+Workflows in `.github/workflows/` don’t run by default, so a repository that
+you bring from GitHub doesn’t suddenly start jobs. An admin of the repository
+can turn them on with the checkbox **Also run the workflows in
+.github/workflows** under **Settings → CI**, or with
+`PATCH /api/v1/repos/{ns}/{repo}/ci/settings` and
 `{"read_github_workflows": true}`. If both folders contain a file with the same
 name, neither of the two runs.
 
@@ -156,9 +158,10 @@ There are a few more things to know:
   `--event merge-request`, `--event manual`, or `--tag v1.0`. For a manual
   start, you can also add `--input NAME=VALUE`.
 - You need rootless Podman or Docker. Jobs that run at the same time share the
-  memory. By default, there’s one job for every 4 GiB, and you can change that
-  with `--jobs`. With `--may-build-images`, jobs can
-  [build images](runner-configuration.md#building-images-in-a-job).
+  memory. By default, there’s one job for every 4 GiB, but not more than your
+  computer has processors, and you can change that with `--jobs`. With
+  `--may-build-images`, jobs can [build
+  images](runner-configuration.md#building-images-in-a-job).
 - With `--host`, the steps run directly on your machine and not in containers.
   They can do everything that you can, so please only use this for workflows
   that you trust.
@@ -188,7 +191,7 @@ slath ci lint .github/workflows
 The command shows you where each problem is:
 
 ```text
-.slath/workflows/ci.yml:8:21: error: `run` can't contain `${{ }}`, since the value would run as code; put it into `env` and use the variable, such as "$NAME"
+.slath/workflows/ci.yml:8:19: error: `run` can’t contain `${{ }}`, since the value would run as code; put it into `env` and use the variable, such as "$NAME"
   8 |       - run: echo ${{ github.head_ref }}
     |                   ^
 
@@ -427,8 +430,8 @@ Not supported:
 
 | Key | Meaning |
 | --- | --- |
-| `contents` | Commits, branches, tags, and releases; `read` if missing |
-| `statuses` | Statuses of commits; `write` if missing |
+| `contents` | Commits, branches, tags, and releases; `read` without `permissions` |
+| `statuses` | Statuses of commits; `write` without `permissions` |
 | `issues` | Issues |
 | `pull-requests` | Merge requests |
 | `merge-requests` | The same as `pull-requests` |
@@ -541,7 +544,7 @@ Not supported:
 | `name` | The name shown for it |
 | `if` | Whether it runs |
 | `run` | A script; without expressions, which belong in `env` |
-| `shell` | `bash` (the default) or `sh` |
+| `shell` | `bash` (the default, or `sh` if the image has no Bash) or `sh` |
 | `working-directory` | Where the script runs |
 | `uses` | An action: built in, `./path`, or `owner/repo@commit` |
 | `with` | The inputs of the action |

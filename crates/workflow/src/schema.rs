@@ -293,9 +293,12 @@ pub static PERMISSIONS: Place = Place {
     keys: &[
         yes(
             "contents",
-            "Commits, branches, tags, and releases; `read` if missing",
+            "Commits, branches, tags, and releases; `read` without `permissions`",
         ),
-        yes("statuses", "Statuses of commits; `write` if missing"),
+        yes(
+            "statuses",
+            "Statuses of commits; `write` without `permissions`",
+        ),
         yes("issues", "Issues"),
         yes("pull-requests", "Merge requests"),
         yes("merge-requests", "The same as `pull-requests`"),
@@ -327,7 +330,10 @@ pub static STEP: Place = Place {
             "run",
             "A script; without expressions, which belong in `env`",
         ),
-        yes("shell", "`bash` (the default) or `sh`"),
+        yes(
+            "shell",
+            "`bash` (the default, or `sh` if the image has no Bash) or `sh`",
+        ),
         yes("working-directory", "Where the script runs"),
         yes(
             "uses",

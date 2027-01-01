@@ -64,6 +64,9 @@ jobs:
           ./deploy.sh --identity "$RUNNER_TEMP/identity"
 ```
 
+The image of the job needs `curl` and `jq`, which Debian’s image, the default,
+doesn’t have.
+
 The `audience` says which service the identity is for. Use a different one for
 each service, so that none of them can use the identity to sign in to another.
 

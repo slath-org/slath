@@ -59,10 +59,10 @@ Most Intel Macs from 2018 to 2020 have Apple’s
 ## Set it up
 
 1. Open the CI settings of the repository, organization, or server that the
-   runner should work for. In a repository, you find them under
-   *Settings → CI*. For an organization or the whole server, select *CI* in
-   the menu of the organization or the administration. The runner of an
-   organization works for all of its repositories.
+   runner should work for. In a repository, you find them under *Settings →
+   CI*. For an organization, select *CI settings* in its menu, and for the
+   whole server, *CI* in the administration. The runner of an organization
+   works for all of its repositories.
 2. Choose whether jobs should run in containers or directly on the machine,
    and select **Show commands**.
 3. Sign in to the machine as the user that the runner should run as, and
@@ -169,11 +169,12 @@ you can’t switch off:
   its jobs away from Slath.
 
 If scripts in your jobs call Slath’s API or push to Slath, its address
-(`server.external_url`) has to contain a name, such as
-`https://git.example.org`. With `http://localhost:3000`, the runner can still
-check out your code and store artifacts and caches, because it does that outside
-the container. Within the container, however, `localhost` is the container
-itself, so a script won’t find Slath there.
+(`server.public_url`) has to contain a name, such as `https://git.example.org`,
+and the runner needs rootless Podman 5.3 or newer. With
+`http://localhost:3000`, the runner can still check out your code and store
+artifacts and caches, because it does that outside the container. Within the
+container, however, `localhost` is the container itself, so a script won’t find
+Slath there.
 
 If you want to run code from outside, use a virtual machine for it. It can be
 on the same computer: a virtual machine has a kernel of its own, so breaking out
@@ -246,9 +247,19 @@ RestartSec=30
 WantedBy=default.target
 ```
 
+If the runner is still running in your terminal, stop it with Ctrl+C. Then
+start the service:
+
 ```sh
 systemctl --user enable --now slath-runner
-sudo loginctl enable-linger "$USER"   # also when nobody is signed in
+```
+
+A service like this normally ends when its user signs out. To keep it running,
+enter this once from an account that may use `sudo`, with the name of the
+runner’s user at the end:
+
+```sh
+sudo loginctl enable-linger slath-runner
 ```
 
 ## On a Mac
@@ -306,7 +317,8 @@ isn’t needed for anything else, and to create a separate user for the runner.
    </plist>
    ```
 
-   Then load it:
+   If the runner is still running in your terminal, stop it with Ctrl+C. Then
+   load the file:
 
    ```sh
    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/org.slath.runner.plist
