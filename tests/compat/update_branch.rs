@@ -337,7 +337,7 @@ fn conf_review_06_target_writers_update_a_fork_branch_only_with_maintainer_edits
     assert_eq!(
         git.ok(&fork_dir, &["rev-parse", "topic^1"]).trim(),
         head,
-        "the fork's branch moved on from its head"
+        "the fork’s branch moved on from its head"
     );
     assert_eq!(mr(&s, &bob, n)["revisions"], 2);
     // No temporary refs stay behind in the fork.

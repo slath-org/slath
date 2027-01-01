@@ -232,7 +232,7 @@ fn conf_issue_03_a_broken_file_breaks_nothing() {
     for has in [
         "/blob/main/.slath/issue_templates/bug.md#L2",
         "<code>name</code> is missing. The file isn’t used.",
-        "Issue forms aren&#39;t supported.",
+        "Issue forms aren’t supported.",
         "/blob/main/.slath/issue_templates/config.yml#L2",
     ] {
         assert!(page.contains(has), "{has}: {page}");

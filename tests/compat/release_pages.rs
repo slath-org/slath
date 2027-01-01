@@ -79,7 +79,7 @@ fn conf_release_01_people_release_from_the_pages() {
     assert_eq!(was.status, 422, "{}", was.body);
     assert!(
         was.body
-            .contains(".hidden: Its name can&#39;t begin with a dot.")
+            .contains(".hidden: Its name can’t begin with a dot.")
     );
     assert!(was.body.contains("files/a%20tool.tar"));
     let big = vec![7_u8; 2048];

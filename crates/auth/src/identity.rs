@@ -27,11 +27,11 @@ const OVERLAP: i64 = DAY;
 pub enum IdentityError {
     #[error("no key could be made")]
     Generate,
-    #[error("the key can't be read")]
+    #[error("the key can’t be read")]
     Key,
-    #[error("the token can't be signed")]
+    #[error("the token can’t be signed")]
     Sign,
-    #[error("the claims aren't valid JSON")]
+    #[error("the claims aren’t valid JSON")]
     Claims(#[from] serde_json::Error),
 }
 

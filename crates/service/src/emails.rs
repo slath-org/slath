@@ -68,7 +68,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "email",
                 "taken",
-                "You've already added this address.",
+                "You’ve already added this address.",
             ));
         }
         if have.is_empty() {
@@ -90,7 +90,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "email",
                     "taken",
-                    "You've already added this address.",
+                    "You’ve already added this address.",
                 ));
             }
             Err(e) => return Err(e.into()),
@@ -177,7 +177,7 @@ impl Services {
                     subject: "Your Slath primary email address was changed".to_owned(),
                     text: format!(
                         "Another address of your account at {} is now its primary address: \
-                         password resets and notifications go there. If you didn't do this, \
+                         password resets and notifications go there. If you didn’t do this, \
                          sign in, check your security settings, and contact an administrator.\n",
                         self.config.server.public_url.origin()
                     ),

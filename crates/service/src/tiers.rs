@@ -157,7 +157,7 @@ fn phrase(reasons: &[Reason]) -> String {
 fn passed_over_phrase(why: &str) -> &'static str {
     match why {
         "sensitive_paths" => "it changes sensitive paths",
-        "outside_scope" => "it changes files outside its work order's scope",
+        "outside_scope" => "it changes files outside its work order’s scope",
         _ => "it adds hidden characters",
     }
 }
@@ -196,7 +196,7 @@ fn reason(units: &[(Option<String>, Selected)], top: &Selected) -> String {
                 "Review tier: standard; {name} would apply, but {}{rest}.",
                 passed_over_phrase(why)
             ),
-            None => format!("Review tier: standard; no other tier's conditions hold{rest}."),
+            None => format!("Review tier: standard; no other tier’s conditions hold{rest}."),
         };
     }
     let why: Vec<String> = match mine.as_slice() {
@@ -439,7 +439,7 @@ impl Services {
                 let state = if classes.is_broken(c) {
                     Some("has errors in .slath/paths.toml on the default branch")
                 } else if classes.get(c).is_none() {
-                    Some("isn't defined on the default branch")
+                    Some("isn’t defined on the default branch")
                 } else {
                     None
                 };
@@ -609,7 +609,7 @@ mod tests {
         );
         assert_eq!(
             reason(&[(None, std_.clone())], &std_),
-            "Review tier: standard; no other tier's conditions hold."
+            "Review tier: standard; no other tier’s conditions hold."
         );
     }
 }

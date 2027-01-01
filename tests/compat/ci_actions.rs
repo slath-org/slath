@@ -101,7 +101,7 @@ fn conf_ci_07_actions_come_from_where_the_administrator_says() {
     // What the job can't read is as if it weren't there.
     let missing = |name: &str| {
         format!(
-            "This server has no repository for it that the job can read. If it's from GitHub, \
+            "This server has no repository for it that the job can read. If it’s from GitHub, \
              an administrator can add it with `slath admin actions-mirror sync \
              https://github.com/{name}`."
         )

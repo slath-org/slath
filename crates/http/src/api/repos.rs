@@ -1931,7 +1931,7 @@ pub async fn post_protection(
         return Err(slath_service::ServiceError::invalid(
             field,
             "unknown",
-            format!("{ctx} isn't a required status context of this rule."),
+            format!("{ctx} isn’t a required status context of this rule."),
         )
         .into());
     }

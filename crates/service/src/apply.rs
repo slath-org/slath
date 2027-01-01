@@ -185,7 +185,7 @@ impl Services {
             None => {
                 return Err(invalid(
                     field,
-                    format!("There's no namespace {namespace:?}."),
+                    format!("There’s no namespace {namespace:?}."),
                 ));
             }
         };
@@ -199,7 +199,7 @@ impl Services {
         if u.kind != UserKind::Human || u.state != UserState::Active {
             return Err(invalid(
                 "owner",
-                format!("{} isn't an active person.", u.name),
+                format!("{} isn’t an active person.", u.name),
             ));
         }
         Ok(Subject::User {
@@ -214,7 +214,7 @@ impl Services {
     async fn person(&self, name: &str) -> Result<UserId> {
         match slath_db::orgs::resolve_namespace(&self.pool, name.trim()).await? {
             Some((_, _, NamespaceKind::User(u))) => Ok(u),
-            _ => Err(invalid("users", format!("There's no user {name:?}."))),
+            _ => Err(invalid("users", format!("There’s no user {name:?}."))),
         }
     }
 
@@ -315,7 +315,7 @@ impl Services {
                     BotOwner::User(u)
                 }
                 None => {
-                    return Err(invalid("bots", format!("There's no owner {:?}.", b.owner)));
+                    return Err(invalid("bots", format!("There’s no owner {:?}.", b.owner)));
                 }
             };
             match slath_db::bots::find(&self.pool, b.name.trim()).await? {
@@ -437,7 +437,7 @@ impl Services {
             (None, Some(b)) => {
                 let bot = slath_db::bots::find(&self.pool, b.trim())
                     .await?
-                    .ok_or_else(|| invalid("tokens", format!("There's no bot {b:?}.")))?;
+                    .ok_or_else(|| invalid("tokens", format!("There’s no bot {b:?}.")))?;
                 (bot.id, Some(bot))
             }
             _ => {
@@ -561,10 +561,10 @@ impl Services {
         for full in &t.repos {
             let (ns, name) = full
                 .split_once('/')
-                .ok_or_else(|| invalid("tokens", format!("{full:?} isn't namespace/name.")))?;
+                .ok_or_else(|| invalid("tokens", format!("{full:?} isn’t namespace/name.")))?;
             let repo = slath_db::repos::find(&self.pool, ns.trim(), name.trim())
                 .await?
-                .ok_or_else(|| invalid("tokens", format!("There's no repository {full:?}.")))?;
+                .ok_or_else(|| invalid("tokens", format!("There’s no repository {full:?}.")))?;
             repos.push(repo.id);
         }
         Ok((scopes, Some(repos)))

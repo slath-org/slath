@@ -70,7 +70,7 @@ impl FromRequestParts<AppState> for Known {
             Some(credential) => state.services.authenticate_runner(credential).await?,
             None => None,
         };
-        let detail = "The runner's credential isn't valid, or it was removed.";
+        let detail = "The runner’s credential isn’t valid, or it was removed.";
         let runner = runner.ok_or_else(|| AppError::unauthenticated().detail(detail))?;
         Ok(Self(runner))
     }

@@ -28,7 +28,7 @@ pub struct Stuck {
 
 /// Refusal of the maintainer's review to anyone else.
 pub const ONLY_MAINTAINER: &str =
-    "Only the repository's one maintainer can record a review under the one-maintainer policy.";
+    "Only the repository’s one maintainer can record a review under the one-maintainer policy.";
 
 /// The maintainer's review that counts under the policy.
 #[derive(Debug, Clone)]
@@ -69,7 +69,7 @@ impl PolicyReview {
             ),
             None => {
                 approvals.reason.push_str(&format!(
-                    " Under the one-maintainer policy, {}'s review of this revision counts.",
+                    " Under the one-maintainer policy, {}’s review of this revision counts.",
                     self.name
                 ));
                 approvals.fix = Some("Review it".to_owned());
@@ -98,7 +98,7 @@ impl PolicyReview {
                 unmet(
                     "sensitive_paths",
                     format!(
-                        "Changes sensitive paths: {list}. Under the one-maintainer policy, {}'s review needs every file viewed: {} of {} are.",
+                        "Changes sensitive paths: {list}. Under the one-maintainer policy, {}’s review needs every file viewed: {} of {} are.",
                         self.name, c.files_viewed, c.files_total
                     ),
                     "Review every file",
@@ -109,7 +109,7 @@ impl PolicyReview {
                 unmet(
                     "sensitive_paths",
                     format!(
-                        "Changes sensitive paths: {list}. Under the one-maintainer policy, {}'s review of this revision with every file viewed counts.",
+                        "Changes sensitive paths: {list}. Under the one-maintainer policy, {}’s review of this revision with every file viewed counts.",
                         self.name
                     ),
                     "Review it",
@@ -328,9 +328,9 @@ impl Services {
         if policy.is_some() {
             let names = self.writer_names(&a.repo).await?;
             approvals.reason.push_str(&if names.is_empty() {
-                " The one-maintainer policy doesn't apply: nobody has write access.".to_owned()
+                " The one-maintainer policy doesn’t apply: nobody has write access.".to_owned()
             } else {
-                format!(" The one-maintainer policy doesn't apply: {names} have write access.")
+                format!(" The one-maintainer policy doesn’t apply: {names} have write access.")
             });
         }
         // Bots may approve here: whether enough of them can isn't known.
@@ -390,7 +390,7 @@ impl Services {
         for r in rules {
             if r.required_approvals > 0 && !r.single_maintainer && !r.bots_count_as_approvers {
                 out.push(format!(
-                    "{}: only {name} has write access, so nobody else can approve {name}'s merge requests. Turn on \u{201c}Only one maintainer: their own review counts\u{201d} for this rule, or set its approvals to 0.",
+                    "{}: only {name} has write access, so nobody else can approve {name}’s merge requests. Turn on \u{201c}Only one maintainer: their own review counts\u{201d} for this rule, or set its approvals to 0.",
                     r.pattern
                 ));
             }
@@ -412,12 +412,12 @@ impl Services {
                 if own && !(r.single_maintainer && bots) {
                     out.push(if bots {
                         format!(
-                            "{}: only {name} and {name}'s bots may report {ctx}, and their statuses never count on {name}'s own merge requests. Turn on \u{201c}Only one maintainer: their own review counts\u{201d} for this rule so the named bots count, or add a reporter that isn't {name}'s.",
+                            "{}: only {name} and {name}’s bots may report {ctx}, and their statuses never count on {name}’s own merge requests. Turn on \u{201c}Only one maintainer: their own review counts\u{201d} for this rule so the named bots count, or add a reporter that isn’t {name}’s.",
                             r.pattern
                         )
                     } else {
                         format!(
-                            "{}: only {name} may report {ctx}, and {name}'s statuses never count on {name}'s own merge requests. Name a bot for your CI as its reporter and turn on \u{201c}Only one maintainer: their own review counts\u{201d}, or add a reporter that isn't {name}'s.",
+                            "{}: only {name} may report {ctx}, and {name}’s statuses never count on {name}’s own merge requests. Name a bot for your CI as its reporter and turn on \u{201c}Only one maintainer: their own review counts\u{201d}, or add a reporter that isn’t {name}’s.",
                             r.pattern
                         )
                     });

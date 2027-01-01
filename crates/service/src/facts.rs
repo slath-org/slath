@@ -614,7 +614,7 @@ impl Services {
                 Blob::TooLarge { .. } => {
                     incomplete.push(format!(
                         "{path} is larger than limits.facts_file_max_bytes ({max} bytes): \
-                         its packages weren't compared."
+                         its packages weren’t compared."
                     ));
                     sides.push(None);
                     break;
@@ -624,7 +624,7 @@ impl Services {
                 Ok(p) => sides.push(Some(p)),
                 Err(e) => {
                     incomplete.push(format!(
-                        "{path} couldn't be read ({e}): its packages weren't compared."
+                        "{path} couldn’t be read ({e}): its packages weren’t compared."
                     ));
                     sides.push(None);
                     break;

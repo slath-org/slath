@@ -1170,7 +1170,7 @@ async fn form_page(
         intro: if change.is_some() {
             "What this version of the change is for, as you see it, one item at a time."
         } else {
-            "What the merge request's changes do together, as you see it, one item at a time."
+            "What the merge request’s changes do together, as you see it, one item at a time."
         },
         what: if change.is_some() {
             "version"
@@ -1261,12 +1261,12 @@ async fn read_form(
     if !multipart {
         let Form(fields) = Form::<Vec<(String, String)>>::from_request(req, state)
             .await
-            .map_err(|_| AppError::bad_request("The form couldn't be read."))?;
+            .map_err(|_| AppError::bad_request("The form couldn’t be read."))?;
         return Ok((fields, Vec::new()));
     }
     let mut form = axum::extract::Multipart::from_request(req, state)
         .await
-        .map_err(|_| AppError::bad_request("The form couldn't be read."))?;
+        .map_err(|_| AppError::bad_request("The form couldn’t be read."))?;
     let (mut fields, mut files) = (Vec::new(), Vec::new());
     while let Some(field) = form.next_field().await.map_err(|e| unreadable(&e))? {
         let name = field.name().unwrap_or_default().to_owned();
@@ -1350,7 +1350,7 @@ async fn attach_uploads(
                 notices.extend(warnings.into_iter().map(|w| {
                     format!(
                         "{filename}: its metadata ({}) had what looks like a secret ({}); \
-                         it was removed. Check that the picture doesn't show it.",
+                         it was removed. Check that the picture doesn’t show it.",
                         w.place, w.description
                     )
                 }));

@@ -433,7 +433,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "labels",
                 "unknown",
-                format!("There's no label “{missing}”."),
+                format!("There’s no label “{missing}”."),
             ));
         }
         let current: Vec<Label> = slath_db::labels::issue_labels(&self.pool, &[issue.id])
@@ -507,7 +507,7 @@ impl Services {
                 ServiceError::invalid(
                     "assignees",
                     "no_access",
-                    format!("{name} can't be assigned: they can't read this repository."),
+                    format!("{name} can’t be assigned: they can’t read this repository."),
                 )
             };
             let Some((_, shown, slath_db::orgs::NamespaceKind::User(u))) =
@@ -604,7 +604,7 @@ impl Services {
                         ServiceError::invalid(
                             "milestone",
                             "unknown",
-                            format!("There's no milestone “{t}”."),
+                            format!("There’s no milestone “{t}”."),
                         )
                     })?,
             ),
@@ -686,7 +686,7 @@ impl Services {
                 ServiceError::invalid(
                     "project",
                     "unknown",
-                    format!("There's no project “{name}”."),
+                    format!("There’s no project “{name}”."),
                 )
             })
     }

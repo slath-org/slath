@@ -256,7 +256,7 @@ impl Services {
         let mut started = self.starts_by_hand(files).await?.into_iter();
         let start = started.find(|start| start.path == path);
         let start = start.ok_or_else(|| {
-            let message = "This workflow can't be started by hand: \
+            let message = "This workflow can’t be started by hand: \
                            its `on` has no `workflow_dispatch`.";
             refuse("not_startable", message)
         })?;

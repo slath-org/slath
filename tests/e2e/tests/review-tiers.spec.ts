@@ -20,7 +20,7 @@ test("conf_review_20_review_tiers_are_written_one_per_line", async ({ page }, in
   await tiers.fill("high: changes dependencies; needs 2 approvals\ndocs: sometimes; needs 0 approvals");
   await tapOrClick(page, page.getByRole("button", { name: "Save rule" }));
   await expectProblem(page);
-  await expect(page.locator("#tiers-error")).toHaveText(/^Line 2: “sometimes” isn't a clause/);
+  await expect(page.locator("#tiers-error")).toHaveText(/^Line 2: “sometimes” isn’t a clause/);
   await expect(tiers).toHaveValue("high: changes dependencies; needs 2 approvals\ndocs: sometimes; needs 0 approvals");
   await expectAccessible(page);
 

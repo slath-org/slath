@@ -333,7 +333,7 @@ impl Services {
         }
         Ok(Some(crate::mr_reviews::unmet(
             "ai_disclosure",
-            "AI involvement isn't disclosed; this repository asks for it.",
+            "AI involvement isn’t disclosed; this repository asks for it.",
             "Disclose AI involvement",
         )))
     }

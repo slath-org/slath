@@ -777,7 +777,7 @@ fn apply_highlights(hunks: &mut [HunkView], sides: &Sides) -> Option<String> {
         .filter(|l| l.kind != "meta")
         .all(|l| pick(l).is_some());
     if !fits {
-        return Some("Shown without highlighting: the file's lines didn't match.".to_owned());
+        return Some("Shown without highlighting: the file’s lines didn’t match.".to_owned());
     }
     for l in hunks.iter_mut().flat_map(|h| h.lines.iter_mut()) {
         if l.kind == "meta" {

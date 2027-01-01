@@ -62,7 +62,7 @@ impl Served {
                 let e = AppError::with_code(
                     status,
                     "range_not_satisfiable",
-                    "There's nothing at that place",
+                    "There’s nothing at that place",
                 );
                 let mut res = e.into_response();
                 set(&mut res, header::CONTENT_RANGE, &format!("bytes */{size}"))?;

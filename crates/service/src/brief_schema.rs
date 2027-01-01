@@ -91,7 +91,7 @@ impl Kind {
             Self::Motivation => "What the change is for.",
             Self::Effect => "What behaves differently, with what happened before and after.",
             Self::Risk => "What could go wrong, and where.",
-            Self::Gap => "What's known to be missing or wrong.",
+            Self::Gap => "What’s known to be missing or wrong.",
             Self::Rollout => "Steps for deploying it, in order.",
             Self::Verification => "How it was checked: tests run, what was tried.",
         }
@@ -295,7 +295,7 @@ impl Upload {
     /// dropped, empty before and after removed).
     pub fn parse(body: &[u8]) -> Result<Self> {
         let mut u: Self = serde_json::from_slice(body).map_err(|e| {
-            ServiceError::invalid("body", "invalid", format!("This isn't a valid brief: {e}."))
+            ServiceError::invalid("body", "invalid", format!("This isn’t a valid brief: {e}."))
         })?;
         u.check()?;
         Ok(u)
@@ -325,7 +325,7 @@ impl Upload {
                 errors.push(FieldError::new(
                     &format!("/items/{i}/text"),
                     "invalid",
-                    "Write the item's text.",
+                    "Write the item’s text.",
                 ));
             }
             if item.kind != Kind::Effect {
@@ -353,14 +353,14 @@ impl Upload {
                     errors.push(FieldError::new(
                         &format!("{at}/alt"),
                         "alt",
-                        "Describe what the image shows, for people who can't see it.",
+                        "Describe what the image shows, for people who can’t see it.",
                     ));
                 }
                 if m.role.is_some() && item.kind != Kind::Effect {
                     errors.push(FieldError::new(
                         &format!("{at}/role"),
                         "role",
-                        "Only an effect's images show before or after.",
+                        "Only an effect’s images show before or after.",
                     ));
                 }
             }
@@ -493,7 +493,7 @@ fn ranges(rs: &[(u32, u32)]) -> String {
 /// what's there instead.
 pub fn locate(diff: &slath_git::diff::Diff, a: &mut Anchor) -> std::result::Result<(), String> {
     let Some(f) = diff.files.iter().find(|f| f.path() == a.path.as_bytes()) else {
-        return Err(format!("{} isn't in this diff.", a.path));
+        return Err(format!("{} isn’t in this diff.", a.path));
     };
     let Some((s, e)) = a.lines() else {
         return Ok(());
@@ -522,9 +522,9 @@ pub fn locate(diff: &slath_git::diff::Diff, a: &mut Anchor) -> std::result::Resu
         }
     }
     let (what, are) = if s == e {
-        (format!("Line {s}"), "isn't")
+        (format!("Line {s}"), "isn’t")
     } else {
-        (format!("Lines {s}–{e}"), "aren't")
+        (format!("Lines {s}–{e}"), "aren’t")
     };
     if hunks.is_empty() {
         return Err(format!(
@@ -984,9 +984,9 @@ index 3333333..0000000
         assert_eq!(
             msgs,
             [
-                "nope.txt isn't in this diff.",
-                "Lines 5–12 of a.txt (new) aren't in this diff; its hunks there show lines 1–4 and 11–12.",
-                "Line 1 of gone.txt (new) isn't in this diff: it shows no new lines of the file; point at the whole file.",
+                "nope.txt isn’t in this diff.",
+                "Lines 5–12 of a.txt (new) aren’t in this diff; its hunks there show lines 1–4 and 11–12.",
+                "Line 1 of gone.txt (new) isn’t in this diff: it shows no new lines of the file; point at the whole file.",
             ]
         );
         assert_eq!(errors[1].field, "/items/0/anchors/1");

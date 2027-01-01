@@ -421,11 +421,7 @@ fn conf_auth_08_blocking_on_the_pages() {
     assert!(alice.get(link).body.contains("value=\"bob\""));
     let r = submit(&mut alice, page, page, &[("username", "alice")]);
     assert_eq!(r.status, 422);
-    assert!(
-        r.body.contains("You can&#39;t block yourself."),
-        "{}",
-        r.body
-    );
+    assert!(r.body.contains("You can’t block yourself."), "{}", r.body);
     let fields = [("username", "bob"), ("note", "Rude")];
     assert_eq!(submit(&mut alice, page, page, &fields).status, 303);
     assert!(alice.get(page).body.contains("Rude"));

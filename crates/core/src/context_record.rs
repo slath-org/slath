@@ -203,7 +203,7 @@ impl Upload {
         if self.schema != SCHEMA {
             out.push(invalid(
                 "/schema",
-                format!("Use the schema \"{SCHEMA}\"; this server knows no other."),
+                format!("Use the schema “{SCHEMA}”; this server knows no other."),
             ));
         }
         name(&mut out, "/agent/name", &self.agent.name, true);
@@ -308,7 +308,7 @@ impl Upload {
             {
                 out.push(invalid(
                     "/binding/change",
-                    "Use the change's ID as jj shows it (32 letters k-z).",
+                    "Use the change’s ID as jj shows it (32 letters k-z).",
                 ));
             }
             if let Some(c) = &b.commit

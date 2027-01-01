@@ -163,7 +163,7 @@ impl Services {
             let name = path.rsplit('/').next().unwrap_or_default();
             if path != MERGE_REQUEST && path != CONFIG {
                 if name.ends_with(".yml") || name.ends_with(".yaml") {
-                    let message = "Issue forms aren't supported. Use a Markdown file.";
+                    let message = "Issue forms aren’t supported. Use a Markdown file.";
                     found.unusable(path, message.to_owned());
                     continue;
                 }
@@ -211,7 +211,7 @@ impl Services {
         let read = reader.read_blob(blob, most.as_usize()).await;
         Ok(match read.map_err(ServiceError::internal)? {
             Blob::Data(data) => {
-                String::from_utf8(data).map_err(|_| "The file isn't UTF-8 text.".to_owned())
+                String::from_utf8(data).map_err(|_| "The file isn’t UTF-8 text.".to_owned())
             }
             Blob::TooLarge { .. } => Err(format!(
                 "The file is larger than {}.",
@@ -243,7 +243,7 @@ impl Services {
                 mistakes.push(Mistake {
                     file: format!("{DIRECTORY}/{}.md", template.id),
                     line: None,
-                    message: format!("There's no label `{label}`."),
+                    message: format!("There’s no label `{label}`."),
                     is_fatal: false,
                 });
             }

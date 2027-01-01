@@ -649,7 +649,7 @@ fn status_message(s: Option<&str>) -> Option<&'static str> {
         "merge-requests" => "Merge request settings saved.",
         "private-reports" => "Private reports changed.",
         "context" => "Agent settings saved.",
-        "archived" => "Repository archived. It's read-only now.",
+        "archived" => "Repository archived. It’s read-only now.",
         "unarchived" => "Repository unarchived.",
         "collaborator-saved" => "Collaborator saved.",
         "collaborator-removed" => "Collaborator removed.",
@@ -705,7 +705,7 @@ fn general_page<'a>(
         private_reports: a.repo.private_reports,
         stalled_after_days: own_days.map_or_else(String::new, |days| days.to_string()),
         stalled_otherwise: match a.repo.org_stalled_after_days {
-            Some(days) => format!("Leave it empty to use the organization's default ({days})."),
+            Some(days) => format!("Leave it empty to use the organization’s default ({days})."),
             None => {
                 let days = slath_db::repos::STALLED_AFTER_DAYS;
                 format!("Leave it empty for the default ({days}).")
@@ -2488,7 +2488,7 @@ async fn delete_repo(
             header: RepoHeader::load(&state, &a, &s.subject, "settings").await,
             full_name,
             ctx,
-            error: Some("Type the repository's full name to confirm."),
+            error: Some("Type the repository’s full name to confirm."),
         });
         *res.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
         return Ok(res);

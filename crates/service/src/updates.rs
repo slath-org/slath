@@ -132,7 +132,7 @@ fn fetch(url: &str) -> std::result::Result<Vec<FeedEntry>, String> {
         .limit(MAX_RESPONSE)
         .read_to_string()
         .map_err(|e| e.to_string())?;
-    serde_json::from_str(&body).map_err(|e| format!("the release feed isn't valid: {e}"))
+    serde_json::from_str(&body).map_err(|e| format!("the release feed isn’t valid: {e}"))
 }
 
 impl Services {

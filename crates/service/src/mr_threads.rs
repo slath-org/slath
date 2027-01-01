@@ -301,7 +301,7 @@ impl Services {
                     .await?
                     .into_iter()
                     .find(|v| v.revision_seq == seq && v.commit_oid == *c)
-                    .ok_or_else(|| bad("commit", "This commit isn't part of that revision."))?;
+                    .ok_or_else(|| bad("commit", "This commit isn’t part of that revision."))?;
                 (v.parent_oid, v.commit_oid)
             }
             None => self.revision_diff(m, seq).await?,
@@ -311,7 +311,7 @@ impl Services {
             "new" => new.clone(),
             "old" => old
                 .clone()
-                .ok_or_else(|| bad("side", "There's no old side here."))?,
+                .ok_or_else(|| bad("side", "There’s no old side here."))?,
             _ => return Err(bad("side", "Use old or new.")),
         };
         let start = t
@@ -329,7 +329,7 @@ impl Services {
             slath_git::linemap::read_lines(&self.runner, &dir, &oid(&at)?, path.as_bytes(), (s, e))
                 .await
                 .map_err(ServiceError::internal)?
-                .ok_or_else(|| bad("line_start", "These lines don't exist in that file."))?;
+                .ok_or_else(|| bad("line_start", "These lines don’t exist in that file."))?;
         // Up to three lines on each side, for showing an outdated thread.
         let before = slath_git::linemap::read_lines(
             &self.runner,
@@ -1025,7 +1025,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "path",
                     "unchanged",
-                    "This merge request doesn't change that file.",
+                    "This merge request doesn’t change that file.",
                 ));
             }
             let held = db::viewed_hunk_count(&self.pool, m.id, user, path).await?;

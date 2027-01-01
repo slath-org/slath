@@ -144,7 +144,7 @@ impl Services {
         let target = target.unwrap_or(&r.default_branch);
         let failed = |why: &str| {
             vec![
-                format!("slath: couldn't open a merge request for {branch}: {why}"),
+                format!("slath: couldn’t open a merge request for {branch}: {why}"),
                 "slath: Create one here:".to_owned(),
                 format!("slath:   {create_link}"),
             ]
@@ -154,11 +154,11 @@ impl Services {
             slath_git::ObjectId::parse(tip),
             slath_git::args::RefName::branch(target.as_bytes()),
         ) else {
-            return failed("the branch names aren't valid");
+            return failed("the branch names aren’t valid");
         };
         let target_head = match self.branch_head(r.id, &target_ref).await {
             Ok(Some(h)) => h,
-            Ok(None) => return failed(&format!("the target branch {target} doesn't exist")),
+            Ok(None) => return failed(&format!("the target branch {target} doesn’t exist")),
             Err(e) => {
                 tracing::warn!(error = %e, "reading the target of a change source failed");
                 return failed("try again");
@@ -167,7 +167,7 @@ impl Services {
         match slath_git::storage::is_ancestor(&self.runner, &dir, &tip, &target_head, None).await {
             Ok(true) => {
                 return vec![format!(
-                    "slath: {branch} has no commits that aren't on {target} yet, so no merge request was opened."
+                    "slath: {branch} has no commits that aren’t on {target} yet, so no merge request was opened."
                 )];
             }
             Ok(false) => {}

@@ -169,7 +169,7 @@ fn conf_ci_22_the_page_of_a_runner_says_what_it_does_and_how_it_is_set_up() {
         "Running 1 job",
         "1 of 4 places in use",
         "Running: build alice/demo",
-        "Podman 6.2.0, without root's rights",
+        "Podman 6.2.0, without root’s rights",
         "4.0 GiB of memory, 1.5 processors, 4096 processes",
         "Little disk space is left ( disk.low )",
         "1 other check passed",

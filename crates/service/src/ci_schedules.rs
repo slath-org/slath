@@ -111,7 +111,7 @@ impl Services {
     ) -> std::result::Result<(), JobError> {
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
-        let repo = repo.ok_or_else(|| JobError::Permanent("the payload isn't valid".to_owned()))?;
+        let repo = repo.ok_or_else(|| JobError::Permanent("the payload isn’t valid".to_owned()))?;
         let due_at = job.payload.get("due_at").and_then(|at| at.as_i64());
         let due_at = due_at.and_then(|at| OffsetDateTime::from_unix_timestamp(at).ok());
         let work = async {

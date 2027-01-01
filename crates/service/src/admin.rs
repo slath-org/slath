@@ -46,7 +46,7 @@ impl Services {
     fn not_self(subject: &Subject, target: UserId) -> Result<()> {
         if matches!(subject, Subject::User { id, .. } if *id == target) {
             return Err(ServiceError::conflict(
-                "You can't change this for your own account.".to_owned(),
+                "You can’t change this for your own account.".to_owned(),
             ));
         }
         Ok(())
@@ -85,7 +85,7 @@ impl Services {
                 .is_none_or(|o| o.state != UserState::Active)
         {
             return Err(ServiceError::conflict(
-                "This bot's owner is suspended; reactivate the owner first.".to_owned(),
+                "This bot’s owner is suspended; reactivate the owner first.".to_owned(),
             ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;
@@ -139,7 +139,7 @@ impl Services {
         let account = account.ok_or(ServiceError::NotFound)?;
         if account.kind == UserKind::Bot {
             return Err(ServiceError::conflict(
-                "What a bot has written is hidden with its owner's.".to_owned(),
+                "What a bot has written is hidden with its owner’s.".to_owned(),
             ));
         }
         if hidden && account.state != UserState::Suspended {

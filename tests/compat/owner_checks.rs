@@ -62,9 +62,9 @@ fn conf_review_25_owner_files_are_checked_where_they_are_and_where_they_change()
     assert_eq!(
         page["files"],
         json!([{"path": "web/OWNERS.toml",
-                "errors": ["\"bobb\" isn't a user or team of the repository's organization.",
-                           "robo is a bot; bots' approvals never count for owners."],
-                "warnings": ["erin has no write access, so their approval can't count.",
+                "errors": ["“bobb” isn’t a user or team of the repository’s organization.",
+                           "robo is a bot; bots’ approvals never count for owners."],
+                "warnings": ["erin has no write access, so their approval can’t count.",
                              "[[files]] 1 (nothing/**) matches no file."]}]),
         "{page}"
     );
@@ -119,7 +119,7 @@ fn conf_review_25_owner_files_are_checked_where_they_are_and_where_they_change()
     assert_eq!(
         facts["owner_files"],
         json!([{"path": "web/OWNERS.toml", "level": "error",
-                "message": "\"ghost\" isn't a user or team of the repository's organization."}])
+                "message": "“ghost” isn’t a user or team of the repository’s organization."}])
     );
     let has_req = |m: &Value| {
         m["requirements"]
@@ -147,7 +147,7 @@ fn conf_review_25_owner_files_are_checked_where_they_are_and_where_they_change()
     assert_eq!(req["state"], "unmet");
     assert_eq!(
         req["reason"],
-        "web/OWNERS.toml would have errors: \"ghost\" isn't a user or team of the repository's organization."
+        "web/OWNERS.toml would have errors: “ghost” isn’t a user or team of the repository’s organization."
     );
 }
 
@@ -191,7 +191,7 @@ fn conf_review_25_codeowners_convert_into_a_merge_request() {
         "{report}"
     );
     assert!(
-        report.contains("Line 4: gone isn't a user or team"),
+        report.contains("Line 4: gone isn’t a user or team"),
         "{report}"
     );
     assert!(

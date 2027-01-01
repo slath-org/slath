@@ -118,7 +118,7 @@ const ENTIRE_BRANCH: &[u8] = b"refs/heads/entire/checkpoints/v1";
 fn context_hint(public_url: &slath_core::config::PublicUrl) -> String {
     let guide = public_url.join("/-/docs/user/briefs.html#uploading-entire-checkpoints");
     format!(
-        "agent context isn't kept in Git here; upload it with \
+        "agent context isn’t kept in Git here; upload it with \
          POST /api/v1/repos/<ns>/<repo>/context-records (Entire checkpoints: \
          …/context-records/import/entire, see {guide})"
     )
@@ -496,7 +496,7 @@ impl Services {
             if is_zero(&u.old) && r.looks_like_an_id() {
                 deny(
                     DenyReason::InvalidRef,
-                    "a branch or tag can't be named like a commit ID",
+                    "a branch or tag can’t be named like a commit ID",
                 );
                 continue;
             }
@@ -523,7 +523,7 @@ impl Services {
                     None if edit_grants.is_empty() => {
                         deny(
                             DenyReason::NoPermission,
-                            "you don't have permission to push to this repository",
+                            "you don’t have permission to push to this repository",
                         );
                         continue;
                     }
@@ -578,7 +578,7 @@ impl Services {
             if by_job {
                 deny(
                     DenyReason::Protected,
-                    "CI jobs can't push to protected branches",
+                    "CI jobs can’t push to protected branches",
                 );
                 continue;
             }
@@ -611,7 +611,7 @@ impl Services {
                         tracing::warn!(error = %e, "pre-receive: ancestry check failed");
                         deny(
                             DenyReason::Protected,
-                            "the push couldn't be checked; try again",
+                            "the push couldn’t be checked; try again",
                         );
                         continue;
                     }

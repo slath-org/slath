@@ -568,7 +568,7 @@ async fn authorize_ssh(ctx: &IpcContext, req: &SshRequest<'_>) -> Result<SshGran
         }
         Err(slath_service::ServiceError::Blocked) => {
             return Err(Box::new(Response::deny(
-                "slath: the owner of this repository has blocked you, so you can't push to it",
+                "slath: the owner of this repository has blocked you, so you can’t push to it",
             )));
         }
         Err(e) => {

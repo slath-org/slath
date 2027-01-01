@@ -168,11 +168,11 @@ fn conf_review_27_projects_come_from_the_default_branch_and_readers_see_them() {
         vec![
             (
                 json!("admin"),
-                "admin's root apps/web/admin is inside web's; changes there touch both.".into()
+                "admin’s root apps/web/admin is inside web’s; changes there touch both.".into()
             ),
             (
                 json!("web"),
-                "The label nolabel isn't one of the repository's; it's left out.".into()
+                "The label nolabel isn’t one of the repository’s; it’s left out.".into()
             ),
         ]
     );

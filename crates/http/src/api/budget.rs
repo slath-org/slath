@@ -385,7 +385,7 @@ impl Model {
         }
         render(&mut body, &keep, text_kept, om);
         let out = serde_json::to_vec(&body).unwrap_or_default();
-        debug_assert_eq!(out.len(), size, "the budget's size accounting is off");
+        debug_assert_eq!(out.len(), size, "the budget’s size accounting is off");
         if out.len() > budget {
             return Err(out.len() as u64);
         }

@@ -432,7 +432,7 @@ fn conf_ci_01_a_rule_asks_for_the_report_of_slath_itself() {
     ));
     assert_eq!(
         check(),
-        "ci/Tests/build: no status counts; the report by alice doesn't count: only the listed reporters count."
+        "ci/Tests/build: no status counts; the report by alice doesn’t count: only the listed reporters count."
     );
 
     commit(&git, &dir, &[(".slath/workflows/tests.yml", TESTS)]);
@@ -445,7 +445,7 @@ fn conf_ci_01_a_rule_asks_for_the_report_of_slath_itself() {
     rule("ma*", "alice");
     assert_eq!(
         check(),
-        "ci/Tests/build: no status counts; the report by Slath doesn't count: only the listed reporters count."
+        "ci/Tests/build: no status counts; the report by Slath doesn’t count: only the listed reporters count."
     );
 }
 
@@ -518,7 +518,7 @@ fn conf_ci_01_each_job_reports_a_status_that_nobody_can_replace() {
     let expected = [
         "ci/Tests/after skipped A job that it needs was skipped",
         "ci/Tests/build success -",
-        "ci/Tests/nightly skipped Its `if` doesn't hold",
+        "ci/Tests/nightly skipped Its `if` doesn’t hold",
         "ci/Tests/test 1 error Cancelled",
         "ci/Tests/test 2 failure -",
     ];

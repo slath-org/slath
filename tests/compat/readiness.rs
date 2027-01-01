@@ -637,10 +637,7 @@ fn conf_review_16_an_organization_sets_the_stalled_time() {
     let menu = olga.get("/acme/shop/merge-requests").body;
     assert!(menu.contains(">Stalled (30 days, set by acme)<"), "{menu}");
     let page = olga.get("/acme/shop/settings/general").body;
-    assert!(
-        page.contains("the organization&#39;s default (30)"),
-        "{page}"
-    );
+    assert!(page.contains("the organization’s default (30)"), "{page}");
     assert_eq!(counts(set(shop, &owner, json!(7))), is(7, "repository"));
     let menu = olga.get("/acme/shop/merge-requests").body;
     assert!(menu.contains(">Stalled (7 days)<"), "{menu}");

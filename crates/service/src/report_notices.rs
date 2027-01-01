@@ -119,9 +119,9 @@ impl Services {
             to: address,
             subject: format!("[{name}] Private security report"),
             text: format!(
-                "There's something new in a private security report of {name}.\n\n\
+                "There’s something new in a private security report of {name}.\n\n\
                  Read it on Slath: {page}\n\n\
-                 This message doesn't say what, since emails can be read on their way.\n"
+                 This message doesn’t say what, since emails can be read on their way.\n"
             ),
             html: None,
             thread: Some(format!("report/{id}")),

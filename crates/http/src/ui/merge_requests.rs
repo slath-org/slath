@@ -1511,7 +1511,7 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
         "rest_not_rebased" => (
             "triangle-alert",
             format!(
-                "couldn't rebase the rest of the stack onto {}: the branch moved meanwhile. Update the branch with a rebase to drop what landed",
+                "couldn’t rebase the rest of the stack onto {}: the branch moved meanwhile. Update the branch with a rebase to drop what landed",
                 str_of("target")
             ),
         ),
@@ -1578,7 +1578,7 @@ fn event_view(e: slath_db::issues::Event) -> Option<EventView> {
             match str_of("reason").as_str() {
                 "push" => "cancelled merging when ready by pushing a new revision".to_owned(),
                 "closed" => "cancelled merging when ready by closing this".to_owned(),
-                "failed" => format!("couldn't merge this when ready: {}", str_of("detail")),
+                "failed" => format!("couldn’t merge this when ready: {}", str_of("detail")),
                 "no_permission" => {
                     "cancelled merging when ready: its setter can no longer merge".to_owned()
                 }
@@ -2240,7 +2240,7 @@ fn card(
                 tone: "waiting",
                 ..done(
                     "Closed".to_owned(),
-                    "It won't be merged unless it's reopened.".to_owned(),
+                    "It won’t be merged unless it’s reopened.".to_owned(),
                     None,
                 )
             };
@@ -2862,9 +2862,9 @@ async fn thread_item(
             .and_then(|_| slath_markup::suggestion::suggestion(&c.body))
             .map(|text| {
                 let blocked = if anchor.side.as_deref() == Some("old") {
-                    Some("It's on removed lines, so it can't be applied.")
+                    Some("It’s on removed lines, so it can’t be applied.")
                 } else if !matches!(t.position, Position::Current { .. }) {
-                    Some("Outdated: its lines changed since, so it can't be applied.")
+                    Some("Outdated: its lines changed since, so it can’t be applied.")
                 } else if c.pending {
                     Some("It can be applied once the review is submitted.")
                 } else {
@@ -3391,10 +3391,10 @@ async fn view(
     }
     let message = match q.status.as_deref() {
         Some("saved") => Some("Merge request saved."),
-        Some("taken") => Some("You're accountable for it now."),
+        Some("taken") => Some("You’re accountable for it now."),
         Some("disclosed") => Some("The disclosure is saved."),
         Some("offered") => Some("Offered. Nothing changes until they accept."),
-        Some("accepted") => Some("You're accountable for it now."),
+        Some("accepted") => Some("You’re accountable for it now."),
         Some("declined") => Some("Declined."),
         Some("withdrawn") => Some("Offer withdrawn."),
         Some("restored") => Some("Branch restored."),
@@ -3406,7 +3406,7 @@ async fn view(
         Some("checkout") => {
             Some("Its branch now shows in your fetches; Check out has the commands.")
         }
-        Some("auto_merge") => Some("It merges when it's ready."),
+        Some("auto_merge") => Some("It merges when it’s ready."),
         Some("auto_merge_cancelled") => Some("Merge when ready cancelled."),
         Some("queued") => Some("Added to the merge queue."),
         Some("left_queue") => Some("It left the merge queue."),
@@ -4042,7 +4042,7 @@ fn binding_text(e: &slath_db::mr_ledger::Entry) -> String {
         }
         (Some("confirmed"), _) => "matched by its change ID".to_owned(),
         (Some("inferred"), _) => {
-            "matched by similar content (inferred: earlier approvals don't carry over)".to_owned()
+            "matched by similar content (inferred: earlier approvals don’t carry over)".to_owned()
         }
         (Some("unresolved"), _) => "unresolved: its IDs name more than one change".to_owned(),
         _ => "recorded".to_owned(),
@@ -6148,7 +6148,7 @@ mod tests {
         );
         assert_eq!(
             event("rest_not_rebased", serde_json::json!({"target": "main"})),
-            "couldn't rebase the rest of the stack onto main: the branch moved meanwhile. Update the branch with a rebase to drop what landed"
+            "couldn’t rebase the rest of the stack onto main: the branch moved meanwhile. Update the branch with a rebase to drop what landed"
         );
     }
 

@@ -119,7 +119,7 @@ pub(crate) fn facts_requirement(
             unmet(
                 "facts",
                 format!(
-                    "{what}. Under the one-maintainer policy, {}'s review of this revision with every file viewed counts.",
+                    "{what}. Under the one-maintainer policy, {}’s review of this revision with every file viewed counts.",
                     p.name
                 ),
                 "Review every file",
@@ -169,9 +169,9 @@ pub(crate) fn viewed_requirement(
                     format!(
                         "{n} changed {} viewed by an approver: {}{tail}.",
                         if n == 1 {
-                            "file wasn't"
+                            "file wasn’t"
                         } else {
-                            "files weren't"
+                            "files weren’t"
                         },
                         list.join(", ")
                     ),
@@ -256,7 +256,7 @@ pub(crate) fn class_requirement(
                 blocking(
                     "path_classes",
                     format!(
-                        "Path class {} isn't defined on the default branch.",
+                        "Path class {} isn’t defined on the default branch.",
                         c.class
                     ),
                     fix_rule,
@@ -319,7 +319,7 @@ pub(crate) fn class_requirement(
             unmet(
                 "path_classes",
                 format!(
-                    "{what}. Under the one-maintainer policy, {}'s review of this revision with every file viewed counts.",
+                    "{what}. Under the one-maintainer policy, {}’s review of this revision with every file viewed counts.",
                     p.name
                 ),
                 "Review every file",
@@ -545,7 +545,7 @@ mod tests {
         let (r, _) = viewed_requirement(Some(&c), None);
         assert_eq!(
             r.reason,
-            "1 changed file wasn't viewed by an approver: b.rs."
+            "1 changed file wasn’t viewed by an approver: b.rs."
         );
         let all = Coverage {
             unviewed: Vec::new(),

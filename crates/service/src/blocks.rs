@@ -87,12 +87,12 @@ impl Services {
         let target = self.account_named(name).await?;
         let refuse = |code, why: &str| Err(ServiceError::invalid("username", code, why));
         if target == manager.user {
-            return refuse("self", "You can't block yourself.");
+            return refuse("self", "You can’t block yourself.");
         }
         if let BlockedFrom::Org(org) = from
             && slath_db::orgs::role_of(&self.pool, org, target).await? == Some(OrgRole::Owner)
         {
-            return refuse("owner", "An owner of the organization can't be blocked.");
+            return refuse("owner", "An owner of the organization can’t be blocked.");
         }
         let note = clean_text(note, NOTE_MAX_CHARS, "note")?.unwrap_or_default();
         let is_new = db::put(&self.pool, manager.namespace, target, manager.user, &note).await?;
@@ -166,7 +166,7 @@ impl Services {
         let name = name.trim().trim_start_matches('@');
         let found = slath_db::users::get_by_name(&self.pool, name).await?;
         found.map(|account| account.id).ok_or_else(|| {
-            ServiceError::invalid("username", "unknown", "There's no account with this name.")
+            ServiceError::invalid("username", "unknown", "There’s no account with this name.")
         })
     }
 

@@ -23,7 +23,7 @@ test("conf_ci_22_the_page_of_a_runner_says_what_it_does", async ({ page }) => {
   await expect(page.locator(".lanes rect").first()).toBeVisible();
   await expect(page.getByText("Little disk space is left")).toBeVisible();
   await expect(page.getByText("2 other checks passed")).toBeVisible();
-  await expect(page.getByText("Podman 6.2.0, without root's rights")).toBeVisible();
+  await expect(page.getByText("Podman 6.2.0, without root’s rights")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop giving it jobs" })).toBeVisible();
   await expectAccessible(page);
   await expectFitsNarrow(page);
@@ -61,7 +61,7 @@ test("conf_ci_22_a_runner_is_set_up_and_tested_on_the_page", async ({ page, requ
   const { credential } = await say("register", { ...machine, token });
   await expect(steps).toHaveClass(["tone-done", "tone-waiting", "tone-unknown"]);
   await say("checks", { checks: [{ code: "git.works", status: "fail" }] }, credential);
-  await expect(page.getByText("Git doesn't work")).toBeVisible();
+  await expect(page.getByText("Git doesn’t work")).toBeVisible();
   await expect(steps).toHaveClass(["tone-done", "tone-blocking", "tone-unknown"]);
   await expectAccessible(page);
   await say("checks", { checks: [{ code: "git.works", status: "ok" }] }, credential);
@@ -97,7 +97,7 @@ test("conf_ci_12_an_admin_decides_how_code_of_bots_runs", async ({ page }) => {
   await signIn(page, USERS.alice);
   await page.goto("/alice/robots/settings/ci");
   // The runner there isn't for one job, and the page says why jobs wait.
-  await expect(page.getByText("It's bots' code, which needs a runner for one job that accepts code from outside.")).toBeVisible();
+  await expect(page.getByText("It’s bots’ code, which needs a runner for one job that accepts code from outside.")).toBeVisible();
   const bots = page.getByRole("group", { name: "What bots with write access push" });
   const isolated = bots.getByRole("radio", { name: "Start by itself, without secrets" });
   await expect(isolated).toBeChecked();

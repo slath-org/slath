@@ -79,7 +79,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "query",
                 "invalid",
-                "This isn't a view of the merge request list.",
+                "This isn’t a view of the merge request list.",
             ));
         }
         let most = self.config.limits.saved_views_per_repo;

@@ -359,7 +359,7 @@ impl Services {
                 Ok(s) => errors.push(FieldError::new(
                     "scopes",
                     "not_for_bots",
-                    format!("Bot tokens can't have the {s} scope."),
+                    format!("Bot tokens can’t have the {s} scope."),
                 )),
                 Err(_) => errors.push(FieldError::new(
                     "scopes",
@@ -390,7 +390,7 @@ impl Services {
                 None => errors.push(FieldError::new(
                     "repos",
                     "unknown",
-                    format!("There's no repository {raw:?} you can see."),
+                    format!("There’s no repository {raw:?} you can see."),
                 )),
             }
         }
@@ -526,7 +526,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         "owner",
                         "invalid",
-                        "A bot's owner must be an active person or an organization.",
+                        "A bot’s owner must be an active person or an organization.",
                     ));
                 }
                 BotOwner::User(u)
@@ -535,7 +535,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "owner",
                     "unknown",
-                    "There's no user or organization with this name.",
+                    "There’s no user or organization with this name.",
                 ));
             }
         };

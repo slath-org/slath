@@ -27,7 +27,7 @@ test("conf_auth_08_content_is_reported_and_resolved", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Text" })).toHaveText("Cheap ones!");
   const send = page.getByRole("button", { name: "Send" });
   await tapOrClick(page, send);
-  await expect(page.getByText("Choose what's wrong with it.").first()).toBeVisible();
+  await expect(page.getByText("Choose what’s wrong with it.").first()).toBeVisible();
   await expectAccessible(page);
   await tapOrClick(page, page.getByText("Spam", { exact: true }));
   await page.getByLabel("Details").fill("Again and again");

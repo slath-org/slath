@@ -292,7 +292,7 @@ impl Services {
             ServiceError::invalid(
                 "body",
                 "invalid",
-                format!("This isn't a valid work order: {e}."),
+                format!("This isn’t a valid work order: {e}."),
             )
         })?;
         self.create_work_order(subject, (ns, repo), &o).await
@@ -325,7 +325,7 @@ impl Services {
                 if i.state != "open" {
                     return Err(Conflict::new(
                         ConflictCode::NotOpen,
-                        "This issue is closed, so it can't be delegated.",
+                        "This issue is closed, so it can’t be delegated.",
                     )
                     .with("state", i.state.clone())
                     .into());
@@ -345,7 +345,7 @@ impl Services {
                 if m.state != "open" {
                     return Err(crate::conflicts::not_open_as(
                         &m,
-                        "This merge request isn't open, so it can't be delegated.",
+                        "This merge request isn’t open, so it can’t be delegated.",
                     ));
                 }
                 (None, Some(*m.id.as_uuid()))
@@ -487,7 +487,7 @@ impl Services {
                 _ => errors.push(FieldError::new(
                     "/reviewers",
                     "invalid",
-                    format!("{name:?} isn't a person who can read this repository."),
+                    format!("{name:?} isn’t a person who can read this repository."),
                 )),
             }
         }
@@ -1002,7 +1002,7 @@ impl Services {
         if view.order.state != "open" || !self.order_goes_on(&view.order).await? {
             return Err(ended(
                 &view.order,
-                "This work order has ended, so it can't be claimed.",
+                "This work order has ended, so it can’t be claimed.",
             ));
         }
         let token = slath_auth::token::new_credential(CredentialKind::TaskToken)

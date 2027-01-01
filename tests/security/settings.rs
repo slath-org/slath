@@ -129,11 +129,7 @@ fn password_change_validates_input() {
     );
     assert_eq!(r.status, 422);
     assert!(r.body.contains("Use at least 12 characters."));
-    assert!(
-        r.body.contains("The passwords don&#39;t match."),
-        "{}",
-        r.body
-    );
+    assert!(r.body.contains("The passwords don’t match."), "{}", r.body);
     assert!(r.body.contains("aria-invalid=\"true\""));
 }
 

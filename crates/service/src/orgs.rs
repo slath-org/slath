@@ -169,7 +169,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         "username",
                         "unknown",
-                        "There's no user with this name.",
+                        "There’s no user with this name.",
                     ));
                 }
             };
@@ -181,7 +181,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "username",
                 "bot",
-                "Bots can't own organizations.",
+                "Bots can’t own organizations.",
             ));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

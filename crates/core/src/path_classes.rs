@@ -313,7 +313,7 @@ impl PathClasses {
                 self.errors.push(ClassError {
                     class: None,
                     message: format!(
-                        "The file isn't valid TOML; only the built-in classes apply: {}",
+                        "The file isn’t valid TOML; only the built-in classes apply: {}",
                         e.message()
                     ),
                 });

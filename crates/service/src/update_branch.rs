@@ -140,7 +140,7 @@ impl Services {
         let t = slath_git::refs::read(&self.runner, &dir, &target)
             .await
             .map_err(internal)?
-            .ok_or_else(|| ServiceError::conflict("The target branch doesn't exist.".into()))?;
+            .ok_or_else(|| ServiceError::conflict("The target branch doesn’t exist.".into()))?;
         if merge::is_ancestor(&self.runner, &dir, &t, &head)
             .await
             .map_err(internal)?
@@ -160,7 +160,7 @@ impl Services {
                 why.to_owned()
             };
             return Err(ServiceError::conflict(format!(
-                "The branch can't be updated: {why}."
+                "The branch can’t be updated: {why}."
             )));
         }
         let committer = self.identity(subject).await?;
@@ -306,9 +306,9 @@ impl Services {
             return Ok(None);
         }
         Ok(if p.denies_bot(subject) {
-            Some("its branch protection doesn't list this bot")
+            Some("its branch protection doesn’t list this bot")
         } else if force && p.block_force_push {
-            Some("its branch protection doesn't allow force pushes")
+            Some("its branch protection doesn’t allow force pushes")
         } else if p.nobody || p.require_mr {
             Some("its branch protection only allows changes through merge requests")
         } else if p

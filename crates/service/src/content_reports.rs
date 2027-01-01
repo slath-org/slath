@@ -68,11 +68,11 @@ impl Services {
         self.require_confirmed(subject).await?;
         let user = reporter(subject)?;
         let reason = Reason::parse(reason).ok_or_else(|| {
-            ServiceError::invalid("reason", "required", "Choose what's wrong with it.")
+            ServiceError::invalid("reason", "required", "Choose what’s wrong with it.")
         })?;
         let note = clean_text(note, NOTE_MAX_CHARS, "note")?.unwrap_or_default();
         if reason == Reason::Other && note.is_empty() {
-            let why = "Say in a few words what's wrong with it.";
+            let why = "Say in a few words what’s wrong with it.";
             return Err(ServiceError::invalid("note", "required", why));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

@@ -173,7 +173,7 @@ fn conf_ci_19_only_a_trusted_workflow_of_the_default_branch_claims() {
         let r = a.claim(identity);
         assert_eq!(r.status, 401, "{why}: {}", r.body);
         assert!(
-            r.body.contains("doesn't act for a bot"),
+            r.body.contains("doesn’t act for a bot"),
             "{why}: {}",
             r.body
         );

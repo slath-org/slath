@@ -55,7 +55,7 @@ impl Services {
         &self,
         job: &LeasedJob,
     ) -> std::result::Result<(), JobError> {
-        let invalid = || JobError::Permanent("the payload isn't valid".to_owned());
+        let invalid = || JobError::Permanent("the payload isn’t valid".to_owned());
         let asked: Asked = serde_json::from_value(job.payload.clone()).map_err(|_| invalid())?;
         let at = asked.at.parse().map_err(|_| invalid())?;
         let at = OffsetDateTime::from_unix_timestamp_nanos(at).map_err(|_| invalid())?;

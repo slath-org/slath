@@ -41,7 +41,7 @@ impl Services {
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo = text("repo_id").and_then(|id| id.parse().ok());
         let (Some(repo_id), Some(trust), Some(name)) = (repo, text("trust"), text("group")) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         let group = Group {
             repo_id,

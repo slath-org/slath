@@ -35,7 +35,7 @@ test("conf_agent_23_propose_an_instruction_change_from_a_thread", async ({ page 
 
   // Without text, the form says so.
   await tapOrClick(page, page.getByRole("button", { name: "Open merge request" }));
-  await expect(page.getByRole("alert")).toContainText("Enter the file's text.");
+  await expect(page.getByRole("alert")).toContainText("Enter the file’s text.");
   await expectAccessible(page);
 
   // Another file: the chooser offers a new one.

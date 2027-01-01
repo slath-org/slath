@@ -37,7 +37,7 @@ fn status_message(s: Option<&str>) -> Option<&'static str> {
         "mfa-off" => "Two-factor authentication is off.",
         "passkey-added" => "Passkey added.",
         "passkey-removed" => "Passkey removed.",
-        "passkey-failed" => "The passkey couldn't be added. Try again.",
+        "passkey-failed" => "The passkey couldn’t be added. Try again.",
         "passkey-name" => "Name the passkey (up to 100 characters).",
         "avatar-saved" => "Avatar saved.",
         "oidc-linked" => "Sign-in provider linked.",
@@ -572,7 +572,7 @@ async fn sudo_page(
         ctx,
         next: &next,
         error: (q.status.as_deref() == Some("passkey-failed"))
-            .then_some("The passkey couldn't be verified. Try again."),
+            .then_some("The passkey couldn’t be verified. Try again."),
         needs_code,
         has_passkeys,
     }))

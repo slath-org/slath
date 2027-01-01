@@ -38,7 +38,7 @@ impl std::fmt::Display for NewAccountLimit {
         write!(f, "Your account is new. ")?;
         match (self.most, until) {
             (0, Ok(until)) => write!(f, "It can make {what} from {until} on."),
-            (0, Err(_)) => write!(f, "It can't make {what} yet."),
+            (0, Err(_)) => write!(f, "It can’t make {what} yet."),
             (most, until) => {
                 write!(f, "It can make {most} {what} a day")?;
                 until.map_or(Ok(()), |until| write!(f, " until {until}"))?;

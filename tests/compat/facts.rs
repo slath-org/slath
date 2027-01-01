@@ -311,7 +311,7 @@ fn conf_agent_14_a_lockfile_that_cant_be_read_is_named_not_guessed() {
         "{notes:?}"
     );
     assert!(
-        notes[1].starts_with("package-lock.json couldn't be read"),
+        notes[1].starts_with("package-lock.json couldn’t be read"),
         "{notes:?}"
     );
 }

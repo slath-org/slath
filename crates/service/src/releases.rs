@@ -276,7 +276,7 @@ impl Services {
             .await?;
         self.require_confirmed(subject).await?;
         let target = self.tag_target(&a, &new.tag).await?.ok_or_else(|| {
-            let why = "There's no such tag that leads to a commit. Push it first.";
+            let why = "There’s no such tag that leads to a commit. Push it first.";
             ServiceError::invalid("tag", "not_found", why)
         })?;
         let title = match new.title.trim() {
@@ -353,7 +353,7 @@ impl Services {
         }
         let is_prerelease = change.is_prerelease.unwrap_or(old.is_prerelease);
         if !is_draft && is_prerelease != old.is_prerelease {
-            let why = "Whether it's a prerelease can't change once it's published.";
+            let why = "Whether it’s a prerelease can’t change once it’s published.";
             return Err(ServiceError::invalid("prerelease", "published", why));
         }
         let title = match &change.title {
@@ -658,7 +658,7 @@ impl Services {
             "published" => {}
             "withdrawn" => return Err(is_withdrawn()),
             _ => {
-                let why = "It's a draft, which can be deleted.";
+                let why = "It’s a draft, which can be deleted.";
                 return Err(ServiceError::conflict(why.to_owned()));
             }
         }
@@ -742,9 +742,9 @@ fn problem_with_name(name: &str) -> Option<&'static str> {
     } else if name.chars().count() > MAX_NAME {
         Some("Its name can have at most 200 characters.")
     } else if name.starts_with('.') {
-        Some("Its name can't begin with a dot.")
+        Some("Its name can’t begin with a dot.")
     } else if name.contains(is_bad) || hidden_chars::any(name) {
-        Some("Its name can't contain invisible characters or any of \" : < > | * ? \\ /")
+        Some("Its name can’t contain invisible characters or any of \" : < > | * ? \\ /")
     } else {
         None
     }

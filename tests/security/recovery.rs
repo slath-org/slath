@@ -392,7 +392,7 @@ fn conf_auth_03_admin_password_reset_signs_out_and_is_audited() {
         &["admin", "reset-password", "--username", "alice-agent"],
         None,
     );
-    assert!(!ok && err.contains("Bots don't sign in"), "{err}");
+    assert!(!ok && err.contains("Bots don’t sign in"), "{err}");
     let (ok, _, err) = s.slath(&["admin", "reset-password", "--username", "nobody"], None);
     assert!(!ok && err.contains("no user named"), "{err}");
 }

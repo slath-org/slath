@@ -248,7 +248,7 @@ fn conf_review_32_the_maintainers_review_of_the_exact_head_counts() {
         r["reason"]
             .as_str()
             .unwrap()
-            .contains("Under the one-maintainer policy, alice's review of this revision counts."),
+            .contains("Under the one-maintainer policy, alice’s review of this revision counts."),
         "{r}"
     );
     // The author's approval still never counts; their review under the
@@ -377,7 +377,7 @@ fn conf_review_32_only_the_maintainer_records_it_while_the_policy_applies() {
         r["reason"]
             .as_str()
             .unwrap()
-            .ends_with("The one-maintainer policy doesn't apply: alice and bob have write access."),
+            .ends_with("The one-maintainer policy doesn’t apply: alice and bob have write access."),
         "{r}"
     );
     let r = review(&s, &alice, n, json!({"verdict": "accountable_review"}));
@@ -667,7 +667,7 @@ fn conf_review_32_stuck_requirements_say_why_and_what_helps() {
     let (reason, _) = row("approvals");
     assert!(
         reason
-            .contains("The one-maintainer policy doesn't apply: alice and bob have write access."),
+            .contains("The one-maintainer policy doesn’t apply: alice and bob have write access."),
         "{reason}"
     );
     // The author's own status for a required check never counts, and the
@@ -685,7 +685,7 @@ fn conf_review_32_stuck_requirements_say_why_and_what_helps() {
     assert!(r.status < 300, "{}", r.body);
     let (_, fix) = row("statuses");
     assert!(
-        fix.starts_with("Report it with an account that isn't the author's"),
+        fix.starts_with("Report it with an account that isn’t the author’s"),
         "{fix}"
     );
 }
@@ -717,7 +717,9 @@ fn conf_review_32_settings_warn_about_requirements_nobody_can_meet() {
     assert_eq!(r.status, 200, "{}", r.body);
     let body = ui.get(page).body;
     assert!(
-        body.contains("main: only alice has write access, so nobody else can approve alice&#39;s merge requests"),
+        body.contains(
+            "main: only alice has write access, so nobody else can approve alice’s merge requests"
+        ),
         "{body}"
     );
     assert!(body.contains("main: only alice may report ci"), "{body}");
@@ -863,7 +865,7 @@ fn conf_review_11_a_sole_owners_organization_bot_is_theirs() {
         r["reason"]
             .as_str()
             .unwrap()
-            .contains("bots of the author can't report its checks"),
+            .contains("bots of the author can’t report its checks"),
         "{r}"
     );
     // With a second owner, acme is another party again.
@@ -916,7 +918,7 @@ fn conf_review_32_the_maintainers_named_ci_bot_counts_under_the_policy() {
         r["fix_action"]
             .as_str()
             .unwrap()
-            .contains("name that bot as the check's reporter"),
+            .contains("name that bot as the check’s reporter"),
         "{r}"
     );
     // Named, it counts, and says why.

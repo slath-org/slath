@@ -208,7 +208,7 @@ async fn callback(
             ctx,
             StatusCode::BAD_REQUEST,
             "Sign-in canceled",
-            "The provider didn't sign you in. Try again.".to_owned(),
+            "The provider didn’t sign you in. Try again.".to_owned(),
             true,
         ));
     }

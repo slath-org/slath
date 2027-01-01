@@ -351,7 +351,7 @@ fn conf_review_01_resolved_threads_and_up_to_date_are_evaluated() {
         requirement(&u, n, "up_to_date"),
         (
             "unmet".into(),
-            "main has commits the branch doesn't.".into()
+            "main has commits the branch doesn’t.".into()
         )
     );
 }
@@ -505,7 +505,7 @@ fn conf_review_11_who_may_satisfy_required_checks() {
     assert_eq!(st, "unmet");
     assert!(
         reason.contains(
-            "the report by alice doesn't count: the author can't report their own checks"
+            "the report by alice doesn’t count: the author can’t report their own checks"
         ),
         "{reason}"
     );
@@ -544,7 +544,7 @@ fn conf_review_11_who_may_satisfy_required_checks() {
     let reason = requirement(&u, n, "statuses").1;
     assert!(
         reason.contains(
-            "the report by alicebot doesn't count: bots of the author can't report its checks"
+            "the report by alicebot doesn’t count: bots of the author can’t report its checks"
         ),
         "{reason}"
     );
@@ -565,7 +565,7 @@ fn conf_review_11_who_may_satisfy_required_checks() {
     assert_eq!(report(&u, &u.bob, &head, "success").status, 201);
     let reason = requirement(&u, n, "statuses").1;
     assert!(
-        reason.contains("the report by bob doesn't count: only the listed reporters count"),
+        reason.contains("the report by bob doesn’t count: only the listed reporters count"),
         "{reason}"
     );
     assert_eq!(report(&u, &u.carol, &head, "success").status, 201);

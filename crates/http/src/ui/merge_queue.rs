@@ -153,7 +153,7 @@ impl QueuePlace {
     /// What has to happen before it lands.
     pub fn reason(&self) -> String {
         if self.waits {
-            "It's tested once what's ahead has landed or left.".to_owned()
+            "It’s tested once what’s ahead has landed or left.".to_owned()
         } else if self.has_failed {
             "A check failed. A change ahead may be the cause, so that counts only once those have landed or left."
                 .to_owned()

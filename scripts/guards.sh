@@ -259,6 +259,12 @@ if ! python3 "$GUARD_DIR/check_weave.py" "$ROOT"; then
     fail weave "templates break the Weave rules or use components the catalog doesn't show (see above)"
 fi
 
+# --- typography ----------------------------------------------------------------
+# What's text and what's code is decided in typography.py, which also fixes it.
+if [[ -f scripts/typography.py ]] && ! python3 scripts/typography.py; then
+    fail typography "straight quotes or apostrophes in texts for people (see above)"
+fi
+
 if ((failures)); then
     echo "guards: $failures violation(s)" >&2
     exit 1

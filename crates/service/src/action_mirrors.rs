@@ -60,7 +60,7 @@ impl Services {
                 let from = slath_db::imports::mirrored(&self.pool, repo.id).await?;
                 if from.as_deref() != Some(url.as_str()) {
                     // Its branches would be overwritten.
-                    let why = format!("{namespace}/{name} exists and isn't a mirror of {url}.");
+                    let why = format!("{namespace}/{name} exists and isn’t a mirror of {url}.");
                     return Err(ServiceError::conflict(why));
                 }
                 if repo.state != RepoState::Active {

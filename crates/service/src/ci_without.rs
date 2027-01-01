@@ -106,7 +106,7 @@ impl Services {
         let of = job.payload.get("without_change_of");
         let of = of.and_then(serde_json::Value::as_str);
         let Some(of) = of.and_then(|id| id.parse().ok()) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         self.start_without_change(of)
             .await
@@ -216,7 +216,7 @@ impl Services {
             Err(GitError::Failed { stderr, .. }) => {
                 let stderr = String::from_utf8_lossy(&stderr);
                 tracing::warn!(repo = %repo.id, number, %stderr, "no commit without the change");
-                let why = "Git can't put the tests on the code before the change";
+                let why = "Git can’t put the tests on the code before the change";
                 return Ok(Some((base, Some(why))));
             }
             Err(e) => return Err(ServiceError::internal(e)),
@@ -373,7 +373,7 @@ fn far(job: &RunnerJob, without: Option<&WithoutJob>) -> Without {
         }
         _ if without.run_is_over => {
             let why = without.run_error.as_deref();
-            let why = why.unwrap_or("The job didn't run without the change");
+            let why = why.unwrap_or("The job didn’t run without the change");
             Without::Ended(Seen::Nothing(why.to_owned()))
         }
         _ => Without::Runs,

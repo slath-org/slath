@@ -61,7 +61,7 @@ fn invalid(e: impl std::fmt::Display) -> ServiceError {
     ServiceError::invalid(
         "passkey",
         "invalid",
-        "The passkey couldn't be verified. Try again.",
+        "The passkey couldn’t be verified. Try again.",
     )
 }
 
@@ -189,7 +189,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "name",
                 "invalid",
-                "Name the passkey (up to 100 characters), e.g. \"Laptop\".",
+                "Name the passkey (up to 100 characters), e.g. “Laptop”.",
             ));
         }
         let user = session.user_id();

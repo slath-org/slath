@@ -873,7 +873,7 @@ fn error_words(info: &ErrorInfo) -> (&str, Option<&str>) {
     match info.status {
         StatusCode::NOT_FOUND => (
             "Page not found",
-            Some("The page you were looking for doesn't exist, or you don't have access to it."),
+            Some("The page you were looking for doesn’t exist, or you don’t have access to it."),
         ),
         StatusCode::UNAUTHORIZED => (
             "Sign in to continue",

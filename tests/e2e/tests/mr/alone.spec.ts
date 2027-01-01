@@ -49,7 +49,7 @@ test("conf_review_32_review_alone_and_merge_under_the_policy", async ({ page }, 
   await expect(page.getByText(`${target}: only alice has write access`)).toHaveCount(0);
   // Now alice's review counts.
   await page.goto(mr);
-  await expect(card).toContainText("Under the one-maintainer policy, alice's review of this revision counts.");
+  await expect(card).toContainText("Under the one-maintainer policy, alice’s review of this revision counts.");
   await expect(card.getByRole("link", { name: "Review" })).toHaveAttribute("href", /#review-form$/);
   // The author can't approve, so the composer's row offers this review
   // itself, with what it means as its description.

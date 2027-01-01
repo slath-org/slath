@@ -60,7 +60,7 @@ impl Services {
         problem(match without {
             Some(place) => format!("No branch or tag of `{place}` has the commit {short}."),
             None => format!(
-                "This server has no repository for it that the job can read. If it's from \
+                "This server has no repository for it that the job can read. If it’s from \
                  GitHub, an administrator can add it with `slath admin actions-mirror sync \
                  https://github.com/{asked}`."
             ),

@@ -63,7 +63,7 @@ pub fn parse_ages(text: &str) -> std::result::Result<Vec<i16>, String> {
         let n: i16 = part
             .trim()
             .parse()
-            .map_err(|_| format!("{} isn't a number of days.", part.trim()))?;
+            .map_err(|_| format!("{} isn’t a number of days.", part.trim()))?;
         out.push(n);
     }
     check_ages(&out)?;
@@ -202,7 +202,7 @@ impl Services {
                     if let Some(author) = m.author_id {
                         notices.push((
                             vec![author],
-                            format!("Waiting on {}'s review for {wait}.", w.name),
+                            format!("Waiting on {}’s review for {wait}.", w.name),
                         ));
                     }
                 }

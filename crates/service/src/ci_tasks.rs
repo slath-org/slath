@@ -31,7 +31,7 @@ const LOOK: Duration = Duration::from_secs(10);
 /// The longest it waits after looking in vain before it looks again.
 const LONGEST_REST: Duration = Duration::from_secs(1);
 
-const NOT_TRUSTED: &str = "Code of whoever pushed this doesn't run here by itself anymore, so it didn't start. Run it again to ask for an approval.";
+const NOT_TRUSTED: &str = "Code of whoever pushed this doesn’t run here by itself anymore, so it didn’t start. Run it again to ask for an approval.";
 
 /// Tells waiting runners that there may be a job for them.
 #[derive(Debug, Default)]
@@ -221,7 +221,7 @@ impl Services {
                     Ok(secrets) => secrets,
                     // Without it the job would do something else.
                     Err(name) => {
-                        let why = format!("The secret {name} can't be read. Set it again.");
+                        let why = format!("The secret {name} can’t be read. Set it again.");
                         let nothing = serde_json::json!({});
                         db::finish(&mut tx, id, "error", Some(&why), &nothing).await?;
                         continue_later(&mut tx, job.run_id).await?;

@@ -364,7 +364,7 @@ fn conf_agent_20_required_disclosures_block_until_given() {
             (&row["state"], &row["reason"]),
             (
                 &json!("unmet"),
-                &json!("AI involvement isn't disclosed; this repository asks for it.")
+                &json!("AI involvement isn’t disclosed; this repository asks for it.")
             )
         );
         assert_eq!(

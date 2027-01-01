@@ -139,7 +139,7 @@ impl AppliesTo {
         for p in &self.projects {
             if projects.get(p).is_none() {
                 return Decision::Required(Some(format!(
-                    "project {p} isn't defined on the default branch"
+                    "project {p} isn’t defined on the default branch"
                 )));
             }
         }
@@ -151,7 +151,7 @@ impl AppliesTo {
             }
             if classes.get(c).is_none() {
                 return Decision::Required(Some(format!(
-                    "path class {c} isn't defined on the default branch"
+                    "path class {c} isn’t defined on the default branch"
                 )));
             }
         }
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(
             decide(&entry(&["mobile"], &[], &[]), &["README.md"]),
             Decision::Required(Some(
-                "project mobile isn't defined on the default branch".to_owned()
+                "project mobile isn’t defined on the default branch".to_owned()
             ))
         );
         assert_eq!(
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(
             decide(&entry(&[], &["auth"], &[]), &[]),
             Decision::Required(Some(
-                "path class auth isn't defined on the default branch".to_owned()
+                "path class auth isn’t defined on the default branch".to_owned()
             ))
         );
     }

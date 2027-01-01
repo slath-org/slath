@@ -30,7 +30,7 @@ fn reason_text(r: &str) -> &'static str {
         "commented" => "You took part",
         "state_change" => "State changed",
         "security_report" => "Private report",
-        _ => "You're watching",
+        _ => "You’re watching",
     }
 }
 

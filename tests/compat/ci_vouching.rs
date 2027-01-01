@@ -23,8 +23,8 @@ jobs:
   b: {name: b, needs: a, if: always(), runs-on: linux, steps: [{run: x}]}
 ";
 
-const WHY: &str = "error: Code of whoever pushed this doesn't run here by itself anymore, so \
-    it didn't start. Run it again to ask for an approval.";
+const WHY: &str = "error: Code of whoever pushed this doesn’t run here by itself anymore, so \
+    it didn’t start. Run it again to ask for an approval.";
 
 /// Pushes a new commit to `branch` with a token.
 fn push(w: &World, git: &GitClient, dir: &Path, token: &str, branch: &str) {

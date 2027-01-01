@@ -10,7 +10,7 @@ use crate::{ConflictCode, ServiceError};
 
 /// The merge request is closed or merged.
 pub(crate) fn not_open(m: &MergeRequest) -> ServiceError {
-    not_open_as(m, "The merge request isn't open.")
+    not_open_as(m, "The merge request isn’t open.")
 }
 
 /// [`not_open`] with its own text.
@@ -33,7 +33,7 @@ pub(crate) fn head_moved(m: &MergeRequest, expected: &str) -> ServiceError {
     crate::Conflict::new(
         ConflictCode::HeadMoved,
         format!(
-            "The merge request changed since you looked: it's at revision {} now.",
+            "The merge request changed since you looked: it’s at revision {} now.",
             m.revisions
         ),
     )

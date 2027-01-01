@@ -22,7 +22,7 @@ const CONFIG: [&str; 5] = [
     "web/.mcp.json",
 ];
 const RULES: &str = ".cursor/rules/style.mdc";
-const REFUSED: &str = "bots can't change sensitive paths";
+const REFUSED: &str = "bots can’t change sensitive paths";
 
 /// `main`, and a stack whose second commit has configuration of each kind.
 fn stack(git: &GitClient, w: &Path) {

@@ -82,7 +82,7 @@ impl Services {
                 "since",
                 "unknown_revision",
                 format!(
-                    "The merge request has revisions 1 to {}; {k} isn't one of them.",
+                    "The merge request has revisions 1 to {}; {k} isn’t one of them.",
                     m.revisions
                 ),
             ));

@@ -19,17 +19,17 @@ pub const MAX_LINE: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KeyError {
-    #[error("Paste a public key that starts with its type, e.g. \"ssh-ed25519 AAAA…\".")]
+    #[error("Paste a public key that starts with its type, e.g. “ssh-ed25519 AAAA…”.")]
     Format,
     #[error("DSA keys are insecure and not accepted. Use an Ed25519 key.")]
     Dsa,
     #[error("RSA keys need at least {MIN_RSA_BITS} bits; this one has {0}. Use an Ed25519 key.")]
     RsaTooShort(u32),
-    #[error("Certificates aren't accepted. Add the public key itself.")]
+    #[error("Certificates aren’t accepted. Add the public key itself.")]
     Certificate,
     #[error("Unsupported key type {0}.")]
     UnsupportedType(String),
-    #[error("The key data is damaged or doesn't match its type.")]
+    #[error("The key data is damaged or doesn’t match its type.")]
     Malformed,
     #[error("That looks like a private key. Add the public key (the .pub file) instead.")]
     PrivateKey,

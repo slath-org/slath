@@ -50,8 +50,8 @@ pub(super) fn state_view(state: &str) -> StateView {
     let (tone, icon, word) = match state {
         "success" => ("done", "circle-check", "Succeeded"),
         "failure" => ("blocking", "circle-x", "Failed"),
-        "error" => ("blocking", "triangle-alert", "Couldn't run"),
-        "ignored_failure" => ("unknown", "triangle-alert", "Failed, but doesn't count"),
+        "error" => ("blocking", "triangle-alert", "Couldn’t run"),
+        "ignored_failure" => ("unknown", "triangle-alert", "Failed, but doesn’t count"),
         "cancelled" => ("unknown", "x", "Cancelled"),
         "skipped" => ("unknown", "circle-dashed", "Skipped"),
         "running" => ("waiting", "activity", "Running"),

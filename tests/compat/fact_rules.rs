@@ -293,7 +293,7 @@ fn conf_agent_14_every_changed_file_viewed_by_an_approver() {
     assert_eq!(state, "unmet");
     assert_eq!(
         reason,
-        "2 changed files weren't viewed by an approver: Cargo.lock, tests/old_test.rs."
+        "2 changed files weren’t viewed by an approver: Cargo.lock, tests/old_test.rs."
     );
     // Viewing them and approving again meets it.
     let mut ui = s.login("bob", PASSWORD);

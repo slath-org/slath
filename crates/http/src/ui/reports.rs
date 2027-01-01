@@ -79,7 +79,7 @@ struct Row {
 fn row(a: &RepoAccess, report: Report) -> Row {
     let title = match report.issue {
         Some(number) => format!("Issue #{number}"),
-        None if report.state == "published" => "An issue that's gone".to_owned(),
+        None if report.state == "published" => "An issue that’s gone".to_owned(),
         None => report.title,
     };
     Row {
@@ -674,7 +674,7 @@ async fn set_state(
         "" => None,
         reason => {
             let known = Reason::parse(reason);
-            Some(known.ok_or_else(|| AppError::bad_request("There's no such reason."))?)
+            Some(known.ok_or_else(|| AppError::bad_request("There’s no such reason."))?)
         }
     };
     let services = &state.services;

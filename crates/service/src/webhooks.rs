@@ -320,7 +320,7 @@ impl Services {
             errors.push(crate::FieldError::new(
                 "events",
                 "invalid",
-                format!("There's no event named {bad}."),
+                format!("There’s no event named {bad}."),
             ));
         }
         if let Some(s) = &input.secret
@@ -759,7 +759,7 @@ impl Services {
                         .collect::<String>(),
                 ),
                 (!(200..300).contains(&r.status)).then(|| match r.status {
-                    300..=399 => "redirects aren't followed".to_owned(),
+                    300..=399 => "redirects aren’t followed".to_owned(),
                     s => format!("the receiver answered {s}"),
                 }),
             ),
@@ -819,7 +819,7 @@ impl Services {
         if user.as_ref().is_some_and(|u| u.state == UserState::Active) {
             return Ok(true);
         }
-        self.switch_off(w, "its principal's account is gone or suspended")
+        self.switch_off(w, "its principal’s account is gone or suspended")
             .await;
         Ok(false)
     }
@@ -844,7 +844,7 @@ impl Services {
                 "secret_enc",
                 &w.id.to_string(),
             )
-            .map_err(|_| "the webhook's secret can't be read".to_owned())?;
+            .map_err(|_| "the webhook’s secret can’t be read".to_owned())?;
         let body = serde_json::to_vec(&d.payload).map_err(|e| e.to_string())?;
         let ts = OffsetDateTime::now_utc().unix_timestamp();
         let signature = slath_auth::webhook::signature(secret.expose(), ts, &body);

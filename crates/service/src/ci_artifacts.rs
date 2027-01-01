@@ -161,7 +161,7 @@ impl Services {
                 return Err(ServiceError::invalid(field, "invalid", why));
             }
             if hidden_chars::any(name) {
-                let why = "Its name can't contain invisible characters.";
+                let why = "Its name can’t contain invisible characters.";
                 return Err(ServiceError::invalid(field, "invalid", why));
             }
         }
@@ -279,7 +279,7 @@ impl Services {
         let (_, used) = db::used(&mut *tx, by.repo, by.run).await?;
         if missing(used) > 0 {
             let why = "The repository has no room for more artifacts. Those of runs that \
-                       haven't ended stay, and an external run can't push out others.";
+                       haven’t ended stay, and an external run can’t push out others.";
             return Err(ServiceError::invalid("size", "no_room", why));
         }
         Ok(gone)

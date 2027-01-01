@@ -80,7 +80,7 @@ pub fn parse(text: &str) -> Vec<Line> {
 /// Why the pattern can't be converted.
 pub fn globs(pattern: &str) -> Result<Vec<String>, &'static str> {
     if pattern.contains('[') || pattern.contains('\\') || pattern.starts_with('!') {
-        return Err("uses character ranges, escapes, or negation, which owner files don't have");
+        return Err("uses character ranges, escapes, or negation, which owner files don’t have");
     }
     if pattern == "*" || pattern == "/*" || pattern == "**" || pattern == "/**" {
         return Ok(vec!["**".to_owned()]);
@@ -161,7 +161,7 @@ pub fn convert(lines: &[Line], known: &dyn Fn(&str) -> bool) -> Conversion {
                 note(
                     &mut notes,
                     format!(
-                        "{o} isn't a user or team of this repository's organization; left out."
+                        "{o} isn’t a user or team of this repository’s organization; left out."
                     ),
                 );
             } else if !owners.contains(o) {

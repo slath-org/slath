@@ -83,7 +83,7 @@ test("conf_agent_07_link_and_unlink_with_the_keyboard", async ({ page }, info) =
   await group(page).getByLabel("Merge request").fill("alice/demo!99999");
   await group(page).getByRole("button", { name: "Link", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(group(page)).toContainText("There's no such merge request, or you can't read it.");
+  await expect(group(page)).toContainText("There’s no such merge request, or you can’t read it.");
   await expectAccessible(page);
   // Unlinking one of two dissolves the group.
   await group(page).getByRole("button", { name: "Unlink this one" }).focus();

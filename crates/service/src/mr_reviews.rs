@@ -274,7 +274,7 @@ pub fn readiness_summary(m: &MergeRequest, mb: &Mergeability) -> (&'static str, 
         "owners" => "Owner approval required".to_owned(),
         "accountable_review" => "Accountable review required".to_owned(),
         "owner_files" => "Owner files have errors".to_owned(),
-        "tier" => "Review tiers can't be applied".to_owned(),
+        "tier" => "Review tiers can’t be applied".to_owned(),
         "viewed_files" => "Files not viewed".to_owned(),
         "changes_requested" => "Changes requested".to_owned(),
         "statuses" if r.tone == "waiting" => "Checks running".to_owned(),
@@ -595,7 +595,7 @@ impl Services {
             return Err(ServiceError::Unauthenticated);
         };
         if m.state != "open" || m.revisions == 0 {
-            return Err(ServiceError::conflict("merge request isn't open".into()));
+            return Err(ServiceError::conflict("merge request isn’t open".into()));
         }
         let verdict = Verdict::parse(verdict).ok_or_else(|| {
             ServiceError::invalid(
@@ -626,7 +626,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "verdict",
                 "own",
-                "You can't approve or request changes on your own merge request.",
+                "You can’t approve or request changes on your own merge request.",
             ));
         }
         let pending = self.pending_comments(subject, &m).await?;
@@ -1035,7 +1035,7 @@ impl Services {
                 field,
                 "unknown",
                 format!(
-                    "{name} isn't a team of the organization {}.",
+                    "{name} isn’t a team of the organization {}.",
                     a.repo.namespace
                 ),
             )
@@ -1067,7 +1067,7 @@ impl Services {
             Some(u) if m.author_id == Some(*u) => Err(ServiceError::invalid(
                 "defer_to",
                 "author",
-                "The author can't decide on their own merge request.",
+                "The author can’t decide on their own merge request.",
             )),
             Some(u) => Ok((db::DeferTo::User(*u), name.to_owned())),
             None => Err(ServiceError::invalid(
@@ -1372,16 +1372,16 @@ impl Services {
         let mut reqs = Vec::new();
         reqs.push(match m.state.as_str() {
             "open" => met("open", "The merge request is open."),
-            "merged" => unmet("open", "It's already merged.", "Nothing to do"),
-            _ => unmet("open", "It's closed.", "Reopen it"),
+            "merged" => unmet("open", "It’s already merged.", "Nothing to do"),
+            _ => unmet("open", "It’s closed.", "Reopen it"),
         });
         reqs.push(if m.draft {
-            unmet("draft", "It's a draft.", "Mark it as ready")
+            unmet("draft", "It’s a draft.", "Mark it as ready")
         } else {
-            met("draft", "It's ready for review.")
+            met("draft", "It’s ready for review.")
         });
         if m.attention == "triage" {
-            let why = "It's from outside; a member looks at it first.";
+            let why = "It’s from outside; a member looks at it first.";
             reqs.push(unmet("triage", why, "Accept it"));
         }
         if m.attention == "iterating" {
@@ -1445,7 +1445,7 @@ impl Services {
             *r = unmet(
                 "approvals",
                 format!(
-                    "Under the one-maintainer policy, {}'s review needs every file viewed, as it adds hidden characters{viewed}.",
+                    "Under the one-maintainer policy, {}’s review needs every file viewed, as it adds hidden characters{viewed}.",
                     p.name
                 ),
                 "Review every file",
@@ -1679,7 +1679,7 @@ impl Services {
                 false,
                 unmet(
                     "up_to_date",
-                    "The target branch doesn't exist.",
+                    "The target branch doesn’t exist.",
                     "Choose another target",
                 ),
             ));
@@ -1691,12 +1691,12 @@ impl Services {
         let req = if ok {
             met(
                 "up_to_date",
-                format!("It's up to date with {}.", m.target_branch),
+                format!("It’s up to date with {}.", m.target_branch),
             )
         } else {
             unmet(
                 "up_to_date",
-                format!("{} has commits the branch doesn't.", m.target_branch),
+                format!("{} has commits the branch doesn’t.", m.target_branch),
                 "Rebase or merge the target into the branch",
             )
         };

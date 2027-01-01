@@ -770,9 +770,9 @@ impl Services {
                 "{actor_name} asked you to review this merge request:\n\n{}",
                 m.description
             ),
-            "review_requested" if accepted => format!("{summary}\n\nYou're asked to review it."),
+            "review_requested" if accepted => format!("{summary}\n\nYou’re asked to review it."),
             "mr_ready" => {
-                format!("{actor_name} marked this merge request ready; you're asked to review it.")
+                format!("{actor_name} marked this merge request ready; you’re asked to review it.")
             }
             _ => summary.clone(),
         })

@@ -208,7 +208,7 @@ fn conf_review_15_an_unreadable_file_leaves_the_built_in_classes() {
         errors[0]["message"]
             .as_str()
             .unwrap()
-            .starts_with("The file isn't valid TOML; only the built-in classes apply"),
+            .starts_with("The file isn’t valid TOML; only the built-in classes apply"),
         "{v}"
     );
     // A class the file can't define is still proposed from the tree.
@@ -323,7 +323,7 @@ fn conf_review_15_class_rules_need_their_approvers_for_every_tool() {
         undefined,
         [(
             "unmet".to_owned(),
-            "Path class migration isn't defined on the default branch.".to_owned()
+            "Path class migration isn’t defined on the default branch.".to_owned()
         )]
     );
 

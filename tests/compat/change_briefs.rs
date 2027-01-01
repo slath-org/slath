@@ -800,16 +800,16 @@ fn conf_agent_17_anchors_outside_the_diff_are_refused_with_their_location() {
         [
             (
                 "/items/1/anchors/1".to_owned(),
-                "nope.txt isn't in this diff.".to_owned()
+                "nope.txt isn’t in this diff.".to_owned()
             ),
             (
                 "/items/1/anchors/2".to_owned(),
-                "Line 5 of README (new) isn't in this diff; its hunks there show lines 1–2."
+                "Line 5 of README (new) isn’t in this diff; its hunks there show lines 1–2."
                     .to_owned()
             ),
             (
                 "/items/1/anchors/3".to_owned(),
-                "Lines 1–2 of README (old) aren't in this diff; its hunks there show lines 1."
+                "Lines 1–2 of README (old) aren’t in this diff; its hunks there show lines 1."
                     .to_owned()
             ),
         ]
@@ -850,7 +850,7 @@ fn conf_agent_17_anchors_outside_the_diff_are_refused_with_their_location() {
         assert_eq!(problem["errors"][0]["field"], "/items/1/anchors/0");
         assert_eq!(
             problem["errors"][0]["message"],
-            "nope.txt isn't in this diff."
+            "nope.txt isn’t in this diff."
         );
     }
     assert!(w.list(&w.alice, &id, "").is_empty(), "nothing is kept");
@@ -897,7 +897,7 @@ fn conf_agent_17_anchors_outside_the_diff_are_refused_with_their_location() {
     old["commit"] = json!(v1);
     let r = w.write(&w.alice, &old_id, old);
     assert_eq!(r.status, 422, "{}", r.body);
-    assert!(r.body.contains("big.txt isn't in this diff."), "{}", r.body);
+    assert!(r.body.contains("big.txt isn’t in this diff."), "{}", r.body);
     let mut old = pointing(json!([{"path": "a.txt", "start": 1}]));
     old["commit"] = json!(v1);
     let r = w.write(&w.alice, &old_id, old);
@@ -1195,7 +1195,7 @@ fn conf_agent_17_a_merge_request_brief_points_across_its_changes() {
     x["revision"] = json!(1);
     let r = w.api(&w.alice, "POST", &path, Some(x));
     assert_eq!(r.status, 422, "{}", r.body);
-    assert!(r.body.contains("b.txt isn't in this diff."), "{}", r.body);
+    assert!(r.body.contains("b.txt isn’t in this diff."), "{}", r.body);
 
     // The same people as for change briefs; readers read them.
     assert_eq!(
@@ -1283,12 +1283,7 @@ fn conf_agent_17_the_merge_request_page_shows_and_writes_its_brief() {
         ],
     );
     assert_eq!(r.status, 422, "{}", r.body);
-    assert!(
-        r.body.contains("README isn&#39;t in this diff.")
-            || r.body.contains("README isn't in this diff."),
-        "{}",
-        r.body
-    );
+    assert!(r.body.contains("README isn’t in this diff."), "{}", r.body);
     let r = submit(
         &mut bob,
         &form,

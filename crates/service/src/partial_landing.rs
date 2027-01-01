@@ -129,7 +129,7 @@ impl Services {
                 .await
                 .map_err(internal)?
                 .ok_or(ServiceError::conflict(
-                    "The target branch doesn't exist.".into(),
+                    "The target branch doesn’t exist.".into(),
                 ))?;
             signatures.clear();
             let (result, rest) = match built {
@@ -285,7 +285,7 @@ impl Services {
             Ok(w) => w,
             Err(ServiceError::Forbidden | ServiceError::Blocked) => {
                 return Err(ServiceError::conflict(format!(
-                    "Landing part of it by rebase or squash rebases the rest of the branch, which you can't push to; {other}."
+                    "Landing part of it by rebase or squash rebases the rest of the branch, which you can’t push to; {other}."
                 )));
             }
             Err(e) => return Err(e),

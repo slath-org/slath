@@ -19,7 +19,7 @@ test("conf_review_23_what_landed_without_a_review_is_found_reverted_and_reviewed
   await expectAccessible(page, OPEN_MENU);
   await tapOrClick(page, view);
   await expect(page).toHaveURL(/state=all.*view=after-landing/);
-  const how = "Landed without another person's review (tier docs)";
+  const how = "Landed without another person’s review (tier docs)";
   const row = page.locator(".item-row", { hasText: title });
   await expect(row).toContainText(how);
   await expectAccessible(page);

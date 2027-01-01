@@ -72,7 +72,7 @@ fn unreadable() -> ServiceError {
     ServiceError::invalid(
         "file",
         "image",
-        "The image can't be read; it may be damaged.",
+        "The image can’t be read; it may be damaged.",
     )
 }
 
@@ -103,7 +103,7 @@ pub(crate) fn clean_image(data: &[u8], max_pixels: u64) -> Result<Option<CleanIm
             "file",
             "image",
             format!(
-                "The animation's frames have {} pixels together; images may have at most {}.",
+                "The animation’s frames have {} pixels together; images may have at most {}.",
                 pixel_count(s.frame_pixels),
                 pixel_count(max_pixels)
             ),
@@ -311,7 +311,7 @@ impl Services {
                 "file",
                 "secret",
                 format!(
-                    "The image's metadata ({}) contains what looks like a secret ({}, rule {}). \
+                    "The image’s metadata ({}) contains what looks like a secret ({}, rule {}). \
                      Remove it from the image and upload it again.",
                     metadata[*i].place, f.description, f.rule
                 ),

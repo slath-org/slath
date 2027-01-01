@@ -66,7 +66,7 @@ pub async fn login_page(
         next: &next,
         username: "",
         error: (q.status.as_deref() == Some("passkey-failed")).then_some(
-            "The passkey couldn't be verified. Try again, or sign in with your password.",
+            "The passkey couldn’t be verified. Try again, or sign in with your password.",
         ),
         empty_instance,
         can_reset: state.services.email_enabled(),
@@ -76,7 +76,7 @@ pub async fn login_page(
         notice: match q.status.as_deref() {
             Some("password-reset") => Some("Your password was changed. Sign in with it now."),
             Some("signed-out") => {
-                Some("You're signed out. Text you hadn't sent yet was removed from this browser.")
+                Some("You’re signed out. Text you hadn’t sent yet was removed from this browser.")
             }
             _ => None,
         },
@@ -222,7 +222,7 @@ pub async fn mfa_page(
         ctx,
         next: &next,
         error: (q.status.as_deref() == Some("passkey-failed"))
-            .then_some("The passkey couldn't be verified. Try again, or enter a code."),
+            .then_some("The passkey couldn’t be verified. Try again, or enter a code."),
         passkey,
     }))
 }
@@ -286,7 +286,7 @@ pub async fn mfa_submit(
         }
         Err(LoginError::Invalid | LoginError::CodeRequired) => (
             StatusCode::UNAUTHORIZED,
-            "That code isn't right. Enter the current code from your app, or a recovery code.",
+            "That code isn’t right. Enter the current code from your app, or a recovery code.",
         ),
         Err(LoginError::Throttled) => (
             StatusCode::TOO_MANY_REQUESTS,

@@ -278,7 +278,7 @@ impl ToolDef {
                     .is_some_and(super::support::valid_idempotency_key)
                 {
                     return Err(format!(
-                        "argument `{k}` must be 1 to 128 characters from A-Z, a-z, 0-9, \"_\", and \"-\""
+                        "argument `{k}` must be 1 to 128 characters from A-Z, a-z, 0-9, “_”, and “-”"
                     ));
                 }
                 continue;
@@ -336,12 +336,12 @@ fn check(name: &str, v: &Value, schema: &Value) -> Result<(), String> {
         _ => v.is_string() || v.is_number() || v.is_boolean(),
     };
     if !ok {
-        return Err(format!("argument `{name}` doesn't match its schema"));
+        return Err(format!("argument `{name}` doesn’t match its schema"));
     }
     if let Some(allowed) = schema["enum"].as_array()
         && !allowed.contains(v)
     {
-        return Err(format!("argument `{name}` isn't one of the allowed values"));
+        return Err(format!("argument `{name}` isn’t one of the allowed values"));
     }
     Ok(())
 }
@@ -408,7 +408,7 @@ async fn handle(State(state): State<AppState>, parts: Parts, body: Bytes) -> Res
     if !same_origin(&state, &parts.headers) {
         return (
             StatusCode::FORBIDDEN,
-            "Requests from web pages aren't accepted.",
+            "Requests from web pages aren’t accepted.",
         )
             .into_response();
     }

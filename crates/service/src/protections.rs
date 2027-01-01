@@ -224,7 +224,7 @@ pub const FACT_RULES: [&str; 8] = [
 #[must_use]
 pub fn fact_rule_phrase(rule: &str) -> &'static str {
     match rule {
-        "outside_scope" => "changes files outside its work order's scope",
+        "outside_scope" => "changes files outside its work order’s scope",
         "dependencies" => "changes dependencies",
         "deleted_tests" => "deletes tests",
         "added_binaries" => "adds binaries",
@@ -597,7 +597,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "single_maintainer",
                 "bot",
-                "Bots can't turn on the one-maintainer policy.",
+                "Bots can’t turn on the one-maintainer policy.",
             ));
         }
         let mut fact_rules: Vec<String> = Vec::new();
@@ -612,7 +612,7 @@ impl Services {
                     "fact_rules",
                     "invalid",
                     format!(
-                        "“{f}” isn't a fact a rule can require: use {}.",
+                        "“{f}” isn’t a fact a rule can require: use {}.",
                         FACT_RULES.join(", ")
                     ),
                 ));
@@ -646,7 +646,7 @@ impl Services {
                     "required_checks",
                     "invalid",
                     format!(
-                        "“{ctx}” isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -"
+                        "“{ctx}” isn’t a status context: use up to 100 letters, digits, spaces, and . _ / : -"
                     ),
                 ));
             }
@@ -660,7 +660,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         "required_checks",
                         "unknown",
-                        format!("{n} isn't a user or bot."),
+                        format!("{n} isn’t a user or bot."),
                     ));
                 };
                 ids.push(serde_json::Value::String(entry));
@@ -703,7 +703,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "bot_merge_allowlist",
                     "unknown",
-                    format!("{n} isn't a bot."),
+                    format!("{n} isn’t a bot."),
                 ));
             };
             if !bot_mergers.contains(bot.id.as_uuid()) {
@@ -727,7 +727,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "tiers",
                 "bot",
-                "Bots can't save tiers that need no approvals: they let changes merge without human review.",
+                "Bots can’t save tiers that need no approvals: they let changes merge without human review.",
             ));
         }
         let tiers = self
@@ -947,7 +947,7 @@ impl Services {
             for ctx in t.reported.iter().chain(t.checks.iter().map(|c| &c.context)) {
                 if !valid_context(ctx) {
                     return Err(invalid(format!(
-                        "{}: “{ctx}” isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -",
+                        "{}: “{ctx}” isn’t a status context: use up to 100 letters, digits, spaces, and . _ / : -",
                         t.name
                     )));
                 }
@@ -957,7 +957,7 @@ impl Services {
                 for n in c.reporters.iter().map(|n| n.trim().trim_start_matches('@')) {
                     match self.reporter_named(n).await? {
                         Some(entry) => ids.push(entry),
-                        None => return Err(invalid(format!("{n} isn't a user or bot."))),
+                        None => return Err(invalid(format!("{n} isn’t a user or bot."))),
                     }
                 }
                 c.reporters = ids;
@@ -977,7 +977,7 @@ impl Services {
         let context = input.context.trim();
         if !valid_context(context) {
             let why =
-                "isn't a status context: use up to 100 letters, digits, spaces, and . _ / : -";
+                "isn’t a status context: use up to 100 letters, digits, spaces, and . _ / : -";
             return Err(invalid("invalid", format!("“{context}” {why}")));
         }
         let mut reporters = Vec::new();
@@ -985,7 +985,7 @@ impl Services {
             let name = name.trim().trim_start_matches('@');
             match self.reporter_named(name).await? {
                 Some(entry) => reporters.push(entry),
-                None => return Err(invalid("unknown", format!("{name} isn't a user or bot."))),
+                None => return Err(invalid("unknown", format!("{name} isn’t a user or bot."))),
             }
         }
         Ok(serde_json::json!({"context": context, "reporters": reporters}))
@@ -1140,10 +1140,10 @@ impl Services {
                     }
                     Some(_) => {
                         return Err(invalid(format!(
-                            "{n} is a bot; only people's approvals count for a path class."
+                            "{n} is a bot; only people’s approvals count for a path class."
                         )));
                     }
-                    None => return Err(invalid(format!("{n} isn't a user."))),
+                    None => return Err(invalid(format!("{n} isn’t a user."))),
                 }
             }
         }

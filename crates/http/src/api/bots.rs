@@ -217,7 +217,7 @@ pub async fn update_bot(
         slath_service::ServiceError::invalid(
             "body",
             "invalid",
-            format!("This isn't a bot change: {e}."),
+            format!("This isn’t a bot change: {e}."),
         )
     })?;
     let bot = match b.work_orders_only {
@@ -261,7 +261,7 @@ pub async fn list_bot_tokens(
     responses((status = 403, body = super::Problem), (status = 401, body = super::Problem)))]
 pub async fn create_bot_token(ApiUser(_subject): ApiUser) -> AppError {
     AppError::forbidden().detail(
-        "Bot tokens can only be created on the bot's settings page or with `slath admin create-bot`.",
+        "Bot tokens can only be created on the bot’s settings page or with `slath admin create-bot`.",
     )
 }
 

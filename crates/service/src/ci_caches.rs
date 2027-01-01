@@ -180,7 +180,7 @@ impl Services {
         }
         let gone = db::make_room(&mut *tx, place, needed).await?;
         if !is_enough(missing(db::used(&mut *tx, place.repo).await?)) {
-            let why = "The repository has no room for it, and an external run can't push out \
+            let why = "The repository has no room for it, and an external run can’t push out \
                        what others have saved.";
             return Err(ServiceError::invalid("size", "no_room", why));
         }

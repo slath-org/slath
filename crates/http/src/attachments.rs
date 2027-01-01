@@ -441,7 +441,7 @@ pub struct AvatarForm {
 pub(crate) fn unreadable(e: &MultipartError) -> AppError {
     match e.status() {
         StatusCode::PAYLOAD_TOO_LARGE => AppError::from_status(StatusCode::PAYLOAD_TOO_LARGE),
-        _ => AppError::bad_request("The upload was interrupted, or isn't a valid form."),
+        _ => AppError::bad_request("The upload was interrupted, or isn’t a valid form."),
     }
 }
 

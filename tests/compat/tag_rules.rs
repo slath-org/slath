@@ -130,7 +130,7 @@ fn conf_git_12_git_pushes_follow_tag_rules() {
         let (ok, err) = push(&git, &w, &args);
         assert!(!ok, "an admin changed an immutable tag: {err}");
         assert!(
-            err.contains("refs/tags/v1.0: the tag rule v* makes matching tags immutable: they can't be moved or deleted"),
+            err.contains("refs/tags/v1.0: the tag rule v* makes matching tags immutable: they can’t be moved or deleted"),
             "{err}"
         );
     }
@@ -294,7 +294,7 @@ fn conf_git_12_tag_lists_filter_by_prefix_and_project() {
     assert!(!page.contains(">v1.0</bdi>"), "{page}");
     let page = c.get("/acme/app/tags?project=nope").body;
     assert!(
-        page.contains("nope isn&#39;t a project of this repository."),
+        page.contains("nope isn’t a project of this repository."),
         "{page}"
     );
     let page = c.get("/acme/app/tags?prefix=zzz").body;

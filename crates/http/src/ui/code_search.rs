@@ -147,7 +147,7 @@ fn ended(found: &Found, most: u64) -> Option<Ended> {
     }
     let why = match stop {
         Stop::Time => "took too long".to_owned(),
-        _ => format!("reached the server's limit of {} MiB", count(most >> 20)),
+        _ => format!("reached the server’s limit of {} MiB", count(most >> 20)),
     };
     let seen = found.searched + found.binary;
     let of = found

@@ -76,7 +76,7 @@ impl Services {
         if runner.is_ephemeral {
             return refuse(
                 "ephemeral",
-                "It's there for one job only, so a test job isn't possible.",
+                "It’s there for one job only, so a test job isn’t possible.",
             );
         }
         if db::queue(&self.pool, id).await? {
@@ -174,7 +174,7 @@ impl Services {
             Ok(rows) => rows,
             Err(Refused::Gap) => return answer(progress.rows, Then::Continue),
             Err(unknown @ Refused::UnknownStep(_)) => {
-                let why = format!("This isn't possible: {unknown}.");
+                let why = format!("This isn’t possible: {unknown}.");
                 return Err(ServiceError::invalid("steps", "unknown", why));
             }
         };

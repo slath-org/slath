@@ -261,7 +261,7 @@ fn conf_jj_12_maintainer_edits_through_mr_branches_with_git_and_jj() {
         err.contains(&format!("{mr_branch}: updated bob/demo:topic")),
         "{err}"
     );
-    assert_eq!(fork_head(), edit, "the fork's branch moved");
+    assert_eq!(fork_head(), edit, "the fork’s branch moved");
     std::fs::remove_dir_all(in_the_way.parent().unwrap()).unwrap();
     eventually(&s, "no revision from the edit", || {
         api(&s, &bob, "GET", &path, None).json()["head_oid"] == edit.as_str()

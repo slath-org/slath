@@ -32,7 +32,7 @@ const MAX_STEPS: usize = 100;
 /// older than so many is built again.
 const LANDINGS: i64 = 200;
 /// Why a candidate was tested in vain.
-const CHANGED: &str = "What's ahead of it changed.";
+const CHANGED: &str = "What’s ahead of it changed.";
 
 /// A result that was built, and tested, before it lands.
 #[derive(Debug, Clone)]
@@ -177,7 +177,7 @@ pub(crate) fn refusal(e: ServiceError) -> Result<String> {
             Ok(messages.join(" "))
         }
         ServiceError::Forbidden | ServiceError::NotFound | ServiceError::Blocked => {
-            Ok("Whoever added it can't merge it anymore.".to_owned())
+            Ok("Whoever added it can’t merge it anymore.".to_owned())
         }
         e => Err(e),
     }
@@ -328,7 +328,7 @@ impl Services {
         let text = |key| job.payload.get(key).and_then(serde_json::Value::as_str);
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
         let (Some(repo), Some(branch)) = (repo, text("branch")) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         let retry = |e: ServiceError| JobError::Retry(e.to_string());
         let mut known = Known::default();
@@ -854,7 +854,7 @@ impl Services {
     ) -> Result<Verdict> {
         let leaves = |reason, why: String| Ok(Verdict::Leaves(0, Left::new(reason, why)));
         let Some((_, a)) = self.queuer(entry).await? else {
-            let why = "Whoever added it can't merge it anymore.";
+            let why = "Whoever added it can’t merge it anymore.";
             return leaves("no_permission", why.to_owned());
         };
         let reasons = |requirements: &[crate::mr_reviews::Requirement], state: &str| {
@@ -948,7 +948,7 @@ impl Services {
             return self.land_batch(queue, members, candidate, lands).await;
         };
         let Some((subject, a)) = self.queuer(entry).await? else {
-            let why = "Whoever added it can't merge it anymore.";
+            let why = "Whoever added it can’t merge it anymore.";
             return Ok(Some((0, Left::new("no_permission", why))));
         };
         let built = Built::of(candidate.id, lands)?;
@@ -1005,7 +1005,7 @@ fn no_longer_valid(entry: &Entry, m: &MergeRequest) -> Option<Left> {
     }
     // The transaction of a push takes it out, so this is only a safeguard.
     if m.head_oid.as_deref() != Some(entry.head_oid.as_str()) {
-        return Some(Left::new("push", "There's a new revision."));
+        return Some(Left::new("push", "There’s a new revision."));
     }
     None
 }

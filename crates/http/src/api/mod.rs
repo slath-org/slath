@@ -69,9 +69,9 @@ use crate::routes::{Access, RouteExt};
 
 /// What a job has to do to act for a bot. The same for every reason, so
 /// that nobody learns which bots there are.
-const WRONG_IDENTITY: &str = "This identity doesn't act for a bot. It must be asked for with the \
+const WRONG_IDENTITY: &str = "This identity doesn’t act for a bot. It must be asked for with the \
     audience `work-orders:<bot>`, by a running job of the default branch, and the bot must trust \
-    the job's workflow.";
+    the job’s workflow.";
 
 /// The subject of an API request: anonymous without `Authorization`, the
 /// token's user with a valid bearer token. Any other `Authorization` value

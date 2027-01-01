@@ -177,7 +177,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         "username",
                         "unknown",
-                        "There's no user with this name.",
+                        "There’s no user with this name.",
                     ));
                 }
             };
@@ -291,7 +291,7 @@ impl Services {
             ServiceError::invalid(
                 "team",
                 "unknown",
-                "There's no team with this name in the organization.",
+                "There’s no team with this name in the organization.",
             )
         };
         let Some((_, _, NamespaceKind::Org(org))) =

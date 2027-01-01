@@ -311,7 +311,7 @@ fn conf_review_23_the_pages_lead_to_what_is_left_to_review() {
     d.merge(&path, None);
 
     assert!(bob.get(list).body.contains("Review after landing"));
-    let how = "Landed without another person&#39;s review (tier docs)";
+    let how = "Landed without another person’s review (tier docs)";
     let shown = bob.get(&view).body;
     assert!(shown.contains(how), "{shown}");
     // Whoever answers for it isn't asked.

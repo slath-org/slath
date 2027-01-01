@@ -72,6 +72,9 @@ know if you change pages or the documentation.
   processes, and server code never runs a shell.
 - Templates don’t use the `|safe` filter, and pages load no resources from
   third-party URLs.
+- The guides and the interface use typographic quotes (“like this”) and
+  apostrophes (’). Code keeps the straight ones. You can type straight ones
+  everywhere and then run `python3 scripts/typography.py --fix`.
 - No complete token-shaped string (a GitHub, AWS, Slack, … credential) or
   private key is committed, not even as a test sample: code hosts reject
   such pushes. Keep samples split (`secret_scan::joined(&["ghp", "_…"])`)

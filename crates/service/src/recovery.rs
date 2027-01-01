@@ -129,7 +129,7 @@ impl Services {
             text: format!(
                 "Hello {name},\n\nSomeone asked to reset the password of your account at {}.\n\
                  To choose a new password, open this link within 30 minutes:\n\n{link}\n\n\
-                 If it wasn't you, ignore this email; your password stays the same.\n",
+                 If it wasn’t you, ignore this email; your password stays the same.\n",
                 self.config.server.public_url.origin()
             ),
             ..Email::default()
@@ -184,7 +184,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "username",
                 "bot",
-                "Bots don't sign in with passwords; give them a token instead.",
+                "Bots don’t sign in with passwords; give them a token instead.",
             ));
         }
         let new = password::normalize(new.expose());
@@ -245,7 +245,7 @@ impl Services {
             errors.push(FieldError::new(
                 "confirm_password",
                 "mismatch",
-                "The passwords don't match.",
+                "The passwords don’t match.",
             ));
         }
         if !errors.is_empty() {
@@ -322,7 +322,7 @@ impl Services {
             subject: "Confirm your email address for Slath".to_owned(),
             text: format!(
                 "Confirm that this address belongs to your account at {} by opening this link \
-                 within 48 hours:\n\n{link}\n\nIf you didn't add it, ignore this email.\n",
+                 within 48 hours:\n\n{link}\n\nIf you didn’t add it, ignore this email.\n",
                 self.config.server.public_url.origin()
             ),
             ..Email::default()
@@ -393,7 +393,7 @@ impl Services {
                     to: old,
                     subject: "Your Slath email address was changed".to_owned(),
                     text: format!(
-                        "The email address of your account at {} was changed. If you didn't \
+                        "The email address of your account at {} was changed. If you didn’t \
                          do this, sign in, check your security settings, and contact an \
                          administrator.\n",
                         self.config.server.public_url.origin()

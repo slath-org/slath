@@ -293,7 +293,7 @@ fn conf_review_28_names_out_of_effect_fail_closed() {
             ),
             (
                 "pending".to_owned(),
-                "ci/mobile: no status yet. Required, as project mobile isn't defined on the default branch.".to_owned()
+                "ci/mobile: no status yet. Required, as project mobile isn’t defined on the default branch.".to_owned()
             ),
         ]
     );

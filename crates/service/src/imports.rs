@@ -72,9 +72,9 @@ fn git_message(stderr: &[u8]) -> String {
         .take(300)
         .collect();
     if clean.is_empty() {
-        "Git couldn't fetch the repository.".to_owned()
+        "Git couldn’t fetch the repository.".to_owned()
     } else {
-        format!("Git couldn't fetch the repository: {clean}")
+        format!("Git couldn’t fetch the repository: {clean}")
     }
 }
 
@@ -411,9 +411,9 @@ mod tests {
     fn git_messages_are_short_and_clean() {
         assert_eq!(
             git_message(b"fatal: repository 'https://x/y' not found\n"),
-            "Git couldn't fetch the repository: repository 'https://x/y' not found"
+            "Git couldn’t fetch the repository: repository 'https://x/y' not found"
         );
-        assert_eq!(git_message(b""), "Git couldn't fetch the repository.");
+        assert_eq!(git_message(b""), "Git couldn’t fetch the repository.");
         assert!(git_message(&[b'a'; 1000]).len() < 400);
     }
 }

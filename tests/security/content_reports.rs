@@ -156,7 +156,7 @@ fn conf_auth_08_reports_about_the_same_thing_stand_together() {
     // What's missing is said, and what was entered stays.
     let r = report(&mut bob, &page, "", "Look at this");
     assert_eq!(r.status, 422);
-    assert!(r.body.contains("Choose what&#39;s wrong with it."));
+    assert!(r.body.contains("Choose what’s wrong with it."));
     assert!(r.body.contains("Look at this"));
     let r = report(&mut bob, &page, "other", " ");
     assert_eq!(r.status, 422);

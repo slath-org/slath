@@ -307,7 +307,7 @@ fn conf_ci_02_a_runner_that_stops_says_so() {
     assert!(!machine.wait());
     let log = machine.log();
     assert!(
-        log.contains("The runner's credential isn't valid, or it was removed."),
+        log.contains("The runner’s credential isn’t valid, or it was removed."),
         "{log}"
     );
 }

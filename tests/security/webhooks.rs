@@ -315,7 +315,7 @@ fn conf_api_02_retries_keep_the_delivery_id_and_failures_switch_it_off() {
         .iter()
         .map(|a| &a["error"])
         .collect();
-    assert_eq!(errors[0], "redirects aren't followed", "{detail}");
+    assert_eq!(errors[0], "redirects aren’t followed", "{detail}");
     assert_eq!(errors[1], "the receiver answered 500", "{detail}");
     assert!(errors[2].is_null());
     let hook = api(

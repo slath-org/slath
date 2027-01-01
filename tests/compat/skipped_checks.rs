@@ -154,7 +154,7 @@ fn conf_ci_13_who_may_report_holds_for_every_state() {
         assert_eq!(r.status, 201, "{}", r.body);
         let (state, reason) = w.check();
         assert!(
-            state == "unmet" && reason.contains("the report by bob doesn't count"),
+            state == "unmet" && reason.contains("the report by bob doesn’t count"),
             "{reason}"
         );
     }
@@ -282,10 +282,10 @@ fn conf_ci_13_slath_says_what_it_skips() {
         let found = reasons.find_map(|r| r.strip_prefix(&start));
         found.unwrap_or_else(|| panic!("{context}: {m}")).to_owned()
     };
-    let nothing = "Nothing that it's for has changed";
+    let nothing = "Nothing that it’s for has changed";
     // The name of `told` depends on a job that never ran.
     let web = [1, 2].map(|v| format!("ci/Web/test {v} skipped {nothing}"));
-    let never = "ci/Stages/never skipped Its `if` doesn't hold";
+    let never = "ci/Stages/never skipped Its `if` doesn’t hold";
     let expected = ["ci/Stages/build pending -", never, &web[0], &web[1]];
     assert_eq!(shown(), expected);
     assert_eq!(check("ci/Web/test 1"), "skipped, reported by Slath.");
@@ -295,7 +295,7 @@ fn conf_ci_13_slath_says_what_it_skips() {
     // Skipped after a failure is not the same.
     end_jobs(&w.s, 1, "failure", "{}");
     let after = ["late", "test"]
-        .map(|job| format!("ci/Stages/{job} skipped A job that it needs hasn't succeeded"));
+        .map(|job| format!("ci/Stages/{job} skipped A job that it needs hasn’t succeeded"));
     let expected = [
         "ci/Stages/build failure -",
         &after[0],
@@ -305,7 +305,7 @@ fn conf_ci_13_slath_says_what_it_skips() {
         &web[1],
     ];
     assert_eq!(shown(), expected);
-    let reason = "skipped, since a job it needs hasn't succeeded.";
+    let reason = "skipped, since a job it needs hasn’t succeeded.";
     assert_eq!(check("ci/Stages/test"), reason);
 
     // Now both have something to do.

@@ -184,7 +184,7 @@ impl Services {
             ServiceError::invalid(
                 "source_repo",
                 "unknown",
-                "Choose a repository in this repository's fork network.",
+                "Choose a repository in this repository’s fork network.",
             )
         };
         let (ns, repo) = name.split_once('/').ok_or_else(unknown)?;
@@ -284,13 +284,13 @@ impl Services {
             .branch_head(src_id, &source_ref)
             .await?
             .ok_or_else(|| {
-                ServiceError::invalid("source_branch", "missing", "This branch doesn't exist.")
+                ServiceError::invalid("source_branch", "missing", "This branch doesn’t exist.")
             })?;
         let target_head = self
             .branch_head(a.repo.id, &target_ref)
             .await?
             .ok_or_else(|| {
-                ServiceError::invalid("target_branch", "missing", "This branch doesn't exist.")
+                ServiceError::invalid("target_branch", "missing", "This branch doesn’t exist.")
             })?;
         let dir = self.repo_path(a.repo.id);
         // A fork's objects are read in place; nothing is copied before an
@@ -402,7 +402,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         field,
                         "unknown",
-                        format!("{name} isn't a user who can read this repository."),
+                        format!("{name} isn’t a user who can read this repository."),
                     ));
                 }
             }
@@ -481,21 +481,21 @@ impl Services {
             return Err(ServiceError::invalid(
                 "publish_source",
                 "required",
-                "The source repository is less visible than this one: everyone who can read this repository will be able to read the merge request's commits. Confirm that to continue.",
+                "The source repository is less visible than this one: everyone who can read this repository will be able to read the merge request’s commits. Confirm that to continue.",
             ));
         }
         if self.branch_head(src_id, &source_ref).await?.is_none() {
             return Err(ServiceError::invalid(
                 "source_branch",
                 "missing",
-                "This branch doesn't exist.",
+                "This branch doesn’t exist.",
             ));
         }
         if self.branch_head(a.repo.id, &target_ref).await?.is_none() {
             return Err(ServiceError::invalid(
                 "target_branch",
                 "missing",
-                "This branch doesn't exist.",
+                "This branch doesn’t exist.",
             ));
         }
         let reviewers = self.readers(&a, "reviewers", &m.reviewers).await?;
@@ -1027,7 +1027,7 @@ impl Services {
                 ServiceError::invalid(
                     "state",
                     "no_source",
-                    "The source repository was deleted; this merge request can't be reopened.",
+                    "The source repository was deleted; this merge request can’t be reopened.",
                 )
             })?;
             if self.branch_head(repo_id, &source).await?.is_none() {
@@ -1225,7 +1225,7 @@ impl Services {
             .as_deref()
             .and_then(|h| ObjectId::parse(h).ok())
             .ok_or_else(|| {
-                ServiceError::invalid("branch", "no_revision", "There's no revision to restore.")
+                ServiceError::invalid("branch", "no_revision", "There’s no revision to restore.")
             })?;
         let source = RefName::parse(m.source_ref.clone())
             .map_err(|_| ServiceError::internal("bad source ref"))?;

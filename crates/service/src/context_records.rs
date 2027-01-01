@@ -258,7 +258,7 @@ impl Services {
                 ServiceError::invalid(
                     "body",
                     "invalid",
-                    format!("This isn't a checkpoint session: {e}."),
+                    format!("This isn’t a checkpoint session: {e}."),
                 )
             })?;
         // Every string of the checkpoint is scanned, also those the record
@@ -313,7 +313,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "context_visibility",
                 "context_off",
-                "This repository doesn't accept context records: its admins turned them off.",
+                "This repository doesn’t accept context records: its admins turned them off.",
             ));
         }
         let limits = &self.config.limits;
@@ -331,7 +331,7 @@ impl Services {
             ServiceError::invalid(
                 "body",
                 "invalid",
-                format!("This isn't a valid record: {e}."),
+                format!("This isn’t a valid record: {e}."),
             )
         })?;
         let (detail, _) = Self::context_settings(a);
@@ -584,7 +584,7 @@ impl Services {
             .await
             .map_err(ServiceError::internal)?
             .ok_or_else(|| {
-                ServiceError::Internal("a context record's payload is missing".into())
+                ServiceError::Internal("a context record’s payload is missing".into())
             })?;
         let mut ciphertext = Vec::new();
         file.read_to_end(&mut ciphertext)

@@ -338,7 +338,7 @@ fn credentials_and_dumb_http() {
     );
     assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
     assert!(
-        refused.contains("this token can't read repositories; it needs the repo:read scope"),
+        refused.contains("this token can’t read repositories; it needs the repo:read scope"),
         "{refused}"
     );
     // Dumb HTTP isn't served.

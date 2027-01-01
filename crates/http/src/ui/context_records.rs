@@ -95,7 +95,7 @@ pub struct RecordRow {
 fn deleted_line(v: &ContextRecord) -> Option<(String, Time)> {
     let d = v.record.deleted.as_ref()?;
     let who = if d.retention {
-        "Deleted when the repository's retention ran out".to_owned()
+        "Deleted when the repository’s retention ran out".to_owned()
     } else {
         match &v.deleted_by {
             Some(name) => format!("Deleted by {name}"),

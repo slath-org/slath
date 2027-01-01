@@ -432,7 +432,7 @@ fn conf_review_20_tiers_fail_closed() {
         req(&m, "tier").unwrap(),
         (
             "unmet".to_owned(),
-            "Tier high names path class auth, which isn't defined on the default branch."
+            "Tier high names path class auth, which isn’t defined on the default branch."
                 .to_owned()
         )
     );
@@ -475,7 +475,7 @@ fn conf_review_20_tiers_fail_closed() {
     assert_eq!(r.status, 422, "{}", r.body);
     assert!(
         r.body
-            .contains("Bots can't save tiers that need no approvals"),
+            .contains("Bots can’t save tiers that need no approvals"),
         "{}",
         r.body
     );

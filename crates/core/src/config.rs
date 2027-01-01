@@ -825,7 +825,7 @@ impl Ci {
             !part.is_empty() && !part.starts_with(['.', '-']) && part.bytes().all(is_known)
         };
         if let Some(bad) = self.action_sources.iter().find(|name| !is_part(name)) {
-            return Err(format!("ci.action_sources: {bad:?} isn't a namespace"));
+            return Err(format!("ci.action_sources: {bad:?} isn’t a namespace"));
         }
         let names = self.actions.iter().flat_map(|(name, at)| [name, at]);
         for name in names {
@@ -834,7 +834,7 @@ impl Ci {
                 .is_some_and(|(a, b)| is_part(a) && is_part(b))
             {
                 return Err(format!(
-                    "ci.actions: {name:?} isn't a repository like \"owner/name\""
+                    "ci.actions: {name:?} isn’t a repository like “owner/name”"
                 ));
             }
         }
@@ -1029,7 +1029,7 @@ impl Ui {
                 .is_some_and(|h| h.starts_with(char::is_alphanumeric) && h.chars().all(is_plain))
             {
                 return Err(format!(
-                    "ui.footer_links: {url:?} isn't an address that starts with https://"
+                    "ui.footer_links: {url:?} isn’t an address that starts with https://"
                 ));
             }
         }

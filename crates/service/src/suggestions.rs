@@ -188,7 +188,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "comments",
                     "old_side",
-                    "A suggestion on removed lines can't be applied.",
+                    "A suggestion on removed lines can’t be applied.",
                 ));
             }
             let (Ok(start), Ok(end)) = (usize::try_from(*line_start), usize::try_from(*line_end))
@@ -226,7 +226,7 @@ impl Services {
                 "comments",
                 "secret",
                 format!(
-                    "A suggestion contains what looks like a secret ({}); it can't be applied.",
+                    "A suggestion contains what looks like a secret ({}); it can’t be applied.",
                     blocking.join(", ")
                 ),
             ));
@@ -251,7 +251,7 @@ impl Services {
                     "comments",
                     "sensitive_path",
                     format!(
-                        "Bots can't change sensitive paths ({}); ask a person to apply these suggestions.",
+                        "Bots can’t change sensitive paths ({}); ask a person to apply these suggestions.",
                         hit.join(", ")
                     ),
                 ));
@@ -284,7 +284,7 @@ impl Services {
             .await?
         {
             return Err(ServiceError::conflict(format!(
-                "The suggestions can't be applied: {why}."
+                "The suggestions can’t be applied: {why}."
             )));
         }
         self.move_source(&w, &a, &m, &new, *user).await?;
@@ -364,7 +364,7 @@ impl Services {
                 .ok_or_else(|| {
                     crate::Conflict::new(
                         ConflictCode::SuggestionOutdated,
-                        format!("{path} isn't a file anymore."),
+                        format!("{path} isn’t a file anymore."),
                     )
                     .with("path", path.as_str())
                 })?;
@@ -436,7 +436,7 @@ impl Services {
     ) -> Result<ObjectId> {
         let refuse = |why: &str| {
             ServiceError::conflict(format!(
-                "The suggestions can't be folded into their change: {why}; apply them as a new commit instead."
+                "The suggestions can’t be folded into their change: {why}; apply them as a new commit instead."
             ))
         };
         let (base, _) = self.revision_diff(m, m.revisions).await?;
@@ -462,7 +462,7 @@ impl Services {
                     .await?
                 else {
                     return Err(refuse(&format!(
-                        "lines {}–{} of {path} don't come from one change of this merge request",
+                        "lines {}–{} of {path} don’t come from one change of this merge request",
                         e.start, e.end
                     )));
                 };

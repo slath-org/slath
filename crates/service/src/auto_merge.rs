@@ -125,7 +125,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "expected_head_oid",
                 "required",
-                "Name the commit you looked at, the merge request's head_oid: only that one merges.",
+                "Name the commit you looked at, the merge request’s head_oid: only that one merges.",
             ));
         }
         let (allowed, default) = slath_db::repos::merge_settings(&self.pool, a.repo.id).await?;
@@ -138,7 +138,7 @@ impl Services {
                 "strategy",
                 "not_allowed",
                 format!(
-                    "This repository doesn't allow {strategy}; use {}.",
+                    "This repository doesn’t allow {strategy}; use {}.",
                     allowed.join(", ")
                 ),
             ));

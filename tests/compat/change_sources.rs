@@ -209,7 +209,7 @@ fn conf_jj_13_git_pushes_of_change_sources() {
     let lines = git_push(&c, &w, "HEAD:refs/heads/push-empty");
     assert_eq!(
         lines,
-        ["push-empty has no commits that aren't on main yet, so no merge request was opened."]
+        ["push-empty has no commits that aren’t on main yet, so no merge request was opened."]
     );
     assert!(c.mrs().is_empty());
 
@@ -606,7 +606,7 @@ fn conf_jj_13_git_pushes_to_refs_for_open_and_update() {
     assert!(
         lines
             .iter()
-            .any(|l| l.contains("refs/for/ can't be deleted")),
+            .any(|l| l.contains("refs/for/ can’t be deleted")),
         "{lines:?}"
     );
     let r = c.api("PATCH", "", Some(json!({"change_source_prefix": ""})));

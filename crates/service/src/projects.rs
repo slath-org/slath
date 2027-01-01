@@ -170,7 +170,7 @@ impl Services {
                         notices.push(Issue {
                             project: Some(p.name.clone()),
                             message: format!(
-                                "The label {l} isn't one of the repository's; it's left out."
+                                "The label {l} isn’t one of the repository’s; it’s left out."
                             ),
                         });
                     }

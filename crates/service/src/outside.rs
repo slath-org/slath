@@ -50,7 +50,7 @@ impl CloseReason {
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
-            Self::Policy => "doesn't follow the contribution rules",
+            Self::Policy => "doesn’t follow the contribution rules",
             Self::NotPlanned => "not planned",
             Self::Duplicate => "duplicate",
             Self::Spam => "spam",

@@ -10,7 +10,7 @@ use crate::fork_merge_requests::http_url;
 use crate::jj::{Jj, jj_binaries};
 use crate::work_orders::World;
 
-const REFUSED: &str = "a branch or tag can't be named like a commit ID";
+const REFUSED: &str = "a branch or tag can’t be named like a commit ID";
 
 #[test]
 fn conf_sec_04_a_commit_id_always_means_its_commit() {

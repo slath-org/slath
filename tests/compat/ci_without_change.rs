@@ -305,7 +305,7 @@ fn conf_ci_14_only_a_real_answer_counts() {
     let head = r.push(&[("tests/new", "newest")]);
     r.with_change(How::Passes);
     r.work("build", How::Fails);
-    r.is(&head, ("error", "The job didn't run without the change", 6));
+    r.is(&head, ("error", "The job didn’t run without the change", 6));
 }
 
 #[test]

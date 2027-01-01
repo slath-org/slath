@@ -782,7 +782,7 @@ fn conf_agent_16_context_refs_are_refused_with_a_hint() {
         let (no, err) = refused(r);
         assert!(no, "{r}");
         assert!(
-            err.contains("agent context isn't kept in Git here"),
+            err.contains("agent context isn’t kept in Git here"),
             "{err}"
         );
         assert!(err.contains("/context-records"), "{err}");

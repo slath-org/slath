@@ -75,7 +75,7 @@ impl Services {
         let (Some(id), Some(path)) = (found, &path) else {
             let mut errors = Vec::new();
             if found.is_none() {
-                let why = format!("There's no repository {repo:?} you can see.");
+                let why = format!("There’s no repository {repo:?} you can see.");
                 errors.push(FieldError::new("repo", "unknown", why));
             }
             if path.is_none() {

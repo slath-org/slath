@@ -98,7 +98,7 @@ fn conf_agent_11_bots_cannot_push_changes_to_sensitive_paths() {
         let commit = git.ok(w, &["rev-parse", "HEAD"]).trim().to_owned();
         let err = git.fails(w, &["push", "-q", &bot, &branch]);
         assert!(
-            err.contains("bots can't change sensitive paths")
+            err.contains("bots can’t change sensitive paths")
                 && err.contains(path)
                 && err.contains(&commit[..10])
                 && err.contains("ask a person to make this change"),
@@ -182,7 +182,7 @@ fn conf_agent_11_unusual_names_are_sensitive_too() {
         let shown = String::from_utf8_lossy(name);
         let err = git.fails(w, &["push", "-q", &bot, &branch]);
         assert!(
-            err.contains("bots can't change sensitive paths"),
+            err.contains("bots can’t change sensitive paths"),
             "{shown}: {err}"
         );
         // The name can't forge lines of the answer.
@@ -378,7 +378,7 @@ fn conf_agent_11_repositories_add_sensitive_paths() {
         git.ok(w, &["commit", "-q", "-m", "change"]);
         let err = git.fails(w, &["push", "-q", &bot, &branch]);
         assert!(
-            err.contains("bots can't change sensitive paths"),
+            err.contains("bots can’t change sensitive paths"),
             "{p}: {err}"
         );
     }

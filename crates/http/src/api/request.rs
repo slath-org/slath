@@ -96,16 +96,16 @@ fn body_error(e: &JsonRejection) -> AppError {
                 .map(|(_, why)| why)
                 .or_else(after);
             let why = why.map_or_else(String::new, |why| format!(": {why}"));
-            AppError::bad_request(format!("The body isn't valid JSON{why}."))
+            AppError::bad_request(format!("The body isn’t valid JSON{why}."))
         }
         JsonRejection::MissingJsonContentType(_) => AppError::from_status(e.status())
-            .detail("Send the body with \"Content-Type: application/json\"."),
+            .detail("Send the body with “Content-Type: application/json”."),
         _ => AppError::from_status(e.status()),
     }
 }
 
 fn query_error(e: &QueryRejection) -> AppError {
-    let mut error = AppError::bad_request("A parameter after the \"?\" can't be used.");
+    let mut error = AppError::bad_request("A parameter after the “?” can’t be used.");
     if let Some((path, why)) = at::<serde::de::value::Error>(e) {
         error.0.errors = vec![member_error(&path, &why, "query")];
     }
@@ -150,7 +150,7 @@ pub(crate) fn member_error(path: &str, why: &str, whole: &str) -> FieldError {
     }
     let says = match why.split_once(", expected ") {
         Some((_, wanted)) => format!("Expected {}.", plain(wanted)),
-        None => format!("This can't be used: {why}."),
+        None => format!("This can’t be used: {why}."),
     };
     wrong(path.unwrap_or(whole), "invalid", &says)
 }

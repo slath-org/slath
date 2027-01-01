@@ -175,7 +175,7 @@ impl Services {
             ServiceError::invalid(
                 "code",
                 "invalid",
-                "That code isn't right. Check the time on your device and enter the current code.",
+                "That code isn’t right. Check the time on your device and enter the current code.",
             )
         };
         let step = totp::verify(secret.expose(), code, now, t.last_used_step).ok_or_else(wrong)?;
@@ -251,7 +251,7 @@ impl Services {
         .await;
         self.notify_security_change(
             user,
-            "Two-factor authentication was turned off for your account. If you didn't do this, \
+            "Two-factor authentication was turned off for your account. If you didn’t do this, \
              change your password and contact an administrator.",
         )
         .await;

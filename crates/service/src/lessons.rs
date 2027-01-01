@@ -218,7 +218,7 @@ impl Services {
                     .unwrap_or(usize::MAX);
                 match self.blob_at(a.repo.id, &head, path).await {
                     Some(b) if b.len() <= max => String::from_utf8(b).map_err(|_| {
-                        ServiceError::invalid("path", "not_text", "This file isn't text.")
+                        ServiceError::invalid("path", "not_text", "This file isn’t text.")
                     })?,
                     _ => {
                         return Err(ServiceError::invalid(
@@ -277,7 +277,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "text",
                 "required",
-                "Enter the file's text.",
+                "Enter the file’s text.",
             ));
         }
         self.check_body("text", &text)?;
@@ -441,7 +441,7 @@ impl Services {
             };
             if let Some(why) = self.source_protection_refusal(subject, &w, false).await? {
                 return Err(ServiceError::conflict(format!(
-                    "The branch {branch} can't be created: {why}."
+                    "The branch {branch} can’t be created: {why}."
                 )));
             }
             match slath_git::refs::update_cas(&self.runner, &dir, &name, Some(new), None).await {

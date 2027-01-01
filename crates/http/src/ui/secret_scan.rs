@@ -219,9 +219,9 @@ async fn show_allow(
         Some("allowed") => {
             Some("Allowed. Push again; the finding passes until the allowance expires.")
         }
-        Some("accepted") => Some("The first push's findings are allowed for a day. Push again."),
+        Some("accepted") => Some("The first push’s findings are allowed for a day. Push again."),
         Some("allowed-push") => Some(
-            "The push's findings are allowed. Push again; they pass until the allowances expire.",
+            "The push’s findings are allowed. Push again; they pass until the allowances expire.",
         ),
         _ => None,
     };

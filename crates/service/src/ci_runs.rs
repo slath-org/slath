@@ -50,13 +50,13 @@ pub const WORKFLOW_TRIGGER: &str = "workflow.trigger";
 pub const WORKFLOW_CONTINUE: &str = "workflow.continue";
 
 /// Why a job doesn't run: the event leaves out its workflow,
-const LEFT_OUT: &str = "Nothing that it's for has changed";
+const LEFT_OUT: &str = "Nothing that it’s for has changed";
 /// its condition doesn't hold,
-const NOT_MEANT: &str = "Its `if` doesn't hold";
+const NOT_MEANT: &str = "Its `if` doesn’t hold";
 /// it's only for what comes after a job that didn't run,
 const AFTER_SKIPPED: &str = "A job that it needs was skipped";
 /// or, by default, a job before it failed or was cancelled.
-const AFTER_FAILURE: &str = "A job that it needs hasn't succeeded";
+const AFTER_FAILURE: &str = "A job that it needs hasn’t succeeded";
 
 const ZERO: &str = "0000000000000000000000000000000000000000";
 
@@ -123,7 +123,7 @@ impl Services {
             .and_then(serde_json::Value::as_u64);
         let index = index.and_then(|index| usize::try_from(index).ok());
         let (Some(repo), Some(push), Some(index)) = (repo, push, index) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         self.start_for_push(repo, push, index)
             .await
@@ -526,7 +526,7 @@ impl Services {
             .get("run_id")
             .and_then(serde_json::Value::as_str);
         let Some(run) = run.and_then(|id| id.parse().ok()) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         self.continue_run(run)
             .await

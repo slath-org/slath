@@ -270,7 +270,7 @@ fn closing(patch: &ReportPatch) -> Result<Option<Reason>, ServiceError> {
             Err(ServiceError::invalid("reason", "required", why))
         }
         (false, Some(_)) => {
-            let why = "Only a report that's closed has a reason.";
+            let why = "Only a report that’s closed has a reason.";
             Err(ServiceError::invalid("reason", "not_closed", why))
         }
     }

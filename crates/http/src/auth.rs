@@ -333,7 +333,7 @@ pub async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Re
     let forbidden = || {
         AppError::forbidden()
             .detail(
-                "The request didn't come from this site's forms. Reload the page and try again.",
+                "The request didn’t come from this site’s forms. Reload the page and try again.",
             )
             .into_response()
     };

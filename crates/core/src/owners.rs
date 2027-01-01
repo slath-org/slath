@@ -84,7 +84,7 @@ fn names(v: &toml::Value, key: &str) -> Result<Vec<String>, String> {
             .trim()
             .trim_start_matches('@');
         if !valid_owner(n) {
-            return Err(format!("{n:?} in {key} isn't a user name or org/team."));
+            return Err(format!("{n:?} in {key} isn’t a user name or org/team."));
         }
         if !out.iter().any(|o: &String| o == n) {
             out.push(n.to_owned());
@@ -163,10 +163,10 @@ fn files_rule(n: usize, v: &toml::Value) -> Result<FilesRule, String> {
         return Err(at("needs paths or classes.".to_owned()));
     }
     if r.exclude && (!r.owners.is_empty() || r.approvals.is_some()) {
-        return Err(at("exclude can't come with owners or approvals.".to_owned()));
+        return Err(at("exclude can’t come with owners or approvals.".to_owned()));
     }
     if !r.exclude && r.owners.is_empty() && !r.inherit {
-        return Err(at("names no owners and doesn't inherit any.".to_owned()));
+        return Err(at("names no owners and doesn’t inherit any.".to_owned()));
     }
     Ok(r)
 }
@@ -184,7 +184,7 @@ pub fn parse(dir: &str, text: &str) -> Result<OwnerFile, String> {
         ));
     }
     let table: toml::Table =
-        toml::from_str(text).map_err(|e| format!("The file isn't valid TOML: {}", e.message()))?;
+        toml::from_str(text).map_err(|e| format!("The file isn’t valid TOML: {}", e.message()))?;
     let mut f = OwnerFile {
         dir: dir.trim_end_matches('/').to_owned(),
         owners: Vec::new(),
@@ -296,7 +296,7 @@ impl Rules {
             let Some(dir) = dir_of(path) else { continue };
             let parsed = match text {
                 Some(t) => parse(dir, t),
-                None => Err("The file isn't UTF-8 text.".to_owned()),
+                None => Err("The file isn’t UTF-8 text.".to_owned()),
             };
             out.files.insert(dir.to_owned(), parsed);
         }

@@ -134,7 +134,7 @@ impl Services {
                 "visibility",
                 "fork",
                 format!(
-                    "A fork of a {} repository can't be more visible than that.",
+                    "A fork of a {} repository can’t be more visible than that.",
                     slath_db::repos::visibility_str(cap)
                 ),
             ));
@@ -366,7 +366,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "branch",
                 "no_parent",
-                "This isn't a fork of a repository you can read.",
+                "This isn’t a fork of a repository you can read.",
             ));
         };
         let name = slath_git::args::RefName::branch(branch.trim().as_bytes())

@@ -144,22 +144,22 @@ impl IntoResponse for Denied {
         match self {
             Self::Unauthorized => unauthorized("authentication required\n"),
             Self::PasswordRejected => unauthorized(
-                "account passwords don't work for Git over HTTPS; use a personal access token (Settings > Access tokens)\n",
+                "account passwords don’t work for Git over HTTPS; use a personal access token (Settings > Access tokens)\n",
             ),
             Self::NotFound => (StatusCode::NOT_FOUND, "repository not found\n").into_response(),
             Self::Forbidden => (
                 StatusCode::FORBIDDEN,
-                "you don't have permission to push to this repository\n",
+                "you don’t have permission to push to this repository\n",
             )
                 .into_response(),
             Self::Blocked => (
                 StatusCode::FORBIDDEN,
-                "the owner of this repository has blocked you, so you can't push to it\n",
+                "the owner of this repository has blocked you, so you can’t push to it\n",
             )
                 .into_response(),
             Self::ReadForbidden => (
                 StatusCode::FORBIDDEN,
-                "this token can't read repositories; it needs the repo:read scope\n",
+                "this token can’t read repositories; it needs the repo:read scope\n",
             )
                 .into_response(),
             Self::WorkOrdersOnly => (

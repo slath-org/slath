@@ -452,7 +452,7 @@ impl Projects {
                 self.errors.push(issue(
                     None,
                     format!(
-                        "The file isn't valid TOML; only detected projects apply: {}",
+                        "The file isn’t valid TOML; only detected projects apply: {}",
                         e.message()
                     ),
                 ));
@@ -512,7 +512,7 @@ impl Projects {
                 Err(e) => {
                     self.errors.push(issue(
                         None,
-                        format!("{file} doesn't parse; no projects detected from it: {e}"),
+                        format!("{file} doesn’t parse; no projects detected from it: {e}"),
                     ));
                     continue;
                 }
@@ -529,7 +529,7 @@ impl Projects {
                 self.errors.push(issue(
                     None,
                     format!(
-                        "{file}: the member {bad:?} isn't a path; no projects detected from it."
+                        "{file}: the member {bad:?} isn’t a path; no projects detected from it."
                     ),
                 ));
                 continue;
@@ -616,7 +616,7 @@ impl Projects {
                 self.errors.push(issue(
                     Some(&p.name),
                     format!(
-                        "{}: detected with the name of {}'s project at {}; name it in {FILE}.",
+                        "{}: detected with the name of {}’s project at {}; name it in {FILE}.",
                         p.root, other.name, other.root
                     ),
                 ));
@@ -627,7 +627,7 @@ impl Projects {
         if kept.len() > MAX_PROJECTS {
             self.errors.push(issue(
                 None,
-                format!("There are more than {MAX_PROJECTS} projects; the rest don't apply."),
+                format!("There are more than {MAX_PROJECTS} projects; the rest don’t apply."),
             ));
             kept.truncate(MAX_PROJECTS);
         }
@@ -638,7 +638,7 @@ impl Projects {
                     self.notices.push(issue(
                         Some(&inner.name),
                         format!(
-                            "{}'s root {} is inside {}'s; changes there touch both.",
+                            "{}’s root {} is inside {}’s; changes there touch both.",
                             inner.name, inner.root, outer.name
                         ),
                     ));
@@ -651,7 +651,7 @@ impl Projects {
                 self.notices.push(issue(
                     Some(&inner.name),
                     format!(
-                        "{} isn't a directory on the default branch yet.",
+                        "{} isn’t a directory on the default branch yet.",
                         inner.root
                     ),
                 ));
@@ -782,7 +782,7 @@ mod tests {
         assert!(p.of(b"apps/website/a.ts").is_empty());
         assert!(
             p.of(b"apps/web").is_empty(),
-            "the root itself isn't below it"
+            "the root itself isn’t below it"
         );
     }
 
@@ -826,7 +826,7 @@ mod tests {
         assert!(
             bad.errors()[0]
                 .message
-                .starts_with("The file isn't valid TOML")
+                .starts_with("The file isn’t valid TOML")
         );
     }
 
@@ -844,8 +844,8 @@ mod tests {
         assert_eq!(
             notes,
             vec![
-                "admin's root apps/web/admin is inside web's; changes there touch both.",
-                "later isn't a directory on the default branch yet.",
+                "admin’s root apps/web/admin is inside web’s; changes there touch both.",
+                "later isn’t a directory on the default branch yet.",
             ]
         );
         assert_eq!(p.of(b"apps/web/admin/a.ts"), vec!["admin", "web"]);
@@ -947,13 +947,13 @@ mod tests {
             errs,
             vec![
                 "libs/2d: no usable name; name it in .slath/projects.toml.",
-                "pnpm-workspace.yaml doesn't parse; no projects detected from it: \
+                "pnpm-workspace.yaml doesn’t parse; no projects detected from it: \
                  packages must be a plain list of globs.",
-                "pyproject.toml doesn't parse; no projects detected from it: \
+                "pyproject.toml doesn’t parse; no projects detected from it: \
                  members must be a list of paths.",
-                "crates/core: detected with the name of core's project at lib/core; \
+                "crates/core: detected with the name of core’s project at lib/core; \
                  name it in .slath/projects.toml.",
-                "libs/http: detected with the name of http's project at crates/http; \
+                "libs/http: detected with the name of http’s project at crates/http; \
                  name it in .slath/projects.toml.",
             ]
         );

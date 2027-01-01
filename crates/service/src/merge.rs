@@ -370,7 +370,7 @@ impl Services {
                 "strategy",
                 "not_allowed",
                 format!(
-                    "This repository doesn't allow {strategy}; use {}.",
+                    "This repository doesn’t allow {strategy}; use {}.",
                     allowed.join(", ")
                 ),
             ));
@@ -396,7 +396,7 @@ impl Services {
             let keys: Vec<&str> = unmet.iter().map(|r| r.key).collect();
             return Err(crate::Conflict::new(
                 ConflictCode::NotMergeable,
-                format!("It can't be merged yet: {}", why.join(" ")),
+                format!("It can’t be merged yet: {}", why.join(" ")),
             )
             .with("requirements", keys)
             .into());
@@ -446,7 +446,7 @@ impl Services {
                 .await
                 .map_err(internal)?
                 .ok_or(ServiceError::conflict(
-                    "The target branch doesn't exist.".into(),
+                    "The target branch doesn’t exist.".into(),
                 ))?;
             signatures.clear();
             let result = match built {
@@ -701,7 +701,7 @@ impl Services {
                         "strategy",
                         "not_fast_forward",
                         format!(
-                            "{} has commits the branch doesn't; rebase, merge, or squash instead.",
+                            "{} has commits the branch doesn’t; rebase, merge, or squash instead.",
                             m.target_branch
                         ),
                     ));

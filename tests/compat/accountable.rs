@@ -144,7 +144,7 @@ fn conf_review_21_the_accountable_persons_approval_never_counts() {
             a["reason"]
                 .as_str()
                 .unwrap()
-                .contains("bob approved, but bob is accountable for it, so it doesn't count."),
+                .contains("bob approved, but bob is accountable for it, so it doesn’t count."),
             "{a}"
         );
     }

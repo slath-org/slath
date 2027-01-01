@@ -291,7 +291,7 @@ fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, AppError> {
         return Err(AppError::validation(vec![crate::error::FieldError {
             field: "Idempotency-Key".to_owned(),
             code: "invalid".to_owned(),
-            message: "Use 1 to 128 characters from A-Z, a-z, 0-9, \"_\", and \"-\".".to_owned(),
+            message: "Use 1 to 128 characters from A-Z, a-z, 0-9, “_”, and “-”.".to_owned(),
         }]));
     }
     Ok(Some(k.to_owned()))

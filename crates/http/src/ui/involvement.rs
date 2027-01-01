@@ -262,7 +262,7 @@ struct Area {
 
 fn areas(levels: [String; 4]) -> Vec<Area> {
     let [code, tests, docs, review] = levels;
-    let review_hint = "Whether AI helped review it, for example an agent's review comments.";
+    let review_hint = "Whether AI helped review it, for example an agent’s review comments.";
     [
         ("code", "Code", "", code),
         ("tests", "Tests", "", tests),

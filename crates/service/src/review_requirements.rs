@@ -416,7 +416,7 @@ impl Services {
             {
                 let n = name(&u);
                 approvals.reason.push_str(&format!(
-                    " {n} approved, but {n} is accountable for it, so it doesn't count."
+                    " {n} approved, but {n} is accountable for it, so it doesn’t count."
                 ));
             }
         }

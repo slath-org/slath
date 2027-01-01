@@ -127,7 +127,7 @@ impl Services {
         if m.state != "open" {
             return Err(crate::conflicts::not_open_as(
                 m,
-                "This merge request isn't open, so its briefs can't change.",
+                "This merge request isn’t open, so its briefs can’t change.",
             ));
         }
         if body.len() as u64 > limit {
@@ -188,7 +188,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "/revision",
                 "invalid",
-                "A change's brief is for a version: send commit, not revision.",
+                "A change’s brief is for a version: send commit, not revision.",
             ));
         }
         let v = match &upload.commit {
@@ -201,7 +201,7 @@ impl Services {
                     ServiceError::invalid(
                         "/commit",
                         "commit",
-                        "Name the commit of one of this change's versions.",
+                        "Name the commit of one of this change’s versions.",
                     )
                 })?,
         };
@@ -252,7 +252,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "/commit",
                 "invalid",
-                "A merge request's brief is for a revision: send revision, not commit.",
+                "A merge request’s brief is for a revision: send revision, not commit.",
             ));
         }
         let seq = upload.revision.unwrap_or(m.revisions);
@@ -260,7 +260,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "/revision",
                 "invalid",
-                "Name one of this merge request's revisions.",
+                "Name one of this merge request’s revisions.",
             ));
         }
         let Subject::User { id: author, .. } = subject else {
@@ -329,8 +329,8 @@ impl Services {
         let refused = match a.repo.claim_media.as_str() {
             "everyone" => None,
             "people" if *kind != UserKind::Bot => None,
-            "people" => Some("This repository doesn't take images in bots' briefs."),
-            _ => Some("This repository doesn't take images in briefs."),
+            "people" => Some("This repository doesn’t take images in bots’ briefs."),
+            _ => Some("This repository doesn’t take images in briefs."),
         };
         let limit = self.config.limits.brief_item_media;
         let mut errors = Vec::new();
@@ -372,10 +372,10 @@ impl Services {
                     continue;
                 };
                 let msg = match found.get(&id) {
-                    None => Some(("attachment", "This isn't an attachment of this repository.")),
+                    None => Some(("attachment", "This isn’t an attachment of this repository.")),
                     Some(x) if x.uploader_id != Some(*me) => Some((
                         "attachment",
-                        "Show images you uploaded yourself: a brief is its author's claim.",
+                        "Show images you uploaded yourself: a brief is its author’s claim.",
                     )),
                     Some(x) if x.removed.is_some() => Some(("removed", "This image was removed.")),
                     Some(x) if !x.content_type.starts_with("image/") => {
@@ -383,7 +383,7 @@ impl Services {
                     }
                     Some(x) if x.animated => Some((
                         "animated",
-                        "Show a still image: animated ones aren't shown in briefs.",
+                        "Show a still image: animated ones aren’t shown in briefs.",
                     )),
                     Some(_) => None,
                 };

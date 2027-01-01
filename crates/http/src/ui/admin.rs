@@ -191,7 +191,7 @@ async fn create_user(
                 &state,
                 ctx,
                 &s.subject,
-                Some("User created. Give them this password; it won't be shown again."),
+                Some("User created. Give them this password; it won’t be shown again."),
                 Draft {
                     password: Some(password),
                     ..Draft::default()
@@ -727,7 +727,7 @@ async fn appearance_save(
     let subject = session.subject.clone();
     // Nobody else learns anything, not even that the form was malformed.
     state.services.require_site_admin(&subject)?;
-    let bad = |_| AppError::bad_request("The upload isn't a valid form.");
+    let bad = |_| AppError::bad_request("The upload isn’t a valid form.");
     let mut form = form.map_err(bad)?;
     let mut uploads: Vec<(&str, Vec<u8>)> = Vec::new();
     while let Some(field) = form.next_field().await.map_err(|e| unreadable(&e))? {

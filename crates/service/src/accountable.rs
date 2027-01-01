@@ -239,7 +239,7 @@ impl Services {
                 "to",
                 "invalid",
                 format!(
-                    "{} isn't a person with write access to this repository.",
+                    "{} isn’t a person with write access to this repository.",
                     to.trim()
                 ),
             )
@@ -251,7 +251,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "to",
                 "invalid",
-                "You're accountable for it already.",
+                "You’re accountable for it already.",
             ));
         }
         if !self.may_be_accountable(&a, target.id).await? {
@@ -426,12 +426,12 @@ pub fn requirement(a: &Accountable) -> Option<crate::mr_reviews::Requirement> {
             p.name,
             n.unwrap_or_default()
         ),
-        ("bot_owner", _) => format!("{} is accountable for it, as the bot's owner.", p.name),
+        ("bot_owner", _) => format!("{} is accountable for it, as the bot’s owner.", p.name),
         ("taken", _) => format!("{} took responsibility for it.", p.name),
         (_, _) => format!("{} accepted responsibility for it.", p.name),
     };
     if let Some((_, to)) = &a.offered_to {
-        reason.push_str(&format!(" Offered to {to}, who hasn't accepted yet."));
+        reason.push_str(&format!(" Offered to {to}, who hasn’t accepted yet."));
     }
     Some(crate::mr_reviews::met("accountable", reason))
 }
@@ -516,7 +516,7 @@ impl Services {
             return Err(ServiceError::invalid(
                 "change",
                 "accountable_review",
-                "The accountable person's review covers the whole merge request.",
+                "The accountable person’s review covers the whole merge request.",
             ));
         }
         let refuse = || ServiceError::invalid("verdict", "accountable_review", ONLY_ACCOUNTABLE);
@@ -557,7 +557,7 @@ impl Services {
                 met(
                     "accountable_review",
                     format!(
-                        "Reviewed by {} under the one-maintainer policy, for the bot's changes.",
+                        "Reviewed by {} under the one-maintainer policy, for the bot’s changes.",
                         p.name
                     ),
                 ),
@@ -569,7 +569,7 @@ impl Services {
             return Ok(Some((
                 unmet(
                     "accountable_review",
-                    "Needs the accountable person's review of the bot's changes; nobody is accountable for it.",
+                    "Needs the accountable person’s review of the bot’s changes; nobody is accountable for it.",
                     "Take responsibility",
                 ),
                 false,
@@ -597,7 +597,7 @@ impl Services {
             (
                 met(
                     "accountable_review",
-                    format!("{name} reviewed the bot's changes as the accountable person."),
+                    format!("{name} reviewed the bot’s changes as the accountable person."),
                 ),
                 true,
             )
@@ -617,7 +617,7 @@ impl Services {
                 unmet(
                     "accountable_review",
                     format!(
-                        "Needs {name}'s review as the accountable person for the bot's changes{tail}."
+                        "Needs {name}’s review as the accountable person for the bot’s changes{tail}."
                     ),
                     "Review it as the accountable person",
                 ),

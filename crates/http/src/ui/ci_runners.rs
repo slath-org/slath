@@ -157,7 +157,7 @@ impl From<Stuck> for StuckRow {
                     "They need containers, and the runners with these labels work without them."
                 }
                 Why::Isolated => {
-                    "It's bots' code, which needs a runner for one job that accepts code from outside."
+                    "It’s bots’ code, which needs a runner for one job that accepts code from outside."
                 }
             },
         }
@@ -301,8 +301,8 @@ fn limits(containers: &Containers) -> [(&'static str, String); 5] {
     let bytes = |bytes: u64| size(i64::try_from(bytes).unwrap_or(i64::MAX));
     let c = containers;
     let root = match c.is_rootless {
-        true => "without root's rights",
-        false => "with root's rights",
+        true => "without root’s rights",
+        false => "with root’s rights",
     };
     [
         ("Engine", format!("{} {}, {root}", c.engine, c.version)),
@@ -317,7 +317,7 @@ fn limits(containers: &Containers) -> [(&'static str, String); 5] {
             let may = match (c.may_build_images, c.may_change_users) {
                 (true, _) => "Allowed, and so is building images",
                 (false, true) => "Allowed, so package managers and databases work",
-                (false, false) => "Not allowed, so package managers and most databases don't work",
+                (false, false) => "Not allowed, so package managers and most databases don’t work",
             };
             may.to_owned()
         }),
@@ -343,20 +343,20 @@ pub(super) struct CheckRow {
 impl From<Check> for CheckRow {
     fn from(check: Check) -> Self {
         let words = match check.code.as_str() {
-            "config.valid" => "Its configuration can't be read",
+            "config.valid" => "Its configuration can’t be read",
             "runner.private" => "Other users of the machine can read its credential",
-            "git.works" => "Git doesn't work",
+            "git.works" => "Git doesn’t work",
             "host.user" => "Its jobs run as root",
             "limits.memory" => "Its jobs may use more memory than the machine can spare",
             "limits.disk" => "Its jobs may write more than is free",
             "engine.works" => "It has no container engine that works",
             "engine.rootless" => "Its container engine runs as root",
-            "engine.container" => "It can't start containers as it should",
-            "engine.images" => "Its container engine can't let jobs build images",
+            "engine.container" => "It can’t start containers as it should",
+            "engine.images" => "Its container engine can’t let jobs build images",
             "disk.low" => "Little disk space is left",
             "server.apart" => "A job that breaks out could reach Slath on its machine",
             // A newer runner has more.
-            _ => "Something isn't well",
+            _ => "Something isn’t well",
         };
         Self {
             tone: match check.status {

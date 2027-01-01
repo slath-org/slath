@@ -160,7 +160,7 @@ impl Services {
         };
         if u.new.bytes().all(|b| b == b'0') {
             return Err(format!(
-                "mr/{n} can't be deleted; close the merge request instead"
+                "mr/{n} can’t be deleted; close the merge request instead"
             ));
         }
         let m = match slath_db::merge_requests::get(&self.pool, repo, n).await {
@@ -171,7 +171,7 @@ impl Services {
         let allowed = self
             .maintainer_edit_grants(subject, src)
             .await
-            .map_err(|_| "the push couldn't be checked; try again".to_owned())?
+            .map_err(|_| "the push couldn’t be checked; try again".to_owned())?
             .iter()
             .any(|(r, id)| *id == m.id && *r == m.source_ref);
         if !allowed {
@@ -180,13 +180,13 @@ impl Services {
             ));
         }
         let source = slath_git::args::RefName::parse(m.source_ref.clone())
-            .map_err(|_| "the merge request's source is invalid".to_owned())?;
+            .map_err(|_| "the merge request’s source is invalid".to_owned())?;
         let head = slath_git::refs::read(&self.runner, &self.repo_path(src), &source)
             .await
-            .map_err(|_| "the push couldn't be checked; try again".to_owned())?;
+            .map_err(|_| "the push couldn’t be checked; try again".to_owned())?;
         if head.as_ref().map(slath_git::ObjectId::as_str) != Some(u.old.as_str()) {
             return Err(format!(
-                "mr/{n} is behind the fork's branch; fetch and try again"
+                "mr/{n} is behind the fork’s branch; fetch and try again"
             ));
         }
         let w = crate::update_branch::SourceWrite {
@@ -195,14 +195,14 @@ impl Services {
             maintainer_edit: true,
             source,
             head: slath_git::ObjectId::parse(u.old.as_bytes())
-                .map_err(|_| "the push couldn't be checked; try again".to_owned())?,
+                .map_err(|_| "the push couldn’t be checked; try again".to_owned())?,
         };
         if let Some(why) = self
             .source_protection_refusal(subject, &w, force)
             .await
-            .map_err(|_| "the push couldn't be checked; try again".to_owned())?
+            .map_err(|_| "the push couldn’t be checked; try again".to_owned())?
         {
-            return Err(format!("the fork's branch can't take it: {why}"));
+            return Err(format!("the fork’s branch can’t take it: {why}"));
         }
         Ok(serde_json::json!({
             "ref": String::from_utf8_lossy(&u.name),
@@ -262,11 +262,11 @@ impl Services {
                     self.sync_mr_branch(&m).await;
                 }
                 let why = match e {
-                    ServiceError::Conflict(_) => "the fork's branch moved meanwhile",
-                    _ => "the fork's branch couldn't be updated",
+                    ServiceError::Conflict(_) => "the fork’s branch moved meanwhile",
+                    _ => "the fork’s branch couldn’t be updated",
                 };
                 Some(format!(
-                    "slath: mr/{n}: {why}, so this push didn't reach it; fetch and try again"
+                    "slath: mr/{n}: {why}, so this push didn’t reach it; fetch and try again"
                 ))
             }
         }

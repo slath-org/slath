@@ -202,7 +202,7 @@ impl Services {
         let repo: Option<RepoId> = text("repo_id").and_then(|id| id.parse().ok());
         let push: Option<Uuid> = text("push_id").and_then(|id| id.parse().ok());
         let (Some(repo), Some(push)) = (repo, push) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         let note = async {
             let Some((pusher, updates)) = slath_db::refs::push_updates(&self.pool, push).await?

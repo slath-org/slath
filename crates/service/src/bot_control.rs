@@ -101,7 +101,7 @@ impl Services {
             .await?
             .filter(|b| b.state != UserState::Deleted)
             .ok_or_else(|| {
-                ServiceError::invalid("name", "unknown", "There's no bot with this name.")
+                ServiceError::invalid("name", "unknown", "There’s no bot with this name.")
             })
     }
 
@@ -156,7 +156,7 @@ impl Services {
                 .is_none_or(|o| o.state != UserState::Active)
         {
             return Err(ServiceError::conflict(
-                "This bot's owner is suspended; reactivate the owner first.".to_owned(),
+                "This bot’s owner is suspended; reactivate the owner first.".to_owned(),
             ));
         }
         if !slath_db::bots::start(&self.pool, bot.id).await? {
@@ -337,7 +337,7 @@ impl Services {
                     return Err(ServiceError::invalid(
                         "org",
                         "unknown",
-                        "There's no organization with this name.",
+                        "There’s no organization with this name.",
                     ));
                 }
             },

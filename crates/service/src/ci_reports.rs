@@ -45,7 +45,7 @@ impl Services {
             Ok(rows) => rows,
             Err(Refused::Gap) => return Ok(answer(progress.rows)),
             Err(unknown @ Refused::UnknownStep(_)) => {
-                let why = format!("This isn't possible: {unknown}.");
+                let why = format!("This isn’t possible: {unknown}.");
                 return Err(ServiceError::invalid("steps", "unknown", why));
             }
         };

@@ -211,8 +211,8 @@ fn conf_ci_02_a_jobs_report_meets_no_required_check() {
         .filter(|r| r["key"] == "statuses")
         .map(|r| (r["state"].as_str().unwrap(), r["reason"].as_str().unwrap()))
         .collect();
-    let by_job = "security: no status counts; the report by a CI job doesn't count: the merge \
-                  request's code decides what a job reports; require the job itself instead.";
+    let by_job = "security: no status counts; the report by a CI job doesn’t count: the merge \
+                  request’s code decides what a job reports; require the job itself instead.";
     let by_slath = "ci/ci.yml/all: success, reported by Slath.";
     reasons.sort_unstable();
     assert_eq!(reasons, [("met", by_slath), ("unmet", by_job)]);
@@ -248,13 +248,13 @@ fn conf_ci_02_a_job_pushes_if_its_workflow_says_so() {
     };
     refused(
         "refs/heads/main",
-        "CI jobs can't push to protected branches",
+        "CI jobs can’t push to protected branches",
     );
     refused("refs/for/main", "only branches");
     refused("refs/heads/mr/1", "mr/");
     let workflow = JOBS.replace("run: x", "run: y");
     commit(&git, &dir, &[(".slath/workflows/ci.yml", &workflow)]);
-    refused("refs/heads/next", "CI jobs can't change sensitive paths");
+    refused("refs/heads/next", "CI jobs can’t change sensitive paths");
     git.ok(&dir, &["reset", "-q", "--hard", "HEAD~1"]);
     // Neither does code from a fork write, even if somebody vouched for it,
     // nor code that nobody has vouched for, whatever the workflow says.

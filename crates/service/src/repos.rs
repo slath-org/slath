@@ -73,7 +73,7 @@ pub struct NewRepoInput {
 
 /// Labels every new repository starts with.
 const DEFAULT_LABELS: &[(&str, &str, &str)] = &[
-    ("bug", "d73a4a", "Something isn't working"),
+    ("bug", "d73a4a", "Something isn’t working"),
     ("enhancement", "a2eeef", "A new feature or an improvement"),
     ("documentation", "0075ca", "Changes to the documentation"),
     ("question", "d876e3", "Needs more information"),
@@ -112,7 +112,7 @@ fn check_branch(b: &str) -> Result<RefName> {
     };
     let name = RefName::branch(b.as_bytes()).map_err(invalid)?;
     if name.looks_like_an_id() {
-        return Err(invalid("it's a commit ID"));
+        return Err(invalid("it’s a commit ID"));
     }
     if name.as_bytes().starts_with(MR_BRANCH_PREFIX) {
         return Err(invalid("mr/ is reserved for merge requests"));
@@ -383,7 +383,7 @@ impl Services {
             errors.push(FieldError::new(
                 "namespace",
                 "not_allowed",
-                "You can't create repositories there.",
+                "You can’t create repositories there.",
             ));
         }
         let (Some(name), Some(ns_id)) = (name, ns_id) else {
@@ -520,7 +520,7 @@ impl Services {
         Err(ServiceError::invalid(
             "default_branch",
             "missing",
-            "This branch doesn't exist.",
+            "This branch doesn’t exist.",
         ))
     }
 
@@ -573,7 +573,7 @@ impl Services {
                 "visibility",
                 "fork",
                 format!(
-                    "A fork of a {} repository can't be more visible than that.",
+                    "A fork of a {} repository can’t be more visible than that.",
                     slath_db::repos::visibility_str(f.max_visibility)
                 ),
             ));
@@ -752,7 +752,7 @@ impl Services {
         }
         if !live.exists() {
             return Err(ServiceError::conflict(
-                "The repository's data is gone.".to_owned(),
+                "The repository’s data is gone.".to_owned(),
             ));
         }
         tx.commit().await.map_err(ServiceError::internal)?;
@@ -798,7 +798,7 @@ impl Services {
                 return Err(ServiceError::invalid(
                     "username",
                     "unknown",
-                    "There's no user with this name.",
+                    "There’s no user with this name.",
                 ));
             }
         };

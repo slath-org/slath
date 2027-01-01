@@ -212,7 +212,7 @@ impl Services {
             errors.push(FieldError::new(
                 "confirm_password",
                 "mismatch",
-                "The passwords don't match.",
+                "The passwords don’t match.",
             ));
         }
         if !errors.is_empty() {

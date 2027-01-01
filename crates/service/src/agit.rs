@@ -67,7 +67,7 @@ impl Services {
             return Err("pushes to refs/for/ are turned off in this repository".to_owned());
         }
         if u.new.bytes().all(|b| b == b'0') {
-            return Err("refs/for/ can't be deleted".to_owned());
+            return Err("refs/for/ can’t be deleted".to_owned());
         }
         let rest = u
             .name
@@ -113,7 +113,7 @@ impl Services {
         };
         let branch = format!("{prefix}{rest}");
         let name = RefName::branch(branch.as_bytes())
-            .map_err(|_| format!("{branch} isn't a valid branch name"))?;
+            .map_err(|_| format!("{branch} isn’t a valid branch name"))?;
         let old = match slath_git::refs::read(&self.runner, &dir, &name).await {
             Ok(Some(o)) => o.as_str().to_owned(),
             Ok(None) => ZERO.to_owned(),
@@ -154,7 +154,7 @@ impl Services {
         };
         let commit = commit.map_err(|e| {
             tracing::warn!(error = %e, "reading an AGit tip failed");
-            "the pushed commit can't be read".to_owned()
+            "the pushed commit can’t be read".to_owned()
         })?;
         if let Some(id) = commit.change_id() {
             return Ok((id[..12].to_owned(), true));

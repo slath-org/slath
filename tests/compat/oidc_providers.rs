@@ -57,7 +57,7 @@ fn wait_for(url: &str, secs: u64) {
         }
         assert!(
             start.elapsed() < Duration::from_secs(secs),
-            "{url} didn't come up"
+            "{url} didn’t come up"
         );
         std::thread::sleep(Duration::from_millis(500));
     }

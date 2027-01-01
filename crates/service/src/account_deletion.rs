@@ -46,7 +46,7 @@ const LAST_ADMIN: &str = "make someone else an administrator first";
 
 fn refused(what: &[String]) -> ServiceError {
     ServiceError::conflict(format!(
-        "The account can't be deleted yet: {}.",
+        "The account can’t be deleted yet: {}.",
         what.join("; ")
     ))
 }
@@ -60,7 +60,7 @@ impl Services {
             .filter(|u| u.kind == UserKind::Human && u.state != UserState::Deleted);
         match subject {
             Subject::System => u.ok_or_else(|| {
-                ServiceError::invalid("name", "unknown", "There's no person with this name.")
+                ServiceError::invalid("name", "unknown", "There’s no person with this name.")
             }),
             Subject::User {
                 id,

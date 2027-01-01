@@ -122,7 +122,7 @@ pub fn panel(f: &Facts) -> Panel {
         if f.scope_source == Some("plan") {
             "Outside the approved plan"
         } else {
-            "Outside the work order's scope"
+            "Outside the work order’s scope"
         },
         paths(f.outside_scope.as_deref().unwrap_or_default()),
     );
@@ -318,7 +318,7 @@ mod tests {
             scope_source: Some("order"),
             ..Facts::default()
         };
-        assert_eq!(panel(&f).rows[0].label, "Outside the work order's scope");
+        assert_eq!(panel(&f).rows[0].label, "Outside the work order’s scope");
         f.scope_source = Some("plan");
         assert_eq!(panel(&f).rows[0].label, "Outside the approved plan");
     }

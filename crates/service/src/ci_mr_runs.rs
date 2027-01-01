@@ -92,7 +92,7 @@ impl Services {
         job: &LeasedJob,
     ) -> std::result::Result<(), JobError> {
         let Some(happened) = Happened::parse(&job.payload) else {
-            return Err(JobError::Permanent("the payload isn't valid".to_owned()));
+            return Err(JobError::Permanent("the payload isn’t valid".to_owned()));
         };
         self.start_for_mr(happened)
             .await

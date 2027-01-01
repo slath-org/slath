@@ -1263,7 +1263,7 @@ fn conf_agent_04_transport_follows_the_protocol() {
         .status
         != 503
     {
-        assert!(start.elapsed().as_secs() < 30, "maintenance didn't start");
+        assert!(start.elapsed().as_secs() < 30, "maintenance didn’t start");
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
     let v = rpc(

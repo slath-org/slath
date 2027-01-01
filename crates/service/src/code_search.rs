@@ -249,7 +249,7 @@ fn pattern(question: &Question) -> Result<slath_git::code_search::Pattern> {
             .trim()
             .trim_start_matches("error: ")
             .trim_end_matches('.');
-        let message = format!("This expression can't be used: {why}.");
+        let message = format!("This expression can’t be used: {why}.");
         invalid("q", "invalid", &message)
     })
 }
@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(why("a(b", false), "");
         assert_eq!(
             why("a(b", true),
-            "This expression can't be used: unclosed group."
+            "This expression can’t be used: unclosed group."
         );
         assert_eq!(why("a\nb", false), "Search for text within one line.");
         let long = "ä".repeat(QUESTION_CHARS + 1);

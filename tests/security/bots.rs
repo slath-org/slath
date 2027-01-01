@@ -131,7 +131,7 @@ fn conf_auth_06_organization_bots_need_an_organization_owner() {
     );
     assert_eq!(r.status, 422, "{}", r.body);
     assert!(
-        r.body.contains("Bots can&#39;t own organizations."),
+        r.body.contains("Bots can’t own organizations."),
         "{}",
         r.body
     );

@@ -55,7 +55,7 @@ test("ux_mr_02_compare_page_creates_a_merge_request", async ({ page }, testInfo)
   await page.getByLabel("Reviewers").fill("nobody-here");
   await write(page, "Description", "Notes for this browser.");
   await tapOrClick(page, page.getByRole("button", { name: "Create merge request" }));
-  await expect(page.getByRole("alert")).toContainText("nobody-here isn't a user who can read this repository.");
+  await expect(page.getByRole("alert")).toContainText("nobody-here isn’t a user who can read this repository.");
   await expect(page.getByLabel("Title")).toHaveValue(`Add notes for ${p}`);
   await expectAccessible(page);
   // The kept name is a chip; removing it leaves no reviewer.
@@ -267,7 +267,7 @@ test("conf_review_19_the_composer_can_leave_the_decision_to_someone", async ({ p
   // shown with the name.
   await page.getByLabel("Who decides").fill("alice");
   await tapOrClick(page, page.getByRole("button", { name: "Approve, let them decide" }));
-  await expect(page.locator("#review-defer-error")).toHaveText("The author can't decide on their own merge request.");
+  await expect(page.locator("#review-defer-error")).toHaveText("The author can’t decide on their own merge request.");
   await expect(page.getByLabel("Who decides")).toBeVisible();
   await expect(page.getByLabel("Who decides")).toHaveValue("alice");
   await expect(page.getByLabel("Who decides")).toHaveAttribute("aria-invalid", "true");

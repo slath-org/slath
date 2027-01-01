@@ -719,7 +719,7 @@ pub const PLAN_CHOICES: [(&str, &str, &str); 3] = [
     (
         "required",
         "Approved plan first",
-        "The bot can't push until a person with write access approves its plan.",
+        "The bot can’t push until a person with write access approves its plan.",
     ),
 ];
 

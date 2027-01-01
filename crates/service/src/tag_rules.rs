@@ -67,7 +67,7 @@ pub fn refusal(rule: &TagRule, act: TagAct, teams: &[String]) -> String {
     if min == "nobody" {
         return match act {
             TagAct::Change => format!(
-                "the tag rule {p} makes matching tags immutable: they can't be moved or deleted"
+                "the tag rule {p} makes matching tags immutable: they can’t be moved or deleted"
             ),
             TagAct::Create => format!("the tag rule {p} lets nobody create matching tags"),
         };
@@ -271,7 +271,7 @@ impl Services {
                         ServiceError::invalid(
                             "project",
                             "unknown",
-                            format!("{name} isn't a project of this repository."),
+                            format!("{name} isn’t a project of this repository."),
                         )
                     })?;
                 Some((p.name.clone(), p.root.clone()))
@@ -379,7 +379,7 @@ mod tests {
         }
         assert_eq!(
             refusal(&rules[0], TagAct::Change, &[]),
-            "the tag rule v* makes matching tags immutable: they can't be moved or deleted"
+            "the tag rule v* makes matching tags immutable: they can’t be moved or deleted"
         );
     }
 

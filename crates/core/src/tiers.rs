@@ -215,7 +215,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
             {
                 return Err(err(
                     None,
-                    "standard stands for the protection's own requirements; give it nothing else.",
+                    "standard stands for the protection’s own requirements; give it nothing else.",
                 ));
             }
             above = false;
@@ -226,7 +226,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
             return Err(err(
                 None,
                 format!(
-                    "“{n}” isn't a tier name: use up to 40 of a-z, 0-9, and -, starting with a letter."
+                    "“{n}” isn’t a tier name: use up to 40 of a-z, 0-9, and -, starting with a letter."
                 ),
             ));
         }
@@ -246,7 +246,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
             return Err(err(
                 None,
                 format!(
-                    "{n} is below standard, so it can't use reported statuses: a claim may raise a tier, never lower it."
+                    "{n} is below standard, so it can’t use reported statuses: a claim may raise a tier, never lower it."
                 ),
             ));
         }
@@ -270,7 +270,7 @@ pub fn validate(tiers: &[Tier], required_approvals: u8) -> Result<(), TierError>
             return Err(err(
                 None,
                 format!(
-                    "{n}: “{k}” isn't a kind of author: use {}.",
+                    "{n}: “{k}” isn’t a kind of author: use {}.",
                     AUTHOR_KINDS.join(", ")
                 ),
             ));
@@ -553,7 +553,7 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
                 return Err(err(
                     n,
                     format!(
-                        "“{clause}” isn't a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, needs owners, needs accountable review, checks, or every file viewed."
+                        "“{clause}” isn’t a clause: use changes, only, by, reported, over N lines, at most N lines, needs N approvals, needs owners, needs accountable review, checks, or every file viewed."
                     ),
                 ));
             }
@@ -586,7 +586,7 @@ pub fn parse(text: &str) -> Result<Vec<Tier>, TierError> {
         if t.is_standard() && !rest.trim().is_empty() {
             return Err(err(
                 n,
-                "standard stands for the protection's own requirements; write it alone on its line.",
+                "standard stands for the protection’s own requirements; write it alone on its line.",
             ));
         }
         if !t.is_standard() && t.approvals.is_none() {
@@ -767,7 +767,7 @@ mod tests {
         let e = parse("high: changes x; needs 1 approval\nlow: sometimes; needs 0 approvals")
             .unwrap_err();
         assert_eq!(e.line, Some(2));
-        assert!(e.message.contains("isn't a clause"));
+        assert!(e.message.contains("isn’t a clause"));
         assert_eq!(parse("high: changes x").unwrap_err().line, Some(1));
         assert_eq!(parse("standard: by bot").unwrap_err().line, Some(1));
         assert!(parse("x: needs many approvals").is_err());

@@ -160,7 +160,7 @@ impl Services {
             "success" | "failure" | "cancelled" | "error"
         );
         if !has_ended || run.attempt != seen.attempt {
-            return refused("The run hasn't ended yet.".to_owned());
+            return refused("The run hasn’t ended yet.".to_owned());
         }
         let most = self.config.limits.ci_attempts_per_run;
         if usize::try_from(run.attempt).unwrap_or(usize::MAX) >= most {
@@ -169,7 +169,7 @@ impl Services {
         let jobs = db::job_infos(&mut *tx, run.id, NEWEST).await?;
         if jobs.is_empty() {
             return refused(
-                "The workflow file has errors, and it's the same file again.".to_owned(),
+                "The workflow file has errors, and it’s the same file again.".to_owned(),
             );
         }
         let (keys, keeping) = match which {

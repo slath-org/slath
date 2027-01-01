@@ -33,9 +33,9 @@ pub enum UrlError {
     Invalid,
     #[error("Put credentials in the username and password fields, not in the URL.")]
     Credentials,
-    #[error("This address can't be reached from here (internal or reserved network).")]
+    #[error("This address can’t be reached from here (internal or reserved network).")]
     Forbidden,
-    #[error("The server name doesn't resolve.")]
+    #[error("The server name doesn’t resolve.")]
     Unresolvable,
 }
 
@@ -179,7 +179,7 @@ async fn post_inner(
     use hyper::header::{CONTENT_TYPE, HOST, USER_AGENT};
     let tcp = tokio::net::TcpStream::connect((dest.ip, dest.port))
         .await
-        .map_err(|e| format!("couldn't connect: {e}"))?;
+        .map_err(|e| format!("couldn’t connect: {e}"))?;
     let default_port = dest.url.port().is_none();
     let host = if default_port {
         dest.host.clone()
@@ -212,7 +212,7 @@ async fn post_inner(
         .with_no_client_auth();
         let bare = dest.host.trim_start_matches('[').trim_end_matches(']');
         let name = tokio_rustls::rustls::pki_types::ServerName::try_from(bare.to_owned())
-            .map_err(|_| "the host name isn't valid for TLS".to_owned())?;
+            .map_err(|_| "the host name isn’t valid for TLS".to_owned())?;
         let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
             .connect(name, tcp)
             .await

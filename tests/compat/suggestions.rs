@@ -308,7 +308,7 @@ fn conf_review_09_folded_suggestions_keep_every_change_for_git_and_jj() {
         json!({"comments": [both], "mode": "fold"}),
     );
     assert_eq!(r.status, 409, "{}", r.body);
-    assert!(r.body.contains("don't come from one change"), "{}", r.body);
+    assert!(r.body.contains("don’t come from one change"), "{}", r.body);
 
     // Folded: "Add a" gets the fix, "Add b" is rebased, IDs stay.
     let c = suggest(&s, &carol, fold, "a.txt", (2, 2), suggestion);
@@ -562,7 +562,7 @@ fn conf_sec_08_suggestion_on_symlink_rejected() {
             json!({"comments": [c], "expected_head_oid": head}),
         );
         assert!(matches!(r.status, 409 | 422), "{}", r.body);
-        assert!(r.body.contains("isn't a file"), "{}", r.body);
+        assert!(r.body.contains("isn’t a file"), "{}", r.body);
     } else {
         assert_eq!(r.status, 422, "{}", r.body);
     }

@@ -31,7 +31,7 @@ pub(super) fn how(landing: &Landing) -> String {
         ("accountable", Some(name)) => {
             format!("after a review only by {name}, who is accountable for it{tier}")
         }
-        _ => format!("without another person's review{tier}"),
+        _ => format!("without another person’s review{tier}"),
     }
 }
 
@@ -160,7 +160,7 @@ mod tests {
         let text = |review, reasons: &[&str], tier| how(&landing(review, reasons, tier));
         assert_eq!(
             text("none", &["tier"], Some("docs")),
-            "without another person's review (tier docs)"
+            "without another person’s review (tier docs)"
         );
         assert_eq!(
             text("independent", &["tier"], Some("small")),

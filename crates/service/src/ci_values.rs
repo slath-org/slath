@@ -168,7 +168,7 @@ impl Services {
         let found = db::repos_named(&self.pool, org, &names).await?;
         let is_found = |name: &&String| found.iter().any(|(_, n)| n.eq_ignore_ascii_case(name));
         if let Some(name) = names.iter().find(|name| !is_found(name)) {
-            let message = format!("The organization has no repository \"{name}\".");
+            let message = format!("The organization has no repository “{name}”.");
             return Err(wrong("unknown", message));
         }
         Ok(Some(found.into_iter().map(|(id, _)| id).collect()))
@@ -291,7 +291,7 @@ fn check(name: &str, value: &str, most: usize) -> Result<()> {
         && name.len() <= 64
         && name.chars().all(is_word);
     if !is_fine {
-        let message = "Use up to 64 characters from A-Z, 0-9, and \"_\", with a letter first.";
+        let message = "Use up to 64 characters from A-Z, 0-9, and “_”, with a letter first.";
         return Err(ServiceError::invalid("name", "invalid", message));
     }
     if name.starts_with("GITHUB_") || name.starts_with("SLATH_") {
@@ -303,7 +303,7 @@ fn check(name: &str, value: &str, most: usize) -> Result<()> {
         return Err(ServiceError::invalid("value", "too_long", message));
     }
     if value.contains('\0') {
-        let message = "A value can't contain null characters.";
+        let message = "A value can’t contain null characters.";
         return Err(ServiceError::invalid("value", "invalid", message));
     }
     Ok(())

@@ -74,7 +74,7 @@ fn conf_ci_03_a_job_gets_the_secrets_it_names() {
     settled(&w.s);
     assert_eq!(next(&w.s, &runner), Value::Null);
     let ended = "SELECT state || ': ' || message FROM ci_jobs WHERE key = 'computes'";
-    let why = "error: The secret OF_WORKFLOW can't be read. Set it again.";
+    let why = "error: The secret OF_WORKFLOW can’t be read. Set it again.";
     assert_eq!(w.s.db.query_one(ended), why);
 }
 

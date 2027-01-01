@@ -246,7 +246,7 @@ test("conf_agent_15_a_brief_written_on_its_page_shows_on_the_change", async ({ p
   const before = `Slow before, seen in ${p}`;
   await effect.getByRole("textbox", { name: "Before" }).fill(before);
   await tapOrClick(page, page.getByRole("button", { name: "Save brief" }));
-  await expect(page.getByRole("alert")).toContainText("Write the item's text.");
+  await expect(page.getByRole("alert")).toContainText("Write the item’s text.");
   await expect(page.getByRole("group", { name: /^Effect( \d+)?$/ }).last().getByRole("textbox", { name: "Before" })).toHaveValue(before);
   await expectAccessible(page);
   const intent = `Reworded notes, checked in ${p}`;

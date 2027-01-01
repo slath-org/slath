@@ -981,7 +981,7 @@ impl Services {
                 &f.fingerprint,
                 (&f.rule, Some(&f.description)),
                 *user,
-                Some("accepted with the repository's first push"),
+                Some("accepted with the repository’s first push"),
                 expires,
             )
             .await?;
@@ -1117,7 +1117,7 @@ pub fn messages(report: &ScanReport, mode: ScanMode, links: &Links) -> Vec<Strin
             ));
             out.push(format!("slath:     {accept}"));
         } else if let Some(accept) = &links.accept {
-            out.push("slath:   This is the repository's first push. If its history already exists elsewhere, an administrator can accept all its findings at once:".into());
+            out.push("slath:   This is the repository’s first push. If its history already exists elsewhere, an administrator can accept all its findings at once:".into());
             out.push(format!("slath:     {accept}"));
         }
     }
@@ -1141,7 +1141,7 @@ pub fn messages(report: &ScanReport, mode: ScanMode, links: &Links) -> Vec<Strin
     }
     if !block && let Some(why) = &report.incomplete {
         out.push(format!(
-            "slath: warning: push protection couldn't scan everything: {why}"
+            "slath: warning: push protection couldn’t scan everything: {why}"
         ));
     }
     out

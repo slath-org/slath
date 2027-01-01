@@ -161,7 +161,7 @@ impl Services {
         let unknown = || {
             Some((
                 "error",
-                format!("\"{n}\" isn't a user or team of the repository's organization."),
+                format!("“{n}” isn’t a user or team of the repository’s organization."),
             ))
         };
         if let Some((org, team)) = n.split_once('/') {
@@ -187,11 +187,11 @@ impl Services {
         if u.kind == UserKind::Bot {
             return Ok(Some((
                 "error",
-                format!("{n} is a bot; bots' approvals never count for owners."),
+                format!("{n} is a bot; bots’ approvals never count for owners."),
             )));
         }
         if u.state != UserState::Active {
-            return Ok(Some(("warning", format!("{n} can't sign in anymore."))));
+            return Ok(Some(("warning", format!("{n} can’t sign in anymore."))));
         }
         let role = self
             .repo_access_by_id(
@@ -207,7 +207,7 @@ impl Services {
         } else {
             Some((
                 "warning",
-                format!("{n} has no write access, so their approval can't count."),
+                format!("{n} has no write access, so their approval can’t count."),
             ))
         })
     }
@@ -557,7 +557,7 @@ impl Services {
         if replaced {
             report.push_str("\nThis replaces the existing root `OWNERS.toml`.\n");
         }
-        report.push_str("\n**What doesn't convert exactly**\n\n");
+        report.push_str("\n**What doesn’t convert exactly**\n\n");
         for n in &c.notes {
             match n.line {
                 Some(l) => report.push_str(&format!("- Line {l}: {}\n", n.message)),

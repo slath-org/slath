@@ -223,7 +223,7 @@ impl Services {
     ) -> Result<PlanView> {
         self.plan_writer(subject, (ns, repo), number).await?;
         let p: NewPlanInput = serde_json::from_slice(body).map_err(|e| {
-            ServiceError::invalid("body", "invalid", format!("This isn't a valid plan: {e}."))
+            ServiceError::invalid("body", "invalid", format!("This isn’t a valid plan: {e}."))
         })?;
         self.submit_work_order_plan(subject, (ns, repo), number, &p)
             .await
@@ -280,7 +280,7 @@ impl Services {
         if order.state != "open" {
             return Err(crate::work_orders::ended(
                 &order,
-                "This work order has ended, so its plan can't change.",
+                "This work order has ended, so its plan can’t change.",
             ));
         }
         if order.plan == PlanMode::None.as_str() {
@@ -312,7 +312,7 @@ impl Services {
                         &format!("/paths/{i}"),
                         "outside_scope",
                         format!(
-                            "{g:?} isn't inside the work order's scope ({}).",
+                            "{g:?} isn’t inside the work order’s scope ({}).",
                             order.scope.join(", ")
                         ),
                     ));
@@ -443,7 +443,7 @@ impl Services {
         if order.state != "open" {
             return Err(crate::work_orders::ended(
                 &order,
-                "This work order has ended, so its plan can't be approved.",
+                "This work order has ended, so its plan can’t be approved.",
             ));
         }
         if target.approved_at.is_some() {
@@ -459,7 +459,7 @@ impl Services {
             let newest = plans.iter().map(|p| p.version).max();
             return Err(Conflict::new(
                 ConflictCode::Version,
-                format!("Plan v{version} isn't the newest version; approve the newest one."),
+                format!("Plan v{version} isn’t the newest version; approve the newest one."),
             )
             .with("newest_version", newest)
             .into());

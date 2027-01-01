@@ -263,14 +263,14 @@ fn reporter_name(s: &Status) -> &str {
 }
 
 /// A status by the merge request's author doesn't count.
-const OWN: &str = "the author can't report their own checks";
+const OWN: &str = "the author can’t report their own checks";
 /// The rule says who has to report the check.
 const NOT_LISTED: &str = "only the listed reporters count";
 /// A status by a bot of the author doesn't count.
-const OWN_BOTS: &str = "bots of the author can't report its checks";
+const OWN_BOTS: &str = "bots of the author can’t report its checks";
 /// Neither does one by a CI job.
 const BY_JOB: &str =
-    "the merge request's code decides what a job reports; require the job itself instead";
+    "the merge request’s code decides what a job reports; require the job itself instead";
 
 /// What the required checks say about a commit.
 #[derive(Debug, Default)]
@@ -585,7 +585,7 @@ impl Services {
             return Ok(Some(BY_JOB));
         }
         let Some(u) = status.reporter_id else {
-            return Ok(Some("its reporter's account was deleted"));
+            return Ok(Some("its reporter’s account was deleted"));
         };
         if m.author_id == Some(u) {
             return Ok(Some(OWN));
@@ -655,7 +655,7 @@ impl Services {
                     key: "statuses",
                     state: "pending",
                     tone: "waiting",
-                    reason: format!("{ctx}: needs a status on the commit that lands, since the head's don't count here."),
+                    reason: format!("{ctx}: needs a status on the commit that lands, since the head’s don’t count here."),
                     fix: Some("Update the branch so it can be fast-forwarded".to_owned()),
                 });
                 continue;
@@ -684,7 +684,7 @@ impl Services {
                     Some(why) => {
                         only_own &= why == OWN || why == OWN_BOTS;
                         let by = reporter_name(s);
-                        let ignore = format!("the report by {by} doesn't count: {why}");
+                        let ignore = format!("the report by {by} doesn’t count: {why}");
                         // One job reports more than once.
                         if !ignored.contains(&ignore) {
                             ignored.push(ignore);
@@ -727,7 +727,7 @@ impl Services {
                     key: "statuses",
                     state: "unmet",
                     tone: "blocking",
-                    reason: format!("{ctx}: skipped, since a job it needs hasn't succeeded."),
+                    reason: format!("{ctx}: skipped, since a job it needs hasn’t succeeded."),
                     fix: Some("Fix what that job found and push again".to_owned()),
                 },
                 Some(s) if s.state == "skipped" && check.skipped_ok => {
@@ -749,7 +749,7 @@ impl Services {
                         s.state,
                         by(s)
                     ),
-                    fix: Some("Have it run, or change in branch protection when it's required".to_owned()),
+                    fix: Some("Have it run, or change in branch protection when it’s required".to_owned()),
                 },
                 Some(s) => Requirement {
                     key: "statuses",
@@ -771,11 +771,11 @@ impl Services {
                     tone: "blocking",
                     reason: format!("{ctx}: no status counts; {}.", ignored.join("; ")),
                     fix: Some(if only_own && self.author_alone(m).await? {
-                        "Report it with an account that isn't the author's or one of their bots, don't require it in branch protection, or, under the one-maintainer policy, report it with a bot for your CI and name that bot as the check's reporter".to_owned()
+                        "Report it with an account that isn’t the author’s or one of their bots, don’t require it in branch protection, or, under the one-maintainer policy, report it with a bot for your CI and name that bot as the check’s reporter".to_owned()
                     } else if only_own {
-                        "Report it with an account that isn't the author's or one of their bots, or don't require it in branch protection".to_owned()
+                        "Report it with an account that isn’t the author’s or one of their bots, or don’t require it in branch protection".to_owned()
                     } else if check.reporters.as_ref().is_some_and(|r| r.slath) {
-                        "Let Slath's own CI run it".to_owned()
+                        "Let Slath’s own CI run it".to_owned()
                     } else {
                         "Have an allowed reporter report it".to_owned()
                     }),

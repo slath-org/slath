@@ -353,7 +353,7 @@ pub(crate) fn evaluate(
         );
         if let Some(p) = policy.filter(|p| p.review.is_some()) {
             reason.push_str(&format!(
-                " Under the one-maintainer policy, {}'s review counts once every file is viewed.",
+                " Under the one-maintainer policy, {}’s review counts once every file is viewed.",
                 p.name
             ));
         }

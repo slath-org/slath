@@ -285,7 +285,7 @@ async fn change(
                 Err(e) => Err(e.into()),
             };
         }
-        _ => return Err(AppError::bad_request("There's nothing like that to do.")),
+        _ => return Err(AppError::bad_request("There’s nothing like that to do.")),
     };
     match services
         .update_ci_runner(s, place.runners(), id, change)

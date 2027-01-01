@@ -154,7 +154,7 @@ fn conf_review_32_the_accountable_person_reviews_a_bots_work() {
         requirement(&m, "accountable_review"),
         Some((
             "unmet".to_owned(),
-            "Needs alice's review as the accountable person for the bot's changes.".to_owned()
+            "Needs alice’s review as the accountable person for the bot’s changes.".to_owned()
         ))
     );
     // Only the accountable person, never as an approval.
@@ -167,7 +167,7 @@ fn conf_review_32_the_accountable_person_reviews_a_bots_work() {
         requirement(&m, "accountable_review"),
         Some((
             "met".to_owned(),
-            "alice reviewed the bot's changes as the accountable person.".to_owned()
+            "alice reviewed the bot’s changes as the accountable person.".to_owned()
         ))
     );
     assert_eq!(m["review"], "accountable", "{m}");
@@ -272,7 +272,7 @@ fn conf_review_32_hidden_characters_need_every_file_viewed_under_the_policy() {
     assert_eq!(state, "unmet");
     assert_eq!(
         reason,
-        "Under the one-maintainer policy, alice's review needs every file viewed, as it adds hidden characters: 0 of 1 are."
+        "Under the one-maintainer policy, alice’s review needs every file viewed, as it adds hidden characters: 0 of 1 are."
     );
     let mut ui = s.login("alice", PASSWORD);
     let files = format!("/alice/demo/merge-requests/{n}/files");

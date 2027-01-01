@@ -90,7 +90,7 @@ test("conf_release_01_an_upload_shows_how_far_it_is_and_can_be_stopped", async (
   // The files before the one that's wrong are there, and the page says why.
   await choose.setInputFiles([file("tool.tar.gz", 1000), file(".hidden", 1000)]);
   await tapOrClick(page, upload);
-  await expect(files.getByText(".hidden: Its name can't begin with a dot.")).toBeVisible();
+  await expect(files.getByText(".hidden: Its name can’t begin with a dot.")).toBeVisible();
   await expect(files.getByRole("link", { name: "tool.tar.gz" })).toBeVisible();
   await expect(files.getByLabel("Add files")).toBeFocused();
   await expectAccessible(page);

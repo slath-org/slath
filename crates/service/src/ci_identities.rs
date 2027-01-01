@@ -299,7 +299,7 @@ fn sign(
     // Names of refs can have any bytes. Something similar in its place could
     // be the name of another one.
     let Ok(full_ref) = str::from_utf8(&job.ref_name) else {
-        let why = "The name of the branch or tag isn't UTF-8.";
+        let why = "The name of the branch or tag isn’t UTF-8.";
         let error = FieldError::new("ref", "invalid", why);
         return Err(ServiceError::Invalid(vec![error]));
     };

@@ -216,13 +216,13 @@ impl StorageRow {
             artifacts,
             "Artifacts",
             "package",
-            "If it's full, the oldest go first",
+            "If it’s full, the oldest go first",
         );
         let caches = (
             caches,
             "Caches",
             "database",
-            "If it's full, the least used go first",
+            "If it’s full, the least used go first",
         );
         let all = [artifacts, caches].into_iter();
         all.filter(|(stored, ..)| stored.count > 0)
@@ -428,7 +428,7 @@ pub(super) struct Told {
 pub(super) fn message(status: Option<&str>) -> Option<&'static str> {
     Some(match status? {
         "runner" => "Runner changed.",
-        "runner-deleted" => "Runner deleted. It's locked out.",
+        "runner-deleted" => "Runner deleted. It’s locked out.",
         "rules" => "Rules saved.",
         "secret" => "Secret saved.",
         "secret-deleted" => "Secret deleted.",

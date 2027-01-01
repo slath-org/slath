@@ -122,7 +122,7 @@ impl Services {
                 tracing::error!(error = %e, "pre-receive: checking sensitive paths failed");
                 v.denied.push(DenyReason::SensitivePath);
                 v.messages.push(
-                    "slath: push rejected: sensitive paths couldn't be checked; try again"
+                    "slath: push rejected: sensitive paths couldn’t be checked; try again"
                         .to_owned(),
                 );
                 return;
@@ -145,7 +145,7 @@ impl Services {
             _ => "bots",
         };
         v.messages
-            .push(format!("slath: {who} can't change sensitive paths:"));
+            .push(format!("slath: {who} can’t change sensitive paths:"));
         for t in touched.iter().take(SHOWN) {
             let short = t.commit.get(..10).unwrap_or(&t.commit);
             v.messages

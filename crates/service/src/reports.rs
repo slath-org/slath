@@ -574,7 +574,7 @@ impl Services {
         let (a, by) = self.managed(subject, of, id).await?;
         if !slath_db::repos::issues_enabled(&self.pool, a.repo.id).await? {
             let why = "This repository has no issues. Turn them on in its settings, \
-                       since that's what a report becomes.";
+                       since that’s what a report becomes.";
             return Err(ServiceError::conflict(why.to_owned()));
         }
         let mut tx = self.pool.begin().await.map_err(ServiceError::internal)?;

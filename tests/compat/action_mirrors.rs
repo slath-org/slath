@@ -74,12 +74,12 @@ fn conf_ci_07_an_administrator_mirrors_actions() {
     let before = refs("alice", "demo");
     let (is_done, said) = sync(&[&url, "--as", "alice/demo"]);
     assert!(
-        !is_done && said.contains("alice/demo exists and isn't a mirror"),
+        !is_done && said.contains("alice/demo exists and isn’t a mirror"),
         "{said}"
     );
     let (is_done, said) = sync(&[&url.replace("tool.git", "other/tool.git")]);
     assert!(
-        !is_done && said.contains("bob/tool exists and isn't a mirror"),
+        !is_done && said.contains("bob/tool exists and isn’t a mirror"),
         "{said}"
     );
     assert_eq!((refs("alice", "demo"), refs("bob", "tool")), (before, now));

@@ -43,7 +43,7 @@ test("conf_review_21_the_accountable_person_hands_over_from_more_actions", async
   // Only a person with write access can take it over.
   await page.getByLabel("Who takes over").fill("nobody-here");
   await tapOrClick(page, page.getByRole("button", { name: "Offer" }));
-  await expect(page.getByText("nobody-here isn't a person with write access to this repository.").first()).toBeVisible();
+  await expect(page.getByText("nobody-here isn’t a person with write access to this repository.").first()).toBeVisible();
   await expect(page.getByLabel("Who takes over")).toHaveValue("nobody-here");
   await expectAccessible(page);
   await tapOrClick(page, page.getByRole("link", { name: "Cancel" }));

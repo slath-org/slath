@@ -267,7 +267,7 @@ impl Services {
             reason: if failure_member.is_some() || failed_at.is_none() {
                 f["reason"].as_str().unwrap_or_default().to_owned()
             } else {
-                "A merge request you can't see couldn't be merged.".to_owned()
+                "A merge request you can’t see couldn’t be merged.".to_owned()
             },
             member: failure_member,
             at: f["at"].as_str().and_then(|t| {
@@ -315,7 +315,7 @@ impl Services {
                 ServiceError::invalid(
                     "members",
                     "reference",
-                    format!("{r:?} isn't a merge request reference like acme/app!7."),
+                    format!("{r:?} isn’t a merge request reference like acme/app!7."),
                 )
             })?;
             let (ra, rm) = self.mr(subject, &rns, &rrepo, rn).await?;
@@ -377,7 +377,7 @@ impl Services {
             }
             seen_open = true;
             if rm.state != "open" {
-                return Err(conflicts::not_open_as(rm, &format!("{name} isn't open.")));
+                return Err(conflicts::not_open_as(rm, &format!("{name} isn’t open.")));
             }
             if !current.contains(&rm.id) {
                 let mut c = self.pool.acquire().await.map_err(ServiceError::internal)?;
@@ -635,7 +635,7 @@ impl Services {
             return Err((
                 None,
                 ServiceError::conflict(format!(
-                    "The group can't be merged yet. {}",
+                    "The group can’t be merged yet. {}",
                     refusals.join(" ")
                 )),
             ));
@@ -685,7 +685,7 @@ impl Services {
             .unwrap_or(default);
         if !allowed.contains(&strategy) {
             return Err(format!(
-                "Its repository doesn't allow {strategy}; use {}.",
+                "Its repository doesn’t allow {strategy}; use {}.",
                 allowed.join(", ")
             ));
         }

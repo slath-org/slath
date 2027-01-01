@@ -23,7 +23,7 @@ impl Services {
             .flatten()
             .all(|(text, most)| is_line(text, most));
         if !are_texts || !is_line(&about.version, 50) || !(1..=1000).contains(&about.jobs) {
-            let message = "This can't be how a runner is set up.";
+            let message = "This can’t be how a runner is set up.";
             return Err(ServiceError::invalid("about", "invalid", message));
         }
         let about = serde_json::to_value(about).map_err(ServiceError::internal)?;
@@ -38,7 +38,7 @@ impl Services {
         };
         let checks = &found.checks;
         if checks.len() > MOST_CHECKS || !checks.iter().all(|check| is_code(&check.code)) {
-            let message = "These can't be results of `slath-runner doctor`.";
+            let message = "These can’t be results of `slath-runner doctor`.";
             return Err(ServiceError::invalid("checks", "invalid", message));
         }
         let checks = serde_json::to_value(checks).map_err(ServiceError::internal)?;

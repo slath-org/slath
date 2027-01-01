@@ -89,7 +89,7 @@ impl GroupPanel {
         } else {
             g.open().find(|m| !m.mergeable).map(|m| {
                 format!(
-                    "{} isn't ready: {}.",
+                    "{} isn’t ready: {}.",
                     m.reference(),
                     m.headline.trim_end_matches('.')
                 )
@@ -162,7 +162,7 @@ fn refusal(field: &str, e: ServiceError) -> Result<Vec<FieldError>, AppError> {
             .collect::<Vec<_>>()
             .join(" "),
         // The page's own merge request is readable: a member isn't.
-        ServiceError::NotFound => "There's no such merge request, or you can't read it.".to_owned(),
+        ServiceError::NotFound => "There’s no such merge request, or you can’t read it.".to_owned(),
         ServiceError::Forbidden => {
             "You can change this group only if you may edit all its merge requests.".to_owned()
         }

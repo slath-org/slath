@@ -63,7 +63,7 @@ async fn give(
     headers: HeaderMap,
     Query(wanted): Query<Wanted>,
 ) -> Result<Response, AppError> {
-    let detail = "This isn't the token of a running CI job that may ask for an identity.";
+    let detail = "This isn’t the token of a running CI job that may ask for an identity.";
     let refused = || AppError::unauthenticated().detail(detail);
     let token = bearer(&headers).ok_or_else(refused)?;
     let services = &state.services;

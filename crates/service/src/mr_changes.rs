@@ -877,7 +877,7 @@ impl Services {
             return Err(a.refusal());
         }
         if m.state != "open" {
-            return Err(ServiceError::conflict("merge request isn't open".into()));
+            return Err(ServiceError::conflict("merge request isn’t open".into()));
         }
         let user = match subject {
             Subject::User { id, .. } => Some(*id),

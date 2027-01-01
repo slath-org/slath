@@ -234,13 +234,13 @@ impl Services {
                 let d: Discovery = get_json(url).await.map_err(unavailable)?;
                 if d.issuer != p.issuer {
                     return Err(unavailable(format!(
-                        "discovery issuer {:?} doesn't match the configured issuer",
+                        "discovery issuer {:?} doesn’t match the configured issuer",
                         d.issuer
                     )));
                 }
                 for e in [&d.authorization_endpoint, &d.token_endpoint, &d.jwks_uri] {
                     if !endpoint_ok(&p.issuer, e) {
-                        return Err(unavailable(format!("endpoint {e:?} isn't https")));
+                        return Err(unavailable(format!("endpoint {e:?} isn’t https")));
                     }
                 }
                 d
@@ -450,7 +450,7 @@ impl Services {
     ) -> Result<proto::Claims> {
         let failed = |why: &str| {
             tracing::warn!(provider = %p.key, reason = why, "OpenID sign-in refused");
-            invalid("The sign-in couldn't be verified. Try again.")
+            invalid("The sign-in couldn’t be verified. Try again.")
         };
         let (d, keys) = self.oidc_metadata(p, false).await?;
         let secret = tokio::fs::read_to_string(&p.client_secret_file)

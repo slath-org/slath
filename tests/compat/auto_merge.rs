@@ -277,7 +277,7 @@ fn conf_review_09_merge_when_ready_in_the_ui() {
     let r = turn_on(&"1".repeat(40));
     assert!(
         r.body
-            .contains("The merge request changed since you looked: it&#39;s at revision 1 now."),
+            .contains("The merge request changed since you looked: it’s at revision 1 now."),
         "{}",
         r.body
     );

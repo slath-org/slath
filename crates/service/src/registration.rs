@@ -116,7 +116,7 @@ impl Services {
             errors.push(FieldError::new(
                 "confirm_password",
                 "mismatch",
-                "The passwords don't match.",
+                "The passwords don’t match.",
             ));
         }
         let checked = match check_account(NewAccount {
@@ -277,9 +277,9 @@ impl Services {
             let _ = self
                 .queue_email(&crate::email::Email {
                     to: to.to_owned(),
-                    subject: "You're invited to Slath".to_owned(),
+                    subject: "You’re invited to Slath".to_owned(),
                     text: format!(
-                        "You're invited to create an account at {}. Open this link within {INVITE_DAYS} days:\n\n{link}\n",
+                        "You’re invited to create an account at {}. Open this link within {INVITE_DAYS} days:\n\n{link}\n",
                         self.config.server.public_url.origin()
                     ),
                     ..crate::email::Email::default()

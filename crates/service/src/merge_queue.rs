@@ -54,7 +54,7 @@ impl Left {
     }
 
     pub(crate) fn closed() -> Self {
-        Self::new("closed", "It isn't open anymore.")
+        Self::new("closed", "It isn’t open anymore.")
     }
 }
 
@@ -442,9 +442,9 @@ impl Services {
         let why = if pusher == Some(owner) && entry.upto_change.is_none() {
             slath_db::merge_requests::set_auto_merge(&mut *tx, m.id, owner, &entry.strategy, head)
                 .await?;
-            Left::new("push", "A new revision takes its place once it's ready.")
+            Left::new("push", "A new revision takes its place once it’s ready.")
         } else if pusher == Some(owner) {
-            Left::new("push", "There's a new revision.")
+            Left::new("push", "There’s a new revision.")
         } else {
             Left::new("push", "Someone else pushed a new revision.")
         };

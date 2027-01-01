@@ -141,7 +141,7 @@ impl Services {
                 .await?
             {
                 return Err(ServiceError::conflict(format!(
-                    "Slath can't make the branch {branch}: {why}."
+                    "Slath can’t make the branch {branch}: {why}."
                 )));
             }
             match update_cas(&self.runner, &dir, &write.source, Some(commit), None).await {
@@ -160,7 +160,7 @@ impl Services {
             return Ok(branch);
         }
         Err(ServiceError::conflict(format!(
-            "There are {MOST_BRANCHES} branches of reverts of !{} already. Delete those you don't need.",
+            "There are {MOST_BRANCHES} branches of reverts of !{} already. Delete those you don’t need.",
             m.number
         )))
     }
