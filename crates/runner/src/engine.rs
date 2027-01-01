@@ -816,11 +816,17 @@ fn wait(
             thread::sleep(Duration::from_millis(1));
         }
     };
-    // With what it has started, which could keep its output open.
+    kill(child)?;
+    Err(why)
+}
+
+/// Ends a program that has a group of its own, with what it has started. That
+/// could keep its output open: without the variables of a session, Podman
+/// goes on in a second process.
+pub fn kill(child: &mut Child) -> io::Result<()> {
     let _ = rustix::process::kill_process_group(Pid::from_child(child), Signal::KILL);
     child.kill()?;
-    child.wait()?;
-    Err(why)
+    child.wait().map(drop)
 }
 
 pub(crate) fn pause(time: Duration, until: Until<'_>) -> Result<(), Error> {
@@ -1167,5 +1173,21 @@ mod tests {
         // A lot of output doesn't block it.
         let much = sh.soon(["-c", "head -c 3000000 /dev/zero | tr '\\0' x; echo e >&2"]);
         assert_eq!(much.unwrap().len(), 1024 * 1024);
+    }
+
+    /// As Podman does it without the variables of a session.
+    #[test]
+    fn a_client_of_two_processes_ends_with_both() {
+        let sh = Engine::new(Kind::Podman, PathBuf::from("/bin/sh"), "r1").unwrap();
+        let mut client = sh.command(["-c", "sleep 60 & echo >&2; wait"]);
+        client.stderr(Stdio::piped());
+        let mut client = sh.spawn(client).unwrap();
+        let mut errors = client.stderr.take().unwrap();
+        // Both are there.
+        errors.read_exact(&mut [0]).unwrap();
+        let start = Instant::now();
+        kill(&mut client).unwrap();
+        assert_eq!(keep(errors), "");
+        assert!(start.elapsed() < Duration::from_secs(30));
     }
 }

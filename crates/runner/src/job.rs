@@ -481,8 +481,7 @@ impl One<'_> {
 
 /// Why a container isn't there anymore.
 fn gone(mut client: Child, errors: JoinHandle<String>) -> Error {
-    let _ = client.kill();
-    let _ = client.wait();
+    let _ = engine::kill(&mut client);
     let errors = errors.join().unwrap_or_default();
     let why = errors.lines().rev().find(|line| !line.trim().is_empty());
     let why = why.unwrap_or("it may have used too much memory");
@@ -511,8 +510,7 @@ fn end(client: &mut Child) -> bool {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    let _ = client.kill();
-    let _ = client.wait();
+    let _ = engine::kill(client);
     false
 }
 

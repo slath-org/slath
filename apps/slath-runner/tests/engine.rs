@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use slath_runner_lib::engine::{Engine, Kind, Limits, Until};
+use slath_runner_lib::engine::{self, Engine, Kind, Limits, Until};
 use slath_runner_lib::git::Git;
 use slath_runner_lib::job::{self, Way};
 use slath_runner_lib::log::Log;
@@ -534,7 +534,7 @@ fn leaves_nothing(kind: Kind) {
     // The engine's client can be killed, too.
     let second = format!("m{}", std::process::id());
     let mut job = runner.start(&second);
-    job.client.kill().unwrap();
+    engine::kill(&mut job.client).unwrap();
     let mut rest = String::new();
     let _ = job.answers.read_line(&mut rest);
 
