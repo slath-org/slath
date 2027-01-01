@@ -765,6 +765,37 @@ fn conf_ci_04_podman_jobs_share_only_the_program() {
     assert_eq!(images(), "");
 }
 
+/// A runner that's registered again has another ID, and another image.
+#[test]
+#[ignore = "needs Podman; run `just test-runner`"]
+fn podman_keeps_no_image_of_an_earlier_id() {
+    let mut runner = Runner::new(Kind::Podman);
+    let other = Runner::new(Kind::Podman);
+    if !runner.shares {
+        return;
+    }
+    let task = |name: &str| format!("{name}{}", std::process::id());
+    let has_image = |of: &Runner, suffix: &str| {
+        let id = of.directory.path().file_name().unwrap();
+        let id = id.to_str().unwrap().trim_start_matches('.');
+        let image = format!("localhost/slath-runner:test-{id}{suffix}");
+        !of.says(&["images", "--quiet", &image]).is_empty()
+    };
+    drop((runner.start(&task("r")), other.start(&task("u"))));
+    assert!(has_image(&runner, "") && has_image(&other, ""));
+    runner.engine.remove_leftovers().unwrap();
+    drop(runner.start(&task("r")));
+    runner.engine.remove(&task("r")).unwrap();
+    // The same directory, as after `slath-runner register --replace`.
+    let id = runner.directory.path().file_name().unwrap();
+    let id = id.to_str().unwrap().trim_start_matches('.');
+    let program = PathBuf::from(runner.program);
+    runner.engine = Engine::new(Kind::Podman, program, &format!("test-{id}-again")).unwrap();
+    drop(runner.start(&task("t")));
+    assert!(!has_image(&runner, ""));
+    assert!(has_image(&runner, "-again") && has_image(&other, ""));
+}
+
 /// `slath-runner doctor` starts a container itself.
 fn doctor_agrees(kind: Kind) {
     let runner = Runner::new(kind);

@@ -270,13 +270,15 @@ impl Engine {
 
     /// Makes an image with nothing in it, without asking any registry.
     pub(crate) fn make_empty_image(&self, image: &str) -> Result<(), Error> {
-        self.import(image, &[0; END_OF_ARCHIVE])
+        self.import(image, "empty=true", &[0; END_OF_ARCHIVE])
     }
 
     /// Makes an image from a tar archive.
-    fn import(&self, image: &str, archive: &[u8]) -> Result<(), Error> {
+    fn import(&self, image: &str, label: &str, archive: &[u8]) -> Result<(), Error> {
         let cancelled = AtomicBool::new(false);
-        self.call(["import", "-", &whole(image)?], archive, soon(&cancelled))?;
+        let label = format!("LABEL {label}");
+        let arguments = ["import", "--change", &label, "-", &whole(image)?];
+        self.call(arguments, archive, soon(&cancelled))?;
         Ok(())
     }
 
@@ -327,10 +329,28 @@ impl Engine {
         std::fs::copy(helper, &new)?;
         std::fs::set_permissions(&new, mode(0o755))?;
         std::fs::rename(new, to)?;
+        if shares {
+            self.remove_older_images(&directory);
+        }
         Ok(Staged {
             directory,
             image: shares.then(|| Arc::new(Mutex::new(self.own_image()))),
         })
+    }
+
+    /// A runner that's registered again gets another ID, and with it another
+    /// image. Those from before belong to the same directory, and nobody else
+    /// would ever remove them.
+    fn remove_older_images(&self, directory: &Path) {
+        let filter = format!("label={}", made_for(directory));
+        let format = "{{.Repository}}:{{.Tag}}";
+        let arguments = ["images", "--filter", &filter, "--format", format];
+        let found = self.soon(arguments).unwrap_or_default();
+        for image in found.lines().filter(|i| *i != self.own_image()) {
+            if let Err(e) = self.remove_image(image) {
+                tracing::warn!("can't remove the old image {image}: {e}");
+            }
+        }
     }
 
     fn own_image(&self) -> String {
@@ -344,9 +364,10 @@ impl Engine {
         if !self.has_image(&image) {
             let helper = std::fs::read(files.directory.join(HELPER));
             let made = helper.map_err(Error::from);
-            if let Err(e) =
-                made.and_then(|helper| self.import(&image, &archive(&helper, &self.runner)))
-            {
+            let label = made_for(&files.directory);
+            let made = made
+                .and_then(|helper| self.import(&image, &label, &archive(&helper, &self.runner)));
+            if let Err(e) = made {
                 tracing::warn!("can't make the image {image}: {e}");
                 return None;
             }
@@ -749,6 +770,12 @@ pub(crate) fn stream<T: Send>(
         let errors = errors.join().unwrap_or_default();
         Ok((output, (!ended?).then_some(errors)))
     })
+}
+
+/// The label of an image with the files from `directory`.
+fn made_for(directory: &Path) -> String {
+    let files = crate::copies::hash(&directory.to_string_lossy());
+    format!("org.slath.runner.files={files}")
 }
 
 /// A tar archive with the helper, in a directory where every user may make

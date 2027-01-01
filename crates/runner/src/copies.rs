@@ -164,7 +164,7 @@ fn lock(path: &Path, until: Until<'_>) -> Result<std::fs::File, Error> {
     }
 }
 
-fn hash(text: &str) -> String {
+pub(crate) fn hash(text: &str) -> String {
     let mut hash = String::new();
     for byte in Sha256::digest(text).iter().take(16) {
         let _ = write!(hash, "{byte:02x}");
