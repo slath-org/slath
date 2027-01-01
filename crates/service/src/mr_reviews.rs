@@ -1612,7 +1612,7 @@ impl Services {
                     "{} with IDs that name more than one change.",
                     plural(unresolved, "commit", "commits")
                 ),
-                "Choose a change for each on the Commits tab",
+                "Choose a change for each on the Changes tab",
             )
         } else if conflicted > 0 {
             unmet(

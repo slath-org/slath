@@ -9,7 +9,7 @@
 </div>
 <header class="page-head">
   <div class="page-head-row"><h1>Path classes</h1></div>
-  <p class="page-head-intro">Path classes name groups of files, such as database migrations, for a merge request’s facts and for <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a>. Five are built in; {% if let Some(href) = file_href %}<a href="{{ href }}"><code>.slath/paths.toml</code></a>{% else %}<code>.slath/paths.toml</code>{% endif %} on <code>{{ default_branch }}</code> adds more. Changing that file takes a merge request a maintainer approves.</p>
+  <p class="page-head-intro">Path classes name groups of files, such as database migrations, for a merge request’s facts and for <a href="/{{ header.namespace }}/{{ header.name }}/settings/protections">branch protection</a>. Six are built in; {% if let Some(href) = file_href %}<a href="{{ href }}"><code>.slath/paths.toml</code></a>{% else %}<code>.slath/paths.toml</code>{% endif %} on <code>{{ default_branch }}</code> adds more. Changing that file takes a merge request a maintainer approves.</p>
 </header>
 {%- if !errors.is_empty() %}
 {%- call msg::notice("warning") %}

@@ -49,10 +49,10 @@
   <input id="username" name="username" type="text" value="{{ username }}" required autocapitalize="none" spellcheck="false" autocomplete="off" data-suggest-users="{{ header.namespace }}/{{ header.name }}"{% call f::described("username", "", self.error("username").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
   {%- call f::question("role", "Role") %}
-  {%- call f::option("radio", "role-read", "role", "read", "Read", true, "Browse and clone.") %}{% endcall %}
-  {%- call f::option("radio", "role-write", "role", "write", "Write", false, "Push to unprotected branches.") %}{% endcall %}
-  {%- call f::option("radio", "role-maintain", "role", "maintain", "Maintain", false, "Also move and delete tags.") %}{% endcall %}
-  {%- call f::option("radio", "role-admin", "role", "admin", "Admin", false, "Everything, including settings and deletion.") %}{% endcall %}
+  {%- call f::option("radio", "role-read", "role", "read", "Read", true, "Clone it, open issues, comment, review, and offer changes from a fork.") %}{% endcall %}
+  {%- call f::option("radio", "role-write", "role", "write", "Write", false, "Also push branches, approve and merge changes, and sort issues. Branch rules can ask for more.") %}{% endcall %}
+  {%- call f::option("radio", "role-maintain", "role", "maintain", "Maintain", false, "Also move and delete tags, manage labels and milestones, and answer private reports.") %}{% endcall %}
+  {%- call f::option("radio", "role-admin", "role", "admin", "Admin", false, "Everything, including settings, access, and deletion.") %}{% endcall %}
   {%- endcall %}
   {%- call f::buttons() %}<button type="submit" class="button button-primary">Save<span class="visually-hidden"> collaborator</span></button>{% endcall %}
 </form>
@@ -94,8 +94,8 @@
   {%- call f::field("team", "Team", "", self.error("team").unwrap_or_default()) %}
   <input id="team" name="team" type="text" required autocapitalize="none" spellcheck="false" autocomplete="off"{% call f::described("team", "", self.error("team").unwrap_or_default()) %}{% endcall %}>
   {%- endcall %}
-  {%- call f::field("team-role", "Role") %}
-  <select id="team-role" name="role">
+  {%- call f::field("team-role", "Role", "The same roles as for collaborators, for everybody in the team.") %}
+  <select id="team-role" name="role"{% call f::described("team-role", "x", "") %}{% endcall %}>
     <option value="read">Read</option>
     <option value="write">Write</option>
     <option value="maintain">Maintain</option>
