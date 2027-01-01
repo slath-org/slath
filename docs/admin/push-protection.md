@@ -201,7 +201,7 @@ secret_scan_timeout = "60s"
 
 ## Rules
 
-This is version `2026.11.1` of the rules. Slath ignores placeholders such as
+This is version `2027.1.1` of the rules. Slath ignores placeholders such as
 `example`, `changeme`, `<token>`, `${VAR}`, or repeated characters. The time
 for a scan only grows linearly with the length of the text.
 
@@ -218,8 +218,16 @@ for a scan only grows linearly with the length of the text.
 | `google-api-key` | block | Google API keys (`AIza…`) |
 | `npm-token` | block | npm access tokens (`npm_`) |
 | `pypi-token` | block | PyPI API tokens (`pypi-AgEIcHlwaS5vcmc…`) |
-| `url-credentials` | block | Passwords in URLs and connection strings (`scheme://user:password@host`) |
+| `url-credentials` | block, or warn | Passwords in URLs and connection strings (`scheme://user:password@host`) |
 | `generic-assignment` | warn | Assignments such as `password = "…"`, `api_key: "…"` |
+
+Projects often contain addresses for development, such as
+`postgres://postgres:postgres@localhost/app`. That’s why `url-credentials`
+ignores hosts that only exist in examples, such as `example.com`. If the host is
+the same machine (`localhost`) or a name without a dot, as services in a
+container network have, nobody else can use the password, so you only get a
+warning for it. A password that repeats the user’s name is usually a default.
+Slath ignores it for such local hosts, and warns you about it for all others.
 
 You can turn off built-in rules, or add your own:
 

@@ -79,6 +79,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Changed
 
+- Push protection no longer stops a push for passwords of local development setups, such as `postgres://postgres:postgres@localhost`.
 - The documentation and the interface use typographic quotes and apostrophes, and code keeps the straight ones.
 - The API’s lists of issues and merge requests answer an unknown `state` or `sort` with 422 instead of the list of open entries.
 - Files that can make an agent or editor run something, such as `.claude/`, `.mcp.json`, and `.vscode/`, are sensitive paths: bots can’t push them.

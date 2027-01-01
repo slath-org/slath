@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use crate::credential;
 
 /// Version of the built-in rule set; part of every finding.
-pub const RULES_VERSION: &str = "2026.11.1";
+pub const RULES_VERSION: &str = "2027.1.1";
 
 /// Whether a finding stops the push.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -88,7 +88,8 @@ pub struct CustomRule {
 
 /// The built-in rules: `(id, tier, description, pattern)`. A pattern's
 /// `secret` group is the secret; without one, the whole match is. A
-/// `kind` group names what was found more exactly (see [`kind_name`]).
+/// `kind` group names what was found more exactly (see [`kind_name`]), and
+/// `user` and `host` say whose password it is, and where (see [`login_tier`]).
 const BUILT_IN: &[(&str, Tier, &str, &str)] = &[
     (
         "private-key",
@@ -154,7 +155,7 @@ const BUILT_IN: &[(&str, Tier, &str, &str)] = &[
         "url-credentials",
         Tier::Block,
         "Password in a URL",
-        r"[a-z][a-z0-9+.-]{1,20}://[A-Za-z0-9._~%-]{1,64}:(?P<secret>[A-Za-z0-9._~%!*+,;=-]{6,128})@[A-Za-z0-9.-]+",
+        r"[a-z][a-z0-9+.-]{1,20}://(?P<user>[A-Za-z0-9._~%-]{1,64}):(?P<secret>[A-Za-z0-9._~%!*+,;=-]{6,128})@(?P<host>[A-Za-z0-9.-]+)",
     ),
     (
         "generic-assignment",
@@ -200,6 +201,39 @@ fn is_placeholder(secret: &[u8]) -> bool {
         distinct[usize::from(b)] = true;
     }
     distinct.iter().filter(|d| **d).count() < 6
+}
+
+/// How much a password in a URL matters, as development setups are full of
+/// them. One for a host that only exists in examples is none. One for a
+/// service on the same machine or in the same container network, which nobody
+/// else can reach, is worth a warning. One that repeats the user's name counts
+/// one step less, as it's usually a default.
+fn login_tier(user: &[u8], password: &[u8], host: &[u8]) -> Option<Tier> {
+    let host = String::from_utf8_lossy(host).to_ascii_lowercase();
+    let host = host.trim_end_matches('.');
+    let is_in = |names: &[&str]| {
+        names.iter().any(|n| {
+            host.strip_suffix(n)
+                .is_some_and(|h| h.is_empty() || h.ends_with('.'))
+        })
+    };
+    let examples = [
+        "example.com",
+        "example.net",
+        "example.org",
+        "example",
+        "test",
+        "invalid",
+    ];
+    let is_local = !host.contains('.') || host.starts_with("127.") || is_in(&["localhost"]);
+    let is_default = user.eq_ignore_ascii_case(password);
+    if is_in(&examples) || (is_local && is_default) {
+        None
+    } else if is_local || is_default {
+        Some(Tier::Warn)
+    } else {
+        Some(Tier::Block)
+    }
 }
 
 /// A set of rules, ready to scan.
@@ -293,12 +327,13 @@ impl RuleSet {
     /// Every finding in `text`, ordered by position.
     #[must_use]
     pub fn scan(&self, text: &[u8]) -> Vec<Finding> {
-        let mut found: Vec<(usize, usize, &Rule, Option<&'static str>)> = Vec::new();
+        let mut found: Vec<(usize, usize, &Rule, Tier, Option<&'static str>)> = Vec::new();
         for rule in &self.rules {
             match &rule.matcher {
                 Matcher::SlathToken => {
                     for f in credential::find_all(text) {
-                        found.push((f.start, f.start + credential::TOKEN_LEN, rule, None));
+                        let end = f.start + credential::TOKEN_LEN;
+                        found.push((f.start, end, rule, rule.tier, None));
                     }
                 }
                 Matcher::Regex { re, boundary } => {
@@ -310,21 +345,31 @@ impl RuleSet {
                         // Rules start at a word boundary, checked here so the
                         // patterns keep a literal prefix for fast searching.
                         let ok = !*boundary || start == 0 || !is_word(text[start - 1]);
-                        if ok && !is_placeholder(m.as_bytes()) {
-                            let kind = c.name("kind").and_then(|k| kind_name(k.as_bytes()));
-                            found.push((m.start(), m.end(), rule, kind));
+                        if !ok || is_placeholder(m.as_bytes()) {
+                            continue;
+                        }
+                        let tier = match (c.name("user"), c.name("host")) {
+                            (Some(user), Some(host)) if rule.id == "url-credentials" => {
+                                login_tier(user.as_bytes(), m.as_bytes(), host.as_bytes())
+                            }
+                            _ => Some(rule.tier),
+                        };
+                        let kind = c.name("kind").and_then(|k| kind_name(k.as_bytes()));
+                        if let Some(tier) = tier {
+                            found.push((m.start(), m.end(), rule, tier, kind));
                         }
                     }
                 }
             }
         }
-        found.sort_by_key(|(start, _, r, _)| (*start, std::cmp::Reverse(r.tier)));
+        found.sort_by_key(|(start, _, _, tier, _)| (*start, std::cmp::Reverse(*tier)));
         // The same secret matched by several rules counts once (the strictest).
-        found.dedup_by_key(|(start, _, _, _)| *start);
+        found.dedup_by_key(|(start, ..)| *start);
         found
             .into_iter()
-            .map(|(start, end, rule, kind)| {
+            .map(|(start, end, rule, tier, kind)| {
                 let mut f = finding(text, start, end, rule);
+                f.tier = tier;
                 if let Some(k) = kind {
                     k.clone_into(&mut f.description);
                 }
@@ -465,7 +510,7 @@ pub fn samples() -> Vec<(&'static str, String)> {
         ),
         (
             "url-credentials",
-            "remote = https://deploy:Zq3Rt7Lm2Xv9@git.internal.example.net/app.git\n".into(),
+            "remote = https://deploy:Zq3Rt7Lm2Xv9@git.internal.lan/app.git\n".into(),
         ),
         (
             "generic-assignment",
@@ -536,6 +581,57 @@ mod tests {
                 .collect();
             assert!(hits.is_empty(), "{text}: {hits:?}");
         }
+    }
+
+    /// The password in a URL counts as much as it can be used.
+    #[test]
+    fn passwords_of_development_setups_dont_stop_a_push() {
+        let pw = "q7Rt2LmX9vKp";
+        for (url, tier) in [
+            (
+                "postgres://postgres:postgres@localhost:5432/app".to_owned(),
+                None,
+            ),
+            ("postgres://Postgres:postgres@db/app".to_owned(), None),
+            (
+                "postgres://postgres:postgres@db.acme.io/app".to_owned(),
+                Some(Tier::Warn),
+            ),
+            (format!("https://ada:{pw}@example.org/x"), None),
+            (format!("https://ada:{pw}@git.example.com/x"), None),
+            (
+                format!("postgres://app:{pw}@localhost/app"),
+                Some(Tier::Warn),
+            ),
+            (
+                format!("postgres://app:{pw}@127.0.0.1:5432/app"),
+                Some(Tier::Warn),
+            ),
+            (format!("redis://app:{pw}@cache:6379"), Some(Tier::Warn)),
+            (
+                format!("postgres://app:{pw}@db.acme.io/app"),
+                Some(Tier::Block),
+            ),
+            (
+                format!("https://ada:{pw}@notexample.com/x"),
+                Some(Tier::Block),
+            ),
+            (format!("https://ada:{pw}@192.168.1.4/x"), Some(Tier::Block)),
+        ] {
+            let found = RuleSet::built_in().scan(url.as_bytes());
+            let tiers: Vec<Tier> = found.iter().map(|f| f.tier).collect();
+            assert_eq!(tiers, Vec::from_iter(tier), "{url}");
+        }
+        // An operator's rule keeps its tier, whatever its groups are called.
+        let own = CustomRule {
+            id: "own".into(),
+            description: "Own".into(),
+            regex: r"login (?P<user>\w+) (?P<secret>\w+) (?P<host>[\w.]+)".into(),
+            tier: Tier::Block,
+        };
+        let rules = RuleSet::new(&[], &[own]).unwrap();
+        let found = rules.scan(format!("login ada {pw} localhost").as_bytes());
+        assert_eq!(found[0].tier, Tier::Block);
     }
 
     #[test]
