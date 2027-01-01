@@ -24,6 +24,7 @@ pub struct Config {
     pub server: Server,
     #[serde(default)]
     pub database: Database,
+    #[serde(default)]
     pub storage: Storage,
     #[serde(default)]
     pub secrets: Secrets,
@@ -128,6 +129,16 @@ pub struct Storage {
     /// socket: the SSH login's group. Unset, only the server's user can.
     #[serde(default, deserialize_with = "name_or_id")]
     pub socket_group: Option<String>,
+}
+
+impl Default for Storage {
+    fn default() -> Self {
+        Self {
+            data_dir: default_data_dir(),
+            run_dir: default_run_dir(),
+            socket_group: None,
+        }
+    }
 }
 
 /// A group given by name or numeric ID (`"git"`, `"10002"`, or `10002`, as
@@ -1580,6 +1591,14 @@ mod tests {
         assert_eq!("45".parse::<Dur>().unwrap().get(), Duration::from_secs(45));
         assert!("1y".parse::<Dur>().is_err());
         assert!("h".parse::<Dur>().is_err());
+    }
+
+    #[test]
+    fn one_setting_is_a_whole_configuration() {
+        let all = "[server]\npublic_url = \"https://git.example.org\"\n";
+        let c: Config = toml::from_str(all).unwrap();
+        assert_eq!(c.storage.data_dir, default_data_dir());
+        assert_eq!(c.storage.run_dir, default_run_dir());
     }
 
     #[test]

@@ -52,7 +52,7 @@ fn data_dir_writable(dir: &Path) -> Result<String, String> {
 
 /// Checks that members of `storage.socket_group` (the SSH login) can't
 /// reach the server's private files: the data directory, the master key,
-/// and the database URL file.
+/// and the files with the database URL and with passwords.
 fn socket_group(cfg: &Config) -> Result<String, String> {
     let Some(gid) = config::socket_gid(cfg)? else {
         return Ok(
@@ -63,6 +63,9 @@ fn socket_group(cfg: &Config) -> Result<String, String> {
     private.extend(cfg.secrets.master_key_file.iter().cloned());
     private.extend(cfg.secrets.old_key_files.iter().cloned());
     private.extend(cfg.database.url_file.iter().cloned());
+    private.extend(cfg.smtp.password_file.iter().cloned());
+    let providers = cfg.auth.oidc.iter();
+    private.extend(providers.map(|p| p.client_secret_file.clone()));
     let exposed: Vec<String> = private
         .iter()
         .filter(|p| reachable_by_group(p, gid))

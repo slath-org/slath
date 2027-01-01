@@ -80,6 +80,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Administrators can turn off the issues of a repository under Settings → General, and turn them on again. The issues are kept.
 - Metrics say how many CI jobs wait for a runner and for how long the oldest one has waited.
 - The API says which commit a merge request landed as (`merged_oid`), also in the answer to a merge.
+- `slath config check` also checks the files with the password for mail and with the secrets for single sign-on.
 
 ### Changed
 
@@ -161,6 +162,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 - Deleting an account no longer asks for repositories to be transferred, which isn’t possible.
 - A push with a token that can’t push says so and names the scope it needs, and the page for new tokens preselects it.
 - If `slath admin apply` stops with an error, it still prints the passwords and tokens that it has made.
+- All settings in the section `[storage]` are optional now, as the documentation says.
 
 ## [0.4.1] - 2026-12-22
 
