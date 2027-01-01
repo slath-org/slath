@@ -71,8 +71,8 @@ POST /api/v1/repos/{namespace}/{repo}/statuses/{commit}
 
 `context` is the name of the check. `state` is `pending`, `success`, `failure`,
 `error`, `skipped`, or `neutral`. If a program reports the same check again,
-the latest status counts. `GET …/commits/{commit}/statuses` returns all of
-them.
+the latest status counts. `GET …/commits/{commit}/statuses` returns the latest
+one of each check.
 
 A status belongs to one commit. If somebody pushes again, the checks have to
 run again, too.

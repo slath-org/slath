@@ -90,9 +90,10 @@ can have up to 25 MiB, unless the administrators have changed that.
 Before Slath stores an image, it removes what your camera or program has
 written into it, such as the place where a photo was taken. It also checks this
 part for secrets: if there’s a token or a key in it, Slath refuses the image,
-so you can clean it up and try again. Slath can’t tell what a picture shows,
-though. Look at a screenshot before you attach it, because a password in it
-stays readable.
+so you can clean it up and try again. If the repository’s [push
+protection](../admin/push-protection.md) is only set to warn, you get a warning
+instead. Slath can’t tell what a picture shows, though. Look at a screenshot
+before you attach it, because a password in it stays readable.
 
 Only people who can read the repository can open its attachments.
 

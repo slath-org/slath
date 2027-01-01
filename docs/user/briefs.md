@@ -89,8 +89,9 @@ rule accepts it as a proof.
 ### Images
 
 If a change is visible, show it. Upload the screenshot as an attachment
-(`POST /api/v1/repos/<ns>/<repo>/attachments`, field `file`), and name it in
-the item together with a description for people who can’t see it:
+(`POST /api/v1/repos/<ns>/<repo>/attachments`, field `file`, with a token that
+has `issues:write`), and name it in the item together with a description for
+people who can’t see it:
 
 ```json
 {"kind": "effect", "text": "Login returns to the page you came from",
@@ -158,9 +159,10 @@ somebody who can read the repository. A record can be up to 1 MiB large
 
 ### Linking a record to a change
 
-`binding` names a merge request, and if you like one of its changes or a
-commit. The record is only linked if whoever uploads it could also push to this
-merge request. Otherwise, Slath keeps it, but `binding.state` says `unlinked`.
+`binding` names either a merge request, and if you like one of its changes, or
+a commit. The record is only linked if whoever uploads it could also push to
+this merge request. Otherwise, Slath keeps it, but `binding.state` says
+`unlinked`.
 
 If the agent uploads the record before there’s a merge request, it can write
 the ID of the record into the message of the commit instead. As soon as this

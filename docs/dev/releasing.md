@@ -39,9 +39,12 @@ Then prepare the release itself:
 1. Finish the CHANGELOG and `upgrade-notes/X.Y.Z.toml`.
 2. Change the version of the workspace, the default of `SLATH_VERSION` in
    `deploy/compose/compose.yml` and `deploy/compose/agent-sandbox/compose.yml`,
-   and `v=` in `docs/admin/install.md` and `docs/admin/verify.md`.
+   and `v=` in `docs/admin/install.md`, `docs/admin/verify.md`, and
+   `docs/ci/runner-setup.md`.
 3. Remove what the guides say about the next release.
-   `python3 scripts/check_upgrade_notes.py --tag vX.Y.Z` lists these places.
+   `python3 scripts/check_upgrade_notes.py --tag vX.Y.Z` lists these places. It
+   doesn’t look at `README.md`, which says what works and what’s missing, and
+   not at the table of supported versions in `SECURITY.md`, so read these too.
 4. Add the configurations that you ship to `tests/fixtures/config/`, and write
    the database for the upgrade tests with `just schema-fixture`.
 5. Take the [screenshots](interface.md#screenshots) again with

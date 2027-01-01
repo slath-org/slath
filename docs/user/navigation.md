@@ -36,9 +36,9 @@ At the top of every page, you find:
 
 - **Search or jump to…**, which also opens with **Ctrl+K** (**⌘K** on a Mac).
   Type a part of what you’re looking for, such as a button on this page, a
-  place, or a repository, choose with the arrow keys, and press Enter. If
-  nothing fits, the last entry searches for your words. On a phone, it’s the
-  magnifier.
+  place, or one of your starred or recent repositories, choose with the arrow
+  keys, and press Enter. If nothing fits, the last entry searches for your
+  words. On a phone, it’s the magnifier.
 - Two counters, one for merge requests that wait for your review, and one for
   unread [notifications](notifications.md).
 - Your picture. It opens a menu with your profile, your

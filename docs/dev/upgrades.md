@@ -23,7 +23,7 @@ those between the installed version and the new one.
 
 ```toml
 version = "0.5.0"
-schema_version = 252         # REQUIRED_SCHEMA of the release
+schema_version = 254         # REQUIRED_SCHEMA of the release
 min_upgrade_from = "0.3.0"
 
 [requires]                   # optional: raised minimum versions
@@ -32,7 +32,7 @@ postgres = "16"
 
 [[action]]                   # manual steps
 id = "runner-upgrade"
-severity = "required"        # required: containers refuse to auto-upgrade
+severity = "required"        # required: the server doesn't start until somebody confirms it
 text = "Upgrade CI runners to 0.5.0 or later"
 
 [[background_migration]]

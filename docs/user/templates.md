@@ -86,6 +86,7 @@ GitHub, Forgejo, and Gitea use the same format for templates in Markdown, so
 it’s enough to move the files:
 
 ```sh
+mkdir -p .slath
 git mv .github/ISSUE_TEMPLATE .slath/issue_templates
 git mv .github/PULL_REQUEST_TEMPLATE.md .slath/merge_request_template.md
 ```

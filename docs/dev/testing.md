@@ -60,9 +60,10 @@ machines are slower.
 
 A new page goes into `tests/e2e/tests/pages.ts`. It’s then checked for contrast
 and accessibility in every theme. If your test is about how something looks,
-put it into one of the four files in the table above, because only these run in
-all browsers and sizes. Find elements by their role and name, and check what
-happens, not how a text is worded. Tests mustn’t depend on each other.
+put it into `appearance` or one of the `design` files, because these run in all
+browsers. `tests/e2e/playwright.config.ts` says what runs where. Find elements
+by their role and name, and check what happens, not how a text is worded. Tests
+mustn’t depend on each other.
 
 ## Git and jj clients
 
@@ -70,9 +71,9 @@ Slath has to work with the Git and jj that people have.
 `tests/compat/versions.toml` lists the versions that we test: the latest stable
 Git, and the latest jj with the two before. `just tools` installs these
 versions of jj. For Git, the tests use `/usr/bin/git`, or the one in
-`SLATH_TEST_GIT`. `scripts/install-git.sh <version>` builds one for you. If you
-want to test with other versions of jj, list them in `SLATH_TEST_JJ`, separated
-by colons.
+`SLATH_TEST_GIT`. `scripts/install-git.sh <version>` builds one for you if the
+file lists it. If you want to test with other versions of jj, list them in
+`SLATH_TEST_JJ`, separated by colons.
 
 Every night, `.github/workflows/compat-matrix.yml` runs all of these tests with
 every version, and with the very latest jj as well. If something fails, it

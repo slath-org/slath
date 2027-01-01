@@ -150,7 +150,9 @@ the API, and shows them on its pages like this: `[U+E0069]`.
 
 An agent gets further if it runs the tests itself and repairs what fails before
 you look at it. The [sandbox](agents.md#try-it-in-a-sandbox) contains a script
-that does this, with Git or jj:
+that does this, with Git or jj. Set [the variables of the
+helper](mcp.md#the-token-cache) first, and put the scripts from the folder
+`agent` into your `PATH`:
 
 ```sh
 cd playground        # at the head of merge request 7

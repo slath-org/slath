@@ -167,7 +167,7 @@ responsibility** before the merge request can be marked as ready or merged.
 The approval of this person doesn’t count, just like that of an author. So if
 approvals are required, somebody else always has to look at the work of a bot.
 
-If you want to pass it on to somebody else, choose **More → Hand over
+If you want to pass it on to somebody else, choose **More actions → Hand over
 responsibility**. They have to accept it first. If somebody loses their write
 access, nobody answers for their open merge requests anymore, until somebody
 takes them over.

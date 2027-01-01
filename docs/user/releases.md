@@ -24,9 +24,9 @@ flowchart LR
 You need write access for this.
 
 1. Push the tag.
-2. Go to **Tags**, then **Releases**, choose **New release**, and select the
-   tag. Write in the notes what’s new and what people should do when they
-   upgrade.
+2. Go to **Tags** and choose **New release**, or if there are some already,
+   choose **Releases** and then **New**. Select the tag, and write in the notes
+   what’s new and what people should do when they upgrade.
 3. Slath creates a draft that only people with write access see. Add the files
    there, several at once if you like.
 4. When everything is right, choose **Publish**.

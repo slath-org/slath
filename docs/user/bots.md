@@ -125,8 +125,9 @@ A [rule for a branch](branch-rules.md) also protects it from bots:
 
 - An approval by a bot doesn’t count, unless you turn on **Count approvals by
   bots** (`bots_count_as_approvers`). Even then, a bot can’t approve what its
-  owner has written, and the checks it reports don’t count for its owner’s
-  merge requests.
+  owner has written. The checks it reports don’t count for its owner’s merge
+  requests either, unless the rule has **Only one maintainer** turned on and
+  names the bot for the check.
 - A bot can’t push to the branch or merge into it, whatever its role is, unless
   the rule names it under **Bots that may merge and push**
   (`bot_merge_allowlist`). If several rules match the branch, all of them have
@@ -288,7 +289,7 @@ What it has written stays, and so do its roles. You can do this for your own
 bots, and the administrators of the server can do it for all of them, also with
 `slath admin bot stop alice-ci`.
 
-When you know that everything is fine again, choose **Re-enable bot**, send
+When you know that everything is fine again, choose **Re-enable**, send
 `POST /api/v1/bots/alice-ci/start`, or run `slath admin bot start alice-ci`.
 The bot has no tokens, keys, or workflows then, so add them again. If an
 administrator has suspended the bot, or if it was suspended together with its

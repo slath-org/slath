@@ -68,8 +68,9 @@ Changes that have only been rebased keep their approvals.
 Programs can sync a fork with `POST /api/v1/repos/{owner}/{repo}/sync` and
 `{"branch": "main"}`, if their token has `repo:write`. The answer is
 `fast_forwarded`, `created`, `up_to_date`, or `diverged` with the number of
-commits. With `"discard": true`, your own commits are dropped. `GET …/fork`
-says how far the default branch is `ahead` and `behind`.
+commits. With `"discard": true`, your own commits are dropped, and the answer
+is `discarded`. `GET …/fork` says how far the default branch is `ahead` and
+`behind`.
 
 ## What a fork contains
 
@@ -173,9 +174,9 @@ deleting the branch or pushing to another one, and the audit log of the
 original records each push.
 
 If you don’t want this, uncheck **Allow edits by maintainers** when you open
-the merge request, choose **More → Stop allowing edits by maintainers** later,
-or send `"allow_maintainer_edits": false`. Only people who can push to your
-fork can change this.
+the merge request, choose **More actions → Stop allowing edits by maintainers**
+later, or send `"allow_maintainer_edits": false`. Only people who can push to
+your fork can change this.
 
 This only works in one direction. A merge request from the original to your
 fork doesn’t let you push to the original.

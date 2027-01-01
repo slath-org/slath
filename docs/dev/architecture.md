@@ -93,9 +93,9 @@ reach shouldn’t be able to do much.
 - There’s a single place in the code that starts Git. It checks all arguments,
   gives Git a clean environment, and limits its time, its output, and how many
   can run at once. Nothing on the server starts a shell.
-- `slath` never runs a job of CI, because jobs contain code that anybody could
-  have written. A program of its own does that (`slath-runner`), usually on
-  another machine, and connects to Slath over HTTPS. If both are on the same
+- The server never runs a job of CI, because jobs contain code that anybody
+  could have written. A program of its own does that (`slath-runner`), usually
+  on another machine, and connects to Slath over HTTPS. If both are on the same
   machine, the server notices and only gives the runner trusted jobs in
   containers.
 
@@ -132,7 +132,7 @@ depend on each other in one direction:
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"curve": "basis", "wrappingWidth": 400, "nodeSpacing": 12, "rankSpacing": 36, "padding": 4}}}%%
 flowchart BT
     accTitle: Crates and their dependencies
-    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; ci and runner-protocol depend on workflow, which depends on nothing; service depends on those five; http depends on service; the slath binary depends on http. Apart from these, runner depends on runner-protocol, and the slath-runner binary on runner.
+    accDescr: core depends on nothing; db, git, markup, auth, and ci depend on core; db also depends on git, ci on runner-protocol, and runner-protocol on workflow, which depends on nothing; service depends on those five; http depends on service; the slath binary depends on http and, for running jobs on your own machine, on runner. Runner depends on runner-protocol, and the slath-runner binary on runner.
     classDef io fill:#6F8F7F14,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef pure fill:#6F8F7F2E,stroke:#6F8F7F,stroke-width:1.5px,rx:10,ry:10;
     classDef top fill:#4A5E55,stroke:#6F8F7F,stroke-width:1.5px,color:#FFFFFF,rx:10,ry:10;
@@ -152,11 +152,12 @@ flowchart BT
     RunnerApp("slath-runner<br/>the CI runner"):::top
 
     Db --> Core
+    Db --> Git
     Git --> Core
     Markup --> Core
     Auth --> Core
     Ci --> Core
-    Ci --> Workflow
+    Ci --> Protocol
     Protocol --> Workflow
     Service --> Db
     Service --> Git
@@ -165,6 +166,7 @@ flowchart BT
     Service --> Ci
     Http --> Service
     App --> Http
+    App --> Runner
     Runner --> Protocol
     RunnerApp --> Runner
 

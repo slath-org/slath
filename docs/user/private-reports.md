@@ -56,16 +56,17 @@ earlier titles, and who wrote them. If somebody changes the report while you’r
 reading, nothing is published, and you can look again.
 
 The report then becomes an issue with the next free number and its whole
-history. The people you’ve added aren’t named, unless they’ve written a
-comment, and deleted comments stay deleted. You can’t undo this. The old
-address leads to the issue from then on.
+history, so the repository’s issues have to be turned on. The people you’ve
+added aren’t named, unless they’ve written a comment, and deleted comments stay
+deleted. You can’t undo this. The old address leads to the issue from then on.
 
 ## For programs
 
 A token needs the scope `reports:write` to do anything with reports. Without
-it, the answer is always `404`, whatever else the token can do, and your
-notifications in the API leave reports out. So an agent that works with your
-token doesn’t come across open security problems by accident.
+it, whatever else the token can do, reading one answers `404`, filing one
+answers `403`, and your notifications in the API leave reports out. So an agent
+that works with your token doesn’t come across open security problems by
+accident.
 
 This files a report:
 

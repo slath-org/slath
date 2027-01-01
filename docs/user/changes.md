@@ -56,7 +56,7 @@ compares the two patches, so you only see what you’ve changed yourself. **Tree
 diff, including the rebase** shows the rest as well. If the message of the
 commit has changed, you also see this.
 
-With the keyboard, you get to the next change and back with `k` and `j`, and
+With the keyboard, you get to the next change and back with `j` and `k`, and
 from version to version with `[` and `]`.
 
 You can also compare two revisions as a whole, with **Compare with previous**
@@ -89,10 +89,11 @@ other part is new.
 
 ### Correcting it
 
-If Slath has recognized a change wrongly, or hasn’t recognized it, choose
-**Match it differently** on its page. You can say that it’s a new one, or which
-one it continues. The history of the merge request notes this, and you can undo
-it.
+If Slath has recognized a change wrongly, or hasn’t recognized it, go to the
+tab **Changes** of the merge request and choose **Match it differently** below
+the change. You can say that it’s a new one, or which one it continues. The
+history of the merge request notes this. If you’ve made a mistake, choose
+again.
 
 Sometimes Slath can’t decide, for example if two commits have the same ID. The
 tab **Changes** then marks them as **Unresolved**, and the merge request

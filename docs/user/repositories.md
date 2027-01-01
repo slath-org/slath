@@ -26,8 +26,8 @@ there.
 
 ## Importing a repository
 
-If the project is on another server, choose **Import a repository** next to the
-form for a new one, and enter its `https://` address. Slath copies all branches
+If the project is on another server, choose **New → Import a repository** on
+your start page, and enter its `https://` address. Slath copies all branches
 and tags. For a private repository, you also enter a username and a password or
 token for the other server. Slath uses them once, keeps them encrypted until
 then, and deletes them afterwards.
@@ -129,8 +129,8 @@ repository, bring it back first.
 ## Deleting
 
 Under **Settings → Danger zone**, you delete the repository, after you’ve typed
-its name. Nobody can open it from then on, and the name is free again. Forks of
-it stay as they are.
+its full name, such as `alice/demo`. Nobody can open it from then on, and the
+name is free again. Forks of it stay as they are.
 
 If it was a mistake, ask an administrator of your server. For some days (seven,
 unless they’ve changed that) they can [restore

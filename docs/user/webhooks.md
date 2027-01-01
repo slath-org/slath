@@ -30,14 +30,14 @@ The owners of an organization can also add one for all its repositories, under
 - With **Active** turned off, the webhook stays but sends nothing.
 
 To see whether it works, choose **Send a ping** on the page of the webhook. The
-page also lists what Slath has sent in the last 30 days. For each delivery, you
-see the request and what the receiver has answered, and **Redeliver** sends it
-again.
+page also lists the last 50 requests from the last 30 days. For each delivery,
+you see the request and what the receiver has answered, and **Redeliver** sends
+it again.
 
-A webhook acts for the person who created it or last changed its address or
-secret. If this person can’t read something, the webhook doesn’t send it, so it
-never tells a receiver more than this person could. If the account is suspended
-or deleted, Slath switches the webhook off.
+A webhook acts for the person who last saved its settings. If this person can’t
+read something, the webhook doesn’t send it, so it never tells a receiver more
+than this person could. If the account is suspended or deleted, the webhook
+doesn’t send anything anymore.
 
 ## Events
 
@@ -62,10 +62,10 @@ and the `sender` (`username`, `kind`). What the event is about comes in an
 object of its own, such as `push`, `merge_request`, `issue`, `comment`,
 `review`, `status`, `fork`, `candidate`, or `change`.
 
-Each of these objects has an `api_url`, where you can read more, for example
+Most of these objects have an `api_url`, where you can read more, for example
 all comments of an issue or all statuses of a commit. You need this if a push
-has more than 20 commits, because the payload only lists the first 20, and very
-long texts end in “… (cut)”.
+has more than 20 commits, because the payload only lists the latest 20, and
+because very long texts end in “… (cut)”.
 
 Texts that people have written come with `untrusted_content` and their
 `origin`, and with `hidden_characters` if there are any. This matters if an

@@ -89,8 +89,8 @@ and `expires_in_days`.
 The issue or merge request links to its order. There, you see how much of the
 limits has been used, the merge requests, the plan, and everything that has
 happened. Everybody who can read the repository can see it. If you’ve had
-enough, choose **Stop order**. People with write access can do this, and so can
-those who manage the bot.
+enough, choose **Stop**. People with write access can do this, and so can those
+who manage the bot.
 
 An order also ends by itself:
 

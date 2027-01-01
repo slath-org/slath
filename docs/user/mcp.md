@@ -38,8 +38,9 @@ sequenceDiagram
 
 First, create a [bot](bots.md) for the agent, and a token for the repositories
 that it works on. The scope `repo:read` is enough for reading. If it should
-also write [briefs](briefs.md#briefs) or open merge requests, add `mrs:write`,
-and for [context records](briefs.md#context-records), `repo:write`.
+also write [briefs](briefs.md#briefs), add `mrs:write`. To push branches and
+open merge requests from them, it needs `repo:write` and `mrs:write`, and for
+[context records](briefs.md#context-records), `repo:write`.
 
 Then tell your client the address, the transport (“streamable HTTP”), and that
 it should send the token in the header `Authorization`. In Claude Code, you do
@@ -245,7 +246,7 @@ These tools read something:
 | `list_merge_request_briefs` | A merge request’s own briefs, one per revision, across its changes ([briefs](briefs.md#briefs)) |
 | `list_change_briefs` | A change’s briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](briefs.md#briefs)) |
 | `list_context_records`, `get_context_record` | Agents’ records of how changes were made, where you may see them ([context records](briefs.md#context-records)) |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository’s, one order, and what happened under it, an order’s or merge request’s state in one read (`max_bytes` fits it to a budget; an order’s can `wait` for a change), and an order’s plan versions ([work orders](work-orders.md)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans`, `get_work_order_tree` | Work orders: the ones assigned to your bot, a repository’s, one order, and what happened under it, an order’s or merge request’s state in one read (`max_bytes` fits it to a budget; an order’s can `wait` for a change), an order’s plan versions, and the files that an order is about ([work orders](work-orders.md)) |
 
 Their arguments are called as in the API, for example `ns`, `repo`, `number`,
 `ref`, and `path`. Long lists come in pages. If there’s another one, the answer

@@ -130,9 +130,9 @@ state_dir = "target/runner"
 # may_change_users = false
 ```
 
-Open **Settings → CI** of a repository and choose **Add** under **Runners**.
-The page shows a command with a token that works once within the next hour.
-Scripts get one with
+Open **Settings → CI** of a repository. Under **Runners**, choose where the
+jobs should run and select **Show commands**. The page then shows a command
+with a token that works once within the next hour. Scripts get one with
 `POST /api/v1/repos/OWNER/NAME/ci/runners/registration-token`. Use it with your
 file, and start the runner:
 
@@ -145,6 +145,6 @@ If a job doesn’t start, `slath-runner --config runner.toml doctor` says why.
 
 The runner copies itself into the container of each job, so it mustn’t need any
 shared libraries. A normal `cargo build` makes one that does.
-`just test-runner` leaves the right one in `target/static`. You can also use
-`register --host` to run jobs without a container. They can then do everything
-that you can, so only do this with your own workflows.
+`just test-runner` leaves the right one in `target/static`. Slath refuses
+`register --host`, which runs jobs without a container, on the machine that it
+runs on itself. To try it, you need a second machine or a virtual one.

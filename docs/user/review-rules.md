@@ -30,6 +30,7 @@ that apply:
 | Sensitive paths | [Files that decide](bots.md#sensitive-paths) what’s checked or who reviews |
 | Path classes | [Kinds of files](#path-classes) that you’ve defined |
 | Projects | Which [parts of the repository](projects.md) have changed |
+| Owner files | Problems in the [`OWNERS.toml` files](#owners) |
 | Dependencies | Which packages were added, removed, or updated |
 | Deleted tests | Files with tests that are gone |
 | Added binaries | New files that you can’t read as text |
@@ -155,11 +156,11 @@ exclude = true                   # these files need no owner
 ```
 
 To find the owners of a file, Slath starts in its folder and goes up. The first
-`OWNERS.toml` that it finds counts, and in this, the first table under
-`[[files]]` that matches. The owners of the folders above are added, until
-there’s an `inherit = false`. If there’s no such file at all, the people with
-the Maintain role are the owners. So put an `OWNERS.toml` into the root to say
-who’s responsible for the rest.
+table under `[[files]]` that matches counts, even if it’s in a folder further
+up. If there’s none, the nearest `OWNERS.toml` counts. The owners of the
+folders above are added, until there’s an `inherit = false`. If there’s no such
+file at all, the people with the Maintain role are the owners. So put an
+`OWNERS.toml` into the root to say who’s responsible for the rest.
 
 This does two things. When somebody opens a merge request, or changes further
 parts later, Slath asks the owners for a review. And with **Owners of every
@@ -173,7 +174,8 @@ their own work. If the owners of a part are often away, name a team under
 approved in their place.
 
 As with path classes, the files on the default branch count. Bots can’t change
-them, and changes need the approval of a person with the Maintain role.
+them, and if the branch is protected, changes need the approval of a person
+with the Maintain role.
 
 **Settings → Owners** shows you the files and their problems, for example if
 somebody has left or a pattern doesn’t match any file. It also lists the
@@ -184,9 +186,9 @@ can’t be merged until it’s corrected. In the API, it’s `GET …/owners`.
 ### Moving from GitHub
 
 Slath doesn’t use a `CODEOWNERS` file, but it can translate it. On **Settings →
-Owners**, choose **Propose owner files from CODEOWNERS**. This opens a merge
-request with an `OWNERS.toml`, and its description says what couldn’t be
-translated, such as email addresses and people who don’t have an account here.
+Owners**, choose **Propose owner files**. This opens a merge request with an
+`OWNERS.toml`, and its description says what couldn’t be translated, such as
+email addresses and people who don’t have an account here.
 
 There are two differences. On GitHub, the last matching line counts, and here
 it’s the first, so Slath reverses the order. And on GitHub, one owner is enough

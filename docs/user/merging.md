@@ -26,7 +26,9 @@ and then what’s waiting. In the API, `GET …/merge-requests/{n}/mergeability`
 returns the requirements.
 
 What a merge request needs depends on the [rules for the
-branch](branch-rules.md). Without a rule, it only has to be free of conflicts.
+branch](branch-rules.md). Without a rule, it only has to be ready, which means
+that it isn’t a draft, it has to be free of conflicts, and nobody with write
+access may have requested changes.
 
 ## Merging on the page
 
@@ -111,8 +113,8 @@ stays open.
 ## Merge when ready
 
 If only a check or an approval is missing, you don’t have to come back later.
-Choose **Merge when ready**, and Slath merges in your name as soon as
-everything is there:
+Under **Merge when ready**, choose **Turn on**, and Slath merges in your name
+as soon as everything is there:
 
 ```mermaid
 stateDiagram-v2
@@ -143,12 +145,12 @@ merge request** and enter the other one, such as `acme/app!7`, or its address.
 You can do this if you may edit both. With **Move up** and **Move down**, you
 decide which one lands first.
 
-From then on, they only land together. When all of them are ready, **Merge the
-group** merges one after the other. Nobody can change several repositories at
-exactly the same time, so something can still go wrong in between, for example
-if somebody pushes to one of the targets. Slath then stops, and the page shows
-what has landed and what hasn’t. When you’ve solved the problem, merge the
-group again, and it goes on with the rest.
+From then on, they only land together. When all of them are ready, the button
+under **Merge the group** merges one after the other. Nobody can change several
+repositories at exactly the same time, so something can still go wrong in
+between, for example if somebody pushes to one of the targets. Slath then
+stops, and the page shows what has landed and what hasn’t. When you’ve solved
+the problem, merge the group again, and it goes on with the rest.
 
 A group can have up to 10 merge requests. If you don’t want them to wait for
 each other anymore, choose **Unlink this one**. Everybody only sees those that

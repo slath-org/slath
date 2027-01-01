@@ -14,9 +14,9 @@ you can treat a part of a large repository as if it were a small one.
 
 Next to each file and folder, you see the commit that last changed it, and
 when. Its title leads to the commit. In a large repository, this can take a
-moment when you open a folder for the first time. The column then says
-“Computing…” and fills in by itself (without scripts, choose **Reload**). After
-that, it’s there at once.
+moment when you open a folder for the first time. The column then shows gray
+bars and fills in by itself (without scripts, choose **Reload**). After that,
+it’s there at once.
 
 ![The folder apps/web of a monorepo: its files and folders with the commit that last changed each and when, the Find file and History buttons, and the folder’s README rendered below.](images/folder-light.webp "A folder with its README")
 

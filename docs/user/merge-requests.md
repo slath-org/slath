@@ -239,17 +239,18 @@ jj only fetches branches, so fetch the one of the merge request:
 jj git fetch --remote origin --branch my-topic && jj new my-topic@origin
 ```
 
-If the merge request comes from a fork, there’s a branch `mr/12` for it. You
-don’t have to add the fork as a remote ([The branch `mr/<n>` in the
+If the merge request comes from a fork, you don’t have to add the fork as a
+remote. Choose **Check out** on the page, and from then on, your fetches bring
+a branch `mr/12` ([The branch `mr/<n>` in the
 original](forks.md#the-branch-mrn-in-the-original)).
 
 ## Closing and reopening
 
-If you don’t need a merge request anymore, choose **Close merge request**, or
-write why and choose **Comment and close**. It also closes when you delete its
-branch. You can reopen it later. If the branch is gone, **Restore branch and
-reopen** brings it back as it was in the last revision. When it’s merged, it
-can’t be reopened.
+If you don’t need a merge request anymore, choose **Close**, or write why and
+choose **Comment and close**. It also closes when you delete its branch. You
+can reopen it later. If the branch is gone, **Restore branch and reopen**
+brings it back as it was in the last revision. When it’s merged, it can’t be
+reopened.
 
 If the description says `Fixes #12`, Slath [closes this
 issue](issues.md#closing-an-issue) when your work lands on the default branch.
