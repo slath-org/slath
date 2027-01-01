@@ -21,12 +21,12 @@ server. You also need a machine for the runner:
   [the section about it](#on-the-same-machine-as-slath) goes through them.
   Another computer or a virtual machine is safer, because jobs run whatever
   code is in your repositories.
-- It can run Linux on x86-64 or ARM64, or macOS on a [Mac](#on-a-mac) with
-  Apple silicon. On Linux, jobs normally run in containers. On a Mac, they
-  always run directly on the machine, because
-  [macOS doesn't have containers](#why-a-mac-has-no-containers). If you have
-  a Mac with an Intel processor, you can
-  [install Linux on it](#an-older-computer).
+- It can run Linux on x86-64 or ARM64, or macOS 11 or newer on a
+  [Mac](#on-a-mac) with Apple silicon. We test it on macOS 15 and 26. On Linux,
+  jobs normally run in containers. On a Mac, they always run directly on the
+  machine, because [macOS doesn't have
+  containers](#why-a-mac-has-no-containers). If you have a Mac with an Intel
+  processor, you can [install Linux on it](#an-older-computer).
 - Git has to be installed. To run jobs in containers, you also need Podman or
   Docker. We recommend Podman without root privileges ("rootless"), which is
   the safest option.

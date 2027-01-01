@@ -263,9 +263,9 @@ On a Linux machine with systemd, `slath setup` does most of the work for you.
    RHEL-based systems, they're in the package `postgresql-contrib`.
 
 2. Download the binary for your machine from the release and [verify its
-   signature](verify.md). It needs glibc 2.41 or newer, which comes with Debian
-   13, Ubuntu 25.04, Fedora 42, and later versions. Then install it as root,
-   because sshd only runs the key lookup if nobody else can write to the
+   signature](verify.md). It needs glibc 2.39 or newer, which comes with Debian
+   13, Ubuntu 24.04, RHEL 10, Fedora 40, and later versions. Then install it as
+   root, because sshd only runs the key lookup if nobody else can write to the
    program. `$v` is the version, as in the guide on verifying, and on ARM64,
    the name contains `aarch64`:
 

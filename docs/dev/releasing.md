@@ -63,23 +63,25 @@ The workflow is `.github/workflows/release.yml`. Each step needs the one before.
    was red, solve the problem first. You can also start them by hand under
    **Actions**.
 2. It builds an image for x86-64 and one for ARM, and copies the program
-   `slath` out of them. This needs glibc 2.41 or later. The program
-   `slath-runner` doesn't need any libraries, because it's linked with musl.
-   For Macs with Apple's processor, another job builds it on macOS and tests it
-   there.
-3. It tests exactly these files: all tests, the browser tests, the installation
+   `slath` out of them. The program `slath-runner` doesn't need any libraries,
+   because it's linked with musl. For Macs with Apple's processor, another job
+   builds it on macOS and tests it there.
+3. It checks with [crossbin](https://crossbin.org) whether all of these programs
+   would start on the oldest systems that the guides promise. Tests don't notice
+   this, because they run on new systems. The versions are in `crossbin.toml`.
+4. It tests exactly these files: all tests, the browser tests, the installation
    with Compose and with `slath setup`, the runner with Podman and Docker, and
    upgrades from every earlier release since 0.3.0 and from the candidates of
    this one.
-4. If a single job has failed or was left out, it stops here. Otherwise, it
+5. If a single job has failed or was left out, it stops here. Otherwise, it
    writes a report with the sizes and checksums of all files and the numbers of
    the tests. Compare the sizes with those of the last release. The workflow
    doesn't fail if something has grown, so you have to notice it.
-5. It signs the programs, the checksums, the files for Compose, and the images
+6. It signs the programs, the checksums, the files for Compose, and the images
    with the identity of this workflow, and checks the signatures, also without
    a network. Then the image gets its tags, and the release appears on GitHub.
    [Verifying a release](../admin/verify.md) says how users check it.
-6. It builds the documentation and adds it to the release. The website fetches
+7. It builds the documentation and adds it to the release. The website fetches
    it within an hour. If you don't want to wait, start the workflow `docs.yml`
    in the repository of the website.
 

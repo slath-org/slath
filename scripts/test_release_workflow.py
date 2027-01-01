@@ -4,12 +4,14 @@
 the artifacts are built once, every qualification job uses them, and
 nothing is published unless every required job succeeded."""
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/release.yml"
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / ".github/workflows/release.yml"
 QUALIFY = ["tests", "e2e", "compose", "setup", "runner", "upgrade-matrix"]
 
 
@@ -32,7 +34,7 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertEqual(needs(jobs["publish"]), ["gate"])
         gate = jobs["gate"]
         self.assertEqual(gate.get("if"), "always()")
-        self.assertEqual(set(needs(gate)), {"preconditions", "build", "runner-macos", *QUALIFY})
+        self.assertEqual(set(needs(gate)), {"preconditions", "build", "runner-macos", "programs", *QUALIFY})
         # Skipped and cancelled count as failures, not only "failure".
         self.assertIn('all(.[]; .result == "success")', scripts(gate))
         # Every job except the final two is required by the gate.
@@ -92,6 +94,21 @@ class ReleaseWorkflow(unittest.TestCase):
         publish = scripts(jobs["publish"])
         self.assertIn("artifacts/runner-macos/slath-*-macos dist/", publish)
         self.assertIn("../artifacts/runner-macos/slath-runner-macos.sha256", publish)
+
+    def test_every_program_is_checked_for_the_systems_that_the_guides_promise(self):
+        programs = load()["programs"]
+        self.assertEqual(set(needs(programs)), {"build", "runner-macos"})
+        [download] = [s for s in programs["steps"] if "download-artifact@" in s.get("uses", "")]
+        [check] = [s for s in programs["steps"] if "eseifert/crossbin@" in s.get("uses", "")]
+        self.assertEqual(download["with"]["pattern"], "{build,runner}-*")
+        self.assertEqual(check["with"]["path"], download["with"]["path"])
+        oldest = tomllib.loads((ROOT / "crossbin.toml").read_text(encoding="utf-8"))
+        for guide, promise in [
+            ("admin/install.md", f"glibc {oldest['min-glibc']} or newer"),
+            ("ci/runner-setup.md", f"macOS {oldest['min-macos'].removesuffix('.0')} or newer"),
+        ]:
+            text = " ".join((ROOT / "docs" / guide).read_text(encoding="utf-8").split())
+            self.assertIn(promise, text, guide)
 
     def test_a_release_has_the_licenses_of_what_the_binaries_contain(self):
         jobs = load()

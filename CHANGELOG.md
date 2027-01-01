@@ -92,6 +92,7 @@ Before 1.0.0, minor versions may contain breaking changes.
 
 ### Fixed
 
+- The guide for installing without containers asked for a newer system than necessary: Ubuntu 24.04 and RHEL 10 are enough for the program `slath`.
 - Large pushes over HTTPS no longer hang when nginx is in front of Slath.
 - `slath backup restore` and `slath doctor` tell you if the master key that your stored secrets need is missing.
 - A push over HTTPS that takes longer than `limits.git_transport_idle_timeout` to upload is no longer cut off while data still arrives.

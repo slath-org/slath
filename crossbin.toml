@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Erich Seifert <dev@erichseifert.de>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The oldest systems that our programs have to start on. `crossbin check` reads
+# this in the CI and before a release. The guides promise the same versions, so
+# change them together (docs/admin/install.md, docs/ci/runner-setup.md).
+
+# Ubuntu 24.04. The tests of a release run there, too.
+min-glibc = "2.39"
+# The first one for Apple silicon, and what Rust builds for by itself.
+min-macos = "11.0"

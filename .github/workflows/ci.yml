@@ -234,6 +234,15 @@ jobs:
           name: image
           path: target/image
       - run: docker load --input target/image/slath.tar
+      - name: Copy the program out of the image, as a release does
+        run: |
+          id=$(docker create slath:test)
+          docker cp "$id:/usr/bin/slath" target/image/slath
+          docker rm "$id"
+      # Whether it starts on the oldest systems, which are in crossbin.toml.
+      - uses: eseifert/crossbin@2e62b1433bdbcb2c074581ab7255ca1f86dcb442 # v0.8.0
+        with:
+          path: target/image/slath
       - run: just test-compose
       - run: just test-sandbox
       - if: always()
@@ -278,6 +287,9 @@ jobs:
         run: |
           docker buildx create --use
           docker buildx build --target runner --output type=local,dest=target/runner .
+      - uses: eseifert/crossbin@2e62b1433bdbcb2c074581ab7255ca1f86dcb442 # v0.8.0
+        with:
+          path: target/runner/slath-runner
       - run: scripts/test-runner.sh "$ENGINE"
         env:
           ENGINE: ${{ matrix.engine }}
@@ -300,6 +312,9 @@ jobs:
           key: runner-macos
       - run: cargo clippy --locked -p slath-runner-lib -p slath-runner --all-targets -- -D warnings
       - run: cargo test --locked --no-fail-fast -p slath-runner-lib -p slath-runner
+      - uses: eseifert/crossbin@2e62b1433bdbcb2c074581ab7255ca1f86dcb442 # v0.8.0
+        with:
+          path: target/debug/slath-runner
 
   guards:
     name: guards
