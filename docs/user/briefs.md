@@ -5,22 +5,22 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Briefs and context records
 
-Code shows what has changed, but not why, or what the author isn't sure about.
+Code shows what has changed, but not why, or what the author isn’t sure about.
 A bot can tell its reviewers in two ways:
 
 - A brief is a short text for reviewers: what a change is for, what behaves
-  differently now, how it was tested, and what's still missing. People can
+  differently now, how it was tested, and what’s still missing. People can
   write one, too.
-- A context record is the bot's own account of how it has worked. It can
+- A context record is the bot’s own account of how it has worked. It can
   contain the whole conversation with the model.
 
 Slath shows both next to the change, and marks them as what the author claims,
-because it can't check whether they're true.
+because it can’t check whether they’re true.
 
 ## Briefs
 
 You find the brief of a change on the page of the change. You can write one
-there, too, if you've opened the merge request or can push to the repository. A
+there, too, if you’ve opened the merge request or can push to the repository. A
 brief consists of items, and each has a kind:
 
 | Kind | What it says |
@@ -28,8 +28,8 @@ brief consists of items, and each has a kind:
 | `motivation` | What the change is for |
 | `effect` | What behaves differently, if you like with `before` and `after` |
 | `risk` | What could go wrong |
-| `gap` | What's known to be missing or wrong |
-| `rollout` | What somebody has to do when it's deployed |
+| `gap` | What’s known to be missing or wrong |
+| `rollout` | What somebody has to do when it’s deployed |
 | `verification` | How it was checked. Slath shows the checks of the same commit next to it, so you can compare |
 
 An agent sends its brief like this, or with the MCP tool `write_change_brief`,
@@ -53,7 +53,7 @@ curl -sS -X POST -H "Authorization: Bearer $SLATH_TOKEN" \
 The address contains the ID of the change; the first eight characters are
 enough. An agent needs `mrs:write` if the merge request is its own, and
 `repo:write` otherwise. A text can be up to 16 KiB long, and the brief up to 64
-KiB (`brief_max_bytes`). It's shown as plain text. A brief that contains a
+KiB (`brief_max_bytes`). It’s shown as plain text. A brief that contains a
 secret is refused. If something is wrong, the answer names the place, such as
 `/items/2/text`. Everybody who can read the merge request can read its briefs,
 in the API with `GET …/briefs`.
@@ -63,34 +63,34 @@ in the API with `GET …/briefs`.
 A brief belongs to one version of the change. If you write again, Slath keeps
 the old text as an earlier edit. If the change gets a new version, it starts
 without a brief, because nobody has said yet whether the old one is still
-right. Until there's a new one, the page shows those items of the old brief
-that point to code that hasn't changed, marked with "from v1". An agent that
+right. Until there’s a new one, the page shows those items of the old brief
+that point to code that hasn’t changed, marked with “from v1”. An agent that
 pushes a new version should therefore also write a new brief. To describe an
 earlier version, send its `"commit"`.
 
 ### Pointing at the code
 
-An item can name the lines that it's about, so reviewers can jump there:
+An item can name the lines that it’s about, so reviewers can jump there:
 
 ```json
 {"kind": "effect", "text": "Login returns to the page you came from",
  "anchors": [{"path": "src/login.rs", "start": 10, "end": 20}]}
 ```
 
-Without `start` and `end`, it's the whole file, and with `"side": "old"`, the
+Without `start` and `end`, it’s the whole file, and with `"side": "old"`, the
 lines are those that were removed. The lines have to be in the diff of this
-version. If they aren't, the brief is refused, and the answer says what the
+version. If they aren’t, the brief is refused, and the answer says what the
 diff contains. In the form, write `src/login.rs:10-20` under **Points at**.
 
 If a brief points to code, `coverage` says how much of the diff its items
-explain, and lists the rest. That's a help for whoever writes the brief. No
+explain, and lists the rest. That’s a help for whoever writes the brief. No
 rule accepts it as a proof.
 
 ### Images
 
 If a change is visible, show it. Upload the screenshot as an attachment
 (`POST /api/v1/repos/<ns>/<repo>/attachments`, field `file`), and name it in
-the item together with a description for people who can't see it:
+the item together with a description for people who can’t see it:
 
 ```json
 {"kind": "effect", "text": "Login returns to the page you came from",
@@ -105,7 +105,7 @@ images, and all briefs of a revision together 50 (`brief_item_media`,
 `brief_revision_media`).
 
 An image can show an old state just like a text can be wrong, so a new version
-doesn't take over the images of the old one, but links to them. If you don't
+doesn’t take over the images of the old one, but links to them. If you don’t
 want images from bots, or none at all, change **Images in briefs** under
 **Settings → General** (`claim_media`). If somebody [deletes an
 image](writing.md#attaching-files), the brief says who it was.
@@ -119,15 +119,15 @@ tool `write_merge_request_brief`.
 
 ### Asking about an item
 
-Reviewers can start a thread on an item of a brief. In the API, that's
+Reviewers can start a thread on an item of a brief. In the API, that’s
 `"brief": {"id": "<the edit's id>", "item": 1}` in place of `path`
 (`POST …/merge-requests/<n>/threads`), where the first item is 0. When you read
-such a thread, `current` says whether the change's brief still contains this
+such a thread, `current` says whether the change’s brief still contains this
 item word for word.
 
 ## Context records
 
-A record says what the agent was asked to do, what it did, and what's still
+A record says what the agent was asked to do, what it did, and what’s still
 open. If the repository allows it, it can also contain the conversation with
 the model. Slath recognizes the change that it belongs to even after a rebase
 or an amend, whether the agent uses Git or jj.
@@ -162,7 +162,7 @@ somebody who can read the repository. A record can be up to 1 MiB large
 commit. The record is only linked if whoever uploads it could also push to this
 merge request. Otherwise, Slath keeps it, but `binding.state` says `unlinked`.
 
-If the agent uploads the record before there's a merge request, it can write
+If the agent uploads the record before there’s a merge request, it can write
 the ID of the record into the message of the commit instead. As soon as this
 commit is part of a merge request, Slath links the two:
 
@@ -175,19 +175,19 @@ Agent-Session: 0190d3a4-8c2e-7a51-9f00-3b4c5d6e7f80
 ### Who can see it
 
 A conversation with a model can contain things that not everybody should read.
-That's why only people with write access see a record at first, together with
-the person who has asked for the work and the owner of the bot. Others don't
+That’s why only people with write access see a record at first, together with
+the person who has asked for the work and the owner of the bot. Others don’t
 even see that there is one. Records are never part of a clone or a fork, and
-they don't appear in the search, in notifications, or in webhooks. Slath
+they don’t appear in the search, in notifications, or in webhooks. Slath
 encrypts them.
 
 Under **Settings → General → Agents**, the admins of a repository decide:
 
 - who sees records (**Who sees agent context**, `context_visibility`). With
   `readers`, everybody who can read the code sees them, which means everybody
-  if the repository is public. With `off`, Slath doesn't accept new ones.
+  if the repository is public. With `off`, Slath doesn’t accept new ones.
 - whether they contain the conversation (**What records keep**,
-  `context_detail`). As long as it's **Summary**, a record with a `transcript`
+  `context_detail`). As long as it’s **Summary**, a record with a `transcript`
   is refused.
 - after how many days Slath deletes them (**Delete records after (days)**,
   `context_retention_days`). If the field is empty, it keeps them.
@@ -200,7 +200,7 @@ and `tool_result`, and there can be up to 2,000 entries
 You see the records of a merge request and of a change under **Context** next
 to it, and **Read the transcript** opens the conversation.
 `GET …/context-records` lists them, also for one `merge_request` or `change`,
-or those that aren't linked (`unlinked=true`).
+or those that aren’t linked (`unlinked=true`).
 
 ### Secrets in a record
 
@@ -228,7 +228,7 @@ as context records. This is experimental. It was written for version 0.13, and
 Entire can change its format at any time.
 
 Entire keeps its checkpoints in your clone, under `refs/entire/…` or, in older
-versions, on the branch `entire/checkpoints/v1`. Slath doesn't accept them in a
+versions, on the branch `entire/checkpoints/v1`. Slath doesn’t accept them in a
 push, because everybody who clones the repository would then get them. First,
 an admin of the repository allows the upload with **Accept Entire checkpoints**
 under **Settings → General → Agents** (`context_entire_import`). Then run this
@@ -261,4 +261,4 @@ checkpoint on its branch, for example
 
 Slath makes a normal record from each session, so everything above applies to
 it as well. It checks all of the session for secrets, including parts that
-don't end up in the record.
+don’t end up in the record.

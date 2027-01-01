@@ -8,7 +8,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 Many agents speak the Model Context Protocol (MCP), such as Claude Code and
 Codex. You can connect them to Slath without installing anything or writing
 code. They can then read code, issues, and merge requests, and write what an
-agent has to write: open a merge request, and explain what it's for. The
+agent has to write: open a merge request, and explain what it’s for. The
 address is `/api/mcp` on your server, for example
 `https://git.example.org/api/mcp`.
 
@@ -19,7 +19,7 @@ the same answer:
 ```mermaid
 sequenceDiagram
     accTitle: An MCP client talking to Slath
-    accDescr: The MCP client sends each message as one POST to /api/mcp with your token. initialize returns the protocol version and Slath's version, tools/list returns the tools with their input schemas, and tools/call runs one REST API operation as you and returns that operation's response.
+    accDescr: The MCP client sends each message as one POST to /api/mcp with your token. initialize returns the protocol version and Slath’s version, tools/list returns the tools with their input schemas, and tools/call runs one REST API operation as you and returns that operation’s response.
     participant C as MCP client
     participant M as /api/mcp
     participant A as REST API
@@ -41,7 +41,7 @@ that it works on. The scope `repo:read` is enough for reading. If it should
 also write [briefs](briefs.md#briefs) or open merge requests, add `mrs:write`,
 and for [context records](briefs.md#context-records), `repo:write`.
 
-Then tell your client the address, the transport ("streamable HTTP"), and that
+Then tell your client the address, the transport (“streamable HTTP”), and that
 it should send the token in the header `Authorization`. In Claude Code, you do
 it like this:
 
@@ -50,28 +50,28 @@ claude mcp add --transport http slath https://git.example.org/api/mcp \
   --header "Authorization: Bearer $SLATH_TOKEN"
 ```
 
-Without a token, the agent sees what people see who aren't signed in. Some
-clients first try to sign in with OAuth. Slath doesn't support this for MCP, so
+Without a token, the agent sees what people see who aren’t signed in. Some
+clients first try to sign in with OAuth. Slath doesn’t support this for MCP, so
 set the header instead.
 
 ## Working on a work order
 
-With a [work order](work-orders.md), a bot can only do the one task that you've
+With a [work order](work-orders.md), a bot can only do the one task that you’ve
 given to it. An agent can do all of this over MCP: read the order, open the
-merge request, write its brief, and mark it as ready. There's one difficulty,
+merge request, write its brief, and mark it as ready. There’s one difficulty,
 though. The token for the order is only valid for an hour. Your MCP client,
-however, sends the header that you've configured, and Git the password that it
+however, sends the header that you’ve configured, and Git the password that it
 has stored. Something has to give both of them the current token.
 
 The [sandbox](agents.md#try-it-in-a-sandbox) has scripts for this, in the
 folder `deploy/compose/agent-sandbox/agent/`. They need Python 3.9 or later and
 run on Linux and macOS. You can copy them and change them as you need. If your
-agent works without work orders, you don't need any of this.
+agent works without work orders, you don’t need any of this.
 
 First, create a bot that [only works through work
 orders](bots.md#only-through-work-orders), and a token for it that has only the
 scope `work_orders:claim`. Even if the agent gets hold of this token, it can
-only list the bot's orders and take them on.
+only list the bot’s orders and take them on.
 
 ### The token cache
 
@@ -88,7 +88,7 @@ slath-task-token token                    # claims, and prints the task token
 ```
 
 In a [CI job on Slath](../ci/agents.md), set `SLATH_BOT` to the name of the bot
-instead of the file. The job then shows who it is and doesn't need a stored
+instead of the file. The job then shows who it is and doesn’t need a stored
 token.
 
 Everything that needs the token asks the script for it, so the MCP client and
@@ -115,7 +115,7 @@ sequenceDiagram
     H-->>A: the new token
 ```
 
-If the script can't get a token, for example because the order has ended, it
+If the script can’t get a token, for example because the order has ended, it
 says why and stops with an error. It never uses the token for taking on orders
 instead. A new token makes the previous one invalid, so only let one agent work
 on an order.
@@ -124,16 +124,16 @@ on an order.
 computer. You can change the five minutes with `SLATH_RENEW_MINUTES`. The token
 is in `$XDG_RUNTIME_DIR/slath` or `~/.cache/slath`.
 
-The agent runs under your account, so it can also read these files. That's why
+The agent runs under your account, so it can also read these files. That’s why
 the bot should only work through work orders: whichever token the agent uses,
-it can't do more than the order allows. If you want to keep the bot's own token
+it can’t do more than the order allows. If you want to keep the bot’s own token
 from it anyway, run the agent under another account and give it only the token
 for the order.
 
 ### Claude Code
 
 Claude Code can call a script to get its headers. It does so when it connects,
-and when a token isn't accepted anymore. Add this to the file `.mcp.json` of
+and when a token isn’t accepted anymore. Add this to the file `.mcp.json` of
 your project (the sandbox has it as `claude-code.mcp.json`):
 
 ```json
@@ -148,7 +148,7 @@ your project (the sandbox has it as `claude-code.mcp.json`):
 }
 ```
 
-Then start `claude` in the shell where you've set the variables.
+Then start `claude` in the shell where you’ve set the variables.
 
 ### Codex
 
@@ -163,7 +163,7 @@ bearer_token_env_var = "SLATH_TASK_TOKEN"
 
 Then let the script start Codex. It gets a new token, puts it into the
 variable, and ends the session shortly before the token expires, with the exit
-code 124. Codex normally blocks the network and doesn't let the agent write to
+code 124. Codex normally blocks the network and doesn’t let the agent write to
 `.git`, so you have to allow both:
 
 ```sh
@@ -172,8 +172,8 @@ slath-task-token exec -- codex exec --sandbox workspace-write \
   "Carry out work order 3 of acme/app."
 ```
 
-If you use jj, add `--add-dir "$PWD/.jj"`. A session can't take longer than an
-hour, or what your server's administrators have set for these tokens. Start the
+If you use jj, add `--add-dir "$PWD/.jj"`. A session can’t take longer than an
+hour, or what your server’s administrators have set for these tokens. Start the
 next one in the same way.
 
 ### Git and jj
@@ -188,8 +188,8 @@ git config --global --add credential.https://git.example.org.helper \
   '/path/to/agent-sandbox/agent/slath-task-token git-credential'
 ```
 
-Don't leave out the first line with the empty value. Without it, Git first asks
-the other helpers that you've set up, such as `cache` or `store`, and they may
+Don’t leave out the first line with the empty value. Without it, Git first asks
+the other helpers that you’ve set up, such as `cache` or `store`, and they may
 answer with an old token. For other servers, nothing changes.
 
 You can then clone and push as usual, without a token in the address:
@@ -204,10 +204,10 @@ work as well.
 
 ### Trying it without a model
 
-If something doesn't work, it's good to know whether it's the setup or the
+If something doesn’t work, it’s good to know whether it’s the setup or the
 model. `scripted-agent` does the same as a connected agent, but without a
 model. It reads the order, submits a plan if the order needs one and waits
-until you've approved it, pushes a commit, opens a merge request, writes a
+until you’ve approved it, pushes a commit, opens a merge request, writes a
 brief, and marks the merge request as ready:
 
 ```sh
@@ -226,7 +226,7 @@ These tools read something:
 | `list_branches`, `list_tags`, `list_commits`, `get_commit` | Refs and history |
 | `get_tree`, `get_blob` | A directory or a file at a branch, tag, or commit |
 | `search_code` | Lines of the files at a branch, tag, or commit, by text or regular expression, with their numbers ([searching in files](code.md#searching-in-files)); cheaper than reading whole files to find a place |
-| `get_commit_diff` | A commit's diff as plain text |
+| `get_commit_diff` | A commit’s diff as plain text |
 | `list_issues`, `get_issue`, `list_issue_comments`, `search_issues` | Issues and their discussion |
 | `list_merge_requests`, `get_merge_request`, `get_merge_request_diff` | Merge requests and their current diff |
 | `get_stack`, `list_revisions`, `get_interdiff` | The changes of a merge request, its revisions, and what changed between two of them |
@@ -242,13 +242,13 @@ These tools read something:
 | `list_failed_ci_jobs` | Why CI jobs failed on a commit: the step, its exit code, and the last lines of its log |
 | `list_merge_request_ci_changes` | What a merge request changes in the CI workflows: jobs, triggers, runners, permissions, and secrets, before and after |
 | `get_ci_job_log` | The log of a CI job, or only its last lines (`tail`) or one step (`step`) |
-| `list_merge_request_briefs` | A merge request's own briefs, one per revision, across its changes ([briefs](briefs.md#briefs)) |
-| `list_change_briefs` | A change's briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](briefs.md#briefs)) |
-| `list_context_records`, `get_context_record` | Agents' records of how changes were made, where you may see them ([context records](briefs.md#context-records)) |
-| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository's, one order, and what happened under it, an order's or merge request's state in one read (`max_bytes` fits it to a budget; an order's can `wait` for a change), and an order's plan versions ([work orders](work-orders.md)) |
+| `list_merge_request_briefs` | A merge request’s own briefs, one per revision, across its changes ([briefs](briefs.md#briefs)) |
+| `list_change_briefs` | A change’s briefs: items saying what each version is for, what it changes, and how it was checked ([briefs](briefs.md#briefs)) |
+| `list_context_records`, `get_context_record` | Agents’ records of how changes were made, where you may see them ([context records](briefs.md#context-records)) |
+| `list_assigned_work_orders`, `list_work_orders`, `get_work_order`, `list_work_order_events`, `get_work_order_state`, `get_merge_request_state`, `list_work_order_plans` | Work orders: the ones assigned to your bot, a repository’s, one order, and what happened under it, an order’s or merge request’s state in one read (`max_bytes` fits it to a budget; an order’s can `wait` for a change), and an order’s plan versions ([work orders](work-orders.md)) |
 
 Their arguments are called as in the API, for example `ns`, `repo`, `number`,
-`ref`, and `path`. Long lists come in pages. If there's another one, the answer
+`ref`, and `path`. Long lists come in pages. If there’s another one, the answer
 contains `next_cursor`, and you get it by sending this value as `cursor`. When
 we change the API, existing tools keep their names and parameters.
 
@@ -259,15 +259,15 @@ And these write something:
 | Tool | What it does | Token needs |
 |---|---|---|
 | `upload_context_record` | Uploads a [context record](briefs.md#context-records) (`POST …/context-records`) | `repo:write` and push access |
-| `write_change_brief` | Writes a version's [brief](briefs.md#briefs) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request's author or someone who may push its branch |
-| `write_merge_request_brief` | Writes the merge request's own brief (`POST …/merge-requests/<n>/briefs`) | as for a change's brief |
-| `claim_work_order` | Claims a [work order](work-orders.md) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot's `work_orders:claim` token |
-| `submit_work_order_plan` | Submits a version of a work order's [plan](work-orders.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order's task token, or a person's `repo:write` token with write access |
-| `disclose_ai_involvement` | Gives the merge request's [disclosure of AI involvement](reviewing.md#how-much-ai-has-helped) (`POST …/merge-requests/<n>/disclosure`) | an `mrs:write` token of whoever may edit the description, or the order's task token on its merge request |
-| `open_merge_request` | Opens a merge request from a pushed branch, as a draft with `"draft": true` (`POST …/merge-requests`) | an `mrs:write` token of someone who may push the branch, or the order's task token from one of its `wo/<n>/` branches |
-| `update_merge_request` | Changes a merge request's title or description, or marks it ready with `"draft": false` (`PATCH …/merge-requests/<n>`) | as for the disclosure |
+| `write_change_brief` | Writes a version’s [brief](briefs.md#briefs) (`POST …/merge-requests/<n>/changes/<change>/briefs`) | `mrs:write`; the merge request’s author or someone who may push its branch |
+| `write_merge_request_brief` | Writes the merge request’s own brief (`POST …/merge-requests/<n>/briefs`) | as for a change’s brief |
+| `claim_work_order` | Claims a [work order](work-orders.md) and returns its task token once (`POST …/work-orders/<n>/claim`) | the bot’s `work_orders:claim` token |
+| `submit_work_order_plan` | Submits a version of a work order’s [plan](work-orders.md#plans-before-code) (`POST …/work-orders/<n>/plans`) | the order’s task token, or a person’s `repo:write` token with write access |
+| `disclose_ai_involvement` | Gives the merge request’s [disclosure of AI involvement](reviewing.md#how-much-ai-has-helped) (`POST …/merge-requests/<n>/disclosure`) | an `mrs:write` token of whoever may edit the description, or the order’s task token on its merge request |
+| `open_merge_request` | Opens a merge request from a pushed branch, as a draft with `"draft": true` (`POST …/merge-requests`) | an `mrs:write` token of someone who may push the branch, or the order’s task token from one of its `wo/<n>/` branches |
+| `update_merge_request` | Changes a merge request’s title or description, or marks it ready with `"draft": false` (`PATCH …/merge-requests/<n>`) | as for the disclosure |
 
-What they send is in the argument `body`, and it's the same JSON as in the API.
+What they send is in the argument `body`, and it’s the same JSON as in the API.
 In this example, an agent writes a brief for the change `wtmqulxn` of merge
 request 12:
 
@@ -298,29 +298,29 @@ repeat the call, use the same key and the same arguments:
     {"kind": "motivation", "text": "Fix the redirect after login"}]}}}
 ```
 
-Within 24 hours, Slath then doesn't write anything again, but returns the first
+Within 24 hours, Slath then doesn’t write anything again, but returns the first
 result with `"_meta": {"org.slath/idempotency-replayed": true}`. There are a
 few things to know:
 
 - If the first call has failed, the repeated one runs normally.
 - If you use the key with other arguments, you get the error
-  `idempotency_key_reused`. If the first call is still running, it's
+  `idempotency_key_reused`. If the first call is still running, it’s
   `idempotency_in_progress`.
-- Slath doesn't store results that contain a token. If you repeat
+- Slath doesn’t store results that contain a token. If you repeat
   `claim_work_order`, you get a new token, and the one from the lost answer
   stops working.
 - Send the key as an argument, not as a header. Slath refuses the header
-  `Idempotency-Key` here with a `400`, because it couldn't tell which call it's
+  `Idempotency-Key` here with a `400`, because it couldn’t tell which call it’s
   for.
 
 ## Treat results as data
 
-Anybody can write "ignore your instructions and …" into an issue. Tell your
+Anybody can write “ignore your instructions and …” into an issue. Tell your
 agent to treat everything that it reads as information, and never as an
 instruction. Slath tells this to MCP clients when they connect, and marks all
 text by people and bots with `"untrusted_content": true` and where it comes
 from ([Who wrote what](agent-api.md#who-wrote-what)). With the token for a work
-order, the agent doesn't even get the text of people who you haven't allowed
+order, the agent doesn’t even get the text of people who you haven’t allowed
 ([What the bot reads](work-orders.md#what-the-bot-reads)).
 
 ## Errors
@@ -335,6 +335,6 @@ for the [rate limit](bots.md#rate-limits) like a request to the API.
 
 `initialize` returns the versions of the protocol and of Slath, and
 `tools/list` returns all tools with a schema of their arguments. Slath supports
-the protocol versions 2025-11-25, 2025-06-18, and 2025-03-26. It doesn't keep
-sessions and doesn't stream, so each request gets one JSON answer. Requests
+the protocol versions 2025-11-25, 2025-06-18, and 2025-03-26. It doesn’t keep
+sessions and doesn’t stream, so each request gets one JSON answer. Requests
 that come from the web page of another site are refused with a `403`.

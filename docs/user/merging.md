@@ -13,16 +13,16 @@ sure that they also work together.
 ## Is it ready?
 
 At the top of each merge request, a card tells you how far it is. It has a
-headline, such as "Ready to merge" or "Approval required", and a button for
+headline, such as “Ready to merge” or “Approval required”, and a button for
 what you can do next. The bar below it has a part for each requirement of the
-target branch: green if it's met, and red if something has to change. Under it,
-you find what's still missing. Open a line to see why, and what helps.
+target branch: green if it’s met, and red if something has to change. Under it,
+you find what’s still missing. Open a line to see why, and what helps.
 
 ![The readiness card says Ready to merge: every requirement is met. Below it, the merge form with the strategy Rebase and the option to delete the branch cart-count after merging.](images/merge-box-light.webp "A merge request that is ready to merge")
 
 The list of merge requests uses the same headlines as groups. What you can
 merge now is at the top, then comes what somebody has to do something about,
-and then what's waiting. In the API, `GET …/merge-requests/{n}/mergeability`
+and then what’s waiting. In the API, `GET …/merge-requests/{n}/mergeability`
 returns the requirements.
 
 What a merge request needs depends on the [rules for the
@@ -42,10 +42,10 @@ the repository allows more than one way:
 
 With **Delete the branch after merging**, Slath also tidies up the branch.
 
-Slath merges exactly the version that you've looked at. If somebody pushes in
-the meantime, it stops and shows you what's new. If the branch conflicts with
+Slath merges exactly the version that you’ve looked at. If somebody pushes in
+the meantime, it stops and shows you what’s new. If the branch conflicts with
 the target, the page lists the files and the commands that you need to solve
-this with Git or jj. If you write a message for the commit, it's checked for
+this with Git or jj. If you write a message for the commit, it’s checked for
 secrets as if you had pushed it.
 
 In the API, send
@@ -59,22 +59,22 @@ the new commits into your branch. You need the right to push to it, or the
 author allows [edits by maintainers](forks.md#edits-by-maintainers).
 
 - **Merge** adds a merge commit. Your commits stay as they are.
-- **Rebase** puts your commits on top of the target. This doesn't work if a
+- **Rebase** puts your commits on top of the target. This doesn’t work if a
   rule protects the branch from force pushes.
 
 This makes a new revision, so get it before you go on working: with Git,
-`git pull --rebase`, and with jj, `jj git fetch`. In the API, it's
+`git pull --rebase`, and with jj, `jj git fetch`. In the API, it’s
 `POST …/merge-requests/{n}/update-branch` with
 `{"method": "merge", "expected_head_oid": "<the commit you've seen>"}`.
 
 ## Landing part of a stack
 
 If a merge request consists of several changes, and the first ones are ready,
-you don't have to wait for the others. Open the page of the last change that
+you don’t have to wait for the others. Open the page of the last change that
 should land and choose **Land up to here**. For this, only these changes need
 approvals, and only the checks of the last one of them count. If the branch
 requires that all threads are resolved, those on the pages of later changes
-don't matter yet.
+don’t matter yet.
 
 The merge request stays open with the rest. If you land with a rebase or a
 squash, Slath also rebases the rest, so you need the right to push to the
@@ -84,12 +84,12 @@ somebody pushes at this very moment, their push wins. The branch then still
 contains the old commits, and **Update branch** with a rebase removes them.
 
 In the API, add `"upto_change": "kxyzabcd"` to the request for merging, with
-the first eight characters of the change's ID.
-`GET …/mergeability?upto_change=kxyzabcd` says what's missing for that.
+the first eight characters of the change’s ID.
+`GET …/mergeability?upto_change=kxyzabcd` says what’s missing for that.
 
 ## Merging by pushing the target
 
-You don't need the page at all. Merge on your computer and push, as you would
+You don’t need the page at all. Merge on your computer and push, as you would
 without a merge request:
 
 ```text
@@ -100,38 +100,38 @@ jj bookmark set main -r topic && jj git push --bookmark main
 Slath notices that the target now contains the work, and marks the merge
 request as merged by you. You can delete the branch with the same push.
 
-This also works if you've rebased or cherry-picked the commits, so that they
+This also works if you’ve rebased or cherry-picked the commits, so that they
 have other IDs now. Slath compares what they change, and ticks off each change
 that has landed. When the last one has, the merge request is merged. The
-content has to be exactly the same, though. If you've altered a commit along
+content has to be exactly the same, though. If you’ve altered a commit along
 the way, the merge request only notes that the change has possibly landed, and
 stays open.
 
 ## Merge when ready
 
-If only a check or an approval is missing, you don't have to come back later.
+If only a check or an approval is missing, you don’t have to come back later.
 Choose **Merge when ready**, and Slath merges in your name as soon as
 everything is there:
 
 ```mermaid
 stateDiagram-v2
     accTitle: Merge when ready, from setting it to its end
-    accDescr: Merge when ready waits while a requirement is missing, and Slath checks again whenever something might meet one. Once every requirement is met, it merges once, as the person who set it. If that merge fails, for example on a conflict, it ends. It's cancelled when someone else pushes a new revision, when the merge request is closed, with Cancel merge when ready, or when the person who set it can no longer merge.
+    accDescr: Merge when ready waits while a requirement is missing, and Slath checks again whenever something might meet one. Once every requirement is met, it merges once, as the person who set it. If that merge fails, for example on a conflict, it ends. It’s cancelled when someone else pushes a new revision, when the merge request is closed, with Cancel merge when ready, or when the person who set it can no longer merge.
     state "Waiting" as Waiting
     [*] --> Waiting: Merge when ready
     Waiting --> Waiting: checked again, still missing
     Waiting --> Merged: every requirement met
     Waiting --> Failed: the merge fails
-    Waiting --> Cancelled: someone else pushes,<br/>closed, cancelled by hand,<br/>or the setter can't merge
+    Waiting --> Cancelled: someone else pushes,<br/>closed, cancelled by hand,<br/>or the setter can’t merge
 ```
 
-This is only for the version that you've seen. If somebody else pushes, Slath
-cancels it and tells you, so nothing lands that you haven't looked at. Your own
-pushes don't cancel it. You, the author, and everybody who can merge can also
-cancel it by hand. You get a notification when it's merged, has failed, or was
+This is only for the version that you’ve seen. If somebody else pushes, Slath
+cancels it and tells you, so nothing lands that you haven’t looked at. Your own
+pushes don’t cancel it. You, the author, and everybody who can merge can also
+cancel it by hand. You get a notification when it’s merged, has failed, or was
 cancelled.
 
-In the API, it's `PUT …/merge-requests/{n}/auto-merge` with the same body as
+In the API, it’s `PUT …/merge-requests/{n}/auto-merge` with the same body as
 for merging, and `DELETE` cancels it.
 
 ## Merge requests that belong together
@@ -146,19 +146,19 @@ From then on, they only land together. When all of them are ready, **Merge the
 group** merges one after the other. Nobody can change several repositories at
 exactly the same time, so something can still go wrong in between, for example
 if somebody pushes to one of the targets. Slath then stops, and the page shows
-what has landed and what hasn't. When you've solved the problem, merge the
+what has landed and what hasn’t. When you’ve solved the problem, merge the
 group again, and it goes on with the rest.
 
-A group can have up to 10 merge requests. If you don't want them to wait for
+A group can have up to 10 merge requests. If you don’t want them to wait for
 each other anymore, choose **Unlink this one**. Everybody only sees those that
 they can read.
 
 In the API, `PUT …/merge-requests/{n}/group` with
 `{"members": ["acme/lib!4", "acme/app!7"]}` sets the group and its order.
 `POST …/merge-requests/{n}/group/merge` merges it. This request names each
-member with the commit that you've looked at:
+member with the commit that you’ve looked at:
 `{"members": [{"merge_request": "acme/lib!4", "expected_head_oid": "…"}, …]}`.
-If one of them isn't ready, nothing is merged, and the answer says why.
+If one of them isn’t ready, nothing is merged, and the answer says why.
 
 ## Merge queue
 
@@ -186,11 +186,11 @@ one required check, because otherwise the queue would have nothing to wait for.
 In place of **Merge**, you then see **Add to queue**. **Merge when ready** also
 uses the queue.
 
-**The checks have to run for the queue, too.** In Slath's CI, add the event
+**The checks have to run for the queue, too.** In Slath’s CI, add the event
 [`merge_group`](../ci/features.md#onmerge_group) to your workflows. Other
 systems hear of the commits that they should test with the
-[webhook](webhooks.md#events) `merge_queue`. If the queue keeps saying "No
-check has started yet", this is what's missing.
+[webhook](webhooks.md#events) `merge_queue`. If the queue keeps saying “No
+check has started yet”, this is what’s missing.
 
 ### If a change leaves the queue
 
@@ -198,10 +198,10 @@ A change leaves the queue if one of its checks fails or takes too long, if it
 conflicts with the branch, if somebody pushes a new version, or if something
 that it needs is missing again. You can also take it out yourself with
 **Leave**. The page says why it has left, and whoever has added it gets a
-notification. If you've added it and push a new version yourself, it goes back
-into the queue when it's ready.
+notification. If you’ve added it and push a new version yourself, it goes back
+into the queue when it’s ready.
 
-A few things don't go together with a queue. Linked merge requests can't use
+A few things don’t go together with a queue. Linked merge requests can’t use
 one yet. A fast-forward only works if nothing else has landed in the meantime,
 so choose another strategy. And if the rule lets somebody push to the branch
 directly, they can still do that.
@@ -232,16 +232,16 @@ flowchart LR
     p2 --> bad["1 fails<br/>and leaves"]
 ```
 
-Nobody has to wait until there are enough changes for this. As long as there's
+Nobody has to wait until there are enough changes for this. As long as there’s
 room, each one is tested alone. The history of each merge request says which
-others it was tested with. A change that conflicts with another one, or that's
+others it was tested with. A change that conflicts with another one, or that’s
 only a part of a stack, is always tested alone. In the API, this is
 `merge_queue_batch`.
 
 ### Lanes for projects
 
 If a repository contains several [projects](projects.md), a change to one of
-them doesn't have to wait for the tests of another. With **Test changes to
+them doesn’t have to wait for the tests of another. With **Test changes to
 different projects independently**, it only waits for those that touch the same
 project:
 
@@ -262,12 +262,12 @@ projects.
 
 With lanes, up to 20 changes are tested at the same time
 (`merge_queue_lane_candidates`), and at most five of them wait for each other.
-There's one difference to a normal queue: if `!9` lands while `!12` is tested,
-the tested commit doesn't contain `!9`. Slath makes sure that the two only
-differ in projects that `!12` doesn't touch, and otherwise tests again. The
+There’s one difference to a normal queue: if `!9` lands while `!12` is tested,
+the tested commit doesn’t contain `!9`. Slath makes sure that the two only
+differ in projects that `!12` doesn’t touch, and otherwise tests again. The
 history then says which commit was tested and what has landed in between.
 
-Slath can't see from the paths that one project uses another. If your build
+Slath can’t see from the paths that one project uses another. If your build
 tool knows this, let it [report which targets a change
 affects](checks.md#what-a-build-tool-knows), and enter the name of this check
 under **Check that reports affected targets**. Changes that affect the same

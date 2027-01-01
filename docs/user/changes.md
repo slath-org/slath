@@ -11,7 +11,7 @@ solves this by treating each commit of a merge request as a change that can
 have several versions. It recognizes the change again when you rewrite the
 commit, so comments and approvals stay where they belong.
 
-You don't have to do anything for this, and it's the same with Git and jj. If
+You don’t have to do anything for this, and it’s the same with Git and jj. If
 you want to know how to work with several changes, read [Stacks](stacks.md).
 
 ## What you see
@@ -22,12 +22,12 @@ says what your last push has done to it:
 
 | Badge | What it means |
 |---|---|
-| New | It wasn't there before |
+| New | It wasn’t there before |
 | Updated | Its content is different |
-| Unchanged | It has only been rebased, so there's nothing new to review |
+| Unchanged | It has only been rebased, so there’s nothing new to review |
 | Returned | It was gone and has come back |
 
-Changes that aren't part of the merge request anymore are shown below the
+Changes that aren’t part of the merge request anymore are shown below the
 others as dashed squares. You can still open them, with everything that was
 said about them.
 
@@ -45,14 +45,14 @@ remote: slath:   zyxwvuts removed
 ### The page of a change
 
 The title of a change leads to its page. It shows the diff, the
-[brief](briefs.md#briefs) if there's one, the checks for exactly this version,
+[brief](briefs.md#briefs) if there’s one, the checks for exactly this version,
 and next to them the whole stack.
 
-![One change of a merge request in its second version: its two versions with a form to compare them, its checks, its facts with the path class migration, the stack beside it, and below, the author's brief with its motivation.](images/change-light.webp "One change, its versions, and its brief")
+![One change of a merge request in its second version: its two versions with a form to compare them, its checks, its facts with the path class migration, the stack beside it, and below, the author’s brief with its motivation.](images/change-light.webp "One change, its versions, and its brief")
 
-If there's more than one version, you can compare any two of them with
-**Compare version … with version …**. If you've rebased in between, Slath
-compares the two patches, so you only see what you've changed yourself. **Tree
+If there’s more than one version, you can compare any two of them with
+**Compare version … with version …**. If you’ve rebased in between, Slath
+compares the two patches, so you only see what you’ve changed yourself. **Tree
 diff, including the rebase** shows the rest as well. If the message of the
 commit has changed, you also see this.
 
@@ -69,17 +69,17 @@ as text.
 
 It tries these ways, one after the other:
 
-1. By its ID. jj writes one into each commit, and Gerrit's tools write a line
+1. By its ID. jj writes one into each commit, and Gerrit’s tools write a line
    `Change-Id:` into the message. If a commit was made with Git, Slath
    calculates the ID that jj would give to it, so the change stays the same
    even if somebody goes on with jj.
 2. By its content. After a `git rebase`, the commits are new, but what they
    change is the same.
-3. By similarity. If you've amended a commit that has no ID, Slath takes the
-   change that's most like it and marks it as **Inferred**. Approvals don't
+3. By similarity. If you’ve amended a commit that has no ID, Slath takes the
+   change that’s most like it and marks it as **Inferred**. Approvals don’t
    carry over then, because the content is different.
 
-If none of this works, it's a new change.
+If none of this works, it’s a new change.
 
 If you squash two changes, the one that you squash into is updated, and the
 other is removed. If you split one, the part that keeps the ID goes on, and the
@@ -87,26 +87,26 @@ other part is new.
 
 ### Correcting it
 
-If Slath has recognized a change wrongly, or hasn't recognized it, choose
-**Match it differently** on its page. You can say that it's a new one, or which
+If Slath has recognized a change wrongly, or hasn’t recognized it, choose
+**Match it differently** on its page. You can say that it’s a new one, or which
 one it continues. The history of the merge request notes this, and you can undo
 it.
 
-Sometimes Slath can't decide, for example if two commits have the same ID. The
+Sometimes Slath can’t decide, for example if two commits have the same ID. The
 tab **Changes** then marks them as **Unresolved**, and the merge request
-can't be merged until you, or somebody else who can push to the branch, have
+can’t be merged until you, or somebody else who can push to the branch, have
 chosen the right change for each. Slath remembers this for the next push.
 
 ### If a merge request has no changes
 
-If the branch contains merge commits, Slath can't tell the steps apart. You can
+If the branch contains merge commits, Slath can’t tell the steps apart. You can
 then only review the merge request as a whole, and the conversation says so.
 
 ## Conflicts recorded by jj
 
-With jj, you can commit a conflict and solve it later. `jj git push` doesn't
+With jj, you can commit a conflict and solve it later. `jj git push` doesn’t
 push such commits, but `git push` from the same repository does. Slath
-recognizes them, marks the change (**Conflict recorded by jj**), and doesn't
+recognizes them, marks the change (**Conflict recorded by jj**), and doesn’t
 merge it.
 
 On the page of the change, you see the folders in which jj stores the conflict,

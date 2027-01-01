@@ -12,7 +12,7 @@ your account.
 
 ## Cloning with an SSH key
 
-This is the easiest way if you work on your own computer. If you don't have a
+This is the easiest way if you work on your own computer. If you don’t have a
 key yet, create one:
 
 ```sh
@@ -25,7 +25,7 @@ takes Ed25519 and ECDSA keys, and RSA keys with at least 3072 bits. A key can
 only belong to one account, because Slath recognizes you by it.
 
 After that, copy the command from the **Clone** menu of a repository, with
-**SSH** selected. It's there for Git and for jj.
+**SSH** selected. It’s there for Git and for jj.
 
 If you lose the computer, remove its key on the same page. The list shows when
 each key was used last, which also helps you to find old ones.
@@ -37,18 +37,18 @@ token. Create one under **Settings → Access tokens**, and copy it at once,
 because Slath shows it only this one time. When Git asks for a password, enter
 the token instead. As username, use yours.
 
-You don't have to type it each time. A credential helper can remember it, for
+You don’t have to type it each time. A credential helper can remember it, for
 example the ones that come with Git for Windows and macOS, or
 `git config --global credential.helper cache` for a while.
 
-When you create a token, you choose how long it's valid, from 7 days to
+When you create a token, you choose how long it’s valid, from 7 days to
 forever, and what it can do. Give it only what it needs, so that not much
 happens if somebody else gets it:
 
 | Scope | What it allows |
 |---|---|
 | `repo:read` | Clone and fetch, and read everything in repositories |
-| `repo:write` | Push, and change a repository's settings |
+| `repo:write` | Push, and change a repository’s settings |
 | `issues:write` | Create and edit issues and comments |
 | `mrs:write` | Create, review, and merge merge requests |
 | `statuses:write` | Report the result of a check |
@@ -59,7 +59,7 @@ happens if somebody else gets it:
 
 For cloning and pushing, `repo:write` is enough. A token can never do more than
 you can yourself. If something runs without you, such as CI or an agent, give
-it a [bot](bots.md) instead of your own token. A bot's token only works for the
+it a [bot](bots.md) instead of your own token. A bot’s token only works for the
 repositories you name, and everybody can see what the bot has done.
 
 ## Protecting your account
@@ -71,7 +71,7 @@ that you get in a safe place. Each works once if you ever lose the phone.
 
 A passkey is even easier. It signs you in with a security key or the way you
 unlock your device, such as a fingerprint, and it replaces both the password
-and the code. If the page doesn't offer passkeys, your server's address doesn't
+and the code. If the page doesn’t offer passkeys, your server’s address doesn’t
 allow them.
 
 If your server is connected to a sign-in provider, for example that of your
@@ -81,10 +81,10 @@ Before you do something that matters, such as adding a key or deleting a
 repository, Slath asks for your password or passkey again. This counts for 15
 minutes.
 
-## Where you're signed in
+## Where you’re signed in
 
 **Settings → Sessions** lists the browsers that are signed in to your account.
-If you don't recognize one or have forgotten to sign out somewhere, you can end
+If you don’t recognize one or have forgotten to sign out somewhere, you can end
 it from here, or all of them at once. Changing your password also signs out all
 others. Unless your server is set up differently, you have to sign in again
 after two weeks without a visit, and after 30 days in any case.
@@ -93,7 +93,7 @@ after two weeks without a visit, and after 30 days in any case.
 
 Slath sends notifications and links for a forgotten password to your primary
 address. You can add others under **Settings → Email addresses**, for example
-if some of your commits have a different one. Once you've confirmed an address,
+if some of your commits have a different one. Once you’ve confirmed an address,
 commits that contain it show with your name and picture. Slath never shows your
 addresses to others. In the commits that you push, everybody who can read the
 repository can see them, though.

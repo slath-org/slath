@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Protecting branches and tags
 
 A new repository has no rules: everybody with write access can push to every
-branch, also with force, and merge without a review. That's fine for a project
+branch, also with force, and merge without a review. That’s fine for a project
 of your own. As soon as others depend on a branch, a rule can make sure that
 nobody overwrites it by accident, and that what lands there has been reviewed
 and tested. You need the admin role to set rules.
@@ -19,9 +19,9 @@ except `/`, and `?` for one, so `release/*` covers `release/1.0` and
 `release/2.0`. **Change** next to a rule opens it again with all its settings,
 and saving a pattern that already has a rule replaces that rule.
 
-![The branch protection rules of acme/storefront: main requires merge requests, which admins may bypass, blocks force pushes and deletion, needs one approval, a person's approval for changed dependencies, and the owners of every touched area, and requires the checks ci/test and ci/web, the latter for the web project.](images/branch-protection-light.webp "A branch protection rule")
+![The branch protection rules of acme/storefront: main requires merge requests, which admins may bypass, blocks force pushes and deletion, needs one approval, a person’s approval for changed dependencies, and the owners of every touched area, and requires the checks ci/test and ci/web, the latter for the web project.](images/branch-protection-light.webp "A branch protection rule")
 
-If you don't know where to start, this is enough for most teams: require merge
+If you don’t know where to start, this is enough for most teams: require merge
 requests, block force pushes and deletion, need one approval, and name the
 checks of your CI. If you work alone, also turn on **Only one maintainer**,
 because otherwise nobody could approve your changes.
@@ -35,7 +35,7 @@ These settings decide about pushes:
 | Who may push directly | People with the write role and up, which is the default, maintainers and up, admins only, or nobody. With nobody, changes only land through merge requests |
 | Block force pushes | Refuses a push that would drop commits the branch already has |
 | Block deletion | Refuses deleting the branch |
-| Require merge requests | Refuses direct pushes. Admins can still push in an emergency; Git tells them that they've gone around the rule, and the audit log records it |
+| Require merge requests | Refuses direct pushes. Admins can still push in an emergency; Git tells them that they’ve gone around the rule, and the audit log records it |
 | Bots that may merge and push | The names of the [bots](bots.md#guardrails-on-protected-branches) that may. All others can neither push to the branch nor merge into it, whatever their role |
 
 Slath checks a push in this order. If it updates several branches and one of
@@ -62,21 +62,21 @@ flowchart TD
 ## Merging into a protected branch
 
 The other settings decide when a merge request can be merged. Its page shows
-each of them as a requirement, with what's still missing.
+each of them as a requirement, with what’s still missing.
 [Reviewing](reviewing.md#what-an-approval-counts-for) explains when an approval
 counts; here is what you can choose.
 
 ### Approvals
 
 **Approvals needed** says how many people with write access have to approve,
-not counting the author. The default for a rule is 1. Approvals of bots don't
+not counting the author. The default for a rule is 1. Approvals of bots don’t
 count, unless you turn on **Count approvals by bots**, and those of the
-author's own bots never do.
+author’s own bots never do.
 
 What happens to an approval when the author pushes something new? By default,
 it stays if the changes themselves are still the same, for example after a
 rebase, and is dismissed otherwise. With **Dismiss approvals on every new
-revision**, it's dismissed even after a rebase, because the code around the
+revision**, it’s dismissed even after a rebase, because the code around the
 change is different.
 
 **Require resolved threads** holds a merge request back until every discussion
@@ -86,7 +86,7 @@ contains the latest commits of the target branch.
 **Only one maintainer** is for repositories where exactly one person has write
 access. Their own review then counts in place of an approval. People count who
 have access as a collaborator, through a team, or as an owner of the
-organization, but bots and the server's administrators don't. As soon as a
+organization, but bots and the server’s administrators don’t. As soon as a
 second person gets write access, the normal rules apply again ([Working
 alone](reviewing.md#working-alone)).
 
@@ -103,10 +103,10 @@ ci/Tests/build by slath
 ci/web or skipped by ci-bot when web, docs/**
 ```
 
-- `or skipped` also accepts that the check didn't have to run, for example
+- `or skipped` also accepts that the check didn’t have to run, for example
   because its workflow is only for a part of the files.
 - `by` and names only count reports of these accounts. `slath` stands for
-  Slath's own CI: then only what Slath saw a job do counts, and never what
+  Slath’s own CI: then only what Slath saw a job do counts, and never what
   somebody reported.
 - `when` requires the check only if a merge request changes one of these
   projects, path classes, or files ([Checks for one part of a
@@ -115,11 +115,11 @@ ci/web or skipped by ci-bot when web, docs/**
 What the author of a merge request or one of their bots reports never counts.
 Otherwise somebody could confirm their own work. The only exception is the
 one-maintainer policy: there, a bot of the maintainer counts if the rule names
-it and it hasn't pushed to the merge request.
+it and it hasn’t pushed to the merge request.
 
 A rebase or a merge creates a new commit that no check has seen. By default,
-Slath accepts the checks of the merge request's own head for it. If you turn
-off **Accept statuses on the merge request's head for rebase and merge
+Slath accepts the checks of the merge request’s own head for it. If you turn
+off **Accept statuses on the merge request’s head for rebase and merge
 commits**, only a fast-forward can be merged with them. If you want each change
 to be tested exactly as it lands, use the [merge
 queue](merging.md#merge-queue), which you turn on in the same form.
@@ -131,15 +131,15 @@ open them:
 
 | Setting | What it asks for |
 |---|---|
-| Needs an approval by a person when it … | An approval by a person other than the author if a change does something risky: it touches files outside its work order's scope, changes dependencies or file modes, deletes tests, adds binaries, hidden characters, or possible secrets, or is signed off by a bot. How Slath finds that out is described under [Facts](review-rules.md#facts) |
+| Needs an approval by a person when it … | An approval by a person other than the author if a change does something risky: it touches files outside its work order’s scope, changes dependencies or file modes, deletes tests, adds binaries, hidden characters, or possible secrets, or is signed off by a bot. How Slath finds that out is described under [Facts](review-rules.md#facts) |
 | Every changed file viewed by an approver | The people who approved have marked every file as viewed, together |
 | Owners of every touched area approve | An approval by the [owners](review-rules.md#owners) of each area, as the `OWNERS.toml` files name them |
-| Team that may approve for any owner | Lets the members of one team stand in for owners who aren't there. Slath shows and records that they did |
+| Team that may approve for any owner | Lets the members of one team stand in for owners who aren’t there. Slath shows and records that they did |
 | Path classes that need certain approvers | An approval by one of the people or teams you name for a [kind of files](review-rules.md#path-classes), such as `migration by alice, acme/ops` |
 | Review tiers | More or less review depending on what a change touches, for example none for documentation and two approvals for migrations ([Review tiers](review-rules.md#review-tiers)). A tier without approvals lets changes merge that nobody has looked at, so only people can save one, and the list of rules marks it |
 
-**Ask reviewers of a bot's merge request only once the required checks pass**
-is on in a new rule, so a bot's change doesn't take anybody's time before it
+**Ask reviewers of a bot’s merge request only once the required checks pass**
+is on in a new rule, so a bot’s change doesn’t take anybody’s time before it
 works.
 
 ## If several rules match a branch
@@ -150,7 +150,7 @@ You can have a rule for `*` and another one for `main`. Then both apply to
 - The highest number of approvals counts, and a requirement holds if one of the
   rules has it. This is also true for the checks: those of all rules are
   required.
-- What makes a rule less strict only counts if all of them agree. That's the
+- What makes a rule less strict only counts if all of them agree. That’s the
   case for approvals by bots, the one-maintainer policy, the bots that may
   push, the team that can approve for owners, and checks that may be skipped.
   If two rules name reporters for the same check, only those on both lists
@@ -162,7 +162,7 @@ You can have a rule for `*` and another one for `main`. Then both apply to
 
 Some files decide what runs, who reviews, and what agents are told, for example
 CI workflows, `OWNERS.toml`, and `AGENTS.md`. Slath protects them without any
-rule: bots can't change them on any branch. On a protected branch, a merge
+rule: bots can’t change them on any branch. On a protected branch, a merge
 request that changes one also needs an approval by a maintainer. You find the
 whole list, and how to add files of your own at the end of the same page, under
 [Sensitive paths](bots.md#sensitive-paths).
@@ -177,10 +177,10 @@ tags that match a pattern, such as `v*` or `web@*`:
 - Who may create them can be everybody who can push, maintainers and admins,
   only admins, or nobody, if you want to keep a name free.
 - Who may move or delete them can be maintainers and admins, only admins, or
-  nobody. If it's nobody, the tags are immutable: once pushed, not even an
+  nobody. If it’s nobody, the tags are immutable: once pushed, not even an
   admin can change them.
 - You can also name teams of the organization whose members may do both, for
-  example a release team that publishes `web@*` while others can't. They still
+  example a release team that publishes `web@*` while others can’t. They still
   need write access.
 
 Here, too, all rules that match a tag have to allow what somebody does. Git and

@@ -5,8 +5,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Issues
 
-Every repository has a list of issues. It's the place for what's broken, what
-should change, and what you'd like to talk about before anybody writes code.
+Every repository has a list of issues. It’s the place for what’s broken, what
+should change, and what you’d like to talk about before anybody writes code.
 Issues and merge requests share one sequence of numbers, so `#12` always means
 one thing in a repository.
 
@@ -34,19 +34,19 @@ again. A deleted comment is gone, and only a note says that there was one. When
 somebody hides a comment or deletes one of somebody else, the audit log records
 it.
 
-If you've found a security problem, don't open an issue, because everybody who
+If you’ve found a security problem, don’t open an issue, because everybody who
 can read the repository would see it. Use a
 [private report](private-reports.md) instead, if the repository takes them.
 
 ## Closing an issue
 
-When you close an issue, you say why: it's completed, it's not planned, or it's
-a duplicate. The reason shows next to the issue's state, so that somebody who
+When you close an issue, you say why: it’s completed, it’s not planned, or it’s
+a duplicate. The reason shows next to the issue’s state, so that somebody who
 finds it later knows whether the problem is solved.
 
 Most issues never have to be closed by hand. If a commit message or the
 description of a merge request says `Fixes #12`, Slath closes the issue as soon
-as the work lands on the default branch, however you've merged it. You can also
+as the work lands on the default branch, however you’ve merged it. You can also
 write `closes` or `resolves`, or one of the other forms of these verbs, and
 name an issue of another repository, such as `closes: acme/web#3`. Each issue
 needs its own word: `Fixes #1, fixes #2` closes both, but `Fixes #1 and #2`
@@ -56,7 +56,7 @@ history of the issue links to the commit or the merge request.
 ## Labels, milestones, and assignees
 
 If you have the write role, you find all three in the column next to an issue,
-or below it on a phone. Each change shows in the issue's history, so others can
+or below it on a phone. Each change shows in the issue’s history, so others can
 see who made it.
 
 Labels sort issues and merge requests by kind. A new repository starts with bug,
@@ -69,10 +69,10 @@ issues and merge requests lose it.
 A milestone collects what you want to finish together, for example for a
 release. It has a title and can have a due date and a description, and the
 **Milestones** page shows with a bar how much of it is done. When you delete a
-milestone, its issues stay and just don't belong to one anymore.
+milestone, its issues stay and just don’t belong to one anymore.
 
 Assignees are the people who take care of an issue. You can choose up to 10 of
-them, and only from those who can read the repository. They're notified, and
+them, and only from those who can read the repository. They’re notified, and
 the issue shows up in their [Your work](navigation.md#your-work).
 
 ## Finding an issue
@@ -94,9 +94,9 @@ or description. In your search,
 - `-word` leaves out what contains the word, and
 - `or` between two words finds either of them.
 
-Slath compares whole words: a search for `test` doesn't find "tests". Merge
-requests aren't part of the search yet; use the filters of their list. You only
-ever find what you can read, and Slath doesn't tell you when there's more.
+Slath compares whole words: a search for `test` doesn’t find “tests”. Merge
+requests aren’t part of the search yet; use the filters of their list. You only
+ever find what you can read, and Slath doesn’t tell you when there’s more.
 
 ## For programs
 
@@ -113,5 +113,5 @@ and writing one with `issues:write`:
 | Manage labels and milestones | `/api/v1/repos/{ns}/{repo}/labels` and `/api/v1/repos/{ns}/{repo}/milestones` |
 | Search | `GET /api/v1/search/issues?q=` (with `repo` for one repository) and `GET /api/v1/search/repos?q=` |
 
-A token without `repo:read` finds only what's public, like a visitor without an
+A token without `repo:read` finds only what’s public, like a visitor without an
 account.
